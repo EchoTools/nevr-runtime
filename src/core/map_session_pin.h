@@ -247,8 +247,14 @@ void TickWith(GameAccess& game);
 // (CanHoldLoad), on a server, outside a lobby, or when no fetch and mount can cure the decision.
 bool HoldLoadBegin(GameAccess& game);
 
+// Any thread. The maps a mount granted (the worker or the boot, on both platforms): their pins are kept until the registry's mount of
+// them completes. A map that is granted again at another version replaces the kept pin.
+void NoteMapsGranted(const nevr_maps::MountReport& report);
+
 // Any thread. The registry's mount of these map ids completed (the mount observer; the view names a map as soon as it is granted,
-// before the registry mounts it, so the view alone never releases a hold).
+// before the registry mounts it, so the view alone never releases a hold). The ids are map ids, never owners ("map:<id>"). Each id
+// whose pin NoteMapsGranted kept becomes a mounted pin (SetMountedPins over MountedPins): the pin a server writes into its sessions
+// (ServerPinFor) and a client decides a version skew from. One writer at a time: the mount observer.
 void NoteMapsMounted(const std::vector<std::string>& ids);
 
 // Any thread. A fetch that named `id` failed, with the request's consequence. Ignored unless a hold stands for `id`.

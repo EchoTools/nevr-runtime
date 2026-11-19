@@ -133,9 +133,12 @@ Downloaded maps live in `<nEVR root>\cache\maps\` (`MapsCacheDir`, `src/core/nev
   already mounts at another version (`mounted_other_version`) reads "the update ... applies the next time you start the game", since
   the mounted version stays until the game starts again. A group request that does both says both.
 - The PC session pin's view is set through `SetChannelView` by the boot's view (`PublishBootView`) and by each request the
-  worker serves (`ServeSessionRequests`, `ServeMountOnly`), all in `src/runtime/content/map_channel.cpp`. `SetMountedPins`
-  and `MountedPins` (`src/core/map_session_pin.cpp`) have no production caller, so a client does not decide a version
-  skew from the mounted pins. KNOWN-WRONG #TBD.
+  worker serves (`ServeSessionRequests`, `ServeMountOnly`), all in `src/runtime/content/map_channel.cpp`. The mounted pins
+  (`SetMountedPins`, `MountedPins`, `src/core/map_session_pin.cpp`) are set on both platforms by the same two calls: a mount's
+  grants record their pins (`NoteMapsGranted`, from `GrantMounted` on the PC and from `MountGranted` and `Start` on the Quest), and
+  the mount observer, once the registry's mount completed, passes the map ids of the owners it decided (`MapIdOfOwner`) to
+  `NoteMapsMounted`, which makes each granted map's pin a mounted pin. A server's session pin (`ServerPinFor`) and a client's
+  version-skew decision read them.
 
 ### Quest client
 
@@ -266,7 +269,6 @@ PC `echovr.exe` address and runs from the PC runtime's frame; the Quest's sessio
 
 Every `KNOWN-WRONG #TBD` on this page marks a part the code states is not wired yet:
 
-- `SetMountedPins` and `MountedPins` have no production caller, so a client does not decide a version skew from the mounted pins.
 - `RegistrationEntries` has no caller, so a server does not report its pin at registration.
 - No local level name or local map id is supplied on either platform, so local precedence does not skip any CDN map.
 - Nothing restarts a dedicated server whose mounted group has a newer version; the server hosts the new version only after it is restarted.

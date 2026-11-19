@@ -228,7 +228,9 @@ void OnMount(const nevr_resource_sets::MountReport&) {
         return nevr_resource_sets::HoldsKey(nevr_config_alias::kAliasRecordTypeWin10, alias);
       });
   // The registry's mount of these maps completed: a join held for one of them replays its level load (core/map_session_pin.h).
-  nevr_map_session_pin::NoteMapsMounted(decision.mounted);
+  std::vector<std::string> mounted_ids;  // the decision names owners ("map:<id>"); the session pin keys its maps by id
+  for (const std::string& owner : decision.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
+  nevr_map_session_pin::NoteMapsMounted(mounted_ids);
   Log(decision.withdrawn.empty() ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
       "[NEVR.MAPS] map_summary stage=mount mounted=%zu withdrawn=%s armed=%zu", decision.mounted.size(),
       Join(decision.withdrawn).c_str(), decision.armed);
@@ -257,7 +259,12 @@ std::vector<std::string> Ask(const std::function<std::vector<std::string>()>& se
 }
 
 // Records the owners a mount granted, so the mount observer knows which withdrawals it must check (any thread).
-void GrantMounted(State* st, const nevr_maps::MountReport& report) { st->ledger.Grant(report); }
+void GrantMounted(State* st, const nevr_maps::MountReport& report) {
+  st->ledger.Grant(report);
+  // The pins of the granted maps wait for the registry's mount (NoteMapsMounted), which makes them the mounted pins: a server's
+  // session pin and a client's version-skew decision read those.
+  nevr_map_session_pin::NoteMapsGranted(report);
+}
 
 // After a mount's grants: the owners go to the mount observer's next decision, the script rewriter and the alias hook go in when a grant
 // needs them, and the registry is asked to mount the sets on the game's thread (MountLaterSets). Worker thread.

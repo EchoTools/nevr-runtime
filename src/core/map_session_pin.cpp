@@ -37,6 +37,10 @@ std::vector<MapPin>& g_mounted() {
   static std::vector<MapPin> instance;  // function-local: no load-time initializer in the sentinel (tools/check_quest_static_init.sh)
   return instance;
 }
+std::vector<MapPin>& g_granted_pins() {
+  static std::vector<MapPin> instance;  // function-local: no load-time initializer in the sentinel (tools/check_quest_static_init.sh)
+  return instance;
+}
 FetchRequestFn g_fetch = nullptr;
 
 // The cargo inputs (SetCargoServerPin, SetCargoDecide): written under g_mutex(), copied under it by TickWith.
@@ -726,9 +730,29 @@ bool HoldLoadBegin(GameAccess& game) {
   return true;
 }
 
-void NoteMapsMounted(const std::vector<std::string>& ids) {
+void NoteMapsGranted(const nevr_maps::MountReport& report) {
   std::lock_guard<std::mutex> lock(g_mutex());
-  for (const std::string& id : ids) g_mounted_ids().push_back(id);
+  for (const nevr_maps::MountedMap& m : report.staged) {
+    MapPin pin{m.id, m.version, m.index_sha256, m.platform, m.source_sha256, m.title, m.level};
+    std::vector<MapPin>& granted = g_granted_pins();
+    granted.erase(std::remove_if(granted.begin(), granted.end(), [&m](const MapPin& p) { return p.id == m.id; }), granted.end());
+    granted.push_back(std::move(pin));
+  }
+}
+
+void NoteMapsMounted(const std::vector<std::string>& ids) {
+  std::vector<MapPin> now = MountedPins();
+  {
+    std::lock_guard<std::mutex> lock(g_mutex());
+    for (const std::string& id : ids) {
+      g_mounted_ids().push_back(id);
+      const MapPin* granted = PinById(g_granted_pins(), id);
+      if (granted == nullptr) continue;
+      now.erase(std::remove_if(now.begin(), now.end(), [&id](const MapPin& p) { return p.id == id; }), now.end());
+      now.push_back(*granted);
+    }
+  }
+  SetMountedPins(std::move(now));
 }
 
 void NoteFetchFailed(const std::string& id, const std::string& consequence) {
@@ -773,6 +797,7 @@ void ResetForTest() {
   std::lock_guard<std::mutex> lock(g_mutex());
   g_view() = ChannelView();
   g_mounted().clear();
+  g_granted_pins().clear();
   g_fetch = nullptr;
   g_cargo() = CargoInputs();
   g_tick() = TickState();

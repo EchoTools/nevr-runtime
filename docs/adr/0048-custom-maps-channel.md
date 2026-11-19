@@ -177,8 +177,10 @@ core and both game halves (`map_session_pin.h`, `runtime/content/map_session_pin
 `quest/cdn/map_pin_game.cpp` on the Quest). The PC calls its tick every frame (`src/runtime/frame/tick.cpp`), and its login
 carries the pins (`LoginEntries`, `src/runtime/compat/ws_bridge.cpp`). The Quest's login sets `map_report` to `LoginEntries`
 (`src/quest/integration/production_steps.cpp`). The Quest's `Start` calls `pin::InstallTick` (`src/quest/cdn/map_service.cpp`), which
-registers the pin's frame work (`src/quest/cdn/map_pin_game.cpp`) and logs `map_pin status=on`. `RegistrationEntries` has no
-caller (KNOWN-WRONG #TBD at that site).
+registers the pin's frame work (`src/quest/cdn/map_pin_game.cpp`) and logs `map_pin status=on`. Both platforms' mount paths set the
+mounted pins: the grants record them (`NoteMapsGranted`) and the mount observer, once the registry's mount completed, makes them
+mounted (`NoteMapsMounted`), so a server writes the pin of the map it mounted and a client decides a skew from its own mounted maps.
+`RegistrationEntries` has no caller (KNOWN-WRONG #TBD at that site).
 
 The server's group fetch and its join hold are wired. The PC boot runs the channel on a dedicated server, and `StartFetch` starts a
 server worker (`StartServerWorker`, `src/runtime/content/map_channel.cpp`) that fetches only the group the server is allocated

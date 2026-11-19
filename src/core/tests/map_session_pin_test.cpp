@@ -17,6 +17,7 @@
 #include "core/cargo_session_pin.h"
 #include "core/map_run.h"
 #include "core/map_server_hold.h"
+#include "core/resource_set_registry.h"
 #include "nevr/symbol_hash.h"
 
 namespace {
@@ -590,6 +591,60 @@ TEST_F(MapSessionPin, TheLoginCarriesStagedAndMountedMaps) {
   const std::vector<std::string> registration = sp::RegistrationEntries();
   ASSERT_EQ(registration.size(), 2u);
   for (const std::string& entry : registration) EXPECT_FALSE(nlohmann::json::parse(entry).contains("mounted"));
+}
+
+nevr_maps::MountReport GrantReport(const sp::MapPin& pin) {
+  nevr_maps::MountReport report;
+  report.mounted.push_back(pin.id);
+  report.staged.push_back({pin.id, pin.version, pin.index_sha256, pin.platform, pin.source_sha256, pin.title, "", pin.level});
+  return report;
+}
+
+// The registry's mount of a granted map makes its pin the mounted one: the pin a server writes into its sessions and a client's
+// version-skew decision read it, and nothing else ever sets MountedPins in production.
+TEST_F(MapSessionPin, AMountedMapBecomesAMountedPin) {
+  const sp::MapPin arena = Pin("arena2", "1.0", kSourceA);
+  sp::NoteMapsGranted(GrantReport(arena));
+  EXPECT_TRUE(sp::MountedPins().empty());  // granted is not mounted: the registry has not mounted it yet
+  EXPECT_EQ(sp::ServerPinFor(arena.level), 0u);
+
+  sp::NoteMapsMounted({"arena2"});
+  ASSERT_EQ(sp::MountedPins().size(), 1u);
+  EXPECT_EQ(sp::MountedPins()[0].id, "arena2");
+  EXPECT_EQ(sp::MountedPins()[0].version, "1.0");
+  EXPECT_EQ(sp::ServerPinFor(arena.level), sp::PinValue(arena));
+}
+
+TEST_F(MapSessionPin, AMountedPinIsKeptWhenAnotherMapMounts) {
+  sp::NoteMapsGranted(GrantReport(Pin("arena2", "1.0", kSourceA)));
+  sp::NoteMapsMounted({"arena2"});
+  sp::NoteMapsGranted(GrantReport(Pin("dock", "2.0", kSourceB)));
+  sp::NoteMapsMounted({"dock"});
+  ASSERT_EQ(sp::MountedPins().size(), 2u);
+  EXPECT_EQ(sp::MountedPins()[0].id, "arena2");
+  EXPECT_EQ(sp::MountedPins()[1].id, "dock");
+}
+
+TEST_F(MapSessionPin, AMapMountedWithNoGrantMakesNoPin) {
+  sp::NoteMapsMounted({"arena2"});
+  EXPECT_TRUE(sp::MountedPins().empty());
+}
+
+TEST_F(MapSessionPin, AClientDecidesSkewFromAMountedPin) {
+  const sp::MapPin mine = Pin("arena2", "1.0", kSourceA);
+  sp::ChannelView view;
+  view.listed = {{mine.level, "arena2"}};
+  sp::SetChannelView(view);
+  sp::NoteMapsGranted(GrantReport(mine));
+  sp::NoteMapsMounted({"arena2"});
+  EXPECT_EQ(sp::DecideClient(mine.level, sp::PinValue(mine)).action, sp::ClientAction::kNone);
+  EXPECT_EQ(sp::DecideClient(mine.level, sp::PinValue(Pin("arena2", "2.0", kSourceA))).action, sp::ClientAction::kLeave);
+}
+
+TEST(MapOwner, TheIdOfAMapOwnerIsTheIdAfterThePrefix) {
+  EXPECT_EQ(nevr_resource_sets::MapIdOfOwner("map:arena2"), "arena2");
+  EXPECT_EQ(nevr_resource_sets::MapIdOfOwner("map:"), "");
+  EXPECT_EQ(nevr_resource_sets::MapIdOfOwner("plugin_x"), "");
 }
 
 TEST_F(MapSessionPin, MountedPinsIsSafeDuringSetMountedPins) {

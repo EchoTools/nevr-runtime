@@ -77,6 +77,11 @@ inline bool IsMapOwner(const std::string& owner) {
   return owner.size() > kPrefixLength && owner.compare(0, kPrefixLength, kMapOwnerPrefix) == 0;
 }
 
+// The map id of a map owner ("map:<id>"); empty when `owner` is not a map owner.
+inline std::string MapIdOfOwner(const std::string& owner) {
+  return IsMapOwner(owner) ? owner.substr(sizeof(kMapOwnerPrefix) - 1) : std::string();
+}
+
 const char* RefusalName(Refusal refusal);
 
 struct Outcome {

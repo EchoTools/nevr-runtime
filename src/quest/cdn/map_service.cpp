@@ -49,7 +49,9 @@ std::string JoinOwners(const std::vector<std::string>& owners) {
 void OnMount(const nevr_resource_sets::MountReport& report) {
   const MountOutcome outcome = ApplyMount(g_granted_owners(), report);
   // The registry's mount completed: a join held for one of these maps replays its level load (a no-op until the Quest installs a hold).
-  nevr_map_session_pin::NoteMapsMounted(outcome.mounted);
+  std::vector<std::string> mounted_ids;  // the outcome names owners ("map:<id>"); the session pin keys its maps by id
+  for (const std::string& owner : outcome.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
+  nevr_map_session_pin::NoteMapsMounted(mounted_ids);
   sentinel::LogFields(outcome.withdrawn.empty() ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kWarn, "map_summary",
                       {{"stage", "mount"},
                        {"mounted", outcome.mounted.size()},
@@ -149,6 +151,7 @@ bool MountLaterNow(std::uint64_t (*records)(), bool (*has)(std::uint64_t type, s
 // mount_on_demand (ChannelConfig), as on the PC.
 nevr_maps::MountReport MountGranted(State* state, const std::vector<std::string>& groups, const std::vector<std::string>& asked) {
   const nevr_maps::MountReport mounted = state->channel->MountGroups(groups, NowUtc(), asked);
+  nevr_map_session_pin::NoteMapsGranted(mounted);  // the pins wait for the registry's mount (NoteMapsMounted)
   g_granted_owners().clear();  // the observer decides the grants of this mount only
   for (const std::string& id : mounted.mounted) {
     g_granted_owners().push_back(std::string(nevr_resource_sets::kMapOwnerPrefix) + id);
@@ -186,6 +189,7 @@ bool Start(nevr_cdn::Env* env, const nevr_map_channel::Settings& settings, nevr_
     return false;  // the core logged why (not_configured or the refusal); nothing was granted, no thread starts
   }
   for (const std::string& id : boot.report.mounted) g_granted_owners().push_back(std::string(nevr_resource_sets::kMapOwnerPrefix) + id);
+  nevr_map_session_pin::NoteMapsGranted(boot.report);  // the pins wait for the registry's mount (NoteMapsMounted)
   // A session success asks for its group, and the session pin for a map of it the Quest lacks: both land in the request entry, which
   // the worker serves below (core/map_request.h, the PC's InstallClientRequests). The pin reads the boot's view until a pass lists more.
   state->requests = std::make_unique<nevr_maps::MapRequests>(*env);
