@@ -60,17 +60,16 @@ const char* ReadScript(const char* path, std::vector<std::uint8_t>* bytes, std::
 }
 
 // One map_script record per Register: Info when the script is held, Warning with the token when it is refused.
-// KNOWN-WRONG #TBD: the Quest records are sentinel "map_script" records, not the [NEVR.MAPS] tag the PC provider logs under
-// (docs/standards/logging.md, the [NEVR.MAPS] row); the Quest sentinel has no tag table row of its own for them.
+// Every record carries tag=NEVR.MAPS as its first field (kMapsTag), the tag the PC provider logs its records under.
 const char* Outcome(const char* owner, std::uint64_t hash, const char* reason, const std::string& detail) {
   char hex[kHexStringBytes];
   if (reason == nullptr) {
     sentinel::LogFields(sentinel::LogLevel::kInfo, "map_script",
-                        {{"op", "register"}, {"result", "held"}, {"owner", owner}, {"hash", sentinel::HexString(hex, hash)},
+                        {{"tag", kMapsTag}, {"op", "register"}, {"result", "held"}, {"owner", owner}, {"hash", sentinel::HexString(hex, hash)},
                          {"route", "apk"}, {"held", HeldCount()}});
   } else {
     sentinel::LogFields(sentinel::LogLevel::kWarn, "map_script",
-                        {{"op", "register"}, {"result", "refused"}, {"owner", owner != nullptr ? owner : "(null)"},
+                        {{"tag", kMapsTag}, {"op", "register"}, {"result", "refused"}, {"owner", owner != nullptr ? owner : "(null)"},
                          {"hash", sentinel::HexString(hex, hash)}, {"reason", reason}, {"detail", detail.c_str()},
                          {"consequence", "the map's set may not carry this script; the map is not mounted with it"}});
   }
@@ -97,7 +96,7 @@ const char* RegisterIn(const char* libraryDir, const char* owner, std::uint64_t 
   if (const char* reason = nevr_map_script::DigestRefusal(actual, digest)) return Outcome(owner, hash, reason, actual);
   const nevr_script_image::ImageVerdict verdict = nevr_script_image::CheckElfScript(bytes.data(), bytes.size());
   if (!verdict.ok()) return Outcome(owner, hash, nevr_map_script::ImageRefusalToken(verdict.reason), verdict.detail);
-  return Outcome(owner, hash, Admit(owner, hash), "");
+  return Outcome(owner, hash, Admit(owner, hash, digest.c_str()), "");
 }
 
 const char* Register(const char* owner, std::uint64_t hash, const char* sha256, std::uint64_t pinned_bytes) {

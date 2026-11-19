@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <set>
+#include <string>
 
 #include "core/map_script_check.h"
 #include "hook_log.h"
@@ -315,6 +317,7 @@ enum State : std::uint8_t { kHeld = 1, kServed = 2, kPulling = 3, kWithdrawn = 4
 struct Slot {
   std::uint64_t hash = 0;            // immutable once the slot is published
   char owner[kOwnerCapacity] = {};   // immutable once the slot is published
+  char sha256[nevr_cdn::kSha256HexChars + 1] = {};  // the pinned digest (empty for a marker slot); immutable once published
   std::atomic<std::uint8_t> state{0};
   std::atomic<bool> logged{false};   // map_script_served written
 };
@@ -323,6 +326,11 @@ Slot g_slots[kMaxMapScripts];
 std::atomic<std::uint32_t> g_used{0};  // slots [0, g_used) are published; release-stored after the slot is written
 std::mutex& g_writers() {
   static std::mutex instance;  // function-local: no load-time initializer in the sentinel (tools/check_quest_static_init.sh)
+  return instance;
+}
+
+std::set<std::string>& RevokedDigests() {
+  static std::set<std::string> instance;  // function-local: no load-time initializer; read and written under g_writers()
   return instance;
 }
 
@@ -339,13 +347,13 @@ bool RedirectHolds(std::uint64_t hash) noexcept {
 void LogRefusedWithdraw(const char* owner, const char* reason, std::uint64_t hash) noexcept {
   char hex[19];
   sentinel::LogFields(sentinel::LogLevel::kWarn, "map_script",
-                      {{"op", "withdraw"}, {"owner", owner}, {"refused", reason}, {"hash", sentinel::HexString(hex, hash)},
+                      {{"tag", kMapsTag}, {"op", "withdraw"}, {"owner", owner}, {"refused", reason}, {"hash", sentinel::HexString(hex, hash)},
                        {"consequence", "the game loaded this map script, so the map keeps it for the process"}});
 }
 
 }  // namespace
 
-const char* Admit(const char* owner, std::uint64_t hash) noexcept {
+const char* Admit(const char* owner, std::uint64_t hash, const char* sha256) noexcept {
   if (owner == nullptr || owner[0] == '\0' || std::strlen(owner) >= kOwnerCapacity) return "bad_owner";
   if (hash == 0) return "bad_hash";
   const std::lock_guard<std::mutex> lock(g_writers());
@@ -353,8 +361,7 @@ const char* Admit(const char* owner, std::uint64_t hash) noexcept {
   // KNOWN-WRONG #TBD: stock_hash is set only for the hashes the combat redirect rewrites (RedirectHolds), not for every stock
   // library in the APK (465 in script_image_rules.h's Quest set), so a manifest that pins one of those is held. ADR 0048
   // decision 6 refuses every stock hash; the PC provider (script_provider.cpp RegisterHeld/CheckClaimLocked) does.
-  // KNOWN-WRONG #TBD: facts.revoked is never set on Quest (no revoked set in this table), so a revoked digest is held here
-  // where the PC provider (SetRevoked) drops and refuses it. ADR 0048 decision 10.
+  facts.revoked = sha256 != nullptr && RevokedDigests().count(sha256) != 0;
   facts.stock = RedirectHolds(hash);
   const std::uint32_t used = g_used.load(std::memory_order_relaxed);
   for (std::uint32_t i = 0; i < used; ++i) {
@@ -368,6 +375,10 @@ const char* Admit(const char* owner, std::uint64_t hash) noexcept {
   Slot& slot = g_slots[used];
   slot.hash = hash;
   std::memcpy(slot.owner, owner, std::strlen(owner) + 1);
+  slot.sha256[0] = '\0';
+  if (sha256 != nullptr && std::strlen(sha256) <= nevr_cdn::kSha256HexChars) {
+    std::memcpy(slot.sha256, sha256, std::strlen(sha256) + 1);
+  }
   slot.logged.store(false, std::memory_order_relaxed);
   slot.state.store(kHeld, std::memory_order_relaxed);
   g_used.store(used + 1, std::memory_order_release);
@@ -415,6 +426,7 @@ std::size_t Withdraw(const char* owner) noexcept {
     if (used == kMaxMapScripts) return 0;
     Slot& marker = g_slots[used];
     marker.hash = 0;
+    marker.sha256[0] = '\0';
     std::memcpy(marker.owner, owner, std::strlen(owner) + 1);
     marker.logged.store(false, std::memory_order_relaxed);
     marker.state.store(kWithdrawn, std::memory_order_relaxed);
@@ -422,9 +434,32 @@ std::size_t Withdraw(const char* owner) noexcept {
   }
   if (dropped != 0) {
     sentinel::LogFields(sentinel::LogLevel::kInfo, "map_script",
-                        {{"op", "withdraw"}, {"owner", owner}, {"dropped", static_cast<long long>(dropped)}});
+                        {{"tag", kMapsTag}, {"op", "withdraw"}, {"owner", owner}, {"dropped", static_cast<long long>(dropped)}});
   }
   return dropped;
+}
+
+void SetRevoked(const std::vector<std::string>& revoked_sha256) {
+  const std::lock_guard<std::mutex> lock(g_writers());
+  RevokedDigests().insert(revoked_sha256.begin(), revoked_sha256.end());
+  const std::uint32_t used = g_used.load(std::memory_order_relaxed);
+  for (std::uint32_t i = 0; i < used; ++i) {
+    Slot& slot = g_slots[i];
+    if (slot.sha256[0] == '\0' || RevokedDigests().count(slot.sha256) == 0) continue;
+    char hex[19];
+    std::uint8_t expected = kHeld;
+    if (slot.state.compare_exchange_strong(expected, kWithdrawn, std::memory_order_acq_rel)) {
+      sentinel::LogFields(sentinel::LogLevel::kWarn, "map_script",
+                          {{"tag", kMapsTag}, {"op", "drop"}, {"owner", slot.owner}, {"hash", sentinel::HexString(hex, slot.hash)},
+                           {"reason", "revoked"}, {"sha256", slot.sha256},
+                           {"consequence", "the manifest revokes it; it is no longer held"}});
+    } else if (expected == kServed) {
+      sentinel::LogFields(sentinel::LogLevel::kWarn, "map_script",
+                          {{"tag", kMapsTag}, {"op", "drop"}, {"owner", slot.owner}, {"hash", sentinel::HexString(hex, slot.hash)},
+                           {"refused", "revoked_not_dropped"}, {"sha256", slot.sha256},
+                           {"consequence", "the game loaded this library, so it stays for the process"}});
+    }
+  }
 }
 
 bool Holds(const char* owner, std::uint64_t hash) noexcept {
@@ -463,7 +498,7 @@ void NoteLoad(const char* name) noexcept {
     if (!slot.logged.exchange(true, std::memory_order_acq_rel)) {
       char hex[19];
       sentinel::LogFields(sentinel::LogLevel::kInfo, "map_script_served",
-                          {{"name", name}, {"owner", slot.owner}, {"hash", sentinel::HexString(hex, hash)},
+                          {{"tag", kMapsTag}, {"name", name}, {"owner", slot.owner}, {"hash", sentinel::HexString(hex, hash)},
                            {"route", "apk"}});
     }
     return;
@@ -477,8 +512,10 @@ void ResetForTest() noexcept {
     slot.owner[0] = '\0';
     slot.state.store(0, std::memory_order_relaxed);
     slot.logged.store(false, std::memory_order_relaxed);
+    slot.sha256[0] = '\0';
   }
   g_used.store(0, std::memory_order_release);
+  RevokedDigests().clear();
 }
 
 }  // namespace map_scripts

@@ -24,6 +24,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "nevr/plugin_interface.h"
 
@@ -135,11 +137,21 @@ inline constexpr std::size_t kOwnerCapacity = nevr_resource_sets::kMaxMapOwnerBy
 // sets it from the device fact; zero, the default, refuses every script not_configured.
 void SetByteLimit(std::uint64_t byte_limit) noexcept;
 
+// The tag every map_script record of this table carries, as the PC provider's records do (docs/standards/logging.md, the
+// [NEVR.MAPS] row): the sentinel log has no tag column, so it is the record's first field, key "tag".
+inline constexpr char kMapsTag[] = "NEVR.MAPS";
+
 // Admit's refusal tokens: bad_owner (null, empty or too long), bad_hash (0), then the shared claim order
-// (core/map_script_check.h ClaimRefusal): withdrawn (the owner was withdrawn this process), duplicate (another live entry
-// holds the hash), stock_hash (the stock redirect holds it); then table_full. nullptr when admitted. Called by Register after
-// the file checks; tests call it directly.
-const char* Admit(const char* owner, std::uint64_t hash) noexcept;
+// (core/map_script_check.h ClaimRefusal): withdrawn (the owner was withdrawn this process), revoked (`sha256`, the file's
+// digest, is on the revocation list SetRevoked holds; nullptr names no digest, so it is never revoked), duplicate (another
+// live entry holds the hash), stock_hash (the stock redirect holds it); then table_full. nullptr when admitted. Called by
+// Register after the file checks; tests call it directly.
+const char* Admit(const char* owner, std::uint64_t hash, const char* sha256 = nullptr) noexcept;
+
+// The manifest's revoked sha-256 digests (docs/adr/0048 decision 10), as the PC provider's SetRevoked takes them: added to the
+// set Admit refuses, and every entry held under one of them that the game has not loaded is dropped (logged reason=revoked).
+// An entry the game has loaded stays, as the library cannot be unloaded mid-session (logged revoked_not_dropped).
+void SetRevoked(const std::vector<std::string>& revoked_sha256);
 
 // Drops every script `owner` holds and returns how many. Refuses (returns 0, logs map_script refused=withdraw_after_load) when
 // the game has loaded one of them: a library the game loaded is never pulled. A load that races the withdraw keeps that one

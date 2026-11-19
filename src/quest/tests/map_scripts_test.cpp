@@ -92,6 +92,51 @@ void TableRules() {
   ms::ResetForTest();
 }
 
+// ADR 0048 decision 10: a revoked digest is refused at Admit and an entry held under one is dropped, as the PC provider does;
+// a loaded entry stays. Every record of the table carries tag=NEVR.MAPS, the tag the PC provider logs under.
+void RevokedDigestsAndTheMapsTag() {
+  ms::ResetForTest();
+  const std::string revoked(kDigestChars, 'a');
+  const std::string other(kDigestChars, 'b');
+  const std::string kept(kDigestChars, 'c');
+  QCHECK(ms::Admit("map:a", kMap, revoked.c_str()) == nullptr);
+  QCHECK(ms::Admit("map:a", kMap + 1, other.c_str()) == nullptr);
+  QCHECK(ms::Admit("map:b", kMap + 2, kept.c_str()) == nullptr);
+  g_lines.clear();
+  ms::SetRevoked({revoked, kept});
+  QCHECK(!ms::Holds("map:a", kMap) && ms::Holds("map:a", kMap + 1) && ms::Holds("map:b", kMap + 2) == false);
+  QCHECK(g_level == sentinel::LogLevel::kWarn);
+  QCHECK(g_lines.find("\"tag\":\"NEVR.MAPS\"") != std::string::npos);
+  QCHECK(g_lines.find("\"reason\":\"revoked\"") != std::string::npos);
+  QCHECK(TokenIs(ms::Admit("map:c", kMap + 3, revoked.c_str()), "revoked"));
+  QCHECK(ms::Admit("map:c", kMap + 3, other.c_str()) == nullptr);
+  QCHECK(ms::Admit("map:d", kMap + 4) == nullptr);  // no digest named: never revoked
+
+  // A loaded entry is not pulled.
+  ms::ResetForTest();
+  QCHECK(ms::Admit("map:a", kMap, revoked.c_str()) == nullptr);
+  ms::NoteLoad(kMapName);
+  g_lines.clear();
+  ms::SetRevoked({revoked});
+  QCHECK(ms::Holds("map:a", kMap));
+  QCHECK(g_lines.find("revoked_not_dropped") != std::string::npos);
+  ms::ResetForTest();
+}
+
+// A held and a refused Register both carry the tag.
+void RegisterRecordsCarryTheMapsTag() {
+  ms::ResetForTest();
+  const std::string dir = MakeDir();
+  const std::string sha = WriteLib(dir, kMapName, Image{}.Build());
+  g_lines.clear();
+  QCHECK(ms::RegisterIn(dir.c_str(), "map:a", kMap, sha.c_str()) == nullptr);
+  QCHECK(g_lines.find("\"tag\":\"NEVR.MAPS\"") != std::string::npos && g_lines.find("\"result\":\"held\"") != std::string::npos);
+  g_lines.clear();
+  QCHECK(TokenIs(ms::RegisterIn(dir.c_str(), "map:a", kMap, std::string(kDigestChars, '0').c_str()), "sha_mismatch"));
+  QCHECK(g_lines.find("\"tag\":\"NEVR.MAPS\"") != std::string::npos);
+  ms::ResetForTest();
+}
+
 void StockRedirectUnchanged() {
   ms::ResetForTest();
   sr::ResetForTest();
@@ -164,6 +209,8 @@ int main() {
   sentinel::SetLogSink(&Capture);
   ms::SetByteLimit(kTestByteLimit);
   TableRules();
+  RevokedDigestsAndTheMapsTag();
+  RegisterRecordsCarryTheMapsTag();
   StockRedirectUnchanged();
   RegisterChecksThePackagedFile();
   WithdrawnOwnerWithNothingHeldIsBarred();
