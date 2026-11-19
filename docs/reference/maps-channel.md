@@ -73,8 +73,9 @@ Downloaded maps live in `<nEVR root>\cache\maps\` (`MapsCacheDir`, `src/core/nev
   on the worker's own thread): a refused request is never left queued with no pass to run it. Requests inside one gap share
   that one pass, and a request that arrives during a pass is run by the next one.
 - `StopFetch` (`src/runtime/content/map_channel.cpp`) stops the request entry first, so later requests are refused and
-  the waiting ones are answered `cancelled`. It has no caller, so the PC shutdown path does not stop the fetch.
-  KNOWN-WRONG #TBD.
+  the waiting ones are answered `cancelled`, then stops the worker, waiting at most `kStopWait`. A client's normal exit calls it before
+  `GameMainWrapperHook` returns, and every other shutdown calls it in `PerformGracefulShutdown` before `ForceFatalExit`
+  (`src/runtime/lifecycle/crash_recovery.cpp`).
 
 ### On-demand fetch and the request entry (ADR 0048 decision 16)
 
@@ -265,7 +266,6 @@ PC `echovr.exe` address and runs from the PC runtime's frame; the Quest's sessio
 
 Every `KNOWN-WRONG #TBD` on this page marks a part the code states is not wired yet:
 
-- `StopFetch` has no caller, so the PC shutdown path does not stop the background fetch.
 - `SetMountedPins` and `MountedPins` have no production caller, so a client does not decide a version skew from the mounted pins.
 - `RegistrationEntries` has no caller, so a server does not report its pin at registration.
 - No local level name or local map id is supplied on either platform, so local precedence does not skip any CDN map.
