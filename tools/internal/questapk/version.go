@@ -19,13 +19,20 @@ import (
 //
 //	versionCode = major * 10^7 + minor * 10^5 + patch * 10^3 + slot
 //	a release       X.Y.Z                  slot 999
-//	a development   X.Y.Z-dev.N+<sha>      slot N (N = commits since the highest reachable release tag, 0..998)
+//	a candidate     X.Y.Z-rc.N             slot 990 + N (N 1..8)
+//	a development   X.Y.Z-dev.N+<sha>      slot N (N = commits since the highest reachable release tag, 0..990)
+//
+// The slots keep semantic-version precedence (semver.org item 11.4: "dev" sorts before "rc", and both before the
+// release), so a headset moves from a development build to a candidate, and from a candidate to its release, as an
+// upgrade.
 const (
 	majorScale   = 10_000_000
 	minorScale   = 100_000
 	patchScale   = 1_000
 	releaseSlot  = 999
-	maxDevN      = releaseSlot - 1
+	rcBaseSlot   = 990
+	maxRcN       = releaseSlot - 1 - rcBaseSlot
+	maxDevN      = rcBaseSlot
 	maxMajor     = 209
 	maxMinor     = 99
 	maxPatch     = 99
@@ -42,7 +49,7 @@ const (
 	androidNS                    = "http://schemas.android.com/apk/res/android"
 	manifestEntry                = "AndroidManifest.xml"
 	releaseTagPattern            = `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
-	versionPattern               = `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-dev\.(0|[1-9][0-9]*)(?:-(?:store|combat))?\+[0-9a-f]{7,40})?$`
+	versionPattern               = `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-dev\.(0|[1-9][0-9]*)(?:-(?:store|combat))?\+[0-9a-f]{7,40}|-rc\.([1-9][0-9]*))?$`
 	nodeNameManifest             = "manifest"
 	versionCodeAttr              = "versionCode"
 	versionCodeMajorAttr         = "versionCodeMajor"
@@ -79,10 +86,12 @@ func versionErr(format string, args ...any) error {
 	return &VersionError{Msg: fmt.Sprintf(format, args...)}
 }
 
-// parts is a version string split into its fields. release is true for X.Y.Z; otherwise n is the development distance.
+// parts is a version string split into its fields. release is true for X.Y.Z; rc is the candidate number of
+// X.Y.Z-rc.N (0 otherwise); otherwise n is the development distance.
 type parts struct {
 	major, minor, patch int
 	release             bool
+	rc                  int
 	n                   int
 }
 
@@ -92,8 +101,11 @@ func parseParts(version string) (parts, bool) {
 	if m == nil {
 		return parts{}, false
 	}
-	p := parts{major: satAtoi(m[1]), minor: satAtoi(m[2]), patch: satAtoi(m[3]), release: m[4] == ""}
-	if !p.release {
+	p := parts{major: satAtoi(m[1]), minor: satAtoi(m[2]), patch: satAtoi(m[3]), release: m[4] == "" && m[5] == ""}
+	switch {
+	case m[5] != "":
+		p.rc = satAtoi(m[5])
+	case m[4] != "":
 		p.n = satAtoi(m[4])
 	}
 	return p, true
@@ -117,7 +129,10 @@ type fieldLimit struct {
 // limitedFields is the parts of version the rule limits, in the order the messages name them.
 func limitedFields(p parts) []fieldLimit {
 	fields := []fieldLimit{{"major", p.major, maxMajor}, {"minor", p.minor, maxMinor}, {"patch", p.patch, maxPatch}}
-	if !p.release {
+	switch {
+	case p.rc > 0:
+		fields = append(fields, fieldLimit{"release candidate N", p.rc, maxRcN})
+	case !p.release:
 		fields = append(fields, fieldLimit{"development distance N", p.n, maxDevN})
 	}
 	return fields
@@ -147,7 +162,7 @@ func FieldWarnings(version string) []string {
 		return nil
 	}
 	var out []string
-	if !p.release && p.n > warnDevN && p.n <= maxDevN {
+	if !p.release && p.rc == 0 && p.n > warnDevN && p.n <= maxDevN {
 		out = append(out, fmt.Sprintf("version '%s': development distance N %d is above %d; the versionCode rule refuses above %d",
 			version, p.n, warnDevN, maxDevN))
 	}
@@ -165,13 +180,16 @@ func FieldWarnings(version string) []string {
 func VersionCodeFor(version string) (int, error) {
 	p, ok := parseParts(version)
 	if !ok {
-		return 0, versionErr("version '%s' is neither X.Y.Z nor X.Y.Z-dev.N+<sha> (a release tag, or a development build)", version)
+		return 0, versionErr("version '%s' is neither X.Y.Z, X.Y.Z-rc.N nor X.Y.Z-dev.N+<sha> (a release tag, a release candidate, or a development build)", version)
 	}
 	if problems := FieldProblems(version); len(problems) > 0 {
 		return 0, versionErr("%s", strings.Join(problems, "; "))
 	}
 	slot := releaseSlot
-	if !p.release {
+	switch {
+	case p.rc > 0:
+		slot = rcBaseSlot + p.rc
+	case !p.release:
 		slot = p.n
 	}
 	return p.major*majorScale + p.minor*minorScale + p.patch*patchScale + slot, nil

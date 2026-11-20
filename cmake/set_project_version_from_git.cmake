@@ -97,15 +97,17 @@ function(set_project_version_from_git)
     OUTPUT_STRIP_TRAILING_WHITESPACE)
 
   # A release is a CI build exactly on a release tag: GitHub Actions (GITHUB_ACTIONS=true), a tag ref
-  # (GITHUB_REF_TYPE=tag) whose name is a plain vX.Y.Z (GITHUB_REF_NAME) and names the commit being built.
-  # Its version is exactly X.Y.Z (v5.0.0 -> 5.0.0).
+  # (GITHUB_REF_TYPE=tag) whose name is vX.Y.Z or a release candidate vX.Y.Z-rc.N (GITHUB_REF_NAME) and names
+  # the commit being built. Its version is exactly the tag without the v (v5.0.0 -> 5.0.0, v6.19.0-rc.1 ->
+  # 6.19.0-rc.1), so a candidate never reports itself as the release it precedes.
   set(_nevr_is_release FALSE)
   set(_nevr_ref "$ENV{GITHUB_REF_NAME}")
   if("$ENV{GITHUB_ACTIONS}" STREQUAL "true" AND "$ENV{GITHUB_REF_TYPE}" STREQUAL "tag"
-     AND _nevr_ref MATCHES "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+     AND _nevr_ref MATCHES "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-rc\\.[1-9][0-9]*)?$")
     set(_nevr_rel_major "${CMAKE_MATCH_1}")
     set(_nevr_rel_minor "${CMAKE_MATCH_2}")
     set(_nevr_rel_patch "${CMAKE_MATCH_3}")
+    set(_nevr_rel_pre "${CMAKE_MATCH_4}")
     execute_process(
       COMMAND ${GIT_EXECUTABLE} rev-parse --verify -q "${_nevr_ref}^{commit}"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -124,7 +126,7 @@ function(set_project_version_from_git)
 
   if(_nevr_is_release)
     set(_nevr_tag "${_nevr_ref}")
-    set(_nevr_version "${_nevr_rel_major}.${_nevr_rel_minor}.${_nevr_rel_patch}")
+    set(_nevr_version "${_nevr_rel_major}.${_nevr_rel_minor}.${_nevr_rel_patch}${_nevr_rel_pre}")
     set(_nevr_distance 0)
     set(_nevr_num_major "${_nevr_rel_major}")
     set(_nevr_num_minor "${_nevr_rel_minor}")
