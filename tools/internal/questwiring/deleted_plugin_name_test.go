@@ -65,6 +65,10 @@ var deletedPluginAllowed = map[string][]allowance{
 	"docs/reference/example-config.yaml": {
 		{"files/" + deletedWord, "the data directory on players' devices, which a player looks in (legacy_switch.h kDataSubdir)"},
 	},
+	"docs/adr/0049-release-load-check.md": {
+		{"lib" + deletedWord + ".so", "the plugin library's file name inside the v6.17.0 hook-profile APK the ADR measured (a file in a released build)"},
+		{"_" + deletedWord + ".so", "the script-redirect libraries' name tail inside the APKs released at v6.17.0, which the ADR's check and fixtures name"},
+	},
 	// One entry per file. A change that keeps a name adds its entry above this line.
 }
 
