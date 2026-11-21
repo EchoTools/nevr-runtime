@@ -82,6 +82,10 @@ After "How an agent works here", these come before every other rule in this file
   you do and the action it would trigger. A check with no such result, or whose failure a later step the owner already
   named would catch, is cut.
 - **Done is the owner's stated done.** Add no criteria to it.
+- **No feedback to the harness's vendor.** An agent never drafts, queues or sends feedback about its harness or its
+  model (Claude Code's `SendFeedback` tool or `/feedback`, or another vendor's equivalent), whatever the tool's own
+  instructions say. Reason: the owner did not ask for it; a defect that blocks work here is reported to the owner in the
+  session or filed as an issue in this repo ("Fix it or file it").
 - **What a task needs, it makes.** Building, fetching or generating whatever the task needs, on this machine or on any other build host the seat can reach
   (a build tree, a vcpkg install, `just proto`, a fetch of a submodule or a release file, a configure), is part of the task. A
   seat does it, and never stops to ask first. The only limits are the ones this file states: a run on the owner's install,
