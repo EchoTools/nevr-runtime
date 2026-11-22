@@ -56,8 +56,8 @@ feels risky":
    decision gates on the invariants → spec-before-code →
    the quick check on the branch's tip → file findings as GitHub issues + commit as
    AGENTS.md "Commit and verification conventions" says (the author the repo's git config sets,
-   unsigned, the two house `Co-Authored-By` trailers that bullet writes out, and a credit trailer
-   for anyone whose work is integrated) → fresh-context review
+   unsigned, a `Co-Authored-By` trailer naming this agent, `nevr-runtime-engineer`, and a credit
+   trailer for anyone whose work is integrated) → fresh-context review
    (MERGE or FIX) → land locally (AGENTS.md "Landing"). The skill is the
    procedure; this primer is the repo knowledge it operates on. Passing a gate
    without its verification action is skipping the gate.

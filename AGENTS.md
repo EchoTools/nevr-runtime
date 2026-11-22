@@ -124,11 +124,23 @@ After "How an agent works here", these come before every other rule in this file
 ## Commits, versions and requirement words
 
 - **Commit subjects** follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `<type>[(scope)][!]: <description>`. Types: `feat` (a feature), `fix` (a bug fix), `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. A breaking change is marked with `!` before the colon or a `BREAKING CHANGE:` footer. Per spec item 15, types are case-insensitive. `tools/check_pr_title.py --title "<subject>"` checks a subject line against this form.
-- **Credit the people whose work we integrate, every time.** A commit that draws on a person's code, patch, research
-  or findings carries a `Co-Authored-By` trailer for that person, alongside the house trailers: their GitHub noreply
-  address, `<id>+<login>@users.noreply.github.com` (`gh api users/<login>` gives the id). Someone with no GitHub
-  account is credited by name in the commit body and in the README thanks. The commit that lands on `main` keeps those
-  trailers.
+- **Credit the people whose work we integrate, every time.** Three cases, by what we do with their code:
+  1. **Our own code.** The author is the user and the one trailer names the agent or skill ("Commit identity").
+  2. **A person's code that we change** (any difference in the code from theirs; a difference only in a commit message
+     is not a change). The author is the user. The commit carries the agent's trailer and one `Co-Authored-By` for each
+     person whose code, patch, research or findings it draws on, with their GitHub noreply address,
+     `<id>+<login>@users.noreply.github.com` (`gh api users/<login>` gives the id). The code says it too, at the file's
+     top or the function, in the form the tree uses: `Ported from <login>'s <file or function> (<commit or URL>)`
+     (`src/runtime/combat/loc_script.h`: "Ported from he_is_the_cat's fix_loc_fx.py (read as text at 82ad7ba)"). No
+     comment credits the repository's owner: the licence does that.
+  3. **A person's code taken verbatim.** Brought in untouched (`git cherry-pick` or `git am` of their commit), it keeps
+     their authorship: the author and date are theirs. Once anything is squashed onto it (a better description, a code
+     fix), the commit is ours: the author is the user, who made it and is accountable for it, and the person becomes a
+     `Co-Authored-By` with their GitHub noreply address, as in case 2. Squash with `git rebase --autosquash`, then
+     `git commit --amend --reset-author` and add the trailer.
+  Someone with no GitHub account is credited by name in the commit body and in the README thanks. The commit that lands
+  on `main` keeps those trailers. Commits already on `main` are not rewritten for this ("Do not rewrite pushed
+  history").
 - **Versions** follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Tags stay `vX.Y.Z`.
 - **Requirement words** (MUST, SHALL, SHOULD, MAY and their negations) follow
   [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) as clarified by
@@ -192,7 +204,7 @@ each one gives; do the step this way on yours:
 
 | Maintainers-only part | On your machine |
 | --- | --- |
-| "Commit identity" (author, trailer, signing) | Commit as yourself: the author is the person responsible, under the name and email they use on GitHub. No commit names an agent or a model as a co-author. Conventional prefix, one logical change per commit, and the same post-commit check. |
+| "Commit identity": signing | The rest of "Commit identity" holds for you as written: you are the author, and a commit an agent or skill wrote carries its trailer. Sign your commits or not, as your fork asks; the maintainers commit unsigned. |
 | "Ownership and cleanup": the ledger file | Keep the same ledger in a file of your own: a markdown table (artifact, owner, purpose, remove-when), one row per thing you create, the worktree directory or branch in the first cell and your handle, one word, in the second. Read it before deleting anything. Create worktrees under `.claude/worktrees/` in your clone, and run `REAP_LEDGER=<your ledger file> just reap-merged`: `tools/reap_merged.py` scans only `.claude/worktrees/`, defaults the ledger to `<work root>/LEDGER.md` (made with its header row when absent) when `REAP_LEDGER` is unset or empty, exits when a ledger it was named cannot be read, and keeps any worktree the ledger does not credit to an owner. |
 | "Builds" (builds and live game runs): the shared `nevr-live.slice` | Builds, verify and tests run as the plain recipe, with no job count, slice or `MemoryMax`; a live game run runs in its own scope in `nevr-live.slice` with `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. |
 | Scratch under `~/src/nevr-runtime-work/<agent>/` | The work root is `$NEVR_WORK_ROOT`, else `~/src/nevr-runtime-work` (`~` is your home directory), so the default works on any machine, and several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
@@ -1091,15 +1103,19 @@ Everything an agent learns goes in this repository's tracked files, or nowhere. 
 
 ## Commit and verification conventions
 
-> **Maintainers only.** The "Commit identity" and "Scratch dir" bullets. Contributors: see "For contributors", "Maintainers only, and what to do instead".
+> **Maintainers only.** The signing clause of the "Commit identity" bullet and the "Scratch dir" bullet. Contributors: see "For contributors", "Maintainers only, and what to do instead".
 
 - **Defects.** Track defects in GitHub issues.
-- **Commit identity.** The author is the identity the repo's local git config sets (never pass
-  `--author`), unsigned (`--no-gpg-sign`),
-  with the house trailer `Co-Authored-By: Andrew Bates <a@sprock.io>` and the credit trailers above, a
-  conventional prefix, and one logical change per commit. No commit names an agent or a model as an author or
-  co-author: no `Co-Authored-By` for Claude or any other agent. A commit the owner assigns to another identity is authored
-  by that identity, with the same house trailer. This bullet is the one place the house trailer is written out. You **SHALL** verify after each commit:
+- **Commit identity.** The author is the user: the name and email the repo's local git config sets (never pass
+  `--author`). A commit an agent or a skill wrote, or helped write, carries one trailer that names it:
+  `Co-Authored-By: <agent or skill name> <email>`, where the name is the agent definition or skill that did the work
+  (for example `nevr-work`, `nevr-runtime-engineer`) and the email is whatever address that agent uses. The trailer is how
+  the log shows which agent or skill made a change, and whether the repo's own (`nevr-work`) was used. No commit names a
+  person's address in this rule's place: a local instruction file outside the repository (the user's own `AGENTS.md`)
+  MAY set the address the trailer uses on that machine, and wins over this bullet for it. A commit that takes a person's
+  code adds their credit as "Credit the people whose work we integrate" says: a trailer beside the agent's when we change
+  their code or squash onto it, their own authorship only when we take their commit untouched. Conventional prefix, one logical change per commit. On the maintainers' machine commits are unsigned
+  (`--no-gpg-sign`). You **SHALL** verify after each commit:
   `git log --format='%h %G? %an %ae %(trailers:key=Co-Authored-By,valueonly)' -1`.
 - **GitHub account.** Every `gh` action a maintainer agent takes (issues, comments, releases) runs as the
   maintainers' seat account that `gh` is signed in to on the maintainers' machine, never another account.
