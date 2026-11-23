@@ -840,6 +840,9 @@ _release-quest-apk label tag store_apk variant pack pack_meta libs="":
     # is built at the tag beforehand, and the repack's stage-runtime refuses an empty file.
     runtime="build/android-arm64/sentinel/libnevr-runtime.so"
     [ -s "$runtime" ] || { echo "$label: baseline runtime not found (build the Quest sentinel at $tag first): $runtime" >&2; exit 1; }
+    # The core install method is linked into the runtime only when the configure linked it: the archive exists only then (CMake's
+    # NEVR_QUEST_INSTALL_LIB, src/quest/sentinel/CMakeLists.txt). The same test is build.yml's quest job's (#2756).
+    [ -s build/android-arm64/installer-lib/aarch64-linux-android/release/libnevr_install.a ] || { echo "$label: the core install method is not linked into $runtime: build/android-arm64/installer-lib/aarch64-linux-android/release/libnevr_install.a is missing; configure build/android-arm64 with -DNEVR_UPDATE_CORE=ON (cargo on PATH, ADR 0024), build the sentinel at $tag, then run this again" >&2; exit 1; }
     # The runtime's own NEVR-BUILD literal (core/build_identity.h) must name exactly this release and this commit: a local build is stamped
     # -dev, and a dev runtime never self-updates (src/quest/runtime/runtime_entry.cpp), so it must not ship as the release's.
     LC_ALL=C grep -aqP "\x00NEVR-BUILD ${ver//./\\.} ${tag_commit}\x00" "$runtime" || { echo "$label: $runtime does not carry the identity NEVR-BUILD $ver $tag_commit (a release-stamped build of the tag is required, not a development build)" >&2; exit 1; }

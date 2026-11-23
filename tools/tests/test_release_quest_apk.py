@@ -210,6 +210,10 @@ class RecipesRun(unittest.TestCase):
         self.head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         self.identity = b"\x00NEVR-BUILD 1.2.3 " + self.head.encode() + b"\x00"  # the runtime's literal (core/build_identity.h)
         self.runtime_built.write_bytes(b"baseline runtime built at the tag" + self.identity)
+        # A complete build at the tag: the core archive CMake writes only when the core is linked into the runtime (#2756).
+        self.core_archive = self.dir / "build" / "android-arm64" / "installer-lib" / "aarch64-linux-android" / "release" / "libnevr_install.a"
+        self.core_archive.parent.mkdir(parents=True)
+        self.core_archive.write_bytes(b"core install method archive")
 
     def just(self, *args, **extra_env):
         env = {**os.environ, "CALLS": str(self.calls), "VARIANTS": str(self.variants), "RUNTIMES": str(self.runtimes), **extra_env}
@@ -271,6 +275,32 @@ class RecipesRun(unittest.TestCase):
         self.assertNotEqual(again.returncode, 0)
         self.assertIn("baseline runtime not found", again.stderr)
         self.assertFalse(self.runtimes.exists(), "the repack ran without a runtime")
+
+    def test_a_runtime_the_core_is_not_linked_into_is_refused_before_the_repack(self):
+        """#2756: the core archive is written only when the configure linked the core install method into the runtime; with it
+        missing or empty, every release recipe refuses, naming the archive and the NEVR_UPDATE_CORE=ON fix, and nothing is repacked."""
+        result = self.release()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.runtimes.read_text().splitlines(), [str(self.runtime_built)])
+        self.runtimes.unlink()
+        refusal = ("the core install method is not linked into build/android-arm64/sentinel/libnevr-runtime.so: "
+                   "build/android-arm64/installer-lib/aarch64-linux-android/release/libnevr_install.a is missing; "
+                   "configure build/android-arm64 with -DNEVR_UPDATE_CORE=ON")
+        self.core_archive.unlink()
+        for run, label in ((self.release, "release-quest-reference-apk"), (self.default, "release-quest-apk"),
+                           (self.variant, "release-quest-variant-apk"), (self.arena, "release-quest-arena-apk"),
+                           (self.combat, "release-quest-combat-apk")):
+            with self.subTest(archive="missing", recipe=label):
+                refused = run()
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn(f"{label}: {refusal}", refused.stderr)
+                self.assertFalse(self.runtimes.exists(), "the repack ran with a runtime the core is not linked into")
+        self.core_archive.write_bytes(b"")
+        with self.subTest(archive="empty"):
+            refused = self.release()
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(f"release-quest-reference-apk: {refusal}", refused.stderr)
+            self.assertFalse(self.runtimes.exists(), "the repack ran with an empty core archive")
 
     def test_a_runtime_not_stamped_with_this_release_and_commit_is_refused_before_the_repack(self):
         for name, blob in (("a development build", b"\x00NEVR-BUILD 1.2.3-dev.4+abc1234 " + self.head.encode() + b"\x00"),

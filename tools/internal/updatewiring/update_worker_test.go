@@ -454,6 +454,33 @@ func TestATagRunLinksTheCoreIntoTheQuestRuntime(t *testing.T) {
 	lineBefore(t, asset, check, `cp "$runtime" "$runtime_out"`, "the runtime is published only after the core it links is found")
 }
 
+// #2756: a release APK packages the baseline libnevr-runtime.so that the sentinel built at the tag. A runtime whose build tree did not
+// link the core install method (no cargo at configure, or NEVR_UPDATE_CORE=OFF) never updates itself, so each release recipe that
+// goes through _release-quest-apk refuses it on the archive the link writes (NEVR_QUEST_INSTALL_LIB in src/quest/sentinel/CMakeLists.txt),
+// with the same archive test build.yml's quest job makes before it names the release asset.
+func TestTheReleaseApkRefusesARuntimeWithoutTheCore(t *testing.T) {
+	t.Parallel()
+	const suffix = "aarch64-linux-android/release/libnevr_install.a"
+	archive := "build/android-arm64/installer-lib/" + suffix
+	recipe := regexp.MustCompile(`(?s)\n_release-quest-apk [^\n]*\n.*?\n\n`).FindString(read(t, "justfile"))
+	if recipe == "" {
+		t.Fatal("justfile has no _release-quest-apk recipe")
+	}
+	refusal := regexp.MustCompile(`\n    \[ -s ` + regexp.QuoteMeta(archive) + ` \] \|\| \{ echo "\$label: [^"\n]*` +
+		regexp.QuoteMeta(archive) + `[^"\n]*NEVR_UPDATE_CORE=ON[^"\n]*" >&2; exit 1; \}\n`)
+	if !refusal.MatchString(recipe) {
+		t.Errorf("_release-quest-apk does not refuse a runtime when %s is missing, naming that file and the NEVR_UPDATE_CORE=ON fix", archive)
+	}
+	before(t, recipe, `[ -s "$runtime" ]`, `[ -s `+archive, "the core is checked once the runtime is found")
+	before(t, recipe, `[ -s `+archive, "just android-repack-apk", "the core is checked before the runtime is packaged")
+	if !strings.Contains(read(t, ".github/workflows/build.yml"), "test -s build/android-arm64/installer-lib/"+suffix) {
+		t.Errorf("build.yml's quest job does not test %s: the release recipe and the workflow would name different cores", archive)
+	}
+	if !strings.Contains(read(t, "src/quest/sentinel/CMakeLists.txt"), `"${NEVR_QUEST_INSTALL_DIR}/`+suffix+`"`) {
+		t.Errorf("src/quest/sentinel/CMakeLists.txt does not link the core at %s, the archive the release recipe checks", suffix)
+	}
+}
+
 // F5 (ADR 0024): a release the verifier refused is recorded by the core, so the next launch does not fetch it again.
 func TestARefusedReleaseIsRecordedByTheCore(t *testing.T) {
 	run := code(t, "src/core/update/engine_check.cpp")
