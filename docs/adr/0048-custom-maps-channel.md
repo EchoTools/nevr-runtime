@@ -195,6 +195,25 @@ process (a mounted set is never replaced: `mounted_other_version`), so the hold 
 Warning (`FailedCheckGoesAhead`): the session goes ahead on what is mounted. The server does not exit on an update, and nothing
 restarts it by itself (KNOWN-WRONG #TBD).
 
+A server's group fetch never evicts a map this process mounted (`FetchScope::in_use`, set by `FetchServerGroup` in
+`src/runtime/content/map_channel.cpp`): the running server serves its files. A whole-group fetch also keeps every map the group lists; what limits a group is the device's
+storage share (ADR 0045 decision 8), and no cap of its own applies. A fetch whose only failures are maps of its own (no room for one,
+its download or its package failed; `FetchReport::failed_maps` and `only_maps_failed`, `src/core/map_run.h`) still mounts what it
+stored (`MountsWhatStored`): a server mounts the rest of its group and names each failed map in a `map group partial` Warning, and a
+client's request mounts its other maps and fails only the failed map's request and join hold (`ReportForMap`). A fetch that failed
+as a whole (the manifest, the index write, a stop, an asked map the manifest does not list) mounts nothing, and a server's check
+Warning names its reason.
+
+A client's join hold for a map whose set a mount then refused (a stock key, a level that needs a resource nothing serves, or a
+shadow that could not be built) leaves at once with "Map <id> could not be loaded this run." (`NoteMapsRefused`): no mount this
+run can serve it. A grant whose set the worker registered after
+a running later mount took its sets is decided by the next mount's observer, not withdrawn by the running one
+(`GrantLedger::Take` with `AwaitsLaterMount`).
+
+Known limit: an eviction drops the map from the cache index, and writes the index, before it deletes the map's directory (`Evict`,
+`src/core/map_run.cpp`). A directory that cannot be deleted (a file in it held open by another process) keeps its bytes on disk while
+the budget counts them as freed, and the next fetch's garbage collection tries it again (`map_gc result=held`).
+
 ## Consequences
 
 - With no `maps.base_url`, nevr starts no thread, makes no directory, installs no hook and writes one Info record,
