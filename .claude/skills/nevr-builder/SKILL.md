@@ -58,10 +58,16 @@ skill does not say for a seam.
    a glob. A directory goes by AGENTS.md "Working practices"
    (Scratch is per agent): move the finished items into a holding directory under your own scratch root, list it, then
    `rm -r -- <literal holding dir>`; that is the one recursive removal.
-9. **Build-host limits.** A build, verify or test runs under `nice -n 19` with `CMAKE_BUILD_PARALLEL_LEVEL=8` and
-   `VCPKG_MAX_CONCURRENCY=8` in the environment, `GOMAXPROCS=4` for Go, and `-p 2` on `go test`. Never pass `-j` or
-   `--parallel` (AGENTS.md "Builds"). At most three heavy builds at once per seat, and never interrupt another agent's
-   build (AGENTS.md "Builds"). Never run `echovr.exe` yourself; for `wine`, see trap 17.
+9. **Build-host limits.** The limit is per seat, and a builder is part of the seat that dispatched it: the whole seat
+   stays within 8 compile jobs at once, at `nice -n 19`. A builder's build, verify or test therefore runs with
+   `CMAKE_BUILD_PARALLEL_LEVEL=2` and `VCPKG_MAX_CONCURRENCY=2` in the environment, `GOMAXPROCS=2` for Go and `-p 2` on
+   `go test`, and at most 4 builders compile at the same moment (4 x 2 = 8). The gate is a lock: the seat keeps 4 slot
+   files under its work root and a builder holds one of them with `flock` for exactly as long as its compile runs; the
+   brief names the wrapper that does this. While it waits for a slot a builder reads, writes code and prepares its
+   message; it does not start a build outside the wrapper. Never run a bare `ninja`, `make` or `cmake --build` (a bare
+   `ninja` uses every core), and never pass a job count above 2 (AGENTS.md "Builds": the count comes from the
+   environment). Never interrupt another agent's build (AGENTS.md "Builds"). Never run `echovr.exe` yourself; for
+   `wine`, see trap 17.
 10. **NOT_READY is not NOT_OFFERED.** One home: `nevr-combat-message`, section 5 (the retry rule of plugin API v10).
 11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
     `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the

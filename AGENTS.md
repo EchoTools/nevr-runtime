@@ -729,7 +729,11 @@ your seat name, for example `claude-main` or `codex`.
 - **Every live game run gets its own scope in `nevr-live.slice`:** `launch-client.sh`, `launch-server.sh`, `verify-server.sh`, scenario runs and a hand-launched client or server. `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. The slice is transient: it has no unit file, and systemd creates it with the first scope.
 - **Memory pressure pauses builds, not live runs.** While a live run is active, a build waits for it to exit. A live run is never stopped to make room for a build.
 - **Never interrupt another agent's build.**
-- **At most three heavy builds at once per seat,** so the usage window and memory both hold.
+- **A seat stays within 8 compile jobs at once, at `nice -n 19`, and the builders it dispatched are part of the seat,** so
+  the usage window and memory both hold. A builder compiles with `CMAKE_BUILD_PARALLEL_LEVEL=2` and
+  `VCPKG_MAX_CONCURRENCY=2` in its environment, and at most four builders compile at the same moment, each holding one
+  of four slot files under the seat's work root with `flock` for as long as its compile runs. A bare `ninja`, `make` or
+  `cmake --build` is never run (a bare `ninja` uses every core).
 - **Cached builds come from one fixed, clean checkout.** The build checkout is `<work root>/build-checkout/nevr-runtime`
   (`$NEVR_BUILD_CHECKOUT`), moved to the commit with `just build-checkout <rev>`, and a build there refuses unless
   `git status --porcelain` is empty (`tools/build_checkout.py guard`). The path never changes. The Quest build uses the
