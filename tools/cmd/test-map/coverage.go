@@ -131,7 +131,9 @@ type mapper struct {
 	incCache  map[string][]string
 	cov       cover
 	fallbacks []string
-	walks     []testmap.Scanner // the scanners of the tests that walk the tree (walkScanners)
+	walks     []testmap.Scanner             // the scanners of the tests that walk the tree (walkScanners)
+	note      func(format string, a ...any) // prints one line of the run's output (nil: none)
+	skipped   map[string]bool               // the trees already reported as configured for another checkout
 }
 
 // newMapper reads the tracked files of repo.
@@ -179,16 +181,78 @@ func (m *mapper) cover() error {
 	return nil
 }
 
-// tree returns the build tree named name from the first trees directory that holds it, or the failure that names the
-// directories searched and the recipe that makes it.
+// tree returns the build tree named name from the first trees directory that holds one configured for the checkout it lies
+// in, or the failure that names the directories searched and the recipe that makes it. A tree configured for another
+// checkout (foreignTree) is skipped with one printed line, once per tree; when it is the only one found, the failure names it.
 func (m *mapper) tree(name, recipe string) (string, error) {
+	var foreign []string
 	for _, trees := range m.trees {
 		dir := filepath.Join(trees, name)
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		st, err := os.Stat(dir)
+		if err != nil || !st.IsDir() {
+			continue
+		}
+		why := foreignTree(dir)
+		if why == "" {
 			return dir, nil
 		}
+		foreign = append(foreign, fmt.Sprintf("%s (%s)", dir, why))
+		if !m.skipped[dir] {
+			if m.skipped == nil {
+				m.skipped = map[string]bool{}
+			}
+			m.skipped[dir] = true
+			if m.note != nil {
+				m.note("skipped build tree %s: %s, so its paths are not this checkout's", dir, why)
+			}
+		}
+	}
+	if len(foreign) > 0 {
+		return "", failure{exitCannotMake, fmt.Sprintf("build tree %s is only found configured for another checkout: %s: run `%s` in this checkout to make it",
+			name, strings.Join(foreign, ", "), recipe)}
 	}
 	return "", failure{exitCannotMake, fmt.Sprintf("build tree %s is in none of %s: run `%s` to make it", name, strings.Join(m.trees, ", "), recipe)}
+}
+
+// cmakeHomeKey is the cache entry that names the source directory a tree was configured from.
+const cmakeHomeKey = "CMAKE_HOME_DIRECTORY"
+
+// foreignTree is "" when the tree at dir (<trees>/<name>) was configured for the checkout it lies in, that is, when its
+// CMakeCache.txt's CMAKE_HOME_DIRECTORY is that checkout (the tree's parent's parent) or a directory of it (the Quest trees
+// are configured from src/quest), or when it has no cache to say. Otherwise it is the reason: ninja prints such a tree's
+// sources as absolute paths of the other checkout, which norm cannot map, so it would cover nothing and hide the tree
+// that would. The same test as the cache check of tools/seed_build_tree.py: a tree is not used for another checkout.
+func foreignTree(dir string) string {
+	text, err := os.ReadFile(filepath.Join(dir, "CMakeCache.txt"))
+	if err != nil {
+		return ""
+	}
+	home := ""
+	for _, line := range strings.Split(string(text), "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), cmakeHomeKey+":"); ok {
+			if _, v, found := strings.Cut(rest, "="); found {
+				home = v
+			}
+			break
+		}
+	}
+	if home == "" {
+		return ""
+	}
+	checkout := resolved(filepath.Dir(filepath.Dir(dir)))
+	rel, err := filepath.Rel(checkout, resolved(home))
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return fmt.Sprintf("configured for another checkout: %s=%s, not under %s", cmakeHomeKey, home, checkout)
+}
+
+// resolved is p with its links followed when it exists, else p cleaned.
+func resolved(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
 }
 
 // norm is the repository path of a path ninja printed: relative to the build directory when it is, made absolute, and

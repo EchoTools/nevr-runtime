@@ -1,7 +1,7 @@
 {"component":"docs/reference","dir":"docs/reference"}
 {"file":"docs/reference/client-exit-path.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/content-pack-hosting.md","none":"documentation: only the scanners read it"}
-{"file":"docs/reference/content-packs.md","tests":["go:cmd/cargo-pack","go:cmd/content-pack-build","go:cmd/content-test-pack","go:internal/radpack","pytest:test_content_packs_doc"]}
+{"file":"docs/reference/content-packs.md","tests":["go:cmd/cargo-pack","go:cmd/content-pack-build","go:cmd/content-test-pack","go:cmd/test-go-tools","go:internal/questwiring","go:internal/radpack","pytest:test_content_packs_doc"]}
 {"file":"docs/reference/crash-report.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/curl-advisories.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/empty-server-ttl.md","none":"documentation: only the scanners read it"}
@@ -13,7 +13,7 @@
 {"file":"docs/reference/launcher-install-root.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/legacy-translator.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/load_timing.md","none":"documentation: only the scanners read it"}
-{"file":"docs/reference/maps-channel.md","none":"documentation: only the scanners read it"}
+{"file":"docs/reference/maps-channel.md","tests":["go:cmd/maps-probe","go:internal/probepkg"]}
 {"file":"docs/reference/matchmaking-module-reload.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/package-manifest-format.md","tests":["go:cmd/levelpack"]}
 {"file":"docs/reference/plugin-assets.md","none":"documentation: only the scanners read it"}

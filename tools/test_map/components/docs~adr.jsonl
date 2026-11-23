@@ -47,5 +47,5 @@
 {"file":"docs/adr/0046-combat-is-part-of-the-quest-runtime.md","tests":["go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0047-arena-is-the-default-build-and-combat-is-opted-into.md","tests":["go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0048-custom-maps-channel.md","tests":["go:internal/policy","pytest:test_adr_numbers"]}
-{"file":"docs/adr/0049-release-load-check.md","tests":["go:internal/policy","pytest:test_adr_numbers"]}
+{"file":"docs/adr/0049-release-load-check.md","tests":["go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0050-combat-message-schema.md","tests":["go:internal/policy","pytest:test_adr_numbers"]}

@@ -5,4 +5,4 @@
 {"file":"docs/standards/naming.md","tests":["go:internal/questwiring","pytest:test_naming_inventory","pytest:test_python_guard_scripts","pytest:test_runtime_dll_name"]}
 {"file":"docs/standards/planning.md","tests":["go:cmd/issue-prose","pytest:test_check_pr_issue_link","pytest:test_next_release_version","pytest:test_python_guard_scripts"]}
 {"file":"docs/standards/procedure-homes.txt","tests":["go:cmd/one-home","pytest:test_python_guard_scripts"]}
-{"file":"docs/standards/verification.md","tests":["go:internal/patchwiring","go:internal/questwiring","go:internal/updatewiring","pytest:test_python_guard_scripts"]}
+{"file":"docs/standards/verification.md","tests":["go:internal/measureopt","go:internal/patchwiring","go:internal/questwiring","go:internal/updatewiring","pytest:test_python_guard_scripts"]}

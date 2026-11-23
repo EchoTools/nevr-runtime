@@ -171,6 +171,7 @@ func (g *generator) do() int {
 	if err != nil {
 		return g.fail(err)
 	}
+	m.note = g.say
 	if err := m.cover(); err != nil {
 		return g.fail(err)
 	}

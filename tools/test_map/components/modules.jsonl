@@ -1,2 +1,2 @@
 {"component":"modules","dir":"modules"}
-{"file":"modules/README.md","none":"documentation: only the scanners read it"}
+{"file":"modules/README.md","tests":["pytest:test_remove_worktree"]}

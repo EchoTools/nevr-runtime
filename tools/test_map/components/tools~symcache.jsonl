@@ -2,7 +2,7 @@
 {"file":"tools/symcache/README.md","tests":["go:symcache"]}
 {"file":"tools/symcache/corpus.go","tests":["go:symcache"]}
 {"file":"tools/symcache/corpus_test.go","tests":["go:symcache"]}
-{"file":"tools/symcache/csymbol64.go","tests":["go:symcache"]}
+{"file":"tools/symcache/csymbol64.go","tests":["go:cmd/content-pack-build","go:symcache"]}
 {"file":"tools/symcache/csymbol64_test.go","tests":["go:symcache"]}
 {"file":"tools/symcache/diff.go","tests":["go:symcache"]}
 {"file":"tools/symcache/diff_test.go","tests":["go:symcache"]}

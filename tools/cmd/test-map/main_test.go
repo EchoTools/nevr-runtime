@@ -900,3 +900,127 @@ func TestAStaleHeavyMeasurementStopsTheGenerator(t *testing.T) {
 		t.Errorf("the generator wrote %s although it refused", f.out)
 	}
 }
+
+// foreignHome is a CMAKE_HOME_DIRECTORY that is no part of any fixture checkout: the checkout another machine or user built.
+const foreignHome = "/home/another-user/src/nevr-runtime"
+
+// cacheHome writes the CMakeCache.txt of the tree <trees>/<name> with the given CMAKE_HOME_DIRECTORY.
+func cacheHome(t *testing.T, trees, name, home string) {
+	t.Helper()
+	dir := filepath.Join(trees, name)
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		t.Fatal(err)
+	}
+	text := "# a CMake cache\nCMAKE_BUILD_TYPE:STRING=Release\nCMAKE_HOME_DIRECTORY:INTERNAL=" + home + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "CMakeCache.txt"), []byte(text), fileMode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A tree configured for another checkout has the absolute paths of that checkout in its ninja output, which norm cannot
+// map: it is skipped, with one printed line naming it, and the search goes on down the list.
+func TestATreeConfiguredForAnotherCheckoutIsSkippedAndTheNextIsUsed(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	foreign := t.TempDir()
+	cacheHome(t, foreign, "quest-host-shared", foreignHome)
+	var notes []string
+	m := f.mapper(t)
+	m.note = func(format string, a ...any) { notes = append(notes, fmt.Sprintf(format, a...)) }
+	m.trees = []string{foreign, f.trees()}
+	got, err := m.tree("quest-host-shared", "just test-quest-shared")
+	if err != nil || got != filepath.Join(f.trees(), "quest-host-shared") {
+		t.Fatalf("tree = %q, %v; want the second directory's", got, err)
+	}
+	if _, err := m.tree("quest-host-shared", "just test-quest-shared"); err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 {
+		t.Fatalf("%d lines printed for the skipped tree, want 1: %q", len(notes), notes)
+	}
+	for _, want := range []string{filepath.Join(foreign, "quest-host-shared"), foreignHome, "another checkout"} {
+		if !strings.Contains(notes[0], want) {
+			t.Errorf("the line does not name %q: %q", want, notes[0])
+		}
+	}
+}
+
+// A foreign tree that is the only one found is a refusal naming it and the recipe, never a tree that covers nothing.
+func TestAForeignTreeThatIsTheOnlyOneIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	foreign := t.TempDir()
+	cacheHome(t, foreign, "android-arm64", foreignHome)
+	m := f.mapper(t)
+	m.note = func(string, ...any) {}
+	m.trees = []string{foreign}
+	_, err := m.tree("android-arm64", "just build-android")
+	if err == nil {
+		t.Fatal("a foreign tree was taken as the tree")
+	}
+	var fe failure
+	if !errors.As(err, &fe) || fe.code != exitCannotMake {
+		t.Errorf("err = %v, want a failure with exit %d", err, exitCannotMake)
+	}
+	for _, want := range []string{filepath.Join(foreign, "android-arm64"), foreignHome, "just build-android"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not name %q: %v", want, err)
+		}
+	}
+}
+
+// A tree configured for the checkout it lies in (the checkout itself, or a directory of it as the Quest trees are) is
+// taken, as is a tree with no cache or a cache with no source directory; a link to the checkout is the same checkout.
+func TestATreeOfItsOwnCheckoutIsTaken(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := f.mapper(t)
+	m.note = func(format string, a ...any) {
+		t.Errorf("a line was printed for a tree of its own checkout: "+format, a...)
+	}
+	checkout := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(checkout, "src", "quest"), dirMode); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "checkout-link")
+	if err := os.Symlink(checkout, link); err != nil {
+		t.Fatal(err)
+	}
+	trees := filepath.Join(checkout, "build")
+	cacheHome(t, trees, "mingw-release", checkout)
+	cacheHome(t, trees, "android-arm64", filepath.Join(checkout, "src", "quest"))
+	cacheHome(t, trees, "linked", link)
+	if err := os.MkdirAll(filepath.Join(trees, "no-cache"), dirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(trees, "no-home"), dirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(trees, "no-home", "CMakeCache.txt"), []byte("CMAKE_BUILD_TYPE:STRING=Release\n"), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	m.trees = []string{trees}
+	for _, name := range []string{"mingw-release", "android-arm64", "linked", "no-cache", "no-home"} {
+		if got, err := m.tree(name, "just build"); err != nil || got != filepath.Join(trees, name) {
+			t.Errorf("tree %s = %q, %v; want its own directory", name, got, err)
+		}
+	}
+}
+
+// The run prints the line for a skipped tree on its standard output and goes on with the next directory's tree.
+func TestARunPrintsTheLineForASkippedTree(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.track()
+	foreign := t.TempDir()
+	cacheHome(t, foreign, fakeTree, foreignHome)
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"-repo", f.repo, "-trees", foreign + string(os.PathListSeparator) + f.trees(), "-out", f.out}, f.env, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d, want 0; stderr %q", code, errb.String())
+	}
+	want := "test-map: skipped build tree " + filepath.Join(foreign, fakeTree)
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("stdout does not carry %q: %q", want, out.String())
+	}
+}
