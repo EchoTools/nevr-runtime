@@ -181,6 +181,8 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
 
     // #2634 follow-up: a list key is read as a list only. A flow sequence (`[a, b]`, `[]`) or a block list is one; text
     // that is not a list keeps the default and is named. An empty value is not an empty list: `[]` is the spelling for one.
+    // Q4b: an object item is not a pattern. The reader keeps the objects apart from the text items, so each is left out and
+    // named "<key>.object[<index>]" (the index among the object items), and the text items beside it are kept.
     auto read_list = [&](const char* key, std::vector<std::string>& field) {
         if (!y.count(key)) return;
         const YamlValue& v = y.at(key);
@@ -189,6 +191,9 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
             return;
         }
         field = v.list;
+        for (size_t index = 0; index < v.object_list.size(); ++index) {
+            cfg.dropped_rules.push_back(std::string(key) + ".object[" + std::to_string(index) + "]");
+        }
     };
     read_list("suppress_channels", cfg.suppress_channels);
     read_list("suppress_patterns", cfg.suppress_patterns);
@@ -202,6 +207,14 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
             cfg.unreadable_keys.push_back("truncate_patterns");
         }
     }
+    // Q4b: a text item (`- oops`, or a piece of a flow list of objects) is not a rule. The reader keeps text items apart
+    // from objects, so each is left out and named "truncate_patterns.text[<index>]" (the index among the text items).
+    if (y.count("truncate_patterns") && y.at("truncate_patterns").is_list) {
+        const size_t text_items = y.at("truncate_patterns").list.size();
+        for (size_t index = 0; index < text_items; ++index) {
+            cfg.dropped_rules.push_back("truncate_patterns.text[" + std::to_string(index) + "]");
+        }
+    }
     if (y.count("truncate_patterns") && y.at("truncate_patterns").is_object_list) {
         const auto& objects = y.at("truncate_patterns").object_list;
         for (size_t index = 0; index < objects.size(); ++index) {
@@ -209,12 +222,17 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
             TruncateRule rule;
             if (obj.count("prefix")) rule.prefix = obj.at("prefix");
             int max_length = 0;
-            if (!obj.count("max_length") || !ReadablePositiveInt(obj.at("max_length"), max_length)) {
+            const bool length_readable =
+                obj.count("max_length") != 0 && ReadablePositiveInt(obj.at("max_length"), max_length);
+            if (!length_readable) {
                 cfg.dropped_rules.push_back("truncate_patterns[" + std::to_string(index) + "].max_length");
-                continue;
             }
+            if (rule.prefix.empty()) {
+                cfg.dropped_rules.push_back("truncate_patterns[" + std::to_string(index) + "].prefix");
+            }
+            if (!length_readable || rule.prefix.empty()) continue;
             rule.max_length = max_length;
-            if (!rule.prefix.empty()) cfg.truncate_rules.push_back(rule);
+            cfg.truncate_rules.push_back(rule);
         }
     }
 
@@ -225,6 +243,22 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
 
 bool IsListKey(const std::string& key) {
     return key == "suppress_channels" || key == "suppress_patterns" || key == "truncate_patterns";
+}
+
+static bool EndsWith(const std::string& text, const std::string& suffix) {
+    return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::string DroppedRuleMessage(const std::string& name) {
+    if (EndsWith(name, ".max_length")) return "is missing or not a positive integer; that truncate rule is not applied";
+    if (EndsWith(name, ".prefix")) return "has no prefix; that truncate rule is not applied";
+    if (name.find(".text[") != std::string::npos) {
+        return "is not a truncate rule (a rule is {prefix: ..., max_length: ...}); it is not applied";
+    }
+    if (name.find(".object[") != std::string::npos && name.rfind("suppress_", 0) == 0) {
+        return "is not a pattern (a pattern is text); it is not applied";
+    }
+    return "is not an item this filter reads; it is not applied";
 }
 
 LogFilterConfig MakeDefaultConfig() {

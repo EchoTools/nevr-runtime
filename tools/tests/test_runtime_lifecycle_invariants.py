@@ -728,6 +728,17 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
         close = extract_braced_function(tee, "void nevr_boot_log_tee::Close(")
         self.assertNotIn("nevr_run_log_writer::Close", close, "the filter goes on writing the same file after the boot phase")
 
+    def test_a_dropped_list_item_is_logged_in_the_words_of_its_name_form(self):
+        # Q4b: dropped_rules holds four name forms (log_filter_config.h), and one fixed sentence was false for three of them.
+        # builtin_filter.cpp links no host test (it hooks the game), so this reads the source: Init writes each name with
+        # the sentence DroppedRuleMessage gives it, which log_filter_config_test.cpp drives.
+        filt = strip_comments((ROOT / "src/runtime/log/builtin_filter.cpp").read_text())
+        init = extract_braced_function(filt, "void nevr_builtin_log_filter::Init(")
+        self.assertRegex(init, r"for \(const std::string& rule : cfg\.dropped_rules\)\s*\{\s*BlfLog\(\"warn; %s in %s %s\", "
+                               r"rule\.c_str\(\), config_path\.c_str\(\),\s*"
+                               r"nevr_log_filter_config::DroppedRuleMessage\(rule\)\.c_str\(\)\);")
+        self.assertNotIn("is missing or not a positive integer", init, "the max_length sentence lives in DroppedRuleMessage")
+
     def test_shutdown_thread_never_touches_the_callback_registry(self):
         # Issue #44: the graceful-shutdown thread called self->Unregister(), which reaches
         # UnregisterAllCallbacks -> GetCallbackRegistry() and EchoVR::BroadcasterUnlisten. The

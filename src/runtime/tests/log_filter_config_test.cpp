@@ -381,6 +381,108 @@ TEST(LogFilterConfig, YamlTruncatePatternsTextKeepsTheDefaultRulesAndIsNamed) {
   EXPECT_TRUE(cfg.dropped_rules.empty());
 }
 
+// Q4b: a malformed item of a YAML list is skipped and named in dropped_rules, and a valid item beside it is kept. The key
+// itself is a list, so it is not named in unreadable_keys.
+// A truncate rule with no prefix key is left out and named by its index among the rule objects.
+TEST(LogFilterConfig, YamlTruncateRuleWithoutPrefixIsDroppedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - {max_length: 80}\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[0].prefix"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+}
+
+TEST(LogFilterConfig, YamlTruncateRuleWithEmptyPrefixIsDroppedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - {prefix: \"\", max_length: 80}\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[0].prefix"}));
+}
+
+TEST(LogFilterConfig, YamlTruncateRuleWithNeitherPrefixNorLengthNamesBothInOrder) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - {max_length: abc}\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules,
+            (std::vector<std::string>{"truncate_patterns[0].max_length", "truncate_patterns[0].prefix"}));
+}
+
+TEST(LogFilterConfig, YamlTruncateRuleBesideOneWithoutPrefixIsKept) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "truncate_patterns:\n"
+      "  - {max_length: 80}\n"
+      "  - {prefix: \"[B]\", max_length: " + std::to_string(kReplacementTruncateMax) + "}\n");
+  ASSERT_EQ(cfg.truncate_rules.size(), 1u);
+  EXPECT_EQ(cfg.truncate_rules[0].prefix, "[B]");
+  EXPECT_EQ(cfg.truncate_rules[0].max_length, kReplacementTruncateMax);
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[0].prefix"}));
+}
+
+// A truncate item that is not an object (a block `- text`) is left out and named by its index among the text items.
+TEST(LogFilterConfig, YamlTruncateNonObjectItemIsSkippedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - oops\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns.text[0]"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+}
+
+TEST(LogFilterConfig, YamlTruncateNonObjectItemsAreNamedByTheirOwnIndex) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - one\n  - two\n");
+  EXPECT_EQ(cfg.dropped_rules,
+            (std::vector<std::string>{"truncate_patterns.text[0]", "truncate_patterns.text[1]"}));
+}
+
+// A flow list of objects is read by the SDK as text items split at the commas, so each piece is named.
+TEST(LogFilterConfig, YamlTruncateFlowListOfObjectsIsSkippedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns: [{prefix: X, max_length: 80}]\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules,
+            (std::vector<std::string>{"truncate_patterns.text[0]", "truncate_patterns.text[1]"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+}
+
+TEST(LogFilterConfig, YamlTruncateRuleBesideANonObjectItemIsKept) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "truncate_patterns:\n"
+      "  - oops\n"
+      "  - {prefix: \"[A]\", max_length: " + std::to_string(kReplacementTruncateMax) + "}\n");
+  ASSERT_EQ(cfg.truncate_rules.size(), 1u);
+  EXPECT_EQ(cfg.truncate_rules[0].prefix, "[A]");
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns.text[0]"}));
+}
+
+// An object item in a suppress list is not a pattern: it is left out and named by its index among the object items.
+TEST(LogFilterConfig, YamlSuppressPatternsObjectItemIsSkippedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns:\n  - {a: b}\n");
+  EXPECT_TRUE(cfg.suppress_patterns.empty());
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"suppress_patterns.object[0]"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+  EXPECT_EQ(cfg.suppress_channels, MakeDefaultConfig().suppress_channels) << "a list the file does not name is untouched";
+}
+
+TEST(LogFilterConfig, YamlSuppressChannelsObjectItemIsSkippedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_channels:\n  - {a: b}\n  - {c: d}\n");
+  EXPECT_TRUE(cfg.suppress_channels.empty());
+  EXPECT_EQ(cfg.dropped_rules,
+            (std::vector<std::string>{"suppress_channels.object[0]", "suppress_channels.object[1]"}));
+  EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
+}
+
+TEST(LogFilterConfig, YamlSuppressItemBesideAnObjectItemIsKept) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns:\n  - keep me\n  - {a: b}\n");
+  EXPECT_EQ(cfg.suppress_patterns, (std::vector<std::string>{"keep me"}));
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"suppress_patterns.object[0]"}));
+}
+
+// JSON is unchanged by Q4b: an item with no prefix is dropped without a name, and an item of the wrong type makes the
+// whole file invalid, as before.
+TEST(LogFilterConfig, JsonMalformedItemsBehaveAsBefore) {
+  const LogFilterConfig no_prefix = ParseJsonConfig("{\"truncate_patterns\": [{\"max_length\": 80}]}");
+  EXPECT_TRUE(no_prefix.valid);
+  EXPECT_TRUE(no_prefix.truncate_rules.empty());
+  EXPECT_TRUE(no_prefix.dropped_rules.empty());
+  EXPECT_TRUE(no_prefix.unreadable_keys.empty());
+  EXPECT_FALSE(ParseJsonConfig("{\"truncate_patterns\": [\"oops\"]}").valid);
+  EXPECT_FALSE(ParseJsonConfig("{\"suppress_patterns\": [{\"a\": \"b\"}]}").valid);
+}
+
 TEST(LogFilterConfig, IsListKeyNamesExactlyTheThreeListKeys) {
   for (const char* key : {"suppress_channels", "suppress_patterns", "truncate_patterns"}) {
     EXPECT_TRUE(nevr_log_filter_config::IsListKey(key)) << key;
@@ -401,4 +503,50 @@ TEST(LogFilterConfig, IsListKeyAgreesWithTheKeysTheParserNames) {
   const LogFilterConfig scalar = ParseYamlLogFilterConfig("file_enabled: maybe\n");
   EXPECT_EQ(scalar.unreadable_keys, (std::vector<std::string>{"file_enabled"}));
   EXPECT_FALSE(nevr_log_filter_config::IsListKey("file_enabled"));
+}
+
+// Q4b: the filter's warning after a dropped_rules name says what the item is and that it is not applied, one sentence for
+// each name form the parser writes, and a generic one for any other name.
+TEST(LogFilterConfig, DroppedRuleMessageForAMaxLengthNameSaysItIsNotAPositiveInteger) {
+  EXPECT_EQ(nevr_log_filter_config::DroppedRuleMessage("truncate_patterns[0].max_length"),
+            "is missing or not a positive integer; that truncate rule is not applied");
+}
+
+TEST(LogFilterConfig, DroppedRuleMessageForAPrefixNameSaysTheRuleHasNoPrefix) {
+  EXPECT_EQ(nevr_log_filter_config::DroppedRuleMessage("truncate_patterns[0].prefix"),
+            "has no prefix; that truncate rule is not applied");
+}
+
+TEST(LogFilterConfig, DroppedRuleMessageForATruncateTextItemSaysItIsNotARule) {
+  EXPECT_EQ(nevr_log_filter_config::DroppedRuleMessage("truncate_patterns.text[0]"),
+            "is not a truncate rule (a rule is {prefix: ..., max_length: ...}); it is not applied");
+}
+
+TEST(LogFilterConfig, DroppedRuleMessageForASuppressObjectItemSaysItIsNotAPattern) {
+  for (const char* name : {"suppress_channels.object[0]", "suppress_patterns.object[1]"}) {
+    EXPECT_EQ(nevr_log_filter_config::DroppedRuleMessage(name), "is not a pattern (a pattern is text); it is not applied")
+        << name;
+  }
+}
+
+TEST(LogFilterConfig, DroppedRuleMessageForAnUnknownNameIsTheGenericSentence) {
+  // A name shorter than either suffix, a suppress name that is not an object item, an object item of a list that is not
+  // a suppress list, and one that only contains "suppress_" each get the generic sentence.
+  for (const char* name : {"x", "suppress_patterns.other[0]", "truncate_patterns.object[0]",
+                           "truncate_suppress_patterns.object[0]"}) {
+    EXPECT_EQ(nevr_log_filter_config::DroppedRuleMessage(name), "is not an item this filter reads; it is not applied")
+        << name;
+  }
+}
+
+// Every name the parser writes for a malformed item gets its own form's sentence, never the generic one.
+TEST(LogFilterConfig, DroppedRuleMessageCoversEveryNameTheParserWrites) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "truncate_patterns:\n  - oops\n  - {max_length: abc}\n"
+      "suppress_patterns:\n  - {a: b}\n");
+  ASSERT_EQ(cfg.dropped_rules.size(), 4u);
+  for (const std::string& name : cfg.dropped_rules) {
+    EXPECT_NE(nevr_log_filter_config::DroppedRuleMessage(name), "is not an item this filter reads; it is not applied")
+        << name;
+  }
 }

@@ -53,9 +53,13 @@ struct LogFilterConfig {
      * list empty. */
     std::vector<std::string> unreadable_keys;
 
-    /* #2634 follow-up: the truncate rules a YAML file names that are left out because their max_length is absent or not a
-     * positive integer, each as "truncate_patterns[<index>].max_length" (the index among the rule objects the parser read, from 0).
-     * The filter says so once per rule; a dropped rule is not applied. */
+    /* #2634 follow-up: the items of a YAML list that are left out, each named in one of four forms (indexes from 0):
+     * "truncate_patterns[<index>].max_length", a rule object whose max_length is absent or not a positive integer, and
+     * "truncate_patterns[<index>].prefix", one with no prefix or an empty one (the index among the rule objects);
+     * "truncate_patterns.text[<index>]", a text item of the truncate list (the index among its text items);
+     * "suppress_channels.object[<index>]" or "suppress_patterns.object[<index>]", an object item of a suppress list (the
+     * index among its object items). The filter says so once per name, in DroppedRuleMessage's words; a dropped item is
+     * not applied. */
     std::vector<std::string> dropped_rules;
 
     bool        valid = false;
@@ -73,5 +77,9 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str);
 /// True for the three keys a named YAML list replaces the default of: suppress_channels, suppress_patterns and
 /// truncate_patterns. For such a key a value that is not a list keeps the default (see unreadable_keys).
 bool IsListKey(const std::string& key);
+
+/// The words the filter writes after a dropped_rules name and the config path: what the named item is and that it is not
+/// applied, one sentence for each of the four name forms (see dropped_rules) and a generic one for any other name.
+std::string DroppedRuleMessage(const std::string& name);
 
 }  // namespace nevr_log_filter_config
