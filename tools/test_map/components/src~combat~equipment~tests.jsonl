@@ -1,0 +1,5 @@
+{"component":"src/combat/equipment/tests","dir":"src/combat/equipment/tests"}
+{"file":"src/combat/equipment/tests/equipment_update_targets_test.cmake","tests":["gtest:test_equipment_update_targets"]}
+{"file":"src/combat/equipment/tests/equipment_update_targets_test.cpp","tests":["build","gtest:test_equipment_update_targets"]}
+{"file":"src/combat/equipment/tests/equipment_update_test.cmake","tests":["gtest:test_equipment_update"]}
+{"file":"src/combat/equipment/tests/equipment_update_test.cpp","tests":["build","gtest:test_equipment_update"]}

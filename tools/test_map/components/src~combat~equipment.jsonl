@@ -1,0 +1,3 @@
+{"component":"src/combat/equipment","dir":"src/combat/equipment"}
+{"file":"src/combat/equipment/equipment_update.h","tests":["build","gtest:test_equipment_update"]}
+{"file":"src/combat/equipment/equipment_update_targets.h","tests":["build","gtest:test_equipment_update_targets"]}
