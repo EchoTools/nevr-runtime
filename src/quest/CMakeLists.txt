@@ -2,7 +2,7 @@
 #
 # Self-contained CMake project, deliberately separate from the repo root
 # CMakeLists.txt (which is hard-wired to the MinGW/MSVC + vcpkg toolchain).
-# Configure with the android-arm64 preset (NDK r26d, arm64-v8a, API 26,
+# Configure with the android-arm64 preset (NDK r30, tools/ndk.pin; arm64-v8a, API 26,
 # static libc++).  See docs/design/2026-07-13-quest-crash-reporter-injection.md.
 
 cmake_minimum_required(VERSION 3.23)
@@ -29,6 +29,10 @@ if(NOT ANDROID)
     "  cd src/quest && cmake --preset android-arm64\n"
     "(root of the repo builds the Windows DLLs; this sub-project builds the .so)")
 endif()
+
+# The NDK this build compiles with is the one tools/ndk.pin pins: cmake/ndk_check.cmake refuses another NDK, and a build tree
+# configured with another NDK, before any target is made.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ndk_check.cmake")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

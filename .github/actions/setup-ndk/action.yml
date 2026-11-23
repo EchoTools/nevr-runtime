@@ -1,10 +1,10 @@
 name: Set up the Android NDK
 description: >
-  Locates NDK r26d (the runner image's, or a download kept in the Actions cache), checks its revision, sets
+  Locates NDK r30 (the runner image's, or a download kept in the Actions cache), checks its revision, sets
   ANDROID_NDK_HOME for the later steps of the job and links the NDK's llvm-objdump into /usr/local/bin. The one
   place the NDK is set up: a job that runs a just recipe using `{{ ndk }}` (the Quest tests, and `just verify`,
   which runs test-quest-hooks) uses this action before it, so the NDK steps cannot differ between jobs
-  (tools/tests/test_build_workflow_ndk.py).
+  (tools/tests/test_workflows_ndk.py).
 outputs:
   revision:
     description: The NDK revision this action selects; the Quest vcpkg cache keys carry it.
@@ -19,8 +19,8 @@ runs:
     shell: bash
     run: |
       set -euo pipefail
-      # NDK r26d, the one src/quest/CMakePresets.json names.
-      echo "revision=26.3.11579264" >> "$GITHUB_OUTPUT"
+      # NDK r30, the one tools/ndk.pin names (NDK_REVISION; tools/tests/test_android_workflow.py holds them equal).
+      echo "revision=30.0.16248370" >> "$GITHUB_OUTPUT"
 
   - id: locate
     shell: bash
@@ -37,17 +37,21 @@ runs:
     id: ndk_cache
     uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
     with:
-      path: ${{ runner.temp }}/android-ndk-r26d
-      key: android-ndk-r26d-linux
+      path: ${{ runner.temp }}/android-ndk-r30
+      key: android-ndk-r30-linux
 
-  - name: Download NDK r26d
+  - name: Download NDK r30
     if: steps.locate.outputs.present != 'true' && steps.ndk_cache.outputs.cache-hit != 'true'
     shell: bash
     run: |
       set -euo pipefail
-      curl -fsSL -o "$RUNNER_TEMP/ndk.zip" https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
+      curl -fsSL -o "$RUNNER_TEMP/ndk.zip" https://dl.google.com/android/repository/android-ndk-r30-linux.zip
+      # The archive is unpacked only when its sha256 is the one tools/ndk.pin pins (NDK_SHA256).
+      expected=$(sed -n 's/^NDK_SHA256=//p' "$GITHUB_WORKSPACE/tools/ndk.pin")
+      test -n "$expected"
+      echo "$expected  $RUNNER_TEMP/ndk.zip" | sha256sum -c -
       unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-      test -d "$RUNNER_TEMP/android-ndk-r26d"
+      test -d "$RUNNER_TEMP/android-ndk-r30"
 
   - id: select
     name: Select the NDK and check its revision
@@ -58,7 +62,7 @@ runs:
       NDK_DIR: ${{ steps.locate.outputs.dir }}
     run: |
       set -euo pipefail
-      if [ "$NDK_PRESENT" = "true" ]; then ndk="$NDK_DIR"; else ndk="$RUNNER_TEMP/android-ndk-r26d"; fi
+      if [ "$NDK_PRESENT" = "true" ]; then ndk="$NDK_DIR"; else ndk="$RUNNER_TEMP/android-ndk-r30"; fi
       grep -q "^Pkg.Revision = $NDK_REVISION" "$ndk/source.properties"
       echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
       echo "home=$ndk" >> "$GITHUB_OUTPUT"

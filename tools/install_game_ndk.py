@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Install the game's NDK (r21b), pinned by tools/game_ndk.pin, outside the checkout (`just toolchain-r21b`).
+"""Install the NDK a pin names, outside the checkout: the game's r21b (tools/game_ndk.pin, `just toolchain-r21b`) or the
+Quest build's r30 (tools/ndk.pin, `just toolchain-ndk`).
 
   python3 -I tools/install_game_ndk.py [--pin FILE] [--root DIR] [--print-dir]
 
@@ -24,6 +25,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +38,8 @@ from owned_remove import Refused, remove_checked_tree  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 KEYS = ("NDK_RELEASE", "NDK_BUILD", "NDK_URL", "NDK_SHA256", "NDK_SHA1", "CLANG_VERSION")
+# A pin may also name the NDK's Pkg.Revision (tools/ndk.pin does); the installed NDK must then report it (check_revision).
+OPTIONAL_KEYS = ("NDK_REVISION",)
 CLANG_REL = pathlib.Path("toolchains/llvm/prebuilt/linux-x86_64/bin/clang")
 DOWNLOAD_ATTEMPTS = 3
 SOCKET_TIMEOUT_S = 60  # per read; a stalled transfer fails the attempt, and the attempt is retried
@@ -93,7 +97,7 @@ def read_pin(log, path):
         if not line.strip() or line.startswith("#"):
             continue
         key, _, value = line.partition("=")
-        if key not in KEYS:
+        if key not in KEYS and key not in OPTIONAL_KEYS:
             log.die("pin_unknown_key", key=key, path=path)
         pin[key] = value
     for key in KEYS:
@@ -157,6 +161,22 @@ def check_clang(log, pin, clang):
     log.info("clang_version_ok", version=first, path=clang)
 
 
+def check_revision(log, pin, ndk):
+    """When the pin names NDK_REVISION, the NDK's source.properties Pkg.Revision must be that revision."""
+    if "NDK_REVISION" not in pin:
+        return
+    props = ndk / "source.properties"
+    try:
+        text = props.read_text(encoding="utf-8", errors="replace")
+    except OSError as err:
+        log.die("revision_unreadable", path=props, error=err)
+    found = re.search(r"^Pkg\.Revision[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.MULTILINE)
+    actual = found.group(1) if found else "none"
+    if actual != pin["NDK_REVISION"]:
+        log.die("revision_mismatch", expected=pin["NDK_REVISION"], actual=actual, path=props)
+    log.info("revision_ok", revision=actual, path=ndk)
+
+
 def download(log, pin, target):
     log.info("download_start", url=pin["NDK_URL"], attempts=DOWNLOAD_ATTEMPTS, timeout_s=SOCKET_TIMEOUT_S)
     last = None
@@ -173,6 +193,7 @@ def download(log, pin, target):
 
 def reverify(log, pin, dest):
     check_clang(log, pin, dest / CLANG_REL)
+    check_revision(log, pin, dest)
     log.info("noop_reverified", dest=dest)
 
 
@@ -220,6 +241,7 @@ def install(log, pin, root):
         if not inner.is_dir():
             log.die("layout_unexpected", expected_dir=f"android-ndk-{release}")
         check_clang(log, pin, inner / CLANG_REL)
+        check_revision(log, pin, inner)
         try:
             inner.rename(dest)
         except OSError as err:
@@ -251,7 +273,7 @@ def main(argv=None):
         if args.print_dir:
             dest = root / f"ndk-{pin['NDK_RELEASE']}"
             if not dest.is_dir():
-                log.die("not_installed", dest=dest, note="run `just toolchain-r21b`")
+                log.die("not_installed", dest=dest, note="run the just recipe that installs this pin (toolchain-r21b or toolchain-ndk)")
             print(dest)
             return 0
         install(log, pin, root)

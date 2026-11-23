@@ -123,7 +123,7 @@ class WorkflowsNdkTest(unittest.TestCase):
         for path in WORKFLOWS:
             text = path.read_text()
             self.assertNotIn("ANDROID_NDK_HOME=", text, f"{path.name}: the composite action exports ANDROID_NDK_HOME")
-            self.assertNotIn("android-ndk-r26d", text, f"{path.name}: the NDK download belongs to the composite action")
+            self.assertNotIn("android-ndk-r30", text, f"{path.name}: the NDK download belongs to the composite action")
         for name, workflow in self.workflows.items():
             for job_name, job in workflow["jobs"].items():
                 self.assertNotIn("NDK_REVISION", job.get("env", {}), f"{name} job `{job_name}` pins its own NDK revision")
@@ -144,7 +144,7 @@ class WorkflowsNdkTest(unittest.TestCase):
         text = ACTION.read_text()
         self.assertRegex(text, r'echo "ANDROID_NDK_HOME=\$ndk" >> "\$GITHUB_ENV"')
         self.assertIn("revision", action["outputs"])
-        self.assertRegex(text, r"26\.3\.11579264")
+        self.assertRegex(text, r"30\.0\.16248370")
         self.assertIn("Pkg.Revision", text, "the action checks the revision it selected")
 
 

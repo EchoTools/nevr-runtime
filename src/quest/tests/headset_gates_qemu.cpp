@@ -1,6 +1,6 @@
 // Runs the headset gates' two arm64 entries (src/quest/combat/headset_gates_entry.inc, the very text headset_gates.cpp builds) under qemu-aarch64.
 // Freestanding: no libc, no sentinel code; only the entries, and recording stand-ins for the two functions they continue in. Built and run by
-// src/quest/combat/check/headset_gates.sh (NDK r26d clang++ -static -nostdlib).
+// src/quest/combat/check/headset_gates.sh (NDK r30 clang++ -static -nostdlib).
 //
 // What is checked, by running it:
 //   - nevr_combat_headset_tramp hands its continuation x0 = the caller's sp at the call and x1 = the caller's return address, and the continuation's

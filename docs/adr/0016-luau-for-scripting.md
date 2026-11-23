@@ -19,7 +19,7 @@ that errs, loops or allocates without end must never crash or hang the game.
 Three VMs were built against the same contract, `src/scripting/script_vm.h`, and the same tests,
 `src/scripting/tests/conformance_test.cpp`. Each was built for both targets and run under `wine` (x86_64) and
 `qemu-aarch64` (arm64), standalone, with the toolchains of the real builds (`cmake/toolchain-mingw64.cmake`;
-NDK r26d, `arm64-v8a`, API 26, `c++_static`), through `src/scripting/CMakeLists.txt` with
+NDK r30, `arm64-v8a`, API 26, `c++_static`), through `src/scripting/CMakeLists.txt` with
 `-DNEVR_SCRIPT_VM=<vm>`. Only the Luau binding is kept in the tree.
 
 | VM | Upstream pin |

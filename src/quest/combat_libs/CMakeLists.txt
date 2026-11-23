@@ -1,7 +1,7 @@
 # The combat script libraries, built on the game's NDK (r21b, tools/game_ndk.pin).
 #
 # A separate CMake project, like the rest of src/quest: it is configured by `just build-quest-combat-libs` with the pinned NDK's own
-# toolchain file, never by the Quest preset (the sentinel and the plugins build with the r26d NDK). The store APK's script
+# toolchain file, never by the Quest preset (the sentinel and the plugins build with the r30 NDK). The store APK's script
 # libraries were built with r21b, and a library is only comparable with them when it is compiled by the same clang.
 #
 # Inputs, both without a default, both passed with -D:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # POWER BOOST's arm64 checks (docs/adr/0046 rule 2; src/quest/combat/powerboost.h). Run by `just test-quest-combat powerboost` after the host
-# tests. Needs ANDROID_NDK_HOME (NDK r26d) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the
+# tests. Needs ANDROID_NDK_HOME (NDK r30) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the
 # run (and says so).
 #   1. the entry (src/quest/combat/powerboost_thunk.inc) compiled for arm64 is exactly the instructions and relocations in powerboost_thunk.want;
 #   2. every word the entry reads reaches the register it compares or branches through by ldar or ldapr (#2216: a plain ldr fails), and the
@@ -10,7 +10,7 @@
 # This script reads instructions and relocations; it reads no CFI. The frame sensor (tests/quest, on the built sentinel) is what checks the entry's frame description.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-: "${ANDROID_NDK_HOME:?powerboost_thunk.sh: ANDROID_NDK_HOME must name the NDK r26d directory}"
+: "${ANDROID_NDK_HOME:?powerboost_thunk.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 cxx="$bin/aarch64-linux-android26-clang++"
 objdump="$bin/llvm-objdump"

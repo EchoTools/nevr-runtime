@@ -75,7 +75,7 @@ variant_publish, and the GitHub token only to publish_apk and the dispatch: ever
 the R2 credential (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY), NEVR_RCLONE_REMOTE, RELEASE_PUBLIC_BASE,
 NEVR_QUEST_REFERENCE_APK (the reference build `just release-quest-reference-apk` repacks, #1994), NEVR_STORE_APK (the store APK the variant is
 repacked from, a file), ANDROID_NDK_HOME and VCPKG_ROOT (the Quest
-build); a missing one, an ANDROID_NDK_HOME that is not an NDK r26d (its source.properties says another revision), a VCPKG_ROOT that is not a vcpkg checkout, and a checkout without
+build); a missing one, an ANDROID_NDK_HOME that is not the pinned NDK r30 (its source.properties says another revision), a VCPKG_ROOT that is not a vcpkg checkout, and a checkout without
 config/public-defaults.env are refusals that name it. Nothing written is masked.
 """
 
@@ -111,7 +111,19 @@ REQUIRED_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCES
                 "NEVR_RCLONE_REMOTE", "QUEST_RELEASE_SIGNER_REPO", "NEVR_QUEST_REFERENCE_APK", "NEVR_STORE_APK", "ANDROID_NDK_HOME", "VCPKG_ROOT")
 SECRET_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "NEVR_RCLONE_REMOTE")
 # What a set ANDROID_NDK_HOME / VCPKG_ROOT must hold for the Quest build to find it (src/quest/CMakePresets.json, the justfile's recipes).
-NDK_REVISION = re.compile(r"26\.3\.[0-9]+")  # r26d's Pkg.Revision in the NDK's source.properties (the revision is 26.3.x, never r26a-c)
+def read_pin_values(path: pathlib.Path) -> dict[str, str]:
+    """The KEY=value lines of a pin file (tools/ndk.pin); comments and blank lines are skipped."""
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            values[key] = value
+    return values
+
+
+NDK_PIN = read_pin_values(pathlib.Path(__file__).resolve().parent / "ndk.pin")  # the Quest build's NDK (`just toolchain-ndk`)
+NDK_RELEASE = NDK_PIN["NDK_RELEASE"]  # r30
+NDK_REVISION = NDK_PIN["NDK_REVISION"]  # the Pkg.Revision the NDK's source.properties must carry
 NDK_FILES = ("build/cmake/android.toolchain.cmake", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm")
 VCPKG_FILE = "scripts/buildsystems/vcpkg.cmake"
 PUBLIC_DEFAULTS = "config/public-defaults.env"  # in the checkout the timer runs from: `just worktree-setup` copies it into the tag's worktree
@@ -176,7 +188,7 @@ def ndk_revision(ndk: pathlib.Path) -> str | None:
 
 
 def build_input_problems(env: dict[str, str]) -> list[tuple[str, str]]:
-    """What the Quest build cannot find, as (name, sentence) pairs: an ANDROID_NDK_HOME that is not an NDK r26d (its source.properties says another revision), a VCPKG_ROOT that is not
+    """What the Quest build cannot find, as (name, sentence) pairs: an ANDROID_NDK_HOME that is not the pinned NDK r30 (its source.properties says another revision), a VCPKG_ROOT that is not
     a vcpkg checkout, a NEVR_STORE_APK that is not a file, and a checkout without config/public-defaults.env. An unset variable is not reported here (REQUIRED_ENV
     names it). The sentence names what is missing relative to the variable, never the variable's value."""
     problems = []
@@ -187,10 +199,10 @@ def build_input_problems(env: dict[str, str]) -> list[tuple[str, str]]:
         if revision is None:
             lacking.append("source.properties with a Pkg.Revision")
         if lacking:
-            problems.append(("ANDROID_NDK_HOME", f"ANDROID_NDK_HOME is not an Android NDK r26d directory (it lacks {', '.join(lacking)})"))
-        elif not NDK_REVISION.fullmatch(revision):
-            problems.append(("ANDROID_NDK_HOME", f"ANDROID_NDK_HOME is not an Android NDK r26d directory (its source.properties says "
-                                                 f"Pkg.Revision {revision}, r26d is 26.3.x)"))
+            problems.append(("ANDROID_NDK_HOME", f"ANDROID_NDK_HOME is not an Android NDK {NDK_RELEASE} directory (it lacks {', '.join(lacking)})"))
+        elif revision != NDK_REVISION:
+            problems.append(("ANDROID_NDK_HOME", f"ANDROID_NDK_HOME is not an Android NDK {NDK_RELEASE} directory (its source.properties says "
+                                                 f"Pkg.Revision {revision}, {NDK_RELEASE} is {NDK_REVISION})"))
     vcpkg = env.get("VCPKG_ROOT")
     if vcpkg and not (pathlib.Path(vcpkg) / VCPKG_FILE).is_file():
         problems.append(("VCPKG_ROOT", f"VCPKG_ROOT is not a vcpkg checkout (it lacks {VCPKG_FILE})"))

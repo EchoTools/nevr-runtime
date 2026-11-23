@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dronemuzzle's arm64 checks (docs/adr/0046 rule 2; src/quest/combat/dronemuzzle.h). Run by `just test-quest-combat dronemuzzle` after the host tests.
-# Needs ANDROID_NDK_HOME (NDK r26d) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the run (and says so).
+# Needs ANDROID_NDK_HOME (NDK r30) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the run (and says so).
 #   1. the two entries (src/quest/combat/dronemuzzle_entry.inc) in dronemuzzle.cpp compiled for arm64 (-O2, as the sentinel is) are exactly the expected instructions, in this order: both words
 #      each entry reads are loaded with ldar (#2216), and the pass-through is a br through x16;
 #   2. each continuation, compiled for arm64 (-O2, as the sentinel is), calls (blr) or jumps (br) through registers that only an ldar or ldapr of the
@@ -9,7 +9,7 @@
 # This script reads instructions and relocations; it reads no CFI. The frame sensor (tests/quest, on the built sentinel) is what checks the entries' frame description.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-: "${ANDROID_NDK_HOME:?dronemuzzle.sh: ANDROID_NDK_HOME must name the NDK r26d directory}"
+: "${ANDROID_NDK_HOME:?dronemuzzle.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 cxx="$bin/aarch64-linux-android26-clang++"
 objdump="$bin/llvm-objdump"

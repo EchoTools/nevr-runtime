@@ -16,7 +16,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 header="$root/src/quest/combat/ec_core.h"
 lib="$root/build/quest-combat-libs/lib221a0a3a2e56d247.so"
-: "${ANDROID_NDK_HOME:?drone_explosion_page.sh: ANDROID_NDK_HOME must name the NDK r26d directory}"
+: "${ANDROID_NDK_HOME:?drone_explosion_page.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 objdump="$bin/llvm-objdump"
 nm="$bin/llvm-nm"

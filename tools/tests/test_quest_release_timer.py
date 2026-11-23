@@ -48,7 +48,7 @@ STEPS = ["checkout", "tags", "token", "build_signer", "check_listed", "worktree"
          "cleanup"]
 CARRIED = {"name": "echovr-data-fc2eedeacc50.zip", "kind": "game-data", "platform": "android-arm64", "size": 937395400}
 PC_DATA = {"name": "echovr-data-win10-0123456789ab.zip", "kind": "game-data", "platform": "windows-x86_64", "size": 5120}
-NDK_PROPERTIES = "Pkg.Desc = Android NDK\nPkg.Revision = 26.3.11579264\n"  # r26d
+NDK_PROPERTIES = "Pkg.Desc = Android NDK\nPkg.Revision = 30.0.16248370\n"  # r30, the revision tools/ndk.pin pins
 APK_ENTRY = "lib/arm64-v8a/libnevr_build_variant.so"  # the variant word the repack stamps; the APK carries no plugin library
 HEAD = "c0ffee" + "0" * 34
 OLD_HEAD = "beef" + "0" * 36  # a checkout behind origin/main (#1945)
@@ -2669,12 +2669,12 @@ class BuildInputs(TimerCase):
                 self.assertNotIn(value, stderr, "the sentence names the variable, never its value")
 
     def test_an_ndk_of_another_revision_is_refused_though_it_has_the_files(self) -> None:
-        for revision in ("21.1.6352462", "25.2.9519653", "27.0.12077973"):
+        for revision in ("21.1.6352462", "25.2.9519653", "26.3.11579264", "27.0.12077973"):
             with self.subTest(revision):
                 self.log.unlink(missing_ok=True)
                 (self.root / "ndk" / "source.properties").write_text(f"Pkg.Revision = {revision}\n")
                 stderr, record = self.refused(self.env)
-                self.assertIn("ANDROID_NDK_HOME is not an Android NDK r26d directory", stderr)
+                self.assertIn("ANDROID_NDK_HOME is not an Android NDK r30 directory", stderr)
                 self.assertIn(revision, stderr, "the line says which revision it found")
                 self.assertEqual(record["missing"], ["ANDROID_NDK_HOME"])
 
@@ -2684,11 +2684,10 @@ class BuildInputs(TimerCase):
         self.assertIn("source.properties", stderr)
         self.assertEqual(record["missing"], ["ANDROID_NDK_HOME"])
 
-    def test_every_r26_revision_is_accepted(self) -> None:
-        for revision in ("26.3.11579264", "26.3.99999999"):
-            with self.subTest(revision):
-                (self.root / "ndk" / "source.properties").write_text(f"Pkg.Desc = Android NDK\nPkg.Revision = {revision}\n")
-                self.assertEqual(timer.build_input_problems(self.env), [])
+    def test_the_pinned_revision_is_accepted(self) -> None:
+        self.assertEqual(timer.NDK_REVISION, "30.0.16248370", "the timer reads the revision tools/ndk.pin names")
+        (self.root / "ndk" / "source.properties").write_text(f"Pkg.Desc = Android NDK\nPkg.Revision = {timer.NDK_REVISION}\n")
+        self.assertEqual(timer.build_input_problems(self.env), [])
 
     def test_a_refusal_is_not_counted_toward_the_three_tries(self) -> None:
         env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}

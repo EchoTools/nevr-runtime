@@ -2,7 +2,7 @@
 # The store APK's libr15.so and its script libraries carry .note.android.ident r21b / 6352462 and a .comment line naming
 # the clang below. docs/reference/quest-game-ndk.md holds the evidence for each value.
 # This is the toolchain for builds that are compared with the game's own Quest binaries. The sentinel and the Quest
-# plugins build with the r26d NDK that ANDROID_NDK_HOME names, not with this one.
+# plugins build with the NDK that ANDROID_NDK_HOME names (r30, tools/ndk.pin), not with this one.
 NDK_RELEASE=r21b
 NDK_BUILD=6352462
 NDK_URL=https://dl.google.com/android/repository/android-ndk-r21b-linux-x86_64.zip

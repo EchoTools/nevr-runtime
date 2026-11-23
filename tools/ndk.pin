@@ -1,0 +1,15 @@
+# The Android NDK the Quest build (src/quest, the sentinel and the Quest plugins) compiles with, pinned (read by
+# tools/install_game_ndk.py with `--pin tools/ndk.pin`, `just toolchain-ndk`; never sourced).
+# NDK_REVISION is the Pkg.Revision of the NDK's source.properties: the build (src/quest/CMakeLists.txt) stops when the NDK
+# ANDROID_NDK_HOME names reports another. The composite action .github/actions/setup-ndk and the CI runner use the same
+# values; tools/tests/test_android_workflow.py holds them equal.
+# The game's own NDK, r21b, is tools/game_ndk.pin: the store APK's binaries are compared with it, and it stays r21b.
+NDK_RELEASE=r30
+NDK_BUILD=16248370
+NDK_REVISION=30.0.16248370
+NDK_URL=https://dl.google.com/android/repository/android-ndk-r30-linux.zip
+# NDK_SHA1 is the checksum Google's SDK repository XML (repository2-3.xml, package ndk;30.0.16248370) lists for this archive
+# (linux, size 738633529). NDK_SHA256 is the sha256 of the same file; the installer and the CI action check both.
+NDK_SHA256=753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2
+NDK_SHA1=5107f898313790e449e87eee2183d9a20602dee9
+CLANG_VERSION=Android (16134705, +pgo, +bolt, +lto, +mlgo, based on r574158c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 9f872551d3c681d06fd303b36f16ed5c274735eb)

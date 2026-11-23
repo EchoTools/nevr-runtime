@@ -340,6 +340,30 @@ class InstallGameNdk(unittest.TestCase):
         self.assertTrue((cache / "nevr-runtime" / "toolchain" / "ndk-r21b" / CLANG_REL).is_file())
         self.assertTrue((cache / "nevr-runtime" / "toolchain" / "ndk-install.log").is_file())
 
+    # --- the NDK's own revision (a pin that names NDK_REVISION, as tools/ndk.pin does) ---
+
+    def zip_reporting(self, revision: str) -> pathlib.Path:
+        out = self.tmp / f"rev-{revision}.zip"
+        make_fixture_zip(out, PINNED)
+        with zipfile.ZipFile(out, "a") as zf:
+            zf.writestr("android-ndk-r21b/source.properties", f"Pkg.Revision = {revision}\n")
+        return out
+
+    def test_an_installed_ndk_must_report_the_revision_the_pin_names(self):
+        wrong = self.zip_reporting("26.3.11579264")
+        pin = self.pin_for("rev-wrong", wrong, hashlib.sha256(wrong.read_bytes()).hexdigest(), extra="NDK_REVISION=30.0.16248370\n")
+        root = self.tmp / "root-rev-wrong"
+        self.assertEqual(self.run_script(root, pin).returncode, 1)
+        self.assertIn("revision_mismatch", self.names(root))
+        self.assertFalse((root / "ndk-r21b").exists(), "a toolchain of another revision is not left in place")
+
+        right = self.zip_reporting("30.0.16248370")
+        pin = self.pin_for("rev-right", right, hashlib.sha256(right.read_bytes()).hexdigest(), extra="NDK_REVISION=30.0.16248370\n")
+        root = self.tmp / "root-rev-right"
+        done = self.run_script(root, pin)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("revision_ok", self.names(root))
+
     # --- the recipe ---
 
     def test_the_recipe_runs_the_installer(self):
@@ -347,6 +371,12 @@ class InstallGameNdk(unittest.TestCase):
         start = text.index("\ntoolchain-r21b:")
         recipe = text[start:text.index("\n\n", start)]
         self.assertIn("python3 -I tools/install_game_ndk.py", recipe)
+
+    def test_the_ndk_recipe_installs_the_quest_pin(self):
+        text = (REPO / "justfile").read_text(encoding="utf-8")
+        start = text.index("\ntoolchain-ndk:")
+        recipe = text[start:text.index("\n\n", start)]
+        self.assertIn("python3 -I tools/install_game_ndk.py --pin tools/ndk.pin", recipe)
 
 
 if __name__ == "__main__":

@@ -7,12 +7,12 @@ so those builds use the compiler that built them, and no other:
   script libraries;
 - function reconstructions, which are proven equal to the original only when they compile to the same instructions.
 
-Everything else under `src/quest` (the sentinel, the loader, the plugins) builds with the r26d NDK that `ANDROID_NDK_HOME`
-names (`AGENTS.md`, "Quest APK"). r26d is not replaced.
+Everything else under `src/quest` (the sentinel, the loader, the plugins) builds with the r30 NDK that `ANDROID_NDK_HOME`
+names (`tools/ndk.pin`, `just toolchain-ndk`; `AGENTS.md`, "Quest APK"). r21b is not replaced: the two kinds above stay on it.
 
 ## The pin
 
-`tools/game_ndk.pin` is the one place the toolchain is named: the release (`r21b`), the build (`6352462`), the archive URL,
+`tools/game_ndk.pin` is the one place the game's toolchain is named (the Quest build's own NDK, r30, is pinned in `tools/ndk.pin` the same way): the release (`r21b`), the build (`6352462`), the archive URL,
 the archive's sha256 and sha1 and the exact first line of `clang --version`. `just toolchain-r21b`
 (`tools/install_game_ndk.py`) installs it:
 

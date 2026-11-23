@@ -162,16 +162,16 @@ clean:
 
 # --- Android / Quest (arm64-v8a) ---
 # Self-contained NDK sub-project at src/quest (root CMake is MinGW-only).
-# NDK: r26d; ANDROID_NDK_HOME must name its directory (no default: a recipe that needs it stops at _require-ndk).
+# NDK: r30 (tools/ndk.pin); ANDROID_NDK_HOME must name its directory (no default: a recipe that needs it stops at _require-ndk).
 # The Quest configure lines pass the ccache launcher in every checkout. src/quest/CMakeLists.txt maps the repository root to "."
 # and the build tree to "build" (-ffile-prefix-map, #658), so no object carries a checkout's directory and a cached object is the one
 # a fresh compile would write from any worktree.
 
 # Stop with the fix when ANDROID_NDK_HOME is not set (it is read at run time, so recipes that do not need the NDK never ask for it)
 _require-ndk:
-    @[ -n "${ANDROID_NDK_HOME:-}" ] || { echo "ANDROID_NDK_HOME is not set: set it to the Android NDK r26d directory (the one that holds toolchains/llvm)" >&2; exit 1; }
+    @[ -n "${ANDROID_NDK_HOME:-}" ] || { echo "ANDROID_NDK_HOME is not set: set it to the Android NDK r30 directory (the one that holds toolchains/llvm; run: just toolchain-ndk, which installs it)" >&2; exit 1; }
 
-# Configure the Android arm64-v8a build (NDK r26d, API 26, static libc++)
+# Configure the Android arm64-v8a build (NDK r30, API 26, static libc++)
 configure-android: _build-guard _require-ndk
     #!/usr/bin/env bash
     set -euo pipefail
@@ -658,11 +658,17 @@ quest-autopilot-apk store_apk=env("NEVR_STORE_APK"): build-android
 # with it, so a build that is compared with them uses it: the combat script libraries (build-quest-combat-libs). Downloads the
 # archive once, verifies its sha256 and sha1, gates on the pinned `clang --version` line, and installs under
 # $XDG_CACHE_HOME/nevr-runtime/toolchain (else ~/.cache), outside the checkout, shared by every worktree. A repeat run re-verifies.
-# The sentinel and the plugins still build with the r26d NDK that ANDROID_NDK_HOME names.
+# The sentinel and the plugins build with the r30 NDK (tools/ndk.pin) that ANDROID_NDK_HOME names.
 
 # Install the game's NDK (r21b, pinned in tools/game_ndk.pin) outside the checkout, verified; a repeat run re-verifies
 toolchain-r21b:
     python3 -I tools/install_game_ndk.py
+
+# The Quest build's NDK, r30, pinned in tools/ndk.pin: the sentinel, the Quest plugins and the Quest tests build with it, and
+# ANDROID_NDK_HOME names the directory this installs (`python3 -I tools/install_game_ndk.py --pin tools/ndk.pin --print-dir`).
+# The same installer and checks as toolchain-r21b; the game's r21b stays for the byte-for-byte builds.
+toolchain-ndk:
+    python3 -I tools/install_game_ndk.py --pin tools/ndk.pin
 
 # The combat script libraries: each library in the libsrc directory NEVR_COMBAT_LIBSRC names (no default; no line of it is
 # copied into this repository) is compiled by src/quest/combat_libs on the game's NDK, r21b (tools/game_ndk.pin; installed by
