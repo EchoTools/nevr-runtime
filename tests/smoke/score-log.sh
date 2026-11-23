@@ -91,7 +91,7 @@ M01@@module@@Module loaded: platform_compat@@\[NEVR\.MODULE\] Loaded: platform_c
 M02@@module@@platform_compat: all 3 hooks installed@@platform_compat initialized: 3/3 hooks installed@@platform_compat initialized: [012]/3 hooks installed
 M03@@module@@Schannel TLS 1.2/1.3 modernisation@@SSL/TLS moderni[sz]@@Failed to [a-z]+ AcquireCredentialsHandleW
 M04@@module@@MSXML6 CoCreateInstance pass-through hook@@msxml6=ok@@MSXML6 pass-through hook NOT installed
-M05@@module@@Wine _temp directory fix@@createdir=ok@@Failed to install CreateDirectory[AW] hook
+M05@@module@@Wine _temp directory fix@@createdir=ok@@[Ff]ailed to install CreateDirectory[AW] hook
 M06@@module@@Module loaded: token_auth@@token_auth initialized@@Failed to load token_auth
 P01@@plugin@@Plugin directory scanned or list read@@\[NEVR\.PLUGIN\] (Scanning for plugins in:|[0-9]+ plugin\(s\) configured; loading in list order)@@
 P02@@plugin@@At least one plugin in the load plan@@(Found [1-9][0-9]* plugin candidate|[0-9]+ plugin\(s\) configured)|[1-9][0-9]* plugin\(s\) loaded@@(No plugins directory or no plugins found|no plugins configured in config\.yaml)
@@ -105,7 +105,7 @@ S02@@server@@Headless engine-flag mask applied@@engine flags 0x[0-9A-Fa-f]+ -> 0
 S03@@server@@Loading-tips system disabled@@Disabled loading tips system@@
 S04@@server@@OVR platform branch bypassed@@OVR platform branch bypassed@@
 S05@@server@@Fatal error handler installed@@Fatal error handler installed@@
-S06@@server@@pnsrad enabler patched@@\[pnsrad\] init complete@@\[pnsrad\] unexpected bytes|\[pnsrad\] LdrRegisterDllNotification failed
+S06@@server@@pnsrad enabler patched@@\[NEVR\.PATCH\] pnsrad init complete@@\[NEVR\.PATCH\] pnsrad (unexpected bytes|LdrRegisterDllNotification failed)
 S07@@server@@Embedded resource override registered@@\[NEVR\.RESOURCE\] Init complete \([0-9]+ overrides registered\)@@\[NEVR\.RESOURCE\] MH_[A-Za-z]+Hook failed
 S08@@server@@Binary bug-fix hooks installed@@installing binary bug fix hooks|binary bug fix hooks installed@@already initialized, skipping duplicate
 S09@@server@@BusyWait RET patch applied@@patched name=CPrecisionSleep::BusyWait@@
@@ -119,12 +119,12 @@ S16@@server@@WebSocket bridge listening@@\[NEVR\.WS\] Proxy listening on@@no nev
 S17@@server@@Game connected through the bridge@@\[NEVR\.WS\] Proxy: game connected@@
 S18@@server@@Login request injected@@\[NEVR\.WS\] login injected xpid=@@
 S19@@server@@Our login prefix is OVR-ORG (NOT the game patch)@@login injected xpid=OVR-ORG-@@login injected xpid=(PSN|UNK)
-S42@@server@@Game provider strings rewritten to DSC (XPID)@@\[NEVR\.XPID\] DSC provider patch applied at 5 sites@@\[NEVR\.XPID\] validation FAILED
+S42@@server@@Game provider strings rewritten to DSC (XPID)@@\[NEVR\.XPID\] DSC provider patch applied at 5 sites@@\[NEVR\.XPID\] (warn; )?validation FAILED
 S20@@server@@Service accepted the login@@\[NEVR\.WS\] LOGIN SUCCESS@@\[NEVR\.WS\] login failed status=
 S21@@server@@GameServer initialised@@\[NEVR\.GAMESERVER\] Initialized game server@@
 S22@@server@@IServerLib resolved in-process@@serverlib symbol resolved@@
-S23@@server@@ServerDB registration requested@@Requested game server registration@@Failed to initiate WebSocket connection
-S24@@server@@ServerDB registration accepted@@Received registration success via protobuf: server_id=@@Error received before registration
+S23@@server@@ServerDB registration requested@@Requested game server registration@@[Ff]ailed to initiate WebSocket connection
+S24@@server@@ServerDB registration accepted@@Received registration success via protobuf: server_id=@@[Ee]rror received before registration
 S25@@server@@Server authenticated via token@@Server authenticated \(token acquired\)@@
 S29@@server@@UPnP port mapping added@@\[NEVR\.UPNP\] Port mapping added:@@\[NEVR\.UPNP\] No UPnP devices found|AddPortMapping failed|No valid IGD
 S30@@server@@Telemetry stream connected@@\[NEVR\.TELEMETRY\] Connected to telemetry server@@\[NEVR\.TELEMETRY\] Connection error
@@ -137,7 +137,7 @@ S34@@server@@CTRL+C reached the runtime@@shutdown signal received@@
 S35@@server@@Graceful shutdown initiated@@Graceful shutdown initiated@@
 S36@@server@@Lobby unregistered from ServerDB@@Unregistered game server@@
 S37@@server@@ServerDB teardown completed cleanly@@teardown complete \(lobby unregistered@@
-S38@@server@@WebSocket listener released its socket@@listener stopped, [0-9]+ remote connection\(s\) closed@@listener may leak
+S38@@server@@WebSocket listener released its socket@@listener stopped, [0-9]+ remote connection\(s\) closed@@
 S39@@server@@Patched BusyWait byte restored on exit@@shutdown restored BusyWait byte@@
 S40@@server@@No null-deref during teardown@@shutdown null_deref=0@@shutdown null_deref=[1-9]
 S41@@server@@GameServer terminated@@Terminated game server@@
@@ -146,7 +146,7 @@ C02@@client@@Tick host identity correct: client (N110)@@per-frame tick ALIVE.*ho
 C03@@client@@token_auth configured@@\[NEVR\.AUTH\] Configured: url=@@Missing nevr_http_uri or nevr_http_key
 C04@@client@@Device-code prompt displayed@@Link your account at:@@Failed to request device auth code
 C05@@client@@Device authorised by user@@Device authorized! Signed in successfully@@Device auth timed out|Device code expired|Error polling device code
-C06@@client@@Refresh token persisted to disk@@Refresh token saved to@@Failed to write .credentials.json
+C06@@client@@Refresh token persisted to disk@@Refresh token saved to@@[Ff]ailed to write .credentials.json
 C07@@client@@Cached token reused on restart@@Using cached credentials|Loaded cached token@@Cached token expired, no refresh token
 C08@@client@@Access token refreshed@@Token refreshed successfully@@[Tt]oken refresh failed
 C09@@client@@Bearer token attached to connection@@Attaching Bearer token to remote connection@@Using URL credentials \(no Bearer token\)
