@@ -1701,6 +1701,8 @@ test-quest-data-net: _vcpkg-quest-host _run-root-tool
       for p in "${servers[@]+"${servers[@]}"}"; do wait "$p" 2>/dev/null || true; done
       if [ -n "$runroot" ] && [ -z "$removed" ]; then
         removed=1
+        # run-root finds its work root from the current directory's checkout: the recipe has cd'd into the run root, which is none.
+        cd "$root"
         if ! "$tool" remove "$runroot"; then
           echo "test-quest-data-net: run-root remove failed for $runroot" >&2
           [ "$status" -ne 0 ] || status=1
@@ -1893,6 +1895,8 @@ test-quest-tls: _vcpkg-quest-host _run-root-tool
       for p in "${pids[@]+"${pids[@]}"}"; do wait "$p" 2>/dev/null || true; done
       if [ -n "$runroot" ] && [ -z "$removed" ]; then
         removed=1
+        # run-root finds its work root from the current directory's checkout: the recipe has cd'd into the run root, which is none.
+        cd "$root"
         if ! "$tool" remove "$runroot"; then
           echo "test-quest-tls: run-root remove failed for $runroot" >&2
           [ "$status" -ne 0 ] || status=1
