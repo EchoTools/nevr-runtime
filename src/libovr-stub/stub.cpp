@@ -320,8 +320,9 @@ EXPORT void* ovr_UserAndRoom_GetUser(void* userAndRoom) {
 // ============================================================================
 
 EXPORT ovrRequest ovr_Entitlement_GetIsViewerEntitled() {
-    STUB_LOG("%s called — returning fake success", __func__);
-    return 1; // non-zero = request submitted
+    const ovrRequest id = g_nextRequestId++;
+    STUB_LOG("%s called — returning fake success -> req %llu", __func__, (unsigned long long)id);
+    return id; // non-zero, distinct per call, like the other async exports
 }
 
 // ============================================================================

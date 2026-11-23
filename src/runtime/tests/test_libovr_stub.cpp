@@ -130,7 +130,10 @@ TEST_F(LibOvrStub, AsyncCallsReturnDistinctNonZeroRequestIds) {
   ids.insert(Get<NoArg64>("ovr_User_GetUserProof")());
   ids.insert(Get<Sync64>("ovr_User_Get")(kStubUserId));
   ids.insert(Get<Sync64>("ovr_User_GetOrgScopedID")(kStubUserId));
-  constexpr size_t kCalls = 8;
+  // Two calls of the same export: a constant id would repeat between them.
+  ids.insert(Get<NoArg64>("ovr_Entitlement_GetIsViewerEntitled")());
+  ids.insert(Get<NoArg64>("ovr_Entitlement_GetIsViewerEntitled")());
+  constexpr size_t kCalls = 10;
   EXPECT_EQ(ids.size(), kCalls) << "a request id repeated: the caller cannot tell two requests apart";
   EXPECT_EQ(ids.count(0u), 0u) << "0 means the submission failed";
 }
@@ -141,6 +144,17 @@ TEST_F(LibOvrStub, RequestIdsRiseWithEachCall) {
   const std::uint64_t first = next();
   const std::uint64_t second = next();
   EXPECT_EQ(second, first + 1);
+}
+
+TEST_F(LibOvrStub, EntitlementRequestIdComesFromTheSharedCounter) {
+  ASSERT_NE(module_, nullptr);
+  const auto next = Get<NoArg64>("ovr_User_GetLoggedInUser");
+  const auto entitled = Get<NoArg64>("ovr_Entitlement_GetIsViewerEntitled");
+  const std::uint64_t first = next();
+  const std::uint64_t middle = entitled();
+  const std::uint64_t second = next();
+  EXPECT_EQ(middle, first + 1) << "the entitlement id must be the next id of the shared counter";
+  EXPECT_EQ(second, middle + 1) << "the next call must continue from the entitlement id";
 }
 
 TEST_F(LibOvrStub, PagingEndsAtOnceAndTheFakeUserIsNeverNone) {
