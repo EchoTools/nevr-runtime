@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -85,7 +86,7 @@ std::uintptr_t Broadcaster(std::uintptr_t netGame) {
 
 // The client's authority peer: the game's own GetAuthorityPeer, called only after its bytes matched. Empty while there
 // is no server (the game answers Invalid) or on the server itself (Self).
-std::optional<std::uint64_t> AuthorityPeer(std::uintptr_t netGame) {
+std::optional<std::uint64_t> ReadAuthorityPeer(std::uintptr_t netGame) {
   if (!g_authorityChecked) {
     g_authorityChecked = true;
     void* fn = nevr::ResolveVA_Checked(reinterpret_cast<std::uintptr_t>(EchoVR::g_GameBaseAddress), kT.authorityPeer);
@@ -195,7 +196,7 @@ void Take(const void* payload, std::uint64_t size, std::uint64_t sender) {
   const Role role = g_isServer ? Role::kServer : Role::kClient;
   std::optional<std::uint64_t> authority;
   std::vector<std::uint64_t> peers;
-  if (role == Role::kClient) authority = AuthorityPeer(netGame);
+  if (role == Role::kClient) authority = ReadAuthorityPeer(netGame);
   else peers = ReadMatch().peers;
   const Kind kind = typed ? Kind::kNone : d.message.kind;
   const std::uint64_t* const typedType = typed ? &typed->type : nullptr;
@@ -311,7 +312,7 @@ void PollServer(std::uintptr_t broadcaster) {
 }
 
 void PollClient(std::uintptr_t netGame) {
-  const std::optional<std::uint64_t> authority = AuthorityPeer(netGame);
+  const std::optional<std::uint64_t> authority = ReadAuthorityPeer(netGame);
   const std::uint64_t now = authority.value_or(kPeerInvalid);
   if (now == g_lastAuthority) return;
   Log(EchoVR::LogLevel::Info, "[NEVR.PEER] authority peer changed from=%lld to=%lld (messages are taken from it only)",
@@ -320,7 +321,52 @@ void PollClient(std::uintptr_t netGame) {
   g_lastAuthority = now;
 }
 
+// A typed message a plugin asked to send that was not sent: one Warning, bounded by the refusal limiter the host's refusals
+// use (a plugin may retry a not-ready send on every frame). `status` is the SendStatus the caller gets (Rule 10's code). The
+// body is never logged (Rule 4), only its size.
+SendStatus NotSent(std::uint64_t peer, std::uint64_t type, std::uint64_t size, const char* reason, SendStatus status) {
+  std::uint64_t suppressed = 0;
+  if (g_refusals.Take(NowMs(), &suppressed)) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PEER] typed not sent role=%s peer=%llu type=0x%016llx bytes=%llu reason=%s status=%d suppressed=%llu (the message "
+        "goes nowhere; the plugin is told the status)",
+        RoleName(), static_cast<unsigned long long>(peer), static_cast<unsigned long long>(type),
+        static_cast<unsigned long long>(size), reason, static_cast<int>(status), static_cast<unsigned long long>(suppressed));
+  }
+  return status;
+}
+
 }  // namespace
+
+SendStatus SendTyped(std::uint64_t peer, std::uint64_t type, const void* body, std::uint64_t size) {
+  if (type == 0) return NotSent(peer, type, size, "zero_type", SendStatus::kBadArgument);
+  if (body == nullptr && size > 0) return NotSent(peer, type, size, "null_body", SendStatus::kBadArgument);
+  if (size > kMaxTypedBodyBytes) return NotSent(peer, type, size, "oversize", SendStatus::kBadArgument);
+  if (type == kCapabilitiesType || type == kPingType || type == kPongType) {
+    return NotSent(peer, type, size, "reserved_type", SendStatus::kReservedType);
+  }
+  const std::uintptr_t broadcaster = Broadcaster(NetGame());
+  if (broadcaster == 0) return NotSent(peer, type, size, "no_broadcaster", SendStatus::kNotReady);
+  if (EchoVR::BroadcasterSend == nullptr) return NotSent(peer, type, size, "no_send_function", SendStatus::kSendFailed);
+  const std::string bytes = EncodeTyped(type, std::string_view(static_cast<const char*>(body), static_cast<std::size_t>(size)));
+  if (bytes.empty()) return NotSent(peer, type, size, "encode_failed", SendStatus::kSendFailed);
+  // Reliable, one item, no trailing buffer: the call the host's own kinds make (Send above).
+  const std::int32_t result = EchoVR::BroadcasterSend(
+      reinterpret_cast<EchoVR::Broadcaster*>(broadcaster), static_cast<EchoVR::SymbolId>(kMessageSymbol), 0,
+      const_cast<char*>(bytes.data()), bytes.size(), nullptr, 0, peer, ~0ULL, 1.0f, static_cast<EchoVR::SymbolId>(-1));
+  Log(EchoVR::LogLevel::Debug, "[NEVR.PEER] typed sent role=%s peer=%llu type=0x%016llx bytes=%llu result=%d", RoleName(),
+      static_cast<unsigned long long>(peer), static_cast<unsigned long long>(type), static_cast<unsigned long long>(size), result);
+  return SendStatus::kOk;
+}
+
+SendStatus AuthorityPeer(std::uint64_t* peer) {
+  if (peer == nullptr) return SendStatus::kBadArgument;
+  if (g_isServer) return SendStatus::kNotOffered;  // a server is the authority: it has no peer to name
+  const std::optional<std::uint64_t> authority = ReadAuthorityPeer(NetGame());
+  if (!authority) return SendStatus::kNotReady;
+  *peer = *authority;
+  return SendStatus::kOk;
+}
 
 PeerDispatch& Dispatch() {
   static PeerDispatch table;

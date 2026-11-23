@@ -20,6 +20,7 @@
 #include "abi/echovr.h"
 #include "abi/echovr_functions.h"
 #include "core/logging.h"
+#include "nevr/plugin_interface.h"
 #include "runtime/compat/peer_dispatch_rules.h"
 #include "runtime/compat/peer_message_rules.h"
 #include "runtime/compat/peer_message_targets.h"
@@ -622,4 +623,145 @@ TEST_F(PeerMessage, ResetForTestForgetsWhatTheTypedBoundHeldSoOneCaseDoesNotStar
   Deliver(bytes, kPeerA);
   EXPECT_EQ(g_typedCalls.size(), 1u) << "a fresh half takes the peer's first typed message";
   EXPECT_EQ(Count("dropped_before"), 0);
+}
+
+// ---- Sending typed messages and the authority accessor (S02). ----
+
+namespace {
+constexpr std::uint64_t kUntouchedPeer = 0x7E57ED0000000001ULL;  // what AuthorityPeer must leave alone when it answers no peer
+constexpr std::size_t kOverBoundBodyBytes = pm::kMaxTypedBodyBytes + 1;
+constexpr std::size_t kEnvelopeAtBoundBytes = 1024;  // the Envelope of a body of exactly kMaxTypedBodyBytes (peer_message_rules.h)
+
+std::string Body(std::size_t bytes) { return std::string(bytes, 'x'); }
+std::string BodyWithBinary(std::size_t bytes) {
+  std::string body = Body(bytes);
+  body[0] = '\0';  // binary inside: a body is bytes, not text
+  return body;
+}
+}  // namespace
+
+// The host's status values are the plugin ABI's, by value: the plugin-facing wiring converts with a cast.
+static_assert(static_cast<int>(pm::SendStatus::kOk) == NEVR_BROADCAST_OK);
+static_assert(static_cast<int>(pm::SendStatus::kNotReady) == NEVR_BROADCAST_NOT_READY);
+static_assert(static_cast<int>(pm::SendStatus::kBadArgument) == NEVR_BROADCAST_BAD_ARGUMENT);
+static_assert(static_cast<int>(pm::SendStatus::kReservedType) == NEVR_BROADCAST_RESERVED_TYPE);
+static_assert(static_cast<int>(pm::SendStatus::kSendFailed) == NEVR_BROADCAST_SEND_FAILED);
+static_assert(static_cast<int>(pm::SendStatus::kNotOffered) == NEVR_BROADCAST_NOT_OFFERED);
+
+TEST_F(PeerMessage, ABodyOfExactlyTheBoundIsSentWholeInOneEnvelopeOf1024BytesAndReadsBack) {
+  const std::string body = BodyWithBinary(pm::kMaxTypedBodyBytes);
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, body.data(), body.size()), pm::SendStatus::kOk);
+  ASSERT_EQ(g_sends.size(), 1u);
+  EXPECT_EQ(g_sends[0].bytes.size(), kEnvelopeAtBoundBytes);
+  EXPECT_EQ(g_sends[0].symbol, pm::kMessageSymbol);
+  EXPECT_EQ(g_sends[0].peer, kPeerA);
+  EXPECT_EQ(g_sends[0].dest, ~0ULL) << "reliable";
+  const pm::TypedDecoded back = pm::DecodeTyped(g_sends[0].bytes.data(), g_sends[0].bytes.size());
+  EXPECT_EQ(back.refusal, pm::Refusal::kNone);
+  EXPECT_EQ(back.type, kTypedType);
+  EXPECT_EQ(back.body, body);
+}
+
+TEST_F(PeerMessage, ABodyOneByteOverTheBoundIsRefusedOversizeAndNothingIsSent) {
+  const std::string body = Body(kOverBoundBodyBytes);
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, body.data(), body.size()), pm::SendStatus::kBadArgument);
+  EXPECT_TRUE(g_sends.empty());
+  ASSERT_EQ(Count("typed not sent role=client peer=" + P(kPeerA) + " type=" + TypeText(kTypedType) + " bytes=" + P(kOverBoundBodyBytes) + " reason=oversize status=2"), 1);
+  EXPECT_EQ(Count(" typed sent "), 0);
+}
+
+TEST_F(PeerMessage, ASendBeforeTheNetGameHasABroadcasterIsNotReadyAndNothingIsSent) {
+  Write(netGame_.data(), kT.netGameBroadcaster, nullptr);
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, kTypedBody, kTypedBodyBytes), pm::SendStatus::kNotReady);
+  EXPECT_TRUE(g_sends.empty());
+  EXPECT_EQ(Count("reason=no_broadcaster status=1"), 1);
+  g_pGame = nullptr;
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, kTypedBody, kTypedBodyBytes), pm::SendStatus::kNotReady) << "no game context at all";
+  EXPECT_TRUE(g_sends.empty());
+}
+
+TEST_F(PeerMessage, AZeroTypeAndANullBodyWithASizeAreRefusedAndNothingIsSent) {
+  EXPECT_EQ(pm::SendTyped(kPeerA, 0, kTypedBody, kTypedBodyBytes), pm::SendStatus::kBadArgument);
+  EXPECT_EQ(Count("reason=zero_type status=2"), 1);
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, nullptr, kTypedBodyBytes), pm::SendStatus::kBadArgument);
+  EXPECT_EQ(Count("reason=null_body status=2"), 1);
+  EXPECT_TRUE(g_sends.empty());
+}
+
+TEST_F(PeerMessage, AnEmptyBodyIsSentAsAnEmptyTypedMessage) {
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, nullptr, 0), pm::SendStatus::kOk);
+  ASSERT_EQ(g_sends.size(), 1u);
+  const pm::TypedDecoded back = pm::DecodeTyped(g_sends[0].bytes.data(), g_sends[0].bytes.size());
+  EXPECT_EQ(back.type, kTypedType);
+  EXPECT_TRUE(back.body.empty());
+}
+
+TEST_F(PeerMessage, AHostTypeIsRefusedReservedAndNothingIsSent) {
+  for (const std::uint64_t type : {pm::kCapabilitiesType, pm::kPingType, pm::kPongType}) {
+    EXPECT_EQ(pm::SendTyped(kPeerA, type, kTypedBody, kTypedBodyBytes), pm::SendStatus::kReservedType);
+  }
+  EXPECT_TRUE(g_sends.empty());
+  EXPECT_EQ(Count("reason=reserved_type status=3"), 3);
+}
+
+TEST_F(PeerMessage, ASendWithNoSendFunctionIsRefusedSendFailedAndNothingIsSent) {
+  EchoVR::BroadcasterSend = nullptr;
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, kTypedBody, kTypedBodyBytes), pm::SendStatus::kSendFailed);
+  EXPECT_EQ(Count("reason=no_send_function status=5"), 1);
+  EXPECT_TRUE(g_sends.empty());
+}
+
+TEST_F(PeerMessage, ASentTypedMessageIsLoggedAtDebugWithItsSizeAndResultAndNeverItsBody) {
+  EXPECT_EQ(pm::SendTyped(kPeerB, kTypedType, kTypedBody, kTypedBodyBytes), pm::SendStatus::kOk);
+  ASSERT_EQ(g_sends.size(), 1u);
+  ASSERT_EQ(Count("[NEVR.PEER] typed sent role=client peer=" + P(kPeerB) + " type=" + TypeText(kTypedType) + " bytes=" + P(kTypedBodyBytes) + " result=1"), 1);
+  EXPECT_EQ(Count("not sent"), 0);
+  for (const std::string& l : g_lines) EXPECT_EQ(l.find("ab"), std::string::npos) << "the body's bytes are not logged: " << l;
+}
+
+TEST_F(PeerMessage, TheNotSentWarningsShareTheRefusalLimiterAndTheNextWrittenOneCountsTheRest) {
+  pm::SetClockForTest(&FakeNow);
+  for (std::uint32_t i = 0; i < kRefusalBound + kPastRefusalBound; ++i) pm::SendTyped(kPeerA, 0, kTypedBody, kTypedBodyBytes);
+  EXPECT_EQ(Count("typed not sent"), static_cast<int>(kRefusalBound));
+  g_fakeNowMs += kClockPastWindowMs;
+  pm::SendTyped(kPeerA, 0, kTypedBody, kTypedBodyBytes);
+  EXPECT_EQ(Count("suppressed=" + P(kPastRefusalBound)), 1);
+}
+
+TEST_F(PeerMessage, AServerSendsToAMatchPeerAndSaysItIsTheServer) {
+  BecomeServer({kPeerA}, "S1");
+  EXPECT_EQ(pm::SendTyped(kPeerA, kTypedType, kTypedBody, kTypedBodyBytes), pm::SendStatus::kOk);
+  ASSERT_EQ(g_sends.size(), 1u);
+  EXPECT_EQ(Count("typed sent role=server peer=" + P(kPeerA)), 1);
+}
+
+TEST_F(PeerMessage, AuthorityPeerOnAServerIsNotOfferedAndLeavesTheOutputUntouched) {
+  BecomeServer({kPeerA}, "S1");
+  InstallFakeAuthorityPeer(true);
+  std::uint64_t peer = kUntouchedPeer;
+  EXPECT_EQ(pm::AuthorityPeer(&peer), pm::SendStatus::kNotOffered);
+  EXPECT_EQ(peer, kUntouchedPeer);
+}
+
+TEST_F(PeerMessage, AuthorityPeerOnAClientWithAnAuthorityWritesItsPeerId) {
+  InstallFakeAuthorityPeer(true);
+  std::uint64_t peer = kUntouchedPeer;
+  EXPECT_EQ(pm::AuthorityPeer(&peer), pm::SendStatus::kOk);
+  EXPECT_EQ(peer, kAuthority);
+}
+
+TEST_F(PeerMessage, AuthorityPeerOnAClientWithNoAuthorityYetIsNotReadyAndLeavesTheOutputUntouched) {
+  InstallFakeAuthorityPeer(true);
+  std::uint64_t peer = kUntouchedPeer;
+  g_fakeAuthority = kPeerSelf;
+  EXPECT_EQ(pm::AuthorityPeer(&peer), pm::SendStatus::kNotReady);
+  EXPECT_EQ(peer, kUntouchedPeer);
+  g_fakeAuthority = 0xFFFFFFFFFFFFFFFFULL;
+  EXPECT_EQ(pm::AuthorityPeer(&peer), pm::SendStatus::kNotReady) << "the game's Invalid answer";
+  EXPECT_EQ(peer, kUntouchedPeer);
+}
+
+TEST_F(PeerMessage, AuthorityPeerWithANullOutputIsABadArgument) {
+  InstallFakeAuthorityPeer(true);
+  EXPECT_EQ(pm::AuthorityPeer(nullptr), pm::SendStatus::kBadArgument);
 }

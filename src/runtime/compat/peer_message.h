@@ -11,6 +11,8 @@
 //   - A message of any other type is a typed message: from an admitted sender (the authority peer on a client, a match peer
 //     on the server) it goes to the handler a plugin registered for its type (Dispatch), at most 10 taken per peer per
 //     10 s, its own bound beside the host kinds'. A type with no handler is refused as an unknown type.
+//   - A plugin sends a typed message with SendTyped (any peer, any type but the host's own, a body of at most
+//     kMaxTypedBodyBytes) and reads the server's peer with AuthorityPeer; both answer a SendStatus.
 // Every line is `[NEVR.PEER]`: one Info line per message sent or taken (at most 10 taken per peer per 10 s, the rest
 // dropped and counted), a Warning (bounded, counted) per refusal.
 #pragma once
@@ -44,6 +46,25 @@ void Poll(std::uint64_t nowUs);
 /// Envelope whose type is none of the host's own) to the handler registered for its type, after the sender is admitted and
 /// the peer's bound is taken. ResetForTest does not clear it: whoever registers a handler removes it.
 PeerDispatch& Dispatch();
+
+/// What SendTyped and AuthorityPeer answer. The values are those of the plugin ABI's NevrBroadcastStatus
+/// (sdk/include/nevr/plugin_interface.h), so the plugin-facing wiring converts by value; a test ties each pair.
+enum class SendStatus : std::int32_t {
+  kOk = 0,
+  kNotReady = 1,      // no broadcaster (or, for AuthorityPeer, no server) yet: try again on a later frame
+  kBadArgument = 2,   // a zero type, a null body with a size, or a body over kMaxTypedBodyBytes
+  kReservedType = 3,  // the type is one of the host's own (capabilities, ping, pong)
+  kSendFailed = 5,    // no send function, or the Envelope did not encode: nothing was sent
+  kNotOffered = 6,    // the call does not exist in this role (AuthorityPeer on a server); final, never retried
+};
+
+/// Sends `size` bytes at `body` as one typed message of `type` to `peer`, reliably, on the net game's broadcaster. Game
+/// thread only. Nothing is sent unless the status is kOk; a refusal writes one bounded [NEVR.PEER] Warning, a send one Debug line.
+SendStatus SendTyped(std::uint64_t peer, std::uint64_t type, const void* body, std::uint64_t size);
+
+/// Writes the server's peer id into *peer and answers kOk (a client with an authority); kNotReady while it has none;
+/// kNotOffered on a server, which leaves *peer alone; kBadArgument for a null `peer`. Game thread only.
+SendStatus AuthorityPeer(std::uint64_t* peer);
 
 /// The millisecond clock the half's limiters read; a test sets one so a window can pass without a wait. nullptr (what
 /// ResetForTest sets) is the game's tick count.
