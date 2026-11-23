@@ -39,6 +39,7 @@
 #include <thread>
 #include <vector>
 
+#include "abi/symbols.h"
 #include "runtime/server/bearer_reconnect_auth.h"
 #include "runtime/server/serialized_mint.h"
 #include "runtime/server/websocket_client.h"
@@ -97,6 +98,21 @@ std::string HeaderValue(const std::string& request, const std::string& name) {
   return "<absent>";
 }
 
+std::string EncodeServerDbMessage(EchoVR::SymbolId messageId, const std::string& payload);
+
+// RFC 6455 frame header bytes a server writes: FIN with the binary opcode, FIN with the close opcode.
+constexpr unsigned char kFinalBinaryFrameByte = 0x82;
+constexpr unsigned char kCloseFrameByte = 0x88;
+// The one-byte payload of a BroadcasterRegistrationFailure: code 10 is BroadcasterRegistration_Failure
+// (nakama server/evr/broadcaster_registration_failure.go, the 11th value of the iota list).
+constexpr int kRefusalCodeByte = 10;
+// What the frame observer records for a frame with no payload byte.
+constexpr int kNoCodeByte = -1;
+// The close code ixwebsocket reports for a close frame with no body (WebSocketCloseConstants::kNoStatusCodeErrorCode).
+constexpr uint16_t kNoStatusCloseCode = 1005;
+// A frame payload up to this many bytes has a one-byte length field (RFC 6455 section 5.2).
+constexpr size_t kShortPayloadLimit = 126;
+
 // Accepts one connection per script step and answers its upgrade request with
 // the scripted reply. Records the Authorization header of every handshake.
 class ScriptedUpgradeServer {
@@ -106,6 +122,7 @@ class ScriptedUpgradeServer {
     AcceptAndHold,   // 101, keep the socket open until teardown
     Reject401,       // what Nakama answers to an expired or invalid JWT
     Reject503,       // a failure that has nothing to do with the token
+    RefuseFrameThenClose,  // 101, one binary frame carrying the refusal, then an empty close frame (errFailedRegistration)
   };
 
   explicit ScriptedUpgradeServer(std::vector<Reply> script) : script_(std::move(script)) {
@@ -181,6 +198,15 @@ class ScriptedUpgradeServer {
           shutdown(client, SD_BOTH);
           closesocket(client);
           break;
+        case Reply::RefuseFrameThenClose:
+          SendAll(client, UpgradeResponse(request));
+          SendAll(client, ServerFrame(kFinalBinaryFrameByte,
+                                      EncodeServerDbMessage(EchoVR::Symbols::Tcp::LobbyRegistrationFailure,
+                                                            std::string(1, static_cast<char>(kRefusalCodeByte)))));
+          SendAll(client, ServerFrame(kCloseFrameByte, std::string()));
+          shutdown(client, SD_BOTH);
+          closesocket(client);
+          break;
       }
     }
   }
@@ -202,6 +228,16 @@ class ScriptedUpgradeServer {
     ::WebSocketHandshakeKeyGen::generate(HeaderValue(request, "Sec-WebSocket-Key"), accept);
     return std::string("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n") +
            "Sec-WebSocket-Accept: " + accept + "\r\n\r\n";
+  }
+
+  // One unmasked server-to-client frame. A payload past the one-byte length field is not written: the test then
+  // sees no frame and fails on that.
+  static std::string ServerFrame(unsigned char firstByte, const std::string& payload) {
+    if (payload.size() >= kShortPayloadLimit) return std::string();
+    std::string frame;
+    frame.push_back(static_cast<char>(firstByte));
+    frame.push_back(static_cast<char>(payload.size()));
+    return frame + payload;
   }
 
   static void SendAll(SOCKET client, const std::string& data) {
@@ -355,6 +391,48 @@ TEST(WebSocketClientReceive, AFullQueueStillShowsEveryMessageToTheObserverAndNam
   EXPECT_EQ(observed.back(), kDroppedId);
   EXPECT_TRUE(LogContains("dropped 1 frame message"));
   EXPECT_TRUE(LogContains("first msgId 0x2222"));
+}
+
+// The refusal is the frame the service sends just before it closes (nakama errFailedRegistration: the frame, then Close's
+// empty close frame). Over the real socket, ixwebsocket hands the frame to the receive observer before it reports the
+// close, which is the order the registration tracker depends on (#2374).
+TEST(WebSocketClientReceive, ARefusalFrameBeforeAnEmptyCloseReachesTheObserverBeforeTheClose) {
+  using Reply = ScriptedUpgradeServer::Reply;
+  ScriptedUpgradeServer server({Reply::RefuseFrameThenClose});
+  ASSERT_NE(server.Port(), 0);
+
+  // Declared before the client: the client's destructor can still run a close callback, so the state must outlive it.
+  std::mutex mutex;
+  std::condition_variable cv;
+  std::vector<std::string> order;  // "frame" or "close", in the order the callbacks ran
+  std::vector<EchoVR::SymbolId> frameIds;
+  std::vector<int> frameCodes;
+  std::vector<int> closeCodes;
+
+  WebSocketClient client;
+  // One connection only: the server accepts once, so a reconnect would wait on a listener nobody serves.
+  client.DisableReconnection();
+  client.SetReceiveObserver([&](EchoVR::SymbolId msgId, VOID* data, UINT64 size) {
+    std::lock_guard<std::mutex> lock(mutex);
+    order.push_back("frame");
+    frameIds.push_back(msgId);
+    frameCodes.push_back(size == 0 ? kNoCodeByte : static_cast<const unsigned char*>(data)[0]);
+  });
+  client.SetCloseObserver([&](int closeCode, uint64_t) {
+    std::lock_guard<std::mutex> lock(mutex);
+    order.push_back("close");
+    closeCodes.push_back(closeCode);
+    cv.notify_all();
+  });
+
+  const std::string uri = UriFor(server);
+  ASSERT_TRUE(client.Connect(uri.c_str()));
+  std::unique_lock<std::mutex> waitLock(mutex);
+  ASSERT_TRUE(cv.wait_for(waitLock, kHandshakeWait, [&closeCodes]() { return !closeCodes.empty(); }));
+  EXPECT_EQ(order, (std::vector<std::string>{"frame", "close"}));
+  EXPECT_EQ(frameIds, (std::vector<EchoVR::SymbolId>{EchoVR::Symbols::Tcp::LobbyRegistrationFailure}));
+  EXPECT_EQ(frameCodes, (std::vector<int>{kRefusalCodeByte}));
+  EXPECT_EQ(closeCodes, (std::vector<int>{kNoStatusCloseCode}));
 }
 
 TEST(WebSocketClientAuth, ASpinningLoggerStopsGrowingTheLogSinkAtTheCap) {
