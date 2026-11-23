@@ -1,6 +1,8 @@
 {"component":"src/combat/drone/tests","dir":"src/combat/drone/tests"}
 {"file":"src/combat/drone/tests/deferred_enable_component_test.cmake","tests":["gtest:test_deferred_enable_component"]}
 {"file":"src/combat/drone/tests/deferred_enable_component_test.cpp","tests":["build","gtest:test_deferred_enable_component"]}
+{"file":"src/combat/drone/tests/drone_follow_targets_test.cmake","tests":["gtest:test_drone_follow_targets"]}
+{"file":"src/combat/drone/tests/drone_follow_targets_test.cpp","tests":["build","gtest:test_drone_follow_targets"]}
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cmake","tests":["gtest:test_drone_kill_targets"]}
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cpp","tests":["build","gtest:test_drone_kill_targets"]}
 {"file":"src/combat/drone/tests/drone_killed_rules_test.cmake","tests":["gtest:test_drone_killed_rules"]}
