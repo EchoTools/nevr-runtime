@@ -1,0 +1,2 @@
+{"component":"src/combat/medigun","dir":"src/combat/medigun"}
+{"file":"src/combat/medigun/medigun_targets.h","tests":["build","gtest:test_medigun_targets"]}
