@@ -270,6 +270,59 @@ func TestAGTestTheTreeLacksIsCoveredByTheSourcesItNames(t *testing.T) {
 	}
 }
 
+// A combat test fragment names a GTest executable: the executable's inputs and the fragment itself are covered by it.
+func TestACombatTestFragmentNamesAGTestAndIsCoveredByIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/combat/tests/c_test.cmake", "add_executable(test_c \"${CMAKE_CURRENT_LIST_DIR}/c_test.cpp\")\n")
+	f.write("src/combat/tests/c_test.cpp", "")
+	f.write("src/combat/c.h", "")
+	f.track()
+	f.ninjaOut(fakeTree, "targets all", "bin/test_c.exe: CXX_EXECUTABLE_LINKER__test_c\n")
+	f.ninjaOut(fakeTree, "inputs bin/test_c.exe", f.abs("src/combat/tests/c_test.cpp")+"\nsrc/combat/CMakeFiles/test_c.dir/tests/c_test.cpp.obj\n")
+	f.ninjaOut(fakeTree, "deps", "src/combat/CMakeFiles/test_c.dir/tests/c_test.cpp.obj: #deps 1, deps mtime 1 (VALID)\n"+
+		"    "+f.abs("src/combat/c.h")+"\n")
+	m := f.mapper(t)
+	if err := m.gtests(); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/combat/tests/c_test.cmake", "src/combat/tests/c_test.cpp", "src/combat/c.h"} {
+		if !m.cov[file]["gtest:test_c"] {
+			t.Errorf("%s is not covered by gtest:test_c: %v", file, m.cov.ids(file))
+		}
+	}
+}
+
+// A combat fragment's executable the tree does not have is covered by the sources its block names, found beside the fragment.
+func TestACombatFragmentsExecutableTheTreeLacksIsCoveredByTheSourcesBesideIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/combat/tests/d_test.cmake", "add_executable(test_d \"${CMAKE_CURRENT_LIST_DIR}/d_test.cpp\")\n")
+	f.write("src/combat/tests/d_test.cpp", "")
+	// What is not a fragment is not read: a .cmake outside a tests directory, one outside src/combat, and a tests file that is not .cmake.
+	f.write("src/combat/notes.cmake", "add_executable(test_n \"${CMAKE_CURRENT_LIST_DIR}/d_test.cpp\")\n")
+	f.write("src/other/tests/o_test.cmake", "add_executable(test_o \"${CMAKE_CURRENT_LIST_DIR}/o_test.cpp\")\n")
+	f.write("src/combat/tests/p_test.txt", "add_executable(test_p \"${CMAKE_CURRENT_LIST_DIR}/d_test.cpp\")\n")
+	f.track()
+	m := f.mapper(t)
+	if err := m.gtests(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"gtest:test_n", "gtest:test_o", "gtest:test_p"} {
+		for file, ids := range m.cov {
+			if ids[id] {
+				t.Errorf("%s is covered by %s, though no combat test fragment names it", file, id)
+			}
+		}
+	}
+	if !m.cov["src/combat/tests/d_test.cpp"]["gtest:test_d"] {
+		t.Errorf("the source of test_d is not covered by it: %v", m.cov.ids("src/combat/tests/d_test.cpp"))
+	}
+	if len(m.fallbacks) != 1 || m.fallbacks[0] != "test_d" {
+		t.Errorf("fallbacks = %v, want [test_d]", m.fallbacks)
+	}
+}
+
 // A Quest group is covered by its own preset's targets only: a file only the whole build compiles is not its.
 func TestAQuestGroupTakesOnlyItsPresetsTargetClosure(t *testing.T) {
 	t.Parallel()
@@ -540,6 +593,7 @@ func TestFixedRulesCoverTheirFiles(t *testing.T) {
 	cases := []struct{ file, id string }{
 		{"tests/system/x.go", "just:test-system-short"},
 		{"CMakeLists.txt", testmap.BuildTarget},
+		{"src/combat/CMakeLists.txt", testmap.BuildTarget},
 		{"src/runtime/host/exports.def", "pe-contract"},
 		{"release-headlines/1.md", "pytest:test_release_train"},
 	}

@@ -1,0 +1,3 @@
+{"component":"src/combat","dir":"src/combat"}
+{"file":"src/combat/CMakeLists.txt","tests":["build"]}
+{"file":"src/combat/combat_host.h","tests":["build","gtest:test_combat_host"]}

@@ -1585,6 +1585,25 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
         fi
         run_test "$bin"
     done
+    # The combat core's tests (src/combat/CMakeLists.txt): each fragment under src/combat names its binary in the list the configure
+    # writes, so a combat test adds no line here. Each is built and run as the runs above run theirs, and a result line is printed.
+    combat_list="build/{{ preset }}/combat_tests.list"
+    if [[ ! -f "$combat_list" ]]; then
+        echo "ERROR: the combat test list was not written: $combat_list" >&2
+        exit 1
+    fi
+    while IFS= read -r combat_test <&3 || [[ -n "$combat_test" ]]; do
+        if [[ -z "$combat_test" ]]; then continue; fi
+        cmake --build --preset {{ preset }} --target "$combat_test"
+        bin="build/{{ preset }}/bin/$combat_test.exe"
+        if [[ ! -f "$bin" ]]; then
+            echo "ERROR: GTest binary not found: $bin" >&2
+            exit 1
+        fi
+        before=${#test_failures[@]}
+        run_test "$bin"
+        if [[ ${#test_failures[@]} -eq "$before" ]]; then echo "test-auth-unit: $combat_test passed"; fi
+    done 3< "$combat_list"
     # test_broadcaster_bridge / test_broadcaster_guards live in
     # the nevr-runtime-plugins repository with the broadcaster-bridge plugin, which
     # holds and tests the N72/N73 guards.

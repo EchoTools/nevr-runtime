@@ -309,6 +309,10 @@ sub-directories. This record decides both, for the combat components the port bu
 - Each directory has its own test-map component file (`tools/test_map/components/src~combat~<component>.jsonl`, and
   `src~combat~<component>~tests.jsonl` for its tests), as AGENTS.md "Builds" names them, so two components' tests never
   edit one map file.
+- The shared infrastructure of the combat area is no component: the port concept, the fake edge and their test live directly under
+  src/combat/ and src/combat/tests/, with the test-map files `src~combat.jsonl` and `src~combat~tests.jsonl`. Every component lives in
+  its own directory as above. src/combat/CMakeLists.txt therefore picks up the fragments of both places, `*/tests/*.cmake` and
+  `tests/*.cmake`.
 - A component's log records are documented in `docs/quest/combat/<component>.md`, the doc naming.md gives a combat
   component on both platforms.
 

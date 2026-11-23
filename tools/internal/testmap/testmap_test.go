@@ -299,6 +299,9 @@ func TestEncodeSortsTheListsWithoutChangingTheMap(t *testing.T) {
 	}
 }
 
+// The places a combat test fragment lives (src/combat/CMakeLists.txt globs the same two).
+var combatFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake"}
+
 // The repository's own map covers every tracked file and names only tests that exist, so `just test-changed` can
 // neither skip a file nor run something that is not there.
 func TestTheRepositoryMapCoversEveryTrackedFileAndNamesRealTests(t *testing.T) {
@@ -334,7 +337,22 @@ func TestTheRepositoryMapCoversEveryTrackedFileAndNamesRealTests(t *testing.T) {
 		}
 	}
 	var cmake []byte
-	for _, file := range []string{"src/runtime/CMakeLists.txt", "src/core/maps.cmake"} {
+	// The combat core's test fragments (src/combat/CMakeLists.txt includes each) define the targets of their gtest ids.
+	files := []string{"src/runtime/CMakeLists.txt", "src/core/maps.cmake"}
+	for _, pattern := range combatFragmentPatterns {
+		found, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range found {
+			rel, err := filepath.Rel(root, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, rel)
+		}
+	}
+	for _, file := range files {
 		text, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {
 			t.Fatal(err)
@@ -362,7 +380,7 @@ func TestTheRepositoryMapCoversEveryTrackedFileAndNamesRealTests(t *testing.T) {
 		case m.Targets[id] != nil:
 		case kind == KindGTest:
 			if !regexp.MustCompile(`add_executable\(` + regexp.QuoteMeta(name) + `\b`).Match(cmake) {
-				t.Errorf("%s is not an add_executable of src/runtime/CMakeLists.txt or src/core/maps.cmake", id)
+				t.Errorf("%s is not an add_executable of src/runtime/CMakeLists.txt, src/core/maps.cmake or a combat test fragment", id)
 			}
 		case kind == KindJust:
 			if !recipes[name] {

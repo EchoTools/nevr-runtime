@@ -27,6 +27,7 @@ var fixedRules = []fixedRule{
 	{"src/core/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the core's build"},
 	{"src/abi/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the ABI's build"},
 	{"src/modules/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of a static module's build"},
+	{"src/combat/**/CMakeLists.txt", []string{testmap.BuildTarget}, "the combat core's build: it picks up the test fragments"},
 	{"src/nevr_api/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the protocol's build"},
 	{"src/launcher/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the launcher's build"},
 	{"sdk/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the plugin SDK's build"},

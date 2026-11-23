@@ -73,6 +73,15 @@ const (
 	questGroupsDir   = "src/quest/host_tests/groups"
 )
 
+// The combat core's tests are fragments, src/combat/**/tests/<stem>_test.cmake, which src/combat/CMakeLists.txt includes: a
+// fragment names its own GTest executable, and its CMAKE_CURRENT_LIST_DIR is its own directory.
+const (
+	srcCombat           = "src/combat/"
+	combatFragmentDir   = "tests"
+	cmakeSuffix         = ".cmake"
+	currentListDirToken = "${CMAKE_CURRENT_LIST_DIR}/"
+)
+
 // buildNinjaTarget is the ninja target `just build` builds in the mingw tree: everything, so every file it compiles is the
 // build target's (the shipped DLLs, the reconstruction, the libovr stub, the test fixtures alike).
 const buildNinjaTarget = "all"
@@ -281,13 +290,15 @@ func (m *mapper) readRepo(rel string) (string, error) {
 }
 
 // gtests covers each GTest executable's files: its ninja inputs and their header dependencies. An executable the tree does
-// not have (added since the last build) is covered by the sources its add_executable block names.
+// not have (added since the last build) is covered by the sources its add_executable block names. The executables are the
+// add_executable blocks of src/runtime/CMakeLists.txt, src/core/maps.cmake and each combat test fragment.
 func (m *mapper) gtests() error {
 	dir, err := m.tree(testmap.DefaultPreset, "just build")
 	if err != nil {
 		return err
 	}
-	var cmake string
+	type cmakeText struct{ file, text string }
+	var sources []cmakeText
 	for _, file := range []string{srcRuntimeCMake, srcCoreMapsCMake} {
 		if file != srcRuntimeCMake && !m.known[file] { // the map channel's file is optional: a checkout without it has no such tests
 			continue
@@ -296,33 +307,54 @@ func (m *mapper) gtests() error {
 		if err != nil {
 			return err
 		}
-		cmake += text + "\n"
+		sources = append(sources, cmakeText{file, text})
 	}
-	for _, sub := range addExecutableRe.FindAllStringSubmatch(cmake, -1) {
-		name, body := sub[executableNameGroup], sub[executableBodyGroup]
-		id := testmap.KindGTest + ":" + name
-		target, ok, err := m.exeTarget(dir, name+exeSuffix)
+	for _, f := range m.tracked {
+		if !isCombatFragment(f) {
+			continue
+		}
+		text, err := m.readRepo(f)
 		if err != nil {
 			return err
 		}
-		if ok {
-			if err := m.addFilesOf(dir, target, id); err != nil {
+		sources = append(sources, cmakeText{f, text})
+	}
+	for _, src := range sources {
+		for _, sub := range addExecutableRe.FindAllStringSubmatch(src.text, -1) {
+			name, body := sub[executableNameGroup], sub[executableBodyGroup]
+			id := testmap.KindGTest + ":" + name
+			if isCombatFragment(src.file) {
+				m.cov.add(src.file, id) // the fragment is the test's own build file: a change to it is run by the test it defines
+			}
+			target, ok, err := m.exeTarget(dir, name+exeSuffix)
+			if err != nil {
 				return err
 			}
-			continue
-		}
-		m.fallbacks = append(m.fallbacks, name)
-		body = strings.ReplaceAll(body, "${CMAKE_CURRENT_SOURCE_DIR}/", "")
-		body = strings.ReplaceAll(body, "${CMAKE_SOURCE_DIR}/", "")
-		for _, tok := range sourceTokenRe.FindAllString(body, -1) {
-			for _, cand := range []string{path.Join("src/runtime", tok), path.Join("src/core", tok), tok} {
-				if m.known[cand] {
-					m.cov.add(cand, id)
+			if ok {
+				if err := m.addFilesOf(dir, target, id); err != nil {
+					return err
+				}
+				continue
+			}
+			m.fallbacks = append(m.fallbacks, name)
+			body = strings.ReplaceAll(body, "${CMAKE_CURRENT_SOURCE_DIR}/", "")
+			body = strings.ReplaceAll(body, "${CMAKE_SOURCE_DIR}/", "")
+			body = strings.ReplaceAll(body, currentListDirToken, path.Dir(src.file)+"/")
+			for _, tok := range sourceTokenRe.FindAllString(body, -1) {
+				for _, cand := range []string{path.Join("src/runtime", tok), path.Join("src/core", tok), tok} {
+					if m.known[cand] {
+						m.cov.add(cand, id)
+					}
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// isCombatFragment reports whether f is a combat test fragment: a .cmake file in a tests directory under src/combat.
+func isCombatFragment(f string) bool {
+	return strings.HasPrefix(f, srcCombat) && strings.HasSuffix(f, cmakeSuffix) && path.Base(path.Dir(f)) == combatFragmentDir
 }
 
 // build covers every input of `just build`'s ninja target with the build target.
