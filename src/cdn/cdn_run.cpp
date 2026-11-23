@@ -1,7 +1,7 @@
 #include "cdn/cdn_run.h"
 
 #include "cdn/cdn_boot_fetch.h"
-// ResolveManifestPath (the v2-or-v1 manifest choice) is the service's; the boot fetch asks it under its own ceiling (ClientBoot).
+// The manifest keys (v2 and the v1 fallback) are cdn_service.h's; FetchManifestOrLegacy applies the 404 rule to them.
 #include "cdn/cdn_service.h"
 #include "core/cargo_session_pin.h"
 
@@ -545,12 +545,14 @@ bool MountFromCache(Env& env, const RunConfig& config, const Publish& publish, B
   return MountStore(env, config, limits, store.get(), publish, out);
 }
 
-void SayManifestFallback(Env& env, long status) {
+// The fallback from the default key to the legacy key. `ms` is the wait of the request the 404 answered (cdn_manifest, logging.md).
+void SayManifestFallback(Env& env, long status, std::uint64_t ms) {
   env.Event(EventLevel::kInfo, "cdn_manifest",
             {{"result", "fallback"},
              {"from", "v2"},
              {"to", "v1"},
              {"status", status},
+             {"ms", ms},
              {"consequence", "labels with scripts are not offered; v1's labels mount as before"}});
 }
 
@@ -634,15 +636,21 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
     }
   }
   if (manifestFailure != nullptr) {
-    std::vector<Field> fields = {{"result", "failed"}, {"reason", manifestFailure}, {"url", manifestUrl}, {"http_status", httpStatus},
-                                 {"code", http.code}};
-    if (haveDeclared) fields.push_back({"declared_bytes", declared});
-    if ((haveDeclared || plain) && std::string(manifestFailure) == "too_large") fields.push_back({"limit_bytes", limits.manifest_text_bytes});
-    fields.push_back({"ms", env.NowMs() - started});
-    // This request is also the boot fetch, which asks no other key. A demand that gets a 404 on the default key writes its own fallback
-    // record next (ResolveDemand, SayManifestFallback), so the text here does not promise a second request.
-    fields.push_back({"consequence", "no CDN asset is fetched this run; what the store holds stays mounted"});
-    env.Event(EventLevel::kWarn, "cdn_manifest", fields);
+    // A 404 on the default key is answered by the legacy key's request (FetchManifestOrLegacy), and that answer is what the run reports:
+    // this request writes no failed record, and the fallback record carries this request's ms. Decided once, here, so the caller never
+    // skips the fallback that this record left out.
+    const bool legacyDue = httpStatus == kManifestMissingStatus && config.manifest_path == kDefaultManifestPath && keep_going();
+    if (!legacyDue) {
+      std::vector<Field> fields = {{"result", "failed"}, {"reason", manifestFailure}, {"url", manifestUrl}, {"http_status", httpStatus},
+                                   {"code", http.code}};
+      if (haveDeclared) fields.push_back({"declared_bytes", declared});
+      if ((haveDeclared || plain) && std::string(manifestFailure) == "too_large") fields.push_back({"limit_bytes", limits.manifest_text_bytes});
+      fields.push_back({"ms", env.NowMs() - started});
+      fields.push_back({"consequence", "no CDN asset is fetched this run; what the store holds stays mounted"});
+      env.Event(EventLevel::kWarn, "cdn_manifest", fields);
+    }
+    out.legacy_due = legacyDue;
+    out.ms = env.NowMs() - started;
     const bool refused = std::string(manifestFailure) == "not_zstd" || std::string(manifestFailure) == "no_content_size";
     out.stopped = refused ? "manifest_refused" : kStoppedManifestFailed;
     out.http_status = httpStatus;
@@ -668,8 +676,22 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
   out.url = manifestUrl;
   out.plain = plain;
   out.declared = declared;
+  out.ms = env.NowMs() - started;
   out.ok = true;
   return out;
+}
+
+ManifestLoad FetchManifestOrLegacy(Env& env, RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going) {
+  ManifestLoad loaded = FetchManifest(env, config, limits, keep_going);
+  // The default key's 404 is the one answer that asks for the legacy key. The same request decides it: no key is asked twice, and no
+  // probe stands in front of the fetch (a probe that gets no answer would be a second wait for the same answer). FetchManifest decided
+  // `legacy_due` once, so the fallback always runs when it says so.
+  if (loaded.legacy_due) {
+    SayManifestFallback(env, kManifestMissingStatus, loaded.ms);
+    config.manifest_path = kLegacyManifestPath;
+    loaded = FetchManifest(env, config, limits, keep_going);
+  }
+  return loaded;
 }
 
 }  // namespace detail
@@ -869,6 +891,7 @@ const char* ReadSavedManifestChecked(Env& env, const std::string& dir, const Lim
 
 RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publish, const std::function<bool()>& keep_going) {
   RunResult result;
+  result.manifest_path = config.manifest_path;  // the key the manifest request asks; FetchManifestOrLegacy may move it to the legacy key
   const std::uint64_t started = env.NowMs();
   const auto done = [&](const char* resultText) {
     env.Event(result.failed != 0 || std::string(result.stopped) == "write_failed" ? EventLevel::kWarn : EventLevel::kInfo, "cdn_done",
@@ -898,8 +921,11 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
              {"labels", StatesText(config.policy, nullptr)},
              {"required_only", config.policy.required_only ? 1 : 0}});
 
-  // Step 1: the manifest, read by its bytes (detail::FetchManifest). The run ends with done(stopped) when it is not had.
-  detail::ManifestLoad loaded = detail::FetchManifest(env, config, limits, keep_going);
+  // Step 1: the manifest, read by its bytes (detail::FetchManifest). The run ends with done(stopped) when it is not had. One request on the
+  // default key, and on its 404 one on the legacy key (FetchManifestOrLegacy); `asked` takes the key that answered (result.manifest_path).
+  RunConfig asked = config;
+  detail::ManifestLoad loaded = detail::FetchManifestOrLegacy(env, asked, limits, keep_going);
+  result.manifest_path = asked.manifest_path;
   if (!loaded.ok) {
     result.stopped = loaded.stopped;
     done(loaded.stopped);
@@ -940,6 +966,7 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
   env.Event(EventLevel::kInfo, "cdn_manifest",
             {{"result", "loaded"},
              {"url", manifestUrl},
+             {"ms", loaded.ms},
              {"http_status", httpStatus},
              {plain ? "body_bytes" : "frame_bytes", body.size()},
              {"format", plain ? "json" : "zstd"},
@@ -1207,14 +1234,14 @@ BootFetched FetchBeforeBoot(Env& env, const RunConfig& config, std::uint64_t cei
   BootFetched out;
   const std::uint64_t waitStarted = env.NowMs();
   const std::function<bool()> keepGoing = [&env, waitStarted, ceilingMs]() { return env.NowMs() - waitStarted < ceilingMs; };
-  const RunConfig resolved = ResolveManifestPath(env, config, keepGoing);
-  out.resolved_path = resolved.manifest_path;
-  RunConfig fetchConfig = resolved;
+  // No probe in front of the fetch: its one manifest request is FetchAndMount's, under this clock, so a CDN that never answers costs one wait.
+  RunConfig fetchConfig = config;
   fetchConfig.policy = BootOnlyPolicy(config.policy, config.boot_only);
   fetchConfig.first_run = true;
   fetchConfig.store_only = true;
   fetchConfig.stall_ms = stallMs;
   out.result = FetchAndMount(env, fetchConfig, [](std::unique_ptr<Mounted>) {}, keepGoing);
+  out.resolved_path = out.result.manifest_path;
   out.outcome = BootFetchResultOf(out.result);
   out.ms = env.NowMs() - waitStarted;
   return out;
@@ -1308,7 +1335,7 @@ BootMount ClientBoot(Env& env, const RunConfig& config, const Publish& give) {
                {"reason", BootFetchReasonName(decision.reason)}, {"label", decision.label}});
     store.reset();
     // The ceiling is the only bound on the wait besides the stall: keep_going is false once it has run that long (PLAN-v7 5.4 item 2). The
-    // manifest path is asked for under the same clock, and only here, because the fetch is what needs it (ResolveManifestPath).
+    // manifest is asked for once, under the same clock (FetchAndMount's step 1), and only here, because the fetch is what needs it.
     const BootFetched boot = FetchBeforeBoot(env, config, kClientBootFetchCeilingMs, kClientBootFetchStallMs);
     resolvedPath = boot.resolved_path;
     const RunResult& fetched = boot.result;

@@ -332,15 +332,9 @@ DemandResult ResolveDemand(Env& env, const RunConfig& base, const DemandInput& i
     r.reason = kLimitsRefused;
     return finish(std::move(r));
   }
-  // Step 1: the manifest, fetched and not saved (a demand resolve never replaces the saved copy). The default key's 404 is the one
-  // answer that asks for the legacy key (the rule is cdn_service.h's ResolveManifestPath): the same request decides it, so the demand
-  // makes no second request for a key that answered, and no wait.
-  detail::ManifestLoad loaded = detail::FetchManifest(env, config, limits, going);
-  if (!loaded.ok && loaded.http_status == kManifestMissingStatus && config.manifest_path == kDefaultManifestPath && going()) {
-    SayManifestFallback(env, kManifestMissingStatus);
-    config.manifest_path = kLegacyManifestPath;
-    loaded = detail::FetchManifest(env, config, limits, going);
-  }
+  // Step 1: the manifest, fetched and not saved (a demand resolve never replaces the saved copy). The default key's 404 asks the legacy
+  // key once (detail::FetchManifestOrLegacy, the one home of that rule): the same request decides it, so no key is asked twice.
+  detail::ManifestLoad loaded = detail::FetchManifestOrLegacy(env, config, limits, going);
   if (!loaded.ok && !FallBackToSaved(env, config.dir, limits, reasonOf(loaded.stopped), &loaded.manifest)) {
     r.reason = reasonOf(loaded.stopped);
     return finish(std::move(r));

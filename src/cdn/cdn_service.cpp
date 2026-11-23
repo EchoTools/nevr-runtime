@@ -33,38 +33,6 @@ RunConfig MakeRunConfig(const Settings& settings, const std::string& cache_dir, 
   return c;
 }
 
-RunConfig ResolveManifestPath(Env& env, const RunConfig& config, const std::function<bool()>& keep_going) {
-  if (config.manifest_path != kDefaultManifestPath) return config;
-  long status = 0;
-  const std::uint64_t started = env.NowMs();
-  const HttpResult http = env.Get(config.base_url + config.manifest_path,
-                                  [&status](long st, const void*, std::size_t) {
-                                    status = st;
-                                    return false;  // the status is the answer; the fetch itself reads the body
-                                  },
-                                  keep_going);
-  // The probe is a wait like any other: its record says how long it waited and what came back (cdn_manifest_probe, logging.md).
-  const long answered = status != 0 ? status : http.status;
-  const std::uint64_t waited = env.NowMs() - started;
-  if (http.cancelled) {
-    env.Event(EventLevel::kWarn, "cdn_manifest_probe",
-              {{"result", "cancelled"}, {"code", http.code}, {"ms", waited},
-               {"consequence", "the caller stopped the manifest probe: the path stays the default one and the fetch does not start"}});
-  } else if (answered == 0) {
-    env.Event(EventLevel::kWarn, "cdn_manifest_probe",
-              {{"result", "no_answer"}, {"http_status", answered}, {"code", http.code}, {"ms", waited},
-               {"consequence", "the CDN gave no status for the default key: the fetch of that key decides, and it waits its own bound"}});
-  } else {
-    env.Event(EventLevel::kInfo, "cdn_manifest_probe",
-              {{"result", "answered"}, {"http_status", answered}, {"code", http.code}, {"ms", waited}});
-  }
-  if (answered != kManifestMissingStatus) return config;
-  SayManifestFallback(env, kManifestMissingStatus);
-  RunConfig legacy = config;
-  legacy.manifest_path = kLegacyManifestPath;
-  return legacy;
-}
-
 DemandResult ResolveSessionDemand(Env& env, const RunConfig& base, const DemandInput& input, InstalledSource* installed,
                                   const Publish& publish, const std::function<bool()>& keep_going) {
   // One manifest request per session demand. ResolveDemand asks the default key, and asks the legacy key only when that key answers
@@ -78,7 +46,7 @@ RunResult RunOnce(Env& env, const RunConfig& config, PublishFn publish, const st
   env.MakeDirs(config.dir);  // as Start does: the device's free space is asked of a directory that exists
   BootMount mounted;
   MountFromCache(env, config, give, &mounted);
-  RunConfig fetch = ResolveManifestPath(env, config, keep_going);
+  RunConfig fetch = config;  // the fetch asks the manifest key itself (FetchAndMount's one request)
   fetch.boot = std::move(mounted.boot);  // the set the boot mount published: the fetch keeps its boot-only labels
   return FetchAndMount(env, fetch, give, keep_going);
 }
@@ -99,7 +67,7 @@ FirstRunResult FirstRun(Env& env, const RunConfig& config, PublishFn publish, co
   };
   env.MakeDirs(held.dir);  // as Start does: the device's free space is asked of a directory that exists
   MountFromCache(env, held, give);
-  const RunResult r = FetchAndMount(env, ResolveManifestPath(env, held, keep_going), give, keep_going);
+  const RunResult r = FetchAndMount(env, held, give, keep_going);
   FirstRunResult out;
   out.ok = r.manifest_loaded && r.failed == 0 && std::string(r.stopped).empty() && published != 0;
   // Offline (or the CDN unreachable): the manifest could not be refreshed, but the boot mount handed the engine a complete set from the
@@ -146,12 +114,12 @@ bool Start(Env* env, const RunConfig& config, PublishFn publish) noexcept {
   RunConfig* const held = new RunConfig(config);
   BootMount boot = ClientBoot(*env, *held, give);
   held->boot = std::move(boot.boot);  // the set the boot mount published: the fetch keeps its boot-only labels
-  const bool resolvedAtBoot = !boot.resolved_manifest_path.empty();
-  if (resolvedAtBoot) held->manifest_path = boot.resolved_manifest_path;
-  // A boot half that asked the CDN does not ask again; a launch with no boot fetch asks here, as the fetch always did.
-  std::thread([env, held, give, resolvedAtBoot]() {
+  // A boot fetch that made its request hands on the manifest key that answered, so the thread asks that key and no other. A launch with no
+  // boot fetch leaves the default key: the thread's own request, with the 404 rule (FetchAndMount).
+  if (!boot.resolved_manifest_path.empty()) held->manifest_path = boot.resolved_manifest_path;
+  std::thread([env, held, give]() {
     const auto keepGoing = [] { return true; };
-    FetchAndMount(*env, resolvedAtBoot ? *held : ResolveManifestPath(*env, *held, keepGoing), give, keepGoing);
+    FetchAndMount(*env, *held, give, keepGoing);
   }).detach();
   return true;
 }

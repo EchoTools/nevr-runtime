@@ -993,48 +993,6 @@ void AHangingManifestIsAskedOnceAndHeldToOneWait() {
   QCHECK(env.FindRecord("cdn_manifest", "result", "saved_copy") != nullptr);
 }
 
-// The manifest probe is a wait too: a probe that gets no answer says how long it waited and that it had none, at Warning.
-void TheManifestProbeSaysHowLongItWaited() {
-  const Set s;
-  FakeEnv env;
-  s.Serve(env);
-  env.hang_ms[ManifestUrl()] = kTransportBoundMs;
-  const nc::RunConfig probed = nc::ResolveManifestPath(env, s.config, [] { return true; });
-  QCHECK(probed.manifest_path == kManifestPath);  // no answer keeps the default key; the fetch decides
-  const cdn_test::Record* rec = env.FindRecord("cdn_manifest_probe");
-  QCHECK(rec != nullptr);
-  if (rec != nullptr) {
-    QCHECK(rec->Get("result") == "no_answer");
-    QCHECK(rec->level == nc::EventLevel::kWarn);
-    QCHECK(!rec->Get("ms").empty() && std::stoull(rec->Get("ms")) >= kTransportBoundMs);
-    // Rule 10: a Warning that reports a failed request carries the transport's code, as the failed cdn_manifest record does.
-    QCHECK(rec->Get("code") == std::to_string(cdn_test::kCurlTimeoutCode));
-  }
-}
-
-// The boot path has no demand after its fetch. A probe that gets no answer leaves the default key, and the fetch's own 404 on that key
-// is written with the boot's consequence; the legacy key is asked only by the demand (ResolveDemand), which writes its own fallback record.
-constexpr const char* kBootFetchConsequence = "no CDN asset is fetched this run; what the store holds stays mounted";
-
-void ABootFetchThat404sAfterANoAnswerProbeSaysNoLegacyKeyIsAskedNext() {
-  const Set s;
-  FakeEnv env;
-  s.Serve(env);
-  const std::string v1 = std::string(kBase) + kLegacyPath;
-  env.hang_ms[ManifestUrl()] = kTransportBoundMs;
-  const nc::RunConfig probed = nc::ResolveManifestPath(env, s.config, [] { return true; });
-  QCHECK(probed.manifest_path == kManifestPath);
-  env.hang_ms.erase(ManifestUrl());
-  env.server.erase(ManifestUrl());  // the fetch's own answer is a 404
-  Captured got;
-  const nc::RunResult r = nc::FetchAndMount(env, probed, got.Sink(), [] { return true; });
-  QCHECK(!r.published);
-  QCHECK(CountOf(env.requests, v1) == kNoEntries);  // the boot fetch never asks the legacy key
-  const cdn_test::Record* failed = env.FindRecord("cdn_manifest", "result", "failed");
-  QCHECK(failed != nullptr);
-  if (failed != nullptr) QCHECK(failed->Get("consequence") == kBootFetchConsequence);
-}
-
 // A default key the CDN has no file for (404) falls back to the legacy key, and each key is asked once: the answer to the first request
 // decides the second, with no third request and no wait.
 void ALegacyFallbackIsOneRequestEachAndResolves() {
@@ -1091,9 +1049,7 @@ int main() {
   ARefusedManifestDoesNotFallBack();
   ARecordThatCannotBeWrittenIsAWarningAndTheCopyIsNotUsed();
   AHangingManifestIsAskedOnceAndHeldToOneWait();
-  TheManifestProbeSaysHowLongItWaited();
   ALegacyFallbackIsOneRequestEachAndResolves();
-  ABootFetchThat404sAfterANoAnswerProbeSaysNoLegacyKeyIsAskedNext();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "cdn_demand_test: %d check(s) failed\n", quest_test::Failures());
     return 1;

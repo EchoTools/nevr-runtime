@@ -43,8 +43,8 @@ struct BootMount {
   bool published = false;           // a set reached the publisher
   // The fetch state the pin decision reads (PLAN-v7 5.5 G6): "none", "undeliverable" or "no_space". `settled` reads as "none".
   std::string boot_fetch = "none";
-  // The manifest path the boot fetch asked the CDN for (ResolveManifestPath); empty when no boot fetch ran. Start hands it to the fetch
-  // thread, so that thread asks again only when the boot half did not.
+  // The manifest key the boot fetch's one request ended on (RunResult::manifest_path); empty when no boot fetch ran. Start hands it to the
+  // fetch thread, so that thread asks that key and no other.
   std::string resolved_manifest_path;
 };
 
@@ -135,6 +135,9 @@ struct RunResult {
   std::vector<std::pair<std::string, SkipReason>> skipped;
   // The end cause the run's boot-state writes settled on, as RunConfig::on_end names it: "none", "settled", "undeliverable" or "no_space".
   std::string end_cause = "none";
+  // The manifest key the run's one manifest request ended on: the config's, or the legacy key after a 404 on the default key. A run that
+  // hands the key on (the boot fetch to the background fetch) asks that key and no other.
+  std::string manifest_path;
 };
 
 // Boot half: no network. Reads the index and mounts it. Event cdn_mounted source=boot when anything was mounted or refused. `out`, when
@@ -244,8 +247,15 @@ struct ManifestLoad {
   std::string url;        // the manifest's URL, as requested
   bool plain = false;     // the body is JSON text, not a zstd frame
   std::uint64_t declared = 0;  // a frame's declared text size
+  std::uint64_t ms = 0;        // the wait of the request (set when it had the manifest, and when it failed)
+  // A 404 on kDefaultManifestPath that the caller answers with the legacy key: FetchManifest wrote no failed record for it, and
+  // FetchManifestOrLegacy asks the legacy key next.
+  bool legacy_due = false;
 };
 ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going);
+// FetchManifest on config.manifest_path, and on a 404 for kDefaultManifestPath one more request on kLegacyManifestPath (with the fallback
+// record). `config` takes the key that answered. The one place the 404 rule lives: FetchAndMount and ResolveDemand both call it.
+ManifestLoad FetchManifestOrLegacy(Env& env, RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going);
 
 }  // namespace detail
 

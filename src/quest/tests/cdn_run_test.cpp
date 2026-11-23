@@ -2294,7 +2294,7 @@ void TheBootFetchStateReachesTheMountAndTheNextStart() {
   QCHECK(two.boot_fetch == "undeliverable");
 }
 
-// The production manifest key is the default one: ResolveManifestPath asks it, so the boot path's manifest requests are measured on it.
+// The production manifest key is the default one: the 404 rule applies to it, so the boot path's manifest requests are measured on it.
 std::string DefaultManifestUrl() { return std::string(kBase) + nc::kDefaultManifestPath; }
 
 // One transport wait for a manifest request that never answers: the connect bound of the PC transport and of the Quest's data transport

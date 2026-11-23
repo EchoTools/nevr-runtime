@@ -50,14 +50,9 @@ RunConfig MakeRunConfig(const Settings& settings, const std::string& cache_dir, 
 // Receives each mounted set. The set is never freed (a request being filled from its shadow must stay valid).
 using PublishFn = void (*)(const Mounted*);
 
-// The config a fetch runs with. A config that names its own manifest is returned as it is. A config on kDefaultManifestPath asks the CDN
-// for that key first (one request that ends at its status line); on kManifestMissingStatus alone it returns the config with
-// kLegacyManifestPath and writes one Info `cdn_manifest result=fallback from=v2 to=v1 status=404`. Any other answer returns the config
-// as it is, so the fetch makes the request again and reports a failure as it does for any manifest.
-RunConfig ResolveManifestPath(Env& env, const RunConfig& config, const std::function<bool()>& keep_going);
-
-// The session demand a dedicated server resolves when a session starts (cdn_start's ResolveDemandForSession): the manifest path, then
-// the demand. The manifest is asked for under one bound per request the session makes.
+// The manifest key rule (v2 with the v1 fallback on a 404) is FetchManifestOrLegacy's, in cdn_run.h: every fetch asks its key once, and
+// there is no probe in front of a fetch. The session demand a dedicated server resolves when a session starts (cdn_start's
+// ResolveDemandForSession). The manifest is asked for under one bound per request the session makes.
 DemandResult ResolveSessionDemand(Env& env, const RunConfig& base, const DemandInput& input, InstalledSource* installed,
                                   const Publish& publish, const std::function<bool()>& keep_going);
 
