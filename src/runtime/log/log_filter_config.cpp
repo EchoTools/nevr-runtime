@@ -3,9 +3,11 @@
 
 #include "runtime/log/log_filter_config.h"
 
+#include <charconv>
 #include <cstdlib>
 #include <exception>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -113,6 +115,17 @@ static bool ReadableInt(const std::string& text) {
     return end != text.c_str();
 }
 
+// A truncate max_length reads as a positive decimal integer: std::from_chars must take the whole text (no trailing text,
+// no leading space) and the value must be above 0. `value` is written only when the text reads.
+static bool ReadablePositiveInt(const std::string& text, int& value) {
+    int parsed = 0;
+    const char* const last = text.data() + text.size();
+    const std::from_chars_result result = std::from_chars(text.data(), last, parsed, kDecimalBase);
+    if (result.ec != std::errc{} || result.ptr != last || parsed <= 0) return false;
+    value = parsed;
+    return true;
+}
+
 LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     YamlConfig y = ParseYamlConfig(yaml_str);
     // #2634: start from the built-in defaults, so a key the file does not name keeps its default.
@@ -148,7 +161,16 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     read_bool("console_color", cfg.console_color);
 
     read_bool("file_enabled", cfg.file_enabled);
-    if (y.count("file_dir"))           cfg.file_dir = y["file_dir"].str;
+    // #2634: a folder is text. A flow list leaves its text empty (yaml_config.h), and a key with no value is empty too:
+    // neither has a folder to read, so it keeps the default and is named.
+    if (y.count("file_dir")) {
+        const YamlValue& v = y.at("file_dir");
+        if (v.str.empty()) {
+            cfg.unreadable_keys.push_back("file_dir");
+        } else {
+            cfg.file_dir = v.str;
+        }
+    }
     read_bool("file_jsonl", cfg.file_jsonl);
 
     read_bool("rotate_enabled", cfg.rotate_enabled);
@@ -157,25 +179,52 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     read_int("client_log_cap_mb", cfg.client_log_cap_mb);
     read_int("server_log_cap_mb", cfg.server_log_cap_mb);
 
-    if (y.count("suppress_channels"))  cfg.suppress_channels = y["suppress_channels"].list;
-    if (y.count("suppress_patterns"))  cfg.suppress_patterns = y["suppress_patterns"].list;
+    // #2634 follow-up: a list key is read as a list only. A flow sequence (`[a, b]`, `[]`) or a block list is one; text
+    // that is not a list keeps the default and is named. An empty value is not an empty list: `[]` is the spelling for one.
+    auto read_list = [&](const char* key, std::vector<std::string>& field) {
+        if (!y.count(key)) return;
+        const YamlValue& v = y.at(key);
+        if (!v.is_list) {
+            cfg.unreadable_keys.push_back(key);
+            return;
+        }
+        field = v.list;
+    };
+    read_list("suppress_channels", cfg.suppress_channels);
+    read_list("suppress_patterns", cfg.suppress_patterns);
 
-    // #2634: a named list replaces the default rules (the YAML lists above already assign).
-    if (y.count("truncate_patterns")) cfg.truncate_rules.clear();
-    if (y.count("truncate_patterns") && y["truncate_patterns"].is_object_list) {
-        for (auto& obj : y["truncate_patterns"].object_list) {
+    // #2634: a named list replaces the default rules. A value that is not a list keeps them and is named; a rule whose
+    // max_length is not a positive integer is left out and named by its index among the rule objects (dropped_rules).
+    if (y.count("truncate_patterns")) {
+        if (y.at("truncate_patterns").is_list) {
+            cfg.truncate_rules.clear();
+        } else {
+            cfg.unreadable_keys.push_back("truncate_patterns");
+        }
+    }
+    if (y.count("truncate_patterns") && y.at("truncate_patterns").is_object_list) {
+        const auto& objects = y.at("truncate_patterns").object_list;
+        for (size_t index = 0; index < objects.size(); ++index) {
+            const auto& obj = objects[index];
             TruncateRule rule;
-            if (obj.count("prefix")) rule.prefix = obj["prefix"];
-            if (obj.count("max_length")) rule.max_length = std::atoi(obj["max_length"].c_str());
-            if (!rule.prefix.empty() && rule.max_length > 0) {
-                cfg.truncate_rules.push_back(rule);
+            if (obj.count("prefix")) rule.prefix = obj.at("prefix");
+            int max_length = 0;
+            if (!obj.count("max_length") || !ReadablePositiveInt(obj.at("max_length"), max_length)) {
+                cfg.dropped_rules.push_back("truncate_patterns[" + std::to_string(index) + "].max_length");
+                continue;
             }
+            rule.max_length = max_length;
+            if (!rule.prefix.empty()) cfg.truncate_rules.push_back(rule);
         }
     }
 
     if (cfg.max_line_length < 0) cfg.max_line_length = 0;
     cfg.valid = true;
     return cfg;
+}
+
+bool IsListKey(const std::string& key) {
+    return key == "suppress_channels" || key == "suppress_patterns" || key == "truncate_patterns";
 }
 
 LogFilterConfig MakeDefaultConfig() {

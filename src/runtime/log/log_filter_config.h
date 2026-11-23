@@ -47,13 +47,14 @@ struct LogFilterConfig {
     int         client_log_cap_mb = kDefaultClientLogCapMb;
     int         server_log_cap_mb = kDefaultServerLogCapMb;
 
-    /* #2634 follow-up: the keys a YAML file names whose value does not read as the field's type. Each keeps the field's
-     * built-in default (the parser starts from it); the filter says so once per key. The JSON parser throws on a value of
-     * the wrong type and so reports the whole file invalid instead, which leaves this list empty. */
+    /* #2634 follow-up: the keys a YAML file names whose value does not read as the field's type, or, for a list key, that
+     * is not a list. Each keeps the field's built-in default (the parser starts from it); the filter says so once per key.
+     * The JSON parser throws on a value of the wrong type and so reports the whole file invalid instead, which leaves this
+     * list empty. */
     std::vector<std::string> unreadable_keys;
 
-    /* #2634 follow-up: the truncate rules a YAML file names that are left out because their max_length is not a positive
-     * integer, each as "truncate_patterns[<index>].max_length" (the index among the rule objects the parser read, from 0).
+    /* #2634 follow-up: the truncate rules a YAML file names that are left out because their max_length is absent or not a
+     * positive integer, each as "truncate_patterns[<index>].max_length" (the index among the rule objects the parser read, from 0).
      * The filter says so once per rule; a dropped rule is not applied. */
     std::vector<std::string> dropped_rules;
 
@@ -68,5 +69,9 @@ LogFilterConfig ParseJsonConfig(const std::string& json_str);
 
 /// A YAML config over the defaults. Its `valid` is always true.
 LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str);
+
+/// True for the three keys a named YAML list replaces the default of: suppress_channels, suppress_patterns and
+/// truncate_patterns. For such a key a value that is not a list keeps the default (see unreadable_keys).
+bool IsListKey(const std::string& key);
 
 }  // namespace nevr_log_filter_config

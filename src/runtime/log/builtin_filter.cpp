@@ -1007,8 +1007,19 @@ void nevr_builtin_log_filter::Init(uintptr_t base_addr, bool is_server) {
             // #2634 follow-up: a key the file names with no readable value is said once, with its consequence. The value
             // text is never logged, only the key.
             for (const std::string& key : cfg.unreadable_keys) {
-                BlfLog("warn; %s in %s has no readable value; it keeps its built-in default",
-                       key.c_str(), config_path.c_str());
+                if (nevr_log_filter_config::IsListKey(key)) {
+                    BlfLog("warn; %s in %s is not a list; a list key takes indented `- item` lines or a flow list "
+                           "`[a, b]`, and `[]` for an empty list; it keeps its built-in default",
+                           key.c_str(), config_path.c_str());
+                } else {
+                    BlfLog("warn; %s in %s has no readable value; it keeps its built-in default",
+                           key.c_str(), config_path.c_str());
+                }
+            }
+            // #2634 follow-up: a truncate rule with no positive max_length is not applied, so it is said so by its index.
+            for (const std::string& rule : cfg.dropped_rules) {
+                BlfLog("warn; %s in %s is missing or not a positive integer; that truncate rule is not applied",
+                       rule.c_str(), config_path.c_str());
             }
             // #2634: a file that turns the main log off is said so, once, with the way back. The line is a warning
             // because the run then writes no record to its main log file (logging.md Rule 6: a degraded run says so).

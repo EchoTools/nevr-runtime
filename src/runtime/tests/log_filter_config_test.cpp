@@ -313,7 +313,8 @@ TEST(LogFilterConfig, YamlListKeyWithoutAListKeepsItsDefaultAndIsNamed) {
   const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns: only pattern\nsuppress_channels:\n");
   EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
   EXPECT_EQ(cfg.suppress_channels, MakeDefaultConfig().suppress_channels);
-  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_patterns", "suppress_channels"}));
+  // The parser reads suppress_channels before suppress_patterns, so the names come in that order.
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_channels", "suppress_patterns"}));
 }
 
 TEST(LogFilterConfig, YamlUnindentedListItemsKeepTheDefaultAndAreNamed) {
@@ -351,4 +352,33 @@ TEST(LogFilterConfig, YamlTruncateRulesKeepTheReadableOneAndNameTheOther) {
   EXPECT_EQ(cfg.truncate_rules[0].max_length, kReplacementTruncateMax);
   EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[1].max_length"}));
   EXPECT_TRUE(cfg.unreadable_keys.empty()) << "a dropped rule is not a key that keeps its default";
+}
+
+TEST(LogFilterConfig, YamlTruncatePatternsTextKeepsTheDefaultRulesAndIsNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns: [oops\n");
+  EXPECT_EQ(cfg.truncate_rules.size(), MakeDefaultConfig().truncate_rules.size());
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"truncate_patterns"}));
+  EXPECT_TRUE(cfg.dropped_rules.empty());
+}
+
+TEST(LogFilterConfig, IsListKeyNamesExactlyTheThreeListKeys) {
+  for (const char* key : {"suppress_channels", "suppress_patterns", "truncate_patterns"}) {
+    EXPECT_TRUE(nevr_log_filter_config::IsListKey(key)) << key;
+  }
+  for (const char* key : {"file_enabled", "min_level", "file_dir", "suppress_channel", "Suppress_Patterns", ""}) {
+    EXPECT_FALSE(nevr_log_filter_config::IsListKey(key)) << key;
+  }
+}
+
+// The parser names a list key as unreadable when its value is not a list, and a scalar key the same way; IsListKey must
+// agree with the parser about which of the two a name is.
+TEST(LogFilterConfig, IsListKeyAgreesWithTheKeysTheParserNames) {
+  for (const char* key : {"suppress_channels", "suppress_patterns", "truncate_patterns"}) {
+    const LogFilterConfig cfg = ParseYamlLogFilterConfig(std::string(key) + ": text\n");
+    EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{key})) << key;
+    EXPECT_TRUE(nevr_log_filter_config::IsListKey(key)) << key;
+  }
+  const LogFilterConfig scalar = ParseYamlLogFilterConfig("file_enabled: maybe\n");
+  EXPECT_EQ(scalar.unreadable_keys, (std::vector<std::string>{"file_enabled"}));
+  EXPECT_FALSE(nevr_log_filter_config::IsListKey("file_enabled"));
 }

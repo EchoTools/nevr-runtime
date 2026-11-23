@@ -4,10 +4,12 @@
  *   - Scalars: key: value (string, int, float, bool)
  *   - Comments: # full-line and inline
  *   - Lists: key:\n  - item\n  - item
+ *   - Flow lists on the key's line: key: [a, "b, c", 'd']; [] is an empty list
  *   - Simple objects in lists: key:\n  - {prefix: "x", max_length: 80}
  *
- * Does NOT handle: anchors, aliases, multi-line strings, flow sequences,
- * nested mappings, tags, or anything else from the full YAML spec.
+ * Does NOT handle: anchors, aliases, multi-line strings, nested flow
+ * sequences, nested mappings, tags, or anything else from the full YAML spec.
+ * A value this reader cannot read as a flow list is kept as scalar text.
  */
 #pragma once
 
@@ -119,6 +121,46 @@ inline std::unordered_map<std::string, std::string> yaml_parse_inline_object(con
     return obj;
 }
 
+/* The brackets of a flow sequence: its first and its last character. */
+inline constexpr size_t kYamlFlowBrackets = 2;
+
+/* Parse a flow sequence, the whole value `[a, "b, c", 'd']`, into items. Returns false, and adds no item, when the text is
+ * not one: it does not start with '[' and end with ']'; a bracket sits outside the quotes inside it (a nested sequence is
+ * outside the subset); or a quote opened at an item's start never closes. `[]` and a trailing comma give no empty item. A
+ * quote opens only at an item's start, so an apostrophe inside plain text (`[it's, b]`) is part of the text. */
+inline bool yaml_parse_flow_sequence(const std::string& s, std::vector<std::string>& items) {
+    if (s.size() < kYamlFlowBrackets || s.front() != '[' || s.back() != ']') return false;
+    const std::string inner = s.substr(1, s.size() - kYamlFlowBrackets);
+    std::vector<std::string> parsed;
+    std::string current;
+    bool in_quote = false;
+    char quote_char = 0;
+    for (char c : inner) {
+        if (in_quote) {
+            if (c == quote_char) in_quote = false;
+            current += c;
+        } else if ((c == '"' || c == '\'') && yaml_trim(current).empty()) {
+            in_quote = true;
+            quote_char = c;
+            current += c;
+        } else if (c == '[' || c == ']') {
+            return false;
+        } else if (c == ',') {
+            parsed.push_back(current);
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+    if (in_quote) return false;
+    parsed.push_back(current);
+    for (const std::string& raw : parsed) {
+        const std::string item = yaml_trim(raw);
+        if (!item.empty()) items.push_back(yaml_unquote(item));
+    }
+    return true;
+}
+
 inline YamlConfig ParseYamlConfig(const std::string& text) {
     YamlConfig cfg;
 
@@ -157,7 +199,11 @@ inline YamlConfig ParseYamlConfig(const std::string& text) {
                 cfg[key] = YamlValue{};
             } else {
                 YamlValue v;
-                v.str = yaml_unquote(val);
+                if (yaml_parse_flow_sequence(val, v.list)) {
+                    v.is_list = true;
+                } else {
+                    v.str = yaml_unquote(val);
+                }
                 cfg[key] = v;
                 current_key.clear();
             }
