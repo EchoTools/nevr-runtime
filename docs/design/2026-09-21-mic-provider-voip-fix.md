@@ -182,9 +182,11 @@ WASAPI capture:
 
 ## Linux support for `echovr.exe` — where this leaves us
 
+This section describes a build that no longer exists in the tree: the Wine-target presets and their toolchain file that it names are not in the tree.
+
 Andrew: Linux support for `echovr.exe` is coming "sooner than later." This
-repo already has Wine-target presets (`linux-wine-debug`/`-release`,
-`cmake/toolchain-msvc-wine.cmake`) used today to test the Windows PE build
+repo already has Wine-target presets (`linux-wine-debug`/`-release`
+and their toolchain file) used today to test the Windows PE build
 under Wine — that is the same mechanism a native Linux user would run the
 game through, since `echovr.exe` is a closed Windows binary with no source
 available to port; "Linux support" in practice means **Wine/Proton**, not a

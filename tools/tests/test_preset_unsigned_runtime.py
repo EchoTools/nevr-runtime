@@ -17,7 +17,7 @@ SCENARIO = "NEVR_SCENARIO_CONTROL"
 MAP_PROBES = "NEVR_MAP_PROBES"
 
 # Presets whose DLLs are packaged or stand in for what is packaged; none of them may be the dev build.
-SHIPPING = ("release", "debug", "mingw-release", "mingw-debug", "mingw-dev", "linux-wine-release", "linux-wine-debug")
+SHIPPING = ("release", "debug", "mingw-release", "mingw-debug", "mingw-dev")
 
 
 def presets() -> dict:

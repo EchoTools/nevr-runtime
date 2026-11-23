@@ -11,4 +11,3 @@
 {"file":"cmake/nevr_version_info.rc.in","tests":["build","pytest:test_pe_version_info"]}
 {"file":"cmake/set_project_version_from_git.cmake","tests":["build","go:cmd/quest-apk-version","go:internal/questapk","pytest:test_quest_apk_version","pytest:test_quest_build_is_dev","pytest:test_release_version","pytest:test_version_reconfigure"]}
 {"file":"cmake/toolchain-mingw64.cmake","tests":["build","pytest:test_compile_checks_use_cmake","pytest:test_pe_version_info"]}
-{"file":"cmake/toolchain-msvc-wine.cmake","tests":["build"]}

@@ -424,7 +424,7 @@ than at origin's tip (clean tree, the tag on origin at the same commit; every ot
 tagged or published: the manual gate. It is not in `build.yml` (CI checks out the tag itself) and not in `just verify`
 (it must work in a dirty tree).
 
-Build presets: `mingw-debug`, `mingw-release` (Linux default), `linux-wine-debug`, `linux-wine-release`, `debug`, `release` (Windows default).
+Build presets: `mingw-debug`, `mingw-release` (Linux default), `debug`, `release` (Windows default).
 
 Build output lands in `build/<preset>/bin/`.
 
@@ -1242,13 +1242,6 @@ Every mingw-w64 cross-compilation project MUST define these CMake presets:
 | --------------- | --------- | ------------------------ | ---------- | ------------------- |
 | `mingw-debug`   | Ninja     | vcpkg `x64-mingw-static` | Debug      | Development builds  |
 | `mingw-release` | Ninja     | vcpkg `x64-mingw-static` | Release    | Distribution builds |
-
-### Linux presets (Wine testing)
-
-| Preset               | Generator | Toolchain                       | Build Type | Use Case                    |
-| -------------------- | --------- | ------------------------------- | ---------- | --------------------------- |
-| `linux-wine-debug`   | Ninja     | cmake/toolchain-msvc-wine.cmake | Debug      | Test DLLs under Wine        |
-| `linux-wine-release` | Ninja     | cmake/toolchain-msvc-wine.cmake | Release    | Pre-release Wine validation |
 
 ### Windows presets (native)
 

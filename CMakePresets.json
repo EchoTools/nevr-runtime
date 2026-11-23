@@ -36,32 +36,6 @@
             }
         },
         {
-            "name": "linux-wine-base",
-            "hidden": true,
-            "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}",
-            "toolchainFile": "${sourceDir}/cmake/toolchain-msvc-wine.cmake",
-            "cacheVariables": {
-                "CMAKE_COLOR_DIAGNOSTICS": "ON"
-            }
-        },
-        {
-            "name": "linux-wine-debug",
-            "displayName": "Linux Wine Debug",
-            "inherits": "linux-wine-base",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            }
-        },
-        {
-            "name": "linux-wine-release",
-            "displayName": "Linux Wine Release",
-            "inherits": "linux-wine-base",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
-            }
-        },
-        {
             "name": "mingw-base",
             "hidden": true,
             "generator": "Ninja",
@@ -141,16 +115,6 @@
             "name": "release",
             "displayName": "Build (Release)",
             "configurePreset": "release"
-        },
-        {
-            "name": "linux-wine-debug",
-            "displayName": "Build Linux Wine (Debug)",
-            "configurePreset": "linux-wine-debug"
-        },
-        {
-            "name": "linux-wine-release",
-            "displayName": "Build Linux Wine (Release)",
-            "configurePreset": "linux-wine-release"
         },
         {
             "name": "mingw-debug",
