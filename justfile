@@ -2485,7 +2485,8 @@ test-quest-plugins: _vcpkg-quest-host
 # steps and each module, built without exceptions as the sentinel links them (src/quest/host_tests/groups/combat.cmake). A module's
 # test programs have its name in theirs: `just test-quest-combat <module>` runs those, then the module's arm64 checks. The arm64
 # checks are the scripts src/quest/combat/check/<module>.sh (the NDK, and qemu where a thunk is run); each stops with its own message
-# when what it needs is missing, and the recipe runs every script there is when no module is named. No headset. Fail-close.
+# when what it needs is missing, except a check whose library is not built and whose source is not named: it prints NOT RUN and exits 0,
+# and the recipe names it in its last lines (#2665). The recipe runs every script there is when no module is named. No headset. Fail-close.
 test-quest-combat module="": _vcpkg-quest-host _run-root-tool
     #!/usr/bin/env bash
     set -euo pipefail
@@ -2518,14 +2519,25 @@ test-quest-combat module="": _vcpkg-quest-host _run-root-tool
       (cd src/quest && ctest --preset quest-host-combat)
     fi
     ran=0
+    notrun=0
+    notrun_names=""
     shopt -s nullglob
     for check in src/quest/combat/check/*.sh; do
       name="$(basename "$check" .sh)"
       [ -z "$module" ] || [ "$name" = "$module" ] || continue
-      bash "$check"
+      # A check whose input is absent prints `NOT RUN:` and exits 0: it checked nothing, and the count below says so (#2665).
+      log="$runroot/check-$name.log"
+      bash "$check" 2>&1 | tee "$log"
+      if grep -q ': NOT RUN: ' "$log"; then
+        notrun=$((notrun + 1))
+        notrun_names="$notrun_names $name"
+      fi
       ran=$((ran + 1))
     done
-    echo "test-quest-combat: the combat host tests pass; $ran arm64 check script(s) ran"
+    if [ "$notrun" -gt 0 ]; then
+      echo "test-quest-combat: NOT RUN: $notrun arm64 check(s) did not run:$notrun_names (their input is missing; see the NOT RUN line above)" >&2
+    fi
+    echo "test-quest-combat: the combat host tests pass; $ran arm64 check script(s) ran, $notrun NOT RUN"
 
 # The Quest autopilot plugin on the host (#1202, docs/adr/0025-quest-autopilot-route.md): the route grammar, every
 # derived bit and limit, the clock, the filter against a fake clock, the event ring (two producers), and the plugin's

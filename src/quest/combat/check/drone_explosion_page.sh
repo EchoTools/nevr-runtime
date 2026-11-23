@@ -2,7 +2,8 @@
 # The drone explosion's page fields, checked in the built drone script library (docs/quest/combat/drone_explosion.md). Run by
 # `just test-quest-combat` after the host tests (the recipe runs every script in check/). Needs ANDROID_NDK_HOME (its llvm-objdump and
 # llvm-nm) and the built library build/quest-combat-libs/lib221a0a3a2e56d247.so (`just build-quest-combat-libs`, which needs the
-# reference build's libsrc and the store APK). It stops with its own message when either is missing.
+# reference build's libsrc and the store APK). When the library is absent and NEVR_COMBAT_LIBSRC is unset, the check did not run:
+# it prints `NOT RUN:` and exits 0 (#2665, the recipe counts it). When NEVR_COMBAT_LIBSRC is set and the library is absent, it fails.
 # The offsets are read from src/quest/combat/ec_core.h (kDroneBlock, kDroneSteps, kDroneCtx, kDroneSpawn, kDroneSoundFn). It asserts:
 #   1. the prelude computes the drone block from the page pointer in x0: `add xB, x0, #kDroneBlock`;
 #   2. the counter at kDroneBlock + kDroneSteps is a ldaxr / stlxr pair on its address;
@@ -16,6 +17,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 header="$root/src/quest/combat/ec_core.h"
 lib="$root/build/quest-combat-libs/lib221a0a3a2e56d247.so"
+# No library and no named source: the page cannot be read on this machine. Say so by name and exit 0; the recipe keeps the count.
+if [ ! -f "$lib" ] && [ -z "${NEVR_COMBAT_LIBSRC:-}" ]; then
+  echo "drone_explosion_page: NOT RUN: ${lib#"$root"/} is not built and NEVR_COMBAT_LIBSRC is unset, so the drone page was not checked. To check it: NEVR_COMBAT_LIBSRC=<reference build libsrc> NEVR_STORE_APK=<store APK> just build-quest-combat-libs, then just test-quest-combat." >&2
+  exit 0
+fi
+[ -f "$lib" ] || { echo "drone_explosion_page.sh: $lib is not built; run: just build-quest-combat-libs (it needs NEVR_COMBAT_LIBSRC and NEVR_STORE_APK)" >&2; exit 1; }
 : "${ANDROID_NDK_HOME:?drone_explosion_page.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 objdump="$bin/llvm-objdump"
@@ -23,7 +30,6 @@ nm="$bin/llvm-nm"
 for tool in "$objdump" "$nm"; do
   [ -x "$tool" ] || { echo "drone_explosion_page.sh: no NDK tool at $tool" >&2; exit 1; }
 done
-[ -f "$lib" ] || { echo "drone_explosion_page.sh: $lib is not built; run: just build-quest-combat-libs (it needs NEVR_COMBAT_LIBSRC and NEVR_STORE_APK)" >&2; exit 1; }
 # Scratch lives under the run root (ORDER.md item 2): the recipe's NEVR_TEST_TMP, or, run alone, a run root this script makes and
 # removes at exit (run-root remove, the one sanctioned removal). Nothing else is removed.
 rr="$root/build/go-tools/run-root"

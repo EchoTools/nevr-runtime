@@ -1,4 +1,5 @@
 {"component":"tools/internal/questwiring","dir":"tools/internal/questwiring"}
+{"file":"tools/internal/questwiring/combat_page_check_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/crash_guards_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/deleted_plugin_name_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/deleted_plugin_residue.txt","tests":["go:internal/questwiring"]}
