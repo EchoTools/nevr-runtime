@@ -420,6 +420,22 @@ class RemoveWorktreeTest(FixtureCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(wb.exists())
 
+    def test_the_signing_files_presets_and_private_modules_a_worktree_is_given_go_with_it(self):
+        # F1/F3: what tools/worktree-setup.sh copies in and no build output list names. Git-ignored, never work.
+        wb = self.add_worktree("wb")
+        self.ignore("certs/*.crt", "certs/*.pem", "certs/*.key", "cmake/codesign/selfsigned.*",
+                    "CMakeUserPresets.json", "modules/*", "!modules/README.md")
+        rels = ("certs/root-ca.crt", "certs/chain.pem", "certs/code-signing.key", "cmake/codesign/selfsigned.crt",
+                "cmake/codesign/selfsigned.key", "CMakeUserPresets.json", "modules/private-a/CMakeLists.txt")
+        for rel in rels:
+            (wb / rel).parent.mkdir(parents=True, exist_ok=True)
+            (wb / rel).write_text("copied\n")
+        for rel in rels:
+            self.assertEqual(git(wb, "check-ignore", "-q", rel, check=False).returncode, 0, f"{rel} is not ignored")
+        result = self.run_tool(str(wb))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(wb.exists())
+
     def test_the_main_checkout_and_a_subdirectory_are_refused(self):
         wb = self.add_worktree("wb")
         for target in (self.main, wb / "extern"):

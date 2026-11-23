@@ -5,6 +5,8 @@ import json
 import os
 import pathlib
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,7 +30,35 @@ from gitenv import clean_env, git  # noqa: E402
 from test_proto_stamp import FAKE_BUF  # noqa: E402
 import proto_stamp  # noqa: E402
 SECRET = "NEVR_API_KEY=do-not-print-me"
+ENV_TEXT = f"# local overrides\n{SECRET}\nNEVR_REGION=test\n"  # two keys: the record says 2, never a name or a value
 DEFAULTS = "NEVR_SOCKET_URI=wss://example.invalid/nevr\n"
+KEY_TEXT = "-----PRIVATE KEY do-not-print-me-----\n"
+# The git-ignored files a checkout carries that a recipe or a signer reads (AGENTS.md "Fresh worktrees need build inputs").
+FILE_INPUTS = (".env", "config/public-defaults.env", "certs/root-ca.crt", "certs/chain.pem", "certs/code-signing.key",
+               "cmake/codesign/selfsigned.crt", "cmake/codesign/selfsigned.key")
+# The paths .worktreeinclude lists: read by Claude Code, not by a build.
+INCLUDED = (".mcp.json", ".claude/settings.local.json")
+ALL_INPUTS = FILE_INPUTS + INCLUDED
+KEY_FILES = ("certs/code-signing.key", "cmake/codesign/selfsigned.key")
+KEY_MODE = 0o600  # generate-ca.sh chmods its keys 600
+FILE_MODE = 0o640  # group-readable, so a copy that drops the mode shows
+
+
+def write_untracked_inputs(root):
+    """The git-ignored inputs a real checkout has, each with its own mode (a key is 0600)."""
+    for rel in ALL_INPUTS:
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if rel == ".env":
+            text = ENV_TEXT
+        elif rel == "config/public-defaults.env":
+            text = DEFAULTS
+        elif rel in KEY_FILES:
+            text = KEY_TEXT
+        else:
+            text = f"{rel} fixture\n"
+        path.write_text(text)
+        path.chmod(KEY_MODE if rel in KEY_FILES else FILE_MODE)
 # The real pin and a different one, so a test can make the copied gen/ stale by editing the worktree's justfile.
 PIN = "259a506a3e1b490ba3482e24e92ba4db"
 NEW_PIN = "0123456789abcdef0123456789abcdef"
@@ -57,8 +87,11 @@ class WorktreeSetupTest(unittest.TestCase):
         (self.main / "src").mkdir()
         (self.main / "src/in.txt").write_text("input\n")
         copy_gen_inputs(self.main)
+        # The real list of what a worktree is given, so the fixture and the script read the same file.
+        shutil.copy(REPO / ".worktreeinclude", self.main / ".worktreeinclude")
         git(self.main, "init", "-q")
-        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/seed_build_tree.py", "src/in.txt", *GEN_INPUTS)
+        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/seed_build_tree.py", "src/in.txt",
+            ".worktreeinclude", *GEN_INPUTS)
         # The seeder appends to a log under XDG_STATE_HOME: keep a test run out of the real one.
         patcher = mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.tmp / "state")})
         patcher.start()
@@ -73,9 +106,7 @@ class WorktreeSetupTest(unittest.TestCase):
         (self.main / "gen/cpp").mkdir(parents=True)
         (self.main / "gen/cpp/x.pb.cc").write_text("// generated\n")
         stamp_gen(self.main)
-        (self.main / ".env").write_text(SECRET + "\n")
-        (self.main / "config").mkdir()
-        (self.main / "config/public-defaults.env").write_text(DEFAULTS)
+        write_untracked_inputs(self.main)
         self.wt = self.tmp / "wt"
         git(self.main, "worktree", "add", "-q", "--no-track", "-b", "feature", str(self.wt))
         # A real worktree has the submodule directories, empty (a gitlink checks out as an empty directory).
@@ -94,7 +125,7 @@ class WorktreeSetupTest(unittest.TestCase):
             self.assertTrue((self.wt / "extern" / name / "CMakeLists.txt").exists(), name)
             self.assertFalse((self.wt / "extern" / name / ".git").exists(), f"{name}/.git must not be copied")
         self.assertTrue((self.wt / "gen/cpp/x.pb.cc").exists())
-        self.assertFalse((self.wt / ".env").exists(), ".env is never copied into a worktree")
+        self.assertEqual((self.wt / ".env").read_text(), ENV_TEXT, ".env is copied into a worktree")
         after = sorted(str(p.relative_to(self.main)) for p in self.main.rglob("*") if ".git/" not in str(p))
         self.assertEqual(before, after, "the main checkout changed")
 
@@ -155,9 +186,12 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertEqual(self.run_script(self.wt).returncode, 0)
         self.assertEqual(int((self.wt / "config/public-defaults.env").stat().st_mtime), old)
 
-    def test_the_secret_is_never_printed(self):
+    def test_the_secret_is_never_printed_or_logged(self):
         result = self.run_script(self.wt)
-        self.assertNotIn("do-not-print-me", result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for needle in ("do-not-print-me", "NEVR_API_KEY", "NEVR_REGION", "PRIVATE KEY"):
+            self.assertNotIn(needle, result.stdout + result.stderr)
+            self.assertNotIn(needle, self.log_text(), needle)
 
     def test_check_names_what_is_missing_and_the_fix(self):
         result = self.run_script(self.wt, "--check")
@@ -198,14 +232,6 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("config/public-defaults.env.example", result.stderr)
         self.assertFalse((self.wt / "config/public-defaults.env").exists())
-
-    def test_a_main_checkout_env_is_never_read_or_copied(self):
-        result = self.run_script(self.wt)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertFalse((self.wt / ".env").exists())
-        self.assertNotRegex(result.stdout + result.stderr, r"(?<![\w-])\.env\b")
-        (self.main / ".env").unlink()
-        self.assertEqual(self.run_script(self.wt).returncode, 0, "a missing .env is not an error or a warning")
 
     def test_running_it_twice_is_safe_and_does_not_nest_gen(self):
         self.assertEqual(self.run_script(self.wt).returncode, 0)
@@ -275,7 +301,7 @@ class WorktreeSetupTest(unittest.TestCase):
         result = self.run_script(self.wt)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.wt / ".env").read_text(), "OWN=1\n")
-        self.assertNotRegex(result.stdout + result.stderr, r"(?<![\w-])\.env\b")
+        self.assertEqual(self.entries(self.records()[-1])[".env"]["state"], "kept")
 
     def test_a_worktrees_own_initialised_submodule_and_gen_are_never_replaced(self):
         (self.wt / "extern/minhook").mkdir(exist_ok=True)
@@ -323,6 +349,330 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertIn("symlink", result.stderr)
         for name in ("minhook", "breakpad", "lss"):
             self.assertTrue((self.main / "extern" / name / "CMakeLists.txt").exists(), name)
+
+    def log_path(self):
+        return pathlib.Path(os.environ["XDG_STATE_HOME"]) / "nevr-runtime" / "worktree-setup.jsonl"
+
+    def log_text(self):
+        return self.log_path().read_text() if self.log_path().exists() else ""
+
+    def records(self):
+        return [json.loads(line) for line in self.log_text().splitlines()]
+
+    def entries(self, record):
+        return {entry["path"]: entry for entry in record["inputs"]}
+
+    def listing(self, root):
+        return sorted(str(p.relative_to(root)) for p in root.rglob("*") if ".git" not in p.relative_to(root).parts)
+
+    def test_each_file_input_is_filled_from_the_main_checkout_with_its_mode_and_group(self):
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        entries = self.entries(self.records()[-1])
+        for rel in ALL_INPUTS:
+            with self.subTest(rel=rel):
+                src, dst = self.main / rel, self.wt / rel
+                self.assertEqual(dst.read_bytes(), src.read_bytes())
+                self.assertEqual(stat.S_IMODE(dst.stat().st_mode), stat.S_IMODE(src.stat().st_mode), "mode")
+                self.assertEqual(dst.stat().st_gid, src.stat().st_gid, "group")
+                self.assertEqual(entries[rel]["state"], "filled")
+                self.assertEqual(entries[rel]["source"], os.path.realpath(src))
+
+    def test_an_input_already_in_the_worktree_is_kept_and_never_replaced(self):
+        for rel in ALL_INPUTS:
+            (self.wt / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.wt / rel).write_text("OWN\n")
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        entries = self.entries(self.records()[-1])
+        for rel in ALL_INPUTS:
+            with self.subTest(rel=rel):
+                self.assertEqual((self.wt / rel).read_text(), "OWN\n")
+                self.assertEqual(entries[rel]["state"], "kept")
+                self.assertIsNone(entries[rel]["source"])
+
+    def test_an_input_the_main_checkout_lacks_is_recorded_missing_and_is_not_an_error(self):
+        absent = (".env", "certs/code-signing.key")
+        for rel in absent:
+            (self.main / rel).unlink()
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        entries = self.entries(self.records()[-1])
+        for rel in absent:
+            with self.subTest(rel=rel):
+                self.assertEqual(entries[rel]["state"], "missing")
+                self.assertIsNone(entries[rel]["source"])
+                self.assertFalse((self.wt / rel).exists())
+
+    def test_the_env_record_counts_its_keys_and_never_names_or_values_them(self):
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        self.assertEqual(self.entries(self.records()[-1])[".env"]["keys"], 2)
+        text = self.log_text()
+        for needle in ("NEVR_API_KEY", "do-not-print-me", "NEVR_REGION", "local overrides"):
+            self.assertNotIn(needle, text)
+
+    def test_one_record_per_run_and_a_check_writes_none(self):
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        first, second = self.records()
+        self.assertEqual(len(self.log_text().splitlines()), 2)
+        for record in (first, second):
+            self.assertEqual(record["tool"], "worktree-setup")
+            self.assertEqual(record["worktree"], os.path.realpath(self.wt))
+            self.assertIn("ts", record)
+        self.assertEqual(self.entries(first)["extern/minhook"]["state"], "filled")
+        self.assertEqual(self.entries(second)["extern/minhook"]["state"], "kept")
+        self.assertEqual(self.entries(second)[".env"]["state"], "kept")
+        before = self.log_text()
+        self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)
+        self.assertEqual(self.log_text(), before, "--check wrote a record")
+
+    def test_check_names_each_missing_input_exits_1_and_changes_nothing(self):
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        (self.wt / ".env").unlink()
+        (self.wt / ".mcp.json").unlink()
+        before, log_before = self.listing(self.wt), self.log_text()
+        result = self.run_script(self.wt, "--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".env", result.stderr)
+        self.assertIn(".mcp.json", result.stderr)
+        self.assertNotIn("certs/chain.pem", result.stderr, "a present input is not named")
+        self.assertEqual(self.listing(self.wt), before)
+        self.assertEqual(self.log_text(), log_before)
+
+    def test_check_passes_when_every_input_the_main_checkout_has_is_here(self):
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)
+
+    def test_check_does_not_require_an_input_the_main_checkout_lacks(self):
+        (self.main / ".env").unlink()
+        (self.main / "certs/code-signing.key").unlink()
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)
+
+    def test_check_in_the_main_checkout_demands_no_copies(self):
+        self.assertEqual(self.run_script(self.main, "--check").returncode, 0)
+
+    def test_a_symlinked_file_input_is_refused_and_its_target_is_untouched(self):
+        target = self.tmp / "elsewhere-env"
+        target.write_text("outside\n")
+        (self.wt / ".env").symlink_to(target)
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("symlink", result.stderr)
+        self.assertEqual(target.read_text(), "outside\n")
+
+    def test_an_unreadable_env_fails_and_leaves_no_partial_file_or_scratch(self):
+        env = self.main / ".env"
+        env.chmod(0)
+        self.addCleanup(env.chmod, FILE_MODE)
+        if os.access(env, os.R_OK):
+            self.skipTest("running as a user that can read mode-0 files")
+        result = self.run_script(self.wt)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.wt / ".env").exists(), "a partial .env was left in place")
+        self.assertFalse((self.wt / ".nevr-worktree-setup").exists(), "temporary copy left behind")
+
+    def test_cmake_user_presets_is_filled_like_the_other_inputs(self):
+        # The git-ignored presets a configure reads: a copy keeps the content and the mode, like any file input.
+        presets = self.main / "CMakeUserPresets.json"
+        presets.write_text('{"version": 6}\n')
+        presets.chmod(FILE_MODE)
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        copied = self.wt / "CMakeUserPresets.json"
+        self.assertEqual(copied.read_text(), '{"version": 6}\n')
+        self.assertEqual(copied.stat().st_mode & 0o777, FILE_MODE)
+        self.assertEqual(self.entries(self.records()[-1])["CMakeUserPresets.json"]["state"], "filled")
+
+    def make_private_modules(self):
+        """Two git-ignored build modules in the main checkout (names a test must never see in its output)."""
+        for rel, text in (("modules/private-a/CMakeLists.txt", "# a\n"), ("modules/private-b/src/x.cpp", "// b\n")):
+            (self.main / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.main / rel).write_text(text)
+            (self.main / rel).chmod(FILE_MODE)
+
+    def test_private_modules_are_filled_and_recorded_by_count_only(self):
+        self.make_private_modules()
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.wt / "modules/private-a/CMakeLists.txt").read_text(), "# a\n")
+        self.assertEqual((self.wt / "modules/private-b/src/x.cpp").read_text(), "// b\n")
+        self.assertEqual((self.wt / "modules/private-a/CMakeLists.txt").stat().st_mode & 0o777, FILE_MODE)
+        self.assertNotIn("private-", result.stdout + result.stderr)
+        record = self.records()[-1]
+        self.assertNotIn("private-", json.dumps(record))
+        self.assertEqual(self.entries(record)["modules/"]["state"], "filled")
+        self.assertEqual(self.entries(record)["modules/"]["entries"], 2)
+
+    def test_a_private_module_missing_here_is_named_by_count_only(self):
+        self.make_private_modules()
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)
+        shutil.rmtree(self.wt / "modules/private-b")
+        result = self.run_script(self.wt, "--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("modules/ (1 of 2 entries the main checkout has; absent here)", result.stderr)
+        self.assertNotIn("private-", result.stdout + result.stderr)
+        self.assertFalse((self.wt / "modules/private-b").exists(), "--check changed the worktree")
+
+    def test_a_symlink_on_the_modules_path_is_refused_and_its_target_is_untouched(self):
+        self.make_private_modules()
+        target = self.tmp / "elsewhere-modules"
+        target.mkdir()
+        (self.wt / "modules").symlink_to(target)
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(list(target.iterdir()), [], "a copy went through the symlink")
+
+    def test_a_symlinked_private_module_in_the_main_checkout_is_refused_by_count(self):
+        self.make_private_modules()
+        target = self.tmp / "outside-module"
+        target.mkdir()
+        (target / "CMakeLists.txt").write_text("# outside\n")
+        (self.main / "modules/linked").symlink_to(target)
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse((self.wt / "modules/linked").exists(), "a symlinked module was copied")
+        self.assertNotIn("linked", result.stdout + result.stderr)
+        self.assertEqual(self.entries(self.records()[-1])["modules/"]["state"], "refused")
+
+    def test_an_unreadable_file_in_a_private_module_is_refused_and_its_name_never_printed(self):
+        # cp and mv name the entry in their own errors: the copy's stderr is discarded, the failure is counted.
+        self.make_private_modules()
+        secret = self.main / "modules/private-a/secret.txt"
+        secret.write_text("secret\n")
+        secret.chmod(0)
+        self.addCleanup(secret.chmod, FILE_MODE)
+        if os.access(secret, os.R_OK):
+            self.skipTest("running as a user that can read mode-0 files")
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("private-", result.stdout + result.stderr)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+        record = self.records()[-1]
+        self.assertNotIn("private-", json.dumps(record))
+        self.assertFalse((self.wt / "modules/private-a").exists(), "a module that could not be copied was left in place")
+        self.assertEqual(self.entries(record)["modules/"]["state"], "refused")
+
+    def assert_no_private_name_or_stage(self, result, record):
+        self.assertNotIn("private-", result.stdout + result.stderr)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+        self.assertNotIn("private-", json.dumps(record))
+        self.assertFalse((self.wt / ".nevr-worktree-setup").exists(), "a staged copy was left in the worktree")
+
+    def test_an_interrupted_copy_of_a_module_leaves_no_private_name_and_a_second_run_works(self):
+        # A signal stops the run while cp -a copies a module holding a 0555 subdirectory. The failure-site cleanup never
+        # runs on a signal, so the EXIT trap must remove the stage itself, silently. The shim cp copies private-a (the
+        # module with the 0555 directory), marks the copy done, then waits: the test sends SIGINT to the run's process
+        # group, as a Ctrl-C does.
+        self.addCleanup(subprocess.run, ["chmod", "-R", "u+rwX", str(self.tmp)])
+        self.make_private_modules()
+        sub = self.main / "modules/private-a/sub"
+        sub.mkdir()
+        (sub / "secret.txt").write_text("secret\n")
+        sub.chmod(0o555)
+        shim = self.tmp / "shim-cp"
+        shim.mkdir()
+        copied = self.tmp / "copied"
+        real_cp = shutil.which("cp")
+        (shim / "cp").write_text(
+            "#!/bin/bash\n"
+            'case " $* " in\n'
+            '  *" -a "*private-a*) ;;\n'
+            f'  *) exec {real_cp} "$@" ;;\n'
+            "esac\n"
+            f'{real_cp} "$@" || exit $?\n'
+            f"touch {copied}\n"
+            "exec sleep 60\n")
+        (shim / "cp").chmod(0o755)
+        env = dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+        run = subprocess.Popen([str(self.wt / "tools/worktree-setup.sh")], cwd=self.wt, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
+        deadline = time.monotonic() + 30
+        while not copied.exists() and run.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(copied.exists(), "the shimmed copy never ran")
+        os.killpg(run.pid, signal.SIGINT)
+        out, err = run.communicate(timeout=30)
+        self.assertNotEqual(run.returncode, 0, out + err)
+        self.assertNotIn("private-", out + err)
+        self.assertNotIn("secret", out + err)
+        records = self.wt / ".nevr-worktree-setup"
+        self.assertFalse(records.exists(), "a staged copy was left in the worktree")
+        self.assertNotIn("private-", self.log_text())
+        # A second run, with the shim gone, places the module: nothing the interrupted run left blocks it.
+        second = self.run_script(self.wt)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertNotIn("private-", second.stdout + second.stderr)
+        self.assertTrue((self.wt / "modules/private-a/CMakeLists.txt").exists())
+
+    def test_a_read_only_subdirectory_is_removed_silently_when_the_module_cannot_be_placed(self):
+        # cp -a copies the 0555 subdirectory, then mv cannot create the entry in a read-only modules/: the staged copy
+        # must be removed at the failure, so the EXIT trap has no private path left to name.
+        self.addCleanup(subprocess.run, ["chmod", "-R", "u+rwX", str(self.tmp)])
+        self.make_private_modules()
+        sub = self.main / "modules/private-a/sub"
+        sub.mkdir()
+        (sub / "secret.txt").write_text("secret\n")
+        sub.chmod(0o555)
+        (self.wt / "modules").mkdir()
+        (self.wt / "modules").chmod(0o555)
+        if os.access(self.wt / "modules", os.W_OK):
+            self.skipTest("running as a user that can write to a read-only directory")
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assert_no_private_name_or_stage(result, self.records()[-1])
+        self.assertFalse((self.wt / "modules/private-a").exists())
+        # A second run, once the target can be written, places the module: the first run left nothing that blocks it.
+        (self.wt / "modules").chmod(0o755)
+        second = self.run_script(self.wt)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertNotIn("private-", second.stdout + second.stderr)
+        self.assertTrue((self.wt / "modules/private-a/CMakeLists.txt").exists())
+
+    def test_a_read_only_subdirectory_with_an_unreadable_sibling_leaves_nothing_behind(self):
+        # cp -a copies the 0555 subdirectory, then fails on the unreadable sibling: the partial staged copy is removed.
+        self.addCleanup(subprocess.run, ["chmod", "-R", "u+rwX", str(self.tmp)])
+        self.make_private_modules()
+        sub = self.main / "modules/private-a/sub"
+        sub.mkdir()
+        (sub / "secret.txt").write_text("secret\n")
+        sub.chmod(0o555)
+        sibling = self.main / "modules/private-a/zz-secret.txt"
+        sibling.write_text("x\n")
+        sibling.chmod(0)
+        self.addCleanup(sibling.chmod, FILE_MODE)
+        if os.access(sibling, os.R_OK):
+            self.skipTest("running as a user that can read mode-0 files")
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assert_no_private_name_or_stage(result, self.records()[-1])
+        self.assertFalse((self.wt / "modules/private-a").exists())
+        sibling.chmod(FILE_MODE)
+        second = self.run_script(self.wt)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertNotIn("private-", second.stdout + second.stderr)
+        self.assertTrue((self.wt / "modules/private-a/CMakeLists.txt").exists())
+
+    def test_an_unlistable_main_modules_directory_is_refused_and_never_read_as_missing(self):
+        # find cannot list a modules/ it cannot read: that is a refusal, not a checkout with no modules.
+        self.make_private_modules()
+        modules = self.main / "modules"
+        modules.chmod(0)
+        self.addCleanup(modules.chmod, 0o755)
+        if os.access(modules, os.R_OK):
+            self.skipTest("running as a user that can read a mode-0 directory")
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("modules/ (could not be listed)", result.stderr)
+        self.assertNotIn("private-", result.stdout + result.stderr)
+        record = self.records()[-1]
+        self.assertEqual(self.entries(record)["modules/"]["state"], "refused")
+        check = self.run_script(self.wt, "--check")
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("modules/ (could not be listed)", check.stderr)
+        self.assertNotIn("private-", check.stdout + check.stderr)
 
     def run_setup(self, env=None):
         return subprocess.run([str(self.wt / "tools/worktree-setup.sh")], cwd=self.wt, capture_output=True, text=True,
