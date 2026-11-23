@@ -159,7 +159,9 @@ CheckOutcome RunCheck(const CheckEnv& env) noexcept {
       return out;
     }
     const std::uint64_t started = env.now_ms ? env.now_ms() : 0;
-    Channel channel;
+    // The channel is resolved once, before any return that writes an `update check` line: every such line names the channel the
+    // check runs on, not the default (ADR 0024, section 2). A caller with no fs returned above and names none.
+    Channel channel = ChannelFor(env.log, env.config_channel);
     // One line per check, whatever the outcome: every return below goes through `done`.
     const auto done = [&](CheckAction action, const std::string& reason, const std::string& target,
                           const std::string& direction) -> CheckOutcome& {
@@ -185,7 +187,6 @@ CheckOutcome RunCheck(const CheckEnv& env) noexcept {
     // A root that is absent or whose text the platform could not convert is never given to the core or the fs: nothing is read
     // from it, the channel is the config's, and the check ends `failed reason=root_unconvertible`.
     if (env.root.empty() || env.root_unconvertible) {
-      channel = ChannelFor(env.log, env.config_channel);
       return done(CheckAction::kFailed, "root_unconvertible", "", "");
     }
     const UpdateFs& fs = *env.fs;
@@ -203,8 +204,6 @@ CheckOutcome RunCheck(const CheckEnv& env) noexcept {
     if (fs.ReadSmallFile(paths.UpdateFile(names::kStateJson), &state_text) == Read::kOk) {
       quarantine = StateQuarantine(state_text);
     }
-    channel = ChannelFor(env.log, env.config_channel);
-
     json config = {{"platform", env.platform}, {"nevr_root", env.root}, {"channel", channel.name}};
     if (env.source.has_value()) {
       config["base"] = env.source->base;

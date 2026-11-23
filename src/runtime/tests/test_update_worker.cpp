@@ -1121,6 +1121,70 @@ TEST(UpdateCheck, AReleaseWaitsWhileAnotherIsPendingAndNothingIsFetched) {
   EXPECT_NE(lines.Find("update check", {"action=none", "reason=release_pending"}), "") << lines.Dump();
 }
 
+// The two returns before the fetch (a pending release, and a link at update\) name the channel the check runs on, as the full check
+// does (ADR 0024, section 2): the first start's log does not say the player's channel was dropped.
+TEST(UpdateCheck, AnEarlyReturnBeforeTheFetchNamesTheResolvedChannel) {
+  enum class Early { kPending, kLink };
+  struct Config {
+    std::optional<std::string> value;
+    const char* channel;
+    const char* source;
+    bool rejected;
+  };
+  const Config configs[] = {{std::optional<std::string>("beta"), "beta", "config", false},
+                            {std::optional<std::string>("nightly"), "stable", "default", true},
+                            {std::nullopt, "stable", "default", false}};
+  for (const Early early : {Early::kPending, Early::kLink}) {
+    for (const Config& config : configs) {
+      Root root;
+      if (early == Early::kPending) {
+        root.Write("update\\pending.json", R"({"to":{"version":"5.98.0","sha256":")" + std::string(kNewSha) + R"("},"from":null,"boot_attempts":1,"failed_reason":null})");
+      }
+      Lines lines;
+      FakeCore core;
+      CheckEnv env = MakeEnv(root, core, lines);
+      RecordingFs fs(root.path());
+      if (early == Early::kLink) fs.links = {"\\update"};
+      env.fs = &fs;
+      env.config_channel = config.value;
+      const std::string reason = early == Early::kPending ? "release_pending" : "reparse_point";
+      const std::string action = early == Early::kPending ? "none" : "blocked";
+      SCOPED_TRACE(reason + " channel=" + config.channel);
+      const CheckOutcome out = RunCheck(env);
+      EXPECT_EQ(out.reason, reason);
+      EXPECT_EQ(core.open_calls, 0) << "nothing is fetched on either return";
+      EXPECT_NE(lines.Find("update check", {"action=" + action, "reason=" + reason, "channel=" + std::string(config.channel),
+                                            "channel_source=" + std::string(config.source)}),
+                "")
+          << lines.Dump();
+      EXPECT_EQ(lines.Find("update check").find("core_default"), std::string::npos) << "the core's own default is never named";
+      if (config.rejected) {
+        EXPECT_EQ(lines.LevelOf("update channel ignored", {"reason=not_a_channel", "channel=stable", "consequence=runs_stable_channel"}), kWarning)
+            << lines.Dump();
+        EXPECT_NE(lines.Find("update check", {"config_channel_rejected=true"}), "") << lines.Dump();
+        EXPECT_EQ(lines.Find("update channel ignored").find("nightly"), std::string::npos) << "the value itself is not logged";
+      } else {
+        EXPECT_EQ(lines.Find("update channel ignored"), "") << "nothing was ignored: the value was known or not given";
+        EXPECT_EQ(lines.Find("update check").find("config_channel_rejected"), std::string::npos);
+      }
+    }
+  }
+}
+
+// A caller with no fs reads and writes nothing and names no channel: the channel is resolved after that refusal, so no warning is
+// written for a value the check never ran with. Pins the behaviour the early-return fix must keep.
+TEST(UpdateCheck, ANullFsEndsBeforeAnyChannelIsNamed) {
+  Lines lines;
+  FakeCore core;
+  Root root;
+  CheckEnv env = MakeEnv(root, core, lines);
+  env.fs = nullptr;
+  env.config_channel = "nightly";
+  EXPECT_EQ(RunCheck(env).reason, "internal_error");
+  EXPECT_EQ(lines.Find("update channel ignored"), "") << lines.Dump();
+  EXPECT_NE(lines.Find("update check", {"action=failed", "reason=internal_error"}), "") << lines.Dump();
+}
+
 TEST(UpdateCheck, AResultThatArrivesAfterTheBudgetIsNotPublished) {
   Root root;
   Lines lines;
