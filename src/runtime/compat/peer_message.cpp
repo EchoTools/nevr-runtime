@@ -2,6 +2,7 @@
 #include "runtime/compat/peer_message.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <mutex>
@@ -16,6 +17,7 @@
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/combat.h"
+#include "runtime/compat/peer_dispatch_rules.h"
 #include "runtime/compat/peer_message_rules.h"
 #include "runtime/compat/peer_message_targets.h"
 #include "runtime/lifecycle/cli.h"     // g_isServer
@@ -34,6 +36,7 @@ constexpr std::uint64_t kListenRetryUs = 5000000;  // a failed listener registra
 constexpr std::uint16_t kListenFailed = 0xFFFF;  // CBroadcaster::Listen's "no slot" (runtime/server/callback_unregistration.h)
 constexpr std::uint64_t kPeerSelf = 0xFFFFFFFFFFFFFFFCULL;
 constexpr std::uint64_t kPeerInvalid = 0xFFFFFFFFFFFFFFFFULL;
+constexpr std::size_t kKindTextBytes = 48;  // "typed type=0x" and 16 hex digits, or a kind's name
 
 using AuthorityPeerFn = std::uint64_t* (*)(void* netGame, std::uint64_t* out);
 
@@ -54,11 +57,14 @@ bool g_broadcasterCompared = false;
 std::uint64_t g_lastAuthority = kPeerInvalid;
 RefusalLimiter g_refusals;
 AcceptLimiter g_accepts;
+AcceptLimiter g_typedAccepts;  // typed messages have a bound of their own, the host kinds' bound, so neither starves the other
 PingBook g_pings;
 
 const char* RoleName() { return g_isServer ? "server" : "client"; }
 
-std::uint64_t NowMs() { return GetTickCount64(); }
+ClockFn g_clock = nullptr;  // a test's clock; nullptr is the game's tick count
+
+std::uint64_t NowMs() { return g_clock != nullptr ? g_clock() : GetTickCount64(); }
 
 template <typename T>
 bool ReadField(std::uintptr_t base, std::size_t offset, T* out) {
@@ -135,18 +141,52 @@ void SendPing(std::uintptr_t broadcaster, std::uint64_t peer) {
   Send(broadcaster, peer, Kind::kPing, EncodePing(seq), detail.c_str());
 }
 
-void Refuse(std::uint64_t sender, std::uint64_t size, Refusal why, Kind kind) {
+// `typedType` is set for a typed message: the line then names `kind=typed` and the type, which is all of a typed message
+// the host reads (its body is the plugin's and is never logged).
+void Refuse(std::uint64_t sender, std::uint64_t size, Refusal why, Kind kind, const std::uint64_t* typedType = nullptr) {
   std::uint64_t suppressed = 0;
   if (!g_refusals.Take(NowMs(), &suppressed)) return;
+  char kindText[kKindTextBytes] = {};
+  if (typedType != nullptr) {
+    std::snprintf(kindText, sizeof(kindText), "typed type=0x%016llx", static_cast<unsigned long long>(*typedType));
+  } else {
+    std::snprintf(kindText, sizeof(kindText), "%s", KindName(kind));
+  }
   Log(EchoVR::LogLevel::Warning,
       "[NEVR.PEER] message refused role=%s peer=%llu bytes=%llu kind=%s reason=%s suppressed=%llu (nothing acts on it)",
-      RoleName(), static_cast<unsigned long long>(sender), static_cast<unsigned long long>(size), KindName(kind),
+      RoleName(), static_cast<unsigned long long>(sender), static_cast<unsigned long long>(size), kindText,
       RefusalName(why), static_cast<unsigned long long>(suppressed));
+}
+
+// A typed message from an admitted sender: counted against the peer's typed bound, then handed to the handler registered
+// for its type. A message past the bound is dropped with no line (counted for the next taken line), as the host kinds are.
+void TakeTyped(std::uint64_t sender, std::uint64_t size, const TypedDecoded& typed) {
+  std::uint64_t dropped = 0;
+  if (!g_typedAccepts.Take(sender, NowMs(), &dropped)) return;
+  const std::string owner = Dispatch().OwnerOf(typed.type);
+  if (Dispatch().Deliver(typed.type, sender, typed.body.data(), typed.body.size()) == DeliverResult::kNoHandler) {
+    Refuse(sender, size, Refusal::kUnknownType, Kind::kNone, &typed.type);
+    return;
+  }
+  // Written after the handler returns: a handler that throws leaves no "received" line, and the listener's boundary logs it.
+  const std::string droppedText = dropped ? " dropped_before=" + std::to_string(dropped) : std::string();
+  Log(EchoVR::LogLevel::Info, "[NEVR.PEER] typed received role=%s peer=%llu type=0x%016llx bytes=%zu owner=%s%s", RoleName(),
+      static_cast<unsigned long long>(sender), static_cast<unsigned long long>(typed.type), typed.body.size(), owner.c_str(),
+      droppedText.c_str());
 }
 
 void Take(const void* payload, std::uint64_t size, std::uint64_t sender) {
   const Decoded d = Decode(payload, static_cast<std::size_t>(size));
-  if (d.refusal != Refusal::kNone) {
+  // An Envelope of a type none of the host's own is a typed message, for the plugin that registered the type: the JSON codec
+  // judged only the type, so the typed codec reads it again.
+  std::optional<TypedDecoded> typed;
+  if (d.refusal == Refusal::kUnknownType) {
+    typed = DecodeTyped(payload, static_cast<std::size_t>(size));
+    if (typed->refusal != Refusal::kNone) {
+      Refuse(sender, size, typed->refusal, Kind::kNone);
+      return;
+    }
+  } else if (d.refusal != Refusal::kNone) {
     Refuse(sender, size, d.refusal, Kind::kNone);
     return;
   }
@@ -157,9 +197,15 @@ void Take(const void* payload, std::uint64_t size, std::uint64_t sender) {
   std::vector<std::uint64_t> peers;
   if (role == Role::kClient) authority = AuthorityPeer(netGame);
   else peers = ReadMatch().peers;
-  const Refusal admit = Admit(role, d.message.kind, sender, authority, peers);
+  const Kind kind = typed ? Kind::kNone : d.message.kind;
+  const std::uint64_t* const typedType = typed ? &typed->type : nullptr;
+  const Refusal admit = Admit(role, kind, sender, authority, peers);
   if (admit != Refusal::kNone) {
-    Refuse(sender, size, admit, d.message.kind);
+    Refuse(sender, size, admit, kind, typedType);
+    return;
+  }
+  if (typed) {
+    TakeTyped(sender, size, *typed);
     return;
   }
   std::uint64_t dropped = 0;
@@ -276,6 +322,13 @@ void PollClient(std::uintptr_t netGame) {
 
 }  // namespace
 
+PeerDispatch& Dispatch() {
+  static PeerDispatch table;
+  return table;
+}
+
+void SetClockForTest(ClockFn clock) { g_clock = clock; }
+
 void SetMatchViewSource(std::function<MatchView()> source) {
   std::lock_guard<std::mutex> lock(g_sourceLock);
   g_source = std::move(source);
@@ -298,7 +351,9 @@ void ResetForTest() {
   g_lastAuthority = kPeerInvalid;
   g_refusals = RefusalLimiter();
   g_accepts = AcceptLimiter();
+  g_typedAccepts = AcceptLimiter();
   g_pings = PingBook();
+  g_clock = nullptr;
 }
 
 void Poll(std::uint64_t nowUs) {

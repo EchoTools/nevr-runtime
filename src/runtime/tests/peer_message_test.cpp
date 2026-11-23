@@ -11,13 +11,16 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "abi/echovr.h"
 #include "abi/echovr_functions.h"
 #include "core/logging.h"
+#include "runtime/compat/peer_dispatch_rules.h"
 #include "runtime/compat/peer_message_rules.h"
 #include "runtime/compat/peer_message_targets.h"
 #include "runtime/lifecycle/cli.h"
@@ -82,6 +85,42 @@ std::uint64_t g_listenSymbol = 0;
 BOOL g_listenReliable = FALSE;
 void* g_proxyFunc = nullptr;
 std::vector<std::string> g_lines;
+
+// The typed-message handlers' side of the dispatch: what each handler was called with, and the clock a limiter reads.
+constexpr char kTypedOwner[] = "peer_message_test";
+constexpr std::uint64_t kTypedType = 0x5107E57000000001ULL;       // a type that is none of the host's own
+constexpr std::uint64_t kOtherTypedType = 0x5107E57000000002ULL;  // a second type, with a handler of its own
+constexpr char kTypedBody[] = {'a', 'b', '\0', 'c', 'd'};          // binary: a NUL inside, so the body is bytes and not text
+constexpr std::size_t kTypedBodyBytes = sizeof(kTypedBody);
+constexpr int kTypedHexDigits = 16;
+constexpr std::uint64_t kClockStartMs = 1000;
+constexpr std::uint64_t kClockPastWindowMs = pm::kAcceptWindowMs + 1;
+int g_userToken = 0;
+void* const kTypedUser = &g_userToken;  // the handler's `user` pointer, passed through unchanged
+
+struct TypedCall {
+  void* user = nullptr;
+  std::uint64_t sender = 0;
+  std::uint64_t type = 0;
+  std::string body;
+};
+std::vector<TypedCall> g_typedCalls;
+std::uint64_t g_fakeNowMs = kClockStartMs;
+std::uint64_t FakeNow() { return g_fakeNowMs; }
+
+void RecordTyped(void* user, std::uint64_t sender, std::uint64_t type, const void* body, std::uint64_t size) {
+  g_typedCalls.push_back({user, sender, type, std::string(static_cast<const char*>(body), static_cast<std::size_t>(size))});
+}
+
+std::string TypeText(std::uint64_t type) {
+  char text[2 + kTypedHexDigits + 1] = {};
+  std::snprintf(text, sizeof(text), "0x%016llx", static_cast<unsigned long long>(type));
+  return text;
+}
+
+std::string TypedBytes(std::uint64_t type) {
+  return pm::EncodeTyped(type, std::string_view(kTypedBody, kTypedBodyBytes));
+}
 std::uint64_t g_fakeAuthority = kAuthority;  // what the fake GetAuthorityPeer writes
 
 UINT16 FakeListen(EchoVR::Broadcaster*, EchoVR::SymbolId id, BOOL reliable, VOID* px, BOOL) {
@@ -123,6 +162,8 @@ class PeerMessage : public ::testing::Test {
     g_listenResult = kListenOk;
     g_listenSymbol = 0;
     g_proxyFunc = nullptr;
+    g_typedCalls.clear();
+    g_fakeNowMs = kClockStartMs;
     g_fakeAuthority = kAuthority;
     nevr_combat::g_testFeatures = {"echocombat"};
     g_isServer = FALSE;
@@ -150,6 +191,7 @@ class PeerMessage : public ::testing::Test {
     g_isServer = FALSE;
     if (image_ != nullptr) VirtualFree(image_, 0, MEM_RELEASE);
     image_ = nullptr;
+    pm::Dispatch().RemoveOwner(kTypedOwner);  // the table is the process's, and ResetForTest leaves it alone
     pm::ResetForTest();
   }
 
@@ -489,4 +531,95 @@ TEST_F(PeerMessage, AClientBeforeMultiplayerHasNoAuthorityWhenTheFlagsPointerIsU
   EXPECT_EQ(Count("authority peer changed"), 0);
   Deliver(pm::EncodePing(kSeq), kAuthority);
   EXPECT_EQ(Count("reason=wrong_sender"), 1);
+}
+
+// ---- Typed messages (S01): an Envelope whose type is none of the host's own goes to the handler registered for it. ----
+
+TEST_F(PeerMessage, ATypedMessageFromTheAuthorityPeerReachesItsHandlerWithTheTypeAndTheBodyBytes) {
+  InstallFakeAuthorityPeer(true);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kTypedType, &RecordTyped, kTypedUser), pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  const std::string bytes = TypedBytes(kTypedType);
+  ASSERT_FALSE(bytes.empty());
+  Deliver(bytes, kAuthority);
+  ASSERT_EQ(g_typedCalls.size(), 1u) << "the handler is called once";
+  EXPECT_EQ(g_typedCalls[0].user, kTypedUser);
+  EXPECT_EQ(g_typedCalls[0].sender, kAuthority);
+  EXPECT_EQ(g_typedCalls[0].type, kTypedType);
+  EXPECT_EQ(g_typedCalls[0].body, std::string(kTypedBody, kTypedBodyBytes)) << "the body bytes as they arrived, the NUL included";
+  EXPECT_EQ(Count("message refused"), 0);
+  const std::string line = "typed received role=client peer=" + P(kAuthority) + " type=" + TypeText(kTypedType) +
+                           " bytes=" + P(kTypedBodyBytes) + " owner=" + kTypedOwner;
+  EXPECT_EQ(Count(line), 1) << "one Info line, with the type, the body's size and the owner";
+  EXPECT_EQ(Count("dropped_before"), 0);
+  EXPECT_TRUE(g_sends.empty()) << "a typed message is not answered by the host";
+}
+
+TEST_F(PeerMessage, ATypedMessageFromANonAuthorityPeerIsRefusedWrongSenderAndItsHandlerIsNotCalled) {
+  InstallFakeAuthorityPeer(true);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kTypedType, &RecordTyped, kTypedUser), pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  Deliver(TypedBytes(kTypedType), kPeerA);
+  EXPECT_TRUE(g_typedCalls.empty()) << "a peer that is not the authority reaches no handler";
+  EXPECT_EQ(Count("message refused role=client peer=" + P(kPeerA)), 1);
+  EXPECT_EQ(Count("kind=typed type=" + TypeText(kTypedType) + " reason=wrong_sender"), 1);
+  EXPECT_EQ(Count("typed received"), 0);
+}
+
+TEST_F(PeerMessage, ATypedMessageOfATypeWithNoHandlerIsRefusedUnknownType) {
+  InstallFakeAuthorityPeer(true);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kOtherTypedType, &RecordTyped, kTypedUser), pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  Deliver(TypedBytes(kTypedType), kAuthority);
+  EXPECT_TRUE(g_typedCalls.empty()) << "another type's handler is not called";
+  EXPECT_EQ(Count("message refused role=client peer=" + P(kAuthority)), 1);
+  EXPECT_EQ(Count("kind=typed type=" + TypeText(kTypedType) + " reason=unknown_type"), 1);
+  EXPECT_EQ(Count("typed received"), 0);
+}
+
+TEST_F(PeerMessage, TheEleventhTypedMessageFromOnePeerInAWindowIsNotDeliveredAndTheNextTakenLineCountsIt) {
+  BecomeServer({kPeerA}, "S1");
+  pm::SetClockForTest(&FakeNow);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kTypedType, &RecordTyped, kTypedUser), pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  g_sends.clear();
+  g_lines.clear();
+  const std::string bytes = TypedBytes(kTypedType);
+  for (std::uint32_t i = 0; i < kAcceptBound; ++i) Deliver(bytes, kPeerA);
+  ASSERT_EQ(g_typedCalls.size(), static_cast<std::size_t>(kAcceptBound));
+  Deliver(bytes, kPeerA);
+  EXPECT_EQ(g_typedCalls.size(), static_cast<std::size_t>(kAcceptBound)) << "the message past the bound is not delivered";
+  EXPECT_EQ(Count("typed received"), static_cast<int>(kAcceptBound)) << "and writes no line";
+  EXPECT_EQ(Count("message refused"), 0) << "a dropped message is counted, not refused";
+  // The typed bound is its own: the host's own kinds from the same peer are still taken.
+  Deliver(pm::EncodePing(kSeq), kPeerA);
+  EXPECT_EQ(g_sends.size(), 1u) << "typed messages do not use the host kinds' bound";
+
+  g_fakeNowMs += kClockPastWindowMs;
+  g_lines.clear();
+  Deliver(bytes, kPeerA);
+  ASSERT_EQ(g_typedCalls.size(), static_cast<std::size_t>(kAcceptBound) + 1);
+  ASSERT_EQ(Count("typed received"), 1);
+  EXPECT_EQ(Count("typed received role=server peer=" + P(kPeerA) + " type=" + TypeText(kTypedType)), 1);
+  EXPECT_EQ(Count("dropped_before=1"), 1) << "the next taken line carries the count of the one dropped";
+}
+
+TEST_F(PeerMessage, ResetForTestForgetsWhatTheTypedBoundHeldSoOneCaseDoesNotStarveTheNext) {
+  BecomeServer({kPeerA}, "S1");
+  pm::SetClockForTest(&FakeNow);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kTypedType, &RecordTyped, kTypedUser), pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  const std::string bytes = TypedBytes(kTypedType);
+  for (std::uint32_t i = 0; i < kAcceptBound + 1; ++i) Deliver(bytes, kPeerA);
+  ASSERT_EQ(g_typedCalls.size(), static_cast<std::size_t>(kAcceptBound)) << "the peer's window is spent";
+
+  pm::ResetForTest();
+  g_typedCalls.clear();
+  g_lines.clear();
+  BecomeServer({kPeerA}, "S1");
+  pm::SetClockForTest(&FakeNow);  // the same instant: only the limiter's own state could tell this window from the last
+  pm::Poll(kFirstPollUs);
+  Deliver(bytes, kPeerA);
+  EXPECT_EQ(g_typedCalls.size(), 1u) << "a fresh half takes the peer's first typed message";
+  EXPECT_EQ(Count("dropped_before"), 0);
 }
