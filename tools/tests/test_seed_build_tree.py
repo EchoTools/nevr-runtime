@@ -291,10 +291,16 @@ class UnreadableCommit(SeedFixture):
         self.assertTrue(record["configure_rerun"])
 
 
+def names_path(text, path):
+    """True when `text` names `path` at a path-component boundary (a sibling such as `<path>-work` does not count)."""
+    return re.search(re.escape(str(path)) + r"(?![\w.+-])", text) is not None
+
+
 class AnotherSpellingOfMain(SeedFixture):
-    """A tree configured through a link to the main checkout names it by that spelling, which the rewrite does not
-    know: build.ninja would still regenerate the main checkout's tree. Resolved paths are equal, so the cache check
-    passes; the copy is scanned for what is left."""
+    """A tree configured through a link to the main checkout names it by that spelling. The link resolves to the
+    checkout, so the cache check passes; every spelling that resolves to the checkout is rewritten to the worktree, so
+    the copy names the worktree only and is seeded. A sibling path through the link (`<link>-work/...`) is a different
+    directory and is left as it is."""
 
     def setUp(self):
         super().setUp()
@@ -304,45 +310,66 @@ class AnotherSpellingOfMain(SeedFixture):
             path = self.build / name
             path.write_text(path.read_text().replace(str(self.main), str(self.alias)))
 
-    def assert_refused(self, result):
-        self.assertEqual(result.status, "not-seeded", result)
-        self.assertIn(str(self.alias), result.reason)
-        self.assertFalse(self.wt_build().exists())
-        self.assertEqual(list((self.wt / "build").glob(".seed-*")), [])
+    def assert_seeded_to_worktree(self, result):
+        self.assertEqual(result.status, "seeded", result)
+        self.assertEqual(pending_steps(self.wt_build())[0], [])
+        for name in ("build.ninja", "CMakeCache.txt"):
+            text = (self.wt_build() / name).read_text()
+            self.assertFalse(names_path(text, self.alias), name)
+            self.assertFalse(names_path(text, self.main), name)
+            self.assertTrue(names_path(text, self.wt), name)
 
-    def test_a_copy_that_still_names_the_main_checkout_by_another_spelling_is_not_moved_into_place(self):
-        self.assert_refused(self.seed())
+    def test_a_tree_configured_through_a_link_to_main_is_seeded_and_names_only_the_worktree(self):
+        self.assert_seeded_to_worktree(self.seed())
 
     def test_the_same_when_main_is_given_by_that_spelling(self):
-        self.assert_refused(self.tool.seed(self.alias, self.wt, self.PRESET))
+        self.assert_seeded_to_worktree(self.tool.seed(self.alias, self.wt, self.PRESET))
 
-    def test_the_reason_names_the_file(self):
-        self.assertRegex(self.seed().reason, r"build\.ninja|CMakeCache\.txt")
+    def test_a_link_through_that_spelling_is_retargeted_into_the_worktree(self):
+        (self.build / "a-link").symlink_to(self.alias / "src" / "a.c")
+        self.assert_seeded_to_worktree(self.seed())
+        self.assertEqual(os.readlink(self.wt_build() / "a-link"), str(self.wt / "src" / "a.c"))
+
+    def test_a_sibling_directory_through_that_spelling_is_not_rewritten(self):
+        self.assert_seeded_to_worktree(self.seed())
+        self.assertIn(f"SCRATCH:PATH={self.alias}-work/scratch", (self.wt_build() / "CMakeCache.txt").read_text())
+
+    def test_a_link_to_another_checkout_is_still_refused(self):
+        other = self.tmp / "other"
+        other.mkdir()
+        other_link = self.tmp / "other-link"
+        other_link.symlink_to(other)
+        (self.build / "CMakeCache.txt").write_text(
+            f"CMAKE_HOME_DIRECTORY:INTERNAL={other_link}\nCMAKE_CACHEFILE_DIR:INTERNAL={self.build}\n")
+        result = self.seed()
+        self.assertEqual(result.status, "not-seeded", result)
+        self.assertIn("another checkout", result.reason)
+        self.assertFalse(self.wt_build().exists())
 
 
 class SpellingMainWasGivenBy(SeedFixture):
     """The cache names the checkout by its real path; the caller names it through a link, and a file of the copy
-    (here the manifest, or a link) uses that spelling too."""
+    (here the manifest, or a link) uses that spelling too. Every such spelling is rewritten."""
 
     def setUp(self):
         super().setUp()
         self.alias = self.tmp / "alias"
         self.alias.symlink_to(self.main)
 
-    def test_a_manifest_that_uses_the_spelling_main_was_given_by_is_not_moved_into_place(self):
+    def test_a_manifest_that_uses_the_spelling_main_was_given_by_is_rewritten_into_the_worktree(self):
         ninja = self.build / "build.ninja"
         ninja.write_text(ninja.read_text().replace(str(self.main), str(self.alias)))
         result = self.tool.seed(self.alias, self.wt, self.PRESET)
-        self.assertEqual(result.status, "not-seeded", result)
-        self.assertIn(str(self.alias), result.reason)
-        self.assertFalse(self.wt_build().exists())
+        self.assertEqual(result.status, "seeded", result)
+        text = (self.wt_build() / "build.ninja").read_text()
+        self.assertFalse(names_path(text, self.alias))
+        self.assertTrue(names_path(text, self.wt))
 
-    def test_a_link_through_that_spelling_is_found_too(self):
+    def test_a_link_through_that_spelling_is_rewritten_too(self):
         (self.build / "a-link").symlink_to(self.alias / "src" / "a.c")
         result = self.tool.seed(self.alias, self.wt, self.PRESET)
-        self.assertEqual(result.status, "not-seeded", result)
-        self.assertIn("a-link", result.reason)
-        self.assertFalse(self.wt_build().exists())
+        self.assertEqual(result.status, "seeded", result)
+        self.assertEqual(os.readlink(self.wt_build() / "a-link"), str(self.wt / "src" / "a.c"))
         self.assertEqual(list((self.wt / "build").glob(".seed-*")), [])
 
 
