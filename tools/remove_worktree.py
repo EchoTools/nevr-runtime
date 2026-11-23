@@ -44,11 +44,17 @@ import sys
 # Ignored paths that are build output or per-worktree setup, not work. Anything else ignored (a run
 # log, a scratch file) blocks removal: move it out first. A plain copy under extern/ is covered by the
 # comparison with the main checkout, not by this list. The second line is what the post-checkout hook
-# (.worktreeinclude) and `just worktree-setup` copy in from the main checkout, and the pytest cache.
+# (.worktreeinclude) and `just worktree-setup` copy in from the main checkout, and the pytest cache. The third
+# is what tools/worktree-setup.sh copies in beside them: the signing files and CMakeUserPresets.json (its
+# file_inputs), and every entry under modules/ (the private build modules, git-ignored and never work). An entry
+# matches by its prefix, so a name here covers what starts with it.
 IGNORED_OK = (
     "build/", "dist/", "gen/", ".env", ".nevr-worktree-setup/", ".cache/", "compile_commands.json",
     "extern/",
     ".mcp.json", ".claude/settings.local.json", "config/public-defaults.env", ".pytest_cache/",
+    "certs/root-ca.crt", "certs/chain.pem", "certs/code-signing.key",
+    "cmake/codesign/selfsigned.crt", "cmake/codesign/selfsigned.key", "CMakeUserPresets.json",
+    "modules/",
 )
 IGNORED_OK_PARTS = ("__pycache__/",)
 # A directory whose CACHEDIR.TAG starts with this line is a cache, by the Cache Directory Tagging specification

@@ -964,7 +964,14 @@ your seat name, for example `claude-main` or `codex`.
   checkout; copy `config/public-defaults.env.example` to make one) and reads nothing else: not `.env`,
   not the environment. The build fails when the file is missing. `.env` holds local overrides and the release inputs
   (`.env.example` lists them); `just` loads it into recipes (`set dotenv-load`), the build never reads it, it is
-  git-ignored, never copied into a worktree and never compiled in; never print it.
+  git-ignored and never compiled in; never print it. A worktree has every input the main checkout has: `just worktree-setup`
+  (`tools/worktree-setup.sh`) copies each of these the main checkout has and the worktree lacks, with its mode and group kept,
+  and never over what the worktree already holds: `.env`, `config/public-defaults.env`, `certs/root-ca.crt`, `certs/chain.pem`,
+  `certs/code-signing.key`, `cmake/codesign/selfsigned.crt`, `cmake/codesign/selfsigned.key`, `CMakeUserPresets.json`, the two
+  files `.worktreeinclude` lists, and each git-ignored entry under `modules/` (the private build modules: counted in its output
+  and record, never named). A file the main checkout lacks is recorded as missing, not an error. `tools/worktree-setup.sh --check`
+  (run by `just configure` through `_build-inputs`) fails and names each file the worktree lacks while the main checkout has it,
+  counts the `modules/` entries it lacks, and changes nothing.
 - **Client login test mechanics.** Run `NEVR_GAME_ROOT=<copy> ./launch-client.sh --dll <absolute path to the
   build's BugSplat64.dll; the nevr-runtime.dll beside it is deployed with it> --exit-after-login` from your checkout. The
   build is `mingw-plugin-dev` (the default `--dll`, #1230): a `mingw-release` host refuses its unsigned runtime and the

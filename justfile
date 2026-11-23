@@ -75,7 +75,10 @@ _proto-current:
 _build-inputs:
     @tools/worktree-setup.sh --check
 
-# extern/{minhook,breakpad,lss} and gen/ are copied from the main checkout; the worktree gets its own vcpkg root
+# extern/{minhook,breakpad,lss} and gen/ are copied from the main checkout, and so is every git-ignored input it has
+# that the worktree lacks (.env, config/public-defaults.env, the signing files, CMakeUserPresets.json, the files
+# .worktreeinclude lists, the private modules/ entries; tools/worktree-setup.sh, AGENTS.md "Fresh worktrees need build
+# inputs"); the worktree gets its own vcpkg root
 # (build/vcpkg-root), so its builds never wait on another worktree's vcpkg lock; build/<preset> is seeded from the
 # main checkout's (tools/seed_build_tree.py; a tree built at another commit has its configure re-run)
 # Make a fresh git worktree buildable: its inputs, its vcpkg root and a seeded build tree

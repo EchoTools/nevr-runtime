@@ -41,7 +41,7 @@ INCLUDED = (".mcp.json", ".claude/settings.local.json")
 ALL_INPUTS = FILE_INPUTS + INCLUDED
 KEY_FILES = ("certs/code-signing.key", "cmake/codesign/selfsigned.key")
 KEY_MODE = 0o600  # generate-ca.sh chmods its keys 600
-FILE_MODE = 0o640  # group-readable, so a copy that drops the mode shows
+FILE_MODE = 0o664  # group-writable: a copy that drops the mode gets 0644 under the usual umask, so the mode check sees it
 
 
 def write_untracked_inputs(root):
@@ -390,6 +390,35 @@ class WorktreeSetupTest(unittest.TestCase):
                 self.assertEqual((self.wt / rel).read_text(), "OWN\n")
                 self.assertEqual(entries[rel]["state"], "kept")
                 self.assertIsNone(entries[rel]["source"])
+                if rel == ".env":
+                    self.assertEqual(entries[rel]["keys"], 0, "a kept .env is counted from the worktree's own file")
+
+    def test_a_file_that_appears_during_the_copy_is_never_replaced(self):
+        shim = self.tmp / "shim-env"
+        shim.mkdir()
+        real_mv = shutil.which("mv")
+        (shim / "mv").write_text(
+            "#!/bin/bash\n"
+            'dest="${@: -1}"\n'
+            'if [[ "$dest" == */.env ]]; then echo mine > "$dest"; fi\n'
+            f'exec {real_mv} "$@"\n')
+        (shim / "mv").chmod(0o755)
+        env = dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+        result = subprocess.run([str(self.wt / "tools/worktree-setup.sh")], cwd=self.wt, capture_output=True, text=True,
+                                env=env, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.wt / ".env").read_text(), "mine\n")
+        self.assertEqual(self.entries(self.records()[-1])[".env"]["state"], "kept")
+        self.assertFalse((self.wt / ".nevr-worktree-setup").exists(), "temporary copy left behind")
+
+    def test_a_symlinked_directory_on_an_input_path_is_refused_and_nothing_goes_through_it(self):
+        elsewhere = self.tmp / "elsewhere-certs"
+        elsewhere.mkdir()
+        (self.wt / "certs").symlink_to(elsewhere)
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("symlink", result.stderr)
+        self.assertEqual(list(elsewhere.iterdir()), [], "a copy went through the link")
 
     def test_an_input_the_main_checkout_lacks_is_recorded_missing_and_is_not_an_error(self):
         absent = (".env", "certs/code-signing.key")
@@ -449,6 +478,14 @@ class WorktreeSetupTest(unittest.TestCase):
         (self.main / "certs/code-signing.key").unlink()
         self.assertEqual(self.run_script(self.wt).returncode, 0)
         self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)
+
+    def test_check_names_a_symlink_standing_in_for_a_file_input(self):
+        self.assertEqual(self.run_script(self.wt).returncode, 0)
+        (self.wt / ".env").unlink()
+        (self.wt / ".env").symlink_to(self.main / "config/public-defaults.env")
+        result = self.run_script(self.wt, "--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".env", result.stderr)
 
     def test_check_in_the_main_checkout_demands_no_copies(self):
         self.assertEqual(self.run_script(self.main, "--check").returncode, 0)
@@ -961,6 +998,10 @@ class WorktreeSetupTest(unittest.TestCase):
         (self.wt / "gen/cpp/g.pb.cc").write_text("g\n")
         self.assertEqual(self.run_script(self.wt, "--check").returncode, 1)  # an unstamped gen/ file is not an output
         proto_stamp.record_existing(self.wt, ["cpp/g.pb.cc"])
+        # The file inputs the main checkout has are required too, so the worktree is given them.
+        for rel in ALL_INPUTS:
+            (self.wt / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.main / rel, self.wt / rel)
         self.assertEqual(self.run_script(self.wt, "--check").returncode, 0)  # breakpad and lss still empty
         shutil.rmtree(self.wt / "extern/minhook")
         (self.wt / "extern/minhook").mkdir()
