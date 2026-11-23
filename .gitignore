@@ -168,6 +168,7 @@ dump.rdb
 !.claude/skills/nevr-hook-bind/
 !.claude/skills/nevr-combat-message/
 !.claude/skills/nevr-combat-rule/
+!.claude/skills/nevr-cat-removal/
 !.claude/agents/
 .claude/agents/*
 !.claude/agents/nevr-runtime-engineer.md
