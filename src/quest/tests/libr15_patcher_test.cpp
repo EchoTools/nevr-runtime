@@ -1630,7 +1630,7 @@ TEST(TheCommandLineWritesTheFileAndTheReport) {
   CHECK_EQ(n, static_cast<std::size_t>(9));
   CHECK(last["event"] == "libr15_patch");
   const std::string written = ReadText(out);
-  CHECK(nevr_quest::data::Sha256Hex(written.data(), written.size()) == rep["summary"]["patched_sha256"]);
+  CHECK(nevr_quest::data::Sha256Hex(written.data(), written.size()) == rep["summary"]["patched_sha256"].get<std::string>());
   // Without the extra rows the file is the public one.
   const std::string plainOut = g_scratch + "/cli_plain.so", plainReport = g_scratch + "/cli_plain.json";
   std::ostringstream so2, se2;
