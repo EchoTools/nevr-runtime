@@ -14,6 +14,13 @@ names that link in its files.
 
 Two kinds of seam use this skill. Never do both in one seam.
 
+**Quest and PC are one source.** A reconstruction proven ACCEPT against the Quest build is the source for the PC build:
+the game is one codebase compiled for two binaries (AGENTS.md "Project"). A seam here therefore does NOT re-prove that
+the body "means the same on PC". It establishes the PC address and call shape (kind A), imports the proven body and
+checks that it compiles clean under mingw `-Werror` (kind B), and carries the combat rule on top. The one exception is
+code that touches the platform interface API (the platform-specific layer under the game): there the Quest proof does
+not carry over, and the seam says so and proves it on PC.
+
 ## A. Establish the PC address
 
 The Quest proof gives a Quest VA. The PC function is the same function compiled differently (AGENTS.md "Project"),
@@ -77,6 +84,7 @@ frequency.
 - [ ] A: inlining checked; prologue read from the PE file; VA, size, prologue and offsets in `<component>_targets.h`.
 - [ ] A: binaries searched stated as "N of N".
 - [ ] B: source is ACCEPT at a named commit; copied whole with its header.
+- [ ] B: no "means the same on PC" check was added; the exception (the body touches the platform interface API) is named if it applies.
 - [ ] B: `ulong` and `#define` in the prelude handled and every changed line listed.
 - [ ] B: namespace keeps the game's spelling; one sorted CMake line; one map row.
 - [ ] C: output test on a fake object, one case per branch relied on; red without the body.
