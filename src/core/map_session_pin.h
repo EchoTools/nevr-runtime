@@ -3,7 +3,8 @@
 // The session map pin (docs/adr/0048 decision 9): players match only on the same map version. The server writes the pin of
 // the map it mounted for the session's level into the session's owner JSON as `nevr_map_pin`; a client whose channel lists the
 // session's level compares it with its own copy and leaves on a mismatch, with a notice saying why. The login carries the
-// staged and mounted maps as `nevr_maps`, and the registration carries the same entries.
+// staged and mounted maps as `nevr_maps`. The registration does not carry the same entries yet: `RegistrationEntries` has no
+// caller (KNOWN-WRONG #2796).
 //
 // Owner (ADR 0039 decisions 1 and 4): this tick is the one owner of the session's leave, of its notice and of the two owner-JSON pin
 // keys, nevr_map_pin and nevr_cargo_pin. Its inputs are the view and the mounted maps (the map pin), and the cargo pin's two setters
@@ -279,7 +280,7 @@ void NoteHoldProgress(const nevr_maps::HoldPlan& plan);
 nlohmann::json LoginEntries();
 
 // The registration's entries (one JSON object each, without "mounted"): the mounted maps, then the staged maps not yet mounted.
-// KNOWN-WRONG #TBD: nothing calls this, and the registration message has no field to carry it: GameServerRegistrationMessage
+// KNOWN-WRONG #2796: nothing calls this, and the registration message has no field to carry it: GameServerRegistrationMessage
 // (gen/cpp/gameservice/v1/gameservice.pb.h) has installed_levels, guilds and features only. The field is a schema change in the
 // BSR proto, then `just proto` (ADR 0048 decision 9).
 std::vector<std::string> RegistrationEntries();

@@ -75,13 +75,13 @@ session they are in is the lobby group id.
    copy: the CDN map is skipped with `map_skipped reason=local_map`, so the two never mix per key.
 9. **Version pin.** Players match only on the same map version: the pin is `id@version`, with `source_sha256` (the map document
    the export read) tying the PC and Quest packages of one version together. nevr reports its pins at login (`LoginEntries`); the
-   registration report is not called yet (KNOWN-WRONG #TBD, see What is built). A client whose version differs from the session's
+   registration report is not called yet (KNOWN-WRONG #2796, see What is built). A client whose version differs from the session's
    pin leaves before loading.
    Two cases do not leave, and the decision table (`map_session_pin.h`) keeps both:
    - **`kUnpinned`.** A session whose owner JSON states no pin (`nevr_map_pin` 0) is logged as `map_unpinned` and the client stays (a map it lists and holds on disk is still asked for and held for, decision 16).
      The client has no version to compare, and a server that states none has nothing to match; leaving would split the players of
      every server that does not write a pin. What would change it: every server writing a pin, which needs the registration report
-     (KNOWN-WRONG #TBD, decision 9 above).
+     (KNOWN-WRONG #2796, decision 9 above).
    - **`kLocal` (PC only).** A client that holds a local copy of the session's map (a hand-installed level file, decision 8) stays
      in the session and logs `local_map` once, as a Warning. The copy is the player's own file, and leaving would stop every session
      of that map for a player who keeps it. What would change it: a rule that a hand-installed copy never plays a channel session;
@@ -189,7 +189,7 @@ carries the pins (`LoginEntries`, `src/runtime/compat/ws_bridge.cpp`). The Quest
 registers the pin's frame work (`src/quest/cdn/map_pin_game.cpp`) and logs `map_pin status=on`. Both platforms' mount paths set the
 mounted pins: the grants record them (`NoteMapsGranted`) and the mount observer, once the registry's mount completed, makes them
 mounted (`NoteMapsMounted`), so a server writes the pin of the map it mounted and a client decides a skew from its own mounted maps.
-`RegistrationEntries` has no caller (KNOWN-WRONG #TBD at that site).
+`RegistrationEntries` has no caller (KNOWN-WRONG #2796 at that site).
 
 The server's group fetch and its join hold are wired. The PC boot runs the channel on a dedicated server, and `StartFetch` starts a
 server worker (`StartServerWorker`, `src/runtime/content/map_channel.cpp`) that fetches only the group the server is allocated

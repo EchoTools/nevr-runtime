@@ -3,7 +3,7 @@
 The custom-map channel delivers a lobby group's maps: the client or the dedicated server fetches a signed manifest for its
 group, verifies it, and mounts the maps: the cached ones at launch, and a map fetched during a session in the same run. Maps only add resources; no game bytes come from the CDN. The
 decisions are in `docs/adr/0048-custom-maps-channel.md`. This page states what the tree does today. Where the code says a
-part is not wired yet, the place is marked `KNOWN-WRONG #TBD`; an issue number is filed later.
+part is not wired yet, the place is marked `KNOWN-WRONG` with the issue that tracks it, or `#TBD` where no issue is filed yet.
 
 ## Turning it on
 
@@ -181,7 +181,7 @@ because nothing mounts a cached map at boot; any other unpinned session is a sta
 - **PC view:** a client's boot publishes the view of its boot report, and each request its worker serves publishes the listing
   of its group (`src/core/map_request_serve.h`, called from `src/runtime/content/map_channel.cpp`). A dedicated server publishes
   no view.
-- **PC registration:** `RegistrationEntries` has no caller. KNOWN-WRONG #TBD: a server does not report its pins at
+- **PC registration:** `RegistrationEntries` has no caller. KNOWN-WRONG #2796: a server does not report its pins at
   registration.
 - **Quest login:** the login's `map_report` is set to `LoginEntries` (`src/quest/integration/production_steps.cpp`).
 - **Quest tick:** `Start` calls `pin::InstallTick` (`src/quest/cdn/map_service.cpp`), which registers the pin's frame work
@@ -271,8 +271,8 @@ PC `echovr.exe` address and runs from the PC runtime's frame; the Quest's sessio
 
 ## Known gaps, in one list
 
-Every `KNOWN-WRONG #TBD` on this page marks a part the code states is not wired yet:
+Every `KNOWN-WRONG` marker on this page marks a part the code states is not wired yet:
 
-- `RegistrationEntries` has no caller, so a server does not report its pin at registration.
+- `RegistrationEntries` has no caller, so a server does not report its pin at registration (KNOWN-WRONG #2796).
 - No local level name or local map id is supplied on either platform, so local precedence does not skip any CDN map.
 - Nothing restarts a dedicated server whose mounted group has a newer version; the server hosts the new version only after it is restarted.
