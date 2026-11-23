@@ -26,6 +26,7 @@
 {"file":"tools/install_game_ndk.py","tests":["pytest:test_combat_libs_cmake","pytest:test_install_game_ndk"]}
 {"file":"tools/log_call_census.py","tests":["go:cmd/test-map","pytest:test_python_guard_scripts"]}
 {"file":"tools/naming_inventory.py","tests":["pytest:test_naming_inventory"]}
+{"file":"tools/ndk.pin","tests":["pytest:test_android_workflow","pytest:test_install_game_ndk","pytest:test_quest_release_timer"]}
 {"file":"tools/next_release_version.py","tests":["pytest:test_next_release_version","pytest:test_quest_build_is_dev","pytest:test_release_check","pytest:test_release_version"]}
 {"file":"tools/owned_remove.py","tests":["go:internal/owned","go:internal/policy","pytest:test_owned_remove","pytest:test_proto_stamp","pytest:test_worktree_setup"]}
 {"file":"tools/package_release.py","tests":["pytest:test_host_build_literal","pytest:test_installer_name","pytest:test_package_release","pytest:test_pe_version_info","pytest:test_release_assets","pytest:test_release_headlines","pytest:test_release_quest_apk","pytest:test_release_train","pytest:test_release_version","pytest:test_signing_workflow","pytest:test_verify_symbols"]}
