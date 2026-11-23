@@ -109,6 +109,8 @@ set(PATCHES_SOURCES
     "combat/capture_time.cpp"
     "combat/clock_pause.cpp"
     "combat/combat.cpp"
+    # #2243 (S58): the one PC edge of the combat core's port, created on the first frame (runtime/combat/combat_edge.h).
+    "combat/combat_edge.cpp"
     "combat/dot_script.cpp"
     "combat/dot_trigger.cpp"
     "combat/drone_script.cpp"
@@ -587,7 +589,7 @@ nevr_build_identity_define(TARGET nevr_runtime READS VERSION COMMIT_FULL
 set_source_files_properties(${NEVR_HOST_UNITS} host/host_dllmain.cpp host/runtime_exports.cpp lifecycle/system_module_loader.cpp
                             PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # Disable PCH for files using ixwebsocket/nlohmann-json — headers conflict with Windows.h macros
-set_source_files_properties(ext/plugin_broadcast.cpp compat/peer_message.cpp compat/ws_bridge.cpp compat/session_router.cpp compat/ws_session_transport.cpp compat/social_names.cpp compat/evr_codec.cpp compat/self_check.cpp patch/asset_cache.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(combat/combat_edge.cpp ext/plugin_broadcast.cpp compat/peer_message.cpp compat/ws_bridge.cpp compat/session_router.cpp compat/ws_session_transport.cpp compat/social_names.cpp compat/evr_codec.cpp compat/self_check.cpp patch/asset_cache.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # #20: the export tracer's thunk layer is windows.h plus a global assembly block; the tracer logs through core.
 set_source_files_properties(hook/export_trace_thunk.cpp hook/export_tracer.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # The CDN core and its PC Env: the core includes no windows.h, and env_windows.cpp and windows_map_fs.cpp define NOMINMAX themselves, so
@@ -2471,6 +2473,17 @@ if(BUILD_TESTING)
       nevr::plugin_sdk)
     gtest_discover_tests(test_plugin_broadcast DISCOVERY_MODE PRE_TEST)
 
+    # combat_edge_test.cpp (combat/combat_edge.cpp, S58): the one PC edge of the combat core's port per process: the create-once guard,
+    # the role and flags, the owner's context and its ticks, the started record, and what Shutdown drops. Links the real
+    # combat_host_windows.cpp (nevr_combat); the broadcast calls and Log() are defined by the test.
+    add_executable(test_combat_edge tests/combat_edge_test.cpp combat/combat_edge.cpp)
+    set_source_files_properties(tests/combat_edge_test.cpp combat/combat_edge.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_compile_options(test_combat_edge PRIVATE -Werror)
+    target_include_directories(test_combat_edge PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_combat_edge PRIVATE GTest::gtest GTest::gtest_main nevr_combat nlohmann_json::nlohmann_json nevr_api
+      nevr::plugin_sdk)
+    gtest_discover_tests(test_combat_edge DISCOVERY_MODE PRE_TEST)
+
     # test_lobby_settings_hook.cpp (#2333): the LobbySettingsCB hook under MinHook against a fake game image.
     add_executable(test_lobby_settings_hook tests/test_lobby_settings_hook.cpp patch/lobby_settings_hook.cpp hook/hook_guard.cpp
       log/boot_log_tee.cpp)
@@ -2959,6 +2972,8 @@ if(BUILD_TESTING)
       ext/plugin_loader.cpp
       # Plugin API v10: the loader's two calls into ext/plugin_broadcast.cpp, recorded by a stand-in (the real file reaches protobuf).
       tests/plugin_broadcast_stub.cpp
+      # S58: plugin_loader.cpp's UnloadPlugins calls the combat edge's Shutdown (runtime/combat/combat_edge.h).
+      combat/combat_edge.cpp
       # #60: plugin_loader.cpp builds the login's plugin report through this.
       ext/plugin_manifest.cpp
       # #432: plugin_loader.cpp and ws_bridge.cpp read the process-wide plugin asset registry.
@@ -3079,7 +3094,7 @@ if(BUILD_TESTING)
       )
     endif()
     target_link_libraries(test_behavioral PRIVATE
-      GTest::gtest GTest::gtest_main nevr::plugin_sdk zstd::libzstd
+      GTest::gtest GTest::gtest_main nevr::plugin_sdk nevr_combat zstd::libzstd
       ixwebsocket::ixwebsocket nlohmann_json::nlohmann_json minhook CURL::libcurl
       ws2_32 psapi advapi32 crypt32
     )

@@ -26,6 +26,7 @@
 #include "runtime/hook/hook_guard.h"
 #include "runtime/ext/builtin_plugin_table.h"
 #include "runtime/ext/plugin_broadcast.h"       // plugin API v10: the broadcast calls and a plugin's listeners
+#include "runtime/combat/combat_edge.h"           // S58: UnloadPlugins shuts the combat edge down first
 #include "runtime/ext/plugin_load_plan.h"       // N134 S6: config-driven load plan
 #include "runtime/ext/plugin_log.h"             // #598: a plugin's log line, as the host writes it
 #include "runtime/ext/plugin_manifest.h"        // #60: the login's plugin report
@@ -1613,6 +1614,7 @@ static void ReleaseAssetsOf(HMODULE module) {
 }
 
 void UnloadPlugins() {
+  nevr_combat_edge::Shutdown();  // S58: the combat core's listeners and its edge go first, as a plugin's do before its shutdown
   for (auto it = g_plugins.rbegin(); it != g_plugins.rend(); ++it) {
     nevr_plugin_broadcast::RemoveListeners(it->id);  // before its shutdown: no message reaches a handler of a plugin that is going
     if (it->shutdown) {

@@ -8,7 +8,8 @@
 // (runtime/ext/plugin_broadcast.h RemoveListeners(kCombatPluginId) drops them). It includes no runtime header, so the runtime
 // links this library and not the other way round.
 //
-// Nothing installs it yet: the cutover seams build one WindowsHost, hand the core a reference and call Tick() once per frame.
+// The runtime creates the process's one WindowsHost (runtime/combat/combat_edge.h, S58) and calls Tick() once per frame; the
+// binding seams register their listeners through it, and the cutover seams hand the core a reference to it.
 //
 // What it adds to the plain forwarding:
 //   - a listen that answers kNotReady (the broadcaster is not up) is remembered and tried again by Tick(); a listen that
@@ -151,8 +152,8 @@ class WindowsHost {
   void Log(const LogRecord& record) noexcept;
 
   /// Once per frame, once something was registered: tries again each listen the host answered kNotReady for, and writes
-  /// `combat broadcast bound` when the last of them is bound. With nothing pending and the record written it does three
-  /// comparisons (pending, announced, bound) and returns: no host call, no allocation, no log.
+  /// `combat broadcast bound` when the last of them is bound. With nothing registered it does four comparisons (pending,
+  /// nothing pending, announced, bound) and returns: no host call, no allocation, no log. Once announced it does three.
   void Tick() noexcept;
 
  private:

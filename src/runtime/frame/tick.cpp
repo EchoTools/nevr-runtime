@@ -36,6 +36,7 @@
 #include "abi/echovr_functions.h"
 #include "core/globals.h"
 #include "core/logging.h"
+#include "runtime/combat/combat_edge.h"  // S58: the combat core's PC edge (OnFrame below)
 #include "runtime/compat/peer_message.h"  // Poll
 #include "runtime/compat/self_check.h"  // Flush
 #include "modules/platform-compat/src/game_folder_redirect.h"  // #575: LogFirstUses
@@ -208,6 +209,8 @@ void DispatchPerFrameWork(uint64_t nowUs) {
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_equipment_refire::OnFrame();
         // #2410: a held clear of the new unlocks is re-armed once its update's acknowledgement has arrived; one pointer test while nothing is held.
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_new_unlocks_clear::OnFrame();
+        // S58: the combat core's PC edge, created on the first frame and ticked on each frame after it (runtime/combat/combat_edge.h). No new dispatcher, thread or Tick* site (N86).
+        if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat_edge::OnFrame(g_isServer != FALSE, g_isHeadless != FALSE);
     }
 
 #ifdef NEVR_SCENARIO_CONTROL
