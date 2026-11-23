@@ -37,7 +37,8 @@ target_link_libraries(nevr_core PUBLIC nevr_abi PRIVATE nlohmann_json::nlohmann_
 # nevr_config.o also defines weak copies of standard library members (std::string::append(const char*) and others: C++20
 # and later make them inline, so each translation unit that uses one emits it), and libgtest.a leaves
 # std::string::append undefined. A test that links gtest and nevr_core therefore pulls nevr_config.o and, with it, every
-# yaml symbol; test_config_alias and test_stock_source failed to link that way at C++23 until this dependency.
+# yaml symbol. The PRIVATE yaml-cpp link of nevr_core above puts yaml-cpp after libnevr_core.a for every consumer, so those
+# symbols resolve, and test_config_alias_hook and test_stock_source link at C++23 on that basis.
 # SYSTEM include keeps -Wall/-Wextra off yaml-cpp's own headers.
 target_include_directories(nevr_core SYSTEM PRIVATE
   $<TARGET_PROPERTY:yaml-cpp::yaml-cpp,INTERFACE_INCLUDE_DIRECTORIES>)
