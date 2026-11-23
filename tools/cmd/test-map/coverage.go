@@ -134,6 +134,40 @@ type mapper struct {
 	walks     []testmap.Scanner             // the scanners of the tests that walk the tree (walkScanners)
 	note      func(format string, a ...any) // prints one line of the run's output (nil: none)
 	skipped   map[string]bool               // the trees already reported as configured for another checkout
+	tolerant  bool                          // -paths: a tree that is absent is recorded, not a failure
+	absent    map[string]string             // -paths: the trees that are absent, each with the recipe that makes it
+	unverif   map[string]string             // -paths: each id that only an absent tree gives, with that tree
+}
+
+// treeOrAbsent is tree for the stages that read one: in tolerant mode an absent tree is recorded (absent) and reported
+// as not found (ok false) rather than failing the run, so the ids only that tree gives can be named as unverified.
+func (m *mapper) treeOrAbsent(name, recipe string) (string, bool, error) {
+	dir, err := m.tree(name, recipe)
+	if err == nil {
+		return dir, true, nil
+	}
+	if !m.tolerant {
+		return "", false, err
+	}
+	if m.absent == nil {
+		m.absent = map[string]string{}
+	}
+	m.absent[name] = recipe
+	return "", false, nil
+}
+
+// skipIDs records that each id can only come from the absent tree: a path the map gives one of them is not verified.
+func (m *mapper) skipIDs(tree string, ids ...string) {
+	if m.unverif == nil {
+		m.unverif = map[string]string{}
+	}
+	for _, id := range ids {
+		if old, ok := m.unverif[id]; ok && old != tree {
+			m.unverif[id] = old + ", " + tree // an id more than one tree gives is skipped for each of them
+			continue
+		}
+		m.unverif[id] = tree
+	}
 }
 
 // newMapper reads the tracked files of repo.
@@ -357,7 +391,7 @@ func (m *mapper) readRepo(rel string) (string, error) {
 // not have (added since the last build) is covered by the sources its add_executable block names. The executables are the
 // add_executable blocks of src/runtime/CMakeLists.txt, src/core/maps.cmake and each combat test fragment.
 func (m *mapper) gtests() error {
-	dir, err := m.tree(testmap.DefaultPreset, "just build")
+	dir, have, err := m.treeOrAbsent(testmap.DefaultPreset, "just build")
 	if err != nil {
 		return err
 	}
@@ -389,6 +423,10 @@ func (m *mapper) gtests() error {
 			id := testmap.KindGTest + ":" + name
 			if isCombatFragment(src.file) {
 				m.cov.add(src.file, id) // the fragment is the test's own build file: a change to it is run by the test it defines
+			}
+			if !have {
+				m.skipIDs(testmap.DefaultPreset, id)
+				continue
 			}
 			target, ok, err := m.exeTarget(dir, name+exeSuffix)
 			if err != nil {
@@ -423,9 +461,13 @@ func isCombatFragment(f string) bool {
 
 // build covers every input of `just build`'s ninja target with the build target.
 func (m *mapper) build() error {
-	dir, err := m.tree(testmap.DefaultPreset, "just build")
+	dir, have, err := m.treeOrAbsent(testmap.DefaultPreset, "just build")
 	if err != nil {
 		return err
+	}
+	if !have {
+		m.skipIDs(testmap.DefaultPreset, testmap.BuildTarget)
+		return nil
 	}
 	return m.addFilesOf(dir, buildNinjaTarget, testmap.BuildTarget)
 }
@@ -458,9 +500,13 @@ func (m *mapper) quest() error {
 			m.log.Debug("quest preset without a recipe", "preset", bp.Name)
 			continue
 		}
-		dir, err := m.tree(bp.ConfigurePreset, "just "+recipe)
+		dir, have, err := m.treeOrAbsent(bp.ConfigurePreset, "just "+recipe)
 		if err != nil {
 			return err
+		}
+		if !have {
+			m.skipIDs(bp.ConfigurePreset, "just:"+recipe)
+			continue
 		}
 		m.cov.add(questPresets, "just:"+recipe) // the presets configure every group's tree
 		for _, t := range bp.Targets {
@@ -500,9 +546,13 @@ func (m *mapper) quest() error {
 // wholeTrees covers the files each whole tree compiles (its "all" target).
 func (m *mapper) wholeTrees() error {
 	for _, w := range wholeTreeRows {
-		dir, err := m.tree(w.tree, w.recipe)
+		dir, have, err := m.treeOrAbsent(w.tree, w.recipe)
 		if err != nil {
 			return err
+		}
+		if !have {
+			m.skipIDs(w.tree, w.id)
+			continue
 		}
 		if err := m.addFilesOf(dir, "all", w.id); err != nil {
 			return err

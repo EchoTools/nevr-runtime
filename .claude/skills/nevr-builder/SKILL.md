@@ -29,7 +29,9 @@ skill does not say for a seam.
 3. Add the log record the seam names, with the tag, event, level and fields it names, and a test case that asserts
    the record (the test reads the line the code wrote, not a copy of the format string).
 4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 to 23).
-5. Run the quick check the seat was given, once, on the tip. Never a whole suite.
+5. Run the quick check the seat was given, once, on the tip. Never a whole suite. Before that, the map rows of your
+   own files: `just test-map -check -paths <your tracked files, comma-separated>` (`nevr-test-row`, section 4); quote its
+   output. It runs with the trees you have; an id only an absent tree gives is named `skipped`, and the batch judges it.
 6. Commit (below) and report the branch, the tip sha and the quick-check output. You do not land unless the brief says so.
 
 ## The traps (each has bitten a builder in this tree)
@@ -50,8 +52,9 @@ skill does not say for a seam.
    writes only its own rows by hand, line-exact (`nevr-test-row`, section 4, says what that means); the batch checks them
    with `go -C tools test ./internal/testmap`. `just test-changed` measures your branch from its nearest base, so a missing
    row for one of your files fails it, naming the file.
-7. **A rebase continue strips `#` headings from the message.** The evidence headings start with `##`. Write the
-   message to a file and commit with `git commit --cleanup=whitespace -F <file>`; after any rebase, read the message
+7. **Git's `strip` cleanup deletes lines that start with `#`.** The evidence headings start with `##`. Write the
+   message to a file and commit with `git commit --cleanup=whitespace -F <file>` (measured: it keeps `##` and `#`
+   lines; `--cleanup=strip`, which an editor-typed message gets, deletes them). After any rebase, read the message
    back (`git log -1 --format=%B`) and restore it the same way.
 8. **Delete only by a literal path.** Every `rm` in a skill, a script or a brief takes the literal absolute path of a file
    your own command made under your own scratch directory, or a `"${VAR:?}"`-guarded path; never a bare `$VAR`, `$VAR/*` or
@@ -72,7 +75,7 @@ skill does not say for a seam.
 11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
     `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the
     message names that tree (`git rev-parse HEAD^{tree}`); a reword needs `git -c core.commentChar=';'` or
-    `--cleanup=whitespace`, because the default cleanup strips the `## ` headings. The tree line holds the literal
+    `--cleanup=whitespace`, because `strip` deletes the `## ` headings (trap 7). The tree line holds the literal
     40-hex output of `git rev-parse HEAD^{tree}`, run AFTER the last rebase or amend; never a shell variable's name or an
     escaped `$TREE` (`commit-evidence` does not catch that). A cherry-pick onto a moved base changes the tree, so the
     line is rewritten after it.
@@ -184,7 +187,7 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
 - [ ] No trap of the twenty-four in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type).
-- [ ] Map rows added by hand, line-exact, for each new file; `just test-map` is left to the seat that has the build trees.
+- [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.
 - [ ] Commit identity verified; evidence check exits 0; the tree line is the literal `git rev-parse HEAD^{tree}`; message

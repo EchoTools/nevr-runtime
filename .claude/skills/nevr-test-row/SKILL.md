@@ -68,6 +68,14 @@ agent's batch checks them (`go -C tools test ./internal/testmap`).
   deleted test's id as `REMOVED <id>: <why>; not run`: that is no failure (AGENTS.md "Builds").
 - A file with no test of its own (a doc, a skill) gets a `"none":"<why>"` row, as its siblings do.
 - Insert in path order. Two seams that add rows at the same place conflict harmlessly: keep both, sorted.
+- A builder runs `just test-map -check -paths <the paths of its files>` before handing in (the files must be tracked:
+  `git add` them first). It checks only those rows: the order and form of each row and its component file, and every id
+  the present build trees give the path. An id only an absent tree gives is named `skipped`, not failed; the batch's
+  full `just test-map -check` is the judge. Quote its output in the commit's "Commands and results". The order of a row
+  is `Map.Order`'s, which reads (`tools/internal/testmap/testmap.go`, the comment above `func (m *Map) Order`): "the build
+  target, the map's other targets, then each kind in turn (gtest, just, go, pytest), each group sorted. An id of an
+  unknown kind comes last." So the map's other targets (the names of its `targets` entries, not `build`) rank between
+  `build` and `gtest:`, and `go:` comes after `just:`.
 
 `just test-changed` fails on a changed path the map does not cover and names it: that is the check of this step.
 

@@ -1,7 +1,7 @@
 // Command test-map writes the directory tools/test_map, the map `just test-changed` reads (tools/cmd/test-changed): a
 // header and one file for each component (internal/testmap). For every tracked file it records the test ids whose run compiles, reads or names it, and for a file no test covers, the reason:
 //
-//	test-map [-repo dir] [-trees dir] [-out file] [-check]
+//	test-map [-repo dir] [-trees dir] [-out file] [-check [-paths list]]
 //
 // -repo is the checkout whose tracked files the map covers (default: the git top level of the working directory). -trees
 // is the directories the build trees are looked for in, separated by ':', the first that holds a tree giving it
@@ -10,7 +10,10 @@
 // and its ninja paths name files of that checkout, so a tree of another checkout maps onto the files of -repo by their
 // repository paths. -out is the map directory (default:
 // <repo>/tools/test_map). -check writes nothing and exits 1 when the directory on disk differs from what the generator
-// writes, naming the first differing file.
+// writes, naming the first differing file. -check -paths checks only the rows of the named paths (a comma-separated
+// list, or @file with one path to a line; each is repository-relative and tracked), with the build trees that are
+// present: an id only an absent tree gives is named as not verified, not failed (paths.go). A builder runs it on its
+// own paths before handing in; the batch's full -check is the judge.
 //
 // Exit codes: 0 written, or -check found the same; 1 the map disagrees with the tree (a tracked file has no test and no
 // reason, or -check found a difference); 2 the map cannot be made (bad flags, a build tree that is missing, a command
@@ -80,6 +83,7 @@ func run(ctx context.Context, args []string, env []string, stdout, stderr io.Wri
 	trees := flags.String("trees", "", "the directories the build trees are looked for in, ':'-separated, first match wins (default: the build checkout's build/, the main checkout's build/, -repo's build/)")
 	out := flags.String("out", "", "the map directory to write (default: <repo>/"+testmap.DefaultPath+")")
 	check := flags.Bool("check", false, "write nothing; exit 1 when the map directory on disk differs from what the generator writes")
+	pathsArg := flags.String("paths", "", "with -check: check only the rows of these paths (comma-separated, or @file with one path to a line)")
 	if err := flags.Parse(args); err != nil {
 		return exitCannotMake
 	}
@@ -87,9 +91,23 @@ func run(ctx context.Context, args []string, env []string, stdout, stderr io.Wri
 		fmt.Fprintf(stderr, "%s: unexpected argument %q\n", tool, flags.Arg(0))
 		return exitCannotMake
 	}
+	named := false
+	flags.Visit(func(f *flag.Flag) { named = named || f.Name == "paths" })
+	var paths []string
+	if named {
+		if !*check {
+			fmt.Fprintf(stderr, "%s: -paths is valid only with -check\n", tool)
+			return exitCannotMake
+		}
+		var err error
+		if paths, err = readPaths(*pathsArg); err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", tool, err)
+			return exitCannotMake
+		}
+	}
 	return runlog.Invocation(tool, args, getenv, stderr, func(log *slog.Logger) int {
 		g := &generator{ctx: ctx, env: env, getenv: getenv, stdout: stdout, stderr: stderr, log: log,
-			repo: *repo, trees: *trees, out: *out, check: *check}
+			repo: *repo, trees: *trees, out: *out, check: *check, named: named, paths: paths}
 		return g.do()
 	})
 }
@@ -113,6 +131,8 @@ type generator struct {
 	trees  string
 	out    string
 	check  bool
+	named  bool     // -paths was given: check only paths
+	paths  []string // the paths -paths names, in the order given
 }
 
 func (g *generator) say(format string, a ...any) { fmt.Fprintf(g.stdout, tool+": "+format+"\n", a...) }
@@ -166,6 +186,9 @@ func (g *generator) do() int {
 	}
 	if out, err = filepath.Abs(out); err != nil {
 		return g.fail(err)
+	}
+	if g.named {
+		return g.checkPaths(tc, repo, trees, out)
 	}
 	m, err := newMapper(tc, g.log, repo, trees)
 	if err != nil {

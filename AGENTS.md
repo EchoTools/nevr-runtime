@@ -443,7 +443,7 @@ there ("Builds").
 
 ```sh
 just test-changed             # The fast unit tests that cover this branch's change, from the map in tools/test_map/ (-n: the plan only; -heavy: the heavy suites too)
-just test-map                 # Write the map, the directory tools/test_map/, from the build trees (-check: compare, write nothing)
+just test-map                 # Write the map, the directory tools/test_map/, from the build trees (-check: compare, write nothing; -check -paths <files>: check only those rows, naming what absent trees leave unverified)
 just test-full                # The full suite: verify and the suites verify does not run (owner only)
 just test-auth-unit test_x    # Build and run the named GTest binaries only
 python3 tools/run_tool_tests.py tools/tests/test_x.py   # The named Python tool tests only; `just test-tools <file>` runs them and then the whole Go half of tools/ (test-go-tools), so it is not a file's check
