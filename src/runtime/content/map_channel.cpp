@@ -103,12 +103,6 @@ std::string NowUtc() {
   return text;
 }
 
-std::string Join(const std::vector<std::string>& items) {
-  std::string text;
-  for (const std::string& item : items) text += (text.empty() ? "" : ",") + item;
-  return text.empty() ? "-" : text;
-}
-
 // The PC's mounter: the script provider, the resource-set registry and the config aliases, granted in the core's order and withdrawn
 // whole (ADR 0048 decisions 5, 6 and 7). The official fact the core hands each script goes to the provider unchanged.
 class PcMounter : public nevr_maps::Mounter {
@@ -233,10 +227,11 @@ void OnMount(const nevr_resource_sets::MountReport& report) {
   for (const std::string& owner : decision.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
   nevr_map_session_pin::NoteMapsMounted(mounted_ids);
   // A set this mount refused is never served this run: a join held for that map leaves now instead of at its timeout.
-  nevr_map_session_pin::NoteMapsRefused(nevr_resource_sets::RefusedMapIds(report));
-  Log(decision.withdrawn.empty() ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
-      "[NEVR.MAPS] map_summary stage=mount mounted=%zu withdrawn=%s armed=%zu", decision.mounted.size(),
-      Join(decision.withdrawn).c_str(), decision.armed);
+  const std::vector<std::string> refused = nevr_resource_sets::RefusedMapIds(report);
+  nevr_map_session_pin::NoteMapsRefused(refused);
+  // One line names every decision of this mount (MountSummaryFields), so a held join can be followed from the log.
+  Log(decision.withdrawn.empty() ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning, "[NEVR.MAPS] map_summary stage=mount %s",
+      MountSummaryFields(decision, refused, taken).c_str());
   // The maps these groups granted are mounted (or withdrawn) now: the server's join hold hears of it.
   for (const auto& hold : taken.holds) nevr_map_hold::NoteGroupMounted(hold.first, hold.second);
 }

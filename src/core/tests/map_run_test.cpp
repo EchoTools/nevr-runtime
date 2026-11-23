@@ -219,6 +219,10 @@ TEST_F(MapRunTest, AMapWithNoRoomIsTheOnlyFailureTheReportNames) {
   EXPECT_TRUE(fetched.only_maps_failed);
   EXPECT_EQ(fetched.failed_maps, (std::vector<std::pair<std::string, std::string>>{{"gamma", "over_budget"}}));
   EXPECT_TRUE(nevr_maps::MountsWhatStored(fetched));
+  const Record* done = env.FindRecord("map_done");
+  ASSERT_NE(done, nullptr);
+  EXPECT_EQ(done->Get("failed_maps"), "gamma:over_budget") << "the end of the pass names each map that failed on its own";
+  EXPECT_EQ(done->Get("mounts_stored"), "true");
   EXPECT_EQ(nevr_maps::ReportForMap(fetched, "delta").outcome, FetchOutcome::kFetched);
   EXPECT_EQ(nevr_maps::ReportForMap(fetched, "delta").reason, "");
   EXPECT_EQ(nevr_maps::ReportForMap(fetched, "gamma").outcome, FetchOutcome::kFailed);
@@ -249,6 +253,12 @@ TEST_F(MapRunTest, AMapWhoseDownloadFailsIsTheOnlyFailureBesideAMapThatStored) {
   EXPECT_EQ(fetched.failed_maps, (std::vector<std::pair<std::string, std::string>>{{"beta", "piece_hash"}}));
 }
 
+// The failed maps as the log writes them: each id with its reason, in order, or a dash when there are none.
+TEST(FailedMapsText, IsEachIdAndItsReasonOrADash) {
+  EXPECT_EQ(nevr_maps::FailedMapsText({{"gamma", "over_budget"}, {"delta", "piece_hash"}}), "gamma:over_budget,delta:piece_hash");
+  EXPECT_EQ(nevr_maps::FailedMapsText({}), "-");
+}
+
 // Each failed map is answered with its own reason, not the pass's first one.
 TEST(ReportForMap, EachFailedMapHasItsOwnReason) {
   FetchReport report;
@@ -277,6 +287,11 @@ TEST_F(MapRunTest, AStopAfterAMapFailedIsAWholeFailure) {
   EXPECT_EQ(stopped.failed_maps.front(), (std::pair<std::string, std::string>{"gamma", "over_budget"}));
   EXPECT_FALSE(stopped.only_maps_failed);
   EXPECT_FALSE(nevr_maps::MountsWhatStored(stopped));
+  const Record* done = env.FindRecord("map_done");
+  ASSERT_NE(done, nullptr);
+  EXPECT_EQ(done->Get("reason"), "cancelled");
+  EXPECT_EQ(done->Get("failed_maps"), "gamma:over_budget,delta:cancelled") << "the map the stop cut off is named too";
+  EXPECT_EQ(done->Get("mounts_stored"), "false");
 }
 
 // Each new map takes the next victim, not the one before it: with no room, gamma evicts alpha and delta must then evict beta.

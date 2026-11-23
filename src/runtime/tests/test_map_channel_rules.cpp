@@ -78,6 +78,23 @@ TEST(RefusedMapIds, NamesTheMapOwnersAMountRefusedInOrder) {
   EXPECT_TRUE(nevr_resource_sets::RefusedMapIds(nevr_resource_sets::MountReport()).empty());
 }
 
+// The mount observer's one summary line names every decision it made, so a held join can be followed from the log: what mounted,
+// what was withdrawn, the aliases armed, the maps whose sets the mount refused (handed to the join hold) and the grants and server
+// holds kept for the next mount. An empty list is "-".
+TEST(MountSummaryFields, NameEveryDecisionOfTheMount) {
+  nevr_map_channel::MountDecision decision;
+  decision.mounted = {"map:arena_a", "map:arena_b"};
+  decision.withdrawn = {"map:arena_w"};
+  decision.armed = kTwo;
+  GrantLedger::Taken taken;
+  taken.kept_grants = {"map:arena_k"};
+  taken.kept_holds = {"g1", "g2"};
+  EXPECT_EQ(MountSummaryFields(decision, {"arena_r"}, taken),
+            "mounted=2 withdrawn=map:arena_w armed=2 refused=arena_r kept=map:arena_k kept_holds=g1,g2");
+  EXPECT_EQ(MountSummaryFields(nevr_map_channel::MountDecision(), {}, GrantLedger::Taken()),
+            "mounted=0 withdrawn=- armed=0 refused=- kept=- kept_holds=-");
+}
+
 TEST(GrantLedger, TakeHandsOverEveryGrantAndHoldOnceAndEmptiesTheLedger) {
   GrantLedger ledger;
   ledger.Grant(Mounted({"a"}));
@@ -109,7 +126,12 @@ TEST(GrantLedger, AGrantThatAwaitsTheNextLaterMountAndItsHoldStayForTheNextTake)
   ASSERT_EQ(first.holds.size(), 1u);
   EXPECT_EQ(first.holds[0].first, "g_a");
 
+  EXPECT_EQ(first.kept_grants, std::vector<std::string>{"map:arena_b"}) << "what this mount left for the next is named";
+  EXPECT_EQ(first.kept_holds, std::vector<std::string>{"g_b"});
+
   const GrantLedger::Taken second = ledger.Take([](const std::string&) { return false; });
+  EXPECT_TRUE(second.kept_grants.empty());
+  EXPECT_TRUE(second.kept_holds.empty());
   EXPECT_EQ(second.granted, std::vector<std::string>{"map:arena_b"});
   ASSERT_EQ(second.holds.size(), 1u);
   EXPECT_EQ(second.holds[0].first, "g_b");

@@ -213,6 +213,15 @@ struct FetchReport {
 // mount by (core/map_request_serve.h, runtime/content/map_channel_rules.h).
 bool MountsWhatStored(const FetchReport& report);
 
+// The failed maps as one log value: "<id>:<reason>" for each, comma separated, in their order; "-" when there are none. The end of a
+// pass (map_done) and a server's partial Warning (MapGroupPartialLine) both write it. Inline: the server hold's own sources
+// (map_server_hold.cpp) are compiled without map_run.cpp in some test targets.
+inline std::string FailedMapsText(const std::vector<std::pair<std::string, std::string>>& failed) {
+  std::string list;
+  for (const auto& [id, reason] : failed) list += (list.empty() ? "" : ",") + id + ":" + reason;
+  return list.empty() ? "-" : list;
+}
+
 // The report as one asked map `id` sees it: when only maps failed, a map that did not fail is the pass's success (kFetched when the
 // pass stored a map, else kCached) and a failed one fails with its own reason; any other report is every map's as it is. The request
 // entry answers and fails each named map by it (core/map_request.cpp). Ported from C-Luddy's FailedConsequenceFor (fdfd7346e).

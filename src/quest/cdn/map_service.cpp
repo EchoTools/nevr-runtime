@@ -53,12 +53,14 @@ void OnMount(const nevr_resource_sets::MountReport& report) {
   for (const std::string& owner : outcome.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
   nevr_map_session_pin::NoteMapsMounted(mounted_ids);
   // A set this mount refused is never served this run: a join held for that map leaves now (a no-op until the Quest installs a hold).
-  nevr_map_session_pin::NoteMapsRefused(nevr_resource_sets::RefusedMapIds(report));
+  const std::vector<std::string> refused = nevr_resource_sets::RefusedMapIds(report);
+  nevr_map_session_pin::NoteMapsRefused(refused);
   sentinel::LogFields(outcome.withdrawn.empty() ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kWarn, "map_summary",
                       {{"stage", "mount"},
                        {"mounted", outcome.mounted.size()},
                        {"withdrawn", JoinOwners(outcome.withdrawn).c_str()},
-                       {"armed", outcome.armed}});
+                       {"armed", outcome.armed},
+                       {"refused", JoinOwners(refused).c_str()}});
 }
 
 struct State {

@@ -62,6 +62,8 @@ class GrantLedger {
   struct Taken {
     std::vector<std::string> granted;                                    // owners granted since the last Take
     std::vector<std::pair<std::string, nevr_maps::MountReport>> holds;  // groups whose hold is released once this mount ran
+    std::vector<std::string> kept_grants;  // owners Take(awaits) left for the next mount: their sets wait for it
+    std::vector<std::string> kept_holds;   // the groups of the server holds it left for the next mount
   };
 
   void Grant(const nevr_maps::MountReport& report) {
@@ -89,11 +91,13 @@ class GrantLedger {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::string> kept;
     for (std::string& owner : granted_) (awaits(owner) ? kept : taken.granted).push_back(std::move(owner));
+    taken.kept_grants = kept;
     granted_.swap(kept);
     std::vector<std::pair<std::string, nevr_maps::MountReport>> held;
     for (auto& hold : holds_) {
       bool waits = false;
       for (const std::string& owner : GrantedOwners(hold.second)) waits = waits || awaits(owner);
+      if (waits) taken.kept_holds.push_back(hold.first);
       (waits ? held : taken.holds).push_back(std::move(hold));
     }
     holds_.swap(held);
@@ -105,6 +109,21 @@ class GrantLedger {
   std::vector<std::string> granted_;
   std::vector<std::pair<std::string, nevr_maps::MountReport>> holds_;
 };
+
+/// The mount observer's summary fields, one log line per mount: what mounted (a count), what was withdrawn, the aliases armed, the
+/// map ids whose sets the mount refused (the join hold is told of them, NoteMapsRefused), and the grants and server holds kept for
+/// the next mount (GrantLedger::Take with awaits). A list is comma separated, "-" when empty.
+inline std::string MountSummaryFields(const MountDecision& decision, const std::vector<std::string>& refused,
+                                      const GrantLedger::Taken& taken) {
+  const auto list = [](const std::vector<std::string>& items) {
+    std::string text;
+    for (const std::string& item : items) text += (text.empty() ? "" : ",") + item;
+    return text.empty() ? std::string("-") : text;
+  };
+  return "mounted=" + std::to_string(decision.mounted.size()) + " withdrawn=" + list(decision.withdrawn) +
+         " armed=" + std::to_string(decision.armed) + " refused=" + list(refused) + " kept=" + list(taken.kept_grants) +
+         " kept_holds=" + list(taken.kept_holds);
+}
 
 /// What a dedicated server's fetch of one group does with its outcome. A fetch that failed as a whole tells the join hold
 /// (`note_failed`, with its reason) and mounts nothing: a group never mounted holds to its timeout, a mounted one goes ahead on what

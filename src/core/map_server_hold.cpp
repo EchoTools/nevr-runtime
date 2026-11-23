@@ -113,9 +113,7 @@ std::string MapCheckFailedLine(const std::string& group, const std::string& reas
 }
 
 std::string MapGroupPartialLine(const std::string& group, const std::vector<std::pair<std::string, std::string>>& failed) {
-  std::string list;
-  for (const auto& [id, reason] : failed) list += (list.empty() ? "" : ",") + id + ":" + reason;
-  return "[NEVR.MAPS] map group partial group=" + group + " failed=" + list +
+  return "[NEVR.MAPS] map group partial group=" + group + " failed=" + FailedMapsText(failed) +
          " (these maps could not be stored; the rest of the group mounts, a failed map this server already mounts stays at "
          "its mounted version, and a session on one it does not hold starts without it)";
 }

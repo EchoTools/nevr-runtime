@@ -712,7 +712,11 @@ class FetchRun {
                 {"pieces_reused", report_.pieces_reused},
                 {"bytes_fetched", report_.bytes_fetched},
                 {"set_bytes", report_.set_bytes},
-                {"elapsed_ms", report_.elapsed_ms}});
+                {"elapsed_ms", report_.elapsed_ms},
+                // Whether what the pass stored mounts all the same (MountsWhatStored), and which maps failed on their own; the list,
+                // whose length the group decides, is last, so a line the logger cuts keeps every fixed field.
+                {"mounts_stored", MountsWhatStored(report_) ? "true" : "false"},
+                {"failed_maps", FailedMapsText(report_.failed_maps)}});
     return report_;
   }
 
