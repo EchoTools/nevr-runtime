@@ -135,8 +135,8 @@ skill does not say for a seam.
     a variable that two fakes write and a case asserts hides a mutant. (d) Values that could be swapped have DISTINCT
     constants, and two objects of one type (two game-space pointers, two tables) are DISTINCT objects in the fixture,
     never one object under two names. (e) The test includes the body path-qualified from `src/` (never `../`).
-24. **Only a file the project has proven is evidence, and the brief names its commit and grade.** `src/reconstruction/r15/`
-    holds old unproven copies; a decision, a header or a test never cites one as evidence. A reconstruction is used
+24. **Only a file the project has proven is evidence, and the brief names its commit and grade.** The reconstructions kept
+    in nevr-giveyouup include old unproven copies; a decision, a header or a test never cites one as evidence. A reconstruction is used
     through the proven source the brief names (the nevr-giveyouup commit and its grade: ACCEPT, or a REVIEW file the
     brief says the loop may use, with the number that authorizes it); a file with no such import is "unproven, not
     evidence". The commit message names the source commit and the grade.

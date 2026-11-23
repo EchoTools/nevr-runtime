@@ -57,7 +57,7 @@ they handle, such as `glsl_correct_derivatives_after_discard` for one game
 ## Finding a violation
 
 Scope: `src/quest`, `src/runtime`, `src/core`, `sdk`, the `justfile` recipes and the Python tools that build or patch
-the Quest APK. Out of scope: tests, documents, `src/reconstruction`.
+the Quest APK. Out of scope: tests, documents, and the reconstructions of the game's code (the unproven ones kept in nevr-giveyouup; the proven bodies a component compiles in its src/combat directory, ADR 0050 section 10).
 
 - **W1.** A fix for a failure (a crash guard, a Vulkan or audio change, a skipped or redirected call) gated on headset
   identity: any shape of ADR 0031 R1 to R3, or a profile field named for a headset. Found by ADR 0031's searches for R1

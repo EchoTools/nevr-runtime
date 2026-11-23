@@ -73,7 +73,7 @@ Prior art for the same problem:
 
 The sweep that follows this ADR, and the sensor that replaces the sweep, look for these shapes. Scope: `src/quest`,
 `src/runtime`, `src/core`, `sdk` and the Python tools that build or patch the Quest APK. Out of scope: tests, documents,
-and `src/reconstruction` (the game's own code, transcribed).
+and the reconstructions of the game's own code (the unproven ones are kept in nevr-giveyouup; the proven bodies a component compiles are in its src/combat directory, ADR 0050 section 10).
 
 - **R1.** A read of `ro.product.device`, `ro.product.model`, `ro.product.name` or `ro.product.manufacturer`, or of VrApi
   system property 0 (`vrapi_GetSystemPropertyInt` with id 0), whose value decides a branch outside the identity step. A

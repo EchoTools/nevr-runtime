@@ -61,10 +61,10 @@ class NamingInventoryTest(unittest.TestCase):
             self.assertNotIn(fine + "  ", out, fine)
 
     def test_a_reconstruction_namespace_is_a_finding_only_when_it_breaks_naming_md(self):
-        # docs/standards/naming.md: the game's namespaces in src/reconstruction keep the game's spelling, and a namespace
-        # the reconstruction wrote takes the rule on its last component, after the game's prefix. The literals are split:
+        # docs/standards/naming.md: the game's namespaces in a proven reconstruction body keep the game's spelling, and a namespace
+        # such a body wrote takes the rule on its last component, after the game's prefix. The literals are split:
         # this file is scanned too, and a whole `namespace X {` line here would be a finding of the real tree.
-        path = "src/reconstruction/r15/a.cpp"
+        path = "src/combat/drone/fire_bullet_local.cpp"
         lines = [
             "namespace NRadEngine::" "nevr_reconstruction {",                 # 1 allowed
             "namespace NRadEngine::NRadGame::" "nevr_reconstruction {",       # 2 allowed
@@ -115,7 +115,7 @@ class NamingInventoryTest(unittest.TestCase):
     def test_a_multi_word_area_is_allowed_in_the_reconstruction(self):
         # naming.md gives the form nevr_<area>; NEVR_COMPONENT takes `_` after the first letter of the area, so a
         # multi-word area is allowed, and a pattern without that `_` reports both lines below.
-        path = "src/reconstruction/r15/b.cpp"
+        path = "src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp"
         lines = [
             "namespace NRadEngine::" "nevr_plugin_cfg {",                     # 1 allowed: a multi-word area
             "namespace " "nevr_plugin_cfg {",                                 # 2 allowed: a bare multi-word area
@@ -130,7 +130,7 @@ class NamingInventoryTest(unittest.TestCase):
     def test_every_prefix_component_of_a_reconstruction_namespace_is_the_games(self):
         # naming.md: the game's prefix keeps the game's spelling, so each component before the last is checked, not only
         # the first. Line 1 has a lower-case second component, line 2 a project-spelled one; line 3 is allowed (the control).
-        path = "src/reconstruction/r15/c.cpp"
+        path = "src/combat/drone/fire_bullet_local.cpp"
         lines = [
             "namespace NRadEngine::" "xtool::" "NRadGame {",                  # 1 finding: lower-case second component
             "namespace NRadEngine::" "NevrX::" "nevr_reconstruction {",       # 2 finding: project-spelled second component

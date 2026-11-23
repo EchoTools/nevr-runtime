@@ -3,7 +3,7 @@
 // and pinned by load_and_apply_item_targets_test.cpp. Grades as src/combat/overcharge/process_damage_server_targets.h: FACT = read in
 // the disassembly or the bytes in this session; INFERRED = reasoned from reads, the basis is named; NOT ESTABLISHED = not read, so not
 // in the table. PC VAs are image VAs (base 0x140000000). The Quest twin is the source of the body, not a table here: nevr-giveyouup at
-// 6fb7f50f65, src/reconstruction/r15/cr15_net_customization_cs_load_and_apply_item.cpp (Quest libr15.so VA 0x222f3c4, verdict REVIEW).
+// 6fb7f50f65, the old unproven copy of cr15_net_customization_cs_load_and_apply_item.cpp (Quest libr15.so VA 0x222f3c4, verdict REVIEW).
 //
 // 1. kLoadAndApplyItem 0x140d0d170: FACT. ReVault names it CR15NetCustomizationCS::LoadAndApplyItem and sizes it 2640 bytes. The bytes
 //    say 2647: the stored size stops before the epilogue (ADD RSP; POP R15, R14, R13, R12, RDI, RSI, RBX, RBP; RET at 0x140d0dbc6), seven

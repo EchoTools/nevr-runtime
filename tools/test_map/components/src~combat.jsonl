@@ -4,3 +4,4 @@
 {"file":"src/combat/combat_host_windows.cpp","tests":["build","gtest:test_combat_host_windows"]}
 {"file":"src/combat/combat_host_windows.h","tests":["build","gtest:test_combat_host_windows"]}
 {"file":"src/combat/combat_messages.h","tests":["build","gtest:test_combat_host_windows","gtest:test_combat_messages","gtest:test_match_control_announce_rules","gtest:test_match_control_asks_rules","gtest:test_medigun_rules"]}
+{"file":"src/combat/pipeline_prelude.h","tests":["build","gtest:test_get_weapon_slot"]}

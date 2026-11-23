@@ -36,7 +36,7 @@
 //    ProcessDamageServer returns before any of these when the dead bit (mask 4 of row byte +2) is already set (0x140d297ce TEST byte
 //    ptr [..+2],4 / JNZ 0x140d29e80, FACT). INFERRED: the branch of 0x140d29cc6 is the non-player slot (the drone and other ordnance):
 //    0x140d09db0 (ReVault name IsPlayerInUnassignedWeaponState, reconstructed tier, grade M, read as `row+0x14 == -1 and the actor's
-//    handle valid`) decides it, and src/reconstruction/r15/process_damage_server.cpp has the same split (its else branch sends the same
+//    handle valid`) decides it, and the old unproven copy of process_damage_server.cpp under nevr-giveyouup has the same split (its else branch sends the same
 //    OnDeath event). So the drone's death, when its damageable runs out, is this call. The existing PC drone code hooks the same
 //    function and cites it as the death routine (src/runtime/combat/dronefix.cpp DEATH_RVA 0xccf3a0, bytes 48 89 5c 24 08 48 89 6c 24
 //    10, which equal the first ten bytes here).
@@ -70,7 +70,7 @@
 //      48 83 ec 40      SUB RSP,0x40
 //      48 8b b1         MOV RSI,qword ptr [RCX+0x80]   (cut: disp32 80 00 00 00 follows)
 //
-// Quest: the Quest twin is not read for this table. The reconstruction file's header (src/reconstruction/r15/process_damage_server.cpp)
+// Quest: the Quest twin is not read for this table. The header of the old unproven copy of process_damage_server.cpp (under nevr-giveyouup)
 // records the Quest ProcessDamageServer at libr15.so VA 0x2239c1c; it was not read by this seam, so no Quest value is in the table
 // (NOT ESTABLISHED). docs/quest/combat/dronekill.md names the Quest enable/disable virtuals at vtable +0x208 / +0x210, which are not
 // the PC's +0x200: do not carry a slot number across.

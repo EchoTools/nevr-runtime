@@ -730,7 +730,7 @@ type goWalk struct {
 var goWalks = map[string]goWalk{
 	"cmd/one-home":         {scanner: "one-home", why: "reads every tracked Markdown file"},
 	"internal/policy":      {scanner: "go-policy", why: "reads every tracked tools/*.py and tools/*.go"},
-	"internal/questwiring": {globs: []string{"**"}, why: "deleted_plugin_name_test reads every tracked file, and its other tests read src/reconstruction, src/quest, docs and tools/internal"},
+	"internal/questwiring": {globs: []string{"**"}, why: "deleted_plugin_name_test reads every tracked file, and its other tests read src/quest, docs and tools/internal"},
 	"internal/testshelf": {globs: []string{"src/**/*.cpp", "src/**/*.cc", "src/**/*.h", "src/quest/host_tests/**/*.cmake", "src/quest/host_tests/**/CMakeLists.txt"},
 		why: "treeHas reads the C++ sources and the host tests' CMake files for the shelf's entries"},
 	"cmd/quest-keystore":   {why: "walks a temporary directory the test makes"},

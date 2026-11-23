@@ -78,11 +78,14 @@ def lifecycle_namespaces(files):
                 yield path, n, m.group(1), "one lifecycle namespace spelled three ways; canonical nevr::lifecycle"
 
 
-# docs/standards/naming.md ("Names in the tree that are not models"): the game's namespaces that src/reconstruction takes
-# from the binary keep the game's spelling, and a namespace the reconstruction wrote takes the rule on its last component,
-# after the game's prefix (NRadEngine::nevr_reconstruction, NRadEngine::NRadGame::nevr_reconstruction). Outside that
-# directory the general rule holds: a namespace is nevr or nevr_<area>, or EchoVR or NRadEngine.
-RECONSTRUCTION_PREFIX = "src/reconstruction/"
+# docs/standards/naming.md ("Names in the tree that are not models"): the game's namespaces that a proven reconstruction body
+# takes from the binary keep the game's spelling, and a namespace such a body wrote takes the rule on its last component,
+# after the game's prefix (NRadEngine::nevr_reconstruction, NRadEngine::NRadGame::nevr_reconstruction). The proven bodies
+# are the files below; everywhere else the general rule holds: a namespace is nevr or nevr_<area>, or EchoVR or NRadEngine.
+RECONSTRUCTION_FILES = frozenset({
+    "src/combat/drone/fire_bullet_local.cpp",
+    "src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp",
+})
 ANY_NAMESPACE_OPEN = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z0-9_]+)*)\s*\{")
 NEVR_COMPONENT = re.compile(r"^nevr(?:_[a-z][a-z0-9_]*)?$")
 # The project's spelling is not the game's: a component that starts with nevr in any case is a project name, not a game one.
@@ -101,7 +104,7 @@ def pascal_namespaces(files):
     for path, text in files:
         if not path.endswith(CODE_EXT) or path.startswith("plugins/"):
             continue
-        reconstruction = path.startswith(RECONSTRUCTION_PREFIX)
+        reconstruction = path in RECONSTRUCTION_FILES
         pattern = ANY_NAMESPACE_OPEN if reconstruction else PASCAL_NAMESPACE
         for n, line in lines_of(text):
             m = pattern.match(line)

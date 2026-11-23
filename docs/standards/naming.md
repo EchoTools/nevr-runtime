@@ -256,16 +256,17 @@ the alternatives.
 - Two PascalCase namespaces: `Hooking` (`src/core/hooking.h`, the hooking abstraction every patch calls; it
   predates the rule) and `EchoVR::Symbols` with its nested `Social` and `Tcp` (`src/abi/symbols.h`, named after
   the game's symbol tables).
-- The game's own namespaces that `src/reconstruction` takes from the binary (`NRadEngine::CMemory`, `NRadGame`,
-  `NWriteLog`, `CVR`, ...) keep the game's spelling.
-  A namespace the reconstruction wrote takes the rule on its last component, after the game's prefix:
+- The game's own namespaces that a proven reconstruction body takes from the binary (`NRadEngine::CMemory`, `NRadGame`,
+  `NWriteLog`, `CVR`, ...) keep the game's spelling. The proven bodies are the files in `RECONSTRUCTION_FILES`
+  (`tools/naming_inventory.py`); each lives in its component's directory, and the unproven reconstructions stay in
+  nevr-giveyouup.
+  A namespace such a body wrote takes the rule on its last component, after the game's prefix:
   `NRadEngine::nevr_reconstruction`, `NRadEngine::NRadGame::nevr_reconstruction`.
 - `NEVRProtobufJSONMessageV1` (`src/abi/symbols.h`): its spelling is fixed by the hashed protocol string.
 - `NevrCfg*` functions are global, not in `namespace nevr`; `NevrConfig` and `NevrConfigError` are in it.
 
-What is checked: `tools/internal/questwiring/reconstruction_namespace_test.go`
-(`TestEachReconstructionFileOpensAndClosesTheOneNamespaceOnce`) fails when a named reconstruction file does not open and
-close `NRadEngine::nevr_reconstruction` once; and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
+What is checked: `tools/naming_inventory.py` applies the reconstruction rule to the files in `RECONSTRUCTION_FILES`, and
+`tools/tests/test_naming_inventory.py` pins that rule; and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
 in `tools/tests/test_runtime_lifecycle_invariants.py` fails when the deprecated `NvrPluginShutdown` spelling appears in
 `DllMain`'s body. `python3 tools/naming_inventory.py` lists breaks in its seven categories (`spellings`, `lifecycle-namespaces`,
 `pascal-namespaces`, `log-tags`, `cmake-targets`, `macros`, `exports`) with `file:line`; `--summary` gives the counts. It

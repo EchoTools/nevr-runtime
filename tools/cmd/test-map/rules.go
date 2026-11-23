@@ -32,7 +32,6 @@ var fixedRules = []fixedRule{
 	{"src/launcher/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the launcher's build"},
 	{"sdk/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the plugin SDK's build"},
 	{"src/libovr-stub/**", []string{testmap.BuildTarget}, "the libovr stub the top-level build adds (its exports.def reaches the link by a flag, not as a ninja input)"},
-	{"src/reconstruction/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the reconstruction's build"},
 	{"src/runtime/host/**", []string{"host-seams", "pe-contract"}, "the host's seams and the PE contract of the built host"},
 	{"tests/system/**", []string{"just:test-system-short"}, "the Go system suite that test-system-short runs"},
 	{"tests/plugins/**", []string{"just:test-plugins-groundtruth"}, "the Go plugin suite that test-plugins-groundtruth runs"},

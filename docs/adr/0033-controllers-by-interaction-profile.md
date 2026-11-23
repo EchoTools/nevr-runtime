@@ -51,7 +51,7 @@ suggested bindings ([Meta: OpenXR actions, action sets and bindings](https://dev
 ## Finding a violation
 
 Scope: `src/quest` and its plugins, and the Python tools that patch the Quest APK; for C3, also `docs/design/`,
-`docs/adr/` and the open issues. Out of scope: tests, `src/reconstruction`, the logging-only reads in
+`docs/adr/` and the open issues. Out of scope: tests, the reconstructions of the game's code (the unproven ones kept in nevr-giveyouup; the proven bodies a component compiles in its src/combat directory, ADR 0050 section 10), the logging-only reads in
 `hand_pose_log_hook.cpp`, and dev-only input drivers that replay inputs per hand and never ship to players (the autopilot,
 `docs/adr/0025-quest-autopilot-route.md`).
 

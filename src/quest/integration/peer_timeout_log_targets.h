@@ -5,7 +5,7 @@
 // Every value below is read from revault for libr15.so (project echovr, binary id 576) and from the lookup written in
 // scratch/2026-11-12-drop-15s/CALLSITES.md, CALLSITES-2.md and CALLSITES-3.md. Sources, with each VA:
 //
-//   kDestroyPeerFnVa     0x2612CDC  the body: SBroadcasterData::DestroyPeer, reconstructed in src/reconstruction/r15/destroy_peer.cpp
+//   kDestroyPeerFnVa     0x2612CDC  the body: SBroadcasterData::DestroyPeer, reconstructed in the old unproven copy of destroy_peer.cpp (under nevr-giveyouup)
 //                                   (its declaration there is two-argument; CALLSITES-3 section 3 shows the calls pass three, and the raw
 //                                   body reads two). Revault names the body DestroyPeer; that the thunk's target is this body is read from the
 //                                   thunk's indirect jump, not from a name.

@@ -83,7 +83,7 @@ const (
 )
 
 // buildNinjaTarget is the ninja target `just build` builds in the mingw tree: everything, so every file it compiles is the
-// build target's (the shipped DLLs, the reconstruction, the libovr stub, the test fixtures alike).
+// build target's (the shipped DLLs, the libovr stub, the test fixtures alike).
 const buildNinjaTarget = "all"
 
 // wholeTrees are the trees whose whole build ("all") a test id covers: a file the tree compiles is covered by the id.

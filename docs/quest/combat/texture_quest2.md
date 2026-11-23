@@ -51,8 +51,8 @@ also keeps the time it last saw a load (`Look::lastLoadMs`). The combat input re
 The two shapes the dispatch named, decided from the code:
 
 - (a) Apply at a moment the game itself resizes. The game resizes on its own only from `CEngine::CheckForResize`, when
-  `CCanvasDisplay::NeedsResize` answers true (the proven reconstructions `ce_engine_check_for_resize.cpp`, confidence M, and
-  `c_canvas_display_needs_resize.cpp`, confidence H, in the r15 reconstruction set): a changed viewport target size, a display that needs a
+  `CCanvasDisplay::NeedsResize` answers true (the reconstructions of `CEngine::CheckForResize` and `CCanvasDisplay::NeedsResize` in nevr-giveyouup, confidence M and H as
+  recorded there; not proven copies in this tree): a changed viewport target size, a display that needs a
   resize, a changed MSAA or split-screen mode, the shadow-map pool, the force word (+0x1d80), the pending word (+0x13a50), or recovery from a
   lost VR display. None of these is tied to a level load in what was read, and when the game sets the pending word is not read. The existing
   apply path makes its own Resize every time (`ApplyPending`); it has no hook on `CEngine::Resize` (a vtable slot the apply reads, with no
@@ -182,7 +182,7 @@ Measured. Each step is a `bl`; a call through the PLT names the stub, and the st
 | `CCanvas::BeforeResize` | 0x25edc14 | stub 0xef36c0, slot 0x36d1248 | `CGS::FlushGPU` 0x18e08cc |
 | `CCanvasDisplay::Resize` | 0x25edff0 | stub 0xf402a0, slot 0x36f7838 | `CGDisplay::Resize` 0x1834748 |
 | `CGDisplay::Resize` | 0x1834884, 0x18348b0, 0x18348d4, 0x18348f8 | direct, each after `mov w0,#0xe` (0x1834880, 0x18348ac, 0x18348d0, 0x18348f4) | deferred-destroy body 0x1888a98 (kind 0xe) |
-| `CGDisplay::Resize` | 0x1834878, 0x18348a4, 0x18348c8, 0x18348ec | stub 0xf3c3a0, slot 0x36f58b8 | `CGRawInterfaceVK::DeferredDestroy(SGImage&)` 0x1888c04 (`src/reconstruction/r15/cg_raw_interface_vk_deferred_destroy.cpp`) |
+| `CGDisplay::Resize` | 0x1834878, 0x18348a4, 0x18348c8, 0x18348ec | stub 0xf3c3a0, slot 0x36f58b8 | `CGRawInterfaceVK::DeferredDestroy(SGImage&)` 0x1888c04 (the old unproven reconstruction of `CGRawInterfaceVK::DeferredDestroy` under nevr-giveyouup) |
 | `DeferredDestroy(SGImage&)` | 0x1888c34, after `mov w0,#0xa` (0x1888c30), on the last reference when the allocation's first word is not 0 | direct | deferred-destroy body 0x1888a98 (kind 0xa) |
 
 `CEngine::Resize` is the function the live apply's engine resize slot must hold (`pinned::kEngineResize`, the same address; the test
@@ -192,7 +192,7 @@ checks it). The deferred-destroy body has no `.dynsym` name: it follows `CGRawIn
 `CCanvas::BeforeResize` calls `CGS::FlushGPU` first, before any other step (its byte-checked reconstruction). The game's own resize
 also comes this way: `CEngine::CheckForResize` (0x2ac0f9c) calls the engine's vtable slot at +0x30, `CEngine::Resize`, when the
 canvas needs a resize (its reconstruction). So one Resize reaches the upload lock at up to thirteen sites among the calls read: once in `FlushGPU`, once in each of the four direct body calls of `CGDisplay::Resize` (kind 0xe), and, in each of the four `DeferredDestroy(SGImage&)` calls, twice: once in the body (kind 0xa) and once in `DeferredFree` (0x18888b0), which takes the same lock on the same equal-frame condition. The body and `DeferredFree` are reached only on the last reference. None of those eight calls (all of them read, at 0x1834878 to 0x18348f8) runs when `CCanvas::BeforeResize` answers non-zero:
-`CCanvasDisplay::Resize` returns before `CGDisplay::Resize` (`src/reconstruction/r15/ccanvas_display_resize.cpp:79`). Each take sits
+`CCanvasDisplay::Resize` returns before `CGDisplay::Resize` (line 79 of the old unproven reconstruction of `CCanvasDisplay::Resize` under nevr-giveyouup). Each take sits
 behind the body's own tests (a null handle returns first; the upload lock is taken on the immediate path, and the queue path takes the lock whose pointer is at 0x379b478, an open item below; `DeferredFree`'s own queue path, at 0x188891c, takes the lock whose pointer word is 0x379b488 (`ldr x21,[x9,#0x488]` at 0x1888920), and what stores that word is not established), so each of the thirteen sites is a take that
 can occur, not a count of takes that do. The calls after 0x18348f8 in `CGDisplay::Resize` are not read. Their `bl` sites are
 0x1834928 (`CGSurfaceManager::DestroyDisplay`), 0x1834944 (`CreateDisplay`), 0x1834974 and 0x18349b8 (`CSymbol64::String`),
@@ -233,7 +233,7 @@ gctx + 0xf8 (0x18e0978). 0x18e0988 stores `currframe` (the same pointer word 0x3
 
 Measured. `CGRawInterfaceVK::DeferredFree` (0x18888b0) has the same shape: when `currframe` equals its resource frame it takes the
 upload lock, calls the reaper with 32 until the count is 0 and gives the lock back
-(`src/reconstruction/r15/cg_raw_interface_vk_deferred_free.cpp`); otherwise it appends to its own queue under its own lock.
+(the old unproven reconstruction of `CGRawInterfaceVK::DeferredFree` under nevr-giveyouup); otherwise it appends to its own queue under its own lock.
 ReVault's cross-references to the count also list reads in a function at 0x1888a28 (`Flush`), in `CGS::EndFrame` (0x1890b80, which
 calls the reaper with 0, so it does not wait) and in `WaitForUploads` (0x18e0d50); those are not read here.
 

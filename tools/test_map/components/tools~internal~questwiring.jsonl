@@ -16,7 +16,6 @@
 {"file":"tools/internal/questwiring/new_unlocks_clear_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/pfx_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/quest_config_keys_test.go","tests":["go:internal/questwiring"]}
-{"file":"tools/internal/questwiring/reconstruction_namespace_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/refresh_rate_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/removed_cat_modules_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/script_redirect_suffix_test.go","tests":["go:internal/questwiring"]}

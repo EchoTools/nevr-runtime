@@ -1,16 +1,17 @@
 ---
 name: nevr-reconstruct
-description: Use when a seam establishes a game function's PC address, imports a proven reconstruction into src/reconstruction, or writes one from the disassembly. Establishes the address from the PC binary itself, keeps the proof with the body, and tests the body's output on a fake object.
+description: Use when a seam establishes a game function's PC address, imports a proven reconstruction into its component directory under src/combat, or writes one from the disassembly. Establishes the address from the PC binary itself, keeps the proof with the body, and tests the body's output on a fake object.
 ---
 
 # Establishing and importing a reconstruction
 
 A reconstruction is the game's own function rewritten as C++ from the disassembly, so that a hook can replace or
-wrap it in readable code (AGENTS.md "Reverse engineering", "Prefer a hook to a byte patch"). The tree's library is
-`src/reconstruction/` (`nevr_r15_reconstruction`, `src/reconstruction/CMakeLists.txt`); its README sets the rule this
-skill follows: a body is compiled only once it is complete, and **a PCVR address is included only when independently
-established**. The library is not linked into the runtime; a seam that calls a body from the runtime links it, and
-names that link in its files.
+wrap it in readable code (AGENTS.md "Reverse engineering", "Prefer a hook to a byte patch"). Reconstructions are made
+and kept in nevr-giveyouup. nevr-runtime keeps only the proven bodies its components use: each one lives in its
+component's directory under `src/combat/<dir>/` and is compiled by that component's test (ADR 0050 section 10). Nothing
+reconstructed lives anywhere else in nevr-runtime, and there is no reconstruction library. The rule this skill follows
+still holds: a body is imported only once it is complete and proven, and **a PCVR address is included only when
+independently established**.
 
 Two kinds of seam use this skill. Never do both in one seam.
 
@@ -21,9 +22,9 @@ checks that it compiles clean under mingw `-Werror` (kind B), and carries the co
 code that touches the platform interface API (the platform-specific layer under the game): there the Quest proof does
 not carry over, and the seam says so and proves it on PC.
 
-**Only a proven file is evidence.** `src/reconstruction/r15/` holds copies made from older sources that were never
-proved: apart from the files an import seam (kind B) has replaced with a proven body, a file there is "the old, unproven
-file", never evidence for a decision, a header comment or a test. A seam that points at `src/reconstruction/r15/` names
+**Only a proven file is evidence.** The reconstructions in nevr-giveyouup include copies made from older sources that were
+never proved: apart from the bodies an import seam (kind B) has placed under `src/combat/<dir>/`, a file there is "the old,
+unproven file", never evidence for a decision, a header comment or a test. A seam that points at one names
 the nevr-giveyouup commit and the grade of the file it may use (ACCEPT; or a REVIEW file with the number of the
 decision that allows it). A file with no such import is unproven. Where a folded header cites an unproven file as
 evidence, the citation is re-checked against the proven body and updated, and any decision whose reading changes is fixed.
@@ -61,16 +62,20 @@ but its address, its size, its inlining and its struct offsets are facts of `ech
 2. **Copy it whole.** Byte for byte, with its header (Quest VA, ReVault binary and node, grade, proof line). Add one
    header line for the PC address only if seam A established it, citing that seam's targets header.
 3. **The namespace keeps the game's spelling**: `NRadEngine::nevr_reconstruction` and the game's class names
-   (naming.md "Names in the tree that are not models"; `tools/internal/questwiring/reconstruction_namespace_test.go` checks the named
-   files).
-4. **The prelude.** A body that includes the pipeline's prelude header needs it in the tree too. Read it first:
+   (naming.md "Names in the tree that are not models"; add the file to `RECONSTRUCTION_FILES` in `tools/naming_inventory.py`,
+   which applies the rule to it).
+4. **The prelude.** A body that includes the pipeline's prelude header needs it in the tree too, directly under
+   `src/combat/` (`src/combat/pipeline_prelude.h`, ADR 0050 section 10), reached by the test's include path. Read it first:
    - A Ghidra `ulong` typedef as `unsigned long` is 64 bits on the Quest (LP64) and 32 bits on Windows x64 (LLP64).
      On mingw every use of it changes meaning. Replace it with `std::uint64_t` in the imported copy, and say so in the
      commit message with every line changed.
    - A `#define` constant breaks the tree's rule; make it a `constexpr` in the copy.
    - Any other change to the proven text is a finding, not an edit.
-5. **List it.** One line in `src/reconstruction/CMakeLists.txt`, in sorted order; one map row
-   (`tools/test_map/components/src~reconstruction~r15.jsonl`, copied from a sibling).
+5. **Place it.** Copy the body to `src/combat/<dir>/<stem>.cpp` (the component's directory, named for its area), with its
+   test beside the component's tests in `src/combat/<dir>/tests/`: the test's CMake fragment defines the test target,
+   includes the body path-qualified from `src/`, and carries the body's compile options with a comment naming each
+   one. One map row per file, in the directory's pair of map files (`tools/test_map/components/src~combat~<dir>.jsonl`,
+   `src~combat~<dir>~tests.jsonl`), copied from a sibling. Not a library line: nothing else links the body.
 6. **Replacing a tracked body** (a higher grade of a file the tree has): read `git log --follow` of the old file
    first, and carry every fix in its history into the commit message's "Siblings".
 
@@ -95,6 +100,6 @@ frequency.
 - [ ] B: source is ACCEPT at a named commit (or a REVIEW file a named ruling authorizes: the message names the ruling); copied whole with its header.
 - [ ] B: no "means the same on PC" check was added; the exception (the body touches the platform interface API) is named if it applies.
 - [ ] B: `ulong` and `#define` in the prelude handled and every changed line listed.
-- [ ] B: namespace keeps the game's spelling; one sorted CMake line; one map row.
+- [ ] B: namespace keeps the game's spelling; body placed under `src/combat/<dir>/` with its test fragment and map rows; the header names the nevr-giveyouup commit and grade (or the test header does, if the body is kept byte for byte).
 - [ ] C: output test on a fake object, one case per branch relied on; red without the body.
 - [ ] Hot function: callers recorded; ADR 0038 measurement named as owed, not guessed.

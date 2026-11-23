@@ -1,4 +1,5 @@
-// Tests for the GetWeaponSlot reconstruction (src/reconstruction/r15/cr15_net_player_equipment_cs_get_weapon_slot.cpp).
+// Tests for the GetWeaponSlot body (src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp, the proven copy of
+// nevr-giveyouup at bcbdc31298, grade ACCEPT).
 // Built by the medigun area's fragment cr15_net_player_equipment_cs_get_weapon_slot_test.cmake (target test_get_weapon_slot).
 // The test includes the imported file whole, so it runs the text the library ships. The object is a byte buffer laid out at
 // the offsets the body reads: the u16 index table pointer at +0xc8, the record array pointer at +0xf8, and 0x58-byte records
@@ -19,7 +20,7 @@
 #include <cstring>
 #include <vector>
 
-#include "reconstruction/r15/cr15_net_player_equipment_cs_get_weapon_slot.cpp"
+#include "combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp"
 
 namespace {
 

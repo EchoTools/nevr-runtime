@@ -36,7 +36,7 @@ in w1, the third argument in x2 (below), the transform in x3, two zero words in 
 reconstruction is `CR15NetAutoTargetCS::FireBulletLocal`, VA 0x220bff8. FireBulletLocal reads `dir` and never writes it between its entry and
 that call. x2 is a `CComponentHandle<CR15NetGunCS>` passed by value: the mangled name of FireBullet in `dronemuzzle_targets.h` has no reference mark, and
 the header (`bullet_velocity_guard.h`) says the same. The object is 0x50 bytes (nevr-giveyouup `fire_bullet_local.cpp:90`, the proven tree's `CComponentHandle` size).
-The proven tree's caller (nevr-giveyouup, `src/reconstruction/r15/fire_bullet_local.cpp:275-279`) fills the object it passes with a copy of the
+The proven tree's caller (nevr-giveyouup's `fire_bullet_local.cpp:275-279`; the copy in `src/combat/drone/fire_bullet_local.cpp` is equal to it apart from one inserted header line stating the PC address) fills the object it passes with a copy of the
 weapon record, so what its fields hold is not established. The guard does not read x2.
 s0 is the damage float, which that caller loads from the weapon record at +0x70 (nevr-giveyouup `fire_bullet_local.cpp:280-281`).
 

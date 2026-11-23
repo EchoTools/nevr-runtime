@@ -326,6 +326,14 @@ from naming.md's own-directory form; naming.md is not changed by this record:
   both places.
 - A component's log records are documented in `docs/quest/combat/<component>.md`, the doc naming.md gives a combat
   component on both platforms.
+- A **proven reconstruction body** (a game function rewritten from the disassembly and graded ACCEPT by the equivalence
+  check) lives in the directory of the component it serves, `src/combat/<dir>/<stem>.cpp`, beside that component's
+  targets header and its tests. Its only source is the proven copy in nevr-giveyouup. Its header names the nevr-giveyouup
+  commit and the grade; where the body is kept byte for byte and its header cannot take that line, the header of its
+  test names them instead. No proven body lives anywhere else in nevr-runtime, and an unproven reconstruction is not
+  kept in this repository.
+- Shared infrastructure that more than one body includes, such as the reconstruction prelude `pipeline_prelude.h`, lives
+  directly under `src/combat/`, not in a component directory, and a test reaches it through its include path.
 
 Checked against naming.md: the stems keep the component's name plus at most one listed role suffix; `<stem>_test.cpp`
 and `<stem>_test.cmake` share a stem and differ only in extension, which naming.md counts as one name; no stem carries a

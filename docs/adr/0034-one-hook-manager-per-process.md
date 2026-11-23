@@ -99,7 +99,7 @@ original through its `BYTEHOOK_CALL_PREV()` macro ([bytedance/bhook](https://git
 ## Finding a violation
 
 Scope: `src/quest`, `src/runtime`, `src/modules`, `src/core`, `sdk`, and, for H4, the documents under `docs/` other than
-`docs/audits/`, and the comments in those directories. Out of scope: tests, `src/reconstruction`, the manager's own files
+`docs/audits/`, and the comments in those directories. Out of scope: tests, the reconstructions of the game's code (the unproven ones kept in nevr-giveyouup; the proven bodies a component compiles in its src/combat directory, ADR 0050 section 10), the manager's own files
 (`src/quest/sentinel/got_hook.cpp`, `src/quest/sentinel/libr15_attach.cpp`, `src/runtime/hook/patching.h`,
 `src/core/hooking.h`), and the write helper behind checked patches and data stores (`src/runtime/hook/process_memory.h`).
 

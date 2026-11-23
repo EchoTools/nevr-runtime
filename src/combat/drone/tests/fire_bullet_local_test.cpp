@@ -1,5 +1,6 @@
 // fire_bullet_local_test: the proven body of CR15NetAutoTargetCS::FireBulletLocal
-// (src/reconstruction/r15/fire_bullet_local.cpp) run on fake objects laid out at the offsets the body reads.
+// (src/combat/drone/fire_bullet_local.cpp, the proven copy of nevr-giveyouup at bcbdc31298, grade ACCEPT) run on fake objects
+// laid out at the offsets the body reads.
 //
 // The body is included, not linked. Its templates (CTable::Sort, CComponentHandle<T>::FindInternal, RefreshCache and the
 // actor constructor, CR15NetGame::Broadcast) are then defined in this translation unit, which is the only place the
@@ -20,7 +21,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "reconstruction/r15/fire_bullet_local.cpp"
+#include "combat/drone/fire_bullet_local.cpp"
 
 using namespace NRadEngine;
 

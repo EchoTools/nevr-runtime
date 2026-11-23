@@ -10,7 +10,7 @@
 //   Quest libr15.so, SBroadcasterData::CleanupPeers at 0x25EF9B0 (revault, 315 instructions):
 //     call 0x25EFCA4: bl 0x010533F0, bytes d3 8d a9 97, after ldr x9,[x19,#0x488]; cmp; b.cs 0x25efc94 at 0x25EFB2C..0x25EFB34.
 //     reason load 0x25EFCA0: add x2,x2,#0xf81 (adrp x2 at 0x25EFC94 to page 0x32E8000) -> 0x32E8F81 "communication timeout".
-//     The callee 0x10533F0 is named thunk_FUN_02612cdc by revault. Its declaration in src/reconstruction/r15/cleanup_peers.cpp
+//     The callee 0x10533F0 is named thunk_FUN_02612cdc by revault. Its declaration in the old unproven copy of cleanup_peers.cpp (under nevr-giveyouup)
 //     is SBroadcasterData::DestroyPeer(void*, uint64_t); that the thunk IS DestroyPeer is UNVERIFIED beyond the declaration
 //     and the reason-string match.
 #pragma once

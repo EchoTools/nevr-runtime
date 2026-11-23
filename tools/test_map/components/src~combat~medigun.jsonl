@@ -1,3 +1,4 @@
 {"component":"src/combat/medigun","dir":"src/combat/medigun"}
+{"file":"src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp","tests":["build","gtest:test_get_weapon_slot"]}
 {"file":"src/combat/medigun/medigun_rules.h","tests":["build","gtest:test_medigun_rules"]}
 {"file":"src/combat/medigun/medigun_targets.h","tests":["build","gtest:test_medigun_targets"]}

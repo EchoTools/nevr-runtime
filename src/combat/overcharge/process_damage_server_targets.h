@@ -29,7 +29,7 @@
 //    index the table at [this+0xd0], 4 bytes per handle; MOVZX EDX,DX at 0x140d297a5); XMM2 = the damage, a float (MOVAPS XMM7,XMM2 at
 //    0x140d297ad; XMM7 is the value subtracted from the pools at 0x140d298a8 and 0x140d29921); R9 = the fourth argument, a u64
 //    (kept in RDI; it is the key of the per-source damage table). R8 and the stack are not read here: NOT ESTABLISHED. INFERRED:
-//    R9 is the damage type, as the fourth parameter of src/reconstruction/r15/process_damage_server.cpp.
+//    R9 is the damage type, as the fourth parameter of the old unproven copy of process_damage_server.cpp (under nevr-giveyouup).
 //
 // 4. The row, FACT from the same instructions: row = [this+0x100] + u16Table[[this+0xd0] + (handle & 0xffff) * 4] * 0xb8; the row's u16
 //    at +0 indexes the stats record, stats = [[this+0xc0]] + that * 0x38; the row byte at +2 holds the flags: bit 2 (mask 4) = dead
@@ -52,7 +52,7 @@
 //
 // Does R1 belong in `overcharge`? INFERRED yes for its entry (the damage amount), and the death announcement inside it is R12's (drone).
 //
-// Mismatches between this reading and what the tree says (src/reconstruction/r15/process_damage_server.cpp, ReVault's reconstructed row):
+// Mismatches between this reading and what the tree says (the old unproven copy of process_damage_server.cpp under nevr-giveyouup, ReVault's reconstructed row):
 //  - The file calls row+0x1c `health` and row+0x20 `shield`. The disassembly has the pool at +0x1c spent first (bit 1, event 0x056e33d8...)
 //    and the pool at +0x20 ending in the death (bit 2, OnDeath): the file's order of operations agrees. Those two names are not
 //    established in the game (nothing read gives them), so they are not used here: S25 and S45 (and any importer) take

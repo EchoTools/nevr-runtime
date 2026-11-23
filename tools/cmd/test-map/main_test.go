@@ -567,20 +567,20 @@ func TestIncludeClosureReachesTheHeadersOfACoveredFile(t *testing.T) {
 }
 
 // build covers every file `just build` compiles (the mingw tree's "all"), not only the shipped DLLs' inputs: the
-// reconstruction and the test fixtures are built by it too.
+// test fixtures are built by it too.
 func TestBuildCoversEveryInputOfJustBuild(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write("src/reconstruction/r15/r.cpp", "")
+	f.write("src/abi/r.cpp", "")
 	f.write("src/runtime/a.cpp", "")
 	f.track()
-	f.ninjaOut(fakeTree, "inputs all", f.abs("src/reconstruction/r15/r.cpp")+"\n")
+	f.ninjaOut(fakeTree, "inputs all", f.abs("src/abi/r.cpp")+"\n")
 	m := f.mapper(t)
 	if err := m.build(); err != nil {
 		t.Fatal(err)
 	}
-	if !m.cov["src/reconstruction/r15/r.cpp"][testmap.BuildTarget] {
-		t.Errorf("a file only all compiles is not covered by build: %v", m.cov.ids("src/reconstruction/r15/r.cpp"))
+	if !m.cov["src/abi/r.cpp"][testmap.BuildTarget] {
+		t.Errorf("a file only all compiles is not covered by build: %v", m.cov.ids("src/abi/r.cpp"))
 	}
 	if m.cov["src/runtime/a.cpp"][testmap.BuildTarget] {
 		t.Errorf("a file the build does not compile is covered by build")
