@@ -13,6 +13,7 @@
  */
 
 #include "runtime/log/builtin_filter.h"
+#include "runtime/log/log_filter_config.h"
 #include "runtime/log/symcache.h"
 #include "core/crash_report.h"
 #include "core/json_escape.h"
@@ -78,42 +79,12 @@ static constexpr uint32_t LOG_LEVEL_ERROR   = 8;
 /* Config types                                                        */
 /* ------------------------------------------------------------------ */
 
-struct TruncateRule {
-    std::string prefix;
-    int max_length = 0;
-};
+using nevr_log_filter_config::LogFilterConfig;
+using nevr_log_filter_config::TruncateRule;
+using nevr_log_filter_config::MakeDefaultConfig;
+using nevr_log_filter_config::ParseJsonConfig;
+using nevr_log_filter_config::ParseYamlLogFilterConfig;
 
-/* #1296: the logs folder's size cap in MiB (0 = no cap). A client keeps 1 GiB; a server keeps everything. */
-static constexpr int kDefaultClientLogCapMb = 1024;
-static constexpr int kDefaultServerLogCapMb = 0;
-
-struct LogFilterConfig {
-    uint32_t    min_level = LOG_LEVEL_INFO;
-    std::vector<std::string> suppress_channels;
-    std::vector<std::string> suppress_patterns;
-    std::vector<TruncateRule> truncate_rules;
-    int         max_line_length = 500;
-    bool        timestamps = true;
-    bool        passthrough_to_engine = false;
-
-    bool        console_enabled = true;
-    bool        console_color = true;
-
-    bool        file_enabled = false;
-    std::string file_dir;
-    bool        file_jsonl = true;
-
-    bool        rotate_enabled = false;
-    int         rotate_max_size_mb = 50;
-    int         rotate_interval_min = 0;
-
-    /* #1296: the size cap on the logs folder, in MiB. The filter uses the client's cap in a client and the server's
-     * in a server (0 = no cap). Oldest run logs are deleted only past the cap, never the open one. */
-    int         client_log_cap_mb = kDefaultClientLogCapMb;
-    int         server_log_cap_mb = kDefaultServerLogCapMb;
-
-    bool        valid = false;
-};
 
 /* ------------------------------------------------------------------ */
 /* Bootstrap logging (before hook is installed)                         */
@@ -176,120 +147,6 @@ static uint64_t GetEpochSeconds() {
 /* Config parsing                                                      */
 /* ------------------------------------------------------------------ */
 
-static std::string StripComments(const std::string& input) {
-    std::string out;
-    out.reserve(input.size());
-    bool in_string = false;
-    size_t i = 0;
-    while (i < input.size()) {
-        if (input[i] == '"' && (i == 0 || input[i - 1] != '\\')) {
-            in_string = !in_string;
-            out += input[i++];
-        } else if (!in_string && i + 1 < input.size() && input[i] == '/' && input[i + 1] == '/') {
-            while (i < input.size() && input[i] != '\n') ++i;
-        } else if (!in_string && i + 1 < input.size() && input[i] == '/' && input[i + 1] == '*') {
-            i += 2;
-            while (i + 1 < input.size() && !(input[i] == '*' && input[i + 1] == '/')) ++i;
-            if (i + 1 < input.size()) i += 2;
-        } else {
-            out += input[i++];
-        }
-    }
-    return out;
-}
-
-static LogFilterConfig ParseJsonConfig(const std::string& json_str) {
-    std::string clean = StripComments(json_str);
-    LogFilterConfig cfg;
-
-    try {
-        auto j = nlohmann::json::parse(clean);
-
-        cfg.min_level = j.value("min_level", cfg.min_level);
-        cfg.max_line_length = j.value("max_line_length", cfg.max_line_length);
-        cfg.timestamps = j.value("timestamps", cfg.timestamps);
-        cfg.passthrough_to_engine = j.value("passthrough_to_engine", cfg.passthrough_to_engine);
-
-        cfg.console_enabled = j.value("console_enabled", cfg.console_enabled);
-        cfg.console_color = j.value("console_color", cfg.console_color);
-
-        cfg.file_enabled = j.value("file_enabled", cfg.file_enabled);
-        cfg.file_dir = j.value("file_dir", cfg.file_dir);
-        cfg.file_jsonl = j.value("file_jsonl", cfg.file_jsonl);
-
-        cfg.rotate_enabled = j.value("rotate_enabled", cfg.rotate_enabled);
-        cfg.rotate_max_size_mb = j.value("rotate_max_size_mb", cfg.rotate_max_size_mb);
-        cfg.rotate_interval_min = j.value("rotate_interval_min", cfg.rotate_interval_min);
-        cfg.client_log_cap_mb = j.value("client_log_cap_mb", cfg.client_log_cap_mb);
-        cfg.server_log_cap_mb = j.value("server_log_cap_mb", cfg.server_log_cap_mb);
-
-        if (j.contains("suppress_channels")) {
-            for (const auto& s : j["suppress_channels"])
-                cfg.suppress_channels.push_back(s.get<std::string>());
-        }
-        if (j.contains("suppress_patterns")) {
-            for (const auto& s : j["suppress_patterns"])
-                cfg.suppress_patterns.push_back(s.get<std::string>());
-        }
-
-        if (j.contains("truncate_patterns")) {
-            for (const auto& item : j["truncate_patterns"]) {
-                TruncateRule rule;
-                rule.prefix = item.value("prefix", "");
-                rule.max_length = item.value("max_length", 0);
-                if (!rule.prefix.empty() && rule.max_length > 0)
-                    cfg.truncate_rules.push_back(rule);
-            }
-        }
-    } catch (...) {
-        return cfg;
-    }
-
-    if (cfg.max_line_length < 0) cfg.max_line_length = 0;
-    cfg.valid = true;
-    return cfg;
-}
-
-static LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
-    YamlConfig y = ParseYamlConfig(yaml_str);
-    LogFilterConfig cfg;
-
-    if (y.count("min_level"))          cfg.min_level = y["min_level"].as_uint32(LOG_LEVEL_INFO);
-    if (y.count("max_line_length"))    cfg.max_line_length = y["max_line_length"].as_int(500);
-    if (y.count("timestamps"))         cfg.timestamps = y["timestamps"].as_bool(true);
-    if (y.count("passthrough_to_engine")) cfg.passthrough_to_engine = y["passthrough_to_engine"].as_bool(false);
-
-    if (y.count("console_enabled"))    cfg.console_enabled = y["console_enabled"].as_bool(true);
-    if (y.count("console_color"))      cfg.console_color = y["console_color"].as_bool(true);
-
-    if (y.count("file_enabled"))       cfg.file_enabled = y["file_enabled"].as_bool(false);
-    if (y.count("file_dir"))           cfg.file_dir = y["file_dir"].str;
-    if (y.count("file_jsonl"))         cfg.file_jsonl = y["file_jsonl"].as_bool(true);
-
-    if (y.count("rotate_enabled"))     cfg.rotate_enabled = y["rotate_enabled"].as_bool(false);
-    if (y.count("rotate_max_size_mb")) cfg.rotate_max_size_mb = y["rotate_max_size_mb"].as_int(50);
-    if (y.count("rotate_interval_min")) cfg.rotate_interval_min = y["rotate_interval_min"].as_int(0);
-    if (y.count("client_log_cap_mb"))  cfg.client_log_cap_mb = y["client_log_cap_mb"].as_int(kDefaultClientLogCapMb);
-    if (y.count("server_log_cap_mb"))  cfg.server_log_cap_mb = y["server_log_cap_mb"].as_int(kDefaultServerLogCapMb);
-
-    if (y.count("suppress_channels"))  cfg.suppress_channels = y["suppress_channels"].list;
-    if (y.count("suppress_patterns"))  cfg.suppress_patterns = y["suppress_patterns"].list;
-
-    if (y.count("truncate_patterns") && y["truncate_patterns"].is_object_list) {
-        for (auto& obj : y["truncate_patterns"].object_list) {
-            TruncateRule rule;
-            if (obj.count("prefix")) rule.prefix = obj["prefix"];
-            if (obj.count("max_length")) rule.max_length = std::atoi(obj["max_length"].c_str());
-            if (!rule.prefix.empty() && rule.max_length > 0) {
-                cfg.truncate_rules.push_back(rule);
-            }
-        }
-    }
-
-    if (cfg.max_line_length < 0) cfg.max_line_length = 0;
-    cfg.valid = true;
-    return cfg;
-}
 
 static LogFilterConfig LoadConfigFromFile(const char* path) {
     std::string content = nevr::LoadConfigFile(path);
@@ -344,143 +201,6 @@ static std::string FindConfigFile() {
 /* Default config with known noise patterns                            */
 /* ------------------------------------------------------------------ */
 
-static LogFilterConfig MakeDefaultConfig() {
-    LogFilterConfig cfg;
-    cfg.min_level = LOG_LEVEL_INFO;
-    cfg.timestamps = true;
-    cfg.passthrough_to_engine = false;
-    cfg.max_line_length = 500;
-
-    cfg.console_enabled = true;
-    cfg.console_color = true;
-
-    cfg.file_enabled = true;
-    cfg.file_jsonl = true;
-    cfg.rotate_enabled = true;
-    cfg.rotate_max_size_mb = 50;
-    cfg.rotate_interval_min = 0;
-    cfg.client_log_cap_mb = kDefaultClientLogCapMb;
-    cfg.server_log_cap_mb = kDefaultServerLogCapMb;
-
-    cfg.suppress_channels = {
-        "[LOADING TIPS]",
-        "[DIALOGUE]",
-        "[DEBUGPRINT]",
-    };
-
-    cfg.suppress_patterns = {
-        // -- original patterns --------------------------------------------------
-        "Resetting player data",
-        "List element 0x",
-        "CGameStats::From (JSON): Stat",
-        "parent set to Auto but parent in Maya",
-        "No item assignment found",
-        "removing feature 'rift'",
-        "could not find CSubtitleCS",
-        "Unable to resolve script actor",
-        "Ran out of pooled objective markers",
-        "SetMaxLoudnessEnabled",
-        "Applying new graphics settings",
-        "Entrant Data Changed",
-        "LobbyOwnerDataChangedCB",
-        "PlayEmoteCB for user",
-        "ghosted False",
-        "expecting peer connection",
-        "VoIP Muted",
-        "VoIP Deafened",
-        "Is Placeholder",
-        "Is Ghost",
-        "Is Bot",
-        "Is Spectator",
-        "Peer : 184467",
-        "Alignment : 65535",
-        "Loadout Number",
-        "In VR",
-        "UserID Hex",
-        "Countdown UI disabled",
-        "PickRandomTip:",
-        "No screen stats info for game mode",
-
-        // -- N18 audit additions (docs/standards/logging.md Rule 4) ---------------------------
-        //
-        // DATA: sampled echovr-server-32-2026-06-28T21-47-43.698.jsonl
-        //       (299,187 lines, ~50 MB rotated). 97.5% of sustained lines were
-        //       "[NEVR.PATCH] ExitProcess(3) suppressed in server mode (call #N)".
-        //       Game-native startup lines (graphics settings, engine init,
-        //       battle-pass/store cosmetics, allocator stats) accounted for the
-        //       remainder.
-
-        // Not suppressed (N78): "realdiv(". A script writes "realdiv(%x) divide by zero" at up to about 120 lines a second
-        // (STARBURST). A pattern here deleted every one, and the count with them; collapse_format_rules.h gives the format one
-        // identity, so the limiter writes three lines a window and one counted line.
-
-        // Not suppressed (N77/N78): "ExitProcess(".
-        // It is the #1 noise source (97.5% of sustained volume in the 2026-06-28 sample) — but it is a
-        // NEVR-emitted line, and matching it by substring would also delete
-        // "[NEVR.PATCH] ExitProcess(%u) called" (crash_recovery.cpp, ExitProcessHook), the report
-        // of a REAL, allowed process exit. A rule that cannot tell a suppressed exit
-        // from a real one is not a noise rule. NEVR lines are now exempt from these
-        // patterns (ShouldSuppress/N77) and the volume is handled by rate-limited
-        // summarisation (RateLimiter/N78), which collapses the run into a counted line
-        // instead of erasing the event.
-
-        // Graphics settings block — irrelevant for headless server, repeated at
-        // startup, no operational value in any mode.
-        "Graphics quality:",
-        "MSAA mode:",
-        "TAA:",
-        "Multi-Res:",
-        "Adaptive Res:",
-        "Resolution Scale:",
-        "Fullscreen:",
-        "[SETTINGS TRANSLATOR] processing setting",
-
-        // Engine internal initialization chatter — bounded at startup but pure
-        // noise with no diagnostic value for operators.
-        "Loading global archives",
-        "Loading game archives",
-        "Loading archive 0x",
-        // Not suppressed (N77): "Finished initializing engine".
-        // This string is the witness that headless boot advanced past each render
-        // gate (N7, N8, N10). It fires ONCE per boot, so suppressing it would save
-        // nothing measurable and destroy the evidence the next headless regression
-        // is diagnosed with.
-        "Initializing enumerate thread",
-        "Forking enumerate thread",
-
-        // Oculus / RAD provider init detail — engine lifecycle that no operator
-        // reads.
-        "Creating OVR provider",
-        "Creating RAD provider",
-        "Using RAD provider for mic input",
-
-        // Battle pass and store cosmetic state — 186650 days remaining means
-        // "forever"; this is commerce config, not ops.
-        "CR15NetBattlePass",
-        "CR15NetStore",
-
-        // Memory allocator stats per level load — verbose internal detail.
-        "[LEVELLOAD] Allocator used:",
-
-        // -- dbgcore.dll symbol handler failure (harmless under Wine) ------------
-        // The game's symbol handler tries to load Windows debug-help DLLs
-        // (dbgcore.dll, dbghelp.dll, symsrv.dll) at Error level. Under Wine,
-        // dbgcore.dll is not available — the failure is cosmetic since the
-        // symbol handler is a debug facility, not a functional requirement.
-        // The same "Failed to initialize symbol handler" prefix fires for all
-        // three DLLs; we suppress only dbgcore (the one Wine definitively lacks).
-        "couldn't load dbgcore.dll",
-    };
-
-    cfg.truncate_rules = {
-        {"[PROFILE] Getting", 80},
-        {"[PROFILE] Updating", 80},
-        {"[CONFIGS] ConfigSuccessCB", 80},
-    };
-
-    cfg.valid = true;
-    return cfg;
-}
 
 /* ------------------------------------------------------------------ */
 /* Timestamp helpers                                                   */

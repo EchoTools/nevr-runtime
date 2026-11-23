@@ -16,12 +16,14 @@ class CollapseFormatWiring(unittest.TestCase):
 
     def setUp(self):
         self.filter = (ROOT / "src/runtime/log/builtin_filter.cpp").read_text()
+        # #2634: the default suppress list moved with the config types into the pure file (log_filter_config.cpp).
+        self.config = (ROOT / "src/runtime/log/log_filter_config.cpp").read_text()
         self.limiter = (ROOT / "src/runtime/log/rate_limiter.h").read_text()
         self.rules = (ROOT / "src/runtime/log/collapse_format_rules.h").read_text()
 
     def test_no_default_suppress_pattern_deletes_the_realdiv_line(self):
         # A pattern that matches the line is a deletion: the line never reaches the limiter, so no count is written.
-        defaults = extract_braced_function(self.filter, "static LogFilterConfig MakeDefaultConfig(")
+        defaults = extract_braced_function(self.config, "LogFilterConfig MakeDefaultConfig(")
         suppress = re.search(r"cfg\.suppress_patterns\s*=\s*\{(.*?)\n    \};", defaults, re.S)
         self.assertIsNotNone(suppress, "the default suppress list was not found")
         patterns = re.findall(r'"((?:[^"\\]|\\.)*)"', suppress.group(1))

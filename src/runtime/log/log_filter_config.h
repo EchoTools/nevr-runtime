@@ -1,0 +1,62 @@
+#pragma once
+
+// The built-in log filter's configuration (#2634): the type the filter holds, its defaults, and the parsers that read a
+// log_filter_config file. Pure: no Windows API and no game hook, so a test links it (builtin_filter.cpp keeps the file
+// search and the load). A key the file names replaces its default; a key it does not name keeps the default. A named
+// list replaces the default list, it does not add to it.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/log_level.h"
+
+namespace nevr_log_filter_config {
+
+struct TruncateRule {
+    std::string prefix;
+    int max_length = 0;
+};
+
+/* #1296: the logs folder's size cap in MiB (0 = no cap). A client keeps 1 GiB; a server keeps everything. */
+inline constexpr int kDefaultClientLogCapMb = 1024;
+inline constexpr int kDefaultServerLogCapMb = 0;
+
+struct LogFilterConfig {
+    uint32_t    min_level = nevr_log_level::kInfo;
+    std::vector<std::string> suppress_channels;
+    std::vector<std::string> suppress_patterns;
+    std::vector<TruncateRule> truncate_rules;
+    int         max_line_length = 500;
+    bool        timestamps = true;
+    bool        passthrough_to_engine = false;
+
+    bool        console_enabled = true;
+    bool        console_color = true;
+
+    bool        file_enabled = false;
+    std::string file_dir;
+    bool        file_jsonl = true;
+
+    bool        rotate_enabled = false;
+    int         rotate_max_size_mb = 50;
+    int         rotate_interval_min = 0;
+
+    /* #1296: the size cap on the logs folder, in MiB. The filter uses the client's cap in a client and the server's
+     * in a server (0 = no cap). Oldest run logs are deleted only past the cap, never the open one. */
+    int         client_log_cap_mb = kDefaultClientLogCapMb;
+    int         server_log_cap_mb = kDefaultServerLogCapMb;
+
+    bool        valid = false;
+};
+
+/// The built-in defaults: the suppress lists, the truncate rules and the file output (MakeDefaultConfig in the .cpp).
+LogFilterConfig MakeDefaultConfig();
+
+/// A JSON config over the defaults. `valid` is false when the text does not parse; the caller then uses the defaults.
+LogFilterConfig ParseJsonConfig(const std::string& json_str);
+
+/// A YAML config over the defaults. Its `valid` is always true.
+LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str);
+
+}  // namespace nevr_log_filter_config
