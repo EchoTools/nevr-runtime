@@ -67,8 +67,8 @@ memory. A pure deletion that re-expresses nothing carries none.
 
 ## 6. The proof
 
-- `just test-changed` on the tip: every remaining test that named the file passes, and the map covers every path the
-  branch changed.
+- `just test-changed` on the tip: every remaining test that named the file passes, a test the branch deletes prints
+  `REMOVED <id>` (no failure, AGENTS.md "Builds"), and the map covers every path the branch changed.
 - `git grep -n '<file name>'` on the tip prints nothing outside the commit messages; paste the empty output.
 - For a cutover: the successors' tests named in the history table pass on the tip.
 

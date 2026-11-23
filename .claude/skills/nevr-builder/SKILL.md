@@ -45,33 +45,63 @@ skill does not say for a seam.
    two-line helper in your own test file. Never a C-style cast between `char8_t` and `char`.
 5. **A by-value `const std::pair` loop variable fails `-Werror=range-loop-construct`.** Write
    `for (const auto& [key, value] : map)`.
-6. **The test map is written by `just test-map` (AGENTS.md "Builds").** A builder has no build trees, so it writes only its
-   own rows by hand (`nevr-test-row`); the foreman's or the test agent's batch checks them. `just test-changed` measures
-   your branch from its nearest base, so a missing row for one of your files fails it, naming the file.
+6. **The test map is written by `just test-map` (AGENTS.md "Builds").** The generator needs every build tree the map reads
+   (the PC tree, the Quest host and scripting trees, the Android tree), so it is the foreman's or the test agent's. A builder
+   writes only its own rows by hand, line-exact (`nevr-test-row`, section 4, says what that means); the batch checks them
+   with `go -C tools test ./internal/testmap`. `just test-changed` measures your branch from its nearest base, so a missing
+   row for one of your files fails it, naming the file.
 7. **A rebase continue strips `#` headings from the message.** The evidence headings start with `##`. Write the
    message to a file and commit with `git commit --cleanup=whitespace -F <file>`; after any rebase, read the message
    back (`git log -1 --format=%B`) and restore it the same way.
-8. **Delete only by exact path.** `rm` takes the literal absolute path of a file your own command made, under your own
-   scratch directory, never a shell variable or a glob.
-9. **No job counts, no game.** Never pass `-j` or `--parallel`; the build script the seat gives you sets the build
-   host's limits. Never run `wine` or `echovr.exe` yourself. The one GTest the seam names runs through that script,
-   with its own `WINEPREFIX`.
+8. **Delete only by a literal path.** Every `rm` in a skill, a script or a brief takes the literal absolute path of a file
+   your own command made under your own scratch directory, or a `"${VAR:?}"`-guarded path; never a bare `$VAR`, `$VAR/*` or
+   a glob. A directory goes by AGENTS.md "Working practices"
+   (Scratch is per agent): move the finished items into a holding directory under your own scratch root, list it, then
+   `rm -r -- <literal holding dir>`; that is the one recursive removal.
+9. **Build-host limits.** A build, verify or test runs under `nice -n 19` with `CMAKE_BUILD_PARALLEL_LEVEL=8` and
+   `VCPKG_MAX_CONCURRENCY=8` in the environment, `GOMAXPROCS=4` for Go, and `-p 2` on `go test`. Never pass `-j` or
+   `--parallel` (AGENTS.md "Builds"). Run ONE full build per seat at a time, and never interrupt another seat's build:
+   wait while two or more `ninja` run. Never run `echovr.exe` yourself; for `wine`, see trap 17.
 10. **NOT_READY is not NOT_OFFERED.** One home: `nevr-combat-message`, section 5 (the retry rule of plugin API v10).
 11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
     `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the
     message names that tree (`git rev-parse HEAD^{tree}`); a reword needs `git -c core.commentChar=';'` or
-    `--cleanup=whitespace`, because the default cleanup strips the `## ` headings.
+    `--cleanup=whitespace`, because the default cleanup strips the `## ` headings. The tree line holds the literal
+    40-hex output of `git rev-parse HEAD^{tree}`, run AFTER the last rebase or amend; never a shell variable's name or an
+    escaped `$TREE` (`commit-evidence` does not catch that). A cherry-pick onto a moved base changes the tree, so the
+    line is rewritten after it.
 12. **Run test binaries in place.** Run a GTest binary from `build/<preset>/bin`, or through `just test-auth-unit <bin>` with
     `GTEST_FILTER`. A copy of the executable elsewhere misses its plugin fixture DLLs and fails for no reason of yours.
 13. **The shell's greps are not the system's.** In a script use `/usr/bin/grep`, not an interactive alias. Wine logs end each line in CR (`tr -d '\r'`). In zsh `$REF:path` is a history modifier: write `${REF}:path`.
-14. **A worktree needs its inputs once.** A worktree made before a change to the worktree inputs needs `just worktree-setup`
-    once before `just build`. Scratch goes under the work root, never in `/tmp`.
+14. **A worktree needs its inputs once.** A new worktree, or one made before a change to the worktree inputs, needs
+    `just worktree-setup` once before `just build` or any check that reads `gen/` or `extern/`. Scratch goes under the
+    work root, never in `/tmp`.
 15. **A verdict survives a rebase only when the patch does.** `git patch-id --stable` equal before and after means the
     reviewed patch is unchanged; a conflict resolution that changes a hunk is a new patch and needs a new review.
 16. **A deleted or renamed path must leave the docs.** A piece that deletes or renames a path searches the tree for
     the old one (`git grep -n -F <path>`) and fixes every doc line that names it, a path in backticks included. Before
-    you commit run `python3 tools/verify_doc_paths.py`: the release has FAIL lines of its own, so compare with the base
-    and fix the ones your piece adds. A reviewer's `git grep` does not run that check; the test agent's batch does.
+    you commit run `just worktree-setup` in the new worktree, THEN `python3 tools/verify_doc_paths.py`: without `gen/` and
+    `extern/` the tool prints one hint line saying so and exits 1, which is a checkout state and not a docs seam. The
+    release can have FAIL lines of its own, so compare with the base and fix the ones your piece adds. A reviewer's
+    `git grep` does not run that check; the test agent's batch does.
+17. **Wine under a GTest has a prefix of its own.** `just test-auth-unit` and `just test-scripting` make and use a throwaway
+    Wine prefix with a `z:` drive under the work root (`tools/lib/wine_prefix.sh` is the one home; AGENTS.md "Builds"
+    states the contract). A builder never runs `wine` by hand and never touches the system default prefix. A test whose paths go through `z:`
+    fails or crashes in a prefix without it, for a reason that is not the code's (`tools/lib/wine_prefix.sh`, its header).
+    Run through the recipe; when it stops naming a prefix that has lost `z:`, report that message, and do not repair the
+    prefix by hand.
+18. **A change of language standard or of a shared header proves itself on every tree that compiles it.** A piece that
+    changes `CMAKE_CXX_STANDARD`, a compiler flag or a header another target includes builds each of: the PC tree
+    (`just build`), the plugin-dev tree (`just preset=mingw-plugin-dev build`), the Quest build (`just build-android`), and
+    every Quest host and scripting tree the map names for the changed paths (`grep -n 'test-quest-' justfile`;
+    `tools/test_map`). The commit's "Commands and results" lists each tree with its exit code, and names each tree it could
+    not build (store files, an NDK that is not installed) with the reason. A chosen few is the miss that lets a compile
+    regression into a release.
+19. **The report says what the builder left and could not measure.** The report ends with: the scratch files and
+    directories the piece made, and the `ls` of their parent after the removal of trap 8; each claim it could not measure,
+    with the reason; and a "Drift" section listing every fact of the brief or of a skill that the tree contradicted (the
+    claim, the command that showed it, what it would have broken). An empty section says "none found" and names what was
+    checked.
 
 ## The commit
 
@@ -109,12 +139,16 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] Worktree is the one the seat's brief names.
 - [ ] Test red on the base for the stated reason, green on the tip.
 - [ ] Only the listed files changed (`git diff --name-only <base>..HEAD`).
-- [ ] A path the piece deletes or renames is named in no doc: `python3 tools/verify_doc_paths.py` adds no FAIL line.
+- [ ] A path the piece deletes or renames is named in no doc: after `just worktree-setup`, `python3 tools/verify_doc_paths.py`
+      adds no FAIL line.
 - [ ] Log record present and asserted by a test.
 - [ ] One mutant per changed line of behaviour, each red; restored tree green.
-- [ ] No trap of the sixteen in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+- [ ] No trap of the nineteen in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type).
-- [ ] Map rows added by hand for each new file; `just test-map` is left to the seat that has the build trees.
+- [ ] Map rows added by hand, line-exact, for each new file; `just test-map` is left to the seat that has the build trees.
+- [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.
-- [ ] Commit identity verified; evidence check exits 0; message read back after any rebase.
+- [ ] Commit identity verified; evidence check exits 0; the tree line is the literal `git rev-parse HEAD^{tree}`; message
+      read back after any rebase.
+- [ ] Scratch removed by literal path; the report names what could not be measured and any drift (trap 19).
 - [ ] Branch and tip sha reported; nothing pushed unless the brief says so.

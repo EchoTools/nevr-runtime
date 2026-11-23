@@ -54,10 +54,16 @@ The map is one file per directory, `tools/test_map/components/<dir with / writte
 writes the map. A seat with no build trees (a builder) writes only its own rows by hand, and the foreman's or the test
 agent's batch checks them (`go -C tools test ./internal/testmap`).
 
+- **Line-exact** means the bytes `just test-map` would write: one compact JSON object per line, no spaces, the form of
+  `json.dumps(row, separators=(",", ":"), ensure_ascii=False)`; rows in path order; and each `tests` list in the
+  generator's order, the `build` target first, then the map's other targets, then the ids by kind (gtest, just, go,
+  pytest), each group alphabetical (`Map.Order` in `tools/internal/testmap/testmap.go`). A row out of order is a finding
+  the batch's `go -C tools test ./internal/testmap` reports.
 - For each file you add, copy the row of its nearest sibling in the same file and change the path and the test ids.
   A test file's own row names its `gtest:<target>`; the code file's row names `build` and the gtest that compiles it.
 - A new directory gets a new component file with its header line (copy the header of an existing file).
-- A deleted file's row goes, and every row that names a deleted test id loses that id.
+- A deleted file's row goes, and every row that names a deleted test id loses that id. `just test-changed` prints a
+  deleted test's id as `REMOVED <id>: <why>; not run`: that is no failure (AGENTS.md "Builds").
 - A file with no test of its own (a doc, a skill) gets a `"none":"<why>"` row, as its siblings do.
 - Insert in path order. Two seams that add rows at the same place conflict harmlessly: keep both, sorted.
 
@@ -82,5 +88,5 @@ Paste the mutants and the timings in the commit message's "Mutants" and "Command
 - [ ] Every literal other than 0 and 1 named; no sleeps; no network.
 - [ ] Numbers in two homes tied by a case; log records read back from what the code wrote.
 - [ ] Target wired by the convention the seam names; justfile and CMakeLists.txt untouched under the combat core.
-- [ ] One map row per new file, by hand, sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
+- [ ] One map row per new file, by hand, line-exact and sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
 - [ ] One mutant per changed line, each red, quoted; restored tree green; run time quoted.
