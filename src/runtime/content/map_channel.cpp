@@ -217,7 +217,8 @@ void OnMount(const nevr_resource_sets::MountReport& report) {
   State* st = g_state;
   if (st == nullptr) return;
   // Each mount decides only the grants made since the one before it: a map an earlier mount took is not decided again.
-  GrantLedger::Taken taken = st->ledger.Take();
+  // A grant whose set the worker registered after this mount took its sets waits for the next mount's decision (AwaitsLaterMount).
+  GrantLedger::Taken taken = st->ledger.Take(&nevr_resource_sets::AwaitsLaterMount);
   const MountDecision decision = DecideMount(
       taken.granted, MountedOwners(nevr_resource_sets::ReportJson()),
       [](const std::string& owner) {

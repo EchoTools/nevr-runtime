@@ -103,6 +103,7 @@ struct Observed {
   std::vector<std::pair<std::string, std::string>> refusals;  // (owner, reason)
   bool mapLevelListed = false;
   bool servedYet = true;
+  bool reportNamesArena = false;  // the registry's report (ReportJson, what the map channel's observer reads) names "map:arena"
 };
 Observed g_observed;
 int g_manager = 0;  // a manager the resolver asks about; the fake stock answers for every manager
@@ -116,6 +117,7 @@ void Observe(const nevr_resource_sets::MountReport& report) {
   g_observed.mapLevelListed = std::find(levels.begin(), levels.end(), kMapLevel) != levels.end();
   g_observed.servedYet =
       nevr_resource_sets::ManagerFor(&g_manager, nevr_resource_sets::kLevelRootType, kMapLevel) != nullptr;
+  g_observed.reportNamesArena = nevr_resource_sets::ReportJson().find("\"map:arena\"") != std::string::npos;
 }
 
 class MapFileSetTest : public ::testing::Test {
@@ -375,6 +377,50 @@ TEST_F(MapFileSetTest, ALaterMountKeepsEarlierSetsServedAndTellsTheObserverEachT
   EXPECT_TRUE(LevelMounted(kMapLevel));
   sets::OnFrame(true);
   EXPECT_EQ(g_observed.calls, 2) << "one mount per request";
+}
+
+// The map channel's observer decides a later mount from the registry's report (ReportJson): the set that mount took is in it while
+// the observer runs, before its shadow is served, so a join held for that map is released from the mount that serves it.
+TEST_F(MapFileSetTest, ALaterMountsObserverReadsTheSetItMountedInTheReportBeforeItIsServed) {
+  sets::SetMountObserver(&Observe);
+  RegisterPluginSet();
+  Mount();
+  ASSERT_EQ(g_observed.calls, 1);
+  EXPECT_FALSE(g_observed.reportNamesArena);
+  ASSERT_TRUE(Register(Held(MapLevel().Build())).ok());
+  sets::MountLaterSets();
+  sets::OnFrame(true);
+  ASSERT_EQ(g_observed.calls, 2);
+  EXPECT_TRUE(g_observed.reportNamesArena);
+  EXPECT_FALSE(g_observed.servedYet);
+}
+
+// A map set registered after the run's first mount waits for the next later mount: until that mount takes it, the observer of a
+// mount that ran meanwhile must keep the map's grant for the next one, not withdraw it (AwaitsLaterMount). Ported from C-Luddy's
+// AwaitsLaterMount (65abd5844).
+TEST_F(MapFileSetTest, AMapSetRegisteredAfterTheMountAwaitsTheNextLaterMount) {
+  sets::SetMountObserver(&Observe);
+  RegisterPluginSet();
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:arena"));
+  Mount();
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:arena")) << "nothing of it is registered";
+  ASSERT_TRUE(Register(Held(MapLevel().Build())).ok());
+  EXPECT_TRUE(sets::AwaitsLaterMount("map:arena"));
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:other"));
+  sets::MountLaterSets();
+  sets::OnFrame(true);
+  ASSERT_EQ(g_observed.calls, 2);
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:arena")) << "the later mount took it";
+}
+
+// A map set registered before the run's first mount is that mount's: it never waits for a later one, before or after it.
+TEST_F(MapFileSetTest, AMapSetRegisteredBeforeTheFirstMountNeverAwaitsALaterMount) {
+  sets::SetMountObserver(&Observe);
+  ASSERT_TRUE(Register(Held(MapLevel().Build())).ok());
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:arena")) << "the first mount takes every set held by then";
+  Mount();
+  ASSERT_EQ(g_observed.calls, 1);
+  EXPECT_FALSE(sets::AwaitsLaterMount("map:arena"));
 }
 
 int g_publishes = 0;

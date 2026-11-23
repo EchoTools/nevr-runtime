@@ -55,6 +55,11 @@ void MountWhenReady();
 // it does nothing: the first mount takes every set registered by then.
 void MountLaterSets();
 
+// True when a map set of `owner` ("map:<id>") is registered and waits for the next later mount (Registry::AwaitsMount): the mount
+// running now, if any, did not take it. The mount observer keeps such a grant for the next mount's decision. Any thread.
+// Ported from C-Luddy's AwaitsLaterMount (65abd5844).
+bool AwaitsLaterMount(const std::string& owner);
+
 // The resolver hook's note of each request: the first one tells the mount the game's boot package sets are all read.
 void NoteRequest();
 

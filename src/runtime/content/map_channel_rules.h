@@ -77,10 +77,26 @@ class GrantLedger {
 
   /// Hands over everything and empties the ledger: each mount decides only the grants made since the one before it.
   Taken Take() {
+    return Take([](const std::string&) { return false; });
+  }
+
+  /// As Take(), but an owner `awaits` names (its set is registered and waits for the next later mount, which the running mount did
+  /// not take) stays in the ledger for the next Take, and so does each hold whose mount granted such an owner: the running mount's
+  /// decision would withdraw a map about to be served, or release joins into it. Ported from C-Luddy's AwaitsLaterMount (65abd5844).
+  template <class Awaits>
+  Taken Take(Awaits&& awaits) {
     Taken taken;
     std::lock_guard<std::mutex> lock(mutex_);
-    taken.granted.swap(granted_);
-    taken.holds.swap(holds_);
+    std::vector<std::string> kept;
+    for (std::string& owner : granted_) (awaits(owner) ? kept : taken.granted).push_back(std::move(owner));
+    granted_.swap(kept);
+    std::vector<std::pair<std::string, nevr_maps::MountReport>> held;
+    for (auto& hold : holds_) {
+      bool waits = false;
+      for (const std::string& owner : GrantedOwners(hold.second)) waits = waits || awaits(owner);
+      (waits ? held : taken.holds).push_back(std::move(hold));
+    }
+    holds_.swap(held);
     return taken;
   }
 

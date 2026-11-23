@@ -95,6 +95,27 @@ TEST(GrantLedger, TakeHandsOverEveryGrantAndHoldOnceAndEmptiesTheLedger) {
   EXPECT_EQ(ledger.Take().granted, std::vector<std::string>{"map:d"});
 }
 
+// A grant whose set is registered but waits for the next later mount (the worker registered it after the running mount took its
+// sets) is not decided by the running mount's observer: it stays for the next Take, and so does the server hold whose mount granted
+// it, so neither a withdrawal nor a release comes before the set is served. Ported from C-Luddy's AwaitsLaterMount (65abd5844).
+TEST(GrantLedger, AGrantThatAwaitsTheNextLaterMountAndItsHoldStayForTheNextTake) {
+  GrantLedger ledger;
+  ledger.Grant(Mounted({"arena_a", "arena_b"}));
+  ledger.Hold("g_b", Mounted({"arena_b"}));
+  ledger.Hold("g_a", Mounted({"arena_a"}));
+  const auto awaits_b = [](const std::string& owner) { return owner == "map:arena_b"; };
+  const GrantLedger::Taken first = ledger.Take(awaits_b);
+  EXPECT_EQ(first.granted, std::vector<std::string>{"map:arena_a"});
+  ASSERT_EQ(first.holds.size(), 1u);
+  EXPECT_EQ(first.holds[0].first, "g_a");
+
+  const GrantLedger::Taken second = ledger.Take([](const std::string&) { return false; });
+  EXPECT_EQ(second.granted, std::vector<std::string>{"map:arena_b"});
+  ASSERT_EQ(second.holds.size(), 1u);
+  EXPECT_EQ(second.holds[0].first, "g_b");
+  EXPECT_TRUE(ledger.Take([](const std::string&) { return false; }).granted.empty());
+}
+
 TEST(FinishServerGroup, AFailedFetchTellsTheHoldAndMountsNothing) {
   GrantLedger ledger;
   std::vector<std::string> failed;

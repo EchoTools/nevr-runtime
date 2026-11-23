@@ -868,6 +868,11 @@ void MountWhenReady() {
   }
 }
 
+bool AwaitsLaterMount(const std::string& owner) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_registry.AwaitsMount(owner);
+}
+
 void MountLaterSets() { g_laterPending.store(true); }
 
 void NoteRequest() {

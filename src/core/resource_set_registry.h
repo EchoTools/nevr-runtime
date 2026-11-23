@@ -216,6 +216,9 @@ class Registry {
   bool abandoned() const { return abandoned_; }
   // The map sets held but not yet mounted: registered after the first mount and waiting for MountLater. 0 before the first mount.
   std::size_t pending() const;
+  // True when a set of `owner` is held and waits for the next MountLater: registered after the first mount, not mounted by any mount
+  // yet. False before the first mount (the first mount takes every set held by then).
+  bool AwaitsMount(const std::string& owner) const;
   // The shadows the later mounts replaced, kept for the process.
   std::size_t retired_shadows() const { return retired_.size(); }
   // The shadow the resolver hook uses, or null before the mount or when no set was mounted.

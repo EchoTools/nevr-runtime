@@ -357,6 +357,14 @@ MountReport Registry::MountLater(const StockView& stock) {
 
 std::size_t Registry::pending() const { return mounted_ ? sets_.size() - mountedOrder_.size() : 0; }
 
+bool Registry::AwaitsMount(const std::string& owner) const {
+  if (!mounted_) return false;
+  for (const std::unique_ptr<Set>& set : sets_) {
+    if (set->plugin == owner && !IsMountedSet(set.get())) return true;
+  }
+  return false;
+}
+
 void Registry::MountPending(const StockView& stock, MountReport* out) {
   MountReport& report = *out;
   report.earlier_sets = mountedOrder_.size();
