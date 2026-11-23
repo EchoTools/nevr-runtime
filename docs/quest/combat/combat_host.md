@@ -38,6 +38,6 @@ role, the peer): the records of each combat component are listed in that compone
 
 The layout of the combat directories, their tests and their test-map files is decided once, in `docs/adr/0050-combat-message-schema.md` section 10.
 Under that layout a test is a fragment `<stem>_test.cmake` that defines its target and appends its name to `NEVR_COMBAT_TESTS`;
-`src/combat/CMakeLists.txt` includes every fragment it finds under `src/combat/tests/` and `src/combat/<component>/tests/`, and writes the names to
+`src/combat/CMakeLists.txt` includes every fragment it finds under `src/combat/tests/` and `src/combat/<dir>/tests/`, and writes the names to
 `combat_tests.list` in the build directory, which the whole run of `just test-auth-unit` reads. A named run (`just test-auth-unit <target>`) needs
 no list. A new combat test therefore edits neither the justfile nor a CMakeLists.txt.
