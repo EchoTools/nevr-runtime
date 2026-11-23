@@ -239,6 +239,8 @@ set(PATCHES_SOURCES
     "patch/equipment_refire.cpp"
     # #2410: a clear of the new unlocks made while a profile update is unacknowledged is sent after it (pure logic in new_unlocks_clear_rules.h).
     "patch/new_unlocks_clear.cpp"
+    # S56b: the one detour on echovr.exe's ovr_GetInputState wrapper and its filter list (pure logic in input_filter_rules.h).
+    "patch/input_filter_hook.cpp"
     # #896, #906: the UI text writer (pure logic in ui_text.h).
     "patch/ui_text.cpp"
     "patch/ui_texture_mips.cpp"
