@@ -1,6 +1,8 @@
 {"component":"src/combat/drone/tests","dir":"src/combat/drone/tests"}
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cmake","tests":["gtest:test_drone_kill_targets"]}
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cpp","tests":["build","gtest:test_drone_kill_targets"]}
+{"file":"src/combat/drone/tests/drone_killed_rules_test.cmake","tests":["gtest:test_drone_killed_rules"]}
+{"file":"src/combat/drone/tests/drone_killed_rules_test.cpp","tests":["build","gtest:test_drone_killed_rules"]}
 {"file":"src/combat/drone/tests/drone_muzzle_targets_test.cmake","tests":["gtest:test_drone_muzzle_targets"]}
 {"file":"src/combat/drone/tests/drone_muzzle_targets_test.cpp","tests":["build","gtest:test_drone_muzzle_targets"]}
 {"file":"src/combat/drone/tests/fire_bullet_local_test.cmake","tests":["gtest:test_fire_bullet_local"]}
