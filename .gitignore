@@ -165,6 +165,7 @@ dump.rdb
 !.claude/skills/nevr-builder/
 !.claude/skills/nevr-test-row/
 !.claude/skills/nevr-reconstruct/
+!.claude/skills/nevr-hook-bind/
 !.claude/agents/
 .claude/agents/*
 !.claude/agents/nevr-runtime-engineer.md
