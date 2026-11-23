@@ -1,5 +1,8 @@
 """The scenario runner's pure parts: loading, variable substitution, state checks."""
+import os
 import pathlib
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -8,6 +11,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scenari
 import run_scenario  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+SCENARIO_DIR = REPO / "tools" / "scenario"
+WORK_ROOT_VARIABLES = ("NEVR_RUNTIME_WORK_ROOT", "NEVR_WORK_ROOT")
+SUBPROCESS_TIMEOUT_SECONDS = 120
+# A refusal exits at once; a control that sent its command would wait for a reply that never comes.
+REFUSAL_WAIT_SECONDS = 20
+CONTROL_REFUSAL_EXIT = 1  # control.py refuses with SystemExit(message)
+SCRIPT_REFUSAL_EXIT = 2  # run_scenario.py and run_all.py return 2 for a refusal, as they do for a bad DLL
 
 
 class LoadScenarioTest(unittest.TestCase):
@@ -382,3 +392,92 @@ class LoadavgTest(unittest.TestCase):
 
     def test_an_unreadable_file_gives_none_not_an_exception(self):
         self.assertIsNone(run_scenario.read_loadavg(pathlib.Path("/nonexistent/loadavg")))
+
+
+class WorkRootAtUseTest(unittest.TestCase):
+    """The scenario scripts name the work root when a run needs it, never at import. Outside a checkout with
+    $NEVR_RUNTIME_WORK_ROOT unset, importing them works, and a run that would write refuses in one line."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.here = pathlib.Path(directory.name)
+
+    def outside(self, args, timeout=SUBPROCESS_TIMEOUT_SECONDS):
+        env = {key: value for key, value in os.environ.items() if key not in WORK_ROOT_VARIABLES}
+        env["GIT_CEILING_DIRECTORIES"] = str(self.here.parent)
+        return subprocess.run([sys.executable, *args], cwd=self.here, env=env,
+                              capture_output=True, text=True, timeout=timeout)
+
+    def fake_scenario_build(self):
+        build = self.here / "build"
+        build.mkdir()
+        (build / "BugSplat64.dll").write_bytes(b"host")
+        (build / "nevr-runtime.dll").write_bytes(run_scenario.MARKER)
+        return build / "BugSplat64.dll"
+
+    def test_control_imports_outside_a_checkout(self):
+        result = self.outside(["-c", f"import sys; sys.path.insert(0, {str(SCENARIO_DIR)!r}); import control"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_control_refuses_in_one_line_and_sends_nothing(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        result = self.outside([str(SCENARIO_DIR / "control.py"), "--port", str(port), '{"op":"state"}'],
+                              timeout=REFUSAL_WAIT_SECONDS)
+        self.assertEqual(result.returncode, CONTROL_REFUSAL_EXIT, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("NEVR_RUNTIME_WORK_ROOT is not set", result.stderr)
+        listener.settimeout(0)
+        with self.assertRaises(BlockingIOError):
+            listener.accept()
+
+    def test_control_names_the_same_log_inside_a_checkout(self):
+        import control
+        import work_root
+        self.assertEqual(control.log_path(), work_root.work_root() / "control-log.jsonl")
+
+    def test_run_scenario_imports_outside_a_checkout(self):
+        result = self.outside(["-c", f"import sys; sys.path.insert(0, {str(SCENARIO_DIR)!r}); import run_scenario"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_run_scenario_refuses_a_run_folder_in_one_line(self):
+        dll = self.fake_scenario_build()
+        result = self.outside([str(SCENARIO_DIR / "run_scenario.py"), str(SCENARIO_DIR / "smoke.yaml"),
+                               "--dll", str(dll)])
+        self.assertEqual(result.returncode, SCRIPT_REFUSAL_EXIT, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("NEVR_RUNTIME_WORK_ROOT is not set", result.stderr)
+
+    def test_run_all_refuses_a_suite_folder_in_one_line(self):
+        dll = self.fake_scenario_build()
+        result = self.outside([str(SCENARIO_DIR / "run_all.py"), "--dll", str(dll)])
+        self.assertEqual(result.returncode, SCRIPT_REFUSAL_EXIT, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("NEVR_RUNTIME_WORK_ROOT is not set", result.stderr)
+
+    def test_run_scenario_names_its_scratch_inside_a_checkout(self):
+        import work_root
+        self.assertEqual(run_scenario.scratch_root(), work_root.work_root() / "scenario-runs")
+
+    def test_run_all_puts_each_suite_under_the_work_root_inside_a_checkout(self):
+        import run_all
+        from unittest import mock
+        root = self.here / "root"
+        calls = []
+
+        def fake_main(argv):
+            calls.append(argv)
+            return 1
+
+        with mock.patch.dict(os.environ, {"NEVR_RUNTIME_WORK_ROOT": str(root)}), \
+                mock.patch.object(run_scenario, "main", fake_main):
+            run_all.main(["--dll", str(self.here / "BugSplat64.dll")])
+        self.assertTrue(calls)
+        scenario_folder = pathlib.Path(calls[0][calls[0].index("--out") + 1])
+        self.assertEqual(scenario_folder.parent.parent, root / "scenario-runs")

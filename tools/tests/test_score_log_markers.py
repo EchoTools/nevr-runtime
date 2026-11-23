@@ -13,11 +13,16 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import work_root  # noqa: E402
 SCORE_LOG = REPO / "tests" / "smoke" / "score-log.sh"
-SCRATCH_ROOT = work_root.test_scratch()
+SUBPROCESS_TIMEOUT_SECONDS = 120
+
+
+def scratch_root() -> pathlib.Path:
+    """The work root's test scratch, named when a test makes its directory, never at import."""
+    return work_root.test_scratch()
 
 
 def score(log: str, group: str = "server") -> subprocess.CompletedProcess[str]:
-    with tempfile.TemporaryDirectory(prefix="score-log-markers-", dir=SCRATCH_ROOT) as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="score-log-markers-", dir=scratch_root()) as temp_dir:
         temp = pathlib.Path(temp_dir)
         log_path = temp / "captured.log"
         log_path.write_text(log, encoding="utf-8")
@@ -163,6 +168,28 @@ class CurrentSmokeMarkerTest(unittest.TestCase):
         self.assertIn("FAIL", row(no_session.stdout, "C12"))
         base = score("[NEVR.GAMESERVER] [SAVE_LOADOUT] No game base address\n", group="client")
         self.assertIn("FAIL", row(base.stdout, "C12"))
+
+
+class ImportOutsideCheckoutTest(unittest.TestCase):
+    """The module names the work root when a test makes its directory, never at import: outside a checkout with
+    $NEVR_RUNTIME_WORK_ROOT unset, pytest can still collect the file."""
+
+    def test_the_module_imports_outside_a_checkout_without_the_work_root(self):
+        probe = ("import importlib.util, sys\n"
+                 "spec = importlib.util.spec_from_file_location('score_log_markers_probe', sys.argv[1])\n"
+                 "module = importlib.util.module_from_spec(spec)\n"
+                 "spec.loader.exec_module(module)\n"
+                 "print('imported')\n")
+        with tempfile.TemporaryDirectory() as here:
+            environment = {key: value for key, value in os.environ.items()
+                           if key not in ("NEVR_RUNTIME_WORK_ROOT", "NEVR_WORK_ROOT")}
+            environment["GIT_CEILING_DIRECTORIES"] = str(pathlib.Path(here).parent)
+            result = subprocess.run([sys.executable, "-c", probe, str(pathlib.Path(__file__).resolve())],
+                                    cwd=here, env=environment, capture_output=True, text=True, check=False,
+                                    timeout=SUBPROCESS_TIMEOUT_SECONDS)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("imported", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":

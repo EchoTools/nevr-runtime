@@ -26,8 +26,13 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import work_root  # noqa: E402
 
-LOG = work_root.work_root() / "control-log.jsonl"
 PORT_LINE = re.compile(r"\[NEVR\.SCENARIO\] control listening on 127\.0\.0\.1:(\d+)")
+
+
+def log_path() -> pathlib.Path:
+    """control-log.jsonl in the work root: named when a command is logged, never at import (outside a checkout
+    with no $NEVR_RUNTIME_WORK_ROOT the root cannot be named, and a command is refused before it is sent)."""
+    return work_root.work_root() / "control-log.jsonl"
 
 
 def port_from_log(path: pathlib.Path) -> int:
@@ -63,11 +68,15 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
     command = json.loads(args.command)
     port = args.port if args.port is not None else port_from_log(args.log)
+    try:
+        log = log_path()
+    except work_root.WorkRootUnknown as exc:
+        raise SystemExit(f"control.py: refused, the command is not sent: {exc}")
     reply = call(port, command)
     record = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
               "port": port, "command": command, "reply": reply}
-    work_root.ensure_dir(LOG.parent, work_root.ROOT_PURPOSE, work_root.ROOT_REMOVED)
-    with LOG.open("a") as f:
+    work_root.ensure_dir(log.parent, work_root.ROOT_PURPOSE, work_root.ROOT_REMOVED)
+    with log.open("a") as f:
         f.write(json.dumps(record) + "\n")
     print(json.dumps(reply, indent=2))
     return 0 if reply.get("ok") else 1

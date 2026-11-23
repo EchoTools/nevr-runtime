@@ -37,10 +37,17 @@ import work_root  # noqa: E402
 import host_stop_cause  # noqa: E402
 
 DEFAULT_DLL = REPO / "build/mingw-scenario/bin/BugSplat64.dll"
-SCRATCH = work_root.work_root() / "scenario-runs"
 SCRATCH_PURPOSE = ("Runs of the social scenario harness (tools/scenario/run_scenario.py and run_all.py): "
                    "one directory per run or suite, with the console log, the game's JSONL log and result.json.")
 SCRATCH_REMOVED = "when the PR that cites a run merges, unless the PR keeps it as evidence."
+# The exit code of a refusal: the run or suite did not start (run_all.py returns it too).
+REFUSED_EXIT = 2
+
+
+def scratch_root() -> pathlib.Path:
+    """The folder the scenario runs write under, in the work root: named when a run needs it, never at import
+    (outside a checkout with no $NEVR_RUNTIME_WORK_ROOT the root cannot be named; a run given --out needs none)."""
+    return work_root.work_root() / "scenario-runs"
 
 
 @functools.lru_cache(maxsize=None)
@@ -601,10 +608,14 @@ def main(argv: list[str]) -> int:
     if not args.dll.is_file() or not runtime.is_file() or MARKER not in runtime.read_bytes():
         print(f"ERROR: {args.dll} is not a scenario build (missing, or its {runtime.name} is missing or has no {MARKER.decode()}); "
               "run `just preset=mingw-scenario build`", file=sys.stderr)
-        return 2
+        return REFUSED_EXIT
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
-    out = args.out or SCRATCH / f"{stamp}-{scenario['name']}"
-    work_root.ensure_dir(out, SCRATCH_PURPOSE, SCRATCH_REMOVED)
+    try:
+        out = args.out or scratch_root() / f"{stamp}-{scenario['name']}"
+        work_root.ensure_dir(out, SCRATCH_PURPOSE, SCRATCH_REMOVED)
+    except work_root.WorkRootUnknown as exc:
+        print(f"ERROR: no run folder: {exc}", file=sys.stderr)
+        return REFUSED_EXIT
 
     loadavg_start = read_loadavg()
     run = Run(scenario, args.dll, out, args.config, creds=args.creds)

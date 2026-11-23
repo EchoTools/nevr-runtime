@@ -39,10 +39,14 @@ def main(argv: list[str]) -> int:
     scenarios = sorted(SCENARIOS.glob("*.yaml"))
     if not scenarios:
         print(f"ERROR: no scenarios in {SCENARIOS}", file=sys.stderr)
-        return 2
+        return run_scenario.REFUSED_EXIT
     stamp = datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
-    out = args.out or run_scenario.SCRATCH / f"{stamp}-suite"
-    run_scenario.work_root.ensure_dir(out, run_scenario.SCRATCH_PURPOSE, run_scenario.SCRATCH_REMOVED)
+    try:
+        out = args.out or run_scenario.scratch_root() / f"{stamp}-suite"
+        run_scenario.work_root.ensure_dir(out, run_scenario.SCRATCH_PURPOSE, run_scenario.SCRATCH_REMOVED)
+    except run_scenario.work_root.WorkRootUnknown as exc:
+        print(f"ERROR: no suite folder: {exc}", file=sys.stderr)
+        return run_scenario.REFUSED_EXIT
     print(f"suite: {len(scenarios)} scenarios -> {out}", flush=True)
 
     rows = []
