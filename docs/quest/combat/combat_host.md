@@ -1,7 +1,9 @@
 # Combat host, the combat core's port
 
 Files: `src/combat/combat_host.h` (the port), `src/combat/tests/combat_host_fake.h` (the fake edge), `src/combat/tests/combat_host_test.cpp` and
-`src/combat/tests/combat_host_test.cmake` (its test, target `test_combat_host`), `src/combat/CMakeLists.txt` (picks up the test fragments).
+`src/combat/tests/combat_host_test.cmake` (its test, target `test_combat_host`), `src/combat/combat_host_windows.h` and `src/combat/combat_host_windows.cpp` (the PC
+edge, in the static library `nevr_combat`), `src/combat/tests/combat_host_windows_test.cpp` and `src/combat/tests/combat_host_windows_test.cmake` (its test, target
+`test_combat_host_windows`), `src/combat/CMakeLists.txt` (defines `nevr_combat` and picks up the test fragments).
 
 ## What the port is
 
@@ -25,11 +27,54 @@ edge exists.
 
 - **The fake**, `nevr_combat::FakeHost`: records every send and log record, answers the status, authority peer and clock a test sets, and delivers a
   message to the listener registered for its type (`Deliver`), or reports `kNoHandler`. Every rule is proven on it first.
-- **The PC edge** binds the port to `nevr_peer_message::SendTyped`, `AuthorityPeer` and `Dispatch` (`src/runtime/compat/peer_message.h`,
-  `peer_dispatch_rules.h`) and to the plugin ABI's three calls; it is a later seam and is not in the tree.
+- **The PC edge**, `nevr_combat::WindowsHost` (`src/combat/combat_host_windows.h`; "The PC edge" below).
 - Each edge carries `static_assert(nevr_combat::CombatHost<ThatEdge>)`.
 
-## Records
+## The PC edge
+
+`nevr_combat::WindowsHost` binds the port to the host's typed-message half through the plugin ABI's three broadcast calls (`nevr::BroadcastListen`,
+`BroadcastSend` and `BroadcastAuthorityPeer`, `sdk/include/nevr/broadcast.h`; `docs/reference/plugin-broadcast.md`), the way a plugin calls them, so the
+library `nevr_combat` includes no runtime header and `nevr_runtime` links it. It calls `Log()` (`src/core/logging.h`) and does not link `nevr_core`: the final link supplies it
+(`nevr_runtime` lists `nevr_combat` before `nevr_core`; the test defines `Log()` and reads the lines). It holds a copy of the `NevrGameContext` the host built (the part its
+`ctx_size` covers) with `plugin_id` set to `combat`: the core is the one owner of every handler it registers, and `RemoveListeners("combat")` in
+`src/runtime/ext/plugin_broadcast.h` drops them. A null context, or one that ends before the broadcast fields, answers `kNotOffered` for every call.
+Nothing installs it in this tree: a cutover seam builds one `WindowsHost(&context, "server" or "client")`, gives the core a reference and calls `Tick()` once per
+frame.
+
+- **Statuses** convert by value (`HostStatus` and `NevrBroadcastStatus` are tied by `static_assert`s); a value the ABI does not name answers `kSendFailed`, so it is
+  never retried.
+- **Listen and its retry rule.** `Listen` forwards to the host. `kNotReady` (the broadcaster is not up) is answered to the core as it is, and the edge keeps the
+  registration in a table of at most 15 slots, one for each combat message type (`kMaxListeners`): `Tick()` asks the host again for each pending slot, on every
+  frame, until it answers something other than `kNotReady`. Any other answer, `kNotOffered` included, is final: the slot is freed and the host is never asked
+  again. A type already in the table is `kDuplicateType` without asking the host, a zero type or a null handler is `kBadArgument`, and a sixteenth type is
+  `kBadArgument`.
+- **A received message** reaches the core's `Handler` with its sender, type and body through one static trampoline: the host's `user` pointer is the
+  registration slot, which holds the core's handler and user pointer. No allocation per message and no global. A body over 1007 bytes (`nevr::kBroadcastMaxBody`),
+  or a null body with a size, is refused and never reaches the core.
+- **A send** over 1007 bytes is refused by the edge as `kBadArgument` and the host is not asked; any other body goes to the host.
+- **`NowMs`** reads `GetTickCount64`, as the CDN's `WindowsEnv` does; a test hands the constructor a clock.
+- **Frequency** (ADR 0038): `Tick()` runs once per frame once wired. With nothing pending and its record written it does three comparisons (pending, announced, bound): no host call, no
+  allocation, no log. That is read from the code, not measured: "the frame cost of the combat edge's `Tick` when idle" is measured by the cutover that wires it.
+- **Threads:** every call is made on the game thread; the class holds no lock. A `WindowsHost` outlives the host's listeners and is neither copied nor moved,
+  because the host holds the address of each slot.
+
+### Records
+
+All are `[NEVR.COMBAT]` lines in the printf form (`[NEVR.COMBAT] <event> role=<server|client> <key>=<value> ...`; a value with a space, `=`, `"`, `\` or a control
+character is quoted). The structured call of ADR 0027 is not built, so a record is one `Log()` line; the run's header is the logger's. No line carries a body.
+
+| Level | Event and fields | When |
+| --- | --- | --- |
+| Info | `combat broadcast bound listeners=<n>` | once, at the `Tick` after the last pending listen was bound (or at the first `Tick` when every listen was bound at once); again if a later registration is bound |
+| Warning | `combat broadcast not bound kind=<name> type=0x<16 hex digits> status=<name> code=<n> suppressed=<n> consequence="..."` | once for each listen that ended final (`not_offered`, `bad_argument`, `reserved_type`, `duplicate_type` or another status the edge does not retry); `code` is the host's own answer, so a status the ABI does not name keeps its number; a listen has no peer and no body, so the line carries neither; at most 10 in 10 s, the rest counted in the next one's `suppressed` |
+| Warning | `combat broadcast still pending listeners=<n> waited_ms=<n> consequence="..."` | once when a listen has answered `kNotReady` for 60 s (`kPendingWarnMs`); the edge keeps asking every frame, and a later wait is warned again |
+| Info | `<kind> sent` and `<kind> received`, each with `kind=<name> peer=<n> bytes=<n> unlogged_before=<n>` | one per message the host took or the edge delivered (the event form of ADR 0050 section 8); at most 10 per (peer, kind) in 10 s whichever way the message goes, the lines past that counted in the next one's `unlogged_before` (no message is dropped for it); the limiter remembers 15 kinds x 32 peers (the host's `AcceptLimiter::kMaxPeers`) = 480 pairs and forgets the least recently used |
+| Warning | `message refused kind=<name> peer=<n> bytes=<n> reason=<oversize\|undecodable> suppressed=<n>` | a send or a received message the edge refuses; at most 10 in 10 s, the rest counted in the next one's `suppressed` |
+
+`kind` is the message's name without `nevr_combat_` (`veil`, `medigun_beam`, ...; the fifteen of `src/combat/combat_messages.h`), `unknown` for another type.
+The core's own records (`Log(record)`) are written the same way, with its event and fields.
+
+## Records (the core)
 
 The core writes no log line. It states a record through `Log`, and the edge writes it under `[NEVR.COMBAT]` with the run's header (the tag, the
 role, the peer): the records of each combat component are listed in that component's own doc in this directory, and this port has none of its own.

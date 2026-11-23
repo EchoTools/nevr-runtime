@@ -1,5 +1,15 @@
 # The combat core (docs/adr/0050-combat-message-schema.md section 10; docs/quest/combat/combat_host.md). Its code is header-only or
-# built into the target that uses it; this file only picks up the core's tests, so a new combat test touches no shared CMake file.
+# built into the target that uses it, except the PC edge of its port, which is the library below; this file also picks up the core's
+# tests, so a new combat test touches no shared CMake file.
+#
+# nevr_combat: the PC edge of the port (combat_host_windows.cpp). It uses the plugin ABI's broadcast calls and the SDK, and calls
+# Log() (core/logging.h) without linking nevr_core: the final link supplies it (nevr_runtime links nevr_core, and lists nevr_combat
+# before it, because a static library resolves its undefined symbols from libraries that come after it; a test defines Log() itself).
+# It includes no runtime header: nevr_runtime links it, never the reverse. Nothing calls it yet (the cutover seams do).
+add_library(nevr_combat STATIC combat_host_windows.cpp)
+target_include_directories(nevr_combat PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(nevr_combat PUBLIC nevr::plugin_sdk)
+
 #
 # A test is a fragment, `<stem>_test.cmake`, in `src/combat/tests/` or in `src/combat/<component>/tests/`. It defines its target and
 # appends the target's name to the global property NEVR_COMBAT_TESTS. The configure writes the names to

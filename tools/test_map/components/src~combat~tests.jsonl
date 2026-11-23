@@ -2,5 +2,7 @@
 {"file":"src/combat/tests/combat_host_fake.h","tests":["build","gtest:test_combat_host"]}
 {"file":"src/combat/tests/combat_host_test.cmake","tests":["gtest:test_combat_host"]}
 {"file":"src/combat/tests/combat_host_test.cpp","tests":["build","gtest:test_combat_host"]}
+{"file":"src/combat/tests/combat_host_windows_test.cmake","tests":["gtest:test_combat_host_windows"]}
+{"file":"src/combat/tests/combat_host_windows_test.cpp","tests":["build","gtest:test_combat_host_windows"]}
 {"file":"src/combat/tests/combat_messages_test.cmake","tests":["gtest:test_combat_messages"]}
 {"file":"src/combat/tests/combat_messages_test.cpp","tests":["build","gtest:test_combat_messages"]}
