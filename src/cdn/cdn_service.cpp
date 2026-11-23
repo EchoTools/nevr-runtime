@@ -87,7 +87,7 @@ FirstRunResult FirstRun(Env& env, const RunConfig& config, PublishFn publish, co
   // Offline (or the CDN unreachable): the manifest could not be refreshed, but the boot mount handed the engine a complete set from the
   // saved manifest and the objects the store holds, each hashed when it was downloaded. Nothing is missing, so the launch goes on with
   // that set; newer objects of the CDN show at the next launch that reaches it (#2414). A store with a name left out still ends the launch.
-  const bool manifestNotRefreshed = std::string(r.stopped) == kStoppedManifestFailed && lastSetComplete;
+  const bool manifestNotRefreshed = SavedCopyMayServe(r.stopped) && lastSetComplete;
   if (manifestNotRefreshed) {
     out.ok = true;
     env.Event(EventLevel::kWarn, "cdn_first_run",

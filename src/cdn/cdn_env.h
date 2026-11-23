@@ -98,6 +98,9 @@ class Env {
   virtual HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) = 0;
 
   virtual std::uint64_t NowMs() = 0;  // a monotonic millisecond clock
+  // The wall clock, milliseconds since 1970-01-01 UTC, for an age that spans process starts (the saved manifest's, cdn_run.h). 0 when the
+  // platform gives none: a caller then states the age as not measured, never as 0.
+  virtual std::uint64_t UnixMs() { return 0; }
 
   // One structured record. `name` is the event (cdn_start ...); fields are in order.
   virtual void Event(EventLevel level, const char* name, const std::vector<Field>& fields) = 0;

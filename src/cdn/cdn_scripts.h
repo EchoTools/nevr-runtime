@@ -39,7 +39,7 @@ std::vector<std::string> ScriptLabels(const Manifest& manifest, const Platform& 
 bool ListsScript(const Manifest& manifest, const Platform& platform, const std::string& label, std::uint64_t name);
 
 // The one verifier's answer for `manifest` (PLAN-v7 5.6): true when the manifest is part of the signed chain and its signature checks.
-// KNOWN-WRONG #2242: the manifest verifier (the 6.19 signature check) is not in this client, so this answers false, and under
+// KNOWN-WRONG #2787: the manifest verifier (the 6.19 signature check) is not in this client, so this answers false, and under
 // -require-signed-plugins every copy of a label with scripts is refused signed_only.
 bool ManifestVerified(const Manifest& manifest);
 

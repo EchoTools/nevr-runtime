@@ -86,6 +86,7 @@ class FakeEnv : public nevr_cdn::Env {
   int mutating_ops = 0;                    // counts temp writes, commits and atomic writes
   int stop_after = -1;                     // -1: never; otherwise the ops after this many fail
   std::uint64_t clock = 1000;
+  std::uint64_t unix_ms = 0;  // the wall clock (UnixMs); 0 is a platform that gives none
   nevr_cdn::DeviceFacts device = DefaultDevice();  // what QueryDevice reports
   int device_queries = 0;
   std::size_t disk_bytes_left = std::string::npos;  // appends past this many bytes fail (a full disk)
@@ -278,6 +279,7 @@ class FakeEnv : public nevr_cdn::Env {
   }
 
   std::uint64_t NowMs() override { return clock += 3; }
+  std::uint64_t UnixMs() override { return unix_ms; }
 
   void Event(nevr_cdn::EventLevel level, const char* name, const std::vector<nevr_cdn::Field>& fields) override {
     std::string line = std::string("{\"level\":\"") + (level == nevr_cdn::EventLevel::kDebug ? "debug" : level == nevr_cdn::EventLevel::kInfo ? "info" : level == nevr_cdn::EventLevel::kWarn ? "warn" : "error") +

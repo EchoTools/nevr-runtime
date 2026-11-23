@@ -109,6 +109,10 @@ using Publish = std::function<void(std::unique_ptr<Mounted>)>;
 // mounted. A body that was had but is no manifest (a zstd frame with a broken header or no content size, text that is not the manifest's
 // JSON) is "manifest_refused".
 inline constexpr const char* kStoppedManifestFailed = "manifest_failed";
+// True when a run that stopped for `stopped` may go on with the copy the store saved: the manifest could not be had (the request failed,
+// or the body was over its cap), never refused by the parser and never a stop. The one rule the first-run step (cdn_service.cpp,
+// ADR 0045 decision 11) and a server session's demand (cdn_demand.cpp, decision 10) both go on by.
+inline bool SavedCopyMayServe(const std::string& stopped) { return stopped == kStoppedManifestFailed; }
 
 struct RunResult {
   std::size_t fetched = 0;   // blobs stored this run
@@ -153,6 +157,19 @@ std::string BootFetchResultOf(const RunResult& result);
 // The refetch marker and the boot-fetch stamp, beside the saved manifest (ManifestCopyPath).
 std::string BootRefetchPath(const std::string& dir);
 std::string BootFetchStampPath(const std::string& dir);
+
+// The record of the saved manifest (ManifestCopyPath), beside it: the sha256 of the saved bytes (the manifest's version: the CDN keeps
+// each manifest by that hash, ADR 0045 decision 5) and the wall-clock time of the last fetch that got them (Env::UnixMs, 0 when not
+// measured). A fetch writes it each time it saves or confirms the copy; a reader holds the copy to it (ReadSavedManifestChecked).
+std::string SavedManifestRecordPath(const std::string& dir);
+struct SavedManifest {
+  std::string frame;                  // the saved bytes, as published
+  std::string sha256;                 // the record's: the saved bytes hash to it
+  std::uint64_t fetched_unix_ms = 0;  // the last fetch that got them; 0 when not measured
+};
+// Reads the saved manifest held to its record: "" when both were read and the bytes hash to the record's sha256; otherwise why not:
+// no_saved_manifest, no_record (a copy saved by a build that wrote none, or a record that cannot be read), bad_record, saved_mismatch.
+const char* ReadSavedManifestChecked(Env& env, const std::string& dir, const Limits& limits, SavedManifest* out);
 
 // The manifest a fetch mounts for the boot-only labels: a copy of `fetched` in which every entry, record of 0 bytes, script and refusal
 // of a label in `boot_only` is replaced by the boot set's items of that label. A label of `boot_only` the boot set lacks keeps no record.

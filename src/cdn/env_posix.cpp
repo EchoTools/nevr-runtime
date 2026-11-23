@@ -219,6 +219,12 @@ std::uint64_t PosixEnv::NowMs() {
   return static_cast<std::uint64_t>(ts.tv_sec) * kMillisecondsPerSecond + static_cast<std::uint64_t>(ts.tv_nsec) / kNanosecondsPerMillisecond;
 }
 
+std::uint64_t PosixEnv::UnixMs() {
+  timespec ts{};
+  if (::clock_gettime(CLOCK_REALTIME, &ts) != 0) return 0;
+  return static_cast<std::uint64_t>(ts.tv_sec) * kMillisecondsPerSecond + static_cast<std::uint64_t>(ts.tv_nsec) / kNanosecondsPerMillisecond;
+}
+
 void PosixEnv::Event(nevr_cdn::EventLevel level, const char* name, const std::vector<nevr_cdn::Field>& fields) {
   std::vector<sentinel::LogField> list;
   list.reserve(fields.size());

@@ -675,6 +675,131 @@ void TheDemandResolveNeverSavesTheManifest() {
   QCHECK(env.fs_->files[nc::ManifestCopyPath(kDir)] == saved);
 }
 
+// ── the CDN cannot be reached ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// A store warmed by one session, and the manifest the server's fetch saved (FetchAndMount saves it as it was published, ADR 0045 decision
+// 6). Then the CDN is gone: every request fails.
+void WarmThenOffline(const Set& s, FakeEnv& env, Captured& got) {
+  env.windows_sharing = true;
+  s.Serve(env);
+  QCHECK(nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; }).ok);
+  nc::FetchAndMount(env, s.config, got.Sink(), [] { return true; });
+  QCHECK(env.fs_->files.count(nc::ManifestCopyPath(kDir)) == kOne);
+  env.server.clear();
+  env.requests.clear();
+}
+
+// A session whose manifest cannot be fetched resolves from the manifest the store saved and the objects the store holds: the session
+// starts on the cache, and one record says so, with the saved copy's sha256 and age and that it is not verified (the cargo manifest
+// check is not built, ADR 0045 "Not claimed").
+void AnUnreachableCdnResolvesFromTheSavedManifestAndAWarmStore() {
+  const Set s;
+  FakeEnv env;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  const std::size_t sets = got.sets.size();
+  const nc::DemandResult offline = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; });
+  QCHECK(offline.ok);
+  QCHECK(offline.fetched == kNoEntries && offline.from_cache == kFive);
+  QCHECK(got.sets.size() == sets + kOne);
+  QCHECK(GetsOfBlobs(env) == kNoEntries);
+  const cdn_test::Record* used = env.FindRecord("cdn_manifest", "result", "saved_copy");
+  QCHECK(used != nullptr);
+  if (used != nullptr) {
+    QCHECK(used->Get("source") == "saved");
+    QCHECK(used->Get("verified") == "false");
+    QCHECK(!used->Get("fetch_reason").empty());
+    QCHECK(used->Get("sha256") == Sha256Of(env.fs_->files[nc::ManifestCopyPath(kDir)]));
+    QCHECK(used->Get("age_ms") == "-1");  // the fake env has no wall clock: the age is not measured, never 0
+  }
+}
+
+// A saved copy whose bytes are not the ones its record names (written over, or cut short) is never used: the session fails with the
+// fetch's reason, and the record says why the cache was not used.
+void ASavedManifestThatIsNotItsRecordsIsNotUsed() {
+  const Set s;
+  FakeEnv env;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  // The copy stays a manifest that parses; its record names other bytes (a copy written over by something else after the fetch).
+  env.fs_->files[nc::SavedManifestRecordPath(kDir)] =
+      R"({"sha256":")" + Sha256Of("other bytes") + R"(","fetched_unix_ms":0})";
+  const nc::DemandResult offline = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; });
+  QCHECK(!offline.ok);
+  QCHECK(env.FindRecord("cdn_manifest", "result", "saved_copy") == nullptr);
+  const cdn_test::Record* refused = env.FindRecord("cdn_manifest", "result", "no_saved_copy");
+  QCHECK(refused != nullptr && refused->Get("reason") == "saved_mismatch");
+}
+
+// The fallback says how old the saved copy is: the time since the fetch that last got it, on the wall clock.
+void TheFallbackSaysHowOldTheSavedCopyIs() {
+  constexpr std::uint64_t kSavedAtMs = 1795000000000ULL;
+  constexpr std::uint64_t kAgeMs = 90000;
+  const Set s;
+  FakeEnv env;
+  env.unix_ms = kSavedAtMs;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  env.unix_ms = kSavedAtMs + kAgeMs;
+  QCHECK(nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; }).ok);
+  const cdn_test::Record* used = env.FindRecord("cdn_manifest", "result", "saved_copy");
+  QCHECK(used != nullptr && used->Get("age_ms") == std::to_string(kAgeMs));
+}
+
+// A record the fetch cannot write is a Warning, and the copy it would have vouched for is never used.
+void ARecordThatCannotBeWrittenIsAWarningAndTheCopyIsNotUsed() {
+  const Set s;
+  FakeEnv env;
+  env.fail_writes.insert(nc::SavedManifestRecordPath(kDir));
+  Captured got;
+  WarmThenOffline(s, env, got);
+  QCHECK(env.FindRecord("cdn_manifest", "result", "record_failed") != nullptr);
+  QCHECK(!nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; }).ok);
+  const cdn_test::Record* refused = env.FindRecord("cdn_manifest", "result", "no_saved_copy");
+  QCHECK(refused != nullptr && refused->Get("reason") == "no_record");
+}
+
+// A stop is not a failure to fall back from: a resolve its caller cancels (a shutdown) ends cancelled, though the store holds a usable copy.
+// The CDN is up here, so the manifest fetch ends by the stop and by nothing else.
+void AStoppedResolveDoesNotFallBack() {
+  const Set s;
+  FakeEnv env;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  s.Serve(env);
+  const nc::DemandResult stopped = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return false; });
+  QCHECK(!stopped.ok);
+  QCHECK(std::string(stopped.reason) == "cancelled");
+  QCHECK(env.FindRecord("cdn_manifest", "result", "saved_copy") == nullptr);
+}
+
+// A manifest the CDN serves and the parser refuses is not one that could not be had: the session fails as the first-run step's refusal does
+// (ADR 0045 decision 11, kStoppedManifestFailed only), though the store holds a usable copy.
+void ARefusedManifestDoesNotFallBack() {
+  const Set s;
+  FakeEnv env;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  env.server[std::string(kBase) + kManifestPath] = Response{kHttpOk, R"({"schema":"not-a-cargo-manifest"})", std::string::npos, ""};
+  const nc::DemandResult refused = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; });
+  QCHECK(!refused.ok);
+  QCHECK(std::string(refused.reason) == "manifest_refused");
+  QCHECK(env.FindRecord("cdn_manifest", "result", "saved_copy") == nullptr);
+}
+
+// With no saved manifest the session fails as before, and the record says there was nothing to fall back on.
+void WithNoSavedManifestTheSessionFailsAndSaysWhy() {
+  const Set s;
+  FakeEnv env;
+  Captured got;
+  WarmThenOffline(s, env, got);
+  env.fs_->files.erase(nc::ManifestCopyPath(kDir));
+  const nc::DemandResult offline = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; });
+  QCHECK(!offline.ok);
+  const cdn_test::Record* refused = env.FindRecord("cdn_manifest", "result", "no_saved_copy");
+  QCHECK(refused != nullptr && refused->Get("reason") == "no_saved_manifest");
+}
+
 // A store that holds a manifest name at another size refuses it by name: nothing is served, nothing is published.
 void AHeldObjectAtAnotherSizeIsRefusedNotServed() {
   const Set s;
@@ -822,6 +947,13 @@ int main() {
   TheSecondSessionPublishesItsOwnSet();
   AHeldObjectAtAnotherSizeIsRefusedNotServed();
   ReadFrameOfAnUnheldObjectIsRefused();
+  AnUnreachableCdnResolvesFromTheSavedManifestAndAWarmStore();
+  ASavedManifestThatIsNotItsRecordsIsNotUsed();
+  WithNoSavedManifestTheSessionFailsAndSaysWhy();
+  TheFallbackSaysHowOldTheSavedCopyIs();
+  AStoppedResolveDoesNotFallBack();
+  ARefusedManifestDoesNotFallBack();
+  ARecordThatCannotBeWrittenIsAWarningAndTheCopyIsNotUsed();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "cdn_demand_test: %d check(s) failed\n", quest_test::Failures());
     return 1;

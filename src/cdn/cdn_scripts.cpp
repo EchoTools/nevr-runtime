@@ -20,7 +20,7 @@ bool ListsScript(const Manifest& manifest, const Platform& platform, const std::
   return false;
 }
 
-// KNOWN-WRONG #2242: no manifest verifier exists in the client yet (PLAN-v5 5.6, the 6.19 check), so no manifest is official.
+// KNOWN-WRONG #2787: no manifest verifier exists in the client yet (PLAN-v5 5.6, the 6.19 check), so no manifest is official.
 bool ManifestVerified(const Manifest& /*manifest*/) { return false; }
 
 namespace {

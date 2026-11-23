@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -494,6 +495,18 @@ TEST_F(EnvWindowsTest, TheHandleDecisionIsSaidOnceWithItsSource) {
   EXPECT_NE(lines[0].find("fds_open=" + std::to_string(first.fds_open)), std::string::npos) << lines[0];
   EXPECT_TRUE(first.have_fds);
   EXPECT_GT(first.fds_open, 0u);
+}
+
+// The wall clock (UnixMs): milliseconds since 1970-01-01 UTC from the system's FILETIME, the clock a saved manifest's age is measured on
+// across starts. It agrees with the C++ system clock, which counts from the same epoch, to within the time between the two reads.
+TEST_F(EnvWindowsTest, UnixMsIsMillisecondsSinceTheUnixEpoch) {
+  constexpr std::uint64_t kAgreeWithinMs = 1000;
+  const std::uint64_t before = static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+  const std::uint64_t ours = env_.UnixMs();
+  EXPECT_NE(ours, 0u);
+  EXPECT_GE(ours + kAgreeWithinMs, before);
+  EXPECT_LE(ours, before + kAgreeWithinMs);
 }
 
 TEST_F(EnvWindowsTest, NowMsDoesNotGoBackward) {

@@ -17,6 +17,8 @@
 #include <set>
 #include <utility>
 
+#include <nlohmann/json.hpp>
+
 namespace nevr_cdn {
 
 namespace {
@@ -657,6 +659,7 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
 // The refetch marker and the boot-fetch stamp, beside the saved manifest (PLAN-v7 5.4, 5.5).
 std::string BootRefetchPath(const std::string& dir) { return dir + "/boot_refetch"; }
 std::string BootFetchStampPath(const std::string& dir) { return dir + "/boot_fetch_stamp"; }
+std::string SavedManifestRecordPath(const std::string& dir) { return dir + "/manifest_saved.json"; }
 
 namespace {
 
@@ -699,6 +702,20 @@ std::size_t BootFetchStampMaxBytes(Env& env) {
   widest.free_bytes = std::numeric_limits<std::uint64_t>::max();
   widest.need_bytes = std::numeric_limits<std::uint64_t>::max();
   return FormatBootFetchStamp(widest).size();
+}
+
+// The saved manifest's record (SavedManifestRecordPath): one JSON object, written with nlohmann::json.
+constexpr const char* kSavedRecordSha = "sha256";
+constexpr const char* kSavedRecordFetched = "fetched_unix_ms";
+
+std::string FormatSavedRecord(const std::string& sha256, std::uint64_t fetched_unix_ms) {
+  return nlohmann::json{{kSavedRecordSha, sha256}, {kSavedRecordFetched, fetched_unix_ms}}.dump();
+}
+
+// The read cap of the record: the longest one this build writes, measured from the format itself (AGENTS.md "Limit source": our own
+// format, which the game fixes no value for), as the boot-fetch stamp's is.
+std::size_t SavedRecordMaxBytes(Env& env) {
+  return FormatSavedRecord(std::string(Sha256Of(env, std::string()).size(), 'f'), std::numeric_limits<std::uint64_t>::max()).size();
 }
 
 // The cargo pin of a manifest's records for this platform, hashed through the Env (cargo_session_pin.h).
@@ -817,6 +834,20 @@ std::string EndOfFetch(Env& env, const RunConfig& config, const FetchEnd& end) {
 }
 
 }  // namespace
+
+const char* ReadSavedManifestChecked(Env& env, const std::string& dir, const Limits& limits, SavedManifest* out) {
+  if (!ReadSavedManifest(env, dir, limits, &out->frame)) return "no_saved_manifest";
+  std::string text;
+  if (!env.ReadSmallFile(SavedManifestRecordPath(dir), &text, SavedRecordMaxBytes(env))) return "no_record";
+  const nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
+  if (!doc.is_object() || !doc.contains(kSavedRecordSha) || !doc[kSavedRecordSha].is_string() || !doc.contains(kSavedRecordFetched) ||
+      !doc[kSavedRecordFetched].is_number_unsigned())
+    return "bad_record";
+  out->sha256 = doc[kSavedRecordSha].get<std::string>();
+  out->fetched_unix_ms = doc[kSavedRecordFetched].get<std::uint64_t>();
+  if (Sha256Of(env, out->frame) != out->sha256) return "saved_mismatch";
+  return "";
+}
 
 RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publish, const std::function<bool()>& keep_going) {
   RunResult result;
@@ -1083,6 +1114,14 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     }
   }
   savedIsFetched = !changed || wrote;
+  // The saved copy's record: its hash and when a fetch last got it, so a server session whose manifest fetch fails can resolve from it
+  // (cdn_demand.cpp) and say how old it is.
+  if (savedIsFetched &&
+      !env.WriteFileAtomically(SavedManifestRecordPath(config.dir), FormatSavedRecord(Sha256Of(env, body), env.UnixMs()))) {
+    env.Event(EventLevel::kWarn, "cdn_manifest",
+              {{"result", "record_failed"},
+               {"consequence", "a server session whose manifest fetch fails cannot resolve from this saved copy"}});
+  }
   // The boot fetch stores and saves; it mounts nothing (RunConfig::store_only, PLAN-v7 5.4 item 2).
   if (config.store_only) {
     finish(*result.stopped != '\0' ? result.stopped : "ok");

@@ -32,6 +32,7 @@ class PosixEnv : public nevr_cdn::Env {
   nevr_cdn::HttpResult Get(const std::string& url, const nevr_cdn::HttpBody& on_body,
                              const std::function<bool()>& keep_going) override;
   std::uint64_t NowMs() override;
+  std::uint64_t UnixMs() override;
   void Event(nevr_cdn::EventLevel level, const char* name, const std::vector<nevr_cdn::Field>& fields) override;
 
  private:

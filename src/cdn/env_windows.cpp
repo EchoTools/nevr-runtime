@@ -73,6 +73,10 @@ HandleTableQuery SystemHandleTableQuery(std::uint32_t* error) {
 
 
 constexpr const char* kTempSuffix = ".tmp";
+// A FILETIME counts 100 ns ticks from 1601-01-01 UTC (GetSystemTimeAsFileTime): 10,000 ticks a millisecond, and 1970-01-01 is
+// 11,644,473,600,000 ms after its epoch.
+constexpr std::uint64_t kFileTimeTicksPerMs = 10000;
+constexpr std::uint64_t kFileTimeEpochToUnixMs = 11644473600000ULL;
 constexpr const char* kDefaultLogTag = "[NEVR.CDN]";
 constexpr const char* kAllowedProtocols = "https";
 constexpr const char* kPlainHttpProtocols = "http,https";
@@ -611,6 +615,16 @@ HttpResult WindowsEnv::Get(const std::string& url, const HttpBody& on_body, cons
 }
 
 std::uint64_t WindowsEnv::NowMs() { return static_cast<std::uint64_t>(GetTickCount64()); }
+
+std::uint64_t WindowsEnv::UnixMs() {
+  FILETIME ft{};
+  GetSystemTimeAsFileTime(&ft);
+  ULARGE_INTEGER ticks{};
+  ticks.LowPart = ft.dwLowDateTime;
+  ticks.HighPart = ft.dwHighDateTime;
+  const std::uint64_t ms = static_cast<std::uint64_t>(ticks.QuadPart) / kFileTimeTicksPerMs;
+  return ms > kFileTimeEpochToUnixMs ? ms - kFileTimeEpochToUnixMs : 0;
+}
 
 void WindowsEnv::Event(EventLevel level, const char* name, const std::vector<Field>& fields) {
   std::string line = tag_;

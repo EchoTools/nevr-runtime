@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -586,8 +587,21 @@ void MakeRunConfigGivesTheWindowsClientItsBootOnlyLabels() {
   QCHECK(nc::MakeRunConfig(nc::Settings{}, "/c", nc::kAndroidArm64).boot_only.empty());
 }
 
+// The wall clock (UnixMs): milliseconds since 1970-01-01 UTC, the clock a saved manifest's age is measured on across starts. It agrees
+// with the C++ system clock, which counts from the same epoch, to within the time between the two reads.
+void TheWallClockIsMillisecondsSinceTheUnixEpoch() {
+  constexpr std::uint64_t kAgreeWithinMs = 1000;
+  nc::PosixEnv env(nullptr);
+  const std::uint64_t before = static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+  const std::uint64_t ours = env.UnixMs();
+  QCHECK(ours != 0);
+  QCHECK(ours + kAgreeWithinMs >= before && ours <= before + kAgreeWithinMs);
+}
+
 int main() {
   sentinel::SetLogSink(&Sink);
+  TheWallClockIsMillisecondsSinceTheUnixEpoch();
   ThePosixEnvWorksOnRealFiles();
   TheDeviceFactsAreTheMachinesOwnNumbers();
   ABlobIsOpenedReadOnlyAndReadAtAnyOffset();

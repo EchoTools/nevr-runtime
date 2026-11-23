@@ -111,6 +111,43 @@ void SayDemand(Env& env, const DemandResult& r, std::uint64_t level, const std::
   env.Event(cancelled ? EventLevel::kWarn : EventLevel::kError, "cdn_demand", fields);
 }
 
+// A session whose manifest could not be had (the CDN cannot be reached or answers an error: SavedCopyMayServe, the first-run step's rule)
+// is resolved from the manifest the store saved (ADR 0045 decision 6) and the objects the store holds, so a hiccup in the CDN is not a
+// session that does not start. A manifest the parser refuses, and a stop (the caller's cancel, the deadline), are not: the session
+// fails as before. The saved copy is held to its record
+// (ReadSavedManifestChecked) and parsed as the boot mount parses it. One Warning says which it was: `saved_copy` (the copy's sha256, the
+// manifest's version, and its age) or `no_saved_copy` (why not). KNOWN-WRONG #2787: the cargo manifest is not verified, fetched or saved
+// (ADR 0045 "Not claimed"), so `verified` is false; once the check lands the saved copy is checked here as a fetched one is.
+bool FallBackToSaved(Env& env, const std::string& dir, const Limits& limits, const char* fetchReason, Manifest* out) {
+  const std::string fetch(fetchReason);
+  if (!SavedCopyMayServe(fetch)) return false;
+  SavedManifest saved;
+  const char* why = ReadSavedManifestChecked(env, dir, limits, &saved);
+  Manifest manifest;
+  if (why[0] == '\0' && ParseManifestBody(saved.frame, limits, &manifest).status != ParseStatus::kOk) why = "saved_refused";
+  if (why[0] != '\0') {
+    env.Event(EventLevel::kWarn, "cdn_manifest",
+              {{"result", "no_saved_copy"},
+               {"source", "saved"},
+               {"reason", why},
+               {"fetch_reason", fetch},
+               {"consequence", "the manifest could not be fetched and the store holds no usable copy: this session does not start"}});
+    return false;
+  }
+  const std::uint64_t now = env.UnixMs();
+  const bool measured = now != 0 && saved.fetched_unix_ms != 0 && now >= saved.fetched_unix_ms;
+  env.Event(EventLevel::kWarn, "cdn_manifest",
+            {{"result", "saved_copy"},
+             {"source", "saved"},
+             {"verified", "false"},
+             {"fetch_reason", fetch},
+             {"sha256", saved.sha256},
+             {"age_ms", measured ? std::to_string(now - saved.fetched_unix_ms) : std::string("-1")},
+             {"consequence", "the manifest could not be fetched: this session resolves from the copy the store saved and the objects it holds"}});
+  *out = std::move(manifest);
+  return true;
+}
+
 }  // namespace
 
 bool ParseArchiveBody(const std::vector<std::uint8_t>& body, ArchiveBody* out) {
@@ -296,7 +333,7 @@ DemandResult ResolveDemand(Env& env, const RunConfig& base, const DemandInput& i
   }
   // Step 1: the manifest, fetched and not saved (a demand resolve never replaces the saved copy).
   detail::ManifestLoad loaded = detail::FetchManifest(env, config, limits, going);
-  if (!loaded.ok) {
+  if (!loaded.ok && !FallBackToSaved(env, config.dir, limits, reasonOf(loaded.stopped), &loaded.manifest)) {
     r.reason = reasonOf(loaded.stopped);
     return finish(std::move(r));
   }

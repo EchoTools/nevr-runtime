@@ -115,7 +115,9 @@ process.
     when the manifest names the object's content hash, then the CDN. An object is accepted only when it is the manifest's, checked once
     when it is stored, and only what the server lacks is fetched. The server holds the session's start until the set is mounted, with a
     bounded wait; a needed object that cannot be had, or a wait that runs out, ends that session and not the server, and a partial set is
-    never run. The other exception is custom maps (`docs/adr/0048-custom-maps-channel.md`, decision 13).
+    never run. When the session's manifest cannot be had (the CDN unreachable or answering an error; not a refused manifest), the
+    session resolves from the copy the store saved, held to the record of its hash that the fetch wrote beside it, as the first-run step
+    goes on from it (decision 11, `SavedCopyMayServe`); the copy is not verified, as a fetched one is not (Not claimed). The other exception is custom maps (`docs/adr/0048-custom-maps-channel.md`, decision 13).
     The installed-files clause is true only after R6-c (7); until then the sentence is written with it and the edge passes no installed
     source (the tracker is #2242).
 11. **Whole-game mode.** On Quest, `assets.whole_game: true` (needs `assets.manifest`) says the manifest holds every asset of the game, so
@@ -158,7 +160,7 @@ process.
 ## Not claimed
 
 - **Manifest authenticity in 6.18.** The CDN manifest is part of the signed chain; the client's check lands in 6.19
-  (`KNOWN-WRONG #2242`). Until it does, `ManifestVerified` answers false, so a signed-only run mounts no label with `scripts`.
+  (`KNOWN-WRONG #2787`). Until it does, `ManifestVerified` answers false, so a signed-only run mounts no label with `scripts`.
 - **That the engine builds a texture whose buffer 1 differs in size from stock.** The first test keeps buffer 1 at the stock size.
 - **Raw disassembly of the Quest chunk-index arithmetic.** The shadow's base keeps both multiplies equal; the headset run decides.
 - **The headset descriptor limit.** A mount holds one descriptor per store file, and the budget is read from the device (Decision 8); the value on a headset is not recorded here.
