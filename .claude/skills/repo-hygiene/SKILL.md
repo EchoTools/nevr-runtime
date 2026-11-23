@@ -27,8 +27,11 @@ Decide what a thing is for, whose it is and when it goes when you create it, not
   turn"), code onto a branch in its own worktree that lands through "Landing" (no pull request), a game or protocol fact
   into a tracked file ("Write down what you learn"), a reverse-engineering result into the reconstruction. Scratch never
   holds the only copy of anything.
-- **A sign-in file or key is never copied into scratch or the repo.** A run links the account's stored sign-in
-  (`launch-client.sh --creds`); a copy that exists is removed by exact path as soon as nothing reads it.
+- **A sign-in file or key is never copied into scratch, a run directory or anything tracked.** A run links the account's
+  stored sign-in (`launch-client.sh --creds`); a copy that exists is removed by exact path as soon as nothing reads it.
+  The one copy that is allowed is a worktree's: `tools/worktree-setup.sh` gives a worktree every git-ignored input the
+  main checkout has (`.env`, the signing keys under `certs/` and `cmake/codesign/`, `CMakeUserPresets.json`, `modules/`),
+  with its mode and group kept, never over an existing file; those files stay git-ignored and are removed with the worktree.
 - **Anything private about a person** (family words, messages, photos) never goes on an issue, in a commit or in scratch.
   Leave it where its owner keeps it.
 - **Worktrees** are made by `just new-worktree <seat>/<slug>` under `.claude/worktrees/`, locked, with a ledger row.
