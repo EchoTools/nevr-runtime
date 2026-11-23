@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -21,6 +22,9 @@ namespace {
 
 // The max_length of the truncate rule the named-list tests write and read back.
 constexpr int kReplacementTruncateMax = 10;
+
+// The min_level a key after an unindented list names, to show the list ended before it.
+constexpr std::uint32_t kKeyAfterListMinLevel = nevr_log_level::kWarning;
 
 // Every field except min_level, compared with the built-in defaults. A field added later that a parser forgets to
 // start from the defaults fails here by name in the EXPECT that reads it.
@@ -317,11 +321,27 @@ TEST(LogFilterConfig, YamlListKeyWithoutAListKeepsItsDefaultAndIsNamed) {
   EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_channels", "suppress_patterns"}));
 }
 
-TEST(LogFilterConfig, YamlUnindentedListItemsKeepTheDefaultAndAreNamed) {
-  // The YAML subset reads a list item only when it is indented, so these items are not a list: the default stays.
-  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns:\n- only pattern\n");
-  EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
-  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_patterns"}));
+TEST(LogFilterConfig, YamlUnindentedListItemsReplaceTheDefaultList) {
+  // A block sequence at its key's own indent is a list (YAML allows it): it replaces the default and names nothing.
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "suppress_channels:\n- \"[ONLY]\"\n"
+      "suppress_patterns:\n- only pattern\n- a, b\n"
+      "truncate_patterns:\n- {prefix: \"[X]\", max_length: " + std::to_string(kReplacementTruncateMax) + "}\n");
+  EXPECT_EQ(cfg.suppress_channels, (std::vector<std::string>{"[ONLY]"}));
+  EXPECT_EQ(cfg.suppress_patterns, (std::vector<std::string>{"only pattern", "a, b"}));
+  ASSERT_EQ(cfg.truncate_rules.size(), 1u);
+  EXPECT_EQ(cfg.truncate_rules[0].prefix, "[X]");
+  EXPECT_EQ(cfg.truncate_rules[0].max_length, kReplacementTruncateMax);
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+  EXPECT_TRUE(cfg.dropped_rules.empty());
+}
+
+TEST(LogFilterConfig, YamlUnindentedListEndsAtTheNextKey) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "suppress_patterns:\n- only pattern\nmin_level: " + std::to_string(kKeyAfterListMinLevel) + "\n");
+  EXPECT_EQ(cfg.suppress_patterns, (std::vector<std::string>{"only pattern"}));
+  EXPECT_EQ(cfg.min_level, kKeyAfterListMinLevel);
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
 }
 
 // A truncate rule whose max_length is not a positive integer is left out and named by its index among the rule objects.

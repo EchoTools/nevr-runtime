@@ -3,7 +3,7 @@
  * Handles the subset of YAML we actually use in plugin configs:
  *   - Scalars: key: value (string, int, float, bool)
  *   - Comments: # full-line and inline
- *   - Lists: key:\n  - item\n  - item
+ *   - Lists: key:\n  - item\n  - item; the items may also sit at the key's own indent: key:\n- item\n- item
  *   - Flow lists on the key's line: key: [a, "b, c", 'd']; [] is an empty list
  *   - Simple objects in lists: key:\n  - {prefix: "x", max_length: 80}
  *
@@ -115,6 +115,12 @@ inline int yaml_indent(const std::string& line) {
     return n;
 }
 
+/* True when a trimmed line is a block sequence item: a dash followed by a space or a tab and text. `-x` is text, not an
+ * item, and a bare `-` has no text. Used for the items at the key's own indent, where a line that is not an item is a key. */
+inline bool yaml_is_block_item(const std::string& trimmed) {
+    return trimmed.size() > 1 && trimmed[0] == '-' && (trimmed[1] == ' ' || trimmed[1] == '\t');
+}
+
 /* Parse a simple inline {key: val, key: val} object */
 inline std::unordered_map<std::string, std::string> yaml_parse_inline_object(const std::string& s) {
     std::unordered_map<std::string, std::string> obj;
@@ -213,8 +219,14 @@ inline YamlConfig ParseYamlConfig(const std::string& text) {
 
         int indent = yaml_indent(raw);
 
+        /* A block sequence may sit at its key's own indent (`key:\n- a`): an item at indent 0 after a key that opened a list
+         * (current_key is cleared by a scalar or a flow list, so an item after one is not a list) belongs to that key. The dash is
+         * the line's first character: a tab before it is not indentation this reader counts, and the line stays unread. */
+        const bool item_at_key_indent =
+            indent == 0 && !current_key.empty() && raw.front() == '-' && yaml_is_block_item(trimmed);
+
         /* Top-level key: value */
-        if (indent == 0) {
+        if (indent == 0 && !item_at_key_indent) {
             auto colon = trimmed.find(':');
             if (colon == std::string::npos) continue;
             std::string key = yaml_trim(trimmed.substr(0, colon));
@@ -236,7 +248,7 @@ inline YamlConfig ParseYamlConfig(const std::string& text) {
                 current_key.clear();
             }
         }
-        /* Indented list item under current_key */
+        /* List item under current_key, indented or at the key's own indent */
         else if (!current_key.empty() && trimmed.size() > 1 && trimmed[0] == '-') {
             std::string item = yaml_trim(trimmed.substr(1));
 

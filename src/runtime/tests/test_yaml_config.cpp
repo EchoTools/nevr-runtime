@@ -1,6 +1,6 @@
 // The plugin SDK's YAML subset parser (sdk/include/nevr/yaml_config.h): header-only, shared by every PC and Quest plugin
 // and by the built-in log filter. Each test names the input shape it pins. The cases that pin a limit of the subset
-// (nested mappings, tab indentation, unindented list items, an unterminated quote) say so in their name: they are what the parser does with
+// (nested mappings, tab indentation, an unterminated quote) say so in their name: they are what the parser does with
 // input outside the subset, so a change to them is a change to every plugin's config reading.
 //
 // NOT shown by these tests: a plugin's config in a run.
@@ -206,10 +206,139 @@ TEST(YamlConfigLists, DashWithOnlySpacesIsNotAnItem) {
   EXPECT_FALSE(Find(cfg, "l")->is_list);
 }
 
-TEST(YamlConfigLists, UnindentedItemIsNotAListItem_LimitOfTheSubset) {
-  const YamlConfig cfg = ParseYamlConfig("l:\n- x\n");
-  EXPECT_TRUE(Find(cfg, "l")->list.empty());
+// YAML allows a block sequence at its key's own indent. Each case below names one decision of the reader's rule: an item at
+// indent 0 whose dash is followed by a space or a tab, right after a key that has no value, belongs to that key.
+TEST(YamlConfigUnindentedLists, ItemsRightUnderTheKeyAreAList) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n- x\n- \"y\"\n");
+  const YamlValue* v = Find(cfg, "l");
+  ASSERT_NE(v, nullptr);
+  EXPECT_TRUE(v->is_list);
+  EXPECT_FALSE(v->is_object_list);
+  ASSERT_EQ(v->list.size(), kTwoItems);
+  EXPECT_EQ(v->list[0], "x");
+  EXPECT_EQ(v->list[1], "y");
   EXPECT_EQ(cfg.size(), kOneItem);
+}
+
+TEST(YamlConfigUnindentedLists, TheListEndsAtTheNextKey) {
+  const YamlConfig cfg = ParseYamlConfig("a:\n- 1\n- 2\nb: v\n- stray\n");
+  ASSERT_NE(Find(cfg, "a"), nullptr);
+  ASSERT_NE(Find(cfg, "b"), nullptr);
+  EXPECT_EQ(Find(cfg, "a")->list.size(), kTwoItems);
+  EXPECT_EQ(Find(cfg, "b")->str, "v");
+  EXPECT_FALSE(Find(cfg, "b")->is_list);
+  EXPECT_TRUE(Find(cfg, "b")->list.empty());
+  EXPECT_EQ(cfg.size(), kTwoItems);
+}
+
+TEST(YamlConfigUnindentedLists, ItemsBelongToTheMostRecentKey) {
+  const YamlConfig cfg = ParseYamlConfig("a:\n- 1\nb:\n- 2\n- 3\n");
+  EXPECT_EQ(Find(cfg, "a")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "b")->list.size(), kTwoItems);
+  EXPECT_EQ(Find(cfg, "b")->list[0], "2");
+  EXPECT_EQ(cfg.size(), kTwoItems);
+}
+
+TEST(YamlConfigUnindentedLists, TheSameTextIndentedReadsTheSameList) {
+  const YamlConfig flush = ParseYamlConfig("l:\n- a\n- b\n");
+  const YamlConfig indented = ParseYamlConfig("l:\n  - a\n  - b\n");
+  EXPECT_EQ(Find(flush, "l")->list, Find(indented, "l")->list);
+  EXPECT_EQ(Find(flush, "l")->is_list, Find(indented, "l")->is_list);
+}
+
+TEST(YamlConfigUnindentedLists, FlushAndIndentedItemsOfOneKeyJoinInOrder) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n- a\n  - b\n- c\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kThreeItems);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "a");
+  EXPECT_EQ(Find(cfg, "l")->list[1], "b");
+  EXPECT_EQ(Find(cfg, "l")->list[kTwoItems], "c");
+}
+
+TEST(YamlConfigUnindentedLists, AnItemWithAColonIsAnItemNotAKey) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n- http://host:80\n- a: b\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kTwoItems);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "http://host:80");
+  EXPECT_EQ(Find(cfg, "l")->list[1], "a: b");
+  EXPECT_EQ(cfg.size(), kOneItem);
+}
+
+TEST(YamlConfigUnindentedLists, InlineObjectItemsBecomeAnObjectList) {
+  const YamlConfig cfg = ParseYamlConfig("r:\n- {prefix: \"a\", max_length: 80}\n- plain\n");
+  const YamlValue* v = Find(cfg, "r");
+  ASSERT_NE(v, nullptr);
+  EXPECT_TRUE(v->is_list);
+  EXPECT_TRUE(v->is_object_list);
+  ASSERT_EQ(v->object_list.size(), kOneItem);
+  EXPECT_EQ(v->object_list[0].at("prefix"), "a");
+  EXPECT_EQ(v->object_list[0].at("max_length"), "80");
+  ASSERT_EQ(v->list.size(), kOneItem);
+  EXPECT_EQ(v->list[0], "plain");
+}
+
+TEST(YamlConfigUnindentedLists, CommentsAndBlankLinesBetweenItemsAreSkipped) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n- a # first\n# between\n\n- b\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kTwoItems);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "a");
+  EXPECT_EQ(Find(cfg, "l")->list[1], "b");
+}
+
+TEST(YamlConfigUnindentedLists, ATabAfterTheDashStillMakesAnItem) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n-\tx\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "x");
+}
+
+// A scalar key, and a key with a flow list, have a value already: a later `- ` line is no item of theirs (YAML refuses it).
+TEST(YamlConfigUnindentedLists, ItemAfterAScalarKeyIsNotAList) {
+  const YamlConfig cfg = ParseYamlConfig("a: 1\n- stray\n");
+  EXPECT_FALSE(Find(cfg, "a")->is_list);
+  EXPECT_TRUE(Find(cfg, "a")->list.empty());
+  EXPECT_EQ(cfg.size(), kOneItem);
+}
+
+TEST(YamlConfigUnindentedLists, ItemAfterAFlowListKeyIsNotAdded) {
+  const YamlConfig cfg = ParseYamlConfig("a: [x]\n- stray\n");
+  ASSERT_EQ(Find(cfg, "a")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "a")->list[0], "x");
+}
+
+TEST(YamlConfigUnindentedLists, ItemBeforeAnyKeyIsDropped) {
+  EXPECT_TRUE(ParseYamlConfig("- stray\n- other\n").empty());
+}
+
+// Pins behaviour that still exists: a `- b: c` line with no value-less key above it takes the top-level path, so its text
+// before the colon becomes the bogus key `- b`. Only a key that opened a list takes an item at its own indent.
+TEST(YamlConfigUnindentedLists, ItemWithAColonAndNoListKeyAboveIsStillABogusKey) {
+  const YamlConfig cfg = ParseYamlConfig("a: 1\n- b: c\n");
+  EXPECT_EQ(cfg.size(), kTwoItems);
+  ASSERT_NE(Find(cfg, "a"), nullptr);
+  EXPECT_EQ(Find(cfg, "a")->str, "1");
+  EXPECT_FALSE(Find(cfg, "a")->is_list);
+  ASSERT_NE(Find(cfg, "- b"), nullptr);
+  EXPECT_EQ(Find(cfg, "- b")->str, "c");
+}
+
+TEST(YamlConfigUnindentedLists, DashWithNoSpaceAfterItIsNotAnItem) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n-x\n- y\n-5: v\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "y");
+  ASSERT_NE(Find(cfg, "-5"), nullptr);
+  EXPECT_EQ(Find(cfg, "-5")->str, "v");
+}
+
+TEST(YamlConfigUnindentedLists, BareDashIsNotAnItem) {
+  const YamlConfig cfg = ParseYamlConfig("l:\n-\n-   \n- x\n");
+  ASSERT_EQ(Find(cfg, "l")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "l")->list[0], "x");
+}
+
+TEST(YamlConfigUnindentedLists, IndentedItemsOfANestedMappingStillBelongToTheTopKey) {
+  const YamlConfig cfg = ParseYamlConfig("p:\n  q:\n    - x\nr: 1\n");
+  ASSERT_NE(Find(cfg, "p"), nullptr);
+  ASSERT_EQ(Find(cfg, "p")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "p")->list[0], "x");
+  EXPECT_EQ(Find(cfg, "q"), nullptr);
+  EXPECT_EQ(Find(cfg, "r")->str, "1");
 }
 
 TEST(YamlConfigLists, TabIndentedItemIsNotAListItem_LimitOfTheSubset) {
