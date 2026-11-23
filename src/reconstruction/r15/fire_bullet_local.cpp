@@ -1,363 +1,476 @@
 // CR15NetAutoTargetCS::FireBulletLocal
 // Quest libr15.so VA 0x220bff8; ReVault binary 576.
-// ReVault raw parent 100302367, reconstruction node 100600469; grade M: callees and branch structure from the asm; vtable slots 0x1e0 and 0x1e8 unresolved; the Broadcast flags word (x5, loaded through loader-filled slot 0x3813e10) is the decompiler's fold 0xffffffffffffffff, not byte-checked.
-// @0x220bff8 — NRadEngine::NRadGame::CR15NetAutoTargetCS::FireBulletLocal
-/* @confidence: M */
-
+// PC address: see src/combat/drone/drone_muzzle_targets.h (S22, its header establishes it); not restated here.
+// Proven by bulkworker 1+14bb37f2c0dc-dirty check-source on 2026-11-23: equivalence check ACCEPT (masked 0.930, strict 0.907); loop L1 proved by cut-point induction.
+// Resolved from revault and the reference .so: vtable 0x1e0 = CComponentSystem::ComponentID, 0x1e8 = CComponentSystem::ComponentOwner (vtable 0x3792018); Broadcast flags = CBroadcaster::kReliable (GOT 0x3813e10); the message owner starts as SR15NetUserId::kInvalid (GOT 0x381a350); the message's first 16 bytes come from DAT_02c2f960 = {~0, 0}.
+// Shaping: UseHandle(gun) and the local copy of the handle keep the gun pointer and the handle's 64-bit form in the entry block, as the original's x27 and x23; the handle copy constructors copy in the original's chunks.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
-namespace NWriteLog {
-// VA 0x1088c20 (thunk 0x104b960).
-void WriteLog(std::int32_t level, unsigned long long channel, const char* format, ...);
-}  // namespace NWriteLog
-
 namespace NRadEngine {
 
-// SCompactPoolHandle arrives in x1. Its low 16 bits index the slot map; the code uses its low 32 bits.
-using SCompactPoolHandle = std::uint64_t;
+struct CSymbol64 {
+    std::int64_t m_value;
+    bool operator<(const CSymbol64& other) const { return m_value < other.m_value; }
+    bool operator>(const CSymbol64& other) const { return m_value > other.m_value; }
+    const char* String() const;
+};
+
+// Tag: leave the member for the copy constructor to fill.
+struct SNoInit {};
+
+// An actor: a pool index (0xffff = none) and its generation.
+// 8 bytes, passed in one register; the low 16 bits of m_id index the actor tables.
+struct SActor {
+    SActor() : m_id(0xffffffffu), m_generation(0xffff), m_reserved(0) {}
+    explicit SActor(SNoInit) {}
+    std::uint32_t m_id;
+    std::uint16_t m_generation;
+    std::uint16_t m_reserved;
+};
+
+struct SActorGUID {
+    CSymbol64 m_space;  // +0x0
+    SActor m_actor;     // +0x8
+};
+
+// What CComponentSystem::ComponentID returns: the owning actor and the component type.
+struct SComponentID {
+    SActor m_actor;        // +0x0
+    CSymbol64 m_type;      // +0x8
+};
+
+// Compact pool handle: bits 0-15 the slot (0xffff = none), bits 16-31 its generation.
+struct SCompactPoolHandle {
+    SCompactPoolHandle() : m_value(0xffff) {}
+    explicit SCompactPoolHandle(SNoInit) {}
+    SCompactPoolHandle(std::uint16_t index, std::uint16_t generation) : m_index(index), m_generation(generation) {}
+
+    union {
+        std::uint32_t m_value;
+        struct {
+            std::uint16_t m_index;
+            std::uint16_t m_generation;
+        };
+    };
+};
+
+struct SPeer {
+    std::uint64_t value;
+};
+
+class CBroadcaster {
+public:
+    static const unsigned long long kReliable;
+};
 
 struct C3Vector {
     float x;
     float y;
     float z;
 };
-static_assert(sizeof(C3Vector) == 0x0c);
 
-struct CSymbol64 {
-    std::uint64_t bits;
-    const char* String() const;  // VA 0x12ccb48 (thunk 0x1038ec0)
+struct CQuaternion {
+    float x;
+    float y;
+    float z;
+    float w;
 };
-static_assert(sizeof(CSymbol64) == 0x08);
-
-// 16-byte result (x0:x1) of AllocatePooledActor and of vtable slot 0x1e0.
-struct SActorId {
-    std::uint64_t low;
-    std::uint64_t high;
-};
-static_assert(sizeof(SActorId) == 0x10);
-
-struct SActor {
-    std::uint64_t bits;
-};
-static_assert(sizeof(SActor) == 0x08);
 
 struct CTransfQ {
-    float values[8];
+    CQuaternion q;  // +0x00
+    C3Vector p;     // +0x10
+    float pad;      // +0x1c
 };
-static_assert(sizeof(CTransfQ) == 0x20);
 
-enum class EComponentTeleportReason : std::uint32_t {};
+enum EComponentTeleportReason : std::uint32_t {};
 
-// One 16-byte entry of CTable<CSimpleKey<CComponentSystem*, CSymbol64>>: key bits, then the system pointer.
-struct CSimpleKey {
-    std::uint64_t key;
-    std::uint64_t value;
+namespace NWriteLog {
+enum ELogLevel : std::uint32_t {};
+void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...);
+}  // namespace NWriteLog
+
+class CComponentSystem {
+public:
+    virtual void v0();  virtual void v1();  virtual void v2();  virtual void v3();  virtual void v4();
+    virtual void v5();  virtual void v6();  virtual void v7();  virtual void v8();  virtual void v9();
+    virtual void v10(); virtual void v11(); virtual void v12(); virtual void v13(); virtual void v14();
+    virtual void v15(); virtual void v16(); virtual void v17(); virtual void v18(); virtual void v19();
+    virtual void v20(); virtual void v21(); virtual void v22(); virtual void v23(); virtual void v24();
+    virtual void v25(); virtual void v26(); virtual void v27(); virtual void v28(); virtual void v29();
+    virtual void v30(); virtual void v31(); virtual void v32(); virtual void v33(); virtual void v34();
+    virtual void v35(); virtual void v36(); virtual void v37(); virtual void v38(); virtual void v39();
+    virtual void v40(); virtual void v41(); virtual void v42(); virtual void v43(); virtual void v44();
+    virtual void v45(); virtual void v46(); virtual void v47(); virtual void v48(); virtual void v49();
+    virtual void v50(); virtual void v51(); virtual void v52(); virtual void v53(); virtual void v54();
+    virtual void v55(); virtual void v56(); virtual void v57(); virtual void v58(); virtual void v59();
+    virtual SComponentID ComponentID(SCompactPoolHandle handle) const;  // +0x1e0
+    virtual SActor ComponentOwner(SCompactPoolHandle handle) const;     // +0x1e8
 };
-static_assert(sizeof(CSimpleKey) == 0x10);
 
-// Empty comparator; the decompiler passes its stack slot to Sort by address.
-struct CSimpleKeyLess {};
+template <typename V, typename K>
+struct CSimpleKey {  // 0x10 bytes
+    K m_key;
+    V m_value;
+};
 
-// NRadEngine::Sort<512ull, CSimpleKey*, ...>, VA 0x130d850 (thunk 0xff0b30).
-template <std::uint64_t Block, class Key, class Less>
-void Sort(Key* keys, std::uint64_t count, Key* scratch, Less* less);
+template <unsigned long long N, typename It, typename Cmp, typename Step>
+void Sort(It first, unsigned long long count, const Cmp& cmp, const Step& step);
+
+template <unsigned long long N, typename It, typename Cmp>
+inline void Sort(It first, unsigned long long count, const Cmp& cmp) {
+    Sort<N, It, Cmp>(first, count, cmp, [](It, unsigned long long, unsigned long long) {});
+}
+
+template <typename T>
+class CTable {
+public:
+    template <typename U>
+    void Sort() {
+        NRadEngine::Sort<512ull, T*>(m_data, m_count, [](const U& a, const U& b) { return b.m_key > a.m_key; });
+        m_flags &= ~1u;
+    }
+
+    // The value stored under key, or null.
+    template <typename K>
+    decltype(T::m_value) Find(K key) {
+        if (m_count != 0 && (m_flags & 1)) {
+            Sort<T>();
+        }
+        std::uint64_t lo = 0;
+        std::uint64_t hi = m_count;
+        while (hi > lo) {
+            std::uint64_t mid = lo + ((hi - lo) >> 1);
+            const K& probe = m_data[mid].m_key;
+            if (probe > key) {
+                hi = mid;
+                continue;
+            }
+            if (probe < key) {
+                lo = mid + 1;
+                continue;
+            }
+            return m_data[mid].m_value;
+        }
+        return nullptr;
+    }
+
+    T* m_data;                  // +0x0
+    std::uint8_t m_pad[0x28];   // +0x8
+    std::uint64_t m_count;      // +0x30
+    std::uint32_t m_flags;      // +0x38, bit 0 = unsorted
+};
+
+namespace NRadGame {
+class CR15Game;
+}
+
+class CncaGameSpaceMT;
 
 class CncaGameSpace {
 public:
-    CncaGameSpace* GetST();                                 // VA 0x18ff2fc (thunk 0xfe2f50): returns this
-    void* GameMT();                                         // VA 0x18ff33c (thunk 0x103f6f0): returns *(this + 0x8)
-    void* AvailablePooledActors(CSymbol64 symbol);          // VA 0x190400c (thunk 0xfdb6a0)
-    SActorId AllocatePooledActor(CSymbol64 symbol);         // VA 0x19037c4 (thunk 0xfeb620)
-    void WorldTeleport(SActor actor, const CTransfQ& pose,  // VA 0x190a384 (thunk 0xff0660)
-                       EComponentTeleportReason reason);
-    void SendComponentEventGlobal(std::uint64_t event_id,   // VA 0x190735c (thunk 0x104a800)
-                                  std::uint64_t low, std::uint64_t high, std::uint32_t flags);
+    CncaGameSpaceMT* GetST();
+    void* GameMT() const;
+    void* AvailablePooledActors(CSymbol64 type) const;
+    SActorGUID AllocatePooledActor(CSymbol64 type);
+    void WorldTeleport(SActor actor, CTransfQ transform, EComponentTeleportReason reason);
+    void SendComponentEventGlobal(CSymbol64 event, SActor actor, CSymbol64 component, unsigned int flags);
+
+    std::uint8_t m_pad0[0x8];
+    NRadGame::CR15Game* m_game;                                        // +0x8
+    std::uint8_t m_pad10[0x58 - 0x10];
+    CSymbol64 m_symbol;                                                // +0x58
+    std::uint8_t m_pad60[0x420 - 0x60];
+    CTable<CSimpleKey<CComponentSystem*, CSymbol64> > m_systems;      // +0x420
 };
+
+class CncaGameSpaceMT : public CncaGameSpace {};
 
 class CTransformCS {
 public:
-    // VA 0x17f6ef0 (thunk 0x103d910). The 32-byte result is returned through x8.
-    CTransfQ ComputeLocalToWorldTransfQ(std::uint32_t transform_id) const;
+    CTransfQ ComputeLocalToWorldTransfQ(SCompactPoolHandle handle) const;
+};
+
+// Two 64-bit words written as one 128-bit unit.
+typedef std::uint64_t SPackedPair __attribute__((vector_size(16), aligned(8), may_alias));
+
+// The game and space a component handle resolves in.
+struct CComponentHandleCore {
+    void* m_game = nullptr;            // +0x00
+    CSymbol64 m_space{-1};             // +0x08
+};
+
+// The actor and component a handle names.
+struct CComponentHandleBase : CComponentHandleCore {
+    CComponentHandleBase() : m_systemType{-1}, m_flags(0) {}
+    CComponentHandleBase(const CComponentHandleBase& other);
+
+    CSymbol64 m_systemType;            // +0x10
+    SActor m_actor;                    // +0x18
+    SCompactPoolHandle m_component;    // +0x20
+    std::uint32_t m_flags;             // +0x24
+};
+
+// Copied in two pieces: the system type and actor, then the component and flags.
+inline CComponentHandleBase::CComponentHandleBase(const CComponentHandleBase& other)
+    : CComponentHandleCore(other), m_actor(SNoInit{}), m_component(SNoInit{}) {
+    std::memcpy(&m_systemType, &other.m_systemType, 16);
+    std::memcpy(&m_component, &other.m_component, 8);
+}
+
+// A lock word that a copy does not take with it.
+struct CHandleLock {
+    CHandleLock() : m_value(0) {}
+    explicit CHandleLock(SNoInit) {}
+    std::int32_t m_value;
+};
+
+template <typename T>
+class CComponentHandle : public CComponentHandleBase {
+public:
+    CComponentHandle(CncaGameSpaceMT* gameSpace, const SActorGUID& guid, CSymbol64 type);
+
+    CComponentHandle() : m_pad28(~0ULL), m_componentType{-1}, m_stamp(-1), m_handle(0xffff, 0) {}
+    CComponentHandle(CncaGameSpaceMT* gameSpace, SActor actor) : CComponentHandle() { Set(gameSpace, actor); }
+
+    void Set(CncaGameSpaceMT* gameSpace, SActor actor) {
+        m_flags &= ~2u;
+        if (gameSpace != nullptr) {
+            m_game = gameSpace->GameMT();
+            m_space = gameSpace->m_symbol;
+            m_actor = actor;
+            FindInternal(gameSpace, actor, CSymbol64{-1});
+        } else {
+            Reset();
+        }
+    }
+
+    // Copied in pieces; the lock is not taken with the copy.
+    CComponentHandle(const CComponentHandle& other)
+        : CComponentHandleBase(other), m_handle(SNoInit{}), m_lock(SNoInit{}) {
+        std::memcpy(&m_pad28, &other.m_pad28, 16);
+        std::memcpy(&m_stamp, &other.m_stamp, 16);
+        m_handle = other.m_handle;
+        m_lock.m_value = 0;
+    }
+
+    void FindInternal(CncaGameSpaceMT* gameSpace, SActor actor, CSymbol64 type);
+    void RefreshCache() const;
+
+    SCompactPoolHandle Handle() const {
+        RefreshCache();
+        return m_handle;
+    }
+
+    void Reset() {
+        m_system = nullptr;
+        m_handle.m_index = 0xffff;
+        m_component.m_index = 0xffff;
+        // The component type and the cache stamp are cleared together.
+        *reinterpret_cast<SPackedPair*>(&m_componentType) = SPackedPair{~0ULL, ~0ULL};
+        m_game = nullptr;
+        m_space = CSymbol64{-1};
+        m_systemType = CSymbol64{-1};
+        m_actor.m_id = 0xffffffffu;
+        m_actor.m_generation = 0xffff;
+        m_flags = 0;
+    }
+
+    std::uint64_t m_pad28;                                       // +0x28
+    CSymbol64 m_componentType;                                   // +0x30
+    mutable std::int64_t m_stamp;                                // +0x38
+    mutable CComponentSystem* m_system;                          // +0x40
+    mutable SCompactPoolHandle m_handle;                         // +0x48
+    mutable CHandleLock m_lock;                                  // +0x4c
 };
 
 namespace NRadGame {
-class CR15NetBulletCS;
+
+class CR15NetGunCS;
 class CR15NetActorCS;
-}  // namespace NRadGame
 
-// A CComponentHandle<T> object of 0x50 bytes; its fields are reached through raw offsets.
-template <class T>
-class CComponentHandle {
-public:
-    CComponentHandle() = default;
-    // VA 0x220c4a8 (thunk 0x1023660): constructor used for CR15NetActorCS.
-    CComponentHandle(CncaGameSpace* game_space, const SActorId& actor, std::uint64_t mask);
-    // FindInternal: VA 0x23e1270 (thunk 0xfd6240) for CR15NetBulletCS; VA 0x23e1910 (thunk 0xfe60f0) for CR15NetActorCS.
-    void FindInternal(CncaGameSpace* game_space, std::uint64_t key, std::uint64_t mask);
-    // RefreshCache: VA 0x23e14e8 (thunk 0xfe8600) for CR15NetBulletCS; VA 0x23dfbf4 (thunk 0xff0740) for CR15NetActorCS.
-    void RefreshCache();
-
-    alignas(8) std::byte raw[0x50];
+// Bits 0-15 the user slot, bits 16-31 the slot's generation.
+struct SR15NetUserId {
+    std::uint32_t value;
+    static const SR15NetUserId kInvalid;
 };
-static_assert(sizeof(CComponentHandle<NRadGame::CR15NetBulletCS>) == 0x50);
-static_assert(sizeof(CComponentHandle<NRadGame::CR15NetActorCS>) == 0x50);
 
-namespace {
-using Address = std::uintptr_t;
-
-template <class T>
-T Load(const std::byte* base, std::size_t offset) {
-    T value;
-    std::memcpy(&value, base + offset, sizeof(T));
-    return value;
-}
-
-template <class T>
-void Store(std::byte* base, std::size_t offset, T value) {
-    std::memcpy(base + offset, &value, sizeof(T));
-}
-
-// The function pointer stored at byte_offset of the object's vtable.
-template <class Fn>
-Fn VirtualSlot(const std::byte* object, std::size_t byte_offset) {
-    const Address table = Load<Address>(object, 0);
-    return reinterpret_cast<Fn>(Load<Address>(reinterpret_cast<const std::byte*>(table), byte_offset));
-}
-}  // namespace
-
-namespace NRadGame {
-
-class CR15NetBulletCS {
+class CR15NetBulletCS : public CComponentSystem {
 public:
-    // VA 0x220c5b0 (thunk 0x1017ad0).
-    void SetBulletOwner(std::uint32_t bullet, std::uint32_t owner);
-    // VA 0x220c9c4 (thunk 0x1038c20). The float is the s0 argument.
-    void FireBullet(std::uint32_t bullet, const void* spawn, const CTransfQ* transform,
-                    const C3Vector* direction, std::uint32_t arg5, std::uint32_t arg6, float speed);
+    void SetBulletOwner(SCompactPoolHandle bullet, SR15NetUserId owner);
+    void FireBullet(SCompactPoolHandle bullet, CComponentHandle<CR15NetGunCS> gun, float speed,
+                    const CQuaternion& rotation, const C3Vector& direction, unsigned int arg5,
+                    unsigned int arg6);
+};
+
+struct SR15NetAutoTargetFireBullet {
+    std::uint64_t m_target;                         // +0x00, starts ~0
+    std::uint64_t m_shooter;                        // +0x08, starts 0
+    SR15NetUserId m_owner = SR15NetUserId::kInvalid; // +0x10
+    C3Vector m_direction;                           // +0x14
+    std::uint64_t m_unused20;                       // +0x20
+    float m_speed;                                  // +0x28
+    std::uint32_t m_pad2c = 0;                      // +0x2c
 };
 
 class CR15NetGame {
 public:
-    // VA 0x133ca70 (thunk 0xfeaab0).
-    std::uint64_t Server();
+    SPeer Server() const;
+
+    template <class T>
+    void Broadcast(const T& message, const void* payload, unsigned long long payloadSize, SPeer peer,
+                   unsigned long long flags);
 };
 
 class CR15Game {
 public:
-    // VA 0x13027d4 (thunk 0x103a070): returns *(this + 0x8510).
-    CR15NetGame* NetGameMT();
+    CR15NetGame* NetGameMT() const;
 };
 
-// CR15NetGame::Broadcast<SR15NetAutoTargetFireBullet>, VA 0x23e1aa8 (thunk 0x102f930).
-void CR15NetGame_Broadcast_SR15NetAutoTargetFireBullet(
-    CR15NetGame* game, const void* message, const void* data, std::uint64_t size,
-    std::uint64_t peer, std::uint64_t flags);
+// One bullet type of the resource table (0x68 bytes).
+struct SBulletType {
+    std::uint8_t m_pad[0x50];
+    CSymbol64 m_actorType;      // +0x50
+    std::uint8_t m_pad58[0x10];
+};
 
-// u64 at VA 0x3283f18: the CSymbol64 key looked up in the space table at ST+0x420.
-constexpr std::uint64_t kBulletSystemKey = 0x48037cde0e07c1b2ULL;
-// u64 at VA 0x32cefe8: the component event sent after the two slot-0x1e0 calls.
-constexpr std::uint64_t kFireBulletEvent = 0x41552625c376e30eULL;
-// The Broadcast flags argument (x5) is loaded at 0x220c464-0x220c478 as *(*(u64*)0x3813e10): the slot is zero in the file and
-// filled by the loader, so the pointed-to word is not readable from the file. 0xffffffffffffffff is the decompiler's fold of
-// that load, not a byte-checked value.
+struct SBulletTypeTable {
+    std::uint8_t* m_data;  // packed SBulletType records
 
-class CR15NetAutoTargetCS {
+    const SBulletType& operator[](std::size_t index) const {
+        return *reinterpret_cast<const SBulletType*>(m_data + index * sizeof(SBulletType));
+    }
+};
+
+// One auto-target component (0x90 bytes).
+struct SAutoTarget {
+    CComponentHandle<CR15NetGunCS> m_gun;   // +0x00
+    std::uint8_t m_pad50[0x10];
+    std::uint16_t m_bulletType;             // +0x60
+    std::uint16_t m_pad62;
+    SR15NetUserId m_owner;                  // +0x64
+    std::uint8_t m_pad68[0x8];
+    float m_speed;                          // +0x70
+    std::uint8_t m_pad74[0x8];
+    SCompactPoolHandle m_transform;         // +0x7c
+    std::uint8_t m_pad80[0x10];
+};
+
+struct SPoolSlot {
+    std::uint16_t m_record;
+    std::uint16_t m_generation;
+};
+
+struct SNetActorRecord {  // 0x18 bytes
+    std::uint64_t m_pad0;
+    std::uint64_t m_netId;  // +0x08
+    std::uint64_t m_pad10;
+};
+
+struct SNetActorPool {
+    std::uint8_t m_pad[0xc8];
+    SPoolSlot* m_slots;            // +0xc8
+    std::uint8_t m_padd0[0xf8 - 0xd0];
+    SNetActorRecord* m_records;    // +0xf8
+
+    std::uint64_t NetId(const SCompactPoolHandle& handle) const {
+        if (handle.m_index == 0xffff) {
+            return ~0ULL;
+        }
+        return m_records[m_slots[handle.m_index].m_record].m_netId;
+    }
+};
+
+class CR15NetAutoTargetCS : public CComponentSystem {
 public:
-    // NRadEngine::NRadGame::CR15NetAutoTargetCS::FireBulletLocal(SCompactPoolHandle, C3Vector, unsigned int)
-    void FireBulletLocal(SCompactPoolHandle handle, C3Vector dir, std::uint32_t flags);
+    void FireBulletLocal(SCompactPoolHandle handle, C3Vector direction, unsigned int remote);
+
+    std::uint8_t m_pad8[0x80 - 0x8];
+    CncaGameSpaceMT* m_gameSpace;           // +0x80
+    std::uint8_t m_pad88[0xb8 - 0x88];
+    SBulletTypeTable* m_bulletTypes;        // +0xb8
+    std::uint8_t m_padc0[0xc8 - 0xc0];
+    SPoolSlot* m_slots;                     // +0xc8
+    std::uint8_t m_padd0[0xd8 - 0xd0];
+    std::uint16_t* m_slotOfRecord;          // +0xd8
+    std::uint8_t m_pade0[0xf8 - 0xe0];
+    SAutoTarget* m_records;                 // +0xf8
+    std::uint8_t m_pad100[0x130 - 0x100];
+    CTransformCS* m_transformCS;            // +0x130
+    std::uint8_t m_pad138[0x150 - 0x138];
+    SNetActorPool* m_netActors;             // +0x150
 };
 
-void CR15NetAutoTargetCS::FireBulletLocal(SCompactPoolHandle handle, C3Vector dir, std::uint32_t flags) {
-    auto* const self = reinterpret_cast<std::byte*>(this);
+}  // namespace NRadGame
 
-    // 0x220c020-0x220c040: record index = u16 at slot_map + 4*(handle & 0xffff); record = records + index*0x90.
-    const std::byte* const slot_map = Load<const std::byte*>(self, 0xc8);
-    const std::uint16_t record_index = Load<std::uint16_t>(slot_map, (handle & 0xffffULL) * 4);
-    std::byte* const rec = Load<std::byte*>(self, 0xf8) + static_cast<std::size_t>(record_index) * 0x90;
+#pragma GCC visibility push(hidden)
+extern const char DAT_03283f1f[];
+extern const char DAT_032ca58a[];  // "No available bullets of type '%s'; add more to their pool"
+extern const char DAT_032cefed[];
+alignas(16) extern const std::uint64_t DAT_02c2f960[2];  // {~0, 0}: a fire-bullet message's target and shooter before they are set
+#pragma GCC visibility pop
 
-    // 0x220c044-0x220c05c: bullet type = *(this+0xb8)[0] + rec.u16[0x60] * 0x68; its symbol is at +0x50.
-    const std::uint16_t type_index = Load<std::uint16_t>(rec, 0x60);
-    const std::byte* const type_table = Load<const std::byte*>(Load<const std::byte*>(self, 0xb8), 0);
-    const std::byte* const bullet_type = type_table + static_cast<std::size_t>(type_index) * 0x68;
-    const CSymbol64 symbol{Load<std::uint64_t>(bullet_type, 0x50)};
+#define g_bulletSystemType \
+    (*reinterpret_cast<const CSymbol64*>(reinterpret_cast<std::uintptr_t>(DAT_03283f1f) & ~static_cast<std::uintptr_t>(7)))
+#define g_fireBulletEvent \
+    (*reinterpret_cast<const CSymbol64*>(reinterpret_cast<std::uintptr_t>(DAT_032cefed) & ~static_cast<std::uintptr_t>(7)))
 
-    // 0x220c060-0x220c068: ST = this->[0x80]->GetST(), which returns its argument.
-    CncaGameSpace* const game = Load<CncaGameSpace*>(self, 0x80);
-    auto* const game_bytes = reinterpret_cast<std::byte*>(game);
-    CncaGameSpace* const st = game->GetST();
-    auto* const st_bytes = reinterpret_cast<std::byte*>(st);
+namespace NRadGame {
 
-    // 0x220c06c-0x220c0ec: bullet system = value of kBulletSystemKey in ST's table, else 0.
-    // Bit 0 of ST+0x458 marks an unsorted table, sorted first (0x220c07c-0x220c0a8).
-    std::uint64_t bullet_system = 0;  // x22
-    std::uint64_t count = Load<std::uint64_t>(st_bytes, 0x450);
-    if (count != 0) {
-        if ((Load<std::uint32_t>(st_bytes, 0x458) & 1U) != 0) {
-            CSimpleKeyLess less;
-            CSimpleKey sort_scratch[5];  // sp+0x128, 0x50 bytes
-            Sort<512>(Load<CSimpleKey*>(st_bytes, 0x420), count, sort_scratch, &less);
-            Store<std::uint32_t>(st_bytes, 0x458, Load<std::uint32_t>(st_bytes, 0x458) & ~1U);
-            count = Load<std::uint64_t>(st_bytes, 0x450);
-        }
-    }
-    if (count != 0) {
-        // 0x220c0ac-0x220c0e8: binary search; lo = 0, hi = count.
-        const std::byte* const table = Load<const std::byte*>(st_bytes, 0x420);
-        std::uint64_t lo = 0;
-        std::uint64_t hi = count;
-        for (;;) {
-            const std::uint64_t mid = lo + ((hi - lo) >> 1);
-            const auto probe = static_cast<std::int64_t>(Load<std::uint64_t>(table, mid * 0x10));
-            const auto wanted = static_cast<std::int64_t>(kBulletSystemKey);
-            if (probe > wanted) {                                  // b.gt 0x220c0b8
-                hi = mid;
-            } else if (probe == wanted) {                          // b.ge 0x220c3c8
-                bullet_system = Load<std::uint64_t>(table, mid * 0x10 + 8);
-                break;
-            } else {                                               // 0x220c0e0
-                lo = mid + 1;
-            }
-            if (hi <= lo) {                                        // 0x220c0c0: not found
-                break;
-            }
-        }
-    }
+// Marks a handle as in use for the rest of the function; it generates no code.
+template <typename T>
+inline void UseHandle(const CComponentHandle<T>&) {}
 
-    // 0x220c0f0-0x220c184: no pooled actor of this type is an error (log and return).
-    if (st->AvailablePooledActors(symbol) == nullptr) {
-        NWriteLog::WriteLog(8, 0ULL, "No available bullets of type '%s'; add more to their pool", symbol.String());
+void CR15NetAutoTargetCS::FireBulletLocal(SCompactPoolHandle handle, C3Vector direction, unsigned int remote) {
+    const SCompactPoolHandle self = handle;
+    std::uint16_t record = m_slots[handle.m_index].m_record;
+    SAutoTarget& target = m_records[record];
+    const CComponentHandle<CR15NetGunCS>& gun = target.m_gun;
+    UseHandle(gun);
+    const SBulletType& bulletType = (*m_bulletTypes)[target.m_bulletType];
+
+    CncaGameSpaceMT* space = m_gameSpace->GetST();
+    CR15NetBulletCS* bullets =
+        static_cast<CR15NetBulletCS*>(space->m_systems.Find(g_bulletSystemType));
+
+    CSymbol64 actorType = bulletType.m_actorType;
+    if (space->AvailablePooledActors(actorType) == nullptr) {
+        NWriteLog::WriteLog(NWriteLog::ELogLevel(8), 0, DAT_032ca58a,
+                            actorType.String());
         return;
     }
-    const SActorId actor = st->AllocatePooledActor(symbol);     // 0x220c11c; actor at sp+0x1c8
-    const std::uint64_t handle32 = handle & 0xffffffffULL;      // 0x220c114 (x23)
 
-    // Bullet handle at sp+0x178: preamble stores of 0x220c12c-0x220c148 and 0x220c150.
+    SActorGUID guid = space->AllocatePooledActor(actorType);
     CComponentHandle<CR15NetBulletCS> bullet;
-    Store<std::uint64_t>(bullet.raw, 0x00, 0);
-    Store<std::uint64_t>(bullet.raw, 0x08, ~0ULL);
-    Store<std::uint64_t>(bullet.raw, 0x10, ~0ULL);
-    Store<std::uint64_t>(bullet.raw, 0x16, ~0ULL);   // sp+0x18e..0x195
-    Store<std::uint16_t>(bullet.raw, 0x1e, 0);       // sp+0x196
-    Store<std::uint32_t>(bullet.raw, 0x20, 0xffffU); // sp+0x198
-    Store<std::uint32_t>(bullet.raw, 0x24, 0);       // sp+0x19c
-    Store<std::uint64_t>(bullet.raw, 0x28, ~0ULL);   // sp+0x1a0
-    Store<std::uint64_t>(bullet.raw, 0x30, ~0ULL);   // sp+0x1a8
-    Store<std::uint64_t>(bullet.raw, 0x38, ~0ULL);   // sp+0x1b0
-    Store<std::uint64_t>(bullet.raw, 0x48, 0xffffULL);  // sp+0x1c0: the bullet's u32 handle, read as w1 below
-    if (game != nullptr) {                           // cbz x25 at 0x220c154
-        // 0x220c158-0x220c184
-        Store<void*>(bullet.raw, 0x00, game->GameMT());
-        Store<std::uint64_t>(bullet.raw, 0x08, Load<std::uint64_t>(game_bytes, 0x58));
-        Store<std::uint64_t>(bullet.raw, 0x18, actor.high);
-        bullet.FindInternal(game, actor.high, ~0ULL);
-    } else {
-        // 0x220c1ac-0x220c1d8
-        Store<std::uint64_t>(bullet.raw, 0x40, 0);   // sp+0x1b8
-    }
+    bullet.Set(m_gameSpace, guid.m_actor);
+    CComponentHandle<CR15NetActorCS> actor(space, guid, CSymbol64{-1});
 
-    // 0x220c1dc-0x220c1f0: actor handle at sp+0x128, built from the space and the actor id (result unused).
-    CComponentHandle<CR15NetActorCS> actor_handle(st, actor, ~0ULL);
+    CTransfQ transform = m_transformCS->ComputeLocalToWorldTransfQ(target.m_transform);
+    space->WorldTeleport(guid.m_actor, transform, EComponentTeleportReason(0));
+    bullets->SetBulletOwner(bullet.Handle(), target.m_owner);
+    bullets->FireBullet(bullet.Handle(), gun, target.m_speed, transform.q, direction, 0, 0);
 
-    // 0x220c1f4-0x220c230: transform of the record, copy to pose, world teleport, then bullet refresh.
-    CTransformCS* const transform_cs = Load<CTransformCS*>(self, 0x130);
-    const CTransfQ transform = transform_cs->ComputeLocalToWorldTransfQ(Load<std::uint32_t>(rec, 0x7c));
-    const CTransfQ pose = transform;                                   // 0x220c20c-0x220c224
-    st->WorldTeleport(SActor{actor.high}, pose, EComponentTeleportReason{0});  // 0x220c228
-    bullet.RefreshCache();                                             // 0x220c22c-0x220c230
+    m_gameSpace->SendComponentEventGlobal(g_fireBulletEvent, ComponentID(self).m_actor,
+                                          ComponentID(self).m_type, 1);
 
-    // 0x220c234-0x220c24c: owner of the bullet, then refresh.
-    auto* const bullet_system_obj = reinterpret_cast<CR15NetBulletCS*>(bullet_system);
-    bullet_system_obj->SetBulletOwner(Load<std::uint32_t>(bullet.raw, 0x48), Load<std::uint32_t>(rec, 0x64));
-    bullet.RefreshCache();
-
-    // 0x220c250-0x220c2a0: spawn record = rec[0x00..0x48) followed by {rec[0x48], 0}; then FireBullet.
-    alignas(8) std::byte spawn[0x50];                                  // sp+0x90
-    std::memcpy(spawn, rec, 0x48);
-    Store<std::uint32_t>(spawn, 0x48, Load<std::uint32_t>(rec, 0x48));
-    Store<std::uint32_t>(spawn, 0x4c, 0);
-    bullet_system_obj->FireBullet(Load<std::uint32_t>(bullet.raw, 0x48), spawn, &transform, &dir, 0, 0,
-                                  Load<float>(rec, 0x70));
-
-    // 0x220c2a4-0x220c2f8: two calls through vtable slot 0x1e0 (UNRESOLVED), then the component event.
-    using ActorIdSlot = SActorId (*)(CR15NetAutoTargetCS*, std::uint64_t);
-    const auto actor_id_slot = VirtualSlot<ActorIdSlot>(self, 0x1e0);
-    const SActorId first = actor_id_slot(this, handle32);   // x0 kept
-    const SActorId second = actor_id_slot(this, handle32);  // x1 kept
-    game->SendComponentEventGlobal(kFireBulletEvent, first.low, second.high, 1);
-
-    // 0x220c2fc-0x220c300: a nonzero flags argument ends the function here.
-    if (flags != 0) {
+    if (remote != 0) {
         return;
     }
 
-    // 0x220c304-0x220c36c: broadcast payload at sp+0x60 (0x30 bytes).
-    // The 32-bit load through GOT slot 0x381a350 at 0x220c318-0x220c32c is overwritten at 0x220c33c and not modeled.
-    std::byte message[0x30];
-    Store<std::uint64_t>(message, 0x00, ~0ULL);  // 16-byte constant at VA 0x2c2f960 = {-1, 0}
-    Store<std::uint64_t>(message, 0x08, 0);
-    Store<std::uint32_t>(message, 0x10, Load<std::uint32_t>(rec, 0x64));
-    Store<float>(message, 0x14, dir.x);
-    Store<float>(message, 0x18, dir.y);
-    Store<float>(message, 0x1c, dir.z);
-    Store<std::uint32_t>(message, 0x28, Load<std::uint32_t>(rec, 0x70));
-    Store<std::uint32_t>(message, 0x2c, 0);
+    SR15NetAutoTargetFireBullet message;
+    std::memcpy(&message, DAT_02c2f960, sizeof(DAT_02c2f960));
+    message.m_direction = direction;
+    message.m_owner = target.m_owner;
+    message.m_speed = target.m_speed;
 
-    // 0x220c348-0x220c36c: compact id = table_d8[record] | (slot_map[that].u16[+2] << 16); vtable slot 0x1e8 (UNRESOLVED).
-    const std::byte* const table_d8 = Load<const std::byte*>(self, 0xd8);
-    const std::uint16_t compact_low = Load<std::uint16_t>(table_d8, static_cast<std::size_t>(record_index) * 2);
-    const std::uint16_t compact_high =
-        Load<std::uint16_t>(slot_map, static_cast<std::size_t>(compact_low) * 4 + 2);
-    const std::uint64_t compact =
-        static_cast<std::uint64_t>(compact_low) | (static_cast<std::uint64_t>(compact_high) << 16);
-    using KeySlot = std::uint64_t (*)(CR15NetAutoTargetCS*, std::uint64_t);
-    const std::uint64_t key = VirtualSlot<KeySlot>(self, 0x1e8)(this, compact);
+    std::uint16_t slot = m_slotOfRecord[m_slots[handle.m_index].m_record];
+    SActor owner = ComponentOwner(SCompactPoolHandle{slot, m_slots[slot].m_generation});
+    CComponentHandle<CR15NetActorCS> ownerHandle(m_gameSpace, owner);
+    message.m_shooter = m_netActors->NetId(ownerHandle.Handle());
 
-    // 0x220c370-0x220c3c4 (game != 0) and 0x220c3d4-0x220c3e8 (game == 0): game handle at sp+0x10.
-    CComponentHandle<CR15NetActorCS> game_handle;
-    Store<std::uint64_t>(game_handle.raw, 0x00, 0);
-    Store<std::uint64_t>(game_handle.raw, 0x08, ~0ULL);
-    Store<std::uint64_t>(game_handle.raw, 0x10, ~0ULL);
-    Store<std::uint64_t>(game_handle.raw, 0x16, ~0ULL);
-    Store<std::uint16_t>(game_handle.raw, 0x1e, 0);
-    Store<std::uint64_t>(game_handle.raw, 0x20, 0xffffULL);
-    Store<std::uint64_t>(game_handle.raw, 0x28, ~0ULL);
-    Store<std::uint64_t>(game_handle.raw, 0x30, ~0ULL);
-    Store<std::uint64_t>(game_handle.raw, 0x38, ~0ULL);
-    Store<std::uint64_t>(game_handle.raw, 0x48, 0xffffULL);
-    if (game != nullptr) {
-        Store<void*>(game_handle.raw, 0x00, game->GameMT());
-        Store<std::uint64_t>(game_handle.raw, 0x08, Load<std::uint64_t>(game_bytes, 0x58));
-        Store<std::uint64_t>(game_handle.raw, 0x18, key);
-        game_handle.FindInternal(game, key, ~0ULL);
-    } else {
-        Store<std::uint32_t>(game_handle.raw, 0x24, 0);  // sp+0x34
-        Store<std::uint64_t>(game_handle.raw, 0x40, 0);  // sp+0x50
-    }
-    game_handle.RefreshCache();                          // 0x220c408-0x220c40c
-
-    // 0x220c410-0x220c44c: actor record from the handle's u16 at +0x48 in this+0x150's table, else -1.
-    const std::uint32_t game_index = Load<std::uint32_t>(game_handle.raw, 0x48);
-    std::uint64_t actor_value;
-    if ((~game_index & 0xffffU) == 0) {
-        actor_value = ~0ULL;                             // 0x220c448
-    } else {
-        const std::byte* const pool = Load<const std::byte*>(self, 0x150);
-        const std::uint16_t pool_record =
-            Load<std::uint16_t>(Load<const std::byte*>(pool, 0xc8), (game_index & 0xffffU) * 4);
-        const std::byte* const pool_entry =
-            Load<const std::byte*>(pool, 0xf8) + static_cast<std::size_t>(pool_record) * 0x18;
-        actor_value = Load<std::uint64_t>(pool_entry, 0x08);
-    }
-    Store<std::uint64_t>(message, 0x08, actor_value);    // sp+0x68
-
-    // 0x220c450-0x220c484: net game of the CR15Game object, its server peer, then the broadcast.
-    CR15Game* const cr15_game = static_cast<CR15Game*>(game->GameMT());  // 0x220c450: x0 = [this+0x80]+8
-    CR15NetGame* const net_game = cr15_game->NetGameMT();                 // 0x220c458
-    const std::uint64_t peer = net_game->Server();                        // 0x220c460
-    CR15NetGame_Broadcast_SR15NetAutoTargetFireBullet(net_game, message, nullptr, 0, peer,
-                                                      0xffffffffffffffffULL);  // 0x220c484
+    CR15NetGame* netGame = m_gameSpace->m_game->NetGameMT();
+    netGame->Broadcast(message, nullptr, 0, netGame->Server(), CBroadcaster::kReliable);
 }
 
 }  // namespace NRadGame

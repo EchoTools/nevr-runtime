@@ -321,3 +321,10 @@ add_library(nevr_r15_reconstruction STATIC
     r15/create_match.cpp
 )
 target_compile_features(nevr_r15_reconstruction PUBLIC cxx_std_23)
+
+# -Wclass-memaccess (an error under the tree's -Werror) fires on the body's memcpy into SR15NetAutoTargetFireBullet, a type with
+# default member initialisers, so it is not trivially copyable. The body is the proven text and is kept byte for byte (an edit to
+# it is a finding, not a change made here), so the diagnostic is silenced for this one source. Its test is a combat test fragment
+# (src/combat/drone/tests/fire_bullet_local_test.cmake), which sets the same flag on its own target.
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/r15/fire_bullet_local.cpp"
+  PROPERTIES COMPILE_OPTIONS "-Wno-class-memaccess")

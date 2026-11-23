@@ -236,7 +236,7 @@
 {"file":"src/reconstruction/r15/find_match.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/find_wwise_event_symbol.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/find_wwise_symbol_bucket_entry.cpp","tests":["build","go:internal/questwiring"]}
-{"file":"src/reconstruction/r15/fire_bullet_local.cpp","tests":["build","go:internal/questwiring"]}
+{"file":"src/reconstruction/r15/fire_bullet_local.cpp","tests":["build","gtest:test_fire_bullet_local","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/fun_018dad8c.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/fun_018db678.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/fun_01988a98.cpp","tests":["build","go:internal/questwiring"]}
