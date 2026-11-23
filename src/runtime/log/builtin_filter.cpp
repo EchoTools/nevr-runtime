@@ -13,6 +13,7 @@
  */
 
 #include "runtime/log/builtin_filter.h"
+#include "runtime/log/console_color_rules.h"
 #include "runtime/log/log_filter_config.h"
 #include "runtime/log/symcache.h"
 #include "core/crash_report.h"
@@ -591,26 +592,57 @@ static int ApplyTruncation(const char* message, int len) {
 }
 
 /* ------------------------------------------------------------------ */
-/* ANSI color codes                                                    */
+/* ANSI color: only when stderr is a terminal (console_color_rules.h)  */
 /* ------------------------------------------------------------------ */
 
-static const char* ColorForLevel(uint32_t level) {
-    if (!g_config.console_color) return "";
-    switch (level) {
-        case LOG_LEVEL_DEBUG:   return "\033[36m";
-        case LOG_LEVEL_INFO:    return "\033[0m";
-        case LOG_LEVEL_WARNING: return "\033[33m";
-        case LOG_LEVEL_ERROR:   return "\033[31m";
-        default:                return "\033[0m";
+/* Whether the console sink writes escapes. False until the filter's Init has probed stderr, so a line written before
+ * that carries none. Set at Init, before the CLog hook is installed, and again by RefreshConsoleColor when
+ * PatchEnableHeadless has made a console; read by EmitLine. */
+static std::atomic<bool> g_console_color_allowed{false};
+
+/* What stderr is, read at Init (the boot phase, never DllMain: it runs under no loader lock) and again by
+ * RefreshConsoleColor. */
+static nevr_console_color::StderrProbe ProbeStderr() {
+#ifdef _WIN32
+    const HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+        return {nevr_console_color::kFileTypeUnknown, false};
     }
+    const DWORD type = GetFileType(handle);
+    DWORD mode = 0;
+    const bool mode_ok = GetConsoleMode(handle, &mode) != 0;
+    return {static_cast<uint32_t>(type), mode_ok};
+#else
+    const bool tty = isatty(STDERR_FILENO) != 0;
+    return {tty ? nevr_console_color::kFileTypeChar : nevr_console_color::kFileTypeDisk, tty};
+#endif
 }
 
-static const char* ColorReset() {
-    return g_config.console_color ? "\033[0m" : "";
+/* One decision of the console colour: what the probe read, what the rule decided, and what was stored before it. */
+struct ConsoleColorOutcome {
+    nevr_console_color::StderrProbe probe;
+    nevr_console_color::Decision decision;
+    bool was_allowed;
+};
+
+/* Probes stderr, decides by the rule and stores the decision. The one place the decision is made, for Init and for
+ * RefreshConsoleColor. */
+static ConsoleColorOutcome DecideAndStoreConsoleColor() {
+    const nevr_console_color::StderrProbe probe = ProbeStderr();
+    const nevr_console_color::Decision decision = nevr_console_color::Decide(g_config.console_color, probe);
+    const bool was_allowed = g_console_color_allowed.exchange(decision.allowed);
+    return {probe, decision, was_allowed};
 }
 
-static const char* ColorDim() {
-    return g_config.console_color ? "\033[90m" : "";
+/* One Info line states the decision and what it means for the console (logging.md Rule 11, Category G). */
+static void DecideConsoleColor() {
+    const ConsoleColorOutcome outcome = DecideAndStoreConsoleColor();
+    const nevr_console_color::StderrProbe& probe = outcome.probe;
+    const nevr_console_color::Decision& decision = outcome.decision;
+    BlfLog("info; console colour %s reason=%s stderr_file_type=%s console_mode_ok=%s console_color=%s (%s)",
+           decision.allowed ? "on" : "off", nevr_console_color::ReasonName(decision.reason),
+           nevr_console_color::FileTypeName(probe.file_type), probe.console_mode_ok ? "true" : "false",
+           g_config.console_color ? "true" : "false", nevr_console_color::ConsequenceText(decision.reason));
 }
 
 /* ------------------------------------------------------------------ */
@@ -633,16 +665,9 @@ static void EmitLine(uint32_t gameLevel, bool insideErrorDialog, const char* mes
     /* Console output */
     if (g_config.console_enabled) {
         FILE* out = stderr;
-        if (g_config.timestamps) {
-            std::fprintf(out, "%s%s%s %s%s%s %.*s%s\n",
-                         ColorDim(), ts, ColorReset(),
-                         ColorForLevel(level), lvl, ColorReset(),
-                         len, message, ColorReset());
-        } else {
-            std::fprintf(out, "%s%s%s %.*s%s\n",
-                         ColorForLevel(level), lvl, ColorReset(),
-                         len, message, ColorReset());
-        }
+        const std::string line = nevr_console_color::FormatConsoleLine(
+            g_console_color_allowed.load(), g_config.timestamps, ts, lvl, level, message, len);
+        std::fwrite(line.data(), 1, line.size(), out);
         std::fflush(out);
     }
 
@@ -959,6 +984,21 @@ void nevr_builtin_log_filter::PollHealth() {
     MaybeEmitHealth();
 }
 
+/* The stderr Init probed is not always the one EmitLine writes to: PatchEnableHeadless makes a console after the CLI is
+ * parsed and points stderr at it. Called there, on the game's startup thread, once. The decision is re-made and stored
+ * in the same atomic; a line is written only when it changed, and it states both ends. */
+void nevr_builtin_log_filter::RefreshConsoleColor() {
+    const ConsoleColorOutcome outcome = DecideAndStoreConsoleColor();
+    if (outcome.was_allowed == outcome.decision.allowed) return;
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.LOGFILTER] console colour changed from=%s to=%s reason=%s stderr_file_type=%s console_mode_ok=%s "
+        "console_color=%s consequence=\"%s\"",
+        outcome.was_allowed ? "on" : "off", outcome.decision.allowed ? "on" : "off",
+        nevr_console_color::ReasonName(outcome.decision.reason),
+        nevr_console_color::FileTypeName(outcome.probe.file_type), outcome.probe.console_mode_ok ? "true" : "false",
+        g_config.console_color ? "true" : "false", nevr_console_color::ConsequenceText(outcome.decision.reason));
+}
+
 void nevr_builtin_log_filter::InstallPnsradHook() {
     // pnsrad.dll has an independent CLog implementation. Hooking it caused a
     // deterministic Wine stack overflow on the first post-install log line,
@@ -1031,6 +1071,8 @@ void nevr_builtin_log_filter::Init(uintptr_t base_addr, bool is_server) {
             }
         }
     }
+
+    DecideConsoleColor();
 
     /* #1296: the logs folder's cap is the client's or the server's, by the mode this process runs in. */
     {

@@ -318,7 +318,8 @@ A record of the printf form renders as now, `<ts> <level> <msg>`, the tag inside
 A value is written bare unless it is empty or holds a space, `=`, `"` or `\`, when it is quoted with `"` and `\` escaped
 (the rule of `src/runtime/ext/plugin_log.h`; slog's TextHandler writes `key=value` "easily and unambiguously parsed by
 machine"). A control character is written as an escape, so one record is one line. Booleans are `true`/`false`, numbers in
-decimal, `Hex` as `0x..`. `timestamps` and `console_color` keep their meaning; the file never carries ANSI.
+decimal, `Hex` as `0x..`. `timestamps` keeps its meaning; `console_color` allows colour, and the console writes it only when stderr is a terminal
+(`runtime/log/console_color_rules.h`); the file never carries ANSI.
 
 The em dash is in 186 formats. Its UTF-8 bytes `E2 80 94` read in code page 437 are `ΓÇö`, the text a Windows console shows
 for it. The fix point is where the runtime makes its console, `PatchEnableHeadless` in `src/runtime/patch/mode_patches.cpp`

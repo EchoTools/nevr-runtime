@@ -16,4 +16,9 @@ void InstallPnsradHook();
 /// takes the CLog target, the hook stops running — and a health check called only
 /// from inside it stops with it, exactly when its warning is needed (N89).
 void PollHealth();
+
+/// Decide the console colour again from what stderr is now (console_color_rules.h). Init decides it before the CLI is
+/// parsed; PatchEnableHeadless makes a console afterwards and points stderr at it, then calls this, so that console is
+/// coloured. Writes one [NEVR.LOGFILTER] Info line only when the decision changed.
+void RefreshConsoleColor();
 }

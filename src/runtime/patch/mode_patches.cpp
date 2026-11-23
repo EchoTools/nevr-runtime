@@ -21,6 +21,7 @@
 #include "runtime/hook/addresses.h"
 #include "runtime/hook/hook_liveness.h"
 #include "runtime/hook/process_memory.h"
+#include "runtime/log/builtin_filter.h"
 #include "runtime/patch/broadcaster_allow_incoming.h"
 #include "runtime/patch/broadcaster_pointer_guard.h"
 #include "runtime/patch/checked_patch.h"
@@ -288,6 +289,9 @@ VOID PatchEnableHeadless(PVOID pGame) {
   GetConsoleMode(hStdErr, &consoleMode);
   consoleMode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN;
   SetConsoleMode(hStdErr, consoleMode);
+
+  // The log filter decided the console colour at its Init, before this console existed; stderr is this console now.
+  nevr_builtin_log_filter::RefreshConsoleColor();
 }
 
 // ============================================================================
