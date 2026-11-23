@@ -243,6 +243,8 @@ bool Start(nevr_cdn::Env* env, const nevr_map_channel::Settings& settings, nevr_
     if (nevr_map_channel::FetchWorker* const worker = state->worker_ptr.load()) worker->RequestLight();
   });
   // The wake is set before the worker starts: a request queued from here on is taken by the first pass, or its wake reaches a started worker.
+  // A request's fetch keeps every map this run mounted, as the background pass does.
+  state->requests->SetInUse([state] { return state->channel->MountedIds(); });
   state->requests->SetWake([state] {
     if (nevr_map_channel::FetchWorker* const worker = state->worker_ptr.load()) worker->Request();  // a refused one still gets a pass when the gap ends
   });

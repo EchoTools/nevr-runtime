@@ -89,6 +89,11 @@ MapRequests::MountOnly MapRequests::TakeMountOnly() {
   return taken;
 }
 
+void MapRequests::SetInUse(InUse in_use) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  in_use_ = std::move(in_use);
+}
+
 void MapRequests::SetWakeLight(Wake wake) {
   std::lock_guard<std::mutex> lock(mutex_);
   wake_light_ = std::move(wake);
@@ -137,14 +142,18 @@ bool MapRequests::RunNext(const Fetch& fetch) {
   return queue_.RunNext([&](const std::string& group) {
     FetchScope scope;
     scope.on_demand = true;
+    InUse in_use;
     {
       std::lock_guard<std::mutex> lock(mutex_);
+      in_use = in_use_;
       const auto asked = ids_.find(group);
       if (asked != ids_.end()) {
         scope.ids.assign(asked->second.begin(), asked->second.end());
         ids_.erase(asked);
       }
     }
+    // A map this run mounted is never evicted by a request's fetch (FetchScope::in_use): the game reads its files.
+    if (in_use) scope.in_use = in_use();
     FetchReport report = fetch(group, scope);
     // A join held for a named map leaves at once when that map failed, instead of waiting out its timeout (core/map_session_pin.h).
     // Another map's failure in the same pass fails no hold: the map that stored mounts (MountsWhatStored).

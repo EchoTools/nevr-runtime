@@ -178,8 +178,9 @@ class Channel {
   // Any thread; a copy taken under the channel's lock.
   nevr_maps::MountReport RunReport() const;
 
-  // The maps this run has mounted (CacheMount::MountedIds): the in-use set every fetch of this channel passes as FetchScope::in_use, so
-  // a fetch never evicts them. Empty before Boot mounts anything.
+  // The maps this run has mounted (CacheMount::MountedIds): the in-use set every fetch of this channel passes as FetchScope::in_use (the
+  // background pass, a server's group fetch, and a client's requests through MapRequests::SetInUse), so a fetch never evicts them.
+  // Empty before Boot mounts anything.
   std::vector<std::string> MountedIds() const;
 
  private:

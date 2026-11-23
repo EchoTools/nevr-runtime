@@ -58,6 +58,11 @@ class MapRequests {
   // Called after a mount-only request is queued, on the thread that queued it: the edge wakes its worker's light job (FetchWorker::RequestLight),
   // which is not held by the gap, because a mount of a map already stored fetches nothing (ADR 0048 decision 16).
   void SetWakeLight(Wake wake);
+  // The maps this run has mounted (Channel::MountedIds), asked by RunNext for each request's fetch scope (FetchScope::in_use), so a
+  // request's fetch never evicts a map the game reads; each edge sets it once when it installs the request entry. None: nothing is
+  // kept for being mounted. Called on the worker, the thread that mounts.
+  using InUse = std::function<std::vector<std::string>()>;
+  void SetInUse(InUse in_use);
 
   // The worker. The maps whose requests named a map the cache holds at the listed version (nevr_map_session_pin::CachedMapAwaitsMount),
   // by group: they are mounted at once, with no fetch (ServeMountOnly). Each is returned once.
@@ -89,6 +94,7 @@ class MapRequests {
   std::string session_group_;
   std::map<std::string, std::set<std::string>> ids_;  // group -> the ids asked for since its last run began
   Wake wake_, wake_light_;
+  InUse in_use_;
   std::map<std::string, std::set<std::string>> mount_only_;  // group -> the ids to mount with no fetch
 };
 

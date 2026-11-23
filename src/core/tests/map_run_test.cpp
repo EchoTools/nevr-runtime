@@ -1683,6 +1683,48 @@ class OnDemandTest : public MapRunTest {
 
 TEST_F(OnDemandTest, AMapThatStoredBesideOneThatHadNoRoomMountsAndIsAnsweredFetched) { PartialRequestCase(); }
 
+// A map one request mounted is in use: a later request whose map needs its room never evicts it (the game reads its files); the
+// later map is refused for room instead, and the eviction it did not make is in the log.
+TEST_F(OnDemandTest, AMapARequestMountedIsNeverEvictedByALaterRequest) {
+  channel.Sign(1);
+  CacheMount launch(env, fs, config, mounter, nullptr);
+  EXPECT_TRUE(launch.Mount({kGroup}, kNow).mounted.empty());
+  channel.Publish("alpha", "1.0.0", MakeSet(kSmallMap, 'a'));
+  channel.Sign(2);
+  MapRequests requests(env);
+  requests.SetInUse([&launch] { return launch.MountedIds(); });  // as both edges set it (InstallClientRequests, the Quest's Start)
+  std::string reason;
+  ASSERT_TRUE(requests.RequestGroup(kGroup, &reason)) << reason;
+  ASSERT_TRUE(requests.RequestMap("alpha", &reason)) << reason;
+  ServeWithLaunchMount(requests, launch, /*unscoped=*/false);
+  ASSERT_EQ(launch.MountedIds(), std::vector<std::string>{"alpha"});
+
+  channel.Publish("gamma", "1.0.0", MakeSet(kSmallMap, 'c'));
+  channel.Publish("delta", "1.0.0", MakeSet(kSmallMap, 'd'));
+  channel.Sign(3);
+  env.device.free_bytes = kTinyFreeBytes;  // gamma and delta fit only if alpha goes
+  ASSERT_TRUE(requests.RequestMap("gamma", &reason)) << reason;
+  ASSERT_TRUE(requests.RequestMap("delta", &reason)) << reason;
+  ServeWithLaunchMount(requests, launch, /*unscoped=*/false);
+  EXPECT_TRUE(Cached("alpha")) << "a mounted map is never evicted";
+  EXPECT_FALSE(Cached("gamma"));
+  EXPECT_FALSE(Cached("delta"));
+  EXPECT_EQ(env.FindRecord("map_gc", "reason", "budget"), nullptr);
+  std::vector<std::string> refused;
+  for (const Record& r : env.records)
+    if (r.name == "map_plan" && r.Get("reason") == "over_budget") refused.push_back(r.Get("id"));
+  EXPECT_EQ(refused, (std::vector<std::string>{"delta", "gamma"})) << "each is refused for room, in id order";
+  const Record* kept = env.FindRecord("map_gc", "decision", "keep");
+  ASSERT_NE(kept, nullptr) << "the log says what the pass would not evict, and why";
+  EXPECT_EQ(kept->Get("in_use"), "alpha");
+  EXPECT_EQ(kept->Get("asked"), "delta,gamma");
+  EXPECT_EQ(kept->Get("whole_group"), "false");
+  EXPECT_EQ(kept->Get("evictable"), "0");
+  std::size_t keeps = 0;
+  for (const Record& r : env.records) keeps += r.name == "map_gc" && r.Get("decision") == "keep" ? 1 : 0;
+  EXPECT_EQ(keeps, 1u) << "one keep record per pass, though two maps needed room";
+}
+
 // A background pass's group mounts by the same rule as a request: what stored mounts beside a map that failed on its own; a whole
 // failure mounts nothing.
 TEST(StoredGroupsToMount, AGroupWhereOnlyAMapFailedMountsAndAWholeFailureDoesNot) {

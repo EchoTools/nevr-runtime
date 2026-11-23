@@ -344,6 +344,8 @@ nevr_map_channel::GroupListing GroupListingOf(State* st) {
 // core's seams). The queued requests run on the fetch worker (DrainRequests), so a request made before the worker starts waits there.
 void InstallClientRequests(State* st) {
   st->requests = std::make_unique<nevr_maps::MapRequests>(*st->env);
+  // A request's fetch keeps every map this run mounted, as the background pass and a server's fetch do.
+  st->requests->SetInUse([st] { return st->channel->MountedIds(); });
   st->requests->SetWake([st] {
     if (FetchWorker* const worker = st->worker_ptr.load()) worker->Request();  // a refused one still gets a pass when the gap ends
   });

@@ -1390,6 +1390,7 @@ class FetchRun {
       for (const auto& [id, map] : manifest.maps) keep.insert(id);
     }
     StartEvictions(keep);
+    kept_ = keep;
     std::uint64_t room = limits_.storage_budget;
     std::size_t next = 0;
     std::vector<std::string> evicted;
@@ -1452,6 +1453,7 @@ class FetchRun {
   // success the room and the next victim move past what was taken. On a refusal nothing moves and nothing is evicted for the map: the
   // plan says the bytes it needs and the room the device would give with every victim gone.
   bool MakeRoom(const std::string& id, std::uint64_t bytes, std::uint64_t* room, std::size_t* next, std::vector<std::string>* evicted) {
+    if (bytes > *room) LogKeep();
     std::uint64_t trial_room = *room;
     std::size_t trial_next = *next;
     std::vector<std::string> chosen;
@@ -1470,6 +1472,27 @@ class FetchRun {
     *next = trial_next;
     evicted->insert(evicted->end(), chosen.begin(), chosen.end());
     return true;
+  }
+
+  // The first time a pass must evict for room (or refuse a map), one record says what it may not evict and why: the maps this run
+  // mounted (in_use, the game reads their files), the ids the session asked for, and on a whole-group fetch every map the group lists.
+  // The evictions it then makes are each their own map_gc record; a refusal is map_plan over_budget.
+  void LogKeep() {
+    if (keep_logged_) return;
+    keep_logged_ = true;
+    const auto list = [](const std::vector<std::string>& ids) {
+      std::string text;
+      for (const std::string& id : ids) text += (text.empty() ? "" : ",") + id;
+      return text.empty() ? std::string("-") : text;
+    };
+    env_.Event(EventLevel::kInfo, "map_gc",
+               {{"group", group_},
+                {"decision", "keep"},
+                {"whole_group", scope_.on_demand ? "false" : "true"},
+                {"evictable", victims_.size()},
+                {"kept", kept_.size()},
+                {"in_use", list(scope_.in_use)},
+                {"asked", list(scope_.ids)}});
   }
 
   // The evicted maps leave the index and the index is written before their directories go: a crash between the two leaves directories
@@ -1605,6 +1628,8 @@ class FetchRun {
     std::uint64_t bytes = 0;
   };
   std::vector<Victim> victims_;  // the maps this pass may evict, least recently played first (StartEvictions)
+  std::set<std::string> kept_;   // the ids this pass may not evict (StartEvictions' keep), for its one LogKeep record
+  bool keep_logged_ = false;
   nevr_cdn::Limits limits_;
   std::uint64_t document_bytes_ = 0;
   std::uint64_t table_bytes_ = 0;
