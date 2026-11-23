@@ -23,6 +23,21 @@ The procedure for "A test must fail without the change" and "A mutant for every 
    `- restored tree: <n> tests OK`. A commit that changes no behaviour writes `None: <reason>`.
 6. Run `go -C tools run ./cmd/mutant-proof -file <message file>`.
 
+## What a mutant must cover, and how many rounds a review runs
+
+- **A mutant of a decision is only as good as its fixture.** Mutate every bound, field, token, status and branch, and also:
+  the OBJECT a call is made on (its receiver: `space->F()` for `m_gameSpace->F()`), which only a fixture with DISTINCT
+  objects of that type and a fake that records `this` can kill; EVERY bit of a mask, shift, stride or index (clear each bit
+  alone), which only a test that loops over all single-bit values can kill; and each call argument, which only distinct
+  constants can kill. A mutant counts as killed by a NAMED case only: a crash, a build failure that names no check, or
+  `-Werror=array-bounds` alone is not a kill.
+- **Round 1 sets the bar.** The first review writes the mutant set it used into its report, and the piece's `## Mutants`
+  block carries it. A later review round checks two things: each fix item of the round before is done and each survivor it
+  named is now killed by a named case, and the lines the amend changed get the mutants above. A later round does not run a
+  fresh sweep of untouched lines with new kinds of mutant. A new kind of mutant that matters for the piece is named once
+  and killed in the next round with nothing else added; a gap in this skill is a change to this skill, so it applies to
+  every piece reviewed after it.
+
 ## Artifact and consumer
 
 The `## Mutants` block. Consumer: `tools/cmd/mutant-proof` (the block's form, and `-clean` for the tree). It does not

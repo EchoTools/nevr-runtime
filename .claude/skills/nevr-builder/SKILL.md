@@ -28,7 +28,7 @@ skill does not say for a seam.
    finding to report, not an edit to make.
 3. Add the log record the seam names, with the tag, event, level and fields it names, and a test case that asserts
    the record (the test reads the line the code wrote, not a copy of the format string).
-4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 and 22).
+4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 to 23).
 5. Run the quick check the seat was given, once, on the tip. Never a whole suite.
 6. Commit (below) and report the branch, the tip sha and the quick-check output. You do not land unless the brief says so.
 
@@ -126,6 +126,20 @@ skill does not say for a seam.
     and its message, for example). An unused variable, an undeclared name or a type error that the mutation itself caused
     is not a kill: give that line a case that fails at run time, or record it as equivalent (trap 21). A check that no
     case kills (a `static_assert`, a prologue compare, a refusal branch) stays in the code; the builder adds the case.
+23. **A test of a mask, a shift, a stride, an index or a receiver is exhaustive, and its fixture cannot hide a mutant.**
+    The reviews of the reconstruction imports found the same survivors again and again; write the test so they cannot
+    exist. (a) A mask, shift, stride or index is covered over EVERY bit: a loop over all single-bit values and the
+    all-bits value, each with its own distinct expected result, a `SCOPED_TRACE` naming the bit. (b) Every buffer a
+    mutated offset or index can reach is a real object big enough for it, so a mutant fails an `EXPECT` and does not
+    crash or fail only on `-Werror=array-bounds`. (c) Every fake records its arguments AND `this` in its OWN variables;
+    a variable that two fakes write and a case asserts hides a mutant. (d) Values that could be swapped have DISTINCT
+    constants, and two objects of one type (two game-space pointers, two tables) are DISTINCT objects in the fixture,
+    never one object under two names. (e) The test includes the body path-qualified from `src/` (never `../`).
+24. **Only a file the project has proven is evidence, and the brief names its commit and grade.** `src/reconstruction/r15/`
+    holds old unproven copies; a decision, a header or a test never cites one as evidence. A reconstruction is used
+    through the proven source the brief names (the nevr-giveyouup commit and its grade: ACCEPT, or a REVIEW file the
+    brief says the loop may use, with the number that authorizes it); a file with no such import is "unproven, not
+    evidence". The commit message names the source commit and the grade.
 
 ## The commit
 
@@ -167,8 +181,8 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] A path the piece deletes or renames is named in no doc: after `just worktree-setup`, `python3 tools/verify_doc_paths.py`
       adds no FAIL line.
 - [ ] Log record present and asserted by a test.
-- [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21, 22); restored tree green.
-- [ ] No trap of the twenty-two in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+- [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
+- [ ] No trap of the twenty-four in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type).
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.

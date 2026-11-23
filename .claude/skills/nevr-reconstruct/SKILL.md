@@ -21,6 +21,13 @@ checks that it compiles clean under mingw `-Werror` (kind B), and carries the co
 code that touches the platform interface API (the platform-specific layer under the game): there the Quest proof does
 not carry over, and the seam says so and proves it on PC.
 
+**Only a proven file is evidence.** `src/reconstruction/r15/` holds copies made from older sources that were never
+proved: apart from the files an import seam (kind B) has replaced with a proven body, a file there is "the old, unproven
+file", never evidence for a decision, a header comment or a test. A seam that points at `src/reconstruction/r15/` names
+the nevr-giveyouup commit and the grade of the file it may use (ACCEPT; or a REVIEW file with the number of the
+decision that allows it). A file with no such import is unproven. Where a folded header cites an unproven file as
+evidence, the citation is re-checked against the proven body and updated, and any decision whose reading changes is fixed.
+
 ## A. Establish the PC address
 
 The Quest proof gives a Quest VA. The PC function is the same function compiled differently (AGENTS.md "Project"),
@@ -48,7 +55,9 @@ but its address, its size, its inlining and its struct offsets are facts of `ech
 ## B. Import a proven body
 
 1. **The source.** A file from the reconstruction pipeline whose proof verdict is ACCEPT, at a named commit. A file
-   whose verdict is REVIEW, or graded below what the seam asks for, is not imported; report it.
+   whose verdict is REVIEW, or graded below what the seam asks for, is not imported; report it. The one exception is a
+   REVIEW file that a named ruling of the loop's coordinator authorizes for that file (the paragraph before section A):
+   the commit message then names the source commit, the grade with its numbers and the ruling.
 2. **Copy it whole.** Byte for byte, with its header (Quest VA, ReVault binary and node, grade, proof line). Add one
    header line for the PC address only if seam A established it, citing that seam's targets header.
 3. **The namespace keeps the game's spelling**: `NRadEngine::nevr_reconstruction` and the game's class names
@@ -83,7 +92,7 @@ frequency.
 - [ ] A: two independent matches with the Quest proof; ReVault name agrees or the disagreement is reported.
 - [ ] A: inlining checked; prologue read from the PE file; VA, size, prologue and offsets in `<component>_targets.h`.
 - [ ] A: binaries searched stated as "N of N".
-- [ ] B: source is ACCEPT at a named commit; copied whole with its header.
+- [ ] B: source is ACCEPT at a named commit (or a REVIEW file a named ruling authorizes: the message names the ruling); copied whole with its header.
 - [ ] B: no "means the same on PC" check was added; the exception (the body touches the platform interface API) is named if it applies.
 - [ ] B: `ulong` and `#define` in the prelude handled and every changed line listed.
 - [ ] B: namespace keeps the game's spelling; one sorted CMake line; one map row.
