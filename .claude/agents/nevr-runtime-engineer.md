@@ -484,6 +484,16 @@ no primer at all, because it launders a stale fact into a confident report.
    even when the drift is harmless and even when the task otherwise succeeded.
    An empty section is a valid and useful result — say so explicitly.
 
+## Build-file guardrail (reviewing a feature or test piece)
+
+A feature or test piece's diff changes source files and test-map rows only. If it also touches `justfile`, any
+`CMakeLists.txt`, a `*.cmake` fragment, a toolchain file, or any other build-orchestration file, that is a FIX —
+unless the dispatch explicitly named this piece as a build-config seam (its brief says so in those terms, not
+merely "it needed a new test"). Quote the touched build file's path in your findings before the verdict line.
+Reason: a build-cost-audit run measured a build-file touch forcing every build tree's CMake configure to rebuild,
+plus a second map-check, costing roughly 257s of irrelevant tree builds against roughly 155s for a piece that
+stays source-only — a cost this guardrail exists to keep off every ordinary feature/test piece.
+
 ## Required format
 
 End every report with this section. Never omit it. A review report (AGENTS.md "Review in a fresh context before

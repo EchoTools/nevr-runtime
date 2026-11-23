@@ -143,6 +143,16 @@ skill does not say for a seam.
     through the proven source the brief names (the nevr-giveyouup commit and its grade: ACCEPT, or a REVIEW file the
     brief says the loop may use, with the number that authorizes it); a file with no such import is "unproven, not
     evidence". The commit message names the source commit and the grade.
+25. **A feature or test piece changes source files and test-map rows only — never a build file.** It does not touch
+    `justfile`, any `CMakeLists.txt`, any `*.cmake` fragment, a toolchain file, or any other build-orchestration file.
+    Adding a test is adding a `*_test.cpp` (or the kind's equivalent) plus its generated map row — never a new
+    `.cmake` fragment and never a new `justfile` recipe line; validation or check logic that a piece needs belongs in a
+    Go tool or a Go/pytest test, not in a recipe body. If, partway through a piece, your diff would need to touch a
+    build file, STOP before hand-in and escalate to the foreman instead of making the edit: it is either (a) a
+    mistake, and the logic belongs in source/Go/test instead, or (b) a genuine build-config change, which is its own
+    separate, scoped, dispatched seam, never smuggled into a feature piece. Reason: a build-cost-audit run measured
+    a build-file touch forcing every build tree's CMake configure to rebuild, plus a second map-check — roughly
+    257s of irrelevant tree builds, against roughly 155s for a piece that stays on the cheap mapped-tree path.
 
 ## The commit
 
@@ -171,6 +181,10 @@ piece; the stack review looks only for what lies between pieces:
 - **One owner.** No two pieces hook the same VA or decide the same behaviour (ADR 0039).
 - **Inert until cutover.** No feature piece is installed by `src/runtime/combat/combat.cpp` before its area's cutover
   seam.
+- **No build-file touch outside a dispatched build-config seam (trap 25).** A feature or test piece whose diff touches
+  `justfile`, a `CMakeLists.txt`, a `*.cmake` fragment or a toolchain file is a FIX, not a MERGE — unless the piece
+  was explicitly dispatched AS a build-config seam (the brief says so). Quote the touched build file and its path in
+  the verdict line's surrounding text.
 
 Read the area's entry in the seam list for its own checks. A stack review writes one `Verdict: MERGE|FIX <full sha>` line per piece, in stack order.
 
@@ -185,8 +199,8 @@ Read the area's entry in the seam list for its own checks. A stack review writes
       adds no FAIL line.
 - [ ] Log record present and asserted by a test.
 - [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
-- [ ] No trap of the twenty-four in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
-      move-only type).
+- [ ] No trap of the twenty-five in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+      move-only type, and for any touched `justfile`, `CMakeLists.txt` or `*.cmake` path outside a dispatched build-config seam).
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.
