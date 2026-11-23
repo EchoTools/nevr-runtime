@@ -54,6 +54,12 @@ RunConfig ResolveManifestPath(Env& env, const RunConfig& config, const std::func
   return legacy;
 }
 
+DemandResult ResolveSessionDemand(Env& env, const RunConfig& base, const DemandInput& input, InstalledSource* installed,
+                                  const Publish& publish, const std::function<bool()>& keep_going) {
+  const RunConfig config = ResolveManifestPath(env, base, keep_going);
+  return ResolveDemand(env, config, input, installed, publish, keep_going);
+}
+
 RunResult RunOnce(Env& env, const RunConfig& config, PublishFn publish, const std::function<bool()>& keep_going) {
   // The publisher keeps the set for the life of the process: the engine may be filling a request from its shadow.
   const Publish give = [publish](std::unique_ptr<Mounted> set) { publish(set.release()); };

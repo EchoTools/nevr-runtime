@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "cdn/cdn_env.h"
+#include "cdn/cdn_demand.h"
 #include "cdn/cdn_manifest.h"
 #include "cdn/cdn_run.h"
 
@@ -54,6 +55,11 @@ using PublishFn = void (*)(const Mounted*);
 // kLegacyManifestPath and writes one Info `cdn_manifest result=fallback from=v2 to=v1 status=404`. Any other answer returns the config
 // as it is, so the fetch makes the request again and reports a failure as it does for any manifest.
 RunConfig ResolveManifestPath(Env& env, const RunConfig& config, const std::function<bool()>& keep_going);
+
+// The session demand a dedicated server resolves when a session starts (cdn_start's ResolveDemandForSession): the manifest path, then
+// the demand. The manifest is asked for under one bound per request the session makes.
+DemandResult ResolveSessionDemand(Env& env, const RunConfig& base, const DemandInput& input, InstalledSource* installed,
+                                  const Publish& publish, const std::function<bool()>& keep_going);
 
 // The boot half and then the fetch, on the calling thread: the whole of what the background thread does. For the tests.
 RunResult RunOnce(Env& env, const RunConfig& config, PublishFn publish, const std::function<bool()>& keep_going);

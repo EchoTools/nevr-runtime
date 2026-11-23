@@ -22,6 +22,8 @@ namespace cdn_test {
 
 // A corrupted response has its first byte flipped by this mask, so its SHA-256 no longer matches.
 constexpr char kCorruptMask = 0x5a;
+// CURLE_OPERATION_TIMEDOUT: the code a transfer that never answers ends with (FakeEnv::hang_ms).
+constexpr int kCurlTimeoutCode = 28;
 
 struct Response {
   long status = 200;
@@ -100,6 +102,9 @@ class FakeEnv : public nevr_cdn::Env {
   // before the first byte of the transfer, and `chunk_ms` after each byte chunk that is delivered.
   std::map<std::string, std::uint64_t> silent_ms;
   std::map<std::string, std::uint64_t> chunk_ms;
+  // By URL: the transfer never answers. The clock moves by the wait, and the transport gives up at its own bound with no status
+  // (code kCurlTimeoutCode), the way a blackholed CDN looks to the client.
+  std::map<std::string, std::uint64_t> hang_ms;
   // The PC's share modes (src/cdn/env_windows.cpp): an append handle shares only reading, a blob handle shares only reading, so a
   // blob cannot be opened while an append handle is live on its file, and an appender cannot open a file a blob handle holds.
   bool windows_sharing = false;
@@ -241,6 +246,12 @@ class FakeEnv : public nevr_cdn::Env {
     if (Dead()) return r;  // a killed process makes no request
     if (allow_get && !allow_get()) {
       r.cancelled = true;
+      return r;
+    }
+    const auto hang = hang_ms.find(url);
+    if (hang != hang_ms.end()) {
+      clock += hang->second;
+      r.code = kCurlTimeoutCode;
       return r;
     }
     const auto it = server.find(url);
