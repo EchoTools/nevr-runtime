@@ -4,8 +4,8 @@
 //	run-root [-work-root <dir>] remove <path>
 //
 // make prints the new run root's path on standard output. remove deletes the run root at <path> after the checks of
-// runroot.Remove, and prints nothing. -work-root names the work root; without it the work root is $NEVR_WORK_ROOT,
-// else $HOME/src/nevr-runtime-work.
+// runroot.Remove, and prints nothing. -work-root names the work root; without it the work root is $NEVR_RUNTIME_WORK_ROOT,
+// else nevr-runtime-work beside the main checkout.
 //
 // Every invocation is recorded in $XDG_STATE_HOME/nevr-runtime/run-root.jsonl (internal/runlog): a deleter logs. A log
 // that cannot be written is exit 74, never a run without its record.
@@ -47,7 +47,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 func execute(args []string, getenv func(string) string, stdout, stderr io.Writer, log *slog.Logger) int {
 	fl := flag.NewFlagSet("run-root", flag.ContinueOnError)
 	fl.SetOutput(stderr)
-	workRootFlag := fl.String("work-root", "", "work root (default $NEVR_WORK_ROOT, else $HOME/src/nevr-runtime-work)")
+	workRootFlag := fl.String("work-root", "", "work root (default $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout)")
 	if err := fl.Parse(args); err != nil {
 		log.Error("usage", "error", err.Error())
 		return exitUsage

@@ -4,7 +4,7 @@
 // The pieces:
 //
 //   - Env(t, extra...) is the environment to give every command a test starts: nothing of the user's configuration, git
-//     with a fixed identity and no signing, and HOME, XDG_*_HOME, NEVR_WORK_ROOT and TMPDIR under t.TempDir().
+//     with a fixed identity and no signing, and HOME, XDG_*_HOME, NEVR_RUNTIME_WORK_ROOT and TMPDIR under t.TempDir().
 //     WithPath puts a directory first on its PATH; Getenv reads one as the func(string) string a tool takes.
 //   - Main(m, fakes) in a package's TestMain makes the test binary a set of fake commands; Fake(t, name) links it under
 //     a command's name, records each call, and returns the directory to put on PATH.

@@ -1,8 +1,11 @@
 """The work root: where every tool of this repository keeps what it writes outside the checkout.
 
-The root is $NEVR_WORK_ROOT, else `src/nevr-runtime-work` under the user's home directory. Every
-Python tool takes its default from here and spells no path of its own; the shell side is
-tools/lib/work_root.sh and nothing ties the two to the same answer yet (no test compares them).
+The root is $NEVR_RUNTIME_WORK_ROOT, else `nevr-runtime-work` beside the main checkout: the parent of
+`git rev-parse --path-format=absolute --git-common-dir`, so `<main checkout>/../nevr-runtime-work`, the same
+directory from every worktree of one clone. It is never under a home directory. Outside a checkout with no override
+there is no default, and the tool stops (WorkRootUnknown). The old name NEVR_WORK_ROOT alone is refused, with the
+rename. The shell side is tools/lib/work_root.sh, the Go side tools/internal/runroot (WorkRoot); each language has
+one definition of this rule, and tests/test_work_root_runs.py checks that the shell and this module agree.
 
 A directory a tool creates under the root carries a README.md saying what it is for, whose it is and
 when it is removed (AGENTS.md, "Working practices for every agent"). `ensure_dir` makes the
@@ -19,19 +22,43 @@ import pathlib
 import re
 import subprocess
 
-ENV_VAR = "NEVR_WORK_ROOT"
-DEFAULT_RELATIVE = pathlib.Path("src") / "nevr-runtime-work"
+ENV_VAR = "NEVR_RUNTIME_WORK_ROOT"
+OLD_ENV_VAR = "NEVR_WORK_ROOT"
+ROOT_NAME = "nevr-runtime-work"
 
 ROOT_PURPOSE = "Working files of the nevr-runtime tools and the agents that run them."
 ROOT_REMOVED = "each item when its named end comes; its creator removes it that turn."
 
 
+class WorkRootUnknown(RuntimeError):
+    """The work root cannot be named: no override, no git checkout to take the default from, or the old variable alone."""
+
+
+def _checkout_root() -> pathlib.Path:
+    """The default: the sibling of the main checkout. git-common-dir is the main checkout's .git in every worktree of the
+    clone, so its grandparent's sibling is the same directory from each of them."""
+    try:
+        done = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                              capture_output=True, text=True, check=False)
+    except OSError as err:
+        raise WorkRootUnknown(f"{ENV_VAR} is not set and git cannot be run ({err}): set {ENV_VAR}") from err
+    if done.returncode != 0:
+        raise WorkRootUnknown(f"{ENV_VAR} is not set and this is not a git checkout, so there is no default work root: "
+                              f"set {ENV_VAR}")
+    common = pathlib.Path(done.stdout.strip())
+    return common.parent.parent / ROOT_NAME
+
+
 def work_root() -> pathlib.Path:
-    """$NEVR_WORK_ROOT, else ~/src/nevr-runtime-work. Read on every call, so a test can set the variable."""
+    """$NEVR_RUNTIME_WORK_ROOT, else the sibling nevr-runtime-work of the main checkout. Read on every call, so a test can
+    set the variable. The old name alone is refused, because a stale shell would otherwise pick another root silently."""
     override = os.environ.get(ENV_VAR)
     if override:
         return pathlib.Path(override)
-    return pathlib.Path.home() / DEFAULT_RELATIVE
+    if os.environ.get(OLD_ENV_VAR):
+        raise WorkRootUnknown(f"{OLD_ENV_VAR} is set and {ENV_VAR} is not: the variable was renamed to {ENV_VAR}; "
+                              f"set {ENV_VAR} and unset {OLD_ENV_VAR}")
+    return _checkout_root()
 
 
 def _owner() -> str:

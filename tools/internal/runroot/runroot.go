@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -25,8 +26,10 @@ import (
 )
 
 const (
-	envWorkRoot = "NEVR_WORK_ROOT"
-	runRoots    = "run-roots"
+	envWorkRoot    = "NEVR_RUNTIME_WORK_ROOT"
+	envOldWorkRoot = "NEVR_WORK_ROOT"
+	checkoutRoot   = "nevr-runtime-work"
+	runRoots       = "run-roots"
 
 	// The README texts. The root's purpose and removed strings are the ones tools/work_root.py holds.
 	rootPurpose     = "Working files of the nevr-runtime tools and the agents that run them."
@@ -62,17 +65,26 @@ var (
 	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}-\d{8}T\d{6}Z-\d+$`)
 )
 
-// WorkRoot is $NEVR_WORK_ROOT, else $HOME/src/nevr-runtime-work. It reads the environment through getenv, so a test
-// can supply its own. With neither set it is an error: a tool does not guess a home directory.
+// WorkRoot is $NEVR_RUNTIME_WORK_ROOT, else the nevr-runtime-work directory beside the main checkout: the parent of
+// `git rev-parse --path-format=absolute --git-common-dir`, so <main checkout>/../nevr-runtime-work, the same from every
+// worktree of one clone. It reads the environment through getenv, so a test can supply its own. The old name
+// NEVR_WORK_ROOT alone is refused with the rename, and outside a checkout with no override it is an error: a tool does
+// not guess a home directory. The default is read from the current directory's checkout.
 func WorkRoot(getenv func(string) string) (string, error) {
 	if v := getenv(envWorkRoot); v != "" {
 		return v, nil
 	}
-	home := getenv("HOME")
-	if home == "" {
-		return "", fmt.Errorf("HOME is not set and %s is not: set %s", envWorkRoot, envWorkRoot)
+	if getenv(envOldWorkRoot) != "" {
+		return "", fmt.Errorf("%s is set and %s is not: the variable was renamed to %s; set %s and unset %s",
+			envOldWorkRoot, envWorkRoot, envWorkRoot, envWorkRoot, envOldWorkRoot)
 	}
-	return filepath.Join(home, "src", "nevr-runtime-work"), nil
+	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return "", fmt.Errorf("%s is not set and this is not a git checkout, so there is no default work root: set %s",
+			envWorkRoot, envWorkRoot)
+	}
+	common := strings.TrimSpace(string(out))
+	return filepath.Join(filepath.Dir(filepath.Dir(common)), checkoutRoot), nil
 }
 
 // Make creates <workRoot>/run-roots/<label>-<now in UTC, YYYYMMDDTHHMMSSZ>-<pid> and returns its path as made (not

@@ -26,7 +26,7 @@ game_pids() {
   return 0
 }
 
-# NEVR_WORK_ROOT and work_dir: where a run keeps what it writes (tools/lib/work_root.sh).
+# NEVR_RUNTIME_WORK_ROOT and work_dir: where a run keeps what it writes (tools/lib/work_root.sh).
 # shellcheck source=tools/lib/work_root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/work_root.sh"
 
@@ -79,7 +79,7 @@ acquire_game_run_lock() {
   local running
   # Before the lock file, the work directory or any deploy is touched. GAME_ROOT is the caller's resolve_game_root.
   refuse_copy_credentials "${GAME_ROOT:?acquire_game_run_lock needs GAME_ROOT (resolve_game_root)}"
-  GAME_RUN_LOCK="${NEVR_LAUNCH_LOCK:-$NEVR_WORK_ROOT/launch-client.lock}"
+  GAME_RUN_LOCK="${NEVR_LAUNCH_LOCK:-$NEVR_RUNTIME_WORK_ROOT/launch-client.lock}"
   work_dir "$(dirname "$GAME_RUN_LOCK")" "The game-run lock and what tools keep next to it." \
     "the lock file is kept; it holds no data." || exit 4
   exec 9>"$GAME_RUN_LOCK" || { echo "ERROR: cannot open the lock file $GAME_RUN_LOCK" >&2; exit 4; }
@@ -97,7 +97,7 @@ acquire_game_run_lock() {
 # appends the address without its query (the device code is in the query) to <work root>/browser-stub/blocked.log and
 # opens nothing. Call it after the run lock is held: it rewrites the stubs. Sets BROWSER_BLOCK_LOG and changes PATH.
 block_host_browser() {
-  local dir="$NEVR_WORK_ROOT/browser-stub" name
+  local dir="$NEVR_RUNTIME_WORK_ROOT/browser-stub" name
   work_dir "$dir" "Stubs for xdg-open and xdg-email that stand in for a host browser while a test launch runs (#1447); blocked.log is the record of each blocked open." \
     "the stubs are rewritten by every launch; blocked.log is kept as the record of blocked opens." || return 1
   for name in xdg-open xdg-email; do
@@ -115,14 +115,14 @@ STUB
   export PATH="$dir:$PATH"
 }
 
-# creds_store_file <account>: where one test account's stored sign-in lives, $NEVR_WORK_ROOT/creds/<account>/.credentials.json.
+# creds_store_file <account>: where one test account's stored sign-in lives, $NEVR_RUNTIME_WORK_ROOT/creds/<account>/.credentials.json.
 # The account is a plain name (letters, digits, _ . -, not starting with a dot), so it cannot name another path. Prints the
 # path; exits 2 for any other name.
 creds_store_file() {
   local account=$1
   [[ "$account" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$ ]] || {
     echo "ERROR: an account name is letters, digits, _ . - (not starting with a dot): got '$account'" >&2; exit 2; }
-  printf '%s\n' "$NEVR_WORK_ROOT/creds/$account/.credentials.json"
+  printf '%s\n' "$NEVR_RUNTIME_WORK_ROOT/creds/$account/.credentials.json"
 }
 
 # check_stored_sign_in <path> <account>: the stored sign-in must be a plain file that no one but its owner can read (mode

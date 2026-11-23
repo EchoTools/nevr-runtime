@@ -135,7 +135,7 @@ The Python tools import four third-party libraries. Each has a Go counterpart:
     name (`Call.Exec`). No fake is a script in an interpreter.
 11. **A hermetic environment.** Every command a test starts gets `testkit.Env`: `GIT_CONFIG_GLOBAL=/dev/null`,
     `GIT_CONFIG_NOSYSTEM=1`, a fixed identity and `commit.gpgsign=false` through `GIT_CONFIG_COUNT`, `HOME`,
-    `XDG_*_HOME`, `NEVR_WORK_ROOT` and `TMPDIR` under `t.TempDir()`, the caller's `PATH` and Go build and module caches
+    `XDG_*_HOME`, `NEVR_RUNTIME_WORK_ROOT` and `TMPDIR` under `t.TempDir()`, the caller's `PATH` and Go build and module caches
     (`GOCACHE`, `GOMODCACHE`: build caches, not user configuration, and an empty one makes every `go` a test starts build
     cold), and no `DISPLAY`, `WAYLAND_DISPLAY` or `GNUPGHOME`, plus only what the test adds. Nothing of the user's
     configuration reaches a test. The Go half of `just test-tools` itself starts `go test` with the same environment

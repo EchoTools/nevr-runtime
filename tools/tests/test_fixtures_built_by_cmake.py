@@ -154,7 +154,7 @@ class ProbeTest(unittest.TestCase):
     def test_main_stops_with_exit_two_before_the_guest_when_the_probe_is_missing(self):
         err = io.StringIO()
         with tempfile.TemporaryDirectory(dir="/var/tmp") as root:
-            env = {"NEVR_WORK_ROOT": root, "WINVM_USER": "u", "WINVM_PASS": "p"}
+            env = {"NEVR_RUNTIME_WORK_ROOT": root, "WINVM_USER": "u", "WINVM_PASS": "p"}
             with mock.patch.dict("os.environ", env, clear=True), contextlib.redirect_stderr(err), \
                     mock.patch.object(systest, "Guest") as guest:
                 code = systest.main(["--scenario", "gai", "--gai-probe", f"{root}/none/gai_probe.exe"])
@@ -165,7 +165,7 @@ class ProbeTest(unittest.TestCase):
     def test_the_boot_scenario_does_not_need_the_probe(self):
         err = io.StringIO()
         with tempfile.TemporaryDirectory(dir="/var/tmp") as root:
-            env = {"NEVR_WORK_ROOT": root, "WINVM_USER": "u", "WINVM_PASS": "p"}
+            env = {"NEVR_RUNTIME_WORK_ROOT": root, "WINVM_USER": "u", "WINVM_PASS": "p"}
             with mock.patch.dict("os.environ", env, clear=True), contextlib.redirect_stderr(err):
                 code = systest.main(["--scenario", "boot", "--dll", f"{root}/none.dll",
                                      "--gai-probe", f"{root}/none/gai_probe.exe"])

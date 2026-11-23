@@ -61,11 +61,11 @@ func (h *harness) run(t *testing.T, jobs string, args ...string) (string, int) {
 	// The test's own environment: the documented slice command sets CMAKE_BUILD_PARALLEL_LEVEL, which the default case must not inherit.
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CMAKE_BUILD_PARALLEL_LEVEL=") && !strings.HasPrefix(kv, "PATH=") && !strings.HasPrefix(kv, "NEVR_WORK_ROOT=") {
+		if !strings.HasPrefix(kv, "CMAKE_BUILD_PARALLEL_LEVEL=") && !strings.HasPrefix(kv, "PATH=") && !strings.HasPrefix(kv, "NEVR_RUNTIME_WORK_ROOT=") {
 			env = append(env, kv)
 		}
 	}
-	cmd.Env = append(env, "PATH="+h.bin+":"+os.Getenv("PATH"), "NEVR_WORK_ROOT="+h.dir)
+	cmd.Env = append(env, "PATH="+h.bin+":"+os.Getenv("PATH"), "NEVR_RUNTIME_WORK_ROOT="+h.dir)
 	if jobs != "" {
 		cmd.Env = append(cmd.Env, "CMAKE_BUILD_PARALLEL_LEVEL="+jobs)
 	}
@@ -218,7 +218,7 @@ func TestARunStopsBeforeJudgingAnyMutantWhenTheUnmutatedTreeDoesNotBuild(t *test
 	}
 }
 
-// backups lists the run's backup directories left in the work root (NEVR_WORK_ROOT is the fake checkout).
+// backups lists the run's backup directories left in the work root (NEVR_RUNTIME_WORK_ROOT is the fake checkout).
 func (h *harness) backups(t *testing.T) []string {
 	t.Helper()
 	found, err := filepath.Glob(filepath.Join(h.dir, "combat-mutants.*"))

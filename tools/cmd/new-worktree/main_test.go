@@ -98,7 +98,7 @@ func TestCreatesTheWorktreeLockDescriptionAndLedgerRow(t *testing.T) {
 func TestDefaultLedgerIsMadeInTheWorkRoot(t *testing.T) {
 	main := repoWithOrigin(t)
 	wr := filepath.Join(t.TempDir(), "wr")
-	code, _, errs := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "-repo", main, "seat-b/x")
+	code, _, errs := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "-repo", main, "seat-b/x")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
@@ -114,7 +114,7 @@ func TestDefaultLedgerIsMadeInTheWorkRoot(t *testing.T) {
 func TestAnEmptyReapLedgerIsTheDefault(t *testing.T) {
 	main := repoWithOrigin(t)
 	wr := filepath.Join(t.TempDir(), "wr")
-	env := map[string]string{"NEVR_WORK_ROOT": wr, "REAP_LEDGER": ""}
+	env := map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr, "REAP_LEDGER": ""}
 	if code, _, errs := call(t, env, "-repo", main, "seat-c/x"); code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
@@ -128,7 +128,7 @@ func TestABranchNameGitRejectsIsRefusedBeforeAnyLedgerIsMade(t *testing.T) {
 	main := repoWithOrigin(t)
 	wr := filepath.Join(t.TempDir(), "wr")
 	for _, name := range []string{"seat-a/b..c", "seat-a/x.lock"} {
-		if code, _, _ := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "-repo", main, name); code == 0 {
+		if code, _, _ := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "-repo", main, name); code == 0 {
 			t.Errorf("%s: exit 0", name)
 		}
 	}
@@ -154,7 +154,7 @@ func TestADefaultLedgerThatCannotBeAppendedToIsRefusedBeforeTheWorktree(t *testi
 	if err := os.Mkdir(filepath.Join(wr, "LEDGER.md"), privateDirMode); err != nil { // a directory cannot be appended to
 		t.Fatal(err)
 	}
-	if code, _, _ := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "-repo", main, "seat-a/x"); code == 0 {
+	if code, _, _ := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "-repo", main, "seat-a/x"); code == 0 {
 		t.Fatal("exit 0 for a default ledger that is a directory")
 	}
 	if list := runGit(t, main, "worktree", "list", "--porcelain"); strings.Count(list, "worktree ") != 1 {
@@ -199,13 +199,13 @@ func TestExistingBranchOrPathIsRefusedBeforeAnyLedgerIsMade(t *testing.T) {
 	main := repoWithOrigin(t)
 	runGit(t, main, "branch", "seat-a/taken")
 	wr := filepath.Join(t.TempDir(), "wr")
-	if code, _, _ := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "-repo", main, "seat-a/taken"); code == 0 {
+	if code, _, _ := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "-repo", main, "seat-a/taken"); code == 0 {
 		t.Fatal("exit 0 for an existing branch")
 	}
 	if err := os.MkdirAll(filepath.Join(main, ".claude", "worktrees", "seat-a", "dir"), privateDirMode); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, _ := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "-repo", main, "seat-a/dir"); code == 0 {
+	if code, _, _ := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "-repo", main, "seat-a/dir"); code == 0 {
 		t.Fatal("exit 0 for an existing path")
 	}
 	if _, err := os.Stat(wr); err == nil {

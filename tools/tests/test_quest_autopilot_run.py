@@ -112,7 +112,7 @@ class RunnerTest(unittest.TestCase):
 
     def env(self, extra: dict | None) -> dict:
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "FAKE_ADB_LOG": str(self.adb_log), "FAKE_CONFIG": str(self.config),
-             "FAKE_STREAM": str(self.stream), "FAKE_PUSHED": str(self.pushed), "NEVR_WORK_ROOT": str(self.tmp / "root"),
+             "FAKE_STREAM": str(self.stream), "FAKE_PUSHED": str(self.pushed), "NEVR_RUNTIME_WORK_ROOT": str(self.tmp / "root"),
              "FAKE_LOGCAT_PID": str(self.tmp / "logcat.pid"), "HOME": str(self.tmp)}
         e.update(extra or {})
         return e

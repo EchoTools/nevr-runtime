@@ -109,7 +109,8 @@ fi
 GAME_DIR="$GAME_ROOT/echovr/bin/win10"
 LOCAL_DIR="$GAME_ROOT/echovr/_local"
 [[ -d "$GAME_DIR" ]] || { echo "ERROR: no game install at $GAME_DIR (set NEVR_GAME_ROOT to the checkout that has echovr/)" >&2; exit 2; }
-SCRATCH="${NEVR_RUN_SCRATCH_ROOT:-$NEVR_WORK_ROOT}/client-run-$(date +%Y%m%dT%H%M%S)"
+[ -n "${NEVR_RUN_SCRATCH_ROOT:-}" ] || [ -n "$NEVR_RUNTIME_WORK_ROOT" ] || { echo "ERROR: no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says why) or NEVR_RUN_SCRATCH_ROOT" >&2; exit 2; }
+SCRATCH="${NEVR_RUN_SCRATCH_ROOT:-$NEVR_RUNTIME_WORK_ROOT}/client-run-$(date +%Y%m%dT%H%M%S)"
 WINEPREFIX="$GAME_ROOT/echovr/.wineprefix"
 # The nevr root of the prefix's Windows user (src/core/nevr_root.h, ADR 0012): the run log, the caches and the sign-in cache live under it.
 NEVR_ROOT_DIR="$WINEPREFIX/drive_c/users/$(id -un)/AppData/Local/nevr/echovr"
@@ -120,7 +121,7 @@ LOGDIR="$NEVR_ROOT_DIR/logs"
 STORED=""
 if [[ $CREDS_GIVEN -eq 1 ]]; then
   STORED=$(creds_store_file "$CREDS_ACCOUNT") || exit $?
-  [[ "$STORED" == /* ]] || { echo "ERROR: NEVR_WORK_ROOT must be an absolute path (the sign-in link needs one): $STORED" >&2; exit 2; }
+  [[ "$STORED" == /* ]] || { echo "ERROR: NEVR_RUNTIME_WORK_ROOT must be an absolute path (the sign-in link needs one): $STORED" >&2; exit 2; }
   check_stored_sign_in "$STORED" "$CREDS_ACCOUNT"
 fi
 SAVE_TO=""

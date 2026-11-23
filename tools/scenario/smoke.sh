@@ -32,12 +32,13 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 SMOKE_YAML="$REPO/tools/scenario/smoke.yaml"
 RUN_SCENARIO="$REPO/tools/scenario/run_scenario.py"
 DLL="$REPO/build/mingw-scenario/bin/BugSplat64.dll"
-# NEVR_WORK_ROOT and work_dir (tools/lib/work_root.sh).
+# NEVR_RUNTIME_WORK_ROOT and work_dir (tools/lib/work_root.sh).
 # shellcheck source=tools/lib/work_root.sh
 source "$REPO/tools/lib/work_root.sh"
-STATUS_DIR="${NEVR_SMOKE_STATUS_DIR:-$NEVR_WORK_ROOT/scenario-smoke}"
+[ -n "$NEVR_RUNTIME_WORK_ROOT" ] || { echo "ERROR: no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says why)" >&2; exit 2; }
+STATUS_DIR="${NEVR_SMOKE_STATUS_DIR:-$NEVR_RUNTIME_WORK_ROOT/scenario-smoke}"
 RUN_DIR="$STATUS_DIR/run"
-GAME_RUN_LOCK="${NEVR_LAUNCH_LOCK:-$NEVR_WORK_ROOT/launch-client.lock}"
+GAME_RUN_LOCK="${NEVR_LAUNCH_LOCK:-$NEVR_RUNTIME_WORK_ROOT/launch-client.lock}"
 SLOW_SECONDS=300
 # The branch this worktree exists to track origin/main on; any other state is a dev tree.
 SMOKE_BRANCH="${NEVR_SMOKE_BRANCH:-nevr-runtime/792-smoke-main}"

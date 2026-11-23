@@ -13,14 +13,20 @@ has the same path and the same inputs on every build, so the cache hits.
   build_checkout.py sync [REV]            check REV out in the fixed checkout (default origin/main), creating the checkout the
                                           first time; refuses when the checkout is dirty
 
-The path is $NEVR_BUILD_CHECKOUT, else <work root>/build-checkout/nevr-runtime (work root: $NEVR_WORK_ROOT, else
-~/src/nevr-runtime-work). Every build recipe's guard and the Quest launcher decision read it from here, so there is one rule.
+The path is $NEVR_BUILD_CHECKOUT, else <work root>/build-checkout/nevr-runtime (the work root is tools/work_root.py's:
+$NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout). Every build recipe's guard and the Quest launcher
+decision read it from here, so there is one rule.
 """
 import argparse
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+# The tool runs as a script and under `python3 -I`, which keeps the script's directory off sys.path: put it there, so the one
+# work-root definition (tools/work_root.py) is imported rather than copied.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import work_root as work_root_module  # noqa: E402
 
 MAX_SHOWN = 20
 LOCK_REASON = "the fixed build checkout (#1736): builds run here only while it is clean; do not edit files here"
@@ -36,7 +42,7 @@ Removed: when the project stops building from a fixed path; `git worktree remove
 
 
 def work_root():
-    return Path(os.environ.get("NEVR_WORK_ROOT") or Path.home() / "src" / "nevr-runtime-work")
+    return work_root_module.work_root()
 
 
 def fixed_path():

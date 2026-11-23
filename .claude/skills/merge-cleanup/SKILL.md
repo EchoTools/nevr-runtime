@@ -19,7 +19,7 @@ After a landing, clean up only work that has landed on `origin/main`; a finished
    appends a removal row to the ledger.
 3. Build output is deleted outright; the Trash is the same disk. `git worktree remove` does that for the
    ignored `build/`, `vcpkg_installed/` and `target/` trees; never move them to the Trash.
-4. `df -h /`. Build trees outside `.claude/worktrees` (scratch under `~/src/nevr-runtime-work/`) are
+4. `df -h /`. Build trees outside `.claude/worktrees` (scratch under `<work root>/`) are
    not touched; delete the ones you made.
 
 `--owner <seat>` limits a run to one seat's worktrees. Each decision is a JSON line in

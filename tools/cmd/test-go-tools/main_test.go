@@ -391,7 +391,7 @@ func TestTheLogDirectoryDefaultsToTheWorkRootsTestRunsTree(t *testing.T) {
 	t.Parallel()
 	f := testkit.Fake(t, "go")
 	work := t.TempDir()
-	env := testkit.WithPath(testkit.Env(t, "NEVR_WORK_ROOT="+work, shelfEnv+"="+emptyShelf(t)), f.Dir())
+	env := testkit.WithPath(testkit.Env(t, "NEVR_RUNTIME_WORK_ROOT="+work, shelfEnv+"="+emptyShelf(t)), f.Dir())
 	var out, errb bytes.Buffer
 	if code := run(t.Context(), nil, testkit.Getenv(env), strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
@@ -473,18 +473,28 @@ func TestAGoKilledBySignalIsAFailureWithAnExitCode(t *testing.T) {
 	}
 }
 
-func TestWithNoLogDirOrWorkRootTheDefaultIsUnderHome(t *testing.T) {
-	t.Parallel()
+// Not parallel: it changes the working directory to a throwaway checkout, whose sibling is the default work root, so the
+// run's streams land there and never in the real work root.
+func TestWithNoLogDirOrWorkRootTheDefaultIsBesideTheCheckout(t *testing.T) {
 	f := testkit.Fake(t, "go")
-	env := testkit.WithPath(testkit.Env(t, "NEVR_WORK_ROOT=", shelfEnv+"="+emptyShelf(t)), f.Dir())
-	home := testkit.Getenv(env)("HOME")
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "nevr-runtime")
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testkit.Git(t, testkit.Env(t), repo, "init", "-q")
+	t.Chdir(repo)
+	env := testkit.WithPath(testkit.Env(t, "NEVR_RUNTIME_WORK_ROOT=", shelfEnv+"="+emptyShelf(t)), f.Dir())
 	var out, errb bytes.Buffer
 	if code := run(t.Context(), nil, testkit.Getenv(env), strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	files, _ := filepath.Glob(filepath.Join(home, "src", "nevr-runtime-work", "test-runs", "tools-tests", "*-go.jsonl"))
+	files, _ := filepath.Glob(filepath.Join(base, "nevr-runtime-work", "test-runs", "tools-tests", "*-go.jsonl"))
 	if len(files) != 1 {
-		t.Errorf("streams under $HOME/src/nevr-runtime-work/test-runs/tools-tests = %v", files)
+		t.Errorf("streams under the sibling nevr-runtime-work/test-runs/tools-tests = %v", files)
 	}
 }
 

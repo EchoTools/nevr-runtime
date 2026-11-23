@@ -37,8 +37,12 @@ export CMAKE_CXX_COMPILER_LAUNCHER := env("NEVR_CCACHE", `command -v ccache 2>/d
 # One config for every build, kept in the cache directory (tools/ccache_config.sh copies tools/ccache.conf there): a path inside a
 # worktree dies with the worktree, and a process that still carries it falls back to ccache's 5 GiB default (#1736).
 export CCACHE_BASEDIR := `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"`
-export CCACHE_DIR := env("CCACHE_DIR", env("HOME") / ".cache/ccache")
-export CCACHE_CONFIGPATH := `tools/ccache_config.sh "${CCACHE_DIR:-$HOME/.cache/ccache}" 2>/dev/null || echo "$PWD/tools/ccache.conf"`
+# The cache directory is <work root>/ccache (the work root is tools/lib/work_root.sh's: NEVR_RUNTIME_WORK_ROOT, else the
+# nevr-runtime-work beside the main checkout); CCACHE_DIR names another. The backtick runs only when CCACHE_DIR is unset.
+# CCACHE_CONFIGPATH is passed the justfile's CCACHE_DIR as an argument: a backtick sees only the process environment, where an
+# unexported CCACHE_DIR is empty, and the config would then stay in the worktree.
+export CCACHE_DIR := if env("CCACHE_DIR", "") == "" { `. tools/lib/work_root.sh && work_root_path` / "ccache" } else { env("CCACHE_DIR") }
+export CCACHE_CONFIGPATH := shell('tools/ccache_config.sh "$1" 2>/dev/null || echo "$PWD/tools/ccache.conf"', CCACHE_DIR)
 
 # Show available recipes (default)
 default:
@@ -1114,7 +1118,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     # gate tests in test_behavioral: a throwaway PKI and osslsigncode, offline, over the real test plugin. A
     # missing tool or a failed generation fails the recipe; the tests fail, never skip, without the directory.
     source tools/lib/work_root.sh
-    work_dir "$NEVR_WORK_ROOT/test-scratch" "Temporary directories of the tests; each test removes its own when it ends." \
+    work_dir "$NEVR_RUNTIME_WORK_ROOT/test-scratch" "Temporary directories of the tests; each test removes its own when it ends." \
         "a directory in here left behind by an interrupted test run can be removed at any time; this directory when no test run is live."
     tool="$PWD/build/go-tools/run-root"
     sigfix="$("$tool" make test-plugin-signature)"

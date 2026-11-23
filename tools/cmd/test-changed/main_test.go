@@ -210,9 +210,9 @@ func (f *fixture) rows(lines ...string) {
 	}
 }
 
-// resultsDir is the directory a run's results files go in: below NEVR_WORK_ROOT of the fixture's environment.
+// resultsDir is the directory a run's results files go in: below NEVR_RUNTIME_WORK_ROOT of the fixture's environment.
 func (f *fixture) resultsDir() string {
-	return filepath.Join(testkit.Getenv(f.env)("NEVR_WORK_ROOT"), testRunsDir, tool)
+	return filepath.Join(testkit.Getenv(f.env)("NEVR_RUNTIME_WORK_ROOT"), testRunsDir, tool)
 }
 
 // newFixture is a checkout whose origin/main is a commit holding the map and one file of each component, with the

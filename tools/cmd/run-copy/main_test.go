@@ -103,20 +103,20 @@ func TestCopyOutsideWorkRootIsRefused(t *testing.T) {
 	}
 }
 
-// Without -work-root the work root is the NEVR_WORK_ROOT the tool is given (runlog.WorkRoot(getenv)). The test gives
+// Without -work-root the work root is the NEVR_RUNTIME_WORK_ROOT the tool is given (runlog.WorkRoot(getenv)). The test gives
 // that through testkit.Env, so it can run in parallel: no test sets the process environment, and the tool reads none.
-func TestWithoutTheFlagTheWorkRootIsNevrWorkRoot(t *testing.T) {
+func TestWithoutTheFlagTheWorkRootIsTheRuntimeWorkRootVariable(t *testing.T) {
 	t.Parallel()
 	work, c, s := fixture(t)
-	inWork := testkit.Getenv(testkit.Env(t, "NEVR_WORK_ROOT="+work))
+	inWork := testkit.Getenv(testkit.Env(t, "NEVR_RUNTIME_WORK_ROOT="+work))
 	var o, e bytes.Buffer
 	if code := execute([]string{"-copy", c, "-src", s}, inWork, &o, &e); code != 0 {
-		t.Fatalf("a copy under $NEVR_WORK_ROOT: code %d: %s%s", code, o.String(), e.String())
+		t.Fatalf("a copy under $NEVR_RUNTIME_WORK_ROOT: code %d: %s%s", code, o.String(), e.String())
 	}
-	outside := testkit.Getenv(testkit.Env(t, "NEVR_WORK_ROOT="+t.TempDir()))
+	outside := testkit.Getenv(testkit.Env(t, "NEVR_RUNTIME_WORK_ROOT="+t.TempDir()))
 	var o2, e2 bytes.Buffer
 	if code := execute([]string{"-copy", c, "-src", s}, outside, &o2, &e2); code != 1 || !strings.Contains(o2.String()+e2.String(), "work root") {
-		t.Fatalf("a copy outside $NEVR_WORK_ROOT: code %d: %s%s", code, o2.String(), e2.String())
+		t.Fatalf("a copy outside $NEVR_RUNTIME_WORK_ROOT: code %d: %s%s", code, o2.String(), e2.String())
 	}
 }
 
@@ -158,15 +158,15 @@ func TestARunIsRecordedInTheToolsLog(t *testing.T) {
 	testkit.RequireRunRecorded(t, env, "run-copy", code, args)
 }
 
-// run hands its getenv to execute: a run with no -work-root reads the work root from the NEVR_WORK_ROOT it is given. The
+// run hands its getenv to execute: a run with no -work-root reads the work root from the NEVR_RUNTIME_WORK_ROOT it is given. The
 // other run test passes -work-root, so it would not notice a run that drops the getenv.
 func TestRunReadsTheWorkRootItIsGiven(t *testing.T) {
 	t.Parallel()
 	work, c, s := fixture(t)
-	env := testkit.Env(t, "NEVR_WORK_ROOT="+work)
+	env := testkit.Env(t, "NEVR_RUNTIME_WORK_ROOT="+work)
 	var o, e bytes.Buffer
 	if code := run([]string{"-copy", c, "-src", s}, testkit.Getenv(env), &o, &e); code != 0 {
-		t.Fatalf("a copy under the given NEVR_WORK_ROOT through run: code %d: %s%s", code, o.String(), e.String())
+		t.Fatalf("a copy under the given NEVR_RUNTIME_WORK_ROOT through run: code %d: %s%s", code, o.String(), e.String())
 	}
 }
 

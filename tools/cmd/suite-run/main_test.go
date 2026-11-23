@@ -107,7 +107,7 @@ func newFixture(t *testing.T, extra ...string) *fixture {
 	t.Helper()
 	f := &fixture{t: t, bonk: testkit.Fake(t, "bonk"), suite: testkit.Fake(t, "suite", "NEVR_SUITE_RECIPE", "NEVR_SUITE_PARENT")}
 	f.env = testkit.Env(t, append([]string{"NEVR_SUITE_ALERT=" + filepath.Join(f.bonk.Dir(), "bonk")}, extra...)...)
-	f.work = testkit.Getenv(f.env)("NEVR_WORK_ROOT")
+	f.work = testkit.Getenv(f.env)("NEVR_RUNTIME_WORK_ROOT")
 	return f
 }
 
@@ -265,7 +265,7 @@ func TestARunThatCannotBeRecordedDoesNotStart(t *testing.T) {
 	if err := os.WriteFile(notADir, nil, filePerm); err != nil {
 		t.Fatal(err)
 	}
-	f := newFixture(t, "NEVR_WORK_ROOT="+notADir)
+	f := newFixture(t, "NEVR_RUNTIME_WORK_ROOT="+notADir)
 	code, errs := f.run(agentTree(t), "verify")
 	if code != runlog.ExitLogFailure || !strings.Contains(errs, "cannot be recorded, so it does not start") {
 		t.Errorf("exit %d, stderr %s; want %d and the reason", code, errs, runlog.ExitLogFailure)

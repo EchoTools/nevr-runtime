@@ -24,8 +24,8 @@
 // The Python command's standard input is the caller's, except a terminal, which is replaced by /dev/null: the command
 // runs in a process group of its own, so a read of the terminal would stop it for good (SIGTTIN).
 //
-// The stream is <stem>-go.jsonl in $NEVR_TEST_LOG_DIR, else test-runs/tools-tests in the work root ($NEVR_WORK_ROOT,
-// else ~/src/nevr-runtime-work), where <stem> is the Python run's file stem (read from its "test-tools: log <path>"
+// The stream is <stem>-go.jsonl in $NEVR_TEST_LOG_DIR, else test-runs/tools-tests in the work root ($NEVR_RUNTIME_WORK_ROOT,
+// else nevr-runtime-work beside the main checkout), where <stem> is the Python run's file stem (read from its "test-tools: log <path>"
 // line, so the two halves of one run share a name), or a stem of its own. Exit codes: as above; 2 when the run could not
 // be kept or go could not be started; 74 when the tool's own run log fails (internal/runlog).
 //

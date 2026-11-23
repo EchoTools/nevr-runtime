@@ -112,7 +112,7 @@ class ReapMergedTest(unittest.TestCase):
 
     def run_tool_default_ledger(self, work_root):
         env = {k: v for k, v in os.environ.items() if k != "REAP_LEDGER"}
-        env.update(NEVR_WORK_ROOT=str(work_root), REAP_LOG=str(self.tmp / "log/reap.jsonl"))
+        env.update(NEVR_RUNTIME_WORK_ROOT=str(work_root), REAP_LOG=str(self.tmp / "log/reap.jsonl"))
         return subprocess.run([sys.executable, "-I", str(self.main / "tools/reap_merged.py")],
                               cwd=self.tmp, env=env, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)
 
@@ -125,7 +125,7 @@ class ReapMergedTest(unittest.TestCase):
 
     def test_an_empty_reap_ledger_is_the_default_as_an_empty_dotenv_value_sets_it(self):
         wr = self.tmp / "wr"
-        env = dict(os.environ, NEVR_WORK_ROOT=str(wr), REAP_LEDGER="",
+        env = dict(os.environ, NEVR_RUNTIME_WORK_ROOT=str(wr), REAP_LEDGER="",
                    REAP_LOG=str(self.tmp / "log/reap.jsonl"))
         result = subprocess.run([sys.executable, "-I", str(self.main / "tools/reap_merged.py")],
                                 cwd=self.tmp, env=env, capture_output=True, text=True, timeout=TOOL_TIMEOUT_S)

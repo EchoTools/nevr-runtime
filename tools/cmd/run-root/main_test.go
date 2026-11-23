@@ -97,12 +97,22 @@ func TestTheRunLogRecordsEachInvocation(t *testing.T) {
 
 func TestWorkRootComesFromTheEnvironmentWithoutTheFlag(t *testing.T) {
 	wr := t.TempDir()
-	code, out, errs := call(t, map[string]string{"NEVR_WORK_ROOT": wr}, "make", "envroot")
+	code, out, errs := call(t, map[string]string{"NEVR_RUNTIME_WORK_ROOT": wr}, "make", "envroot")
 	if code != 0 {
 		t.Fatalf("make exit %d, stderr %q", code, errs)
 	}
 	if !strings.HasPrefix(out, filepath.Join(wr, "run-roots", "envroot-")) {
-		t.Fatalf("make printed %q, not under NEVR_WORK_ROOT", out)
+		t.Fatalf("make printed %q, not under NEVR_RUNTIME_WORK_ROOT", out)
+	}
+}
+
+// Outside a checkout with no override there is no default work root: a usage error (exit 2) that makes nothing. The
+// working directory is a throwaway that is not a checkout, so the default is never the real work root.
+func TestNoWorkRootOutsideACheckoutIsUsageAndMakesNothing(t *testing.T) {
+	t.Chdir(t.TempDir())
+	code, _, errs := call(t, map[string]string{}, "make", "x")
+	if code != 2 || !strings.Contains(errs, "NEVR_RUNTIME_WORK_ROOT") {
+		t.Fatalf("exit %d, want 2 naming NEVR_RUNTIME_WORK_ROOT; stderr %q", code, errs)
 	}
 }
 
@@ -119,7 +129,6 @@ func TestExitCodes(t *testing.T) {
 		{"make without a label is usage", nil, []string{"-work-root", wr, "make"}, 2},
 		{"remove without a path is usage", nil, []string{"-work-root", wr, "remove"}, 2},
 		{"a flag it does not know is usage", nil, []string{"-nope", "make", "x"}, 2},
-		{"no work root and no HOME is usage", map[string]string{}, []string{"make", "x"}, 2},
 		{"a bad label is a refusal", nil, []string{"-work-root", wr, "make", "Bad Label"}, 1},
 		{"removing a missing run root is a refusal", nil, []string{"-work-root", wr, "remove", filepath.Join(wr, "run-roots", "nope-20261114T030405Z-1")}, 1},
 	}

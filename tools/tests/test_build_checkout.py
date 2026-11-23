@@ -250,7 +250,8 @@ class JustfileWiringTest(unittest.TestCase):
     def test_ccache_reads_one_config_that_lives_in_the_cache_directory(self):
         self.assertNotRegex(JUSTFILE, r'CCACHE_CONFIGPATH :=\s*justfile_directory\(\)',
                             "a path inside a worktree dies with the worktree and ccache falls back to its 5 GiB default")
-        self.assertRegex(JUSTFILE, r"export CCACHE_CONFIGPATH := `tools/ccache_config\.sh ")
+        # The config path is computed from the justfile's own CCACHE_DIR, passed as the argument (a backtick would not see it).
+        self.assertRegex(JUSTFILE, r"export CCACHE_CONFIGPATH := shell\('tools/ccache_config\.sh \"\$1\"[^']*', CCACHE_DIR\)")
 
     @unittest.skipUnless(shutil.which("just"), "just is not installed")
     def test_a_justfile_without_the_tools_directory_still_evaluates_and_names_the_repo_config(self):

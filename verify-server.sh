@@ -51,7 +51,8 @@ source tools/lib/owned.sh
 GAME_ROOT=$(resolve_game_root) || exit $?
 GAME_DIR="$GAME_ROOT/echovr/bin/win10"
 [ -d "$GAME_DIR" ] || { echo "ERROR: no game install at $GAME_DIR (set NEVR_GAME_ROOT to the checkout that has echovr/)" >&2; exit 2; }
-SCRATCH_ROOT="${NEVR_RUN_SCRATCH_ROOT:-$NEVR_WORK_ROOT}"
+[ -n "${NEVR_RUN_SCRATCH_ROOT:-}" ] || [ -n "$NEVR_RUNTIME_WORK_ROOT" ] || { echo "ERROR: no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says why) or NEVR_RUN_SCRATCH_ROOT" >&2; exit 2; }
+SCRATCH_ROOT="${NEVR_RUN_SCRATCH_ROOT:-$NEVR_RUNTIME_WORK_ROOT}"
 OUT="$SCRATCH_ROOT/server-runs/${RUN_NAME}"
 
 case "$FLAGSET" in

@@ -620,11 +620,11 @@ func TestDefaultTreesAreTheBuildCheckoutTheMainCheckoutAndTheRepo(t *testing.T) 
 		want []string
 	}{
 		{[]string{"NEVR_BUILD_CHECKOUT=/co"}, []string{filepath.Join("/co", "build"), filepath.Join(notRepo, "build")}},
-		{[]string{"NEVR_WORK_ROOT=/w"}, []string{filepath.Join("/w", "build-checkout", "nevr-runtime", "build"), filepath.Join(notRepo, "build")}},
-		{[]string{"HOME=/h"}, []string{filepath.Join("/h", "src", "nevr-runtime-work", "build-checkout", "nevr-runtime", "build"), filepath.Join(notRepo, "build")}},
+		{[]string{"NEVR_RUNTIME_WORK_ROOT=/w"}, []string{filepath.Join("/w", "build-checkout", "nevr-runtime", "build"), filepath.Join(notRepo, "build")}},
+		// No row for the default work root: it is the sibling of the checkout the tool runs in, which runroot's tests own.
 	}
 	for _, c := range cases {
-		// Only PATH from the hermetic environment: testkit.Env sets NEVR_WORK_ROOT, which the HOME case must not have.
+		// Only PATH from the hermetic environment: testkit.Env sets NEVR_RUNTIME_WORK_ROOT, which the HOME case must not have.
 		env := append([]string{"PATH=" + lookup(testkit.Env(t))("PATH")}, c.env...)
 		g := &generator{getenv: lookup(env)}
 		got, err := g.defaultTrees(toolchain{ctx: context.Background(), env: env}, notRepo)

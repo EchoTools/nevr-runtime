@@ -188,7 +188,7 @@ class Rollback:
         """This run's own folder under the work root, made once and removed when the run ends."""
         if self.scratch is None:
             state = self.env.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-            root = pathlib.Path(self.env.get("NEVR_WORK_ROOT") or pathlib.Path(state) / "nevr-runtime") / "rollback-beta"
+            root = pathlib.Path(self.env.get("NEVR_RUNTIME_WORK_ROOT") or pathlib.Path(state) / "nevr-runtime") / "rollback-beta"
             try:
                 root.mkdir(parents=True, exist_ok=True)
                 readme = root / "README.md"

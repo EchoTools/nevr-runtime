@@ -106,7 +106,7 @@ def nevr_root_of(game_root: pathlib.Path) -> pathlib.Path:
 
 
 def plant_store(work: pathlib.Path, account: str = ACCOUNT, content: bytes = SIGNIN, mode: int = 0o600) -> pathlib.Path:
-    """A stored sign-in as the launchers keep it: $NEVR_WORK_ROOT/creds/<account>/.credentials.json."""
+    """A stored sign-in as the launchers keep it: $NEVR_RUNTIME_WORK_ROOT/creds/<account>/.credentials.json."""
     path = work / "creds" / account / ".credentials.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
@@ -219,7 +219,7 @@ class LaunchClientTest(unittest.TestCase):
             NEVR_LAUNCH_LOCK=str(self.lock),
             NEVR_EVIDENCE_DELAY="0",
             NEVR_RUN_SCRATCH_ROOT=str(self.tmp),
-            NEVR_WORK_ROOT=str(self.work),
+            NEVR_RUNTIME_WORK_ROOT=str(self.work),
             FAKE_EXPECT_DLL=str(self.dll),
             FAKE_EXPECT_RUNTIME=str(self.runtime),
         )
@@ -726,9 +726,9 @@ class LaunchClientTest(unittest.TestCase):
 
     def test_a_relative_work_root_is_refused_before_a_link_would_dangle(self):
         # The sign-in link's target must be absolute: a relative one resolves against the link's own folder.
-        result = self.run_script("--dll", str(self.dll), env=dict(self.env, NEVR_WORK_ROOT="relative/work"))
+        result = self.run_script("--dll", str(self.dll), env=dict(self.env, NEVR_RUNTIME_WORK_ROOT="relative/work"))
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("NEVR_WORK_ROOT must be an absolute path", result.stderr)
+        self.assertIn("NEVR_RUNTIME_WORK_ROOT must be an absolute path", result.stderr)
         self.assertEqual(self.deployed(), ORIGINAL)
         self.assertFalse(self.lock.exists(), "the run lock was taken before the refusal")
 
@@ -958,7 +958,7 @@ class LaunchClientTest(unittest.TestCase):
     def test_save_creds_makes_the_account_and_creds_directories_mode_700(self):
         # A work root with no creds/ yet, and the process umask at 022 (the usual one: a plain mkdir would make 755).
         fresh = self.tmp / "fresh-work"
-        env = dict(self.env, NEVR_WORK_ROOT=str(fresh), FAKE_WINE_WRITE_SIGNIN=SIGNIN.decode())
+        env = dict(self.env, NEVR_RUNTIME_WORK_ROOT=str(fresh), FAKE_WINE_WRITE_SIGNIN=SIGNIN.decode())
         old_umask = os.umask(0o022)
         self.addCleanup(os.umask, old_umask)
         result = self.run_script("--dll", str(self.dll), "--device-code", "--save-creds", "newacct", env=env, auth=())
@@ -1080,7 +1080,7 @@ class VerifyServerTest(unittest.TestCase):
             NEVR_GAME_ROOT=str(self.game_root),
             NEVR_LAUNCH_LOCK=str(self.tmp / "launch.lock"),
             NEVR_RUN_SCRATCH_ROOT=str(self.tmp),
-            NEVR_WORK_ROOT=str(self.tmp / "work"),
+            NEVR_RUNTIME_WORK_ROOT=str(self.tmp / "work"),
             NEVR_VERIFY_MIN_SECONDS="1",
             NEVR_VERIFY_POLL_SECONDS="1",
             FAKE_EXPECT_DLL=str(bin_dir / "BugSplat64.dll"),
@@ -1299,7 +1299,7 @@ class VerifyServerTest(unittest.TestCase):
         work = self.tmp / "work"
         env = {k: v for k, v in self.env.items() if k != "NEVR_RUN_SCRATCH_ROOT"}
         started = self.started_fifo()
-        self.kill_after(dict(env, NEVR_WORK_ROOT=str(work), FAKE_WINE_SLEEP="8", FAKE_WINE_STARTED=str(started.path)),
+        self.kill_after(dict(env, NEVR_RUNTIME_WORK_ROOT=str(work), FAKE_WINE_SLEEP="8", FAKE_WINE_STARTED=str(started.path)),
                         lambda: started.wait_for(1))
         readme = (work / "verify-server-deploy-backup/README.md").read_text()
         self.assertIn("saved from the game install", readme)
@@ -1407,7 +1407,7 @@ class LaunchServerTest(unittest.TestCase):
             PATH=f"{self.fake_bin}:{os.environ['PATH']}",
             NEVR_GAME_ROOT=str(self.game_root),
             NEVR_LAUNCH_LOCK=str(self.tmp / "launch.lock"),
-            NEVR_WORK_ROOT=str(self.tmp / "work"),
+            NEVR_RUNTIME_WORK_ROOT=str(self.tmp / "work"),
             FAKE_EXPECT_DLL=str(bin_dir / "BugSplat64.dll"),
             FAKE_EXPECT_RUNTIME=str(bin_dir / "nevr-runtime.dll"),
         )
@@ -1494,7 +1494,7 @@ class HostBrowserChainTest(unittest.TestCase):
 
     def open_url(self, setup: str, work: pathlib.Path) -> None:
         """Run `setup` (bash) and then `wine start <URL>` with the chain's environment, and wait until Wine is idle."""
-        env = dict(self.env, NEVR_WORK_ROOT=str(work))
+        env = dict(self.env, NEVR_RUNTIME_WORK_ROOT=str(work))
         done = subprocess.run(["bash", "-c", f'set -eu; {setup}; wine start "$1"', "bash", self.URL], env=env,
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

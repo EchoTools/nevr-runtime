@@ -182,9 +182,9 @@ class SmokeSyncTest(unittest.TestCase):
         self.assertIn("within 1 s", result.stderr)
 
     def test_the_record_defaults_to_the_work_root_with_a_readme(self):
-        # No NEVR_SMOKE_STATUS_DIR: the status directory is under NEVR_WORK_ROOT, and carries a README.
+        # No NEVR_SMOKE_STATUS_DIR: the status directory is under NEVR_RUNTIME_WORK_ROOT, and carries a README.
         root = self.tmp / "work"
-        env = dict(self.env, NEVR_WORK_ROOT=str(root), HOME=str(self.tmp / "home"))
+        env = dict(self.env, NEVR_RUNTIME_WORK_ROOT=str(root), HOME=str(self.tmp / "home"))
         env.pop("NEVR_SMOKE_STATUS_DIR")
         (self.tree / "marker.txt").write_text("local edit\n")
         result = subprocess.run([str(self.tree / "tools/scenario/smoke.sh"), "--sync-only"], env=env,
@@ -198,7 +198,7 @@ class SmokeSyncTest(unittest.TestCase):
         import fcntl
         root = self.tmp / "work"
         root.mkdir()
-        env = dict(self.env, NEVR_WORK_ROOT=str(root), HOME=str(self.tmp / "home"), SMOKE_LOCK_WAIT_SECONDS="1")
+        env = dict(self.env, NEVR_RUNTIME_WORK_ROOT=str(root), HOME=str(self.tmp / "home"), SMOKE_LOCK_WAIT_SECONDS="1")
         env.pop("NEVR_LAUNCH_LOCK", None)
         with open(root / "launch-client.lock", "w") as held:
             fcntl.flock(held, fcntl.LOCK_EX)

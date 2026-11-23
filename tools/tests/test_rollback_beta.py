@@ -265,7 +265,7 @@ class RollbackCase(unittest.TestCase):
         self.env = {**SECRETS, "PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.base), "GH_BIN": str(self.bin / "gh"),
                     "RELEASE_PUBLIC_BASE": self.base_url, "RELEASE_SIGNER_BIN": str(self.bin / "release-signer"),
                     "RELEASE_SIGNER_DIR": str(self.signer_dir), "XDG_STATE_HOME": str(self.base / "state"),
-                    "FAKE_DIR": str(self.fake), "NEVR_WORK_ROOT": str(self.work), "FAKE_SIGNER_SHIM": str(self.bin / "release-signer"),
+                    "FAKE_DIR": str(self.fake), "NEVR_RUNTIME_WORK_ROOT": str(self.work), "FAKE_SIGNER_SHIM": str(self.bin / "release-signer"),
                     "QUEST_RELEASE_SIGNER_REPO": str(self.base / "signer-repo"),
                     "QUEST_RELEASE_WORK_ROOT": str(self.timer_work)}
 

@@ -72,7 +72,7 @@ func TestEnvPutsHomeStateAndTempUnderTheTestsDirectory(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
 	env := Env(&dirT{T: t, dir: tmp})
-	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "NEVR_WORK_ROOT", "TMPDIR"} {
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "NEVR_RUNTIME_WORK_ROOT", "TMPDIR"} {
 		got, ok := lookup(env, key)
 		if !ok {
 			t.Errorf("%s is not set", key)

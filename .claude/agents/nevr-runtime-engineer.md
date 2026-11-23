@@ -319,7 +319,7 @@ parser in `src/runtime/lifecycle/cli.cpp`.
   deploy script or writes into it. Every run uses its own throwaway copy of the
   pristine copy, made, checked and deleted as AGENTS.md "The game install" says; point the scripts at it with
   `NEVR_GAME_ROOT=<copy>`. Scratch and the copies live under
-  `~/src/nevr-runtime-work/<agent>/`. Every build or test runs the plain recipe, with no job count, slice or MemoryMax (AGENTS.md "Builds"); wait while 2 or more `ninja` run. If no pristine
+  `<work root>/<agent>/`. Every build or test runs the plain recipe, with no job count, slice or MemoryMax (AGENTS.md "Builds"); wait while 2 or more `ninja` run. If no pristine
   copy exists, the run waits for a human; a runtime change is not verified until then
   (maintainers only).
 - **The scripts are writers, not launchers.** `./launch-server.sh` (repo root) copies
@@ -331,7 +331,7 @@ parser in `src/runtime/lifecycle/cli.cpp`.
   and does not `tee`; output goes to stdout, so under a desktop session this is a
   `DISPLAY`-SET run, not a headless one. `./verify-server.sh <run-name> [flag-set] [seconds]`
   deploys the same way, captures to files under `$NEVR_RUN_SCRATCH_ROOT`
-  (default `~/src/nevr-runtime-work/`, maintainers only), sends CTRL+C, restores what it deployed, and
+  (default `<work root>/`, maintainers only), sends CTRL+C, restores what it deployed, and
   `./tests/smoke/score-log.sh <log>` scores the log. `-headless` is a native token, so
   passing it logs an Info line and nothing more.
 - A maintainer install may carry a `_local/launch-nevr-server.sh` (not in the repo). It runs `unset DISPLAY`, then `wine ./echovr.exe -server -no-console 2>&1 | tee
@@ -440,7 +440,7 @@ or other N-ledger on main). Trust the issues rather than trusting this section t
   land it on `main` through AGENTS.md "Landing" (no pull requests), and delete the worktree and
   local branch in the same turn it lands or is abandoned. Update with
   `git fetch` + `git rebase origin/main` on the unpushed branch, never `git pull`; no rebase, amend or force-push
-  on a pushed branch. Scratch lives under `~/src/nevr-runtime-work/<agent>/` (maintainers only); keep a
+  on a pushed branch. Scratch lives under `<work root>/<agent>/` (maintainers only); keep a
   ledger row for every worktree, branch and scratch file you create in the ledger file
   `REAP_LEDGER` names (maintainers only).
 - **Maintainers only.** Push `main` only with `just land`, from the branch's own worktree (AGENTS.md "Landing"). Never `git push --mirror`, never force-push `main`, and never push a raw SHA from a maintainer clone.

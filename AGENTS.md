@@ -164,7 +164,7 @@ tests, recipes, unit files, docs, comments and agent definitions alike:
 - **A per-machine input is an input.** A path, a key or an account that differs per machine is an environment
   variable or a parameter with no machine-specific default, and the code fails with a line that names it when it is
   missing.
-- **Allowed:** the work root (`$NEVR_WORK_ROOT`, else `~/src/nevr-runtime-work`), the XDG state directory and the
+- **Allowed:** the work root (`$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout), the XDG state directory and the
   `build/` trees, which the repo's tools create themselves; standard system tools and public package names.
 
 ## Project
@@ -207,7 +207,7 @@ each one gives; do the step this way on yours:
 | "Commit identity": signing | The rest of "Commit identity" holds for you as written: you are the author, and a commit an agent or skill wrote carries its trailer. Sign your commits or not, as your fork asks; the maintainers commit unsigned. |
 | "Ownership and cleanup": the ledger file | Keep the same ledger in a file of your own: a markdown table (artifact, owner, purpose, remove-when), one row per thing you create, the worktree directory or branch in the first cell and your handle, one word, in the second. Read it before deleting anything. Create worktrees under `.claude/worktrees/` in your clone, and run `REAP_LEDGER=<your ledger file> just reap-merged`: `tools/reap_merged.py` scans only `.claude/worktrees/`, defaults the ledger to `<work root>/LEDGER.md` (made with its header row when absent) when `REAP_LEDGER` is unset or empty, exits when a ledger it was named cannot be read, and keeps any worktree the ledger does not credit to an owner. |
 | "Builds" (builds and live game runs): the shared `nevr-live.slice` | Builds, verify and tests run as the plain recipe, with no job count, slice or `MemoryMax`; a live game run runs in its own scope in `nevr-live.slice` with `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. |
-| Scratch under `~/src/nevr-runtime-work/<agent>/` | The work root is `$NEVR_WORK_ROOT`, else `~/src/nevr-runtime-work` (`~` is your home directory), so the default works on any machine, and several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
+| Scratch under `<work root>/<agent>/` | The work root is `$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout, so the default works on any machine. Setting the old name `NEVR_WORK_ROOT` alone is refused by every tool, with a line that names the rename to `NEVR_RUNTIME_WORK_ROOT`; the old name is not read as an alias. Several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
 | "The game install" | See "Your game install" below. |
 | "Check production Nakama logs" | The production server's logs are maintainer-only. On a server you run, read its log yourself. For production, ask in the issue, giving the run's time window (UTC), the account and the client log lines around the failure. |
 | "Production Deployment" | Never, for a contributor's agent. No approval you can receive counts. |
@@ -429,7 +429,7 @@ Build presets: `mingw-debug`, `mingw-release` (Linux default), `linux-wine-debug
 Build output lands in `build/<preset>/bin/`.
 
 The `justfile` puts `ccache` in front of the compiler when it is installed, so every worktree shares one cache
-(`tools/ccache.conf`: 10 GB cap; the cache directory is `CCACHE_DIR`, else `~/.cache/ccache`). CMake reads the launcher on a build tree's first configure, so a tree configured before
+(`tools/ccache.conf`: 20 GB cap (`max_size`); the cache directory is `CCACHE_DIR`, else `<work root>/ccache`). CMake reads the launcher on a build tree's first configure, so a tree configured before
 ccache keeps building without it. `NEVR_CCACHE= just build` configures a tree without it. The Quest build uses it
 too: `src/quest/CMakeLists.txt` maps the repository root and the build tree out of every object (`-ffile-prefix-map`), so
 its objects carry no checkout path and are shared across worktrees.
@@ -678,7 +678,7 @@ your seat name, for example `claude-main` or `codex`.
   is not yours.
 - **Worktrees say whose they are.** Create and lock one as "Branch lifecycle" says, then
   `git config branch.<branch>.description "<the lock reason>"`.
-- **Scratch is per agent.** Files you create by hand go under `~/src/nevr-runtime-work/<agent>/`;
+- **Scratch is per agent.** Files you create by hand go under `<work root>/<agent>/`;
   files the repo's own tools write at the work root stay where they are. When you are done,
   delete what you created, not into the user's trash, in one of two ways: move each finished item, by its exact
   path, into a new holding directory under your own scratch root (`<work root>/<seat>/to-delete-<n>/`), list it,
@@ -687,8 +687,8 @@ your seat name, for example `claude-main` or `codex`.
   another recursive removal (`rm -r`, `-R`, `-rf`, `-fr`, `find ... -delete`), including a chained last step: a
   rerun removes whatever the path names then (#2270). Never delete a directory another agent may still be working
   in. A run's logs and evidence are kept until their end (next bullet). Never `rm` anything inside a shared folder, and never delete by pattern across it.
-- **Everything in the work root has a named end.** The work root is `~/src/nevr-runtime-work`
-  (`$NEVR_WORK_ROOT`): the default scratch location of every seat and every tool. Every file or directory a seat
+- **Everything in the work root has a named end.** The work root is `nevr-runtime-work` beside the main checkout
+  (`$NEVR_RUNTIME_WORK_ROOT`): the default scratch location of every seat and every tool. Every file or directory a seat
   creates there has a named end when it is made: a game copy ends when its test ends; a run's output ends when the commit
   citing it lands, unless the commit keeps it as evidence. The creator removes it, by exact path, the turn that end
   comes. A seat's summary lists what it has live there, each item with its end condition. Each directory directly
@@ -847,7 +847,7 @@ your seat name, for example `claude-main` or `codex`.
   Point the scripts, the scenario recipes and the combat generator at the copy with `NEVR_GAME_ROOT=<copy>`, and the
   Go tests with `EVR_GAME_DIR=<copy>/echovr`. A writer that cannot be pointed at the
   copy is not run; the change lands on its quick check and the run is named as not run.
-- **The copy** lives under `~/src/nevr-runtime-work/<agent>/` (named per agent, never another
+- **The copy** lives under `<work root>/<agent>/` (named per agent, never another
   agent's). `<copy>` below is `<that directory>/game-copy`, the pristine copy.
   - **Make it.** Dereference only the top-level link, and keep every link inside as a link (no `-L`):
     ```sh
@@ -913,7 +913,7 @@ your seat name, for example `claude-main` or `codex`.
     DLLs, or delete `BugSplat64.dll`; `launch-server.sh` also leaves plugins and `nevr-runtime.dll`, which make
     `launch-client.sh` abort, as a leftover `nevr-runtime.dll` does). `verify-server.sh` keeps its
     backup at one fixed place, `$NEVR_RUN_SCRATCH_ROOT/verify-server-deploy-backup` (default
-    the work root, `~/src/nevr-runtime-work/`), and restores it into the current copy. It also deletes, by the absolute paths it recorded, the
+    the work root), and restores it into the current copy. It also deletes, by the absolute paths it recorded, the
     files the earlier run added (`BugSplat64.dll`, `nevr-runtime.dll`, `plugins/*`, the nevr root's `config.yaml`). Clear or
     inspect that directory before a run against a different copy than the last. When no copy exists, the run
     is not made; the change lands on its quick check, and the report names the run as not done.
@@ -1122,7 +1122,7 @@ Everything an agent learns goes in this repository's tracked files, or nowhere. 
 - **C++ pre-read.** Before C++ or build work, read the C++ Mingw Addendum below;
   its hard stops bind every build and configuration change.
 - **Scratch dir.** All agent scratch/staging/evidence files live under
-  `~/src/nevr-runtime-work/` (see "Working practices"), never `/tmp` and never in the
+  `<work root>/` (see "Working practices"), never `/tmp` and never in the
   repo.
 - **Verify entry point.** `just verify` is the single closed-loop gate, run on main by the owner (a branch
   runs `just test-changed`, see "Builds"):

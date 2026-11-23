@@ -28,7 +28,7 @@ var gitConfig = [][2]string{
 //
 //   - GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1 and GIT_TERMINAL_PROMPT=0, and the identity and the
 //     commit.gpgsign=false, tag.gpgsign=false and init.defaultBranch=main of gitConfig through GIT_CONFIG_COUNT;
-//   - HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME, NEVR_WORK_ROOT and TMPDIR, each an existing
+//   - HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME, NEVR_RUNTIME_WORK_ROOT and TMPDIR, each an existing
 //     directory of its own below t.TempDir().
 //
 // DISPLAY, WAYLAND_DISPLAY, GNUPGHOME, GIT_DIR, GIT_CONFIG_PARAMETERS, the author and committer variables and the rest
@@ -54,7 +54,7 @@ func Env(t T, extra ...string) []string {
 func EnvAt(root string, getenv func(string) string, goBin string, extra ...string) ([]string, error) {
 	dirs := [][2]string{
 		{"HOME", "home"}, {"XDG_CONFIG_HOME", "config"}, {"XDG_DATA_HOME", "data"}, {"XDG_STATE_HOME", "state"},
-		{"XDG_CACHE_HOME", "cache"}, {"NEVR_WORK_ROOT", "work"}, {"TMPDIR", "tmp"},
+		{"XDG_CACHE_HOME", "cache"}, {"NEVR_RUNTIME_WORK_ROOT", "work"}, {"TMPDIR", "tmp"},
 	}
 	var e envList
 	if path := getenv("PATH"); path != "" {
