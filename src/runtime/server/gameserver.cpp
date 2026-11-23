@@ -290,6 +290,10 @@ VOID GameServerLib::Update() {
   // process ServerDB traffic for a server that no longer exists.
   if (m_gameThreadHandoff.Service()) return;
 
+  // The initial registration waits for its UPnP mapping's result off this thread; send it here once that
+  // result is in or its bound has passed (one null check when nothing is held).
+  PollPendingRegistration();
+
   // #1423: AI bots. The driver calls the game's add-bot request on the net game, so it runs here, between the game's
   // own updates as the return to lobby above does, and on the game-loop thread only.
   if (nevr_server_bots::DriverRuns(g_isServer != FALSE, GameLoopThreadId(), GetCurrentThreadId())) {
@@ -357,6 +361,8 @@ void GameServerLib::BeginGracefulShutdown(bool registrationFailed) {
 
   m_reconnectRegistrationEnabled.store(false, std::memory_order_release);
   m_reconnectPending.store(false, std::memory_order_release);
+  // A registration still held for its UPnP mapping is dropped: the server is shutting down.
+  m_registrationCancelled.store(true, std::memory_order_release);
 
   // Prevent further reconnection attempts so the next disconnect is final.
   if (m_wsClient) m_wsClient->DisableReconnection();

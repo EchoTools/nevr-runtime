@@ -334,54 +334,115 @@ VOID GameServerLib::RequestRegistration(INT64 serverId, CHAR*, EchoVR::SymbolId 
   std::string externalIp;  // empty = let UPnP fill it, or falls back to internalIp
 
   NevrUPnPConfig upnpCfg = {};
-  if (ReadUPnPConfig(upnpCfg)) {
+  const bool haveUpnpCfg = ReadUPnPConfig(upnpCfg);
+  if (haveUpnpCfg) {
     if (upnpCfg.internalIp[0] != '\0') internalIp = upnpCfg.internalIp;
     if (upnpCfg.externalIp[0] != '\0') externalIp = upnpCfg.externalIp;
-
-    if (upnpCfg.enabled) {
-      uint16_t extPort = (upnpCfg.port != 0) ? upnpCfg.port : broadcasterPort;
-      if (UPnPHelper::OpenPort(broadcasterPort, extPort, externalIp)) {
-        broadcasterPort = extPort;
-      } else {
-        Log(EchoVR::LogLevel::Warning,
-            "[NEVR.GAMESERVER] UPnP port mapping failed (internal=%u external=%u) — using raw broadcaster port %u",
-            broadcasterPort, extPort, broadcasterPort);
-      }
-    } else {
-      // N122. The disabled branch was SILENT, so a server that never attempted a
-      // mapping looked identical in the log to one where the attempt was never
-      // reached at all. Registration announces this port to ServerDB either way,
-      // so whether it was forwarded is exactly the thing an operator needs to know.
-      Log(EchoVR::LogLevel::Info,
-          "[NEVR.UPNP] disabled — announcing raw broadcaster port %u, no mapping attempted "
-          "(set \"upnp\" in config or pass -upnp)", broadcasterPort);
-    }
   }
 
-  if (externalIp.empty()) externalIp = internalIp;
-
-  // Build protobuf registration request
+  // The registration's own parts. With UPnP on they wait in m_pendingRegistration until the mapping has a
+  // result (PollPendingRegistration, from Update()): the game thread is not held for the mapping.
+  m_pendingRegistration.reset();
+  // A new registration is not cancelled by an earlier unregister or shutdown.
+  m_registrationCancelled.store(false, std::memory_order_release);
+  auto pending = std::make_unique<PendingRegistration>();
   const nevr_build_identity::Info& buildId = nevr_build_identity::Get();  // N112: the version is the build's one semver version
-  nevr_game_server::RegistrationParams params;
-  params.loginSessionId = GuidToUuidString(nevr_login_session::Get());
-  params.serverId = static_cast<uint64_t>(serverId);
-  params.externalIp = externalIp;  // public-facing IP
-  params.port = static_cast<uint32_t>(broadcasterPort);
-  params.regionId = regionId;
-  params.versionLock = versionLock;
-  params.timeStepUsecs = state.defaultTimeStepUsecs;
-  params.version = nevr_game_server::FormatRegistrationVersion(buildId.project_version);
-  nevr_game_server::FillRegistrationMetadata(params);  // #990: installed levels, regions, guilds
+  pending->params.loginSessionId = GuidToUuidString(nevr_login_session::Get());
+  pending->params.serverId = static_cast<uint64_t>(serverId);
+  pending->params.regionId = regionId;
+  pending->params.versionLock = versionLock;
+  pending->params.timeStepUsecs = state.defaultTimeStepUsecs;
+  pending->params.version = nevr_game_server::FormatRegistrationVersion(buildId.project_version);
+  nevr_game_server::FillRegistrationMetadata(pending->params);  // #990: installed levels, regions, guilds
+  pending->wsToken = wsToken;
+  pending->internalIp = internalIp;
+  pending->externalIpOverride = externalIp;
+  pending->broadcasterPort = broadcasterPort;
+
+  if (haveUpnpCfg && upnpCfg.enabled) {
+    pending->externalPort = (upnpCfg.port != 0) ? upnpCfg.port : broadcasterPort;
+    pending->announce.Start(&UPnPHelper::OpenPort, broadcasterPort, pending->externalPort, externalIp,
+                            nevr_upnp_announce::UpnpAnnounce::Clock::now());
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.UPNP] mapping started off the game thread internal=%u external=%u bound_ms=%lld; "
+        "the registration is sent when the mapping has a result or the bound passes",
+        broadcasterPort, pending->externalPort,
+        static_cast<long long>(nevr_upnp_announce::kAnnounceBound.count()));
+    m_pendingRegistration = std::move(pending);
+    return;
+  }
+  if (haveUpnpCfg) {
+    // N122. The disabled branch was SILENT, so a server that never attempted a
+    // mapping looked identical in the log to one where the attempt was never
+    // reached at all. Registration announces this port to ServerDB either way,
+    // so whether it was forwarded is exactly the thing an operator needs to know.
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.UPNP] disabled — announcing raw broadcaster port %u, no mapping attempted "
+        "(set \"upnp\" in config or pass -upnp)", broadcasterPort);
+  }
+
+  SendInitialRegistration(*pending, externalIp, broadcasterPort, "off");
+}
+
+// Game thread, once per Update(). Sends the held registration when its mapping has a result, or when the
+// bound has passed without one. The mapping's own result is never waited for here.
+void GameServerLib::PollPendingRegistration() {
+  if (!m_pendingRegistration) return;
+  const nevr_upnp_announce::Outcome outcome =
+      m_pendingRegistration->announce.Poll(nevr_upnp_announce::UpnpAnnounce::Clock::now());
+  const bool cancelled = m_registrationCancelled.load(std::memory_order_acquire);
+  const nevr_upnp_announce::SendDecision decision =
+      nevr_upnp_announce::DecideSend(true, outcome, cancelled);
+  if (decision == nevr_upnp_announce::SendDecision::kWait) return;
+
+  std::unique_ptr<PendingRegistration> pending = std::move(m_pendingRegistration);
+  if (decision == nevr_upnp_announce::SendDecision::kCancel) {
+    // An unregister or a graceful shutdown ran while the mapping was held: nothing is sent.
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.UPNP] held registration dropped: the server is unregistering or shutting down; nothing is sent");
+    return;
+  }
+  const uint16_t rawPort = pending->broadcasterPort;
+  if (outcome == nevr_upnp_announce::Outcome::kMapped) {
+    SendInitialRegistration(*pending, pending->announce.ExternalIp(), pending->externalPort, "mapped");
+    return;
+  }
+  if (outcome == nevr_upnp_announce::Outcome::kFailed) {
+    const std::string& cause = pending->announce.Error();
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.GAMESERVER] UPnP port mapping failed (internal=%u external=%u) — using raw broadcaster port %u%s%s",
+        rawPort, pending->externalPort, rawPort, cause.empty() ? "" : " cause=", cause.c_str());
+    SendInitialRegistration(*pending, pending->announce.ExternalIp(), rawPort, "failed");
+    return;
+  }
+  // kTimedOut: the bound passed with no result. The raw port is announced now; a mapping that completes
+  // later is not announced, because the registration has been sent.
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.UPNP] announced without a UPnP mapping result bound_ms=%lld port=%u — the registration carries the "
+      "raw broadcaster port; a mapping that completes later is not announced",
+      static_cast<long long>(nevr_upnp_announce::kAnnounceBound.count()), rawPort);
+  SendInitialRegistration(*pending, pending->externalIpOverride, rawPort, "timed_out");
+}
+
+// Builds the held registration's envelope with the address and port the mapping (or its absence) decided, and
+// sends it. An empty address falls back to the broadcaster's internal address.
+void GameServerLib::SendInitialRegistration(PendingRegistration& pending, const std::string& externalIp,
+                                            uint16_t port, const char* mapping) {
+  nevr_game_server::RegistrationParams params = pending.params;
+  params.externalIp = externalIp.empty() ? pending.internalIp : externalIp;  // public-facing IP
+  params.port = static_cast<uint32_t>(port);
   const gameservice::v1::Envelope envelope = nevr_game_server::BuildRegistrationEnvelope(params);
 
   if (!SendProtobufEnvelope(this, envelope)) {
     Log(EchoVR::LogLevel::Warning, "[NEVR.GAMESERVER] protobuf serialize failed for initial registration");
   }
 
-  ConnectTelemetry(wsToken);
+  ConnectTelemetry(pending.wsToken);
 
-  Log(EchoVR::LogLevel::Info, "[NEVR.GAMESERVER] requested game server registration server_id=%lld region=0x%llX",
-      static_cast<long long>(serverId), static_cast<unsigned long long>(regionId));
+  Log(EchoVR::LogLevel::Info,
+      "[NEVR.GAMESERVER] requested game server registration server_id=%lld region=0x%llX mapping=%s port=%u",
+      static_cast<long long>(params.serverId), static_cast<unsigned long long>(params.regionId), mapping,
+      static_cast<unsigned int>(port));
 }
 
 VOID GameServerLib::Unregister() {
@@ -403,6 +464,8 @@ void GameServerLib::ShutdownUnregisterOffGameThread() {
 }
 
 void GameServerLib::UnregisterFromServerDb(bool touchCallbackRegistry) {
+  // A registration still held for its UPnP mapping is dropped, not sent after the unregister.
+  m_registrationCancelled.store(true, std::memory_order_release);
   const auto sendEnvelope = [this](const gameservice::v1::Envelope& envelope) {
     return nevr_game_server::SendProtobufEnvelope(*m_wsClient, envelope);
   };

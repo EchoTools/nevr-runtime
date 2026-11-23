@@ -1,10 +1,13 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <string>
 
 /// UPnP port forwarding helper for the broadcaster UDP port.
 /// Static class — manages a single active port mapping.
-/// Not thread-safe; call only from the server initialization thread.
+/// OpenPort runs on a worker thread during a registration (upnp_announce.h), so the state is atomic.
+/// The mapping itself is not serialised: a worker that is still running when ClosePort runs can add a
+/// mapping after ClosePort has checked for one.
 class UPnPHelper {
  public:
   /// Discover the IGD and map internalPort -> externalPort (UDP).
@@ -19,6 +22,6 @@ class UPnPHelper {
   static void ClosePort();
 
  private:
-  static bool     s_active;
-  static uint16_t s_mappedExternalPort;
+  static std::atomic<bool>     s_active;
+  static std::atomic<uint16_t> s_mappedExternalPort;
 };

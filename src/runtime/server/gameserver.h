@@ -11,9 +11,11 @@
 #include "runtime/lifecycle/server_timestep.h"
 #include "runtime/server/ended_session_watchdog.h"
 #include "runtime/server/main_thread_handoff.h"
+#include "runtime/server/registration_envelope.h"
 #include "runtime/server/server_context.h"
 #include "runtime/server/slot_index.h"
 #include "runtime/server/telemetry_streamer.h"
+#include "runtime/server/upnp_announce.h"
 #include "runtime/server/websocket_client.h"
 
 // IServerLib implementation connecting to NEVR's ServerDB service.
@@ -115,6 +117,29 @@ class GameServerLib : public EchoVR::IServerLib {
   // Once per tick: forwards a session start the server held for its content, or ends the session when its content failed
   // (PLAN-v5 R6-a-2b, session_demand.h). Game thread only.
   void PollSessionDemand();
+
+  // The initial registration, held while its UPnP mapping runs off the game thread (RequestRegistration,
+  // PollPendingRegistration). Game thread only; the worker touches only `announce`.
+  struct PendingRegistration {
+    nevr_game_server::RegistrationParams params;  // everything but the address and port the mapping decides
+    std::string wsToken;
+    std::string internalIp;
+    std::string externalIpOverride;  // the config's external_ip, empty when none
+    uint16_t broadcasterPort = 0;    // the raw port
+    uint16_t externalPort = 0;       // the port the mapping asks for
+    nevr_upnp_announce::UpnpAnnounce announce;
+  };
+  std::unique_ptr<PendingRegistration> m_pendingRegistration;
+  // Set by the unregister and graceful-shutdown paths (before they run), read by PollPendingRegistration on the
+  // game thread: a held registration is dropped, not sent. Reset by RequestRegistration for a new registration.
+  std::atomic<bool> m_registrationCancelled{false};
+  // Once per Update(): sends the held registration when its mapping has a result or its bound passed.
+  void PollPendingRegistration();
+  // Builds the envelope from `pending.params` with the address and port the mapping decided, sends it and
+  // connects telemetry. An empty `externalIp` falls back to the broadcaster's internal address.
+  // `mapping` names what decided the port, for the log: mapped, failed, timed_out or off.
+  void SendInitialRegistration(PendingRegistration& pending, const std::string& externalIp, uint16_t port,
+                               const char* mapping);
 };
 
 // Logging helper (uses game's logging system)

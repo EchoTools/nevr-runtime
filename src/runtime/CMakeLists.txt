@@ -293,6 +293,8 @@ set(PATCHES_SOURCES
     "server/telemetry_streamer.cpp"
     "server/bearer_reconnect_auth.cpp"
     "server/upnp.cpp"
+    # The UPnP mapping a registration waits for, run off the game thread (server/upnp_announce.h).
+    "server/upnp_announce.cpp"
     # #1737: the join hold on a dedicated server (pure logic in server/join_hold_rules.h).
     "server/join_hold.cpp"
     "server/map_hold.cpp"
@@ -439,6 +441,7 @@ set(PATCHES_HEADERS
     "server/messages.h"
     "server/lobby_settings_relay.h"
     "server/upnp.h"
+    "server/upnp_announce.h"
     "server/constants.h"
     "server/event_ring_buffer.h"
     "server/telemetry_snapshot.h"
@@ -619,7 +622,7 @@ set_source_files_properties(lifecycle/crash_report_pe.cpp PROPERTIES SKIP_PRECOM
 set_source_files_properties(ext/plugin_manifest.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # #432: asset_registry.cpp builds the login's nevr_assets array with nlohmann-json; same arrangement.
 set_source_files_properties(patch/asset_registry.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-set_source_files_properties(log/url_diagnostics.cpp server/bearer_reconnect_auth.cpp server/websocket_client.cpp server/websocket_frame.cpp server/protobuf_transport.cpp server/session_success_dispatch.cpp server/callback_unregistration.cpp server/session_unregister.cpp server/main_thread_handoff.cpp server/serverdb_uri.cpp server/telemetry_streamer.cpp server/upnp.cpp server/gameserver.cpp server/gameserver_callbacks.cpp server/gameserver_telemetry.cpp server/gameserver_serverdb.cpp server/registration_envelope.cpp server/messages.cpp server/lobby_settings_relay.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(log/url_diagnostics.cpp server/bearer_reconnect_auth.cpp server/websocket_client.cpp server/websocket_frame.cpp server/protobuf_transport.cpp server/session_success_dispatch.cpp server/callback_unregistration.cpp server/session_unregister.cpp server/main_thread_handoff.cpp server/serverdb_uri.cpp server/telemetry_streamer.cpp server/upnp.cpp server/upnp_announce.cpp server/gameserver.cpp server/gameserver_callbacks.cpp server/gameserver_telemetry.cpp server/gameserver_serverdb.cpp server/registration_envelope.cpp server/messages.cpp server/lobby_settings_relay.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # ws_bridge.cpp has no C-style casts (CPP-MINGW-ADDENDUM hard stop); keep it that way at compile time.
 # The property is directory-scoped, so the test target that compiles the same file gets it too.
