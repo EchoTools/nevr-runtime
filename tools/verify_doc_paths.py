@@ -23,6 +23,11 @@ Backticked paths in those files that look like repo paths. A path is
 line-suffixes (`file.cpp:123`) are stripped before the check.
 
 Exit 0 = every claimed path resolves. Exit 1 = at least one does not.
+
+A claim under gen/ or extern/ whose own directory this checkout has not filled (absent, or holding no file)
+is not a defect of the document: `just worktree-setup` fills those paths in a new worktree. Such claims are
+reported once, with that command, and the exit stays 1, because they cannot be checked here. A claim
+missing from a directory that does hold files is still a FAIL line.
 """
 import pathlib
 import re
@@ -31,6 +36,10 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 ROOTS = ("src/", "sdk/", "tools/", "docs/", "extern/", "gen/", "tests/", "cmake/")
+
+# Top-level directories that `just worktree-setup` fills in a new worktree (AGENTS.md "Builds"): the generated
+# protobuf and the submodule copies. See setup_unfilled().
+SETUP_FILLED_ROOTS = ("gen", "extern")
 
 # Paths that are deliberately referenced but shall not exist on disk.
 ALLOWED_ABSENT = {
@@ -222,6 +231,24 @@ def tracked_source_files():
     return out.stdout.split()
 
 
+def setup_unfilled(claim, root=REPO):
+    """True when the claim's own directory is not filled in this checkout.
+
+    The deepest existing directory on the claim's path is the one `just worktree-setup` fills. It is unfilled
+    when it is the checkout root (the top-level directory is absent) or holds no file beneath it. A top-level
+    directory is not the test: `extern/` holds the tracked `extern/CMakeLists.txt` even in a fresh worktree.
+    """
+    directory = root
+    for part in claim.split("/")[:-1]:
+        nxt = directory / part
+        if not nxt.is_dir():
+            break
+        directory = nxt
+    if directory == root:
+        return True
+    return not any(not entry.is_dir() or entry.is_symlink() for entry in directory.rglob("*"))
+
+
 def main() -> int:
     # Verify every historical citation actually resolves in git history.
     dead_citations = []
@@ -266,15 +293,26 @@ def main() -> int:
               f"{total} lines.", file=sys.stderr)
 
     bad = []
+    unfilled_roots = set()
     for f, raw, p in claimed_paths():
         if p in ALLOWED_ABSENT:
             continue
         if p in cited:
             continue      # deliberately deleted and cited; the citation was checked above
-        if not (REPO / p).exists():
-            bad.append((f, raw))
+        if (REPO / p).exists():
+            continue
+        top = p.split("/", 1)[0]
+        if top in SETUP_FILLED_ROOTS and setup_unfilled(p):
+            unfilled_roots.add(top)   # the checkout has not filled it; not a defect of the document
+            continue
+        bad.append((f, raw))
     for f, raw in bad:
         print(f"doc-paths: FAIL {f} claims `{raw}` — no such path", file=sys.stderr)
+    if unfilled_roots:
+        names = [root + "/" for root in SETUP_FILLED_ROOTS if root in unfilled_roots]
+        verb = "is" if len(names) == 1 else "are"
+        print(f"verify_doc_paths: {' and '.join(names)} {verb} filled by 'just worktree-setup'; "
+              f"run it in a new worktree, then run this again", file=sys.stderr)
     bad_source = bad_source_refs(tracked_source_files())
     for f, number, path in bad_source:
         print(f"doc-paths: FAIL {f}:{number} cites `{path}` — no such document. Point the comment at "
@@ -301,7 +339,7 @@ def main() -> int:
               f"path that still resolves while its line number does not is the quietest "
               f"kind of rot: it reads as correct until someone follows it. Re-derive the "
               f"line with grep rather than adjusting it by hand.", file=sys.stderr)
-    if bad or dead_citations or bare_bad or stale_lines or bad_source:
+    if bad or dead_citations or bare_bad or stale_lines or bad_source or unfilled_roots:
         return 1
     n = len(cited_paths())
     local = sum(1 for _ in local_docs())
