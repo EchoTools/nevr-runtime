@@ -23,6 +23,9 @@ import gitenv  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SUITES = ("tools/tests/test_seed_build_tree.py", "tools/tests/test_worktree_setup.py", "tools/tests/test_remove_worktree.py")
+# The nested run's xdist workers: the three suites serially take about 51 s, past the 30 s ceiling of tools/test_shelf.json;
+# on four workers they finish inside it. `-p xdist` because the runner starts pytest with plugin autoload off.
+NESTED_WORKERS = 4
 
 
 def raw_git(cwd, *args, env=None):
@@ -111,10 +114,12 @@ class Helper(Sentinel):
 
 class Suites(Sentinel):
     @unittest.skipIf(importlib.util.find_spec("pytest") is None, "pytest is not installed")
+    @unittest.skipIf(importlib.util.find_spec("xdist") is None, "pytest-xdist is not installed")
     def test_running_the_two_suites_with_the_variables_set_leaves_the_repository_they_name_unchanged(self):
         env = dict(os.environ, **self.leak)
         env.pop("PYTEST_ADDOPTS", None)
-        proc = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *SUITES],
+        proc = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                               "-p", "xdist", "-n", str(NESTED_WORKERS), *SUITES],
                               cwd=REPO, env=env, capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stdout[-3000:] + proc.stderr[-1000:])
         self.assertEqual(digest(self.sentinel / ".git"), self.before)
