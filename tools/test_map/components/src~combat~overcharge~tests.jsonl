@@ -1,0 +1,3 @@
+{"component":"src/combat/overcharge/tests","dir":"src/combat/overcharge/tests"}
+{"file":"src/combat/overcharge/tests/process_damage_server_targets_test.cmake","tests":["gtest:test_process_damage_server_targets"]}
+{"file":"src/combat/overcharge/tests/process_damage_server_targets_test.cpp","tests":["build","gtest:test_process_damage_server_targets"]}
