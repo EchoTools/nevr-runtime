@@ -110,8 +110,8 @@ class HookPoint {
   std::vector<FieldSpec> fields_;
   // Swapped whole on change (copy on write), so an invocation on a game thread
   // walks a chain nobody mutates under it.
-  std::shared_ptr<const Chain> pre_ = std::make_shared<Chain>();
-  std::shared_ptr<const Chain> post_ = std::make_shared<Chain>();
+  std::atomic<std::shared_ptr<const Chain>> pre_{std::make_shared<Chain>()};
+  std::atomic<std::shared_ptr<const Chain>> post_{std::make_shared<Chain>()};
 };
 
 // The original function behind a hook point: reads the call's fields and writes

@@ -261,15 +261,15 @@ size_t Registry::DropOwnerLocked(NevrOwner* owner) {
   }
   for (auto& entry : hooks_) {
     HookPoint& hook = *entry.second;
-    for (std::shared_ptr<const HookPoint::Chain>* chain : {&hook.pre_, &hook.post_}) {
-      auto next = std::make_shared<HookPoint::Chain>(**chain);
+    for (std::atomic<std::shared_ptr<const HookPoint::Chain>>* chain : {&hook.pre_, &hook.post_}) {
+      auto next = std::make_shared<HookPoint::Chain>(*chain->load());
       const auto before = next->size();
       next->erase(std::remove_if(next->begin(), next->end(),
                                  [owner](const HookPoint::Callback& c) { return c.owner == owner; }),
                   next->end());
       if (next->size() != before) {
         dropped += before - next->size();
-        std::atomic_store(chain, std::shared_ptr<const HookPoint::Chain>(std::move(next)));
+        chain->store(std::shared_ptr<const HookPoint::Chain>(std::move(next)));
       }
     }
   }
@@ -436,15 +436,15 @@ NevrStatus Registry::HookAdd(NevrOwner* owner, const char* hook, NevrHookPhase p
     return Fail(owner, NEVR_ERR_UNKNOWN_HOOK, std::string("no hook point named ") + hook);
   }
   HookPoint& point = *it->second;
-  std::shared_ptr<const HookPoint::Chain>& chain = phase == NEVR_HOOK_PRE ? point.pre_ : point.post_;
-  auto next = std::make_shared<HookPoint::Chain>(*chain);
+  std::atomic<std::shared_ptr<const HookPoint::Chain>>& chain = phase == NEVR_HOOK_PRE ? point.pre_ : point.post_;
+  auto next = std::make_shared<HookPoint::Chain>(*chain.load());
   // Chained by owner order (plugins: order), then by registration within an owner.
   const auto pos = std::upper_bound(next->begin(), next->end(), owner->order,
                                     [](uint32_t order, const HookPoint::Callback& c) {
                                       return order < c.owner->order;
                                     });
   next->insert(pos, HookPoint::Callback{owner, fn, user, owner->generation.load(std::memory_order_seq_cst)});
-  std::atomic_store(&chain, std::shared_ptr<const HookPoint::Chain>(std::move(next)));
+  chain.store(std::shared_ptr<const HookPoint::Chain>(std::move(next)));
   Emit(NEVR_LOG_INFO, "hook_added", owner, nullptr, hook, phase == NEVR_HOOK_PRE ? "pre" : "post");
   return NEVR_OK;
 }
@@ -476,8 +476,8 @@ void Registry::RunChain(const HookPoint::Chain& chain, NevrHookCall& call) {
 }
 
 void Registry::Invoke(const HookPoint* hook, NevrValue* fields, OriginalFn original, void* ctx) {
-  const std::shared_ptr<const HookPoint::Chain> pre = std::atomic_load(&hook->pre_);
-  const std::shared_ptr<const HookPoint::Chain> post = std::atomic_load(&hook->post_);
+  const std::shared_ptr<const HookPoint::Chain> pre = hook->pre_.load();
+  const std::shared_ptr<const HookPoint::Chain> post = hook->post_.load();
   if (pre->empty() && post->empty()) {
     original(fields, ctx);
     return;
