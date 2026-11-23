@@ -13,12 +13,35 @@
  */
 #pragma once
 
+#include <charconv>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <vector>
+
+/* The base of a decimal integer token: the subset's only number base. */
+inline constexpr int kYamlDecimalBase = 10;
+
+/* Reads the integer a scalar starts with: leading whitespace, an optional '+' (not before a sign), then decimal digits.
+ * Text after the digits is not read, so `80px` is 80, as the subset always read it. The value is held in 64 bits: text
+ * past that range, and text with no digit, read no integer. Returns false, and the caller keeps its fallback, then. */
+inline bool yaml_parse_decimal(const std::string& text, long long& value) {
+    const size_t first = text.find_first_not_of(" \t\n\v\f\r");
+    if (first == std::string::npos) return false;
+    size_t begin = first;
+    if (text[begin] == '+') {
+        begin++;
+        if (begin == text.size() || text[begin] < '0' || text[begin] > '9') return false;
+    }
+    const char* const from = text.data() + begin;
+    const char* const last = text.data() + text.size();
+    const std::from_chars_result result = std::from_chars(from, last, value, kYamlDecimalBase);
+    return result.ec == std::errc{};
+}
 
 struct YamlValue {
     std::string str;
@@ -34,14 +57,19 @@ struct YamlValue {
         if (str == "false" || str == "no" || str == "off") return false;
         return fallback;
     }
+    /* A value past int's range is refused, and the fallback is kept: it is never wrapped into the range. */
     int as_int(int fallback = 0) const {
-        if (str.empty()) return fallback;
-        char* end = nullptr;
-        long v = std::strtol(str.c_str(), &end, 10);
-        return (end != str.c_str()) ? static_cast<int>(v) : fallback;
+        long long v = 0;
+        if (!yaml_parse_decimal(str, v)) return fallback;
+        if (v < std::numeric_limits<int>::min() || v > std::numeric_limits<int>::max()) return fallback;
+        return static_cast<int>(v);
     }
+    /* A negative value, or one past uint32_t's range, is refused and the fallback kept; it is never wrapped. */
     uint32_t as_uint32(uint32_t fallback = 0) const {
-        return static_cast<uint32_t>(as_int(static_cast<int>(fallback)));
+        long long v = 0;
+        if (!yaml_parse_decimal(str, v)) return fallback;
+        if (v < 0 || v > std::numeric_limits<uint32_t>::max()) return fallback;
+        return static_cast<uint32_t>(v);
     }
 };
 

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #include "nevr/yaml_config.h"
@@ -23,6 +24,17 @@ constexpr size_t kThreeItems = 3;
 constexpr size_t kOneItem = 1;
 constexpr int kTruncatedFraction = 3;
 constexpr int kThreeSpaces = 3;
+constexpr int kNine = 9;
+constexpr int kZero = 0;
+// 2^32 + 1: the parent's (int) cast of a 64-bit strtol read it as 1.
+constexpr char kWrapsToOneText[] = "4294967297";
+// Far past both int and uint32_t, in either sign.
+constexpr char kHugeText[] = "99999999999999999999999999";
+// Above INT_MAX and below uint32_t's end: the uint32 reader must keep it.
+constexpr char kAboveIntMaxText[] = "3000000000";
+constexpr uint32_t kAboveIntMaxValue = 3000000000;
+// One past uint32_t's end.
+constexpr char kUint32OverText[] = "4294967296";
 
 const YamlValue* Find(const YamlConfig& cfg, const std::string& key) {
   const auto it = cfg.find(key);
@@ -336,6 +348,121 @@ TEST(YamlConfigAsUint32, ParsesAndFallsBack) {
   EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
   v.str.clear();
   EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+}
+
+TEST(YamlConfigAsInt, IntMaxAndIntMinAreAccepted) {
+  YamlValue v;
+  v.str = std::to_string(std::numeric_limits<int>::max());
+  EXPECT_EQ(v.as_int(kFallbackInt), std::numeric_limits<int>::max());
+  v.str = std::to_string(std::numeric_limits<int>::min());
+  EXPECT_EQ(v.as_int(kFallbackInt), std::numeric_limits<int>::min());
+}
+
+TEST(YamlConfigAsInt, OneBeyondIntMaxGivesTheFallback) {
+  YamlValue v;
+  v.str = std::to_string(static_cast<long long>(std::numeric_limits<int>::max()) + 1);
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+}
+
+TEST(YamlConfigAsInt, OneBeyondIntMinGivesTheFallback) {
+  YamlValue v;
+  v.str = std::to_string(static_cast<long long>(std::numeric_limits<int>::min()) - 1);
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+}
+
+TEST(YamlConfigAsInt, A64BitValueThatWrapsToASmallIntGivesTheFallback) {
+  YamlValue v;
+  v.str = kWrapsToOneText;
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+}
+
+TEST(YamlConfigAsInt, HugeValuesInEitherSignGiveTheFallback) {
+  YamlValue v;
+  v.str = kHugeText;
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+  v.str = std::string("-") + kHugeText;
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+}
+
+TEST(YamlConfigAsInt, PlusSignBeforeDigitsIsAccepted) {
+  YamlValue v;
+  v.str = "+80";
+  EXPECT_EQ(v.as_int(kFallbackInt), kPositiveValue);
+  v.str = "+0";
+  EXPECT_EQ(v.as_int(kFallbackInt), kZero);
+  v.str = "+9";
+  EXPECT_EQ(v.as_int(kFallbackInt), kNine);
+}
+
+TEST(YamlConfigAsInt, SignWithoutDigitsGivesTheFallback) {
+  for (const char* text : {"+", "-", "+-5", "-+5", "- 5", "+ 5"}) {
+    YamlValue v;
+    v.str = text;
+    EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt) << text;
+  }
+}
+
+TEST(YamlConfigAsInt, LeadingWhitespaceIsSkipped) {
+  YamlValue v;
+  v.str = "  80";
+  EXPECT_EQ(v.as_int(kFallbackInt), kPositiveValue);
+  v.str = "\t80";
+  EXPECT_EQ(v.as_int(kFallbackInt), kPositiveValue);
+}
+
+TEST(YamlConfigAsInt, WhitespaceOnlyGivesTheFallback) {
+  YamlValue v;
+  v.str = "   ";
+  EXPECT_EQ(v.as_int(kFallbackInt), kFallbackInt);
+}
+
+// Pins the subset's read of hex-looking text: the decimal digits before the 'x' are the value, as strtol read them.
+TEST(YamlConfigAsInt, HexLookingTextReadsItsLeadingDecimalDigits) {
+  YamlValue v;
+  v.str = "0x1F";
+  EXPECT_EQ(v.as_int(kFallbackInt), kZero);
+}
+
+TEST(YamlConfigAsUint32, UInt32MaxIsAcceptedAndOneBeyondGivesTheFallback) {
+  YamlValue v;
+  v.str = std::to_string(std::numeric_limits<uint32_t>::max());
+  EXPECT_EQ(v.as_uint32(kFallbackUint), std::numeric_limits<uint32_t>::max());
+  v.str = kUint32OverText;
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+}
+
+TEST(YamlConfigAsUint32, ZeroIsAccepted) {
+  YamlValue v;
+  v.str = "0";
+  EXPECT_EQ(v.as_uint32(kFallbackUint), static_cast<uint32_t>(kZero));
+}
+
+TEST(YamlConfigAsUint32, NegativeValueGivesTheFallbackNotAWrap) {
+  YamlValue v;
+  v.str = "-1";
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+  v.str = "-42";
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+}
+
+TEST(YamlConfigAsUint32, ValueAboveIntMaxIsKept) {
+  YamlValue v;
+  v.str = kAboveIntMaxText;
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kAboveIntMaxValue);
+}
+
+TEST(YamlConfigAsUint32, WrappingAndHugeValuesGiveTheFallback) {
+  YamlValue v;
+  v.str = kWrapsToOneText;
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+  v.str = kHugeText;
+  EXPECT_EQ(v.as_uint32(kFallbackUint), kFallbackUint);
+}
+
+TEST(YamlConfigAsUint32, PlusSignBeforeDigitsIsAccepted) {
+  YamlValue v;
+  v.str = "+9";
+  EXPECT_EQ(v.as_uint32(kFallbackUint), static_cast<uint32_t>(kNine));
 }
 
 TEST(YamlConfigHelpers, TrimUnquoteIndent) {
