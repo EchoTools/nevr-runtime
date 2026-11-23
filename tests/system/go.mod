@@ -1,6 +1,6 @@
 module github.com/EchoTools/nevr-runtime/tests/system
 
-go 1.25.6
+go 1.27.4
 
 require (
 	buf.build/gen/go/echotools/nevr-api/protocolbuffers/go v1.36.12-20260921215355-cae473b86bfc.2
