@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -117,4 +118,152 @@ TEST(LogFilterConfig, JsonExplicitFileEnabledFalseTurnsTheFileOff) {
   EXPECT_FALSE(cfg.file_enabled);
   EXPECT_TRUE(cfg.rotate_enabled) << "a key the file does not name keeps its default";
   EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
+}
+
+namespace {
+
+// A readable size, written beside unreadable keys in the readable-values test.
+constexpr int kReadableRotateSizeMb = 7;
+
+}  // namespace
+
+// A named key whose value cannot be read keeps the built-in default of its field (the parser starts from it), and the
+// config names the key so the filter can say so. Before this, the fallback was a literal or the member default, so
+// `file_enabled:` with no value turned the main log off.
+TEST(LogFilterConfig, YamlEmptyFileEnabledKeepsItsDefaultAndIsNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("file_enabled:\n");
+  EXPECT_EQ(cfg.file_enabled, MakeDefaultConfig().file_enabled) << "an empty value is not a readable bool";
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"file_enabled"}));
+}
+
+TEST(LogFilterConfig, YamlUnreadableRotateEnabledKeepsItsDefaultAndIsNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("rotate_enabled: maybe\n");
+  EXPECT_EQ(cfg.rotate_enabled, MakeDefaultConfig().rotate_enabled);
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"rotate_enabled"}));
+}
+
+TEST(LogFilterConfig, YamlUnreadableNumbersKeepTheirDefaultsAndAreNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "min_level: x\n"
+      "max_line_length: abc\n"
+      "rotate_max_size_mb: =1\n");
+  const LogFilterConfig want = MakeDefaultConfig();
+  EXPECT_EQ(cfg.min_level, want.min_level);
+  EXPECT_EQ(cfg.max_line_length, want.max_line_length);
+  EXPECT_EQ(cfg.rotate_max_size_mb, want.rotate_max_size_mb);
+  EXPECT_EQ(cfg.unreadable_keys,
+            (std::vector<std::string>{"min_level", "max_line_length", "rotate_max_size_mb"}));
+}
+
+TEST(LogFilterConfig, YamlReadableValuesTakeEffectAndAreNotNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "file_enabled: false\n"
+      "rotate_max_size_mb: " + std::to_string(kReadableRotateSizeMb) + "\n"
+      "min_level: 1\n");
+  EXPECT_FALSE(cfg.file_enabled);
+  EXPECT_EQ(cfg.rotate_max_size_mb, kReadableRotateSizeMb);
+  EXPECT_EQ(cfg.min_level, 1u);
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+}
+
+namespace {
+
+// The 13 scalar keys the YAML parser reads, one row each, with the field the row sets. A key added to the parser needs a
+// row here, and the count below fails until one is added.
+constexpr std::size_t kScalarKeyCount = 13;
+
+// The step from a field's built-in default to the readable value written beside it. Any step other than 0 works.
+constexpr int kReadableDelta = 1;
+
+// Values no bool or number reader can read.
+constexpr const char* kUnreadableBool = "maybe";
+constexpr const char* kUnreadableNumber = "abc";
+
+template <typename T>
+struct ScalarKey {
+  const char* key;
+  T LogFilterConfig::* field;
+};
+
+const ScalarKey<bool> kBoolKeys[] = {
+    {"timestamps", &LogFilterConfig::timestamps},
+    {"passthrough_to_engine", &LogFilterConfig::passthrough_to_engine},
+    {"console_enabled", &LogFilterConfig::console_enabled},
+    {"console_color", &LogFilterConfig::console_color},
+    {"file_enabled", &LogFilterConfig::file_enabled},
+    {"file_jsonl", &LogFilterConfig::file_jsonl},
+    {"rotate_enabled", &LogFilterConfig::rotate_enabled},
+};
+
+const ScalarKey<int> kIntKeys[] = {
+    {"max_line_length", &LogFilterConfig::max_line_length},
+    {"rotate_max_size_mb", &LogFilterConfig::rotate_max_size_mb},
+    {"rotate_interval_min", &LogFilterConfig::rotate_interval_min},
+    {"client_log_cap_mb", &LogFilterConfig::client_log_cap_mb},
+    {"server_log_cap_mb", &LogFilterConfig::server_log_cap_mb},
+};
+
+const ScalarKey<uint32_t> kUint32Keys[] = {
+    {"min_level", &LogFilterConfig::min_level},
+};
+
+// The text a key reads as, and the value that text means: the opposite of the default for a bool, the default plus
+// kReadableDelta for a number. Either way the readable value differs from the default.
+std::string ReadableText(bool default_value) { return default_value ? "false" : "true"; }
+bool ReadableValue(bool default_value) { return !default_value; }
+std::string ReadableText(int default_value) { return std::to_string(default_value + kReadableDelta); }
+int ReadableValue(int default_value) { return default_value + kReadableDelta; }
+std::string ReadableText(uint32_t default_value) { return std::to_string(default_value + kReadableDelta); }
+uint32_t ReadableValue(uint32_t default_value) { return default_value + kReadableDelta; }
+
+template <typename T>
+void ExpectUnreadableKeepsDefault(const ScalarKey<T>& k, const char* unreadable) {
+  const LogFilterConfig want = MakeDefaultConfig();
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(std::string(k.key) + ": " + unreadable + "\n");
+  EXPECT_EQ(cfg.*(k.field), want.*(k.field)) << k.key << " with an unreadable value keeps its default";
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{k.key})) << k.key << " is named as unreadable";
+}
+
+template <typename T>
+void ExpectReadableTakesEffect(const ScalarKey<T>& k) {
+  const LogFilterConfig want = MakeDefaultConfig();
+  const T value = ReadableValue(want.*(k.field));
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(std::string(k.key) + ": " + ReadableText(want.*(k.field)) + "\n");
+  EXPECT_EQ(cfg.*(k.field), value) << k.key << " with a readable value takes effect";
+  EXPECT_TRUE(cfg.unreadable_keys.empty()) << k.key << " with a readable value is not named";
+}
+
+}  // namespace
+
+TEST(LogFilterConfig, ScalarTableNamesEveryScalarKey) {
+  EXPECT_EQ(std::size(kBoolKeys) + std::size(kIntKeys) + std::size(kUint32Keys), kScalarKeyCount);
+}
+
+TEST(LogFilterConfig, EveryScalarKeyKeepsItsDefaultWhenUnreadable) {
+  for (const auto& k : kBoolKeys) ExpectUnreadableKeepsDefault(k, kUnreadableBool);
+  for (const auto& k : kIntKeys) ExpectUnreadableKeepsDefault(k, kUnreadableNumber);
+  for (const auto& k : kUint32Keys) ExpectUnreadableKeepsDefault(k, kUnreadableNumber);
+}
+
+TEST(LogFilterConfig, EveryScalarKeyTakesAReadableValueAndIsNotNamed) {
+  for (const auto& k : kBoolKeys) ExpectReadableTakesEffect(k);
+  for (const auto& k : kIntKeys) ExpectReadableTakesEffect(k);
+  for (const auto& k : kUint32Keys) ExpectReadableTakesEffect(k);
+}
+
+TEST(LogFilterConfig, EverySixBoolWordIsReadableAndANonWordIsNot) {
+  struct Word {
+    const char* text;
+    bool value;
+  };
+  // The default file_enabled is true: false, no and off change it; true, yes and on read as true without changing it.
+  const Word words[] = {{"true", true}, {"yes", true}, {"on", true}, {"false", false}, {"no", false}, {"off", false}};
+  for (const Word& w : words) {
+    const LogFilterConfig cfg = ParseYamlLogFilterConfig(std::string("file_enabled: ") + w.text + "\n");
+    EXPECT_EQ(cfg.file_enabled, w.value) << w.text;
+    EXPECT_TRUE(cfg.unreadable_keys.empty()) << w.text << " is a readable bool";
+  }
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("file_enabled: maybe\n");
+  EXPECT_EQ(cfg.file_enabled, MakeDefaultConfig().file_enabled);
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"file_enabled"})) << "maybe is not a bool word";
 }
