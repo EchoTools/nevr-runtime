@@ -100,7 +100,8 @@ process.
    custom combat map (`docs/adr/0048-custom-maps-channel.md`), whose level is none of the six. Falsifier for the scope: a session on a
    level outside the six that reads `combat_content` records, played by a client on another set.
    Status on this tree: a PC client arms the decision (`src/runtime/content/cargo_pin.cpp`, `Arm`) and a PC server writes its boot set's
-   pin (`BindServerFeed`, `SetCargoServerPin`). A PC server states EchoCombat only while its boot set holds a whole set
+   pin (`BindServerFeed`, `SetCargoServerPin`), and, once a session's demand publishes a set, that set's (`BindServerDemand`,
+   `SetDemandSet`), by the same rule. A PC server states EchoCombat only while its boot set holds a whole set
    (`nevr_cargo_pin::ServerHoldsSet`, `nevr_server_features::CombatFeatures`, `src/runtime/combat/combat.cpp`; PLAN-v7 5.5 F7), and its
    features line says `reason=no_combat_set` when it holds none. A server whose data directory has no nEVR root runs no CDN start and
    holds no set: it writes `kCargoPinNone` (`nevr_cargo_pin::BindServerWithoutSet`), so a client with a set leaves its combat sessions.

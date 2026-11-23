@@ -459,10 +459,26 @@ DemandResult ResolveDemand(Env& env, const RunConfig& base, const DemandInput& i
   if (!mounted.entries.empty()) {
     store->EndWrites();
     const Manifest mountSet = NeededManifest(mounted);
-    std::unique_ptr<Mounted> set(new Mounted(Mount(env, *store, mountSet, config.platform, detail::GatedPolicy(env, config, mountSet, "demand"))));
+    std::vector<GatedLabel> gated;
+    const Policy gatedPolicy = detail::GatedPolicy(env, config, mountSet, "demand", &gated);
+    std::unique_ptr<Mounted> set(new Mounted(Mount(env, *store, mountSet, config.platform, gatedPolicy)));
     if (set->shadow) {
+      // What the seam is told: the set's counts, without its shadow, which the publisher takes.
+      BootMount told;
+      told.boot = manifest;
+      told.mounted.labels = set->labels;
+      told.mounted.names = set->names;
+      told.mounted.records = set->records;
+      told.mounted.empty_records = set->empty_records;
+      told.mounted.missing = set->missing;
+      told.mounted.refused = set->refused;
+      told.mounted.files = set->files;
+      told.mounted.per_label = set->per_label;
+      told.gated = std::move(gated);
+      told.published = true;
       publish(std::move(set));
       r.published = true;
+      if (config.on_demand) config.on_demand(told, input.level);
     }
   }
   r.ok = true;

@@ -96,6 +96,10 @@ struct RunConfig {
   std::function<void(const BootMount&)> on_boot;
   std::function<void(const Manifest&)> on_manifest;
   std::function<void(const char* cause)> on_end;
+  // ResolveDemand calls on_demand once after it publishes a session's set (a resolve that publishes nothing calls none): the manifest it
+  // resolved from, the set's counts and per-label mounts (no shadow) and the gate's refusals, as a BootMount, and the session's level. The
+  // PC server's cargo pin follows it (runtime/content/cargo_pin.h BindServerDemand, #2792).
+  std::function<void(const BootMount& set, std::uint64_t level)> on_demand;
 };
 
 // The boot-only labels, the fixed part of RunConfig::boot_only: the EchoCombat data a combat session simulates. MakeRunConfig gives them to
@@ -144,8 +148,9 @@ BootMount ClientBoot(Env& env, const RunConfig& config, const Publish& give);
 
 // The dedicated server's boot half (PLAN-v7 5.4 "Server"), on the calling thread: fetches the boot-only labels (store only, under
 // kServerBootFetchMs), mounts once from the cache, and calls RunConfig::on_boot once, also when nothing was published. A server fetches
-// its labels before its boot set so that its pin and its features are known when it registers, and its set never changes in a run. It
-// takes no other label (a session's game data is the demand resolve's, cdn_demand.h), makes no background fetch and writes neither the
+// its labels before its boot set so that its pin and its features are known when it registers; the boot set does not change in a run,
+// and a session's demand publishes its own (cdn_demand.h, which the PC's cargo pin then follows). It takes no other label (a session's
+// game data is the demand resolve's), makes no background fetch and writes neither the
 // refetch marker nor the boot-fetch stamp (the copy of `config` it runs with has boot_state and last_update_trial off). Events: one
 // cdn_start role=server (result ok, deadline or failed), written after the mount so its consequence says what the server holds.
 BootMount ServerBoot(Env& env, const RunConfig& config, const Publish& give);

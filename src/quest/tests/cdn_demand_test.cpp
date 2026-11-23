@@ -841,6 +841,49 @@ void TheSecondSessionPublishesItsOwnSet() {
   QCHECK(got.sets[0]->shadow->Find(kAssetType, kName10, &found));
 }
 
+// #2792: a resolve that publishes its set tells on_demand once, with the manifest it resolved from, the set's per-label mounts and the
+// session's level, after the publisher has the set; a resolve that publishes nothing (a failure) tells nothing.
+void ThePublishedSetIsToldToTheDemandSeam() {
+  Set s;
+  FakeEnv env;
+  s.Serve(env);
+  Captured got;
+  std::size_t told = 0;
+  std::size_t published_when_told = 0;
+  nc::BootMount seen;
+  std::uint64_t seen_level = 0;
+  s.config.on_demand = [&](const nc::BootMount& set, std::uint64_t level) {
+    ++told;
+    published_when_told = got.sets.size();
+    seen.boot = set.boot;
+    seen.mounted.per_label = set.mounted.per_label;
+    seen.published = set.published;
+    seen_level = level;
+  };
+  const nc::DemandResult r = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoCombat), nullptr, got.Sink(), [] { return true; });
+  QCHECK(r.ok && r.published);
+  QCHECK(told == kOne);
+  QCHECK(published_when_told == kOne);
+  QCHECK(seen_level == kLevelA);
+  QCHECK(seen.published);
+  QCHECK(seen.boot.entries.size() == s.Parsed().entries.size());
+  bool combat_whole = false;
+  for (const nc::LabelMount& l : seen.mounted.per_label) {
+    if (l.label == kCombat) combat_whole = l.names != 0 && l.missing == 0 && l.refused == 0;
+  }
+  QCHECK(combat_whole);
+
+  Set gone;
+  gone.config.on_demand = s.config.on_demand;
+  FakeEnv cut;
+  gone.Serve(cut);
+  cut.server.erase(gone.BlobUrl(gone.Find(kAssetType, kName30)->sha));
+  told = 0;
+  const nc::DemandResult failed = nc::ResolveDemand(cut, gone.config, Input(kLevelA, kEchoCombat), nullptr, got.Sink(), [] { return true; });
+  QCHECK(!failed.ok);
+  QCHECK(told == 0);
+}
+
 // ── the modes' levels (LevelsOfMode, RootLevels) ───────────────────────────────────────────────────────────────────────────
 
 bool Contains(const std::vector<std::uint64_t>& v, std::uint64_t x) {
@@ -945,6 +988,7 @@ int main() {
   AnInstalledSourceThatDoesNotVerifyFallsThroughToTheCdn();
   TheDemandResolveNeverSavesTheManifest();
   TheSecondSessionPublishesItsOwnSet();
+  ThePublishedSetIsToldToTheDemandSeam();
   AHeldObjectAtAnotherSizeIsRefusedNotServed();
   ReadFrameOfAnUnheldObjectIsRefused();
   AnUnreachableCdnResolvesFromTheSavedManifestAndAWarmStore();

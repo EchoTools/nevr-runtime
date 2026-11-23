@@ -20,7 +20,8 @@ bool Start() noexcept;
 
 // Starts the CDN for a dedicated server (nevr_cdn::StartServer, PLAN-v7 5.4 "Server"), on the calling thread: the EchoCombat set is fetched
 // before the one boot publish (at most nevr_cdn::kServerBootFetchMs), and the server's cargo pin is the boot set's pin (nevr_cargo_pin::
-// BindServerFeed). No background thread. False when no start happened (no nevr root, or a server start already ran); it logs why.
+// BindServerFeed) until a session's demand publishes a set (ResolveDemandForSession, nevr_cargo_pin::BindServerDemand). No background
+// thread. False when no start happened (no nevr root, or a server start already ran); it logs why.
 bool StartServer() noexcept;
 
 // The last mounted set that Start, StartServer or a session's demand resolve published, or null before the first one. Each published shadow is also handed to the PC read hook

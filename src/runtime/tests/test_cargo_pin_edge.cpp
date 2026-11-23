@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include "cdn/cdn_format.h"
 #include "cdn/cdn_manifest.h"
 #include "cdn/cdn_plan.h"
 #include "cdn/cdn_run.h"
@@ -412,4 +413,86 @@ TEST_F(CargoPinEdge, AServerWithNoNevrRootWritesNoneAndAClientWithASetLeaves) {
   const sp::PinEvent* skew = FindCargoSkew(game);
   ASSERT_NE(skew, nullptr);
   EXPECT_EQ(skew->reason, "server_none");
+}
+
+// #2792: a session's demand publishes a set the server then serves; the pin its tick writes follows that set (the boot set's rule), with
+// one Info cargo_pin record naming the level and both pins. The features' ServerHoldsSet stays the boot set's.
+TEST_F(CargoPinEdge, AServersPinFollowsTheSetASessionsDemandPublished) {
+  CountingEnv env;
+  nc::RunConfig config;
+  config.dir = kDir;
+  config.platform = nc::kWindowsX64;
+  config.policy = PolicyOn();
+  ncp::BindServerFeed(config, &env);
+  config.on_boot(BootWith(Golden(), Whole(), kCauseNone));
+  const std::uint64_t boot = ncp::CargoPinOf(Golden(), nc::kWindowsX64, PolicyOn(), Sha);
+  nc::Manifest newer = Golden();
+  newer.entries[0].sha256 = std::string(kDigestChars, 'c');
+  const std::uint64_t demand = ncp::CargoPinOf(newer, nc::kWindowsX64, PolicyOn(), Sha);
+  ASSERT_NE(demand, boot);
+
+  nc::RunConfig session;
+  ncp::BindServerDemand(session);
+  ASSERT_TRUE(session.on_demand);
+  session.on_demand(BootWith(newer, Whole(), kCauseNone), kLevel);
+  FakeServer game;
+  game.owner["level"] = kLevel;
+  Tick(game);
+  EXPECT_EQ(game.owner[sp::kOwnerCargoPinKey], demand);
+  EXPECT_TRUE(ncp::ServerHoldsSet());
+  const cdn_test::Record* record = env.FindRecord("cargo_pin", "source", "demand");
+  ASSERT_NE(record, nullptr);
+  EXPECT_EQ(record->Get("level"), nc::FormatHex64(kLevel));
+  EXPECT_EQ(record->Get("from"), nc::FormatHex64(boot));
+  EXPECT_EQ(record->Get("to"), nc::FormatHex64(demand));
+  EXPECT_EQ(record->Get("changed"), "true");
+  EXPECT_NE(record->Get("consequence").find("a client on another set leaves"), std::string::npos);
+  // The next session's demand publishes the same set: its record says the pin did not change.
+  session.on_demand(BootWith(newer, Whole(), kCauseNone), kLevel);
+  EXPECT_NE(env.FindRecord("cargo_pin", "changed", "false"), nullptr);
+
+  // A demand set whose pin label did not mount whole pins none, as a boot set does.
+  session.on_demand(BootWith(newer, nc::Mounted(), kCauseNone), kLevel);
+  Tick(game);
+  EXPECT_EQ(game.owner[sp::kOwnerCargoPinKey], ncp::kCargoPinNone);
+  const cdn_test::Record* none = env.FindRecord("cargo_pin", "to", nc::FormatHex64(ncp::kCargoPinNone));
+  ASSERT_NE(none, nullptr);
+  EXPECT_NE(none->Get("consequence").find("leaves its combat sessions"), std::string::npos);
+}
+
+// An arena session's demand takes none of the combat label, so its set pins none; clients do not compare the pin on that level, and the
+// record says so instead of saying a client leaves.
+TEST_F(CargoPinEdge, ANonCombatSessionsDemandSaysNoClientComparesItsPin) {
+  constexpr std::uint64_t kArena = nevr_combat_level::kEchoArenaLevels[0];
+  CountingEnv env;
+  nc::RunConfig config;
+  config.dir = kDir;
+  config.platform = nc::kWindowsX64;
+  config.policy = PolicyOn();
+  ncp::BindServerFeed(config, &env);
+  config.on_boot(BootWith(Golden(), Whole(), kCauseNone));
+  nc::RunConfig session;
+  ncp::BindServerDemand(session);
+  session.on_demand(BootWith(Golden(), nc::Mounted(), kCauseNone), kArena);
+  const cdn_test::Record* record = env.FindRecord("cargo_pin", "level", nc::FormatHex64(kArena));
+  ASSERT_NE(record, nullptr);
+  EXPECT_EQ(record->Get("to"), nc::FormatHex64(ncp::kCargoPinNone));
+  EXPECT_NE(record->Get("consequence").find("clients do not compare the cargo pin"), std::string::npos);
+  EXPECT_EQ(record->Get("consequence").find("leaves its combat sessions"), std::string::npos);
+
+  // A session that names no level (its mode's levels): the record says the level a client loads decides, not that one leaves.
+  constexpr std::uint64_t kNoLevel = 0;
+  session.on_demand(BootWith(Golden(), nc::Mounted(), kCauseNone), kNoLevel);
+  const cdn_test::Record* unnamed = env.FindRecord("cargo_pin", "level", nc::FormatHex64(kNoLevel));
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_NE(unnamed->Get("consequence").find("this session names no level"), std::string::npos);
+}
+
+// A client's demand seam changes nothing: the pin is the server's, and a client has no server pin to write.
+TEST_F(CargoPinEdge, AClientsDemandSetChangesNoPin) {
+  CountingEnv env;
+  nc::RunConfig config = BoundConfig(&env, /*boot_state=*/false);
+  config.on_boot(BootWith(Golden(), Whole(), kCauseNone));
+  ncp::SetDemandSet(BootWith(Golden(), Whole(), kCauseNone), kLevel);
+  EXPECT_EQ(env.FindRecord("cargo_pin"), nullptr);
 }

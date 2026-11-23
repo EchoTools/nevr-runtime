@@ -196,9 +196,9 @@ SessionDemandOutcome ResolveDemandForSession(std::uint64_t level, std::string_vi
   config.policy.role = nevr_cdn::Role::kServer;
   config.script_dir = GameScriptDir();
   // The demand resolve does not apply boot_only: a session's set is the manifest's of its own fetch, whatever the boot set (StartServer) held.
-  // KNOWN-WRONG #2792: the server's cargo pin is its boot set's pin and is not rewritten when this resolve mounts a different set, so a session's
-  // combat_content can differ from the pin the server states (PLAN-v7 5.5 "Consequences", the open gap of SERVER-BOOT).
+  // The server serves the set this resolve publishes, so its cargo pin follows that set (BindServerDemand, #2792).
   config.boot_only.clear();
+  nevr_cargo_pin::BindServerDemand(config);
   // The manifest's v2 to v1 fallback on a 404 is the client's too: a decision, two-way door (PLAN-v5 R6-a-2b 3.6).
   nevr_cdn::WindowsEnv& env = ProcessEnv();
   config = nevr_cdn::ResolveManifestPath(env, config, keep_going);

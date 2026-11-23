@@ -1,6 +1,7 @@
 // The PC's half of the cargo pin (PLAN-v7 5.5 "Feed", R11). A client's boot mount, each fetch's manifest and the fetch's end feed the
 // session pin's cargo decision (core/cargo_session_pin.h CargoFeed): nevr_cdn::Start binds it (lifecycle/cdn_start.cpp). A dedicated
-// server's boot set is the pin its session pin's tick writes to the lobby (BindServerFeed): nevr_cdn::StartServer binds it.
+// server's pin, which its session pin's tick writes to the lobby, is its boot set's (BindServerFeed, which nevr_cdn::StartServer binds)
+// until a session's demand publishes a set, and then that set's (BindServerDemand, SetDemandSet).
 #pragma once
 
 #include "cdn/cdn_run.h"
@@ -27,9 +28,17 @@ bool ServerHoldsSet();
 // before nevr_cdn::Start (lifecycle/cdn_start.cpp).
 void BindFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env);
 
-// Binds the dedicated server's feed to one run's config: its on_boot only (the server's data is fixed by its boot set), before
-// nevr_cdn::StartServer. The session pin's cargo decision is the client's, so none is armed here.
+// Binds the dedicated server's feed to one run's config: its on_boot only (the boot set; a session's demand set comes through
+// BindServerDemand), before nevr_cdn::StartServer. The session pin's cargo decision is the client's, so none is armed here.
 void BindServerFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env);
+
+// On a dedicated server (BindServerFeed): a session's demand published `set` for `level`, and the server now serves it, so its cargo pin
+// becomes that set's, by the boot set's rule (CargoBootPin: kCargoPinNone unless the pin labels mounted whole), and its tick writes it to
+// the lobby (#2792). One Info `cargo_pin` record says the session's level, the pin it had and the pin it has. ServerHoldsSet stays the
+// boot set's: the features it decides are stated once, at combat start. Nothing on a client.
+void SetDemandSet(const nevr_cdn::BootMount& set, std::uint64_t level);
+// Binds SetDemandSet to a session's demand config (RunConfig::on_demand), before nevr_cdn::ResolveDemand.
+void BindServerDemand(nevr_cdn::RunConfig& config);
 
 // A dedicated server that runs no CDN start (its data directory has no nEVR root: lifecycle/cdn_start.cpp StartServer): binds the server's
 // feed and tells it once with nothing mounted, as the core's server start does when its cache directory cannot be made (cdn_run.cpp,

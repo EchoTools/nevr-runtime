@@ -38,7 +38,8 @@ namespace nevr_map_session_pin {
 
 // The owner-JSON names and the notice both platforms use.
 inline constexpr const char* kOwnerPinKey = "nevr_map_pin";
-// The cargo pin's owner-JSON name (PLAN-v7 5.5 "One leave owner"): a server writes the pin of its boot set here, a client reads it.
+// The cargo pin's owner-JSON name (PLAN-v7 5.5 "One leave owner"): a server writes the pin of the set it serves here (its boot set's,
+// then each session demand's set's), a client reads it.
 inline constexpr const char* kOwnerCargoPinKey = "nevr_cargo_pin";
 inline constexpr const char* kOwnerLevelKey = "level";
 inline constexpr const char* kNoticeTitle = "Map version mismatch";

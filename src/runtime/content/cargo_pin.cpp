@@ -4,6 +4,7 @@
 #include <mutex>
 #include <string>
 
+#include "cdn/cdn_format.h"
 #include "core/cargo_session_pin.h"
 #include "core/map_session_pin.h"
 
@@ -132,10 +133,61 @@ void BindServerFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env) {
     std::lock_guard<std::mutex> lock(edge.mutex);
     edge.server = true;
     edge.holds_set = false;
+    edge.env = env;  // the demand's cargo_pin record (SetDemandSet)
     edge.sha256_hex = HasherOf(env);
     edge.feed = std::make_unique<CargoFeed>(config.platform, config.policy);
   }
   config.on_boot = [](const nevr_cdn::BootMount& boot) { SetBootSet(boot); };
+}
+
+namespace {
+
+// What a demand's pin means for the session's clients. A client compares the pin only on the combat levels (IsCargoPinLevel): a session
+// on another level says so; a session that names no level (0: its mode's levels) says what a client compares, since the level it loads
+// decides; a session on a combat level says what its clients do.
+const char* DemandPinConsequence(std::uint64_t level, std::uint64_t pin) {
+  if (level == 0) {
+    return "this session names no level: a client compares this pin only on a combat level it loads, and a client on another set "
+           "leaves there";
+  }
+  if (!IsCargoPinLevel(level)) {
+    return "clients do not compare the cargo pin on this session's level, so none leaves for it; the next combat session's demand sets "
+           "it again";
+  }
+  return pin == kCargoPinNone ? "this session's set holds no whole EchoCombat set: a client with one leaves its combat sessions"
+                              : "this server states the pin of the set this session runs on; a client on another set leaves";
+}
+
+}  // namespace
+
+void SetDemandSet(const nevr_cdn::BootMount& set, std::uint64_t level) {
+  Edge& edge = State();
+  nevr_cdn::Env* env = nullptr;
+  std::uint64_t from = kCargoPinNone;
+  std::uint64_t to = kCargoPinNone;
+  {
+    std::lock_guard<std::mutex> lock(edge.mutex);
+    if (!edge.server || !edge.feed) return;
+    from = edge.feed->View().local;
+    // The feed's B becomes the set the server serves (nothing else of the view is read on a server); holds_set is SetBootSet's alone.
+    edge.feed->OnBoot(set, edge.sha256_hex);
+    to = edge.feed->View().local;
+    env = edge.env;
+  }
+  nevr_map_session_pin::SetCargoServerPin(to);
+  if (env == nullptr) return;
+  env->Event(nevr_cdn::EventLevel::kInfo, "cargo_pin",
+             {{"role", "server"},
+              {"source", "demand"},
+              {"level", nevr_cdn::FormatHex64(level)},
+              {"from", nevr_cdn::FormatHex64(from)},
+              {"to", nevr_cdn::FormatHex64(to)},
+              {"changed", from != to ? "true" : "false"},
+              {"consequence", DemandPinConsequence(level, to)}});
+}
+
+void BindServerDemand(nevr_cdn::RunConfig& config) {
+  config.on_demand = [](const nevr_cdn::BootMount& set, std::uint64_t level) { SetDemandSet(set, level); };
 }
 
 void BindServerWithoutSet(nevr_cdn::Env* env) {
