@@ -14,8 +14,8 @@ handed; an edge reads the game and calls the rule; the port is the list of what 
 - **The decision**: `<component>_rules.h`, header only, pure C++ (naming.md "File roles"): no `<windows.h>`, no game
   memory, no OS call, no log write except through a seam the caller passes. It is the file a host test drives.
 - **The port**: a C++ concept in the combat core's host header, naming every call an edge offers (send, listen,
-  authority peer, clock, log). Results are status values; nothing in the port throws. (`CombatHost` is the concept the
-  combat scaffold seam adds; before that seam there is none.)
+  authority peer, clock, log). Results are status values; nothing in the port throws. (`CombatHost` is the concept in
+  `src/combat/combat_host.h`; the fake edge is `src/combat/tests/combat_host_fake.h`.)
 - **The fake edge**: under the core's `tests/`, records every call and lets a test deliver input. It is the first edge
   built and the one every rule is proven on.
 - **A platform edge**: `<component>_windows.cpp` on PC; it binds the port to the game and to the plugin ABI. It holds
@@ -25,6 +25,9 @@ handed; an edge reads the game and calls the rule; the port is the list of what 
 - Upstream names (EchoCombat's `ec`, VeilNet, DroneFix, PowerBoost) are never a stem, a namespace, an event or a key.
   The upstream file survives only in the origin note at the top of the component's header, cited by file and line at
   its commit.
+
+File names follow `docs/adr/0050-combat-message-schema.md` section 10 (a component's codec is in its `<component>_rules.h`,
+never a `_codec` file) and `docs/standards/naming.md` "File roles".
 
 ## 2. Write the rule
 

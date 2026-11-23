@@ -9,8 +9,9 @@ nEVR's messages ride the game's own broadcaster inside a protobuf Envelope (`src
 `[NEVR.PEER]` in `docs/standards/logging.md`). The host's own kinds (capabilities, ping, pong) are JSON bodies in
 their Envelope arm. Typed messages (plugin API v10 and the combat core) carry a 64-bit type and an opaque body; the
 host routes each type to the one owner that registered it. A combat message is a typed message whose owner is the
-combat core. The typed codec, plugin API v10 and the host's routing are added by the plugin broadcaster seams (area b of
-the seam list); a base without them has none of the names below that say so.
+combat core. The typed codec, plugin API v10 and the host's routing are in this tree: `src/runtime/compat/peer_message_rules.h`
+(the decisions and the bounds) and `peer_message.h` (the host's send and receive path). Plugin API v10's broadcast surface
+is in `sdk/include/nevr/broadcast.h` and `sdk/include/nevr/plugin_interface.h`; the names below are those files' names.
 
 ## 1. The id
 
@@ -29,9 +30,11 @@ the seam list); a base without them has none of the names below that say so.
 - **The size bound is 1007 bytes.** The Envelope is at most 1024 bytes and the typed arm costs 17 bytes for a body of 128
   to 1007 bytes: 13 fixed (`SymbolHash.value` is `fixed64`, so its tag and 8 bytes are always there) plus two 2-byte
   length varints. The bound lives in one place on each side of the ABI (`kMaxTypedBodyBytes` in the rules header,
-  `nevr::kBroadcastMaxBody` in the SDK; both added by the plugin broadcaster seams) and a test ties the two. The encoder
+  `nevr::kBroadcastMaxBody` in the SDK; both in this tree) and `src/runtime/tests/peer_dispatch_rules_test.cpp` ties the two with a `static_assert`. The encoder
   refuses a body over the bound before anything is sent.
 - No body carries text a player typed, a token or a path. A count or an index is an integer with a stated maximum.
+- A combat component's codec is in its `<component>_rules.h`, with no file of its own and no `_codec` name. The file
+  names follow `docs/adr/0050-combat-message-schema.md` section 10 and `docs/standards/naming.md` "File roles".
 
 ## 3. Who may send it
 
@@ -55,7 +58,7 @@ Admission is decided once, in the rules header, by role and sender, before the b
 
 ## 5. Sending under plugin API v10
 
-These statuses are added by the plugin broadcaster seams, with the SDK's broadcast wrapper header.
+These statuses are defined in `sdk/include/nevr/plugin_interface.h`; the SDK's broadcast wrapper is `sdk/include/nevr/broadcast.h`.
 
 - `NEVR_BROADCAST_NOT_READY`: no broadcaster yet. Try again on a later frame.
 - `NEVR_BROADCAST_NOT_OFFERED`: the call does not exist in this role (the authority peer on a server). Final; never

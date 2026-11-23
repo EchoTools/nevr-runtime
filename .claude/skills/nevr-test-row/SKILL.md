@@ -33,10 +33,12 @@ change is missing. A case that passes on the base is not a test of the change; c
 
 Where the code lives decides where its target goes. Read the seam's "shares" line: it names the convention.
 
-- **Under the combat core** (src/combat/<dir>/, the layout of ADR 0050 section 10, after the combat scaffold seam): one fragment
+- **Under the combat core** (src/combat/<dir>/, the layout of ADR 0050 section 10): one fragment
   src/combat/<dir>/tests/<stem>_test.cmake holding the `add_executable`, its include directory, its libraries and
-  `gtest_discover_tests(<target> DISCOVERY_MODE PRE_TEST)`, and appending the target to the scaffold's list. Do not edit
-  the justfile or any CMakeLists.txt; the scaffold's loop runs every listed binary.
+  `gtest_discover_tests(<target> DISCOVERY_MODE PRE_TEST)`, and appending the target's name to the global property
+  `NEVR_COMBAT_TESTS`. The scaffold `src/combat/CMakeLists.txt` globs every fragment and stops the configure when one
+  appends nothing. Do not edit the justfile or any CMakeLists.txt; the configure writes `combat_tests.list` and
+  `just test-auth-unit` runs each binary it names.
 - **Under `src/runtime/`**: a block in `src/runtime/CMakeLists.txt` modelled on its neighbour (`add_executable`,
   `SKIP_PRECOMPILE_HEADERS`, `target_compile_options(<t> PRIVATE -Werror)`, include `${CMAKE_SOURCE_DIR}/src`, the
   libraries, `gtest_discover_tests`), and in the justfile's `test-auth-unit` recipe both the `--target <t>` word on

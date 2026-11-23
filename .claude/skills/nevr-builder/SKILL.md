@@ -23,12 +23,12 @@ skill does not say for a seam.
 
 ## Order of work
 
-1. Write the test first and run it red against the base: it must fail for the reason the seam names.
+1. Write the test first and run it red against the base: it must fail for the reason the seam names, and its failing case names are quoted (trap 20).
 2. Write the smallest code that turns it green. Touch only the files the seam lists; a file it does not list is a
    finding to report, not an edit to make.
 3. Add the log record the seam names, with the tag, event, level and fields it names, and a test case that asserts
    the record (the test reads the line the code wrote, not a copy of the format string).
-4. Prove each changed line with a mutant (`mutant-proof`).
+4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 and 22).
 5. Run the quick check the seat was given, once, on the tip. Never a whole suite.
 6. Commit (below) and report the branch, the tip sha and the quick-check output. You do not land unless the brief says so.
 
@@ -60,8 +60,8 @@ skill does not say for a seam.
    `rm -r -- <literal holding dir>`; that is the one recursive removal.
 9. **Build-host limits.** A build, verify or test runs under `nice -n 19` with `CMAKE_BUILD_PARALLEL_LEVEL=8` and
    `VCPKG_MAX_CONCURRENCY=8` in the environment, `GOMAXPROCS=4` for Go, and `-p 2` on `go test`. Never pass `-j` or
-   `--parallel` (AGENTS.md "Builds"). Run ONE full build per seat at a time, and never interrupt another seat's build:
-   wait while two or more `ninja` run. Never run `echovr.exe` yourself; for `wine`, see trap 17.
+   `--parallel` (AGENTS.md "Builds"). At most three heavy builds at once per seat, and never interrupt another agent's
+   build (AGENTS.md "Builds"). Never run `echovr.exe` yourself; for `wine`, see trap 17.
 10. **NOT_READY is not NOT_OFFERED.** One home: `nevr-combat-message`, section 5 (the retry rule of plugin API v10).
 11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
     `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the
@@ -84,12 +84,14 @@ skill does not say for a seam.
     `extern/` the tool prints one hint line saying so and exits 1, which is a checkout state and not a docs seam. The
     release can have FAIL lines of its own, so compare with the base and fix the ones your piece adds. A reviewer's
     `git grep` does not run that check; the test agent's batch does.
-17. **Wine under a GTest has a prefix of its own.** `just test-auth-unit` and `just test-scripting` make and use a throwaway
-    Wine prefix with a `z:` drive under the work root (`tools/lib/wine_prefix.sh` is the one home; AGENTS.md "Builds"
-    states the contract). A builder never runs `wine` by hand and never touches the system default prefix. A test whose paths go through `z:`
-    fails or crashes in a prefix without it, for a reason that is not the code's (`tools/lib/wine_prefix.sh`, its header).
-    Run through the recipe; when it stops naming a prefix that has lost `z:`, report that message, and do not repair the
-    prefix by hand.
+17. **Wine under a GTest has a prefix of its own.** `just test-auth-unit` and `just test-scripting` run in the prefix
+    `tools/lib/wine_prefix.sh` decides (the one home; AGENTS.md "Builds" states the contract): the caller's `WINEPREFIX`
+    when it is set and has a `z:` drive, else a prefix the recipe makes once under the work root
+    (`$NEVR_RUNTIME_WORK_ROOT/wine-prefix/gtest`) and reuses across runs. A builder never runs `wine` by hand and never
+    touches the system default prefix. A test whose paths go through `z:` fails or crashes in a prefix without it, for a
+    reason that is not the code's (`tools/lib/wine_prefix.sh`, its header). Run through the recipe; when it stops with a
+    message naming a prefix that has lost `z:`, report that message and do not repair the prefix by hand: the message
+    names that directory.
 18. **A change of language standard or of a shared header proves itself on every tree that compiles it.** A piece that
     changes `CMAKE_CXX_STANDARD`, a compiler flag or a header another target includes builds each of: the PC tree
     (`just build`), the plugin-dev tree (`just preset=mingw-plugin-dev build`), the Quest build (`just build-android`), and
@@ -102,13 +104,30 @@ skill does not say for a seam.
     with the reason; and a "Drift" section listing every fact of the brief or of a skill that the tree contradicted (the
     claim, the command that showed it, what it would have broken). An empty section says "none found" and names what was
     checked.
+20. **Every test the piece adds fails on the parent for the reason the piece exists, and the builder shows it.** Before the
+    implementation is written, or with it absent (the parent's files, or a stub that returns the wrong answer), run each
+    new test and paste the names of the cases that fail under "red on the parent" in the commit's "Commands and results".
+    A test that compiles only against the new API shows its failure as "the stub with the feature missing fails case X":
+    a missing symbol is a build error, not a failed case. A case that passes on the parent tests nothing of the piece;
+    make it fail there or cut it. A docs-only or generated-file piece writes "not applicable: <reason>" in its place.
+21. **Every line that makes a decision has a mutant, killed by a named case.** A decision is a bound, a field's type or
+    width, a refusal's token, a status, a branch or a comparison. Mutate each such line alone and name the case that
+    fails with the mutant in place, in its `- M<n> ... -> FAIL <case>` line of the "## Mutants" block. A surviving mutant
+    is given a test and mutated again, or recorded as equivalent with its reason in the form `mutant-proof` step 3 gives;
+    a survivor with no reason is not equivalent.
+22. **A build error is a kill only when it names the check, and no check is deleted because no test kills it.** A mutant
+    that stops the build counts as killed only when the compiler message names the check it refused (a `static_assert`
+    and its message, for example). An unused variable, an undeclared name or a type error that the mutation itself caused
+    is not a kill: give that line a case that fails at run time, or record it as equivalent (trap 21). A check that no
+    case kills (a `static_assert`, a prologue compare, a refusal branch) stays in the code; the builder adds the case.
 
 ## The commit
 
 - Conventional subject, one logical change (AGENTS.md "Commits, versions and requirement words").
-- Author from the repo's git config, unsigned, and the one trailer the RELEASE line's AGENTS.md "Commit identity" asks
-  for: `Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>`. Read it in the release's AGENTS.md, not in the main
-  checkout's: that file writes out a different, house trailer, which is wrong on this line. A seam that re-expresses
+- Author from the repo's git config, unsigned, and one `Co-Authored-By` trailer that names the agent that did the work, in
+  the form the release's AGENTS.md "Commit identity" bullet gives (`Co-Authored-By: <agent or skill name> <email>`): for a
+  builder, `Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>`. Read the bullet in the release's own AGENTS.md, not
+  in the main checkout's: that file writes a house trailer that names a person, which is wrong on this line. A seam that re-expresses
   someone's work adds that person's credit trailer too (copy it from the file's history:
   `git log --format=%B -- <file>`).
 - The message carries the sections `landed-commit-evidence` lists, built with that skill and checked with its consumer
@@ -137,13 +156,13 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] Seam entry read whole; every "needs" is an ancestor of the base.
 - [ ] Kind's skill loaded; n-rules rows read for each file.
 - [ ] Worktree is the one the seat's brief names.
-- [ ] Test red on the base for the stated reason, green on the tip.
+- [ ] Each new test red on the parent for the stated reason, failing case names quoted (trap 20); green on the tip.
 - [ ] Only the listed files changed (`git diff --name-only <base>..HEAD`).
 - [ ] A path the piece deletes or renames is named in no doc: after `just worktree-setup`, `python3 tools/verify_doc_paths.py`
       adds no FAIL line.
 - [ ] Log record present and asserted by a test.
-- [ ] One mutant per changed line of behaviour, each red; restored tree green.
-- [ ] No trap of the nineteen in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+- [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21, 22); restored tree green.
+- [ ] No trap of the twenty-two in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type).
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.

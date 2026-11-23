@@ -14,7 +14,9 @@ The procedure for "A test must fail without the change" and "A mutant for every 
 2. Save a copy of the file to mutate under your scratch directory. For each changed line of behaviour: alter that line
    alone, check `git diff --stat` shows the mutation landed (an empty diff is "never landed", not "killed"), run the
    covering test, and copy the failing output.
-3. A mutant no test fails is a survivor. Report it before adding a test; then add the test and mutate again.
+3. A mutant no test fails is a survivor. Report it before adding a test; then add the test and mutate again. A survivor that
+   changes no observable result is recorded as equivalent, in a line that does not start with `M`, with its reason: the
+   checker refuses any `M` line that says survived, PASS or never landed.
 4. Restore from the saved copy or `git stash`, never `git checkout` of a file with other uncommitted work. Run the tests
    on the restored tree.
 5. Write the block in the commit message: one `- M<n> <what> -> FAIL <test>: <output>` line per mutant, then
