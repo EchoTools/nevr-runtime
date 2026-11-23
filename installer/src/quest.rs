@@ -134,6 +134,12 @@ pub fn plan(m: &Value, version: &str, obs: &Observed, consent_uninstall: bool) -
     plan_with(m, version, obs, consent_uninstall, None)
 }
 
+/// The Quest APK kind the manifest lists for the combat build (the reference repack, docs/adr/0047).
+pub const COMBAT_APK_KIND: &str = "quest-apk";
+
+/// The APK kind installed by default: the arena build (docs/adr/0047).
+pub const ARENA_APK_KIND: &str = "quest-apk-arena";
+
 /// A local APK (section 3a of the ADR): its file, sha256 (checked against its sidecar) and what `aapt2` and `apksigner`
 /// read from it. Nothing in it is signed by the project.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,8 +150,15 @@ pub struct DevApk {
     pub android: Android,
 }
 
-/// The Quest plan, with `dev` standing in for the manifest's `quest-apk` entry. The game data still comes from `m`.
+/// The Quest plan, with `dev` standing in for the manifest's APK entry. The game data still comes from `m`. The APK is the
+/// arena build (`ARENA_APK_KIND`); the combat build is asked for through `plan_for_kind`.
 pub fn plan_with(m: &Value, version: &str, obs: &Observed, consent_uninstall: bool, dev: Option<&DevApk>) -> Plan {
+    plan_for_kind(m, version, obs, consent_uninstall, dev, ARENA_APK_KIND)
+}
+
+/// The Quest plan for the manifest entry of kind `apk_kind` (`ARENA_APK_KIND` or `COMBAT_APK_KIND`). A release that lists no
+/// artifact of that kind is refused by name: the plan never falls back to the other kind.
+pub fn plan_for_kind(m: &Value, version: &str, obs: &Observed, consent_uninstall: bool, dev: Option<&DevApk>, apk_kind: &str) -> Plan {
     let mut p = Plan {
         outcome: Outcome::Proceed,
         decision: String::new(),
@@ -171,17 +184,17 @@ pub fn plan_with(m: &Value, version: &str, obs: &Observed, consent_uninstall: bo
             (art, d.android.clone())
         }
         None => {
-            let apk = match manifest::find(m, version, "quest-apk", Some(PLATFORM)) {
+            let apk = match manifest::find(m, version, apk_kind, Some(PLATFORM)) {
                 Ok(a) => a,
                 Err(e) => return refuse(p, e.msg),
             };
             let android = match &apk.android {
                 Some(a) if a.package == PACKAGE => a.clone(),
-                Some(a) => return refuse(p, format!("the quest-apk is for package {}, not {PACKAGE}", a.package)),
-                None => return refuse(p, "the quest-apk entry has no android object".into()),
+                Some(a) => return refuse(p, format!("the {apk_kind} is for package {}, not {PACKAGE}", a.package)),
+                None => return refuse(p, format!("the {apk_kind} entry has no android object")),
             };
             if android.signer_cert_sha256.is_empty() {
-                return refuse(p, "the quest-apk entry has no signer_cert_sha256: nothing to check the signer against".into());
+                return refuse(p, format!("the {apk_kind} entry has no signer_cert_sha256: nothing to check the signer against"));
             }
             (apk, android)
         }
@@ -471,7 +484,7 @@ pub fn execute(dev: &dyn Device, m: &Value, version: &str, plan: &Plan, opts: &R
                 let out = opts.work_dir.join(a.path.rsplit('/').next().unwrap_or("quest.apk"));
                 let url = format!("{}/{}", opts.base, a.path);
                 let f = artifact::download(&url, a, &out).map_err(|e| e.to_string())?;
-                log.info("artifact_fetch", 8, json!({"kind": "quest-apk", "url": url, "size": a.size, "bytes": f.bytes, "sha256": f.sha256, "ok": true, "resumed_from": f.resumed_from})).map_err(|e| e.to_string())?;
+                log.info("artifact_fetch", 8, json!({"kind": a.kind, "url": url, "size": a.size, "bytes": f.bytes, "sha256": f.sha256, "ok": true, "resumed_from": f.resumed_from})).map_err(|e| e.to_string())?;
                 apk_path = Some(out);
                 Ok(())
             }

@@ -9,10 +9,10 @@ use nevr_install::session::{Config, Session};
 fn a_refused_quest_plan_exits_non_zero_as_an_install_does() {
     let d = tempfile::tempdir().unwrap();
     let k = make_key(d.path(), "k");
-    // A quest-apk entry with no signer_cert_sha256: the plan refuses, because there is nothing to check the signer against.
+    // A quest-apk-arena entry (the default kind) with no signer_cert_sha256: the plan refuses, because there is nothing to check the signer against.
     let m = manifest_json(
         5,
-        serde_json::json!({"releases": {"1.0.0": {"artifacts": [{"kind": "quest-apk", "platform": "android-arm64",
+        serde_json::json!({"releases": {"1.0.0": {"artifacts": [{"kind": "quest-apk-arena", "platform": "android-arm64",
             "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk", "size": 10, "sha256": "2".repeat(64),
             "android": {"package": "com.readyatdawn.r15", "version_code": 5}}]}}}),
     );

@@ -449,6 +449,21 @@ fn an_apk_fetched_from_a_base_with_a_query_is_logged_with_it() {
 }
 
 #[test]
+fn an_apk_fetch_is_logged_with_the_kind_it_was_planned_as() {
+    let d = tempfile::tempdir().unwrap();
+    let apk = b"arena-apk-bytes".to_vec();
+    let mut art = apk_art(&apk);
+    art.kind = "quest-apk-arena".into();
+    let base = file_base_with_query(d.path(), &art.path, &apk);
+    let log = Log::open(&d.path().join("l.jsonl"), "quest").unwrap();
+    let dev = Fake::new(&[]);
+    let plan = plan_with(vec![Step::FetchApk], Some(art), None);
+    quest::execute(&dev, &serde_json::json!({}), "1.0.0", &plan, &opts(d.path(), &base, true), &log).unwrap();
+    let fetched = records(&d.path().join("l.jsonl")).into_iter().find(|r| r["event"] == "artifact_fetch").expect("the APK fetch is logged");
+    assert_eq!((fetched["kind"].as_str(), fetched["ok"].as_bool()), (Some("quest-apk-arena"), Some(true)), "{fetched}");
+}
+
+#[test]
 fn game_data_fetched_from_a_base_with_a_query_is_logged_with_it() {
     let d = tempfile::tempdir().unwrap();
     let mut buf = std::io::Cursor::new(Vec::new());

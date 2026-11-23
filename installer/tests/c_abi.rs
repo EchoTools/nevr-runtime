@@ -20,7 +20,7 @@ fn a_c_program_drives_open_verify_pick_plan_end() {
     let k = make_key(d.path(), "k");
     let m = manifest_json(
         5,
-        json!({"releases": {"1.0.0": {"artifacts": [{"kind": "quest-apk", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk",
+        json!({"releases": {"1.0.0": {"artifacts": [{"kind": "quest-apk-arena", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk",
             "size": 10, "sha256": "2".repeat(64), "android": {"package": "com.readyatdawn.r15", "version_code": 5, "signer_cert_sha256": "a".repeat(64)}}]}}}),
     );
     let sig = sign(d.path(), &k, &m, false);

@@ -6,10 +6,14 @@ use serde_json::{json, Value};
 const SIGNER: &str = "bc4d88e4c523f2516de3c32be63084a4fb0fe8f368d773f71b3d4bdf45b8517a";
 const OTHER: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const H: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+const ARENA_SHA: &str = "3333333333333333333333333333333333333333333333333333333333333333";
 
 fn release(with_data: bool, signer: Value, code: u64) -> Value {
-    let mut arts = vec![json!({"kind": "quest-apk", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk", "size": 10, "sha256": H,
-        "android": {"package": "com.readyatdawn.r15", "version_code": code, "signer_cert_sha256": signer}})];
+    let android = json!({"package": "com.readyatdawn.r15", "version_code": code, "signer_cert_sha256": signer});
+    let mut arts = vec![
+        json!({"kind": "quest-apk", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk", "size": 10, "sha256": H, "android": android.clone()}),
+        json!({"kind": "quest-apk-arena", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest-arena.apk", "size": 11, "sha256": ARENA_SHA, "android": android}),
+    ];
     if with_data {
         arts.push(json!({"kind": "game-data", "platform": "android-arm64", "path": "data/echovr-data-aaaaaaaaaaaa.zip", "size": 20, "sha256": H,
             "game_data": {"data_version": "1", "echo_build": "2"}, "contents": [{"path": "_data/1/rad15/android/manifests/aa", "sha256": H, "size": 3}]}));
@@ -35,6 +39,69 @@ fn absent_installs_the_apk_and_the_data() {
     assert_eq!(p.outcome, Outcome::Proceed);
     assert_eq!(p.decision, "install");
     assert_eq!(names(&p), ["fetch-apk", "check-apk", "install-apk", "fetch-data", "extract-data", "verify-installed"]);
+}
+
+#[test]
+fn the_default_apk_is_the_arena_build_and_its_own_bytes() {
+    let p = quest::plan(&release(true, json!(SIGNER), 5), "1.0.0", &obs(None, None, Some((false, false))), false);
+    assert_eq!(p.outcome, Outcome::Proceed);
+    let apk = p.apk.as_ref().expect("the plan names the APK it installs");
+    assert_eq!((apk.kind.as_str(), apk.sha256.as_str()), ("quest-apk-arena", ARENA_SHA));
+}
+
+#[test]
+fn the_combat_build_is_chosen_by_its_kind_and_is_the_reference_apk() {
+    let m = release(true, json!(SIGNER), 5);
+    let p = quest::plan_for_kind(&m, "1.0.0", &obs(None, None, Some((false, false))), false, None, quest::COMBAT_APK_KIND);
+    assert_eq!(p.outcome, Outcome::Proceed);
+    let apk = p.apk.as_ref().expect("the plan names the APK it installs");
+    assert_eq!((apk.kind.as_str(), apk.sha256.as_str()), ("quest-apk", H));
+}
+
+#[test]
+fn the_plan_installs_the_kind_it_is_given_and_not_another() {
+    let m = release(true, json!(SIGNER), 5);
+    let o = obs(None, None, Some((false, false)));
+    let arena = quest::plan_for_kind(&m, "1.0.0", &o, false, None, quest::ARENA_APK_KIND);
+    let combat = quest::plan_for_kind(&m, "1.0.0", &o, false, None, quest::COMBAT_APK_KIND);
+    assert_eq!(arena.apk.as_ref().map(|a| a.sha256.as_str()), Some(ARENA_SHA));
+    assert_eq!(combat.apk.as_ref().map(|a| a.sha256.as_str()), Some(H));
+}
+
+#[test]
+fn a_release_with_no_arena_build_is_refused_by_name_and_never_falls_back_to_combat() {
+    let mut m = release(true, json!(SIGNER), 5);
+    m["releases"]["1.0.0"]["artifacts"].as_array_mut().expect("artifacts").retain(|a| a["kind"] != "quest-apk-arena");
+    let p = quest::plan(&m, "1.0.0", &obs(None, None, Some((false, false))), false);
+    assert_eq!((p.outcome, p.decision.as_str()), (Outcome::Unchanged, "refused"));
+    assert!(p.apk.is_none());
+    assert!(p.steps.is_empty());
+    assert!(p.reasons[0].contains("quest-apk-arena"), "{:?}", p.reasons);
+}
+
+#[test]
+fn an_arena_build_for_another_platform_is_not_the_quest_build() {
+    let mut m = release(true, json!(SIGNER), 5);
+    let arts = m["releases"]["1.0.0"]["artifacts"].as_array_mut().expect("artifacts");
+    arts.retain(|a| a["kind"] != "quest-apk-arena");
+    arts.push(json!({"kind": "quest-apk-arena", "platform": "pc", "path": "v1.0.0/nevr-runtime-v1.0.0-quest-arena-pc.apk", "size": 12, "sha256": OTHER,
+        "android": {"package": "com.readyatdawn.r15", "version_code": 5, "signer_cert_sha256": SIGNER}}));
+    let p = quest::plan(&m, "1.0.0", &obs(None, None, Some((false, false))), false);
+    assert_eq!((p.outcome, p.decision.as_str()), (Outcome::Unchanged, "refused"));
+    assert!(p.reasons[0].contains("quest-apk-arena"), "{:?}", p.reasons);
+}
+
+#[test]
+fn an_arena_build_without_an_android_object_is_refused_by_its_kind() {
+    let mut m = release(true, json!(SIGNER), 5);
+    for a in m["releases"]["1.0.0"]["artifacts"].as_array_mut().expect("artifacts") {
+        if a["kind"] == "quest-apk-arena" {
+            a.as_object_mut().expect("object").remove("android");
+        }
+    }
+    let p = quest::plan(&m, "1.0.0", &obs(None, None, Some((false, false))), false);
+    assert_eq!((p.outcome, p.decision.as_str()), (Outcome::Unchanged, "refused"));
+    assert!(p.reasons[0].contains("quest-apk-arena entry has no android object"), "{:?}", p.reasons);
 }
 
 #[test]
@@ -117,7 +184,9 @@ fn a_release_without_game_data_is_fine_when_the_device_already_has_it() {
 #[test]
 fn a_wrong_package_is_refused() {
     let mut r = release(true, json!(SIGNER), 5);
-    r["releases"]["1.0.0"]["artifacts"][0]["android"]["package"] = json!("com.example.other");
+    for a in r["releases"]["1.0.0"]["artifacts"].as_array_mut().expect("artifacts") {
+        a["android"]["package"] = json!("com.example.other");
+    }
     let p = quest::plan(&r, "1.0.0", &obs(None, None, None), true);
     assert_eq!(p.outcome, Outcome::Unchanged);
     assert!(p.reasons[0].contains("com.example.other"));

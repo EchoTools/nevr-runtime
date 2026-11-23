@@ -719,7 +719,7 @@ fn a_sha256sums_line_next_to_the_apk_is_its_expected_hash() {
 const QUEST_APK: &[u8] = b"quest-apk-bytes";
 const QUEST_DATA_FILE: &[u8] = b"abc";
 
-/// A release with a `quest-apk` (versionCode 7, signed by `DEV_SIGNER`) and a one-file `game-data`, both served.
+/// A release with a `quest-apk-arena` (the default APK kind, versionCode 7, signed by `DEV_SIGNER`) and a one-file `game-data`, both served.
 fn quest_world() -> World {
     let keys = tempfile::tempdir().unwrap();
     let k = make_key(keys.path(), "k");
@@ -732,7 +732,7 @@ fn quest_world() -> World {
     }
     let data_zip = buf.into_inner();
     let artifacts = vec![
-        json!({"kind": "quest-apk", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk", "size": QUEST_APK.len(), "sha256": sha256_hex(QUEST_APK),
+        json!({"kind": "quest-apk-arena", "platform": "android-arm64", "path": "v1.0.0/nevr-runtime-v1.0.0-quest.apk", "size": QUEST_APK.len(), "sha256": sha256_hex(QUEST_APK),
             "android": {"package": "com.readyatdawn.r15", "version_code": 7, "signer_cert_sha256": [DEV_SIGNER]}}),
         json!({"kind": "game-data", "platform": "android-arm64", "path": "data/echovr-data-aaaaaaaaaaaa.zip", "size": data_zip.len(), "sha256": sha256_hex(&data_zip),
             "game_data": {"data_version": "1", "echo_build": "2"},
