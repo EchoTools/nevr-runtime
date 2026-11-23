@@ -10,6 +10,7 @@
 {"file":"tools/internal/questwiring/headset_gates_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/levelname_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/map_fetch_stop_wiring_test.go","tests":["go:internal/questwiring"]}
+{"file":"tools/internal/questwiring/map_mounted_pins_wiring_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/map_session_pin_wiring_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/mutants_harness_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/new_unlocks_clear_test.go","tests":["go:internal/questwiring"]}
@@ -17,6 +18,7 @@
 {"file":"tools/internal/questwiring/quest_config_keys_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/reconstruction_namespace_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/refresh_rate_test.go","tests":["go:internal/questwiring"]}
+{"file":"tools/internal/questwiring/removed_cat_modules_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/script_redirect_suffix_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/sendguard_wiring_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/table_step_test.go","tests":["go:internal/questwiring"]}

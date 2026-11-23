@@ -5,6 +5,7 @@
 {"file":"src/core/tests/map_derive_test.cpp","tests":["build","gtest:test_map_derive","go:cmd/test-map","pytest:test_config_yaml_source"]}
 {"file":"src/core/tests/map_index_test.cpp","tests":["build","gtest:test_map_index","go:cmd/test-map","pytest:test_config_yaml_source"]}
 {"file":"src/core/tests/map_manifest_test.cpp","tests":["build","gtest:test_map_manifest","go:cmd/test-map","pytest:test_config_yaml_source"]}
+{"file":"src/core/tests/map_request_test.cpp","tests":["build","gtest:test_map_request","go:cmd/test-map","pytest:test_config_yaml_source"]}
 {"file":"src/core/tests/map_run_test.cpp","tests":["build","gtest:test_map_run","go:cmd/test-map","pytest:test_config_yaml_source"]}
 {"file":"src/core/tests/map_script_check_test.cpp","tests":["build","gtest:test_map_script_check","go:cmd/test-map","pytest:test_config_yaml_source"]}
 {"file":"src/core/tests/map_server_hold_test.cpp","tests":["just:test-quest-shared","go:cmd/test-map","pytest:test_config_yaml_source"]}
