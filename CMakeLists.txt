@@ -209,10 +209,8 @@ add_subdirectory(extern)
 find_package(Protobuf REQUIRED)
 
 # yaml-cpp (0.8.0, x64-mingw-static): backs src/core/nevr_config. Found here,
-# before the src/ subdirectories, so nevr_core can see its headers (compile-only,
-# SYSTEM include) and nevr_runtime can link the library. The library is linked
-# ONLY into nevr_runtime (and the nevr_config test exe) — never into nevr_core's
-# archive or the module DLLs, so yaml-cpp cannot leak into a module.
+# before the src/ subdirectories, so nevr_core (which links it, src/core/CMakeLists.txt) and
+# nevr_runtime can use it.
 find_package(yaml-cpp CONFIG REQUIRED)
 
 # The plugin SDK (sdk/CMakeLists.txt): nevr::plugin_sdk, the published plugin ABI and helpers. The runtime builds against

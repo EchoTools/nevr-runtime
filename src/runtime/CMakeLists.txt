@@ -567,10 +567,8 @@ if(NEVR_UPDATE_CORE_ENABLED)
   target_compile_definitions(nevr_runtime PRIVATE NEVR_UPDATE_CORE_LINKED=1)
 endif()
 
-# yaml-cpp backs src/core/nevr_config (compiled into nevr_core as an archive with
-# unresolved yaml symbols). The DLL is where those symbols get resolved — this is
-# the ONLY production link of yaml-cpp. The module DLLs never reference nevr_config,
-# so yaml-cpp does not reach them.
+# yaml-cpp backs src/core/nevr_config (compiled into nevr_core, which links it).
+# The DLL links it directly as well; it is the only production target that uses nevr_config.
 target_link_libraries(nevr_runtime PRIVATE yaml-cpp::yaml-cpp)
 
 # The two files here that read the version (cmake/nevr_build_identity.cmake); a property of this directory, so every

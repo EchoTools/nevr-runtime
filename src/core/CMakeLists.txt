@@ -29,14 +29,16 @@ nevr_build_identity_define(TARGET nevr_core READS VERSION COMMIT_HASH COMMIT_FUL
 target_include_directories(nevr_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 find_package(nlohmann_json CONFIG REQUIRED)
-target_link_libraries(nevr_core PUBLIC nevr_abi PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(nevr_core PUBLIC nevr_abi PRIVATE nlohmann_json::nlohmann_json yaml-cpp::yaml-cpp)
 
-# nevr_config.cpp compiles against yaml-cpp headers, but nevr_core must NOT LINK
-# yaml-cpp: this is a static archive, so its yaml symbols stay unresolved until a
-# consumer links them. Only nevr_runtime (and the nevr_config test) link yaml-cpp;
-# the module DLLs link nevr_core but never reference nevr_config, so its object is
-# not pulled and no yaml dependency reaches them. SYSTEM include keeps -Wall/-Wextra
-# off yaml-cpp's own headers.
+# nevr_config.cpp is compiled into this archive and uses yaml-cpp, so nevr_core links yaml-cpp (PRIVATE on a static
+# library is a link-only dependency of every consumer, placed after libnevr_core.a). The archive is lazy, so a consumer
+# that never needs nevr_config.o carries no yaml code, until the linker is asked for a symbol nevr_config.o defines.
+# nevr_config.o also defines weak copies of standard library members (std::string::append(const char*) and others: C++20
+# and later make them inline, so each translation unit that uses one emits it), and libgtest.a leaves
+# std::string::append undefined. A test that links gtest and nevr_core therefore pulls nevr_config.o and, with it, every
+# yaml symbol; test_config_alias and test_stock_source failed to link that way at C++23 until this dependency.
+# SYSTEM include keeps -Wall/-Wextra off yaml-cpp's own headers.
 target_include_directories(nevr_core SYSTEM PRIVATE
   $<TARGET_PROPERTY:yaml-cpp::yaml-cpp,INTERFACE_INCLUDE_DIRECTORIES>)
 # nevr_config.cpp includes no <windows.h> and defines NOMINMAX before its headers; the core PCH includes
