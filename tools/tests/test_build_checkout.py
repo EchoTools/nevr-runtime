@@ -95,7 +95,7 @@ class FixedCheckoutTest(unittest.TestCase):
     def test_the_path_is_the_environment_override_or_under_the_work_root(self):
         world = World(self)
         self.assertEqual(world.tool("path").stdout.strip(), str(world.fixed))
-        done = run([sys.executable, "-I", str(TOOL), "path"], world.main, {"NEVR_WORK_ROOT": "/w"})
+        done = run([sys.executable, "-I", str(TOOL), "path"], world.main, {"NEVR_RUNTIME_WORK_ROOT": "/w"})
         self.assertEqual(done.stdout.strip(), "/w/build-checkout/nevr-runtime")
 
     def test_sync_creates_the_checkout_at_the_commit_locks_it_and_writes_its_readme(self):
@@ -258,13 +258,64 @@ class JustfileWiringTest(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="justfile-copy-"))
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         (tmp / "justfile").write_text(JUSTFILE)
-        done = run(["just", "--evaluate", "CCACHE_CONFIGPATH"], tmp)
+        # No tools/ here: the default cache directory is read from the work root's shell library, so this
+        # justfile names its cache directory explicitly; the test is about CCACHE_CONFIGPATH's fallback.
+        done = run(["just", "--evaluate", "CCACHE_CONFIGPATH"], tmp, {"CCACHE_DIR": "/c/cache"})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(done.stdout.strip().endswith("/ccache.conf"), done.stdout)
 
     def test_the_quest_cmake_skips_the_module_scan_under_a_launcher(self):
         cmake = (ROOT / "src" / "quest" / "CMakeLists.txt").read_text()
         self.assertRegex(cmake, r'if\(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"\)\s*set\(CMAKE_CXX_SCAN_FOR_MODULES OFF\)')
+
+
+RENAME_FRAGMENT = "NEVR_RUNTIME_WORK_ROOT"
+
+
+class WorkRootDefaultWiringTest(unittest.TestCase):
+    """The default work root and the ccache directory under it: one rule, from any checkout of the clone (the sibling of the
+    main checkout), with the override first, the old name refused with the rename, and the cache's umask group-readable."""
+
+    def setUp(self):
+        self.world = World(self)
+        self.sibling = Path(os.path.realpath(self.world.tmp)) / "nevr-runtime-work"
+
+    def evaluate(self, name, **env_extra):
+        return run(["just", "--evaluate", name], ROOT, env_extra)
+
+    def test_the_build_checkout_default_is_the_sibling_of_the_main_checkout_without_a_home_directory(self):
+        done = run([sys.executable, "-I", str(TOOL), "path"], self.world.main)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), str(self.sibling / "build-checkout" / "nevr-runtime"), done.stderr)
+
+    def test_the_ccache_directory_defaults_under_the_work_root(self):
+        done = self.evaluate("CCACHE_DIR", CCACHE_DIR="", NEVR_RUNTIME_WORK_ROOT="/w/root")
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "/w/root/ccache"), done.stderr)
+
+    def test_the_ccache_directory_override_wins(self):
+        done = self.evaluate("CCACHE_DIR", CCACHE_DIR="/c/cache", NEVR_RUNTIME_WORK_ROOT="/w/root")
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "/c/cache"), done.stderr)
+
+    def test_the_old_variable_alone_fails_the_justfile_and_names_the_rename(self):
+        done = self.evaluate("CCACHE_DIR", CCACHE_DIR="", NEVR_WORK_ROOT="/w/old")
+        self.assertNotEqual(done.returncode, 0, "the old name alone must not pick a cache directory")
+        self.assertIn(RENAME_FRAGMENT, done.stderr)
+
+    def test_the_ccache_config_path_follows_the_default_cache_directory(self):
+        # A just backtick sees the process environment, not the justfile's own CCACHE_DIR, so CCACHE_CONFIGPATH must be
+        # computed from the justfile's value: with CCACHE_DIR unset, the config is written into the default cache directory.
+        if shutil.which("ccache") is None:
+            self.skipTest("ccache is not on PATH; tools/ccache_config.sh prints the source file without it")
+        work = Path(self.world.tmp) / "wr"
+        done = self.evaluate("CCACHE_CONFIGPATH", CCACHE_DIR="", NEVR_RUNTIME_WORK_ROOT=str(work))
+        expected = work / "ccache" / "ccache.conf"
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(expected)), done.stderr)
+        self.assertRegex(expected.read_text(), r"(?m)^umask = 002$")
+
+    def test_the_repo_ccache_config_sets_a_group_readable_umask_with_a_reason(self):
+        conf = (ROOT / "tools" / "ccache.conf").read_text()
+        self.assertRegex(conf, r"(?m)^umask = 002$")
+        self.assertRegex(conf, r"(?m)^# .*group.*$", "the umask needs a comment that says why")
 
 
 if __name__ == "__main__":

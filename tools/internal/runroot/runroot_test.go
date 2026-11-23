@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/testkit"
 )
 
 // when is the instant every test makes its run roots at: the name carries 20261114T030405Z.
@@ -336,19 +338,55 @@ func TestRemoveAcceptsARelativePath(t *testing.T) {
 	}
 }
 
-func TestWorkRootUsesTheOverrideElseHomeAndRefusesWithNeither(t *testing.T) {
-	env := func(m map[string]string) func(string) string {
-		return func(k string) string { return m[k] }
-	}
-	got, err := WorkRoot(env(map[string]string{"NEVR_WORK_ROOT": "/x/root", "HOME": "/h"}))
+func envOf(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestWorkRootOverrideWinsOverTheCheckout(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"NEVR_RUNTIME_WORK_ROOT": "/x/root", "HOME": "/h"}))
 	if err != nil || got != "/x/root" {
 		t.Errorf("override: got %q, %v", got, err)
 	}
-	got, err = WorkRoot(env(map[string]string{"HOME": "/h"}))
-	if err != nil || got != filepath.Join("/h", "src", "nevr-runtime-work") {
-		t.Errorf("home default: got %q, %v", got, err)
+}
+
+// The default is the sibling nevr-runtime-work of the main checkout, from the main checkout and from a linked
+// worktree of it: git-common-dir names the main checkout's .git in both, so every worktree of one clone agrees.
+func TestWorkRootIsTheSiblingOfTheMainCheckoutFromMainAndFromAWorktree(t *testing.T) {
+	env := testkit.Env(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := WorkRoot(env(map[string]string{})); err == nil {
-		t.Error("neither NEVR_WORK_ROOT nor HOME: must be an error")
+	main := filepath.Join(base, "nevr-runtime")
+	if err := os.Mkdir(main, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testkit.Git(t, env, main, "init", "-q", "-b", "main")
+	testkit.Git(t, env, main, "commit", "-q", "--allow-empty", "-m", "one")
+	linked := filepath.Join(base, "linked")
+	testkit.Git(t, env, main, "worktree", "add", "-q", "-b", "side", linked, "HEAD")
+	want := filepath.Join(base, "nevr-runtime-work")
+	for _, dir := range []string{main, linked} {
+		t.Chdir(dir)
+		got, err := WorkRoot(envOf(map[string]string{"HOME": "/h"}))
+		if err != nil || got != want {
+			t.Errorf("from %s: got %q, %v; want %q", dir, got, err, want)
+		}
+	}
+}
+
+func TestWorkRootRefusesTheOldNameAloneAndNamesTheRename(t *testing.T) {
+	_, err := WorkRoot(envOf(map[string]string{"NEVR_WORK_ROOT": "/x/old", "HOME": "/h"}))
+	if err == nil || !strings.Contains(err.Error(), "NEVR_RUNTIME_WORK_ROOT") {
+		t.Errorf("old name alone: want an error naming NEVR_RUNTIME_WORK_ROOT, got %v", err)
+	}
+}
+
+// Outside a checkout, with no override, there is no default: the tool stops and does not guess a home directory.
+func TestWorkRootOutsideACheckoutWithoutAnOverrideIsAnError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	got, err := WorkRoot(envOf(map[string]string{"HOME": "/h"}))
+	if err == nil {
+		t.Errorf("no checkout and no override: want an error, got %q", got)
 	}
 }
