@@ -75,7 +75,7 @@ print(fn + ": " + str(checked) + " use(s) of a published word, each reached by a
 '
 "$objdump" -d --no-show-raw-insn --disassemble-symbols=nevr_combat_pb_resolve_entry "$scratch/entry.o" | python3 -I -c "$follow" nevr_combat_pb_resolve_entry entry
 object="$scratch/powerboost.o"
-"$cxx" -std=c++17 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
+"$cxx" -std=c++23 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
   -c "$root/src/quest/combat/powerboost.cpp" -o "$object"
 "$objdump" -d --no-show-raw-insn --disassemble-symbols=_ZN10nevr_quest6combat10powerboost6ConeAtEPKNS1_8PhTargetEPKhm "$object" \
   | python3 -I -c "$follow" ConeAt continuation

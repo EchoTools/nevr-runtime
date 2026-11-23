@@ -18,7 +18,7 @@ class HeaderIncludeOrder(unittest.TestCase):
             tu = Path(tmp) / "order.cpp"
             tu.write_text('#include "runtime/compat/ws_bridge.h"\n#include <winsock2.h>\n')
             proc = subprocess.run(
-                [CXX, "-std=c++17", "-fsyntax-only", "-Werror=cpp", f"-I{ROOT / 'src'}", str(tu)],
+                [CXX, "-std=c++23", "-fsyntax-only", "-Werror=cpp", f"-I{ROOT / 'src'}", str(tu)],
                 capture_output=True,
                 text=True,
             )

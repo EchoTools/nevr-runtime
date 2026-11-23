@@ -1701,6 +1701,12 @@ if(BUILD_TESTING)
     target_link_libraries(test_frame_stats PRIVATE GTest::gtest GTest::gtest_main)
     gtest_discover_tests(test_frame_stats DISCOVERY_MODE PRE_TEST)
 
+    # The build's language standard: this binary fails to compile below C++23 (std::expected, the __cplusplus assert).
+    add_executable(test_cxx_standard tests/test_cxx_standard.cpp)
+    target_include_directories(test_cxx_standard PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_cxx_standard PRIVATE GTest::gtest GTest::gtest_main)
+    gtest_discover_tests(test_cxx_standard DISCOVERY_MODE PRE_TEST)
+
     add_executable(test_xpid_patch tests/test_xpid_patch.cpp)
     target_include_directories(test_xpid_patch PRIVATE
       ${CMAKE_SOURCE_DIR}/src

@@ -157,7 +157,7 @@ TEST(ScriptImageRulesElf, SegmentAndDynamicRulesRefuseByName) {
 }
 
 TEST(ScriptImageRulesElf, AnInitializerIsRefusedAndAnEmptyInitArrayIsNot) {
-  for (const std::pair<std::int64_t, std::uint64_t> entry :
+  for (const std::pair<std::int64_t, std::uint64_t>& entry :
        {std::pair<std::int64_t, std::uint64_t>{12, 0x400}, {27, 8}, {33, 8}}) {
     Image i;
     i.dynamic.push_back(entry);

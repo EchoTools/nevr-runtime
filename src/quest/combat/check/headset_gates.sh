@@ -60,7 +60,7 @@ echo "headset_gates: the two entries are exactly the expected instructions"
 # requires an acquire load of it at every call. Each continuation is checked on its own: the register its first `blr` calls through must have
 # been loaded by ldar (or ldapr), not by a plain ldr (the shape #2216 found in an entry that read its word plainly). A relaxed load in either one fails.
 object="$scratch/headset_gates.o"
-"$cxx" -std=c++17 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
+"$cxx" -std=c++23 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
   -c "$root/src/quest/combat/headset_gates.cpp" -o "$object"
 for fn in nevr_combat_party_dispatch nevr_combat_headset_dispatch; do
   "$objdump" -d --no-show-raw-insn --disassemble-symbols="$fn" "$object" | python3 -I -c '

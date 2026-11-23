@@ -3,9 +3,9 @@
 # not involved. docs/adr/0041-native-code-is-built-by-cmake.md: a host tool is a target, and a recipe builds it with
 # `cmake --build --preset ... --target`.
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# -std=c++17, the spelling the recipe this replaced used, not -std=gnu++17.
+# -std=c++23, the spelling the recipe this replaced used, not -std=gnu++17.
 set(CMAKE_CXX_EXTENSIONS OFF)
 # No module scan: no source is a module, and a build through a ccache launcher cannot cache a scanned compile (as src/quest).
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)

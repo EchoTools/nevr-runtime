@@ -8,6 +8,7 @@
 #include "runtime/host/crash_send_files.h"
 
 #include <gtest/gtest.h>
+#include "runtime/tests/path_utf8.h"
 #include "runtime/tests/run_root.h"
 
 #include <windows.h>
@@ -95,7 +96,7 @@ TEST_F(HostCrashReport, ACrashWithNoRuntimeLeavesAReportTheSenderReads) {
   ASSERT_EQ(reports.size(), 1u);
   EXPECT_EQ(reports[0].filename().string().rfind("nevr-host-", 0), 0u);  // the host's own name, never the runtime's `nevr-crash-`
   std::string text;
-  ASSERT_TRUE(nevr_crash_send::ReadFileBounded(*nevr_host::CrashSendFiles(), reports[0].u8string(), nevr_crash_send::kMaxReportBytes, &text));
+  ASSERT_TRUE(nevr_crash_send::ReadFileBounded(*nevr_host::CrashSendFiles(), nevr_test::Utf8(reports[0]), nevr_crash_send::kMaxReportBytes, &text));
   const auto parsed = nevr_crash_send::ParseReport(text);
   ASSERT_TRUE(parsed.has_value()) << text;
   EXPECT_EQ(parsed->signalName, "EXCEPTION_ACCESS_VIOLATION");
@@ -121,7 +122,7 @@ TEST_F(HostCrashReport, ASenderPassTakesIt) {
   static std::vector<std::string> bodies;
   bodies.clear();
   nevr_crash_send::Config config;
-  config.dir = CrashDir().u8string();
+  config.dir = nevr_test::Utf8(CrashDir());
   config.files = nevr_host::CrashSendFiles();
   config.url = "https://service.invalid/api/v3/crash-reports";
   config.build = "5.7.1";
@@ -157,7 +158,7 @@ TEST_F(HostCrashReport, ASenderPassTakesAReportFromAFolderWithNonAsciiLetters) {
   static int posts;
   posts = 0;
   nevr_crash_send::Config config;
-  config.dir = accented.u8string();
+  config.dir = nevr_test::Utf8(accented);
   config.files = nevr_host::CrashSendFiles();
   config.url = "https://service.invalid/api/v3/crash-reports";
   config.build = "5.7.1";
@@ -181,7 +182,7 @@ TEST_F(HostCrashReport, TheHostFilesReadWriteRenameRemoveAndListLikeTheOldStdFil
   const nevr_crash_send::Files& files = *nevr_host::CrashSendFiles();
   const fs::path folder = root_ / "files";
   fs::create_directories(folder);
-  const std::string base = folder.u8string();
+  const std::string base = nevr_test::Utf8(folder);
   const std::string a = base + "\\a.report.txt";
   const std::string b = base + "\\b.report.txt";
 
@@ -234,7 +235,7 @@ TEST_F(HostCrashReport, AnAddressInNoKnownModuleIsStillReported) {
   const std::vector<fs::path> reports = Reports();
   ASSERT_EQ(reports.size(), 1u);
   std::string text;
-  ASSERT_TRUE(nevr_crash_send::ReadFileBounded(*nevr_host::CrashSendFiles(), reports[0].u8string(), nevr_crash_send::kMaxReportBytes, &text));
+  ASSERT_TRUE(nevr_crash_send::ReadFileBounded(*nevr_host::CrashSendFiles(), nevr_test::Utf8(reports[0]), nevr_crash_send::kMaxReportBytes, &text));
   const auto parsed = nevr_crash_send::ParseReport(text);
   ASSERT_TRUE(parsed.has_value()) << text;
   EXPECT_EQ(parsed->pc.module, "unknown");

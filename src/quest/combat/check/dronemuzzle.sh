@@ -34,7 +34,7 @@ program="$scratch/dronemuzzle_qemu"
   -o "$program" "$root/src/quest/tests/dronemuzzle_qemu.cpp"
 
 object="$scratch/dronemuzzle.o"
-"$cxx" -std=c++17 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
+"$cxx" -std=c++23 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
   -c "$root/src/quest/combat/dronemuzzle.cpp" -o "$object"
 # The entries as the sentinel's object holds them (the module's own translation unit, not the qemu program, whose static link relaxes adrp+add).
 got="$scratch/got"

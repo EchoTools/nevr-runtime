@@ -99,8 +99,8 @@ class QuestPatcherTarget(unittest.TestCase):
 
     def test_the_target_keeps_the_flags_of_the_line_it_replaced(self):
         self.assertRegex(self.cmake, r"target_compile_options\(" + TARGET + r" PRIVATE -O2 -Wall -Wextra -Werror\)")
-        self.assertIn("set(CMAKE_CXX_STANDARD 17)", self.cmake)
-        self.assertIn("set(CMAKE_CXX_EXTENSIONS OFF)", self.cmake)  # -std=c++17, not gnu++17
+        self.assertIn("set(CMAKE_CXX_STANDARD 23)", self.cmake)
+        self.assertIn("set(CMAKE_CXX_EXTENSIONS OFF)", self.cmake)  # -std=c++23, not gnu++23
         self.assertRegex(self.cmake, r'target_include_directories\(' + TARGET + r' PRIVATE "\$\{NEVR_REPO_ROOT\}/src" "\$\{NEVR_REPO_ROOT\}/sdk/include"\)')
         self.assertRegex(self.cmake, r'target_include_directories\(' + TARGET + r' SYSTEM PRIVATE "\$\{NEVR_HOST_JSON_INCLUDE\}"\)')
 

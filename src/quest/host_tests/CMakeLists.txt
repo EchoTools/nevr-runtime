@@ -7,11 +7,11 @@
 # host-tests-<group>; its test preset runs the tests labelled <group>. Every group is defined in every tree, and a recipe
 # builds only its own.
 #
-# The flags are the ones the recipes' compiler lines had, per target: -std=c++17 (no GNU extensions), -Wall -Wextra -Werror,
+# The flags are the ones the recipes' compiler lines had, per target: -std=c++23 (no GNU extensions), -Wall -Wextra -Werror,
 # -Isrc -Isdk/include, and what a line added (-fno-exceptions where the sentinel is built that way, -pthread, a sanitizer,
 # -isystem for the host dependency tree). A plain build type: no -O, no -DNDEBUG, as before.
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF) # no source is a module; a ccache launcher refuses a compile that carries the scan flags

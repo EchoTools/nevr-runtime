@@ -21,6 +21,7 @@ constexpr unsigned kFileTimeHighWordShift = 32;
 // A handle that is closed on every way out of a function, a thrown std::bad_alloc included.
 struct FileHandle {
   HANDLE handle;
+  explicit FileHandle(HANDLE h) : handle(h) {}
   ~FileHandle() {
     if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
   }
@@ -31,6 +32,7 @@ struct FileHandle {
 // The same for the handle FindFirstFileW returns, which FindClose ends.
 struct FindHandle {
   HANDLE handle;
+  explicit FindHandle(HANDLE h) : handle(h) {}
   ~FindHandle() {
     if (handle != INVALID_HANDLE_VALUE) FindClose(handle);
   }

@@ -7,7 +7,7 @@
 #   cmake --build --preset script-check
 cmake_minimum_required(VERSION 3.25)
 project(nevr_script_check LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)

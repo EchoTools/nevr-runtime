@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "runtime/server/installed_levels.h"
+#include "runtime/tests/path_utf8.h"
 
 namespace {
 
@@ -141,8 +142,8 @@ TEST_F(StockSourceTest, ReadsAResourceInsideAPackedChunk) {
   ASSERT_TRUE(source_->ReadResource(kType, 2, &out, &read_from));
   EXPECT_EQ(out, Bytes(small_.begin() + 100, small_.end()));
   ASSERT_EQ(read_from.size(), 2u);
-  EXPECT_EQ(fs::u8path(read_from[0].path), manifest_);
-  EXPECT_EQ(fs::u8path(read_from[1].path), package_);
+  EXPECT_EQ(nevr_test::PathFromUtf8(read_from[0].path), manifest_);
+  EXPECT_EQ(nevr_test::PathFromUtf8(read_from[1].path), package_);
   EXPECT_EQ(read_from[1].stamp.size, fs::file_size(package_));
 }
 

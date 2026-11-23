@@ -4,14 +4,14 @@
 
 #include <cstdint>
 
-extern "C" int pthread_mutex_lock(void* mutex);
+#include <pthread.h>
 
 namespace NRadEngine::nevr_reconstruction {
 
 // @0x2a48e70 — LockAudioMutex
 /* @confidence: M — calls the imported pthread mutex lock and maps zero/nonzero to 1/2. */
 std::uint32_t LockAudioMutex(void* mutex) {
-    return pthread_mutex_lock(mutex) == 0 ? 1U : 2U;
+    return pthread_mutex_lock(static_cast<pthread_mutex_t*>(mutex)) == 0 ? 1U : 2U;
 }
 
 }  // namespace NRadEngine::nevr_reconstruction

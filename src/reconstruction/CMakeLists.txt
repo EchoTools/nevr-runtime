@@ -319,4 +319,4 @@ add_library(nevr_r15_reconstruction STATIC
     r15/login_failed.cpp
     r15/create_match.cpp
 )
-target_compile_features(nevr_r15_reconstruction PUBLIC cxx_std_17)
+target_compile_features(nevr_r15_reconstruction PUBLIC cxx_std_23)

@@ -9,7 +9,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(nevr_symcache_check LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

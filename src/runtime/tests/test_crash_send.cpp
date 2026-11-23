@@ -6,6 +6,7 @@
 #include "core/crash_send.h"
 
 #include <gtest/gtest.h>
+#include "runtime/tests/path_utf8.h"
 #include "runtime/tests/run_root.h"
 
 #include <cstdint>
@@ -179,13 +180,13 @@ std::string ReadAll(const fs::path& path) {
 // std::filesystem over the same seam the host fills with the wide Win32 calls. Test code only: the sender holds none.
 bool TestList(const std::string& dir, std::size_t limit, std::vector<nevr_crash_send::DirectoryEntry>* out) {
   std::error_code ec;
-  fs::directory_iterator it(fs::u8path(dir), ec);
+  fs::directory_iterator it(nevr_test::PathFromUtf8(dir), ec);
   if (ec) return false;
   for (; it != fs::directory_iterator() && out->size() < limit; it.increment(ec)) {
     if (ec) break;
     std::error_code e2;
     nevr_crash_send::DirectoryEntry entry;
-    entry.name = it->path().filename().u8string();
+    entry.name = nevr_test::Utf8(it->path().filename());
     entry.regular = it->is_regular_file(e2) && !e2;
     const auto when = fs::last_write_time(it->path(), e2);
     entry.modified = e2 ? 0 : static_cast<std::uint64_t>(when.time_since_epoch().count());
@@ -194,7 +195,7 @@ bool TestList(const std::string& dir, std::size_t limit, std::vector<nevr_crash_
   return true;
 }
 bool TestRead(const std::string& path, std::size_t maxBytes, std::string* out) {
-  std::ifstream in(fs::u8path(path), std::ios::binary);
+  std::ifstream in(nevr_test::PathFromUtf8(path), std::ios::binary);
   if (!in) return false;
   out->assign(maxBytes, '\0');
   in.read(&(*out)[0], static_cast<std::streamsize>(maxBytes));
@@ -202,18 +203,18 @@ bool TestRead(const std::string& path, std::size_t maxBytes, std::string* out) {
   return true;
 }
 bool TestWrite(const std::string& path, const std::string& bytes) {
-  std::ofstream out(fs::u8path(path), std::ios::binary | std::ios::trunc);
+  std::ofstream out(nevr_test::PathFromUtf8(path), std::ios::binary | std::ios::trunc);
   out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
   return static_cast<bool>(out);
 }
 bool TestRename(const std::string& from, const std::string& to) {
   std::error_code ec;
-  fs::rename(fs::u8path(from), fs::u8path(to), ec);
+  fs::rename(nevr_test::PathFromUtf8(from), nevr_test::PathFromUtf8(to), ec);
   return !ec;
 }
 void TestRemove(const std::string& path) {
   std::error_code ec;
-  fs::remove(fs::u8path(path), ec);
+  fs::remove(nevr_test::PathFromUtf8(path), ec);
 }
 const nevr_crash_send::Files TestFiles = {&TestList, &TestRead, &TestWrite, &TestRename, &TestRemove};
 #endif
@@ -231,7 +232,7 @@ class CrashSend : public ::testing::Test {
   }
   nevr_crash_send::Config Config() const {
     nevr_crash_send::Config c;
-    c.dir = dir_.u8string();
+    c.dir = nevr_test::Utf8(dir_);
 #ifdef _WIN32
     c.files = &TestFiles;  // Windows has no default Files; the host's own is tested in test_host_crash_report
 #endif
@@ -586,7 +587,7 @@ TEST_F(CrashSend, NoInstallIdIsMadeWithoutAWriteOrARename) {
 #endif
   noWrite.write = nullptr;
   noRename.rename = nullptr;
-  const std::string folder = dir_.u8string();
+  const std::string folder = nevr_test::Utf8(dir_);
   EXPECT_TRUE(nevr_crash_send::LoadOrCreateInstallId(noWrite, folder, &FakeRandom).empty());
   EXPECT_TRUE(nevr_crash_send::LoadOrCreateInstallId(noRename, folder, &FakeRandom).empty());
   EXPECT_FALSE(Exists(nevr_crash_send::kInstallIdName));
