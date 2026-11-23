@@ -421,4 +421,72 @@ inline std::string GearText(const std::vector<std::string>& gear) {
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Typed envelopes (G1a): a message of any type, for a plugin or a combat module. Its Envelope is the same
+// SNSUnknownMessage { type, data }, but `data` is the body bytes as they are (binary is allowed) and the type is not
+// judged here: the platform half decides whether a type has a handler. The JSON codec above is unchanged.
+//
+// Wire sizes, from the generated gen/cpp/gameservice/v1/gameservice.pb.h (gen/ is copied from the build, not tracked):
+//   - Envelope.unknown_message is field 13 (kUnknownMessage = 13 at line 20395; accessor at line 21009), wire type 2:
+//     tag 0x6A, one byte.
+//   - SNSUnknownMessage.type is field 1, a SymbolHash message (line 14114): tag 0x0A, one byte.
+//   - SymbolHash.value is field 1, `fixed64` (line 1092: "fixed64 value = 1"): tag 0x09, then always 8 bytes, whatever the
+//     value. So `type` costs 1 (tag) + 1 (length 9) + 9 = 11 bytes for every type, the worst-case 0xFF... included.
+//   - SNSUnknownMessage.data is field 2, `bytes` (line 14099: "bytes data = 2", FastBS1 in gameservice.pb.cc:21268):
+//     tag 0x12, one byte, then the length varint, then the bytes.
+// With n the body length, the unknown_message body is L = 11 + 1 + varint(n) + n, and the Envelope is
+// 1 + varint(L) + L = 13 + varint(L) + varint(n) + n. For 128 <= n < 16384 both varints are 2 bytes, so the overhead
+// beyond n is 13 + 2 + 2 = 17. The largest body with an Envelope of at most 1024 bytes is 1024 - 17 = 1007: its
+// Envelope is 13 + 2 + 2 + 1007 = 1024 (L = 1021). A body of 1008 gives L = 1022 and an Envelope of 1025.
+// The test "TypedCodec.BoundIsExact" proves both sides by encoding.
+inline constexpr std::size_t kTypedEnvelopeOverheadBytes = 17;
+inline constexpr std::size_t kMaxTypedBodyBytes = kMaxEnvelopeBytes - kTypedEnvelopeOverheadBytes;
+
+/// The Envelope bytes of a typed message: the unknown_message arm with `type` and `body` as `data`. Empty when `type` is 0,
+/// when the body is over kMaxTypedBodyBytes, when the result would not fit kMaxEnvelopeBytes, or when it does not serialize.
+/// Built with the protobuf library only.
+inline std::string EncodeTyped(std::uint64_t type, std::string_view body) {
+  if (type == 0 || body.size() > kMaxTypedBodyBytes) return {};
+  gameservice::v1::Envelope envelope;
+  auto* unknown = envelope.mutable_unknown_message();
+  unknown->mutable_type()->set_value(type);
+  unknown->set_data(std::string(body));
+  std::string out;
+  if (!envelope.SerializeToString(&out) || !Sendable(out.size())) return {};
+  return out;
+}
+
+struct TypedDecoded {
+  Refusal refusal = Refusal::kNone;
+  std::uint64_t type = 0;
+  std::string body;
+};
+
+/// Reads one received typed Envelope. The size and parse checks are Decode's, in Decode's order (kEmpty, kOversize,
+/// kUndecodable, kUnexpectedArm). Then it returns the type and the body bytes as they arrived: no judgement of the type,
+/// no JSON. Never throws.
+inline TypedDecoded DecodeTyped(const void* bytes, std::size_t size) {
+  TypedDecoded out;
+  if (bytes == nullptr || size == 0) {
+    out.refusal = Refusal::kEmpty;
+    return out;
+  }
+  if (size > kMaxEnvelopeBytes) {
+    out.refusal = Refusal::kOversize;
+    return out;
+  }
+  gameservice::v1::Envelope envelope;
+  if (!envelope.ParseFromArray(bytes, static_cast<int>(size))) {
+    out.refusal = Refusal::kUndecodable;
+    return out;
+  }
+  if (envelope.message_case() != gameservice::v1::Envelope::kUnknownMessage) {
+    out.refusal = Refusal::kUnexpectedArm;
+    return out;
+  }
+  out.type = envelope.unknown_message().type().value();
+  out.body = envelope.unknown_message().data();
+  return out;
+}
+
 }  // namespace nevr_peer_message
