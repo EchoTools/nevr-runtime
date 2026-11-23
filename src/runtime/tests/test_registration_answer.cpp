@@ -223,6 +223,64 @@ TEST_F(RegistrationAnswerTest, ACloseWithNoAnswerSaysSoWithItsCodeAndAge) {
   EXPECT_GE(std::stoull(all.substr(at + 9)), 30u) << all;
 }
 
+// #2374 follow-up: a close with no answer must say what it did receive, so a run whose log shows "closed before
+// registration was answered" tells the operator whether any frame arrived and which symbols it carried.
+TEST_F(RegistrationAnswerTest, ACloseWithNoAnswerNamesTheFramesItReceived) {
+  Open();
+  Frame(UnrequireWrite());
+  Close(1005);
+  ASSERT_EQ(log.Count(), 1u) << log.All();
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Warning, "frames_received=1 frame_ids=0x43E6963AC76BEEE4 (")) << log.All();
+}
+
+TEST_F(RegistrationAnswerTest, ACloseWithNoAnswerAndNoFrameSaysSo) {
+  Open();
+  Close(1005);
+  ASSERT_EQ(log.Count(), 1u) << log.All();
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Warning, "frames_received=0 frame_ids=none (")) << log.All();
+}
+
+TEST_F(RegistrationAnswerTest, TheFrameCountStartsAgainOnTheNextConnection) {
+  Open();
+  Frame(UnrequireWrite());
+  Close(1005);
+  Open();
+  Close(1005);
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Warning, "frames_received=0 frame_ids=none (")) << log.All();
+}
+
+// The result the service sent in the brief's report (BroadcasterRegistrationFailure, code 9) is decoded as a refusal
+// with its code and name; this pins that the legacy id and the one-byte code reach the refusal line.
+TEST_F(RegistrationAnswerTest, ALegacyRefusalWithResultNineIsLoggedAsARefusalWithItsCode) {
+  Open();
+  Frame(EvrMessage(nevr_registration_answer::kLegacyFailure, std::string(1, static_cast<char>(9))));
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Error, "legacy_code=9 legacy_code_name=Unknown legacy_payload_bytes=1")) << log.All();
+  EXPECT_EQ(log.Count(), 1u) << log.All();
+}
+
+TEST_F(RegistrationAnswerTest, TheNextConnectionCountsItsOwnFramesOnly) {
+  Open();
+  Frame(RefusalPayload(4, 10));
+  Close();
+  Open();
+  Frame(UnrequireWrite());
+  Close(1005);
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Warning, "frames_received=1 frame_ids=0x43E6963AC76BEEE4 (")) << log.All();
+}
+
+// More frames than the line names: the count is the whole number, exactly kNamedFrameIds (4) ids are written in
+// arrival order, and `,...` says the rest were counted but not named.
+TEST_F(RegistrationAnswerTest, MoreFramesThanNamedSaysSoWithTheSuffix) {
+  Open();
+  for (uint64_t symbol = 1; symbol <= 5; ++symbol) Frame(EvrMessage(symbol, std::string(1, '\0')));
+  Close(1005);
+  ASSERT_EQ(log.Count(), 1u) << log.All();
+  EXPECT_TRUE(log.Has(EchoVR::LogLevel::Warning,
+                      "frames_received=5 frame_ids=0x0000000000000001,0x0000000000000002,0x0000000000000003,"
+                      "0x0000000000000004,... ("))
+      << log.All();
+}
+
 TEST_F(RegistrationAnswerTest, ACloseAfterTheRefusalAddsNoSecondComplaint) {
   Open();
   Frame(RefusalPayload(4, 10));

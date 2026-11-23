@@ -14,9 +14,11 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <utility>
 #include <string>
+#include <vector>
 
 #include "abi/echovr.h"
 #include "abi/symbols.h"
@@ -46,6 +48,11 @@ inline const char* ProtobufErrorCodeName(int code) {
 
 using LogSink = std::function<void(EchoVR::LogLevel level, const std::string& line)>;
 
+// How many symbol ids a close-without-answer line names; the count of every frame is always written.
+inline constexpr size_t kNamedFrameIds = 4;
+// Room for "0x" and 16 hex digits and the separator and the terminating NUL.
+inline constexpr size_t kFrameIdTextBytes = 24;
+
 class Tracker {
  public:
   explicit Tracker(LogSink sink) : sink_(std::move(sink)) {}
@@ -59,6 +66,7 @@ class Tracker {
   // written when the legacy frame arrives, which completes it; a connection that closes with only the protobuf Error
   // writes the line at the close, with the legacy fields `none`. A legacy failure alone writes at once.
   void OnFrame(EchoVR::SymbolId msgId, const void* data, size_t size) {
+    if (!answered_.load(std::memory_order_acquire)) NoteUnansweredFrame(msgId);
     if (msgId == kLegacyFailure) {
       if (answered_.exchange(true, std::memory_order_acq_rel) && !protobufRefusal_) return;  // answered already, and no line owed
       LegacyFailure legacy;
@@ -99,6 +107,7 @@ class Tracker {
   // Receive thread, when the socket closes after it was open for afterMs. Each connection starts unanswered.
   void OnClose(int closeCode, uint64_t afterMs) {
     const bool answered = answered_.exchange(false, std::memory_order_acq_rel);
+    const std::string received = TakeUnansweredFrames();
     if (protobufRefusal_) {
       EmitRefusal(LegacyFailure{-1, 0, false});  // the legacy frame never came: write the line with what was seen
       return;
@@ -106,8 +115,8 @@ class Tracker {
     if (answered) return;
     Emit(EchoVR::LogLevel::Warning,
          "[NEVR.SERVERDB] ServerDB closed before registration was answered code=" + std::to_string(closeCode) +
-             " after_ms=" + std::to_string(afterMs) + " reconnect_count=" + std::to_string(Reconnects()) +
-             " (the service sent neither a registration success nor a refusal)");
+             " after_ms=" + std::to_string(afterMs) + " reconnect_count=" + std::to_string(Reconnects()) + " " + received +
+             " (no registration success or refusal arrived before the close; frame_ids are the message symbols received, not refusals)");
   }
 
   bool Answered() const { return answered_.load(std::memory_order_acquire); }
@@ -120,6 +129,28 @@ class Tracker {
   };
 
   uint32_t Reconnects() const { return reconnectCount_ ? reconnectCount_() : 0; }
+
+  // Receive thread only. Counts every frame of the connection that arrives before its answer, and keeps the first
+  // kNamedFrameIds of their symbols, so a close with no answer says what the socket delivered.
+  void NoteUnansweredFrame(EchoVR::SymbolId msgId) {
+    ++unansweredFrames_;
+    if (unansweredIds_.size() < kNamedFrameIds) unansweredIds_.push_back(msgId);
+  }
+
+  // Returns `frames_received=<n> frame_ids=<list|none>` for the connection that is closing, and starts the count again.
+  std::string TakeUnansweredFrames() {
+    std::string text = "frames_received=" + std::to_string(unansweredFrames_) + " frame_ids=";
+    if (unansweredIds_.empty()) text += "none";
+    for (size_t i = 0; i < unansweredIds_.size(); ++i) {
+      char hex[kFrameIdTextBytes];
+      std::snprintf(hex, sizeof(hex),"%s0x%016llX", i == 0 ? "" : ",", static_cast<unsigned long long>(unansweredIds_[i]));
+      text += hex;
+    }
+    if (unansweredFrames_ > unansweredIds_.size()) text += ",...";
+    unansweredFrames_ = 0;
+    unansweredIds_.clear();
+    return text;
+  }
 
   // The one refusal line. `legacy.seen` is false when only the protobuf Error arrived.
   void EmitRefusal(LegacyFailure legacy) {
@@ -150,6 +181,9 @@ class Tracker {
   LogSink sink_;
   std::function<uint32_t()> reconnectCount_;
   std::atomic<bool> answered_{false};
+  // Receive thread only: the frames of the open connection that arrived before its answer.
+  size_t unansweredFrames_ = 0;
+  std::vector<EchoVR::SymbolId> unansweredIds_;
   // Receive thread only: a protobuf registration refusal seen, its line not yet written.
   bool protobufRefusal_ = false;
   int protobufCode_ = 0;
