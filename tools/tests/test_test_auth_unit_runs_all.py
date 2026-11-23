@@ -19,8 +19,10 @@ import just_recipe  # noqa: E402
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 FAKE_WINE = """#!/usr/bin/env bash
-echo "ran $1"
-case "$1" in *fail*) exit 1 ;; esac
+echo "ran $(basename "$1")"
+case "$(basename "$1")" in *fail*) exit 1 ;; esac
+# A passing GTest binary prints GTest's own summary; run_test requires it (#2152).
+echo "[  PASSED  ] 1 test."
 exit 0
 """
 
@@ -76,10 +78,10 @@ class TestAuthUnitRunsEveryBinaryTest(unittest.TestCase):
             "ceiling_s=30\n"
             f'gtest_deadline="{self.bin}/gtest-deadline"\n'
             + run_test_function(body)
-            + 'run_test "first_fail.exe"\n'
-            + 'run_test "second_ok.exe"\n'
-            + 'run_test "third_fail.exe"\n'
-            + 'run_test "fourth_ok.exe"\n'
+            + 'run_test "build/{{ preset }}/bin/first_fail.exe"\n'
+            + 'run_test "build/{{ preset }}/bin/second_ok.exe"\n'
+            + 'run_test "build/{{ preset }}/bin/third_fail.exe"\n'
+            + 'run_test "build/{{ preset }}/bin/fourth_ok.exe"\n'
             + failure_summary(body)
             + 'echo "REACHED END"\n'
         )
@@ -107,16 +109,16 @@ class TestAuthUnitRunsEveryBinaryTest(unittest.TestCase):
         self.assertNotIn("REACHED END", result.stdout)
 
     def test_a_run_with_no_failures_passes_through_the_summary(self):
-        self.script.write_text(self.script.read_text().replace('run_test "first_fail.exe"', 'run_test "second_ok.exe"')
-                               .replace('run_test "third_fail.exe"', 'run_test "fourth_ok.exe"'))
+        self.script.write_text(self.script.read_text().replace('run_test "build/{{ preset }}/bin/first_fail.exe"', 'run_test "build/{{ preset }}/bin/second_ok.exe"')
+                               .replace('run_test "build/{{ preset }}/bin/third_fail.exe"', 'run_test "build/{{ preset }}/bin/fourth_ok.exe"'))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("REACHED END", result.stdout)
 
     def test_a_binary_with_a_test_over_the_ceiling_fails_naming_the_ceiling_and_the_shelf(self):
-        self.script.write_text(self.script.read_text().replace('run_test "first_fail.exe"', 'run_test "slow_binary.exe"'))
+        self.script.write_text(self.script.read_text().replace('run_test "build/{{ preset }}/bin/first_fail.exe"', 'run_test "build/{{ preset }}/bin/slow_binary.exe"'))
         result = self.run_script()
-        self.assertIn("a test in slow_binary.exe ran longer than 30s (named above); shelve it in tools/test_shelf.json",
+        self.assertIn("a test in build/{{ preset }}/bin/slow_binary.exe ran longer than 30s (named above); shelve it in tools/test_shelf.json",
                       result.stderr)
         self.assertIn("slow_binary.exe (a test over 30s)", result.stderr)
 

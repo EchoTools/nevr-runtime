@@ -1088,12 +1088,18 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     # The exit code of the last binary run_test ran (0 when it passed), read by the named loop below.
     last_rc=0
     run_test() {
-        local rc=0
+        # $1 the binary: directly under bin/ it is a GTest binary; one directory below it is a child-process harness (its verdict is its own PASS line).
+        local rc=0 name log kind=gtest n failed reason=""
+        name=$(basename "$1" .exe)
+        if [[ "$(dirname "$1")" != "build/{{ preset }}/bin" ]]; then kind=harness; fi
+        # The binary's stdout is kept under build/<preset>/gtest-logs (the terminal still sees it); the verdict below reads that file.
+        log="build/{{ preset }}/gtest-logs/$name.log"
+        mkdir -p "$(dirname "$log")"
         if command -v systemd-run >/dev/null && systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- true 2>/dev/null; then
-            systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" || rc=$?
+            systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
         else
             echo "test-auth-unit: systemd-run unavailable or cannot start a user scope: running $1 with the time limit only (no memory cap)" >&2
-            "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" || rc=$?
+            "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
         fi
         if [[ "$rc" -eq 124 ]]; then
             echo "test-auth-unit: FAIL — a test in $1 ran longer than ${ceiling_s}s (named above); shelve it in tools/test_shelf.json or make it fast" >&2
@@ -1104,6 +1110,24 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
         elif [[ "$rc" -ne 0 ]]; then
             echo "test-auth-unit: FAIL — $1 exited $rc" >&2
             test_failures+=("$1 (exit $rc)")
+        else
+            # Exit 0 is a pass only with the binary's own verdict (#2152): a binary that crashed under Wine exited 0 with no summary.
+            if [[ "$kind" == harness ]]; then
+                grep -aqE '^[a-z ]+ test: PASS: all ' "$log" || reason="no harness result"
+            else
+                n=$(awk '/^\[  PASSED  \] [0-9]+ tests?\.[[:space:]]*$/ { n = $4 } END { print n + 0 }' "$log")
+                failed=$(grep -acE '^\[  FAILED  \]' "$log" || true)
+                if [[ "$n" -eq 0 ]]; then
+                    reason="no GTest result"
+                elif [[ "$failed" -ne 0 ]]; then
+                    reason="GTest reported failures"
+                fi
+            fi
+            if [[ -n "$reason" ]]; then
+                echo "test-auth-unit: FAIL — $1 ($reason, exit $rc); its output is in $log" >&2
+                test_failures+=("$1 ($reason, exit $rc)")
+                rc=1 # a binary without its verdict is not a pass, whatever its exit code (test-changed reads last_rc)
+            fi
         fi
         last_rc="$rc"
     }
