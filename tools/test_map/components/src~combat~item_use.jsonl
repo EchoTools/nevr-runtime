@@ -1,2 +1,3 @@
 {"component":"src/combat/item_use","dir":"src/combat/item_use"}
+{"file":"src/combat/item_use/cr15_net_customization_cs_load_and_apply_item.cpp","tests":["build","gtest:test_load_and_apply_item"]}
 {"file":"src/combat/item_use/load_and_apply_item_targets.h","tests":["build","gtest:test_load_and_apply_item_targets"]}
