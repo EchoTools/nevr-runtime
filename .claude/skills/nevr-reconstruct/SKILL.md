@@ -1,0 +1,83 @@
+---
+name: nevr-reconstruct
+description: Use when a seam establishes a game function's PC address, imports a proven reconstruction into src/reconstruction, or writes one from the disassembly. Establishes the address from the PC binary itself, keeps the proof with the body, and tests the body's output on a fake object.
+---
+
+# Establishing and importing a reconstruction
+
+A reconstruction is the game's own function rewritten as C++ from the disassembly, so that a hook can replace or
+wrap it in readable code (AGENTS.md "Reverse engineering", "Prefer a hook to a byte patch"). The tree's library is
+`src/reconstruction/` (`nevr_r15_reconstruction`, `src/reconstruction/CMakeLists.txt`); its README sets the rule this
+skill follows: a body is compiled only once it is complete, and **a PCVR address is included only when independently
+established**. The library is not linked into the runtime; a seam that calls a body from the runtime links it, and
+names that link in its files.
+
+Two kinds of seam use this skill. Never do both in one seam.
+
+## A. Establish the PC address
+
+The Quest proof gives a Quest VA. The PC function is the same function compiled differently (AGENTS.md "Project"),
+but its address, its size, its inlining and its struct offsets are facts of `echovr.exe`, read from `echovr.exe`.
+
+1. **Find the candidate.** Start from what is known: a caller or callee already named on PC, a string it uses, an RVA
+   from the inventory (an RVA plus the image base 0x140000000 is the VA). In ReVault, read the function at that VA:
+   its start, its size, its callers, its callees.
+2. **Confirm the identity.** At least two independent matches with the Quest proof: the same callees in the same
+   order, the same struct offsets read from the same arguments, the same constants or strings. A ReVault name that
+   disagrees with the expected name (a reconstructed row named differently) is a finding: report it and stop; do not
+   build on a disputed identity.
+3. **Check for inlining.** A Quest function can be inlined on PC. If the PC candidate is much larger than the Quest
+   body, or the expected call site calls nothing, say so: the seam then needs a split, not an address.
+4. **Read the bytes.** The prologue comes from the PE file, not from memory or a log: convert the RVA to a file
+   offset through the section table and read the first 16 bytes. Record them as they are.
+5. **Record it.** In the component's `<component>_targets.h`: the VA, the size, the prologue array, the struct offsets
+   the body uses, each with a comment naming the ReVault binary, the function and the instructions read. No literal
+   appears twice; the offsets are named constants (AGENTS.md "No magic numbers", "Limit source").
+6. **Test.** A unit test that ties the record to the reconstruction's own constants (the offsets the body uses equal
+   the ones the targets header records) and fixes the prologue's length. The binding seam later pins the bytes.
+7. **Search the whole game** before claiming a function has no other copy: a negative from `echovr.exe` alone is not a
+   finding (AGENTS.md "Search the whole game, never one binary"). State "searched N of N binaries".
+
+## B. Import a proven body
+
+1. **The source.** A file from the reconstruction pipeline whose proof verdict is ACCEPT, at a named commit. A file
+   whose verdict is REVIEW, or graded below what the seam asks for, is not imported; report it.
+2. **Copy it whole.** Byte for byte, with its header (Quest VA, ReVault binary and node, grade, proof line). Add one
+   header line for the PC address only if seam A established it, citing that seam's targets header.
+3. **The namespace keeps the game's spelling**: `NRadEngine::nevr_reconstruction` and the game's class names
+   (naming.md "Names in the tree that are not models"; `tools/internal/questwiring/reconstruction_namespace_test.go` checks the named
+   files).
+4. **The prelude.** A body that includes the pipeline's prelude header needs it in the tree too. Read it first:
+   - A Ghidra `ulong` typedef as `unsigned long` is 64 bits on the Quest (LP64) and 32 bits on Windows x64 (LLP64).
+     On mingw every use of it changes meaning. Replace it with `std::uint64_t` in the imported copy, and say so in the
+     commit message with every line changed.
+   - A `#define` constant breaks the tree's rule; make it a `constexpr` in the copy.
+   - Any other change to the proven text is a finding, not an edit.
+5. **List it.** One line in `src/reconstruction/CMakeLists.txt`, in sorted order; one map row
+   (`tools/test_map/components/src~reconstruction~r15.jsonl`, copied from a sibling).
+6. **Replacing a tracked body** (a higher grade of a file the tree has): read `git log --follow` of the old file
+   first, and carry every fix in its history into the commit message's "Siblings".
+
+## C. Test the body's output
+
+A reconstruction is tested by what it does, not by how it looks: lay a fake object out at the recorded offsets, call
+the body, and assert what it wrote and which callbacks it made, in order. One case per branch the seam relies on.
+The binding seam later shows the stock behaviour still runs when the combat rule is off.
+
+## Hot functions
+
+If the function is called per frame or from many sites (a dispatch function, an update), its hook is decided by ADR
+0038's measurement, not by this seam. Record its callers and say whether a measurement is owed; never guess its
+frequency.
+
+## Checklist
+
+- [ ] One kind only: A (address) or B (import).
+- [ ] A: two independent matches with the Quest proof; ReVault name agrees or the disagreement is reported.
+- [ ] A: inlining checked; prologue read from the PE file; VA, size, prologue and offsets in `<component>_targets.h`.
+- [ ] A: binaries searched stated as "N of N".
+- [ ] B: source is ACCEPT at a named commit; copied whole with its header.
+- [ ] B: `ulong` and `#define` in the prelude handled and every changed line listed.
+- [ ] B: namespace keeps the game's spelling; one sorted CMake line; one map row.
+- [ ] C: output test on a fake object, one case per branch relied on; red without the body.
+- [ ] Hot function: callers recorded; ADR 0038 measurement named as owed, not guessed.
