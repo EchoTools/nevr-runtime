@@ -738,8 +738,10 @@ your seat name, for example `claude-main` or `codex`.
 - **Each worktree has its own vcpkg root** (`build/vcpkg-root`, created by `just worktree-setup`).
   Never point a build at `~/.vcpkg` directly.
 - **A branch runs `just test-changed`, once, before it lands, and nothing else. An agent never picks tests.** The quick
-  check is `env -u DISPLAY -u WAYLAND_DISPLAY just test-changed` on the branch's tip. It reads `git diff --name-only --no-renames $(git merge-base origin/main HEAD)` (a
-  moved file is its old path and its new one), looks each path up in the map, the directory `tools/test_map/` (the path, then the component
+  check is `env -u DISPLAY -u WAYLAND_DISPLAY just test-changed` on the branch's tip. It reads `git diff --name-only --no-renames $(git merge-base <base> HEAD)`, where `<base>` is
+  the nearest of origin/main and the local `release/*` branches that share history with HEAD (the one with the fewest
+  commits up to HEAD; a tie goes to origin/main), or the ref `-base` names; the base it chose is printed on its `base`
+  line (a moved file is its old path and its new one), looks each path up in the map, the directory `tools/test_map/` (the path, then the component
   of its directory, then that file's tests: the build, the GTest binaries that compile it, the Quest and scripting
   groups, the Go packages and pytest files that read it, the checks such as `verify_pe_contract.py` for
   `src/runtime/host/`, and the scanners that read every file of its kind), and runs those that are fast unit tests, one at a

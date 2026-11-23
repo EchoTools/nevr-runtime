@@ -1,8 +1,12 @@
 // Command test-changed runs the tests that cover a branch's change, and nothing else (AGENTS.md, "Builds"):
 //
-//	test-changed [-repo dir] [-map dir] [-base origin/main] [-preset name] [-n] [-heavy]
+//	test-changed [-repo dir] [-map dir] [-base ref] [-preset name] [-n] [-heavy]
 //
-// The change is what `git diff --name-only --no-renames -z $(git merge-base origin/main HEAD)` lists: the branch's commits
+// The base is the ref the change is measured from. Given -base, it is that ref. Otherwise it is the nearest candidate:
+// origin/main and every local release/* branch that shares history with HEAD, the candidate whose merge-base with HEAD
+// has the fewest commits up to HEAD. A tie goes to the earlier candidate, so origin/main is kept when it is among the
+// nearest. A branch cut from a release branch is measured from that release; a branch cut from origin/main from origin/main.
+// The change is what `git diff --name-only --no-renames -z $(git merge-base <base> HEAD)` lists: the branch's commits
 // and its uncommitted edits to tracked files. --no-renames makes a file moved between two components show as a deletion
 // and an addition, so both components' tests run. Each changed path is looked up in the map, the directory
 // tools/test_map (schema 2, internal/testmap): the path's component, its own tests and the tests of every scanner whose
@@ -33,8 +37,8 @@
 // wrong; 3 a changed path is not in the map; 127 a program a test starts is not on PATH; 130 interrupted between tests;
 // 74 the run log could not be written.
 //
-// Each run is recorded in $XDG_STATE_HOME/nevr-runtime/test-changed.jsonl (internal/runlog): invoked, plan (the merge-base,
-// the changed paths, their components and the tests), results (the results file of a gtest batch), one test_end per test
+// Each run is recorded in $XDG_STATE_HOME/nevr-runtime/test-changed.jsonl (internal/runlog): invoked, plan (the base ref,
+// why it was chosen and every candidate with its commit count, the merge-base, the changed paths, their components and the tests), results (the results file of a gtest batch), one test_end per test
 // (its id, argv, exit and milliseconds; a gtest id also its note when the batch wrote no line for it), finished.
 package main
 
@@ -121,7 +125,7 @@ func run(ctx context.Context, args []string, env []string, stdout, stderr io.Wri
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", "", "the checkout (default: the git top level of the working directory)")
 	mapFile := flags.String("map", "", "the map directory (default: <repo>/"+testmap.DefaultPath+")")
-	base := flags.String("base", "origin/main", "the ref whose merge-base with HEAD the change is measured from")
+	base := flags.String("base", "", "the ref whose merge-base with HEAD the change is measured from (default: the nearest of origin/main and the local release/* branches that share history with HEAD)")
 	preset := flags.String("preset", "", "the build preset: {preset} in the map and PRESET for the tests (default $PRESET, else "+testmap.DefaultPreset+")")
 	dry := flags.Bool("n", false, "print the plan and run nothing")
 	heavy := flags.Bool("heavy", false, "run the heavy tests too (a land runs only the fast unit tests)")
@@ -217,11 +221,11 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	if r.shelf, err = testshelf.Load(filepath.Join(r.repo, testshelf.DefaultPath)); err != nil {
 		return r.fail(exitUsage, "%v", err)
 	}
-	mbOut, err := r.git("merge-base", base, "HEAD")
+	choice, err := r.resolveBase(base)
 	if err != nil {
-		return r.fail(exitUsage, "%v (is %s fetched? git fetch origin main)", err, base)
+		return r.fail(exitUsage, "%v", err)
 	}
-	mb := strings.TrimSpace(mbOut)
+	mb := choice.mb
 	diff, err := r.git("diff", "--name-only", "--no-renames", "-z", mb)
 	if err != nil {
 		return r.fail(exitUsage, "%v", err)
@@ -232,9 +236,9 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 			paths = append(paths, p)
 		}
 	}
-	r.say("base %s (git merge-base %s HEAD); %d changed path(s)", mb, base, len(paths))
+	r.say("base %s (git merge-base %s HEAD; %s); %d changed path(s)", mb, choice.ref, choice.reason, len(paths))
 	if len(paths) == 0 {
-		r.log.Info("plan", "base", base, "merge_base", mb, "paths", paths, "tests", []string{})
+		r.log.Info("plan", choice.logFields(mb, paths, []string{})...)
 		r.say("no path differs from the merge-base: nothing to run")
 		return 0
 	}
@@ -299,7 +303,7 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	for _, st := range steps {
 		ids = append(ids, st.ids...)
 	}
-	r.log.Info("plan", "base", base, "merge_base", mb, "paths", paths, "components", components, "tests", ids, "preset", r.preset)
+	r.log.Info("plan", append(choice.logFields(mb, paths, ids), "components", components, "preset", r.preset)...)
 	if len(ids) == 0 {
 		if len(skipped) > 0 {
 			r.say("no tests to run: every test of the change is shelved or heavy (listed above)")
@@ -324,6 +328,147 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		}
 	}
 	return r.runSteps(steps, results)
+}
+
+// The refs a default base is chosen from: origin/main, and the local release branches (AGENTS.md, "Builds").
+const (
+	mainRef          = "refs/remotes/origin/main"
+	headsPrefix      = "refs/heads/"
+	releaseRefPrefix = "refs/heads/release/"
+	remotesPrefix    = "refs/remotes/"
+)
+
+// candidate is one ref a base may be: its merge-base with HEAD, and the commits from that merge-base up to HEAD.
+type candidate struct {
+	ref, mb string
+	past    int
+}
+
+// baseChoice is the base the change is measured from, why it was chosen, and every candidate the choice weighed.
+type baseChoice struct {
+	candidate
+	reason     string
+	candidates []candidate
+}
+
+// logFields are the plan record's fields for this choice, the tests and paths of the run being the caller's.
+func (c baseChoice) logFields(mb string, paths, tests []string) []any {
+	list := make([]string, 0, len(c.candidates))
+	for _, k := range c.candidates {
+		list = append(list, fmt.Sprintf("%s=%d", k.ref, k.past))
+	}
+	return []any{"base_ref", c.ref, "base_reason", c.reason, "candidates", list, "merge_base", mb, "paths", paths, "tests", tests}
+}
+
+// shortRef is a ref as the run prints it: refs/remotes/origin/main is origin/main, refs/heads/release/x is release/x.
+func shortRef(full string) string {
+	if s, ok := strings.CutPrefix(full, remotesPrefix); ok {
+		return s
+	}
+	return strings.TrimPrefix(full, headsPrefix)
+}
+
+// mergeBase is the merge-base of rev and HEAD. It is an error when they share no history, or rev is not in the clone.
+func (r *runner) mergeBase(rev string) (string, error) {
+	out, err := r.git("merge-base", rev, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// commitsUpTo is how many commits lie between mb and HEAD.
+func (r *runner) commitsUpTo(mb string) (int, error) {
+	out, err := r.git("rev-list", "--count", mb+"..HEAD")
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return 0, fmt.Errorf("git rev-list --count %s..HEAD: %w", mb, err)
+	}
+	return n, nil
+}
+
+// candidateRefs lists the full names of the refs a default base is chosen from: origin/main first, then the local release
+// branches in name order, so a tie in the choice goes to origin/main.
+func (r *runner) candidateRefs() ([]string, error) {
+	out, err := r.git("for-each-ref", "--format=%(refname)", headsPrefix)
+	if err != nil {
+		return nil, err
+	}
+	refs := []string{mainRef}
+	for _, full := range strings.Split(out, "\n") {
+		if strings.HasPrefix(full, releaseRefPrefix) {
+			refs = append(refs, full)
+		}
+	}
+	return refs, nil
+}
+
+// resolveBase is the base the change is measured from: the ref given with -base, else the nearest candidate that shares
+// history with HEAD, the one with the fewest commits from its merge-base up to HEAD (a tie: the first of them).
+func (r *runner) resolveBase(given string) (baseChoice, error) {
+	if given != "" {
+		mb, err := r.mergeBase(given)
+		if err != nil {
+			return baseChoice{}, fmt.Errorf("%v (is %s fetched? git fetch origin main)", err, given)
+		}
+		past, err := r.commitsUpTo(mb)
+		if err != nil {
+			return baseChoice{}, err
+		}
+		c := candidate{ref: given, mb: mb, past: past}
+		return baseChoice{candidate: c, reason: "given by -base", candidates: []candidate{c}}, nil
+	}
+	refs, err := r.candidateRefs()
+	if err != nil {
+		return baseChoice{}, err
+	}
+	var cands []candidate
+	var tried []string
+	for _, full := range refs {
+		tried = append(tried, shortRef(full))
+		mb, err := r.mergeBase(full)
+		if err != nil {
+			continue // no history shared with HEAD, or the ref is not in this clone
+		}
+		past, err := r.commitsUpTo(mb)
+		if err != nil {
+			return baseChoice{}, err
+		}
+		cands = append(cands, candidate{ref: shortRef(full), mb: mb, past: past})
+	}
+	if len(cands) == 0 {
+		return baseChoice{}, fmt.Errorf("no candidate base shares history with HEAD: tried %s (name one with -base)", strings.Join(tried, ", "))
+	}
+	best := cands[0]
+	for _, c := range cands[1:] {
+		if c.past < best.past {
+			best = c
+		}
+	}
+	return baseChoice{candidate: best, reason: chooseReason(best, cands), candidates: cands}, nil
+}
+
+// chooseReason says, for the base line and the run log, why best was chosen from cands.
+func chooseReason(best candidate, cands []candidate) string {
+	var list []string
+	var tied []string
+	for _, c := range cands {
+		list = append(list, fmt.Sprintf("%s=%d", c.ref, c.past))
+		if c.past == best.past {
+			tied = append(tied, c.ref)
+		}
+	}
+	switch {
+	case len(cands) == 1:
+		return "the only candidate that shares history with HEAD"
+	case len(tied) > 1:
+		return fmt.Sprintf("tie at %d commit(s) between %s: %s, the first of them, is kept", best.past, strings.Join(tied, ", "), best.ref)
+	default:
+		return fmt.Sprintf("the nearest by commits up to HEAD among %s: %s", strings.Join(list, ", "), best.ref)
+	}
 }
 
 // mapAt reads the map directory dir (repository-relative) as the commit rev has it.

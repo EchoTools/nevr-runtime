@@ -921,7 +921,8 @@ test-tools *ARGS: go-tools
     exec env NEVR_STOCK_DATA="{{ stock_data }}" build/go-tools/test-go-tools -C tools -- python3 tools/run_tool_tests.py "$@"
 
 # The tests that cover this branch's change, and nothing else: every path `git diff --name-only --no-renames
-# $(git merge-base origin/main HEAD)` names is looked up in the map, the directory tools/test_map, and the tests of the components that own
+# $(git merge-base <base> HEAD)` names is looked up in the map (<base> is the nearest of origin/main and the local release/*
+# branches that share history with HEAD, or -base; tools/cmd/test-changed), the directory tools/test_map, and the tests of the components that own
 # them run one at a time, the build first, each printed with its exit code (tools/cmd/test-changed). The gtest ids of the
 # run are one `just test-auth-unit` call. A path the map does not cover is fixed by `just test-map`, never by hand: the
 # run fails before anything starts, naming it. This is a branch's whole check before it lands (AGENTS.md, "Builds"); -n
