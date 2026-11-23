@@ -2294,7 +2294,85 @@ void TheBootFetchStateReachesTheMountAndTheNextStart() {
   QCHECK(two.boot_fetch == "undeliverable");
 }
 
+// The production manifest key is the default one: ResolveManifestPath asks it, so the boot path's manifest requests are measured on it.
+std::string DefaultManifestUrl() { return std::string(kBase) + nc::kDefaultManifestPath; }
+
+// One transport wait for a manifest request that never answers: the connect bound of the PC transport and of the Quest's data transport
+// (cdn_demand_test.cpp kTransportBoundMs names the sources).
+constexpr std::uint64_t kManifestHangMs = 15000;
+
+// The boot fetch against a CDN that never answers the default key: the key is asked once, and the boot fetch's whole wait is one
+// transport wait, not the probe's wait and then the fetch's (two of the same bound before the mount).
+void AHangingDefaultManifestIsAskedOnceByTheBootFetch() {
+  FakeEnv env;
+  World b(4);
+  b.label = kCombat;
+  b.Serve(env);
+  env.hang_ms[DefaultManifestUrl()] = kManifestHangMs;
+  nc::RunConfig c = ClientConfig(b);
+  c.manifest_path = nc::kDefaultManifestPath;
+  Captured cap;
+  nc::ClientBoot(env, c, cap.Sink());
+  QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
+  const cdn_test::Record* boot = BootFetchRecord(env, "failed");
+  QCHECK(boot != nullptr);
+  if (boot != nullptr) {
+    QCHECK(boot->level == nc::EventLevel::kWarn);
+    // The fake clock moves three ms per read: the wait is the bound plus a few reads, and never a second bound.
+    QCHECK(!boot->Get("fetch_ms").empty() && std::stoull(boot->Get("fetch_ms")) < 2 * kManifestHangMs);
+  }
+}
+
+// A default key the CDN has no file for (404) falls back to the legacy key inside the boot fetch: each key is asked once, the fallback
+// says so once, and the boot fetch publishes what the legacy key's manifest holds.
+void ADefaultKeyThat404sFallsBackToTheLegacyKeyOnceInTheBootFetch() {
+  FakeEnv env;
+  World b(4);
+  b.label = kCombat;
+  b.Serve(env);
+  const std::string legacy = std::string(kBase) + nc::kLegacyManifestPath;
+  env.server[legacy] = env.server[ManifestUrl()];  // the legacy key holds the manifest; the default key has no file (the fake's 404)
+  nc::RunConfig c = ClientConfig(b);
+  c.manifest_path = nc::kDefaultManifestPath;
+  Captured cap;
+  nc::ClientBoot(env, c, cap.Sink());
+  QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
+  QCHECK(RequestsOf(env, legacy) == 1);
+  QCHECK(CountRecords(env, "cdn_manifest", "result", "fallback") == 1);
+  QCHECK(BootFetchRecord(env, "ok") != nullptr);
+}
+
+// The loaded manifest's record says how long its request waited, as the failed and refused records do (logging.md [NEVR.CDN]).
+void TheLoadedManifestRecordSaysItsWait() {
+  FakeEnv env;
+  World b(4);
+  b.label = kCombat;
+  b.Serve(env);
+  Captured cap;
+  nc::FetchAndMount(env, b.config, cap.Sink(), kGo);
+  const cdn_test::Record* loaded = env.FindRecord("cdn_manifest", "result", "loaded");
+  QCHECK(loaded != nullptr);
+  if (loaded != nullptr) QCHECK(!loaded->Get("ms").empty());
+}
+
+// The worker's run (RunOnce, the test form of the background fetch) against a hanging default key: one manifest request.
+void ARunOnceWithAHangingDefaultManifestAsksItOnce() {
+  FakeEnv env;
+  World b(4);
+  b.label = kCombat;
+  b.Serve(env);
+  env.hang_ms[DefaultManifestUrl()] = kManifestHangMs;
+  nc::RunConfig c = b.config;
+  c.manifest_path = nc::kDefaultManifestPath;
+  nc::RunOnce(env, c, [](const nc::Mounted*) {}, kGo);
+  QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
+}
+
 int main() {
+  AHangingDefaultManifestIsAskedOnceByTheBootFetch();
+  ADefaultKeyThat404sFallsBackToTheLegacyKeyOnceInTheBootFetch();
+  TheLoadedManifestRecordSaysItsWait();
+  ARunOnceWithAHangingDefaultManifestAsksItOnce();
   AStartWithAWholeCacheMakesNoRequestBeforeTheBootPublish();
   TheBootHalfLogsItsLimitsAndItsStoreOnce();
   TheEndOfABootFetchReachesOnEnd();
