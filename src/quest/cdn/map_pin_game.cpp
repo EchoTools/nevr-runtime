@@ -95,11 +95,17 @@ void WriteEvent(const core::PinEvent& e) {
       sentinel::LogFields(sentinel::LogLevel::kInfo, "map_skew",
                           {{"reason", "map_unpinned"}, {"id", e.id.c_str()}, {"level", level.c_str()}});
       return;
-    case core::PinEventKind::kSkew:
+    case core::PinEventKind::kSkew: {
+      // The session the leave is from by its level and pin (its own id is the router's lobby session record, logging.md Rule 16); an
+      // update leave also names the version mounted and the newer one listed.
+      const char* old_version = e.old_version.empty() ? "-" : e.old_version.c_str();
+      const char* new_version = e.new_version.empty() ? "-" : e.new_version.c_str();
       sentinel::LogFields(sentinel::LogLevel::kWarn, "map_skew",
-                          {{"reason", e.reason.c_str()}, {"id", e.id.c_str()}, {"level", level.c_str()}, {"pin", pin.c_str()},
-                           {"fetch", e.fetch ? "true" : "false"}, {"notice", e.notice.c_str()}});
+                          {{"reason", e.reason.c_str()}, {"id", e.id.c_str()}, {"level", level.c_str()},
+                           {"pin", pin.c_str()}, {"fetch", e.fetch ? "true" : "false"}, {"old_version", old_version},
+                           {"new_version", new_version}, {"notice", e.notice.c_str()}});
       return;
+    }
     case core::PinEventKind::kLeaveScheduled:
       sentinel::LogFields(sentinel::LogLevel::kInfo, "map_skew", {{"reason", "leave_scheduled"}, {"id", e.id.c_str()}});
       return;

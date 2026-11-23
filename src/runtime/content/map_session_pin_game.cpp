@@ -85,10 +85,15 @@ void WriteEvent(const PinEvent& e) {
       Log(EchoVR::LogLevel::Warning, "[NEVR.MAPS] map_skew reason=local_map id=%s level=%s pin=%s local=\"%s\"", e.id.c_str(),
           level.c_str(), pin.c_str(), e.local_path.c_str());
       return;
-    case PinEventKind::kSkew:
-      Log(EchoVR::LogLevel::Warning, "[NEVR.MAPS] map_skew reason=%s id=%s level=%s pin=%s fetch=%s notice=\"%s\"",
-          e.reason.c_str(), e.id.c_str(), level.c_str(), pin.c_str(), e.fetch ? "true" : "false", e.notice.c_str());
+    case PinEventKind::kSkew: {
+      // The session the leave is from by its level and pin (the session's own id is the bridge's lobby session record, logging.md Rule
+      // 16), and for an update leave the version mounted and the newer one listed ("-" otherwise): the same fields the Quest's carries.
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.MAPS] map_skew reason=%s id=%s level=%s pin=%s fetch=%s old_version=%s new_version=%s notice=\"%s\"",
+          e.reason.c_str(), e.id.c_str(), level.c_str(), pin.c_str(), e.fetch ? "true" : "false",
+          e.old_version.empty() ? "-" : e.old_version.c_str(), e.new_version.empty() ? "-" : e.new_version.c_str(), e.notice.c_str());
       return;
+    }
     case PinEventKind::kLeaveScheduled:
       Log(EchoVR::LogLevel::Info, "[NEVR.MAPS] map_skew reason=leave_scheduled id=%s", e.id.c_str());
       return;

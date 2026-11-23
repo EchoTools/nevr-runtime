@@ -22,10 +22,11 @@ std::string RequestConsequence(const FetchReport& report, bool named_map) {
     if (mounts_now) return "the map is stored and mounts during this run: join the session again when it is ready";
     if (at_next_start) return "the update is stored and " + std::string(nevr_map_session_pin::kAppliesAtNextStartClause);
     if (!named_map) return "the maps you hold of this group are the current versions";
-    return "your copy is the current version";
+    return "your copy is the current version: a server running another version cannot be joined until it updates";
   }
   if (reason == "not_listed") {
-    return "this map is not in your lobby group's map list: a player pulls only the maps its group offers, and an old version is never "
+    return "this map is not in your lobby group's map list (the channel does not offer this map now): a player pulls only the maps its "
+           "group offers, and an old version is never "
            "fetched, so it cannot be played";
   }
   if (reason == "cancelled" || reason == "stopped") return "the game is closing: nothing more is fetched";

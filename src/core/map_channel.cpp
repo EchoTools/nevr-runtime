@@ -235,7 +235,22 @@ MountDecision DecideMount(const std::vector<std::string>& expected, const nevr_c
   return out;
 }
 
+namespace {
+// A map's stored newer version is the latest report's: an earlier row goes once a later report names the map at all (mounted, kept,
+// or not mounted for any reason), and the later report's rows are added.
+void FoldSupersededVersions(nevr_maps::MountReport& into, const nevr_maps::MountReport& later) {
+  std::set<std::string> named(later.mounted.begin(), later.mounted.end());
+  named.insert(later.kept.begin(), later.kept.end());
+  for (const auto& row : later.not_mounted) named.insert(row.first);
+  into.superseded_versions.erase(std::remove_if(into.superseded_versions.begin(), into.superseded_versions.end(),
+                                                [&named](const auto& row) { return named.count(row.first) != 0; }),
+                                 into.superseded_versions.end());
+  into.superseded_versions.insert(into.superseded_versions.end(), later.superseded_versions.begin(), later.superseded_versions.end());
+}
+}  // namespace
+
 void MergeMountReport(nevr_maps::MountReport& into, const nevr_maps::MountReport& later) {
+  FoldSupersededVersions(into, later);
   // A map this mount granted or found mounted at its version is settled: no earlier row about it still holds.
   std::set<std::string> done(later.mounted.begin(), later.mounted.end());
   done.insert(later.kept.begin(), later.kept.end());
@@ -343,6 +358,7 @@ nevr_maps::MountReport Channel::ListGroups(const std::vector<std::string>& group
 }
 
 void FoldListing(nevr_maps::MountReport* run, const nevr_maps::MountReport& listing) {
+  FoldSupersededVersions(*run, listing);
   // A listing grants nothing, so it can only say not_asked about a map: it never judges one. A row that says why the run did not mount a
   // map (a refusal, stale, stock_changed) stays against the listing's not_asked, because not_asked is the token a session's request
   // acts on and a map that failed to mount is not asked for again. A map the run only lacked (not_cached) takes the listing's token.
@@ -370,8 +386,11 @@ void FoldListing(nevr_maps::MountReport* run, const nevr_maps::MountReport& list
                                         [&named](const auto& row) { return named.count(row.first) != 0; }),
                          run->not_mounted.end());
   run->listed.insert(run->listed.end(), listing.listed.begin(), listing.listed.end());
+  // A mounted map gets no listing row (it is not "not asked"), except mounted_other_version: only a mounted map has that token, and
+  // the session pin reads it to leave a session on the old version (DecideClient, reason updated).
   for (const auto& row : listing.not_mounted) {
-    if (mounted.count(row.first) == 0 && kept.count(row.first) == 0) run->not_mounted.push_back(row);
+    const bool row_for_mounted = row.second == nevr_maps::kMountedOtherVersionToken;
+    if ((mounted.count(row.first) == 0 || row_for_mounted) && kept.count(row.first) == 0) run->not_mounted.push_back(row);
   }
 }
 

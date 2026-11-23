@@ -42,8 +42,8 @@ inline constexpr const char* kOwnerCargoPinKey = "nevr_cargo_pin";
 inline constexpr const char* kOwnerLevelKey = "level";
 inline constexpr const char* kNoticeTitle = "Map version mismatch";
 inline constexpr std::size_t kNoticeLineMax = 63;  // the game's error block keeps 63 bytes of a line (WriteErrorBlock)
-// The clause that says an update to a map this run already mounts waits for the next start (ADR 0048 decision 16). The request entry
-// (core/map_request.cpp) and the pin's notice (DecideClient) both say it, so the words are written once, here.
+// The clause that says an update to a map this run already mounts waits for the next start (ADR 0048 decision 16): the request entry
+// says it (core/map_request.cpp RequestConsequence); the pin's own leave for it reads "restart the game to play it" (DecideClient).
 inline constexpr const char* kAppliesAtNextStartClause = "applies the next time you start the game";
 // A leave the game refuses is retried for this long (the session pin's retry window).
 inline constexpr std::uint64_t kLeaveRetryMs = 10000;
@@ -107,6 +107,7 @@ struct ChannelView {
   std::vector<std::pair<std::string, std::string>> local;        // (id, local map path): a local copy overrides the channel's (PC)
   std::vector<std::pair<std::string, std::string>> not_mounted;  // (id, token) for a map that did not mount
   std::vector<MapPin> staged;                                    // registered at boot, mount not yet run
+  std::vector<std::pair<std::string, std::string>> superseded;   // (id, version) the cache holds, newer than the mounted one
 };
 
 // The view of this run from a mount report: both level names of every listed map, the staged maps, the not-mounted tokens.
@@ -149,6 +150,7 @@ using CargoDecideFn = std::function<CargoOutcome(std::uint64_t level, std::uint6
 struct ClientDecision {
   ClientAction action = ClientAction::kNone;
   std::string id, reason, notice_line, local_path;
+  std::string old_version, new_version;  // reason updated: the version this run mounted, and the newer one the channel lists
   bool request_fetch = false;
   // A fetch and the mount that follows it can make this client current in this run, so a join hold may wait for them (HoldLoadBegin):
   // the map is not cached, stale, or not yet asked for, or held at no version at all. A copy held at another version stays mounted
@@ -163,6 +165,8 @@ struct ClientDecision {
 //   level 0, or a level no listed map has                      -> none
 //   pin 0                                                       -> unpinned (the server states no version; never a leave). A map this client
 //                                                                  lists and holds on disk (not_asked) is requested and held for, like a pinned one
+//   the channel lists a newer version than this run mounted     -> leave (reason updated: mounted_other_version), whatever `pin` is;
+//                                                                  the newer one plays after a restart
 //   a mounted or staged pin of the same map equals `pin`        -> none
 //   a local copy of the map (PC only)                           -> local (stays; no leave, no fetch)
 //   the map has a not-mounted token                             -> leave (reason not_mounted); fetch only for stock_changed
@@ -191,6 +195,7 @@ struct PinEvent {
   PinEventKind kind = PinEventKind::kSkew;
   std::uint64_t level = 0, pin = 0;
   std::string id, reason, notice, local_path;
+  std::string old_version, new_version;   // kSkew with reason updated: the mounted version and the newer listed one
   bool fetch = false;
   std::string cargo_reason, leave;  // kSessionDecision: the cargo reason ("none" when it names none), and map, cargo or none
   std::uint64_t local = 0, manifest = 0;  // kCargoSkew: B, and M when manifest_known

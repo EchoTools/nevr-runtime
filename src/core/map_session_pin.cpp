@@ -244,6 +244,8 @@ void ClientLeaveOnce(GameAccess& game, std::uint64_t now, std::uint64_t level, s
     event.reason = decision.reason;
     event.notice = decision.notice_line;
     event.fetch = decision.request_fetch;
+    event.old_version = decision.old_version;
+    event.new_version = decision.new_version;
     game.Event(event);
     title = kNoticeTitle;
     line = decision.notice_line;
@@ -525,6 +527,7 @@ ChannelView ViewFromMount(const nevr_maps::MountReport& report) {
     view.listed.emplace_back(LowspecLevelOf(row.second), row.second);
   }
   view.not_mounted = report.not_mounted;
+  view.superseded = report.superseded_versions;
   for (const nevr_maps::MountedMap& m : report.staged)
     view.staged.push_back({m.id, m.version, m.index_sha256, m.platform, m.source_sha256, m.title, m.level});
   return view;
@@ -589,8 +592,19 @@ ClientDecision DecideClient(std::uint64_t level, std::uint64_t pin) {
     }
     return decision;
   }
-  // A staged map has not mounted yet (the login and the lobby can come before the first resource request) but will.
   const MapPin* mounted = PinById(g_mounted(), id);
+  // The channel lists a newer version than the one this run mounted: a mounted set is never replaced, so the old version is not played,
+  // whatever the server runs; the newer one is stored and mounts at the next start. Ported from C-Luddy's DecideClient (65abd5844).
+  const std::string* updated = SecondOf(g_view().not_mounted, id);
+  if (updated != nullptr && *updated == nevr_maps::kMountedOtherVersionToken) {
+    decision.action = ClientAction::kLeave;
+    decision.reason = "updated";
+    decision.notice_line = FitLine({{"Map "}, {id, true}, {" was updated; restart the game to play it."}});
+    if (mounted != nullptr) decision.old_version = mounted->version;
+    if (const std::string* stored = SecondOf(g_view().superseded, id)) decision.new_version = *stored;
+    return decision;
+  }
+  // A staged map has not mounted yet (the login and the lobby can come before the first resource request) but will.
   const MapPin* staged = PinById(g_view().staged, id);
   if ((mounted != nullptr && PinValue(*mounted) == pin) || (staged != nullptr && PinValue(*staged) == pin)) return decision;
 
@@ -621,12 +635,6 @@ ClientDecision DecideClient(std::uint64_t level, std::uint64_t pin) {
       decision.notice_line = FitLine({{"Loading "}, {id, true}, {"; join again when it is ready."}});
       return decision;
     }
-    // A map this run already mounts at another version: the stored one applies at the next start, and the mounted one stays until then.
-    // The internal token is never shown to the player.
-    if (*token == nevr_maps::kMountedOtherVersionToken) {
-      decision.notice_line = FitLine({{"Map "}, {id, true}, {": the update "}, {kAppliesAtNextStartClause}, {"."}});
-      return decision;
-    }
     decision.notice_line = FitLine({{"Map "}, {id, true}, {" did not load: "}, {*token, true}, {". See the nevr log."}});
     decision.request_fetch = *token == "stock_changed";
     return decision;
@@ -637,9 +645,9 @@ ClientDecision DecideClient(std::uint64_t level, std::uint64_t pin) {
   const MapPin* have = mounted != nullptr ? mounted : staged;
   // An if, not a ?: over two braced lists: GCC 15 reads the ?: as keeping the list past the call (-Wdangling-pointer).
   if (have != nullptr) {
-    decision.notice_line = FitLine({{"Needs "}, {id, true}, {" (not your "}, {have->version, true}, {"); updating for next launch."}});
+    decision.notice_line = FitLine({{"Server's "}, {id, true}, {" is not your "}, {have->version, true}, {"; checking for update."}});
   } else {
-    decision.notice_line = FitLine({{"Needs map "}, {id, true}, {"; updating for your next launch."}});
+    decision.notice_line = FitLine({{"Needs map "}, {id, true}, {"; downloading, join again soon."}});
   }
   return decision;
 }

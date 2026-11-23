@@ -110,7 +110,7 @@ void TheDecisionRowsAOnQuestClient() {
   QCHECK(sp::DecideClient(sp::LowspecLevelOf("arena2"), good).action == sp::ClientAction::kNone);  // the Quest's own level name
   const sp::ClientDecision version = sp::DecideClient(sp::SessionLevelOf("arena2"), good + 1);
   QCHECK(version.action == sp::ClientAction::kLeave && version.reason == "version" && version.request_fetch);
-  QCHECK(version.notice_line == "Needs arena2 (not your 1.0); updating for next launch.");
+  QCHECK(version.notice_line == "Server's arena2 is not your 1.0; checking for update.");
   // A local copy never happens on the Quest: the view lists none, so the mismatch leaves the same way.
   QCHECK(sp::DecideClient(sp::SessionLevelOf("arena2"), good + 1).action == sp::ClientAction::kLeave);
   sp::ResetForTest();

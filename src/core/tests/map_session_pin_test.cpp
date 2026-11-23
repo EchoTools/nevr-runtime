@@ -234,7 +234,7 @@ TEST_F(MapSessionPin, AnotherVersionOfAListedMapLeavesAndRequestsAFetch) {
   EXPECT_EQ(decision.action, sp::ClientAction::kLeave);
   EXPECT_EQ(decision.reason, "version");
   EXPECT_TRUE(decision.request_fetch);
-  EXPECT_EQ(decision.notice_line, "Needs arena2 (not your 1.0); updating for next launch.");
+  EXPECT_EQ(decision.notice_line, "Server's arena2 is not your 1.0; checking for update.");
 }
 
 TEST_F(MapSessionPin, AListedMapWithNoCopyLeavesAndRequestsAFetch) {
@@ -245,7 +245,7 @@ TEST_F(MapSessionPin, AListedMapWithNoCopyLeavesAndRequestsAFetch) {
   EXPECT_EQ(decision.action, sp::ClientAction::kLeave);
   EXPECT_EQ(decision.reason, "version");
   EXPECT_TRUE(decision.request_fetch);
-  EXPECT_EQ(decision.notice_line, "Needs map arena2; updating for your next launch.");
+  EXPECT_EQ(decision.notice_line, "Needs map arena2; downloading, join again soon.");
 }
 
 TEST_F(MapSessionPin, ALocalCopyStaysWithoutAFetch) {
@@ -277,18 +277,24 @@ TEST_F(MapSessionPin, EachNotMountedTokenLeavesAndOnlyStockChangedFetches) {
   }
 }
 
-// A map this run already mounts at another version (the mount's kMountedOtherVersionToken): the player reads the timing in plain
-// words, and the internal token never reaches the line. The stored version applies at the next start (ADR 0048 decision 16).
-TEST_F(MapSessionPin, MountedOtherVersionSaysTheUpdateAppliesAtTheNextStart) {
+// The channel lists a newer version of a map this run mounted (the mount's kMountedOtherVersionToken): the old version is not played,
+// even in a session whose server runs that very version, and the client leaves to restart onto the newer one (ADR 0048 decision 16,
+// C-Luddy's rule). The decision names both versions for the leave's record; the internal token never reaches the line.
+TEST_F(MapSessionPin, AMountedMapTheChannelUpdatedLeavesEvenAServerOnItsVersion) {
+  const sp::MapPin mounted = Pin("a2", "1.0", kSourceA);
+  sp::SetMountedPins({mounted});
   sp::ChannelView view;
   view.listed = {{Level("a2"), "a2"}};
   view.not_mounted = {{"a2", nevr_maps::kMountedOtherVersionToken}};
+  view.superseded = {{"a2", "1.1"}};
   sp::SetChannelView(view);
-  const sp::ClientDecision decision = sp::DecideClient(Level("a2"), kPinOfNothing);
+  const sp::ClientDecision decision = sp::DecideClient(Level("a2"), sp::PinValue(mounted));
   EXPECT_EQ(decision.action, sp::ClientAction::kLeave);
-  EXPECT_EQ(decision.reason, "not_mounted");
+  EXPECT_EQ(decision.reason, "updated");
   EXPECT_FALSE(decision.request_fetch);
-  EXPECT_EQ(decision.notice_line, "Map a2: the update applies the next time you start the game.");
+  EXPECT_EQ(decision.notice_line, "Map a2 was updated; restart the game to play it.");
+  EXPECT_EQ(decision.old_version, "1.0");
+  EXPECT_EQ(decision.new_version, "1.1");
   EXPECT_EQ(decision.notice_line.find("mounted_other_version"), std::string::npos) << decision.notice_line;
 }
 
@@ -427,7 +433,7 @@ TEST_F(MapSessionPin, AClientLeavesBeforeTheLoad) {
   EXPECT_EQ(game.schedule_calls, 1);
   ASSERT_EQ(game.notices.size(), 1u);
   EXPECT_EQ(game.notices[0].first, "Map version mismatch");
-  EXPECT_EQ(game.notices[0].second, "Needs arena2 (not your 1.0); updating for next launch.");
+  EXPECT_EQ(game.notices[0].second, "Server's arena2 is not your 1.0; checking for update.");
   EXPECT_EQ(g_fetches, std::vector<std::string>{"arena2"});
   const sp::PinEvent* skew = game.First(sp::PinEventKind::kSkew);
   ASSERT_NE(skew, nullptr);
@@ -435,6 +441,32 @@ TEST_F(MapSessionPin, AClientLeavesBeforeTheLoad) {
   EXPECT_EQ(skew->id, "arena2");
   EXPECT_TRUE(skew->fetch);
   EXPECT_EQ(game.Count(sp::PinEventKind::kLeaveScheduled), 1u);
+}
+
+// The leave for an updated map is one record that names the map, the session it is from (level and pin) and both versions, so a
+// run's log says which version the player was taken off and which one the restart plays.
+TEST_F(MapSessionPin, TheUpdateLeaveNamesTheSessionAndBothVersions) {
+  const sp::MapPin mounted = Pin("arena2", "1.0", kSourceA);
+  sp::SetMountedPins({mounted});
+  sp::ChannelView view;
+  view.listed = {{Level("arena2"), "arena2"}};
+  view.not_mounted = {{"arena2", nevr_maps::kMountedOtherVersionToken}};
+  view.superseded = {{"arena2", "1.1"}};
+  sp::SetChannelView(view);
+  FakeGame game;
+  game.state = 6;
+  game.owner["level"] = Level("arena2");
+  game.owner["nevr_map_pin"] = sp::PinValue(mounted);
+  sp::TickWith(game);
+  const sp::PinEvent* skew = game.First(sp::PinEventKind::kSkew);
+  ASSERT_NE(skew, nullptr);
+  EXPECT_EQ(skew->reason, "updated");
+  EXPECT_EQ(skew->id, "arena2");
+  EXPECT_EQ(skew->level, Level("arena2"));
+  EXPECT_EQ(skew->pin, sp::PinValue(mounted));
+  EXPECT_EQ(skew->old_version, "1.0");
+  EXPECT_EQ(skew->new_version, "1.1");
+  EXPECT_EQ(game.schedule_calls, 1);
 }
 
 TEST_F(MapSessionPin, AClientThatSeesThePinAfterTheLoadLeavesThroughTheSamePath) {
@@ -449,7 +481,7 @@ TEST_F(MapSessionPin, AClientThatSeesThePinAfterTheLoadLeavesThroughTheSamePath)
   for (int i = 0; i < 5; ++i) sp::TickWith(game);
   EXPECT_EQ(game.schedule_calls, 1);
   ASSERT_EQ(game.notices.size(), 1u);
-  EXPECT_EQ(game.notices[0].second, "Needs arena2 (not your 1.0); updating for next launch.");
+  EXPECT_EQ(game.notices[0].second, "Server's arena2 is not your 1.0; checking for update.");
 }
 
 TEST_F(MapSessionPin, AFailingLeaveIsRetriedForTenSecondsThenLeaveFailed) {

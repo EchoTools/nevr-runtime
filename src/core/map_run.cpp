@@ -404,6 +404,7 @@ class MountRun {
         report_.kept.push_back(id);
         return;
       }
+      report_.superseded_versions.emplace_back(id, cached.version);
       return Skip(id, kMountedOtherVersionToken);
     }
     if (revoked_sha_.count(cached.index_sha256)) return Refuse(id, "revoked");

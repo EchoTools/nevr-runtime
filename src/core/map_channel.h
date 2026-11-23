@@ -197,7 +197,8 @@ class Channel {
 };
 
 // Folds one listing (ListGroups) into the run's report: every id the listing names replaces its earlier listed and not_mounted rows,
-// the rows of other ids stay, and a map the run has mounted gets no not_mounted row (it is held, not waiting for a fetch).
+// the rows of other ids stay, and a map the run has mounted gets no not_mounted row (it is held, not waiting for a fetch), except
+// mounted_other_version: the channel lists a newer version than it, which the session pin leaves a session for (DecideClient).
 void FoldListing(nevr_maps::MountReport* run, const nevr_maps::MountReport& listing);
 
 // The gap between two extra passes a request may start (the worker's own limit on a request storm).

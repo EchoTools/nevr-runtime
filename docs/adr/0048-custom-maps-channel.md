@@ -126,6 +126,15 @@ session they are in is the lobby group id.
     ready", or waits through the join hold, decision 17's client twin), where a map was available at once. The rule is code, not
     config (`nevr_maps::MountOnDemandFor`). "At once" for that request means as soon as the one worker thread is idle, with no wait for
     the gap between extra passes (it shares the thread with a pass in a download); only a request that needs a fetch waits for the gap.
+    **Amendment (the channel author's version rule): a mounted map the channel has replaced is not played.** A map this run mounted at one version
+    while the channel now lists a newer one (`mounted_other_version`) is not played in this run, whatever version the session's server
+    runs: the client leaves the session with "Map <id> was updated; restart the game to play it." (`map_skew reason=updated`, with the
+    level, the pin and both versions), and the newer version, stored, mounts at the next start, because a mounted set is
+    never replaced in the process. The reasons: no build sets `maps.base_url` by default (decision 12), so the channel has no players but its
+    author's testing, and his behaviour is the spec for the port rather than a second rule he would have to work around; leaving keeps a client on the version the channel serves, the same
+    version a server checks its group against at every session create (decision 17), so a client and a server do not disagree inside
+    a run; and the rule is code (`DecideClient`, `src/core/map_session_pin.cpp`), not a protocol or a config contract, so changing it
+    later is one commit with its test (`src/core/tests/map_request_test.cpp`).
     **A client whose cache root another game process holds** (the player's own dedicated server on the same PC, a second client) runs no fetch worker, and every mount after the boot is the worker's, so it takes the old rule for that run: `MountOnDemandFor(is_server, root_busy)` is false and its boot mounts every cached map. Chosen over serving mounts without the worker because the boot mount is what such a client did before and reads files only; no mount is attempted under the other process's fetch, and nothing is fetched for that run. The PC edge takes the root lock at boot, before the rule is decided.
     **A session that states no pin** (`kUnpinned`) never makes the client leave for a version mismatch (the hold below can still leave on its timeout or a failed load), but nothing mounts at boot any more: a session whose
     level is a map this client lists and holds on disk (`not_asked`) asks for that map's mount in the same way, and the load waits for

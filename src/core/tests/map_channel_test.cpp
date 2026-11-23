@@ -465,7 +465,8 @@ void ACachedMapTheRequestMountsNowMountsDuringTheRun() {
 void AKeptMapIsTheCurrentVersion() {
   nevr_maps::FetchReport report;
   report.outcome = nevr_maps::FetchOutcome::kCached;
-  QCHECK(nevr_maps::RequestConsequence(report, /*named_map=*/true) == "your copy is the current version");
+  QCHECK(nevr_maps::RequestConsequence(report, /*named_map=*/true) ==
+         "your copy is the current version: a server running another version cannot be joined until it updates");
 }
 
 // The switch is read in one place: on demand a mount is limited to the ids asked for, else it grants everything cached.
@@ -496,7 +497,8 @@ void ListGroupsGrantsNothingAndListsNothingWithoutACache() {
 }
 
 // The fold a listing applies to the run's report: an id the listing names replaces its earlier row, the rows of other ids stay, and
-// a map this run has mounted never gains a not_mounted row (the listing is what plays after the next start, not a claim about a held map).
+// a map this run has mounted gains no not_mounted row (the listing is what plays after the next start, not a claim about a held map),
+// except mounted_other_version, which only a mounted map can have.
 void FoldListingReplacesTheListedIdsAndKeepsTheRestOfTheRun() {
   nevr_maps::MountReport run;
   run.mounted = {"a"};
@@ -517,7 +519,7 @@ void FoldListingReplacesTheListedIdsAndKeepsTheRestOfTheRun() {
   }
   QCHECK(b_stale);   // the listing's token for b replaced the earlier one
   QCHECK(z_kept);    // an id the listing does not name keeps its row
-  QCHECK(!a_listed);  // a mounted map is never listed as not mounted
+  QCHECK(!a_listed);  // a mounted map is never listed as not mounted, but for mounted_other_version (FoldListing)
 }
 
 // A listing grants nothing, so it can only say not_asked: it never judges a map. A refusal the run already holds for a map stays, so a

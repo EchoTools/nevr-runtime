@@ -1727,6 +1727,32 @@ TEST_F(OnDemandTest, AMapARequestMountedIsNeverEvictedByALaterRequest) {
 
 // A background pass's group mounts by the same rule as a request: what stored mounts beside a map that failed on its own; a whole
 // failure mounts nothing.
+// The stored newer version of a mounted map is the latest report's in the run, through a later mount (MergeMountReport) and a request's
+// listing (FoldListing); a report that settles the map (it mounts at its version) drops the row.
+TEST(SupersededVersions, TheRunKeepsTheLatestStoredVersionAndDropsItOnceSettled) {
+  MountReport run;
+  run.mounted = {"beta"};
+  MountReport later;
+  later.not_mounted = {{"beta", kMountedOtherVersionToken}};
+  later.superseded_versions = {{"beta", "1.1.0"}};
+  nevr_map_channel::MergeMountReport(run, later);
+  EXPECT_EQ(run.superseded_versions, (std::vector<std::pair<std::string, std::string>>{{"beta", "1.1.0"}}));
+  MountReport listing;
+  listing.listed = {{1, "beta"}};
+  listing.not_mounted = {{"beta", kMountedOtherVersionToken}};
+  listing.superseded_versions = {{"beta", "1.2.0"}};
+  nevr_map_channel::FoldListing(&run, listing);
+  EXPECT_EQ(run.superseded_versions, (std::vector<std::pair<std::string, std::string>>{{"beta", "1.2.0"}}));
+  std::string token;
+  for (const auto& row : run.not_mounted)
+    if (row.first == "beta") token = row.second;
+  EXPECT_EQ(token, kMountedOtherVersionToken) << "a listing keeps the token of a mounted map the channel updated";
+  MountReport settled;
+  settled.kept = {"beta"};
+  nevr_map_channel::MergeMountReport(run, settled);
+  EXPECT_TRUE(run.superseded_versions.empty());
+}
+
 TEST(StoredGroupsToMount, AGroupWhereOnlyAMapFailedMountsAndAWholeFailureDoesNot) {
   FetchReport partial;
   partial.group = "partial";
@@ -1740,6 +1766,22 @@ TEST(StoredGroupsToMount, AGroupWhereOnlyAMapFailedMountsAndAWholeFailureDoesNot
   whole.only_maps_failed = false;
   whole.failed_maps.clear();
   EXPECT_EQ(nevr_map_channel::StoredGroupsToMount({partial, whole}, /*mount_on_demand=*/false), std::vector<std::string>{"partial"});
+}
+
+// A map this launch mounted at 1.0.0, with 1.1.0 stored since: the mount names the stored version beside its mounted_other_version
+// token, and the session pin's view carries it, so a client leaving for the update can say which version it will play.
+TEST_F(OnDemandTest, AMountOfAnUpdatedMapNamesTheStoredVersionAndTheViewCarriesIt) {
+  channel.Publish("beta", "1.0.0", MakeSet(4, 'b'));
+  channel.Sign(1);
+  ASSERT_EQ(FetchOnDemand({"beta"}).maps_updated, 1u);
+  CacheMount launch(env, fs, config, mounter, nullptr);
+  ASSERT_TRUE(Mounted(launch.Mount({kGroup}, kNow), "beta"));
+  channel.Publish("beta", "1.1.0", MakeSet(4, 'c'));
+  channel.Sign(2);
+  ASSERT_EQ(FetchOnDemand({"beta"}).maps_updated, 1u);
+  const MountReport again = launch.Mount({kGroup}, kNow);
+  EXPECT_EQ(again.superseded_versions, (std::vector<std::pair<std::string, std::string>>{{"beta", "1.1.0"}}));
+  EXPECT_EQ(nevr_map_session_pin::ViewFromMount(again).superseded, again.superseded_versions);
 }
 
 TEST_F(OnDemandTest, OnlyTheNamedMapOfAGroupIsFetched) {
@@ -1999,7 +2041,7 @@ TEST_F(OnDemandTest, ACurrentMapIsNotToldOfASiblingSupersededByTheMount) {
   const Record* answer = env.FindRecord("map_request", "id", "alpha");
   ASSERT_NE(answer, nullptr);
   EXPECT_EQ(answer->Get("outcome"), "cached");
-  EXPECT_EQ(answer->Get("consequence"), "your copy is the current version");
+  EXPECT_EQ(answer->Get("consequence"), "your copy is the current version: a server running another version cannot be joined until it updates");
 }
 
 // Production's route again, with the sibling the other way round: beta is stored but not yet mounted, and the request's mount grants it
@@ -2022,7 +2064,7 @@ TEST_F(OnDemandTest, ACurrentMapIsNotToldOfASiblingGrantedByTheMount) {
   const Record* answer = env.FindRecord("map_request", "id", "alpha");
   ASSERT_NE(answer, nullptr);
   EXPECT_EQ(answer->Get("outcome"), "cached");
-  EXPECT_EQ(answer->Get("consequence"), "your copy is the current version");
+  EXPECT_EQ(answer->Get("consequence"), "your copy is the current version: a server running another version cannot be joined until it updates");
 }
 
 // A group request names no map, so its answer keeps everything its mount did: beta, stored and granted in this run, is told.

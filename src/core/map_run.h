@@ -146,6 +146,9 @@ struct MountReport {
   std::vector<std::pair<std::uint64_t, std::string>> listed;        // rad_hash(id) -> id, every map listed for this platform
   std::vector<std::pair<std::string, std::string>> not_mounted;     // (id, token) for skipped, deferred and refused
   std::vector<std::pair<std::string, std::string>> groups_refused;  // (group, token): its stored manifest did not verify
+  // (id, version) of each map skipped as mounted_other_version: the version the cache holds and the channel lists, newer than the one
+  // this run mounted. The session pin names it when a client leaves for it (reason updated).
+  std::vector<std::pair<std::string, std::string>> superseded_versions;
 };
 
 // Mounts the maps the given groups' stored manifests list, from the cache. `groups` is the latest first: a map two groups list is
