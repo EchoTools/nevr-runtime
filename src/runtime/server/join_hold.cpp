@@ -326,14 +326,22 @@ void MapsNoteUpdated(const std::string& group, const std::vector<std::string>& i
 }
 
 void MapsNoteCheckFailed(const std::string& group, const std::string& reason) {
+  const char* held_for = "";
+  std::string held_group;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!nevr_maps::FailedCheckGoesAhead(g_mountedGroups.count(group) != 0)) return;
     if (g_gate.Maps().Mounted(group) == nevr_maps::ServerMapHold::Step::kMounted) {
       g_mapsHolding.store(false, std::memory_order_release);
+    } else {
+      // A hold the failed check did not lift still keeps the joins waiting: the line says so, never that the session goes ahead (#2773).
+      held_for = nevr_maps::FailedCheckHeldFor(g_gate.Maps(), group);
+      held_group = g_gate.Maps().Group();
     }
   }
-  Log(EchoVR::LogLevel::Warning, "%s", nevr_maps::MapCheckFailedLine(group, reason).c_str());
+  const std::string line = held_for[0] != '\0' ? nevr_maps::MapCheckFailedHeldLine(group, reason, held_for, held_group)
+                                               : nevr_maps::MapCheckFailedLine(group, reason);
+  Log(EchoVR::LogLevel::Warning, "%s", line.c_str());
 }
 
 #ifdef NEVR_TEST_HOOKS

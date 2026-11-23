@@ -112,6 +112,23 @@ std::string MapCheckFailedLine(const std::string& group, const std::string& reas
          "session checks again)";
 }
 
+const char* FailedCheckHeldFor(const ServerMapHold& hold, const std::string& group) {
+  if (!hold.Holding()) return "";
+  if (hold.Group() != group) return "other_group";
+  return hold.StandsForUpdate() ? "update" : "";
+}
+
+std::string MapCheckFailedHeldLine(const std::string& group, const std::string& reason, const char* held_for,
+                                   const std::string& held_group) {
+  const std::string why = std::string(held_for) == "update"
+                              ? "the channel lists a new version of a map this server has mounted, so the hold stands until the "
+                                "session ends"
+                              : "the hold is for group " + held_group + ", whose own check decides when they go ahead";
+  return "[NEVR.MAPS] map check failed group=" + group + " reason=" + (reason.empty() ? std::string("unknown") : reason) +
+         " hold=kept held_for=" + held_for + " held_group=" + held_group +
+         " (the group's fetch failed as a whole, and the joins still wait: " + why + ")";
+}
+
 std::string MapGroupPartialLine(const std::string& group, const std::vector<std::pair<std::string, std::string>>& failed) {
   return "[NEVR.MAPS] map group partial group=" + group + " failed=" + FailedMapsText(failed) +
          " (these maps could not be stored; the rest of the group mounts, a failed map this server already mounts stays at "

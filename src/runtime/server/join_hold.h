@@ -66,7 +66,8 @@ void MapsNoteMounted(const std::string& group);
 void MapsNoteUpdated(const std::string& group, const std::vector<std::string>& ids);
 
 /// The fetch of `group` failed as a whole, for `reason` (the Warning names it). A mounted group's check lifts the hold with a
-/// Warning (the session goes ahead on what is mounted); a group never mounted keeps its hold to the timeout. Any thread.
+/// Warning (the session goes ahead on what is mounted); a hold it does not lift (for an update of the group, or for another group)
+/// stays, and the Warning says the joins still wait and why (#2773); a group never mounted keeps its hold to the timeout. Any thread.
 void MapsNoteCheckFailed(const std::string& group, const std::string& reason);
 
 #ifdef NEVR_TEST_HOOKS

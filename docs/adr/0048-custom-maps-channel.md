@@ -201,7 +201,8 @@ Every session create checks its group again, also when its maps are mounted (`Se
 mounted group is `kRecheck`, and the joins wait for the manifest check). A new version of a mounted map cannot be hosted in the
 process (a mounted set is never replaced: `mounted_other_version`), so the hold stands with no deadline until the session ends, and a
 `map update` Warning names the maps: the server hosts neither version. A failed check of a mounted group lifts the hold with a
-Warning (`FailedCheckGoesAhead`): the session goes ahead on what is mounted. The server does not exit on an update, and nothing
+Warning (`FailedCheckGoesAhead`): the session goes ahead on what is mounted. It does not lift the update's hold, or another group's
+(`FailedCheckHeldFor`): the joins keep waiting, and the Warning says so. The server does not exit on an update, and nothing
 restarts it by itself (KNOWN-WRONG #TBD).
 
 A server's group fetch never evicts a map this process mounted (`FetchScope::in_use`, set by `FetchServerGroup` in

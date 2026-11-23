@@ -200,7 +200,9 @@ because nothing mounts a cached map at boot; any other unpinned session is a sta
 - A map found at a new version while its old one is mounted cannot be mounted in the process (a mounted map is never replaced):
   a Warning `map update` names the maps, and the hold stands with no deadline until the session ends, so no join reaches the
   old version. The server hosts the new version after it is restarted. A failed check of a mounted group (`map check failed`)
-  lifts the hold, and the session goes ahead on what is mounted. KNOWN-WRONG #TBD: nothing restarts the server by itself.
+  lifts the hold, and the session goes ahead on what is mounted, unless a hold it does not lift still stands (the update's hold
+  above, or another group's): then the joins keep waiting, and the Warning says `hold=kept` and why
+  (`nevr_maps::FailedCheckHeldFor`). KNOWN-WRONG #TBD: nothing restarts the server by itself.
 - The hold lifts when the group mounts (`map hold released`) or times out (`map hold timeout`; the session then starts on
   stock content). It is separate from the levels hold (`network.join_hold_ms`, `docs/reference/join-hold.md`).
 - Without `maps.base_url` no request function is set, so no hold is armed.
@@ -242,7 +244,7 @@ All records carry the tag `[NEVR.MAPS]`. The full table, with each event's field
 | `map_pin status=off reason=<token>` | The session pin did not install; the token names the check that failed. |
 | `session group <outcome> group=<id>` | The lobby session's group, and whether a request was made. |
 | `map hold armed` / `map hold released` / `map hold timeout` | A server's maps hold: armed, lifted by the mount, or timed out. |
-| `map check group=<id>` / `map update group=<id> ids=<ids>` / `map check failed group=<id>` | A server's session create checks a mounted group: the check, a new version of mounted maps (joins wait until restart), a check that could not be made. |
+| `map check group=<id>` / `map update group=<id> ids=<ids>` / `map check failed group=<id>` | A server's session create checks a mounted group: the check, a new version of mounted maps (joins wait until restart), a check that could not be made (with `hold=kept held_for=<update\|other_group> held_group=<id>` when a hold still keeps the joins waiting). |
 | `signed_only group=<id> scripts_refused=<n>` | Scripts refused under `-require-signed-plugins`. |
 
 Map file contents are never logged. A script's bytes are never logged. A path or an owner is a quoted field.

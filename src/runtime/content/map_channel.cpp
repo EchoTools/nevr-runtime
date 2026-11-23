@@ -286,7 +286,8 @@ bool RequestServerGroup(const std::string& group) {
 // it for an update. Its progress goes to the join hold. Unless the fetch failed as a whole, what it stored mounts now, in this process
 // (a map that failed on its own is named in a Warning, and the rest of the group mounts), and the hold hears of the mount (an update
 // of a mounted map holds the joins). A fetch that failed as a whole mounts nothing: a group never mounted holds to its timeout, and
-// the Warning there says the session started without the maps; a mounted one goes ahead on what is mounted.
+// the Warning there says the session started without the maps; a mounted one goes ahead on what is mounted, unless a hold for an
+// update or another group still stands (nevr_maps::FailedCheckHeldFor).
 nevr_maps::FetchReport FetchServerGroup(State* st, const std::string& group, const std::function<bool()>& keep_going) {
   const std::string now = NowUtc();
   const nevr_maps::FetchProgressFn progress = [](const nevr_maps::FetchProgress& p) { nevr_map_hold::NoteFetchProgress(p); };

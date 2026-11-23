@@ -411,6 +411,49 @@ TEST_F(MapHoldTest, AFailedCheckDoesNotLiftAHoldForAnUpdate) {
   nevr_map_hold::NoteGroupMounted(kGroupText, Report({{"arena_a", nevr_maps::kMountedOtherVersionToken}}));
   nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
   EXPECT_TRUE(nevr_join_hold::MapsHoldingForTest());
+  // #2773: the Warning says the joins still wait, and why; it never says the session goes ahead.
+  EXPECT_EQ(Count(std::string("map check failed group=") + kGroupText + " reason=signature hold=kept held_for=update held_group=" + kGroupText,
+                  EchoVR::LogLevel::Warning),
+            1u);
+  EXPECT_EQ(CountAny("the hold stands until the session ends"), 1u);
+  EXPECT_EQ(CountAny("the session goes ahead"), 0u);
+}
+
+// #2773: a failed check of a group this process mounted, while the hold is for another session's group: the joins wait for that
+// group, and the Warning names it.
+TEST_F(MapHoldTest, AFailedCheckOfAnotherGroupSaysTheJoinsWaitForTheHeldGroup) {
+  constexpr const char* kOtherGroup = "0a030201-0605-0807-090a-0b0c0d0e0f10";
+  nevr_map_hold::SetRequestFetch(&FakeRequest);
+  nevr_map_hold::OnSessionCreate(kGroupText, kSession);
+  nevr_map_hold::NoteGroupMounted(kGroupText, Report());
+  nevr_map_hold::OnSessionCreate(kOtherGroup, kSession);
+  ASSERT_TRUE(nevr_join_hold::MapsHoldingForTest());
+  nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
+  EXPECT_TRUE(nevr_join_hold::MapsHoldingForTest());
+  EXPECT_EQ(Count(std::string("map check failed group=") + kGroupText + " reason=signature hold=kept held_for=other_group held_group=" +
+                      kOtherGroup,
+                  EchoVR::LogLevel::Warning),
+            1u);
+  EXPECT_EQ(CountAny(std::string("the hold is for group ") + kOtherGroup + ", whose own check decides"), 1u);
+  // A failed fetch that names no reason is logged as "unknown", as on the line it replaces.
+  nevr_map_hold::NoteFetchFailed(kGroupText, "");
+  EXPECT_EQ(CountAny(std::string("map check failed group=") + kGroupText + " reason=unknown hold=kept"), 1u);
+  EXPECT_EQ(CountAny("the session goes ahead"), 0u);
+}
+
+// #2773: once the other group's hold has lifted too, no hold keeps the joins waiting, so a failed check of a mounted group says the
+// session goes ahead, as it does with no hold at all.
+TEST_F(MapHoldTest, AFailedCheckAfterEveryHoldLiftedSaysTheSessionGoesAhead) {
+  constexpr const char* kOtherGroup = "0a030201-0605-0807-090a-0b0c0d0e0f10";
+  nevr_map_hold::SetRequestFetch(&FakeRequest);
+  nevr_map_hold::OnSessionCreate(kGroupText, kSession);
+  nevr_map_hold::NoteGroupMounted(kGroupText, Report());
+  nevr_map_hold::OnSessionCreate(kOtherGroup, kSession);
+  nevr_map_hold::NoteGroupMounted(kOtherGroup, Report());
+  ASSERT_FALSE(nevr_join_hold::MapsHoldingForTest());
+  nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
+  EXPECT_EQ(CountAny("hold=kept"), 0u);
+  EXPECT_EQ(CountAny("the session goes ahead"), 1u);
 }
 
 }  // namespace

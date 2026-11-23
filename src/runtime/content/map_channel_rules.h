@@ -67,11 +67,11 @@ inline std::string MountSummaryFields(const MountDecision& decision, const std::
 }
 
 /// What a dedicated server's fetch of one group does with its outcome. A fetch that failed as a whole tells the join hold
-/// (`note_failed`, with its reason) and mounts nothing: a group never mounted holds to its timeout, a mounted one goes ahead on what
-/// is mounted. Any other outcome mounts the group (`mount`), records it for the hold's release (the ledger), then registers its
-/// grants (`install`); when maps of its own failed (nevr_maps::MountsWhatStored), what stored mounts the same way and `note_partial`
-/// names the failed maps, so a server hosts the rest of its group. Returns `report` unchanged. Ported from C-Luddy's
-/// FetchServerGroup (fdfd7346e).
+/// (`note_failed`, with its reason) and mounts nothing: a group never mounted holds to its timeout, a mounted one goes ahead on
+/// what is mounted unless a hold for an update or another group still stands (nevr_maps::FailedCheckHeldFor). Any other outcome
+/// mounts the group (`mount`), records it for the hold's release (the ledger), then registers its grants (`install`); when maps
+/// of its own failed (nevr_maps::MountsWhatStored), what stored mounts the same way and `note_partial` names the failed maps, so
+/// a server hosts the rest of its group. Returns `report` unchanged. Ported from C-Luddy's FetchServerGroup (fdfd7346e).
 template <class NoteFailed, class Mount, class Install, class NotePartial>
 nevr_maps::FetchReport FinishServerGroup(const std::string& group, const nevr_maps::FetchReport& report, GrantLedger& ledger,
                                          NoteFailed&& note_failed, Mount&& mount, Install&& install, NotePartial&& note_partial) {

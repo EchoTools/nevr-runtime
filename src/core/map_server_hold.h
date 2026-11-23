@@ -61,7 +61,8 @@ inline SessionCheck SessionCheckFor(const std::string& group, bool mountedInProc
 
 // The check of a group this process mounted could not be made (its fetch failed): the session goes ahead on what is mounted, so an
 // unreachable channel never keeps a running server from hosting. A group never mounted has nothing to go ahead on: its hold
-// runs to its timeout (decision 17).
+// runs to its timeout (decision 17). A hold this does not lift (one for an update, or for another group: FailedCheckHeldFor) keeps
+// the joins waiting.
 inline bool FailedCheckGoesAhead(bool mountedInProcess) { return mountedInProcess; }
 
 // The server's hold, for one session's group. Holding = joins wait. It is armed at every session create that names a group: a
@@ -142,8 +143,18 @@ std::string MapCheckLine(const std::string& group, const std::string& session);
 std::string MapUpdateLine(const std::string& group, const std::vector<std::string>& ids);
 
 // The Warning when the check of a mounted group could not be made (the fetch failed as a whole, for `reason`, which is logged as
-// "unknown" when empty): the session goes ahead on what is mounted.
+// "unknown" when empty) and no hold keeps the joins waiting: the session goes ahead on what is mounted.
 std::string MapCheckFailedLine(const std::string& group, const std::string& reason);
+
+// What still keeps the joins waiting after a failed check of the mounted `group` did not lift `hold` (#2773): "update" when the hold
+// stands for a new version of this group's maps (StandsForUpdate, which no failed check lifts), "other_group" when the hold is for
+// another session group, and "" when no hold keeps them waiting, so the session goes ahead and MapCheckFailedLine is the line.
+const char* FailedCheckHeldFor(const ServerMapHold& hold, const std::string& group);
+
+// The Warning when the check of a mounted group could not be made and a hold still keeps the joins waiting (`held_for`, from
+// FailedCheckHeldFor, not empty; `held_group` the held group): says that they wait, and why, in place of MapCheckFailedLine.
+std::string MapCheckFailedHeldLine(const std::string& group, const std::string& reason, const char* held_for,
+                                   const std::string& held_group);
 
 // The Warning when a server's group fetch failed only by maps of its own ((id, reason) each, FetchReport::failed_maps): the rest of
 // the group mounts. Ported from C-Luddy's MapGroupPartialLine (fdfd7346e).
