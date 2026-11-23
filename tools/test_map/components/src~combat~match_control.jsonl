@@ -1,2 +1,3 @@
 {"component":"src/combat/match_control","dir":"src/combat/match_control"}
-{"file":"src/combat/match_control/match_control_announce_rules.h","tests":["build","gtest:test_match_control_announce_rules"]}
+{"file":"src/combat/match_control/match_control_announce_rules.h","tests":["build","gtest:test_match_control_announce_rules","gtest:test_match_control_asks_rules"]}
+{"file":"src/combat/match_control/match_control_asks_rules.h","tests":["build","gtest:test_match_control_asks_rules"]}

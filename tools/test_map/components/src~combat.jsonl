@@ -1,4 +1,4 @@
 {"component":"src/combat","dir":"src/combat"}
 {"file":"src/combat/CMakeLists.txt","tests":["build","go:cmd/test-map","go:internal/testmap"]}
 {"file":"src/combat/combat_host.h","tests":["build","gtest:test_combat_host"]}
-{"file":"src/combat/combat_messages.h","tests":["build","gtest:test_combat_messages","gtest:test_match_control_announce_rules"]}
+{"file":"src/combat/combat_messages.h","tests":["build","gtest:test_combat_messages","gtest:test_match_control_announce_rules","gtest:test_match_control_asks_rules"]}
