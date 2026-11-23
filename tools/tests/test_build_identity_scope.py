@@ -123,6 +123,17 @@ class IdentityScope(unittest.TestCase):
         self.assertEqual(set(carried), {"build_identity.cpp", "ws_bridge.cpp", "initialize.cpp", "host_identity.cpp"},
                          "another file now reads the identity: give it its definition in its CMakeLists.txt")
 
+    def test_every_compile_of_build_identity_is_given_the_build_type(self):
+        # build_identity.cpp reports CMAKE_BUILD_TYPE and falls back to "unknown-build-type" without it, so every compile
+        # of it (nevr_core in the shipped DLL, test_behavioral) must carry the define. The check is per compile edge: a
+        # target that drops the entry from its nevr_build_identity_define READS list fails here, not in a unit test.
+        compiles = [(outputs, block) for outputs, first, block in compile_edges()
+                    if pathlib.Path(first).name == "build_identity.cpp"]
+        self.assertGreaterEqual(len(compiles), 2, "the parser found too few compiles of build_identity.cpp")
+        missing = [outputs for outputs, block in compiles if not re.search(r"-DCMAKE_BUILD_TYPE=", block)]
+        self.assertEqual(missing, [], "compiles of build_identity.cpp without -DCMAKE_BUILD_TYPE: that build reports "
+                                      "unknown-build-type; add BUILD_TYPE to its nevr_build_identity_define READS")
+
     def test_every_edge_that_defines_a_macro_gives_it_the_same_value_and_the_values_belong_together(self):
         values: dict[str, set[str]] = {}
         for _, first, block in compile_edges():

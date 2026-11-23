@@ -2966,10 +2966,9 @@ if(BUILD_TESTING)
       # #741: plugin_loader registers its load filter with the hook.
       hook/dll_load_hook.cpp
     )
-    target_compile_definitions(test_behavioral PRIVATE NEVR_TEST_HOOKS NEVR_USE_MINHOOK
-      CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+    target_compile_definitions(test_behavioral PRIVATE NEVR_TEST_HOOKS NEVR_USE_MINHOOK)
     # build_identity.cpp is compiled again here, from src/core (nevr_core's definitions are another directory's).
-    nevr_build_identity_define(TARGET test_behavioral READS VERSION COMMIT_HASH COMMIT_FULL DESCRIBE
+    nevr_build_identity_define(TARGET test_behavioral READS VERSION COMMIT_HASH COMMIT_FULL DESCRIBE BUILD_TYPE
       SOURCES "${CMAKE_SOURCE_DIR}/src/core/build_identity.cpp")
     # Disable PCH — the test has its own stub headers and must not depend on
     # the nevr_runtime precompiled header (which pulls in MinHook, etc.).

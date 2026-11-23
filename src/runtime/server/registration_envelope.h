@@ -29,10 +29,11 @@ struct RegistrationParams {
   std::vector<std::string> features;      // what this server runs, e.g. "echocombat" (field 13, #2333)
 };
 
-/// "<git describe> (<commit> <build type> <provenance>)": the version field's content. The provenance word is
-/// "signed-release", "self-built", "dev" or "unchecked" (nevr_build_identity::Provenance, #842).
-std::string FormatRegistrationVersion(std::string_view gitDescribe, std::string_view gitCommit,
-                                      std::string_view buildType, std::string_view provenance);
+/// The version field's content: the build's one version (nevr_build_identity::Info::project_version, the string CMake
+/// stamps everywhere else, e.g. "6.19.1-dev.12+587c9f40f") with a leading "v". The service refuses a registration whose
+/// version is not valid semver 2.0.0 ("Game server version refused", minimum_version=2.0.0), and Go's semver.IsValid
+/// requires the "v". Build type and provenance are not part of it: they are not semver.
+std::string FormatRegistrationVersion(std::string_view projectVersion);
 
 gameservice::v1::Envelope BuildRegistrationEnvelope(const RegistrationParams& params);
 

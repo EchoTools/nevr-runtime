@@ -365,7 +365,7 @@ set_property(TARGET nevr_quest_runtime APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURR
 # The runtime's own NEVR-BUILD literal (core/build_identity.h): the version and the full commit, the same identity the PC
 # runtime embeds. A binary contains exactly one; the runtime's copy is the only one in this library.
 nevr_build_identity_define(TARGET nevr_quest_runtime
-  READS VERSION COMMIT_HASH COMMIT_FULL DESCRIBE
+  READS VERSION COMMIT_HASH COMMIT_FULL DESCRIBE BUILD_TYPE
   SOURCES "${NEVR_REPO_ROOT}/src/core/build_identity.cpp")
 # ConfigAlias on Quest (docs/adr/0048 decision 5). The lookup hook is built without exceptions (callback_thunk.h refuses
 # otherwise); its levels file, which allocates and catches, is built with them. The Quest's map mount (src/quest/cdn/map_mount.cpp,

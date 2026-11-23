@@ -12,6 +12,7 @@
 #           COMMIT_HASH   NEVR_GIT_COMMIT_HASH
 #           COMMIT_FULL   NEVR_GIT_COMMIT_FULL
 #           DESCRIBE      NEVR_GIT_DESCRIBE
+#           BUILD_TYPE    CMAKE_BUILD_TYPE (build_identity.cpp falls back to "unknown-build-type" without it)
 #
 # A file that reads a macro must be listed here, and a header must not read one: the definition is on the source
 # file, so a header's use would compile into files that were given none. tools/tests/test_build_identity_scope.py
@@ -35,9 +36,11 @@ function(nevr_build_identity_define)
       list(APPEND _definitions "NEVR_GIT_COMMIT_FULL=\"${GIT_COMMIT_HASH_FULL}\"")
     elseif(_what STREQUAL "DESCRIBE")
       list(APPEND _definitions "NEVR_GIT_DESCRIBE=\"${GIT_DESCRIBE}\"")
+    elseif(_what STREQUAL "BUILD_TYPE")
+      list(APPEND _definitions "CMAKE_BUILD_TYPE=\"${CMAKE_BUILD_TYPE}\"")
     else()
       message(FATAL_ERROR "nevr_build_identity_define(${_bi_TARGET}): cannot read '${_what}' "
-                          "(VERSION, COMMIT_HASH, COMMIT_FULL or DESCRIBE)")
+                          "(VERSION, COMMIT_HASH, COMMIT_FULL, DESCRIBE or BUILD_TYPE)")
     endif()
   endforeach()
   foreach(_source IN LISTS _bi_SOURCES)

@@ -3,7 +3,7 @@
 // The runtime checks its own Authenticode signature with the same verifier that vets plugins (plugin_signature.h,
 // the production policy of plugin_trust.h). The decision is pure (Decide); CheckOwnModule only reads the file this
 // code was loaded from and passes the verdict to Decide. Nothing here refuses to run: the result is a label, logged at
-// boot, carried in the server registration (nevr_build_identity::Provenance) and shown to players.
+// boot and held in nevr_build_identity::Provenance for this process; the server registration does not send it.
 //
 // Windows only (plugin_signature.h).
 
@@ -18,7 +18,7 @@
 namespace nevr_self_provenance {
 
 struct Result {
-  // The word the registration and the boot log carry: "signed-release", "self-built" or "dev".
+  // The word the boot log carries and nevr_build_identity::Provenance holds: "signed-release", "self-built" or "dev".
   const char* word = "unchecked";
   std::string version;  // the build's own version string (nevr_build_identity project_version)
   std::string reason;   // empty for a signed release; else why it is not one (a Verdict's Describe(), or "dev version")

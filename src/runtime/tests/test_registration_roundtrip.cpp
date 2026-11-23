@@ -22,6 +22,7 @@
 #include <cstring>
 #include <mutex>
 #include <random>
+#include <regex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -138,7 +139,7 @@ nevr_game_server::RegistrationParams SampleParams() {
   params.regionId = 0xAABBCCDDEEFF0011ULL;
   params.versionLock = 0x1122334455667788ULL;
   params.timeStepUsecs = 16667;
-  params.version = nevr_game_server::FormatRegistrationVersion("v4.2.0-5-gabc1234", "abc1234", "Release", "signed-release");
+  params.version = nevr_game_server::FormatRegistrationVersion("6.19.1-dev.12+587c9f40f");
   params.installedLevels = {0x576ed3f8428ebc4bULL, 0x0123456789abcdefULL};  // mpl_arena_a, and a value for the round trip
   params.regions = {"us-east", "eu_west"};
   params.guilds = {"111", "222"};
@@ -160,9 +161,8 @@ TEST(RegistrationEnvelope, CarriesEveryParameterAndAFormattedVersion) {
   EXPECT_EQ(r.region(), params.regionId);
   EXPECT_EQ(r.version_lock(), params.versionLock);
   EXPECT_EQ(r.time_step_usecs(), params.timeStepUsecs);
-  EXPECT_EQ(r.version(), "v4.2.0-5-gabc1234 (abc1234 Release signed-release)");  // #842: the provenance word rides last
-  EXPECT_EQ(nevr_game_server::FormatRegistrationVersion("v5.7.1-dev.3+abc1234", "abc1234", "Debug", "dev"),
-            "v5.7.1-dev.3+abc1234 (abc1234 Debug dev)");
+  EXPECT_EQ(r.version(), "v6.19.1-dev.12+587c9f40f");  // the build's one version, v-prefixed (valid semver)
+  EXPECT_EQ(nevr_game_server::FormatRegistrationVersion("5.7.1-dev.3+abc1234"), "v5.7.1-dev.3+abc1234");
   EXPECT_EQ(std::vector<uint64_t>(r.installed_levels().begin(), r.installed_levels().end()), params.installedLevels);
   EXPECT_EQ(std::vector<std::string>(r.regions().begin(), r.regions().end()), params.regions);
   EXPECT_EQ(std::vector<std::string>(r.guilds().begin(), r.guilds().end()), params.guilds);
@@ -175,6 +175,17 @@ TEST(RegistrationEnvelope, ServerWithNoFeaturesSendsNone) {
   params.features.clear();
   const gameservice::v1::Envelope envelope = nevr_game_server::BuildRegistrationEnvelope(params);
   EXPECT_EQ(envelope.game_server_registration().features_size(), 0);
+}
+
+// The service refuses a registration whose version is not valid semver 2.0.0 (minimum_version=2.0.0, the
+// "Game server version refused" line), and the one version the build stamps everywhere else must be the one it sends.
+// The form: a leading "v" (Go's semver.IsValid requires it), then MAJOR.MINOR.PATCH, optional pre-release and build metadata.
+TEST(RegistrationVersion, IsTheBuildsOneSemverVersion) {
+  const std::string projectVersion = "6.19.1-dev.12+587c9f40f";  // the form CMake sets PROJECT_VERSION to
+  const std::string version = nevr_game_server::FormatRegistrationVersion(projectVersion);
+  const std::regex semver(R"(^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$)");
+  EXPECT_TRUE(std::regex_match(version, semver)) << "not semver: " << version;
+  EXPECT_EQ(version, "v" + projectVersion);
 }
 
 TEST(RegistrationRoundTrip, FakeServerDbReceivesTheRegistrationAndTheClientParsesTheSuccess) {

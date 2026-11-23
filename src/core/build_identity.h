@@ -6,8 +6,9 @@
 /// Build identity — compile-time constants, never measured.
 ///
 /// This exists because the login payload carried no NEVR version information.
-/// The server registration already sends NEVR_GIT_DESCRIBE in its version field;
-/// the client login sent nothing. A version number a peer cannot verify is a
+/// The server registration sends the build's one version ("v" + project_version,
+/// FormatRegistrationVersion in runtime/server/registration_envelope.cpp); the client
+/// login sent nothing. A version number a peer cannot verify is a
 /// courtesy, not an identity — if two different binaries can present the same
 /// string, the string is not an identity and must not be treated as one (N112).
 ///
@@ -25,8 +26,9 @@ struct Info {
 
   /// git describe --tags --always --dirty, e.g. "v1.2.3-5-gabc1234-dirty".
   /// This is the single highest-value identity string — a tagged release
-  /// reports "v1.2.3", a build from a dirty tree reports "-dirty". Already
-  /// sent in the server registration; now also sent in the client login.
+  /// reports "v1.2.3", a build from a dirty tree reports "-dirty". Sent in the
+  /// client login. The server registration does not send it: its version field is
+  /// the build's one semver version (nevr_game_server::FormatRegistrationVersion).
   std::string git_describe;
 
   /// CMake build type: Debug, Release, RelWithDebInfo, MinSizeRel.
@@ -58,7 +60,8 @@ std::string MenuVersionLabel();
 
 /// How this runtime's own Authenticode signature checks out (#842): "signed-release", "self-built" or "dev", set once at
 /// boot by the runtime's self-check (src/runtime/ext/self_provenance.h). "unchecked" until that has run. This is the one
-/// field here that is measured at runtime, not compiled in; it is still written once, before any registration.
+/// field here that is measured at runtime, not compiled in. It is written once at boot. The server registration does not
+/// send it: its version field is the build's one semver version (nevr_game_server::FormatRegistrationVersion).
 const char* Provenance();
 void SetProvenance(const char* word);
 

@@ -4405,9 +4405,9 @@ verify: go-tools
         echo "bootstrap. Without it RedirectServiceUrl never fires (no login redirect)." >&2
         exit 1
     fi
-    # N112 — BuildIdentity: the client login and server registration now carry
-    # NEVR build identity (version, commit, git describe, build type) and a
-    # plugin manifest. These sensors prove the wiring is present and catch the
+    # N112 — BuildIdentity: the client login carries NEVR build identity (version, commit, git describe,
+    # build type) and a plugin manifest; the server registration sends the build's one semver version
+    # (FormatRegistrationVersion, N112c). These sensors prove the wiring is present and catch the
     # literals ("buildversion":631547, bare GIT_DESCRIBE) being restored by a
     # merge or refactor.
     #
@@ -4436,13 +4436,22 @@ verify: go-tools
         echo "nevr_plugins. The client login must send a plugin manifest (N112)." >&2
         exit 1
     fi
-    # N112c — server registration uses BuildIdentity (not bare GIT_DESCRIBE).
+    # N112c — the server registration sends the build's one semver version: FormatRegistrationVersion(buildId.project_version),
+    # read from nevr_build_identity::Get(), at both registration sites (the initial one and the re-registration).
     if ! grep -q 'nevr_build_identity::Get()' src/runtime/server/gameserver.cpp src/runtime/server/gameserver_serverdb.cpp; then
         echo "verify: FAIL — N112c: gameserver.cpp does not call nevr_build_identity::Get()." >&2
-        echo "The server registration version field must be enriched with commit" >&2
-        echo "hash and build type, not just bare GIT_DESCRIBE (N112)." >&2
+        echo "The server registration version field is the build's one semver version, read from the" >&2
+        echo "build identity (N112). The service refuses any other form (Game server version refused)." >&2
         exit 1
     fi
+    for n112c_file in src/runtime/server/gameserver_serverdb.cpp src/runtime/server/gameserver_callbacks.cpp; do
+        if ! grep -qF 'FormatRegistrationVersion(buildId.project_version)' "$n112c_file"; then
+            echo "verify: FAIL — N112c: $n112c_file does not set the registration version with" >&2
+            echo "FormatRegistrationVersion(buildId.project_version)." >&2
+            echo "The registration must send the build's one semver version, not a describe string or a parenthetical (N112)." >&2
+            exit 1
+        fi
+    done
     # N112d — BuildPluginManifestJson exists.
     if ! grep -q 'BuildPluginManifestJson' src/runtime/ext/plugin_loader.cpp; then
         echo "verify: FAIL — N112d: BuildPluginManifestJson() not found in" >&2

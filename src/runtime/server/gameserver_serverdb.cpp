@@ -361,7 +361,7 @@ VOID GameServerLib::RequestRegistration(INT64 serverId, CHAR*, EchoVR::SymbolId 
   if (externalIp.empty()) externalIp = internalIp;
 
   // Build protobuf registration request
-  const nevr_build_identity::Info& buildId = nevr_build_identity::Get();  // N112: commit hash and build type in the version
+  const nevr_build_identity::Info& buildId = nevr_build_identity::Get();  // N112: the version is the build's one semver version
   nevr_game_server::RegistrationParams params;
   params.loginSessionId = GuidToUuidString(nevr_login_session::Get());
   params.serverId = static_cast<uint64_t>(serverId);
@@ -370,8 +370,7 @@ VOID GameServerLib::RequestRegistration(INT64 serverId, CHAR*, EchoVR::SymbolId 
   params.regionId = regionId;
   params.versionLock = versionLock;
   params.timeStepUsecs = state.defaultTimeStepUsecs;
-  params.version = nevr_game_server::FormatRegistrationVersion(buildId.git_describe, buildId.git_commit, buildId.build_type,
-                                                               nevr_build_identity::Provenance());  // #842
+  params.version = nevr_game_server::FormatRegistrationVersion(buildId.project_version);
   nevr_game_server::FillRegistrationMetadata(params);  // #990: installed levels, regions, guilds
   const gameservice::v1::Envelope envelope = nevr_game_server::BuildRegistrationEnvelope(params);
 

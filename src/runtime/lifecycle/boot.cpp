@@ -935,7 +935,8 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
   nevr_load_timing::Install(nevr_join_hold::HooksLoadLevel());
 
   // The runtime's own signature (#842, ADR 0010): one line says whether this is the signed release or a self-built or dev
-  // build. The word is what the server registration carries (nevr_build_identity::Provenance). Reads the file, so it runs
+  // build. The word is held in nevr_build_identity::Provenance for this process; the server registration's version field is the
+  // build's one semver version (FormatRegistrationVersion), so the registration does not carry the word. Reads the file, so it runs
   // here, after the original PreprocessCommandLine call (N146), not in the preflight.
   {
     const nevr_build_identity::Info& buildId = nevr_build_identity::Get();
