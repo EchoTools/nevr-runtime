@@ -1,5 +1,6 @@
 #include "runtime/server/gameserver.h"
 #include "core/hex_dump.h"
+#include "core/remote_text.h"
 #include "core/curl_global.h"
 #include <atomic>
 #include <chrono>
@@ -399,7 +400,8 @@ void GameServerLib::PollPendingRegistration() {
   if (decision == nevr_upnp_announce::SendDecision::kCancel) {
     // An unregister or a graceful shutdown ran while the mapping was held: nothing is sent.
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.UPNP] held registration dropped: the server is unregistering or shutting down; nothing is sent");
+        "[NEVR.UPNP] held registration dropped server_id=%llu: the server is unregistering or shutting down; nothing is sent",
+        static_cast<unsigned long long>(pending->params.serverId));
     return;
   }
   const uint16_t rawPort = pending->broadcasterPort;
@@ -408,10 +410,12 @@ void GameServerLib::PollPendingRegistration() {
     return;
   }
   if (outcome == nevr_upnp_announce::Outcome::kFailed) {
+    // The cause is the mapping thread's error text (a what() or a system error): quoted and escaped, its full length beside it (Rule 4).
     const std::string& cause = pending->announce.Error();
+    const std::string shownCause = nevr_remote_text::Escape(cause);
     Log(EchoVR::LogLevel::Warning,
-        "[NEVR.GAMESERVER] UPnP port mapping failed (internal=%u external=%u) — using raw broadcaster port %u%s%s",
-        rawPort, pending->externalPort, rawPort, cause.empty() ? "" : " cause=", cause.c_str());
+        "[NEVR.GAMESERVER] UPnP port mapping failed (internal=%u external=%u) — using raw broadcaster port %u%s%s cause_len=%zu",
+        rawPort, pending->externalPort, rawPort, cause.empty() ? "" : " cause=", shownCause.c_str(), cause.size());
     SendInitialRegistration(*pending, pending->announce.ExternalIp(), rawPort, "failed");
     return;
   }
