@@ -1,0 +1,2 @@
+{"component":"src/combat/station","dir":"src/combat/station"}
+{"file":"src/combat/station/setalpha_targets.h","tests":["build","gtest:test_setalpha_targets"]}
