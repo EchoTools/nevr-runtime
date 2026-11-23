@@ -299,6 +299,8 @@ set(PATCHES_SOURCES
     "server/upnp.cpp"
     # The UPnP mapping a registration waits for, run off the game thread (server/upnp_announce.h).
     "server/upnp_announce.cpp"
+    # The ServerDB token a registration waits for, minted off the game thread (server/serverdb_token_wait.h).
+    "server/serverdb_token_wait.cpp"
     # #1737: the join hold on a dedicated server (pure logic in server/join_hold_rules.h).
     "server/join_hold.cpp"
     "server/map_hold.cpp"
@@ -447,6 +449,7 @@ set(PATCHES_HEADERS
     "server/lobby_settings_relay.h"
     "server/upnp.h"
     "server/upnp_announce.h"
+    "server/serverdb_token_wait.h"
     "server/constants.h"
     "server/event_ring_buffer.h"
     "server/telemetry_snapshot.h"
@@ -625,7 +628,7 @@ set_source_files_properties(lifecycle/crash_report_pe.cpp PROPERTIES SKIP_PRECOM
 set_source_files_properties(ext/plugin_manifest.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # #432: asset_registry.cpp builds the login's nevr_assets array with nlohmann-json; same arrangement.
 set_source_files_properties(patch/asset_registry.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-set_source_files_properties(log/url_diagnostics.cpp server/bearer_reconnect_auth.cpp server/websocket_client.cpp server/websocket_frame.cpp server/protobuf_transport.cpp server/session_success_dispatch.cpp server/callback_unregistration.cpp server/session_unregister.cpp server/main_thread_handoff.cpp server/serverdb_uri.cpp server/telemetry_streamer.cpp server/upnp.cpp server/upnp_announce.cpp server/gameserver.cpp server/gameserver_callbacks.cpp server/gameserver_telemetry.cpp server/gameserver_serverdb.cpp server/registration_envelope.cpp server/messages.cpp server/lobby_settings_relay.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(log/url_diagnostics.cpp server/bearer_reconnect_auth.cpp server/websocket_client.cpp server/websocket_frame.cpp server/protobuf_transport.cpp server/session_success_dispatch.cpp server/callback_unregistration.cpp server/session_unregister.cpp server/main_thread_handoff.cpp server/serverdb_uri.cpp server/telemetry_streamer.cpp server/upnp.cpp server/upnp_announce.cpp server/serverdb_token_wait.cpp server/gameserver.cpp server/gameserver_callbacks.cpp server/gameserver_telemetry.cpp server/gameserver_serverdb.cpp server/registration_envelope.cpp server/messages.cpp server/lobby_settings_relay.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # ws_bridge.cpp has no C-style casts (CPP-MINGW-ADDENDUM hard stop); keep it that way at compile time.
 # The property is directory-scoped, so the test target that compiles the same file gets it too.
@@ -1656,6 +1659,16 @@ if(BUILD_TESTING)
     target_include_directories(test_upnp_announce PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_upnp_announce PRIVATE GTest::gtest GTest::gtest_main)
     gtest_discover_tests(test_upnp_announce DISCOVERY_MODE PRE_TEST)
+
+    # The ServerDB token a registration waits for, minted off the game thread (server/serverdb_token_wait.h).
+    add_executable(test_serverdb_token_wait
+      tests/test_serverdb_token_wait.cpp
+      server/serverdb_token_wait.cpp)
+    set_source_files_properties(tests/test_serverdb_token_wait.cpp server/serverdb_token_wait.cpp
+      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_include_directories(test_serverdb_token_wait PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_serverdb_token_wait PRIVATE GTest::gtest GTest::gtest_main)
+    gtest_discover_tests(test_serverdb_token_wait DISCOVERY_MODE PRE_TEST)
 
     # Issue #38: entrant accessors read the lobby's live entrant array.
     add_executable(test_server_context
