@@ -309,6 +309,13 @@ class AnotherSpellingOfMain(SeedFixture):
         for name in ("build.ninja", "CMakeCache.txt"):
             path = self.build / name
             path.write_text(path.read_text().replace(str(self.main), str(self.alias)))
+        # Built again in that spelling from nothing, so .ninja_log records the commands and outputs as a tree configured
+        # through the link does (a rebuild over the old log would keep the main checkout's spelling for some edges).
+        for path in self.build.iterdir():
+            if path.name not in ("build.ninja", "CMakeCache.txt"):
+                path.unlink()
+        subprocess.run(["ninja", "-C", str(self.build)], check=True, capture_output=True)
+        self.assertEqual(pending_steps(self.build)[0], [])
 
     def assert_seeded_to_worktree(self, result):
         self.assertEqual(result.status, "seeded", result)
@@ -381,6 +388,11 @@ class UnknownBinaryFile(SeedFixture):
         self.assertIn("blob.dat", result.reason)
         self.assertFalse(self.wt_build().exists())
 
+    def test_a_rust_archive_that_embeds_the_main_checkout_path_is_carried_over_as_it_is(self):
+        # A binary by suffix, like .a: its embedded path is kept, by design (the module docstring, "What is not carried").
+        (self.build / "libx.rlib").write_bytes(b"!<arch>\n\0\1" + str(self.main).encode() + b"/x\0")
+        self.assertEqual(self.seed().status, "seeded")
+
     def test_the_worktrees_own_path_is_not_taken_for_the_main_checkouts_when_it_is_inside_it(self):
         inside = self.main / ".claude" / "worktrees" / "inside"
         git(self.main, "worktree", "add", "-q", "--no-track", "-b", "inside", str(inside))
@@ -398,6 +410,37 @@ class MainGivenThroughALink(SeedFixture):
         result = self.tool.seed(alias, self.wt, self.PRESET)
         self.assertEqual(result.status, "seeded", result)
         self.assertEqual(pending_steps(self.wt_build())[0], [])
+
+
+class RewriteSpellings(unittest.TestCase):
+    """The spelling rewriter and the spelling set, on bytes and on paths: no checkout is built."""
+
+    def setUp(self):
+        self.tool = load_tool()
+        self.base = pathlib.Path(tempfile.mkdtemp(prefix="seed-spellings-test-"))
+        self.addCleanup(shutil.rmtree, self.base)
+
+    def test_a_spelling_is_rewritten_at_a_path_boundary_only(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"x=/a/main/src y=/a/main-work z=/a/mainx"), (b"x=/w/src y=/a/main-work z=/a/mainx", 1))
+
+    def test_the_longest_spelling_is_replaced_whole_when_another_extends_it(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main", "/a/main/src/.."], "/w")
+        self.assertEqual(rewrite(b"/a/main/src/../q")[0], b"/w/q")
+
+    def test_a_backslash_in_the_new_path_is_written_as_it_is(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w\\1")
+        self.assertEqual(rewrite(b"/a/main/x")[0], b"/w\\1/x")
+
+    def test_a_candidate_is_a_spelling_only_when_it_resolves_to_the_checkout(self):
+        main = self.base / "main"
+        main.mkdir()
+        other = self.base / "other"
+        other.mkdir()
+        link = self.base / "link"
+        link.symlink_to(main)
+        spellings = self.tool.checkout_spellings(main.resolve(), [str(link), str(other), None, ""])
+        self.assertEqual(spellings, {str(main.resolve()), str(link)})
 
 
 class GitEnvironment(SeedFixture):

@@ -32,11 +32,15 @@ given the epoch as its mtime, older than CMakeLists.txt, so ninja regenerates th
 identity readers, what links them and the differing sources rebuild; the rest of the copy is kept. A tree at the
 worktree's own commit and configured clean is copied as it is.
 
-The copy is scanned before it is moved into place. The checkout path is rewritten only as the tool knows it (the
-resolved path); a tree configured through another spelling of it (a link to the checkout) would keep that
-spelling in build.ninja and regenerate the main checkout's tree. Every file of the copy that does not have a binary
-suffix is searched for the spellings of the main checkout's path (the resolved one, the one given, the one in
-CMakeCache.txt), with the worktree's own path set aside (a worktree under the main checkout contains it); a hit
+The checkout path is rewritten in every spelling that resolves to the checkout: the resolved path, the path the caller
+gave and the CMAKE_HOME_DIRECTORY of CMakeCache.txt, when a link names the same checkout (a tree configured through a
+link would otherwise keep that spelling in build.ninja and regenerate the main checkout's tree). A spelling is only
+taken at a path-component boundary, and the longest first. A path that resolves to another checkout is not rewritten,
+and the cache check refuses a tree configured for another checkout.
+
+The copy is scanned before it is moved into place. Every file of the copy that does not have a binary
+suffix is searched for the spellings of the main checkout's path (the same set the rewrite uses),
+with the worktree's own path set aside (a worktree under the main checkout contains it); a hit
 means the copy is not moved into place and nothing is kept.
 
 What is not carried: objects built in the main checkout keep the main checkout's path in anything they embed
@@ -68,7 +72,7 @@ from owned_remove import Refused, remove_checked_tree  # noqa: E402
 # A file with one of these suffixes is never read as text (objects, archives, images, packages).
 BINARY_SUFFIXES = frozenset({
     ".o", ".obj", ".a", ".lib", ".exe", ".dll", ".dbg", ".pdb", ".gch", ".pch", ".so", ".dylib", ".zip", ".gz",
-    ".xz", ".zst", ".tar", ".png", ".ico", ".bin", ".res", ".pyc",
+    ".xz", ".zst", ".tar", ".png", ".ico", ".bin", ".res", ".pyc", ".rlib", ".rmeta",
 })
 DEPS_SIGNATURE = b"# ninjadeps\n"
 DEPS_VERSION = 4
@@ -142,17 +146,36 @@ def command_hash(data: bytes) -> int:
     return _mix(a ^ _SECRET[0] ^ n, b ^ _SECRET[1])
 
 
-def path_rewriter(old: str, new: str):
-    """bytes -> (bytes, count): `old` becomes `new` where `old` ends at a path-component boundary."""
-    pattern = re.compile(re.escape(old.encode()) + rb"(?![\w.+-])")
+def spellings_rewriter(olds, new: str):
+    """bytes -> (bytes, count): every path in `olds` becomes `new` where it ends at a path-component boundary. The
+    longest spelling is tried first, so a spelling that is the start of another is never taken for it."""
+    ordered = sorted(set(olds), key=len, reverse=True)
+    pattern = re.compile(b"(?:" + b"|".join(re.escape(o.encode()) for o in ordered) + rb")(?![\w.+-])")
+    needles = [o.encode() for o in ordered]
     replacement = new.encode().replace(b"\\", b"\\\\")
 
     def rewrite(data: bytes) -> tuple[bytes, int]:
-        if old.encode() not in data:
+        if not any(needle in data for needle in needles):
             return data, 0
         return pattern.subn(replacement, data)
 
     return rewrite
+
+
+def path_rewriter(old: str, new: str):
+    """bytes -> (bytes, count): `old` becomes `new` where `old` ends at a path-component boundary."""
+    return spellings_rewriter([old], new)
+
+
+def checkout_spellings(main: pathlib.Path, candidates) -> set[str]:
+    """Every spelling of the main checkout's path: the resolved path, and each candidate (an absolute path the caller
+    or the cache gives) whose resolved path is that checkout. A link to the checkout is one of them; a path to another
+    checkout is not."""
+    found = {str(main)}
+    for candidate in candidates:
+        if candidate and pathlib.Path(candidate).resolve() == main:
+            found.add(candidate)
+    return found
 
 
 def rewrite_deps_log(data: bytes, rewrite) -> tuple[bytes, int]:
@@ -431,7 +454,8 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
             raise SeedError(f"copying {src} failed: {proc.stderr.strip()}")
         if _fingerprint(src) != before:
             return Result("not-seeded", f"{src} changed while it was being copied (a build started?); nothing was kept")
-        rewrite = path_rewriter(str(main), str(worktree))
+        spellings = checkout_spellings(main, [given, _cache_value(src / "CMakeCache.txt", "CMAKE_HOME_DIRECTORY")])
+        rewrite = spellings_rewriter(spellings, str(worktree))
         log_text = (staging / ".ninja_log").read_text()
         outputs = {f.split("\t")[3] for f in log_text.splitlines()[1:] if f.count("\t") == 4}
         hashes = command_hash_map(ninja, staging, outputs, rewrite)
@@ -450,7 +474,6 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
             # ninja regenerates the build when build.ninja is older than one of its inputs (the CMakeLists.txt files
             # of the worktree, which are newer than the epoch). The main checkout's mtime may not be older than them.
             os.utime(staging / "build.ninja", ns=(0, 0))
-        spellings = {str(main), given, _cache_value(src / "CMakeCache.txt", "CMAKE_HOME_DIRECTORY") or str(main)}
         left = leftover_main_path(staging, spellings, worktree)
         if left:
             return Result("not-seeded", f"the copy still names the main checkout after the rewrite ({left}): that tree was configured "
