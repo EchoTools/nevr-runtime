@@ -102,7 +102,9 @@ bool MapRequests::Queue(const std::string& group, const std::string& id, std::st
   nevr_cdn::Env& env = env_;
   const bool queued = queue_.Request(
       group,
-      [&env, group, id](const FetchReport& report) {
+      [&env, group, id](const FetchReport& group_report) {
+        // A named map is answered by its own part of the pass (ReportForMap); a group request by the pass.
+        const FetchReport report = id.empty() ? group_report : ReportForMap(group_report, id);
         const bool failed = report.outcome == FetchOutcome::kFailed;
         env.Event(failed ? nevr_cdn::EventLevel::kWarn : nevr_cdn::EventLevel::kInfo, "map_request",
                   {{"outcome", FetchOutcomeName(report.outcome)},
@@ -144,10 +146,11 @@ bool MapRequests::RunNext(const Fetch& fetch) {
       }
     }
     FetchReport report = fetch(group, scope);
-    // A join held for a named map leaves at once on a failed fetch instead of waiting out its timeout (core/map_session_pin.h).
-    if (report.outcome == FetchOutcome::kFailed) {
-      const std::string consequence = RequestConsequence(report, true);
-      for (const std::string& id : scope.ids) nevr_map_session_pin::NoteFetchFailed(id, consequence);
+    // A join held for a named map leaves at once when that map failed, instead of waiting out its timeout (core/map_session_pin.h).
+    // Another map's failure in the same pass fails no hold: the map that stored mounts (MountsWhatStored).
+    for (const std::string& id : scope.ids) {
+      const FetchReport own = ReportForMap(report, id);
+      if (own.outcome == FetchOutcome::kFailed) nevr_map_session_pin::NoteFetchFailed(id, RequestConsequence(own, true));
     }
     return report;
   });

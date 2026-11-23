@@ -206,6 +206,79 @@ TEST_F(MapRunTest, TwoNewMapsShareOneBudget) {
   EXPECT_FALSE(Cached("gamma"));
 }
 
+// A map with no room is the pass's only failure: the report names it and says no other part failed, and each asked map's own view
+// of the report is its own outcome (ReportForMap). An asked map the manifest does not list fails the whole fetch, before any map is
+// planned, so it names no map of its own and every asked map failed with it. Ported from C-Luddy's FailedConsequenceFor (fdfd7346e).
+TEST_F(MapRunTest, AMapWithNoRoomIsTheOnlyFailureTheReportNames) {
+  channel.Publish("gamma", "1.0.0", MakeSet(kSmallMap, 'c'));
+  channel.Publish("delta", "1.0.0", MakeSet(kSmallMap, 'd'));
+  channel.Sign(1);
+  env.device.free_bytes = FreeFor(MakeSet(kSmallMap, 'c').size());  // a storage share that holds exactly one small map
+  const FetchReport fetched = FetchOnDemand({"gamma", "delta"}, kNow);
+  ASSERT_EQ(fetched.reason, "over_budget");
+  EXPECT_TRUE(fetched.only_maps_failed);
+  EXPECT_EQ(fetched.failed_maps, (std::vector<std::pair<std::string, std::string>>{{"gamma", "over_budget"}}));
+  EXPECT_TRUE(nevr_maps::MountsWhatStored(fetched));
+  EXPECT_EQ(nevr_maps::ReportForMap(fetched, "delta").outcome, FetchOutcome::kFetched);
+  EXPECT_EQ(nevr_maps::ReportForMap(fetched, "delta").reason, "");
+  EXPECT_EQ(nevr_maps::ReportForMap(fetched, "gamma").outcome, FetchOutcome::kFailed);
+  EXPECT_EQ(nevr_maps::ReportForMap(fetched, "gamma").reason, "over_budget");
+
+  const FetchReport unlisted = FetchOnDemand({"zeta", "delta"}, kNow);
+  ASSERT_EQ(unlisted.reason, "not_listed");
+  EXPECT_FALSE(unlisted.only_maps_failed);
+  EXPECT_TRUE(unlisted.failed_maps.empty());
+  EXPECT_FALSE(nevr_maps::MountsWhatStored(unlisted));
+  EXPECT_EQ(nevr_maps::ReportForMap(unlisted, "delta").outcome, FetchOutcome::kFailed);
+  EXPECT_EQ(nevr_maps::ReportForMap(unlisted, "delta").reason, "not_listed");
+  EXPECT_TRUE(nevr_maps::MountsWhatStored(Fetch()));
+}
+
+// A map whose own download fails (a piece that never matches its hash) is a failure of that map only: the other map of the group
+// stores, and the report names the failed one with its reason.
+TEST_F(MapRunTest, AMapWhoseDownloadFailsIsTheOnlyFailureBesideAMapThatStored) {
+  channel.Publish("alpha", "1.0.0", MakeSet(2, 'a'));
+  const Package& q = channel.Publish("beta", "1.0.0", MakeSet(2, 'q'));
+  channel.Sign(1);
+  env.corrupt_times[std::string(kBase) + "blobs/sha256/" + q.members[0].pieces[1].sha256] = 4;  // past the three retries
+  const FetchReport fetched = Fetch();
+  EXPECT_EQ(fetched.reason, "piece_hash");
+  EXPECT_EQ(fetched.maps_updated, 1u);
+  EXPECT_TRUE(Cached("alpha"));
+  EXPECT_TRUE(fetched.only_maps_failed);
+  EXPECT_EQ(fetched.failed_maps, (std::vector<std::pair<std::string, std::string>>{{"beta", "piece_hash"}}));
+}
+
+// Each failed map is answered with its own reason, not the pass's first one.
+TEST(ReportForMap, EachFailedMapHasItsOwnReason) {
+  FetchReport report;
+  report.outcome = FetchOutcome::kFailed;
+  report.reason = "over_budget";
+  report.only_maps_failed = true;
+  report.failed_maps = {{"gamma", "over_budget"}, {"delta", "piece_hash"}};
+  EXPECT_EQ(nevr_maps::ReportForMap(report, "delta").reason, "piece_hash");
+  EXPECT_EQ(nevr_maps::ReportForMap(report, "gamma").reason, "over_budget");
+}
+
+// A pass that a stop ends after one of its maps failed is not one where only maps failed: what it stored does not mount.
+TEST_F(MapRunTest, AStopAfterAMapFailedIsAWholeFailure) {
+  channel.Publish("gamma", "1.0.0", MakeSet(kSmallMap, 'c'));
+  channel.Publish("delta", "1.0.0", MakeSet(kSmallMap, 'd'));
+  channel.Sign(1);
+  env.device.free_bytes = FreeFor(MakeSet(kSmallMap, 'c').size());  // room for delta only: gamma fails over_budget at the plan
+  int gets = 0;
+  env.allow_get = [&] {
+    if (++gets > 1) keep = false;  // the manifest, then the stop: delta's download never runs
+    return true;
+  };
+  const FetchReport stopped = FetchOnDemand({"gamma", "delta"}, kNow);
+  EXPECT_EQ(stopped.reason, "cancelled");
+  ASSERT_FALSE(stopped.failed_maps.empty());
+  EXPECT_EQ(stopped.failed_maps.front(), (std::pair<std::string, std::string>{"gamma", "over_budget"}));
+  EXPECT_FALSE(stopped.only_maps_failed);
+  EXPECT_FALSE(nevr_maps::MountsWhatStored(stopped));
+}
+
 // Each new map takes the next victim, not the one before it: with no room, gamma evicts alpha and delta must then evict beta.
 TEST_F(MapRunTest, EachNewMapTakesTheNextVictim) {
   channel.Publish("alpha", "1.0.0", MakeSet(kSmallMap, 'a'));
@@ -1559,6 +1632,31 @@ class OnDemandTest : public MapRunTest {
     EXPECT_EQ(answer->Get("outcome"), "fetched");
     EXPECT_EQ(answer->Get("consequence"), "the map is stored and mounts during this run: join the session again when it is ready");
   }
+  // A request for two new maps with room for one: the one that stored mounts in this run and is answered as fetched, the other is
+  // answered as failed with its own reason. Ported from C-Luddy's FailedConsequenceFor (fdfd7346e).
+  void PartialRequestCase() {
+    channel.Sign(1);
+    CacheMount launch(env, fs, config, mounter, nullptr);
+    EXPECT_TRUE(launch.Mount({kGroup}, kNow).mounted.empty());
+    channel.Publish("gamma", "1.0.0", MakeSet(kSmallMap, 'c'));
+    channel.Publish("delta", "1.0.0", MakeSet(kSmallMap, 'd'));
+    channel.Sign(2);
+    env.device.free_bytes = FreeFor(MakeSet(kSmallMap, 'c').size());  // room for one: delta, first in id order
+    MapRequests requests(env);
+    std::string reason;
+    ASSERT_TRUE(requests.RequestGroup(kGroup, &reason)) << reason;
+    ASSERT_TRUE(requests.RequestMap("gamma", &reason)) << reason;
+    ASSERT_TRUE(requests.RequestMap("delta", &reason)) << reason;
+    ServeWithLaunchMount(requests, launch, /*unscoped=*/false);
+    const Record* stored = env.FindRecord("map_request", "id", "delta");
+    ASSERT_NE(stored, nullptr);
+    EXPECT_EQ(stored->Get("outcome"), "fetched");
+    EXPECT_EQ(stored->Get("consequence"), "the map is stored and mounts during this run: join the session again when it is ready");
+    const Record* refused = env.FindRecord("map_request", "id", "gamma");
+    ASSERT_NE(refused, nullptr);
+    EXPECT_EQ(refused->Get("outcome"), "failed");
+    EXPECT_EQ(refused->Get("reason"), "over_budget");
+  }
   // The worker: runs each queued request with the fetch its scope asks for, until none waits.
   void Serve(MapRequests& requests) {
     while (requests.RunNext([this](const std::string& group, const FetchScope& scope) {
@@ -1567,6 +1665,25 @@ class OnDemandTest : public MapRunTest {
     }
   }
 };
+
+TEST_F(OnDemandTest, AMapThatStoredBesideOneThatHadNoRoomMountsAndIsAnsweredFetched) { PartialRequestCase(); }
+
+// A background pass's group mounts by the same rule as a request: what stored mounts beside a map that failed on its own; a whole
+// failure mounts nothing.
+TEST(StoredGroupsToMount, AGroupWhereOnlyAMapFailedMountsAndAWholeFailureDoesNot) {
+  FetchReport partial;
+  partial.group = "partial";
+  partial.outcome = FetchOutcome::kFailed;
+  partial.reason = "over_budget";
+  partial.only_maps_failed = true;
+  partial.failed_maps = {{"gamma", "over_budget"}};
+  partial.maps_updated = 1;
+  FetchReport whole = partial;
+  whole.group = "whole";
+  whole.only_maps_failed = false;
+  whole.failed_maps.clear();
+  EXPECT_EQ(nevr_map_channel::StoredGroupsToMount({partial, whole}, /*mount_on_demand=*/false), std::vector<std::string>{"partial"});
+}
 
 TEST_F(OnDemandTest, OnlyTheNamedMapOfAGroupIsFetched) {
   channel.Publish("alpha", "1.0.0", MakeSet(4, 'a'));

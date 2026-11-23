@@ -16,9 +16,11 @@
 
 #include "core/cargo_session_pin.h"
 #include "core/map_run.h"
+#include "core/map_request.h"
 #include "core/map_server_hold.h"
 #include "core/resource_set_registry.h"
 #include "nevr/symbol_hash.h"
+#include "quest/tests/cdn_fake_env.h"
 
 namespace {
 
@@ -1162,6 +1164,39 @@ TEST_F(MapJoinHold, ARefusedMountOfTheHeldMapLeavesAtOnceAndAnotherMapsRefusalDo
   EXPECT_EQ(game.notices[0].second, "Map arena_c could not be loaded this run. See the nevr log.");
   EXPECT_EQ(game.replays, 0);
   EXPECT_EQ(game.Count(sp::PinEventKind::kHoldReleased), 0u);
+}
+
+// One map's failure in a request's fetch fails that map's hold only: the held map that the same fetch stored is not told it failed
+// (the request's mount serves it). A failure of the whole fetch (here the manifest's signature) still fails every map it named.
+// Ported from C-Luddy's FailedConsequenceFor (fdfd7346e).
+TEST_F(MapJoinHold, AnotherMapsFailureInTheSameFetchLeavesTheHoldAndAWholeFailureEndsIt) {
+  ArenaCSession();
+  ASSERT_TRUE(sp::HoldLoadBegin(game));
+  cdn_test::FakeEnv env;
+  nevr_maps::MapRequests requests(env);
+  std::string reason;
+  ASSERT_TRUE(requests.RequestGroup("grp", &reason)) << reason;
+  ASSERT_TRUE(requests.RequestMap("arena_c", &reason)) << reason;
+  ASSERT_TRUE(requests.RequestMap("arena_z", &reason)) << reason;
+  nevr_maps::FetchReport partial;
+  partial.outcome = nevr_maps::FetchOutcome::kFailed;
+  partial.reason = "over_budget";
+  partial.only_maps_failed = true;
+  partial.failed_maps = {{"arena_z", "over_budget"}};
+  ASSERT_TRUE(requests.RunNext([&](const std::string&, const nevr_maps::FetchScope&) { return partial; }));
+  sp::TickWith(game);
+  EXPECT_EQ(game.First(sp::PinEventKind::kSkew), nullptr) << "arena_c stored: its hold waits for the mount";
+  EXPECT_EQ(game.schedule_calls, 0);
+
+  ASSERT_TRUE(requests.RequestMap("arena_c", &reason)) << reason;
+  nevr_maps::FetchReport whole;
+  whole.outcome = nevr_maps::FetchOutcome::kFailed;
+  whole.reason = "signature";
+  ASSERT_TRUE(requests.RunNext([&](const std::string&, const nevr_maps::FetchScope&) { return whole; }));
+  sp::TickWith(game);
+  const sp::PinEvent* leave = game.First(sp::PinEventKind::kSkew);
+  ASSERT_NE(leave, nullptr);
+  EXPECT_EQ(leave->reason, "fetch_failed");
 }
 
 // A refusal before the hold armed is an earlier mount's: it never ends a hold armed after it (the next grant may mount).

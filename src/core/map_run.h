@@ -200,7 +200,23 @@ struct FetchReport {
   // Set by the request pass after its mount (core/map_request_serve.h), never by FetchGroup: the maps that mount granted in this run,
   // and the maps the mount found mounted at another version (kMountedOtherVersionToken), whose stored version applies at the next start.
   std::vector<std::string> mounted_now, superseded;
+  // Each map this pass could not store for a reason of its own ((id, reason), in the order they failed: no room for it, its
+  // download or its package failed), and whether those are the pass's only failures (`only_maps_failed`: the manifest verified,
+  // the index was written and nothing stopped the pass). An asked map the manifest does not list fails the whole fetch, not a map.
+  // Ported from C-Luddy's FetchReport::failed_maps (fdfd7346e).
+  std::vector<std::pair<std::string, std::string>> failed_maps;
+  bool only_maps_failed = false;
 };
+
+// True when what `report`'s pass stored may mount: the pass did not fail, or only maps of its own failed (each other map it stored
+// is whole and verified under the verified manifest). The one rule a client's request, a background pass and a server's group
+// mount by (core/map_request_serve.h, runtime/content/map_channel_rules.h).
+bool MountsWhatStored(const FetchReport& report);
+
+// The report as one asked map `id` sees it: when only maps failed, a map that did not fail is the pass's success (kFetched when the
+// pass stored a map, else kCached) and a failed one fails with its own reason; any other report is every map's as it is. The request
+// entry answers and fails each named map by it (core/map_request.cpp). Ported from C-Luddy's FailedConsequenceFor (fdfd7346e).
+FetchReport ReportForMap(const FetchReport& report, const std::string& id);
 
 // Which of a group's listed maps one fetch stores. By default every listed map (a dedicated server's group, ADR 0048 decision 13).
 // On demand (a client's pass and its request entry, ADR 0048 decision 16): only the ids named here, and the maps the cache already

@@ -696,7 +696,9 @@ class FetchRun {
     std::string why = reason;
     // The index records what is in place whatever ended the pass, so a stopped pass keeps its group's list and its staging.
     if (dirty_ && !WriteCacheIndex(env_, config_.dir, index_) && why.empty()) why = "index_write";
+    const bool maps_only = why.empty() && !report_.failed_maps.empty();
     if (why.empty() && !first_map_failure_.empty()) why = first_map_failure_;
+    report_.only_maps_failed = maps_only;
     report_.reason = why;
     report_.outcome = !why.empty() ? FetchOutcome::kFailed
                                    : (report_.maps_updated > 0 ? FetchOutcome::kFetched : FetchOutcome::kCached);
@@ -1324,7 +1326,7 @@ class FetchRun {
       const auto listed = manifest.maps.find(asked);
       if (listed != manifest.maps.end() && listed->second.platforms.count(config_.platform) != 0) continue;
       env_.Event(EventLevel::kWarn, "map_plan", {{"group", group_}, {"id", asked}, {"reason", "not_listed"}});
-      MapFailed("not_listed");
+      WholeFetchFailed("not_listed");
       return;
     }
     std::uint64_t planned = 0;
@@ -1389,7 +1391,7 @@ class FetchRun {
     std::vector<std::string> evicted;
     for (const Planned& p : candidates) {
       if (!MakeRoom(p.id, p.entry->bytes, &room, &next, &evicted)) {
-        MapFailed("over_budget");
+        MapFailed(p.id, "over_budget");
         continue;
       }
       planned += p.entry->bytes;
@@ -1405,7 +1407,14 @@ class FetchRun {
     }
   }
 
-  void MapFailed(const std::string& reason) {
+  // A failure of one map: the rest of the pass goes on, and the report names it.
+  void MapFailed(const std::string& id, const std::string& reason) {
+    if (first_map_failure_.empty()) first_map_failure_ = reason;
+    report_.failed_maps.emplace_back(id, reason);
+  }
+  // A failure that fails the whole fetch while planning its maps (an asked map the manifest does not list): no map of its own, so
+  // failed_maps stays empty and the pass is not one where only maps failed.
+  void WholeFetchFailed(const std::string& reason) {
     if (first_map_failure_.empty()) first_map_failure_ = reason;
   }
 
@@ -1485,7 +1494,7 @@ class FetchRun {
     auto fail = [&](const char* event, const std::string& why, bool failure = true) {
       env_.Event(why == "cancelled" ? EventLevel::kInfo : EventLevel::kWarn, event,
                  {{"id", id}, {"version", entry.version}, {"reason", why}});
-      if (failure) MapFailed(why);
+      if (failure) MapFailed(id, why);
     };
     std::string index_bytes;
     std::string reason = FetchIndex(entry.index, &index_bytes);
@@ -1649,6 +1658,24 @@ FetchReport FetchGroup(Env& env, MapFs& fs, const ChannelConfig& config, const s
                        const std::vector<std::string>& deferred, Deriver* deriver, const std::string& now_utc,
                        const std::function<bool()>& keep_going, const FetchProgressFn& progress, const FetchScope& scope) {
   return FetchRun(env, fs, config, group, deriver, keep_going, progress, scope).Run(deferred, now_utc);
+}
+
+bool MountsWhatStored(const FetchReport& report) {
+  return report.outcome != FetchOutcome::kFailed || report.only_maps_failed;
+}
+
+FetchReport ReportForMap(const FetchReport& report, const std::string& id) {
+  if (!report.only_maps_failed) return report;
+  FetchReport own = report;
+  const auto failed = std::find_if(report.failed_maps.begin(), report.failed_maps.end(),
+                                   [&id](const std::pair<std::string, std::string>& f) { return f.first == id; });
+  if (failed != report.failed_maps.end()) {
+    own.reason = failed->second;
+    return own;
+  }
+  own.reason.clear();
+  own.outcome = report.maps_updated > 0 ? FetchOutcome::kFetched : FetchOutcome::kCached;
+  return own;
 }
 
 std::vector<std::string> CacheMount::MountedIds() const {

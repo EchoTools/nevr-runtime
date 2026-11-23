@@ -439,7 +439,8 @@ void DrainRequests(State* st, const std::function<bool()>& keep_going) {
     return nevr_maps::FetchGroup(*st->env, *st->fs, st->channel->config(), group, st->channel->TakeDeferred(), st->deriver.get(), NowUtc(), keep_going,
                                  progress, scope);
   };
-  // The mount of a served group is decided by the core (ServeSessionRequests: a fetch that did not fail mounts, ADR 0048 decision 16);
+  // The mount of a served group is decided by the core (ServeSessionRequests: what a fetch stored mounts unless the fetch failed as a whole,
+  // nevr_maps::MountsWhatStored, ADR 0048 decision 16);
   // this edge only grants the mount's maps and registers them on the game's thread (InstallGrantedMap).
   nevr_map_channel::ServeSessionRequests(*st->requests, fetch, GroupListingOf(st), &nevr_map_session_pin::SetChannelView, keep_going,
                                          GroupMountOf(st));
