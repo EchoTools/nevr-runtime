@@ -187,15 +187,6 @@
    ]
   },
   {
-   "name": "walk-test_echocombat_plugins_workflow",
-   "globs": [
-    ".github/workflows/*.yml"
-   ],
-   "tests": [
-    "pytest:test_echocombat_plugins_workflow"
-   ]
-  },
-  {
    "name": "walk-test_executable_scripts",
    "globs": [
     "**"

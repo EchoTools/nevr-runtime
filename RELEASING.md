@@ -442,15 +442,12 @@ Plugins that carry no game bytes may be a workflow artifact.
 
 ## Windows runners
 
-Every build runs on `ubuntu-latest`, except two hand-started workflows that use a Windows runner:
+Every build runs on `ubuntu-latest`, except one hand-started workflow that uses a Windows runner:
 
-- `.github/workflows/echocombat-plugins.yml` builds the three EchoCombat plugins (DroneFix, PowerBoost, VeilNet) with MSVC
-  against Microsoft Detours built from source. It holds no secrets and publishes nothing: its output is a workflow artifact and
-  build-provenance attestations. Start it by hand: `gh workflow run echocombat-plugins.yml -f echocombat_sha=<40-hex commit>`.
 - `.github/workflows/defender-scan.yml` measures the release zip with Microsoft Defender. It signs nothing and is not part of
   the release.
 
-No other workflow may use a Windows runner. `tools/tests/test_echocombat_plugins_workflow.py` checks that set.
+No other workflow may use a Windows runner. `tools/tests/test_workflow_action_runtimes.py` checks that set.
 
 ## The manifest and the beta channel
 
