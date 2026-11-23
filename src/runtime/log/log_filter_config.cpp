@@ -97,28 +97,65 @@ LogFilterConfig ParseJsonConfig(const std::string& json_str) {
     return cfg;
 }
 
+// The base of the decimal integers the YAML reader parses (sdk/include/nevr/yaml_config.h as_int).
+static constexpr int kDecimalBase = 10;
+
+// A value reads as a bool exactly when the SDK's as_bool does not fall back: the same six words.
+static bool ReadableBool(const std::string& text) {
+    return text == "true" || text == "yes" || text == "on" || text == "false" || text == "no" || text == "off";
+}
+
+// A value reads as an int exactly when the SDK's as_int does not fall back: at least one leading digit.
+static bool ReadableInt(const std::string& text) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    static_cast<void>(std::strtol(text.c_str(), &end, kDecimalBase));
+    return end != text.c_str();
+}
+
 LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     YamlConfig y = ParseYamlConfig(yaml_str);
     // #2634: start from the built-in defaults, so a key the file does not name keeps its default.
     LogFilterConfig cfg = MakeDefaultConfig();
 
-    if (y.count("min_level"))          cfg.min_level = y["min_level"].as_uint32(nevr_log_level::kInfo);
-    if (y.count("max_line_length"))    cfg.max_line_length = y["max_line_length"].as_int(500);
-    if (y.count("timestamps"))         cfg.timestamps = y["timestamps"].as_bool(true);
-    if (y.count("passthrough_to_engine")) cfg.passthrough_to_engine = y["passthrough_to_engine"].as_bool(false);
+    // #2634 follow-up: a named key whose value does not read keeps the field's current value, the built-in default the
+    // parser started from, and its key is recorded in unreadable_keys. The fallback is never a literal.
+    auto read_bool = [&](const char* key, bool& field) {
+        if (!y.count(key)) return;
+        const YamlValue& v = y.at(key);
+        field = v.as_bool(field);
+        if (!ReadableBool(v.str)) cfg.unreadable_keys.push_back(key);
+    };
+    auto read_int = [&](const char* key, int& field) {
+        if (!y.count(key)) return;
+        const YamlValue& v = y.at(key);
+        field = v.as_int(field);
+        if (!ReadableInt(v.str)) cfg.unreadable_keys.push_back(key);
+    };
+    auto read_uint32 = [&](const char* key, uint32_t& field) {
+        if (!y.count(key)) return;
+        const YamlValue& v = y.at(key);
+        field = v.as_uint32(field);
+        if (!ReadableInt(v.str)) cfg.unreadable_keys.push_back(key);
+    };
 
-    if (y.count("console_enabled"))    cfg.console_enabled = y["console_enabled"].as_bool(true);
-    if (y.count("console_color"))      cfg.console_color = y["console_color"].as_bool(true);
+    read_uint32("min_level", cfg.min_level);
+    read_int("max_line_length", cfg.max_line_length);
+    read_bool("timestamps", cfg.timestamps);
+    read_bool("passthrough_to_engine", cfg.passthrough_to_engine);
 
-    if (y.count("file_enabled"))       cfg.file_enabled = y["file_enabled"].as_bool(false);
+    read_bool("console_enabled", cfg.console_enabled);
+    read_bool("console_color", cfg.console_color);
+
+    read_bool("file_enabled", cfg.file_enabled);
     if (y.count("file_dir"))           cfg.file_dir = y["file_dir"].str;
-    if (y.count("file_jsonl"))         cfg.file_jsonl = y["file_jsonl"].as_bool(true);
+    read_bool("file_jsonl", cfg.file_jsonl);
 
-    if (y.count("rotate_enabled"))     cfg.rotate_enabled = y["rotate_enabled"].as_bool(false);
-    if (y.count("rotate_max_size_mb")) cfg.rotate_max_size_mb = y["rotate_max_size_mb"].as_int(50);
-    if (y.count("rotate_interval_min")) cfg.rotate_interval_min = y["rotate_interval_min"].as_int(0);
-    if (y.count("client_log_cap_mb"))  cfg.client_log_cap_mb = y["client_log_cap_mb"].as_int(kDefaultClientLogCapMb);
-    if (y.count("server_log_cap_mb"))  cfg.server_log_cap_mb = y["server_log_cap_mb"].as_int(kDefaultServerLogCapMb);
+    read_bool("rotate_enabled", cfg.rotate_enabled);
+    read_int("rotate_max_size_mb", cfg.rotate_max_size_mb);
+    read_int("rotate_interval_min", cfg.rotate_interval_min);
+    read_int("client_log_cap_mb", cfg.client_log_cap_mb);
+    read_int("server_log_cap_mb", cfg.server_log_cap_mb);
 
     if (y.count("suppress_channels"))  cfg.suppress_channels = y["suppress_channels"].list;
     if (y.count("suppress_patterns"))  cfg.suppress_patterns = y["suppress_patterns"].list;

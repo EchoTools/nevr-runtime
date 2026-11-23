@@ -47,6 +47,11 @@ struct LogFilterConfig {
     int         client_log_cap_mb = kDefaultClientLogCapMb;
     int         server_log_cap_mb = kDefaultServerLogCapMb;
 
+    /* #2634 follow-up: the keys a YAML file names whose value does not read as the field's type. Each keeps the field's
+     * built-in default (the parser starts from it); the filter says so once per key. The JSON parser throws on a value of
+     * the wrong type and so reports the whole file invalid instead, which leaves this list empty. */
+    std::vector<std::string> unreadable_keys;
+
     bool        valid = false;
 };
 
