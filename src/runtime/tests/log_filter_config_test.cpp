@@ -91,6 +91,20 @@ TEST(LogFilterConfig, JsonNamedListsReplaceTheDefaultLists) {
   EXPECT_EQ(cfg.truncate_rules[0].max_length, kReplacementTruncateMax);
 }
 
+TEST(LogFilterConfig, JsonUnparsableTextIsNotValid) {
+  // Init uses the built-in defaults, and says so, only when the config is not valid. The defaults start must not
+  // make a text that does not parse look valid.
+  const LogFilterConfig cfg = ParseJsonConfig("{\"min_level\": ");
+  EXPECT_FALSE(cfg.valid);
+}
+
+TEST(LogFilterConfig, JsonWrongTypeIsNotValid) {
+  // A parsed value of the wrong type throws nlohmann's type_error inside the parser, which must come back as an
+  // invalid config (not as an exception out of the parser, and not as a config with a half-read list).
+  EXPECT_FALSE(ParseJsonConfig("{\"suppress_channels\": [1]}").valid);
+  EXPECT_FALSE(ParseJsonConfig("{\"min_level\": \"x\"}").valid);
+}
+
 TEST(LogFilterConfig, YamlExplicitFileEnabledFalseTurnsTheFileOff) {
   const LogFilterConfig cfg = ParseYamlLogFilterConfig("file_enabled: false\n");
   EXPECT_FALSE(cfg.file_enabled);

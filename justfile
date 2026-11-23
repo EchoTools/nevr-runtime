@@ -2971,14 +2971,14 @@ verify: go-tools
         exit 1
     fi
     # N77: these two patterns must never return to the blanket suppress list.
-    N77A_RC=0; grep -qF '"Finished initializing engine",' src/runtime/log/builtin_filter.cpp || N77A_RC=$?
-    sensor_stage1 "N77 boot-witness suppression" "src/runtime/log/builtin_filter.cpp" "$N77A_RC"
+    N77A_RC=0; grep -qF '"Finished initializing engine",' src/runtime/log/log_filter_config.cpp || N77A_RC=$?
+    sensor_stage1 "N77 boot-witness suppression" "src/runtime/log/log_filter_config.cpp" "$N77A_RC"
     if [ "$N77A_RC" -eq 0 ]; then
         echo "verify: FAIL — N77 'Finished initializing engine' is suppressed again; that string is the headless-boot witness (N7/N8/N10)." >&2
         exit 1
     fi
-    N77B_RC=0; grep -qF '"ExitProcess(",' src/runtime/log/builtin_filter.cpp || N77B_RC=$?
-    sensor_stage1 "N77 ExitProcess suppression" "src/runtime/log/builtin_filter.cpp" "$N77B_RC"
+    N77B_RC=0; grep -qF '"ExitProcess(",' src/runtime/log/log_filter_config.cpp || N77B_RC=$?
+    sensor_stage1 "N77 ExitProcess suppression" "src/runtime/log/log_filter_config.cpp" "$N77B_RC"
     if [ "$N77B_RC" -eq 0 ]; then
         echo "verify: FAIL — N77 'ExitProcess(' is suppressed again; it masks real process-exit reports. Use rate limiting (N78)." >&2
         exit 1

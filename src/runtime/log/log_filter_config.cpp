@@ -4,6 +4,7 @@
 #include "runtime/log/log_filter_config.h"
 
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,8 @@ static std::string StripComments(const std::string& input) {
 
 LogFilterConfig ParseJsonConfig(const std::string& json_str) {
     std::string clean = StripComments(json_str);
-    LogFilterConfig cfg;
+    // #2634: start from the built-in defaults, so a key the file does not name keeps its default.
+    LogFilterConfig cfg = MakeDefaultConfig();
 
     try {
         auto j = nlohmann::json::parse(clean);
@@ -60,16 +62,20 @@ LogFilterConfig ParseJsonConfig(const std::string& json_str) {
         cfg.client_log_cap_mb = j.value("client_log_cap_mb", cfg.client_log_cap_mb);
         cfg.server_log_cap_mb = j.value("server_log_cap_mb", cfg.server_log_cap_mb);
 
+        // #2634: a named list replaces the default list; it does not add to it.
         if (j.contains("suppress_channels")) {
+            cfg.suppress_channels.clear();
             for (const auto& s : j["suppress_channels"])
                 cfg.suppress_channels.push_back(s.get<std::string>());
         }
         if (j.contains("suppress_patterns")) {
+            cfg.suppress_patterns.clear();
             for (const auto& s : j["suppress_patterns"])
                 cfg.suppress_patterns.push_back(s.get<std::string>());
         }
 
         if (j.contains("truncate_patterns")) {
+            cfg.truncate_rules.clear();
             for (const auto& item : j["truncate_patterns"]) {
                 TruncateRule rule;
                 rule.prefix = item.value("prefix", "");
@@ -78,7 +84,11 @@ LogFilterConfig ParseJsonConfig(const std::string& json_str) {
                     cfg.truncate_rules.push_back(rule);
             }
         }
-    } catch (...) {
+    } catch (const std::exception&) {
+        // #2634: the defaults start leaves valid true; a text that does not parse, or a value of the wrong type, is not a
+        // valid config. The block throws nlohmann::json::exception (parse_error, type_error) and, from its string and
+        // vector growth, std::bad_alloc; nlohmann's exceptions derive from std::exception, so this names both.
+        cfg.valid = false;
         return cfg;
     }
 
@@ -89,7 +99,8 @@ LogFilterConfig ParseJsonConfig(const std::string& json_str) {
 
 LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     YamlConfig y = ParseYamlConfig(yaml_str);
-    LogFilterConfig cfg;
+    // #2634: start from the built-in defaults, so a key the file does not name keeps its default.
+    LogFilterConfig cfg = MakeDefaultConfig();
 
     if (y.count("min_level"))          cfg.min_level = y["min_level"].as_uint32(nevr_log_level::kInfo);
     if (y.count("max_line_length"))    cfg.max_line_length = y["max_line_length"].as_int(500);
@@ -112,6 +123,8 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
     if (y.count("suppress_channels"))  cfg.suppress_channels = y["suppress_channels"].list;
     if (y.count("suppress_patterns"))  cfg.suppress_patterns = y["suppress_patterns"].list;
 
+    // #2634: a named list replaces the default rules (the YAML lists above already assign).
+    if (y.count("truncate_patterns")) cfg.truncate_rules.clear();
     if (y.count("truncate_patterns") && y["truncate_patterns"].is_object_list) {
         for (auto& obj : y["truncate_patterns"].object_list) {
             TruncateRule rule;

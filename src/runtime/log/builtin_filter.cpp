@@ -1004,6 +1004,14 @@ void nevr_builtin_log_filter::Init(uintptr_t base_addr, bool is_server) {
                    cfg.file_jsonl ? "jsonl" : "text",
                    cfg.console_color ? "on" : "off",
                    cfg.rotate_enabled ? "on" : "off");
+            // #2634: a file that turns the main log off is said so, once, with the way back. The line is a warning
+            // because the run then writes no record to its main log file (logging.md Rule 6: a degraded run says so).
+            if (!cfg.file_enabled) {
+                BlfLog("warn; file_enabled=false in %s: this run writes no records to the main log after the boot phase "
+                       "(logs\\nevr-<time>.jsonl); "
+                       "remove the key to keep it",
+                       config_path.c_str());
+            }
         }
     }
 
