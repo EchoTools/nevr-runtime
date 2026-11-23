@@ -1,10 +1,11 @@
 // Package afkdefaulton is the list of switch files a fresh Quest install turns on by itself (the APK's
 // assets/afk_default_on.txt), and the rule that no switch the reference runtime marks TEST in its source is in it.
 //
-// The reference combat build's own list is its QA trial's (`# qa-1104-aj4-w2z22`); on a fresh install it turned on
-// pfxwarm.on, which alone hangs the GPU in the social lobby (kernel `kgsl-3d0: CP opcode error`, then the runtime's
-// hang watchdog ends the process). The repack writes the list kept in this repository instead (tools/quest-afk-default-on.txt),
-// after Problems finds nothing wrong with it.
+// The reference combat build's own list turns on switches its source marks TEST (pfx.on, pfxgpubar.on, pfxwarm.on and
+// others), and the bullets need them. A repack keeps that list by default (the recipe's default_on=source); with
+// default_on=repository it writes the list kept in this repository (tools/quest-afk-default-on.txt), after Problems finds
+// nothing wrong with it. That pfxwarm.on alone hangs the GPU in the social lobby was reported on an older reference APK
+// and has no recorded run; it is untested on the final-1116 base.
 package afkdefaulton
 
 import (

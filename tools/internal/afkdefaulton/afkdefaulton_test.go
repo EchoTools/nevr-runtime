@@ -20,7 +20,8 @@ pfxtburst.on pfxtev.on pfxtkid.on pfxtmesh.on pfxtovc.on pfxtpar.on pfxtphase.on
 ffr.off drrc.on pvs.off pfxveillow.off p18add.on drrlow.on sensorwd.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
 pfxargsclear.on volpfx.on pfxgpubar.on`)
 
-// The switch that hangs the GPU in the social lobby on its own (a 5-round bisect on a Quest 2), and the others the task named.
+// The switches the task named, pfxwarm.on first: reported to hang the GPU in the social lobby on its own on an older reference
+// APK, with no recorded run; untested on the final-1116 base.
 var namedByTheOwner = []string{"pfxwarm.on", "pfxmeshwarm.on", "pfxtev.on", "pfxtkid.on", "pfxtmesh.on", "pfxtovc.on", "pfxtpar.on", "pfxtphase.on", "pfxtburst.on", "pfxtcomet.on"}
 
 func shipped(t *testing.T) []string {

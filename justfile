@@ -290,7 +290,7 @@ quest-reference-base apk out label="Echo VR": go-tools
 # `runtime` (the last parameter; quest-update piece shim-loads-baseline) is the baseline runtime, libnevr-runtime.so, that the shim maps
 # from the APK's native library folder at start. Empty, it is the file beside the shim, `$(dirname shim)/libnevr-runtime.so`, which the
 # sentinel's build writes; the repack refuses a missing one ({{go_tools}}/quest-repack-libs stage-runtime), since an APK without it starts with no runtime.
-android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.so" workdir="build/android-arm64/repack" plugin="" version="" extra_rows="" patcher="" json_include="" plugin_early="" plugin_off="" pack="" pack_meta="" extra_libs="" variant="" runtime="": go-tools
+android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.so" workdir="build/android-arm64/repack" plugin="" version="" extra_rows="" patcher="" json_include="" plugin_early="" plugin_off="" pack="" pack_meta="" extra_libs="" variant="" runtime="" default_on="source": go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     root="$(pwd)"
@@ -466,12 +466,19 @@ android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.s
             ${early_args[@]+"${early_args[@]}"} ${off_args[@]+"${off_args[@]}"}
         stage_libs+=("lib/arm64-v8a/libnevr_plugin_manifest.so")
     fi
-    # 3d''. the default-on switch list (assets/afk_default_on.txt): the reference build's APK carries one, its QA trial's, which turns on
-    # switches its source marks TEST (pfxwarm.on alone hangs the GPU in the social lobby). The APK gets the list kept in this repo,
-    # tools/quest-afk-default-on.txt, over it, refused if it names a TEST-only switch; a source APK without the entry (the store's) gets none.
+    # 3d''. the default-on switch list (assets/afk_default_on.txt), chosen by default_on (an argument, never the environment):
+    # `source` (the default) keeps the source APK's own list: on kotovr's reference base that is his complete final-1116 list,
+    # TEST switches included, which the bullets need (pfx.on, pfxgpubar.on, pfxwarm.on). `repository` writes the list kept in
+    # this repo, tools/quest-afk-default-on.txt, over it, refused if it names a TEST-only switch. A source APK without the entry
+    # (the store's) gets none either way. Whether pfxwarm.on hangs the GPU in the social lobby is untested on this base.
     default_on_stage="$work/stage-default-on"
     owned_build_tree_rm "$default_on_stage" "{{ justfile_directory() }}/build"
-    build/go-tools/quest-default-on stage --apk "$apk" --list tools/quest-afk-default-on.txt --stage "$default_on_stage"
+    case "{{ default_on }}" in
+        source) default_on_args=(--keep-source) ;;
+        repository) default_on_args=(--list tools/quest-afk-default-on.txt) ;;
+        *) echo "android-repack-apk: default_on is source or repository, not '{{ default_on }}'" >&2; exit 1 ;;
+    esac
+    build/go-tools/quest-default-on stage --apk "$apk" "${default_on_args[@]}" --stage "$default_on_stage"
     # 3d'. the variant stamp, every APK: the word as the file's bytes, empty for a plain release ({{go_tools}}/quest-repack-libs).
     {{go_tools}}/quest-repack-libs write-build-variant --stage "$work/stage" --variant "$variant"
     stage_libs+=("lib/arm64-v8a/libnevr_build_variant.so")
@@ -537,7 +544,10 @@ android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.s
     {{go_tools}}/quest-repack-libs verify-signed --source "$apk" --signed "$signed" --stage "$work/stage" \
         --patcher "$patcher" --scratch "$work" ${extra[@]+"${extra[@]}"}
     # The signed APK's switch list is the repository's, exactly when the source APK has one.
-    build/go-tools/quest-default-on check --apk "$signed" --source "$apk" --list tools/quest-afk-default-on.txt
+    # ... and the build's identity beside the signed APK: its sha256, the source's, the list it carries and that list's sha256,
+    # the variant stamp and the commit (tools/cmd/quest-default-on, identity).
+    build/go-tools/quest-default-on check --apk "$signed" --source "$apk" "${default_on_args[@]}" \
+        --identity "$signed.identity.json" --variant "$variant" --commit "$(git -C "{{ justfile_directory() }}" rev-parse HEAD)"
     done_ok=1
     echo "Signed sideload APK ready -> $signed"
     echo "Install with: just quest-install"

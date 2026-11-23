@@ -1,7 +1,7 @@
 # nevr-quest-default-on
-# The switch files a fresh Quest install turns on (assets/afk_default_on.txt, written by tools/cmd/quest-default-on). Kept here,
-# never taken from the reference APK: the reference list is its QA trial's and turns on switches its source marks TEST
-# (pfxwarm.on alone hangs the GPU in the social lobby). internal/afkdefaulton.TestOnly names each such switch and the source line.
+# The switch files a fresh Quest install turns on, when a repack is asked for this list (default_on=repository; the default keeps
+# the source APK's own list). It leaves out every switch the reference source marks TEST; internal/afkdefaulton.TestOnly names
+# each such switch and the source line. Whether pfxwarm.on alone hangs the GPU in the social lobby is untested on this base.
 fxsndguard.on
 fxfireguard.on
 fxdecal.on

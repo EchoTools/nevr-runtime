@@ -236,9 +236,13 @@ APK repacked from it has no combat (#1994). From a clone whose HEAD is the relea
 just release-quest-reference-apk vX.Y.Z   # build/quest-release/vX.Y.Z/nevr-runtime-vX.Y.Z-quest.apk and its .sha256
 ```
 
-The repack replaces the reference build's `assets/afk_default_on.txt`, its QA trial's switch list, with this repository's
-`tools/quest-afk-default-on.txt` (`build/go-tools/quest-default-on`): a switch its source marks TEST ONLY is never in it
-(`tools/internal/afkdefaulton`, each name with the source line), and the signed APK is checked to carry exactly that list.
+The repack keeps the reference build's own `assets/afk_default_on.txt` (`android-repack-apk`'s `default_on`, default
+`source`): on kotovr's final-1116 base that is his complete list, TEST switches included, which the bullets need. With
+`default_on=repository` it writes this repository's `tools/quest-afk-default-on.txt` instead, which leaves out every switch
+the reference source marks TEST ONLY (`tools/internal/afkdefaulton`, each name with the source line). Either way the signed
+APK is checked to carry exactly the chosen list (`build/go-tools/quest-default-on`), and the build's identity is written
+beside it as `<apk>.identity.json`: the APK's and the source's sha256, which list it carries and that list's sha256, the
+variant stamp and the commit. Whether `pfxwarm.on` alone hangs the GPU in the social lobby is untested on this base.
 The runtime writes the list into `files/afk` only when no switch file is there yet, so an install that already took the reference
 build's list keeps those files after an update; clearing them is a step on the device, not in the APK.
 

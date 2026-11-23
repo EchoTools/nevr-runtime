@@ -3,7 +3,11 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,7 +19,23 @@ const (
 	shipped    = "../../quest-afk-default-on.txt"
 	baseList   = "# qa-1104-aj4-w2z22\npfxwarm.on\necplayo.on\n"
 	otherEntry = "lib/arm64-v8a/libr15.so"
+	// The test binary runs main() itself when this is set (TestMain), so a test can start the real program as a process.
+	runMainEnv   = "QUEST_DEFAULT_ON_TEST_RUN_MAIN"
+	baseSwitches = 2
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv(runMainEnv) == "1" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func hexSHA(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
 
 // apkWith writes a zip with the given entries and returns its path.
 func apkWith(t *testing.T, dir, name string, entries map[string]string) string {
@@ -154,5 +174,127 @@ func TestUsageErrors(t *testing.T) {
 		if code, _ := runTool(args...); code != exitUsage {
 			t.Errorf("%v: exit %d, want %d", args, code, exitUsage)
 		}
+	}
+}
+
+// -keep-source stages nothing for the reference build: the APK keeps its own list, TEST switches included, and the tool
+// prints the list's switch count and sha256.
+func TestKeepSourceStagesNothingAndNamesTheSourcesList(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList, otherEntry: "x"})
+	stage := filepath.Join(dir, "stage")
+	code, out := runTool("stage", "-apk", ref, "-keep-source", "-stage", stage)
+	if code != 0 || !strings.Contains(out, "kept ref.apk's own assets/afk_default_on.txt (2 switches") ||
+		!strings.Contains(out, hexSHA([]byte(baseList))) {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(stage, "assets")); !os.IsNotExist(err) {
+		t.Fatalf("-keep-source staged something: %v", err)
+	}
+}
+
+// check -keep-source accepts the signed APK only with the source's own list, and writes an identity a JSON reader parses.
+func TestCheckKeepSourceAcceptsTheSourcesListAndWritesTheIdentity(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList})
+	signed := apkWith(t, dir, "signed.apk", map[string]string{"assets/afk_default_on.txt": baseList, otherEntry: "y"})
+	idPath := filepath.Join(dir, "signed.identity.json")
+	code, out := runTool("check", "-apk", signed, "-source", ref, "-keep-source", "-identity", idPath, "-variant", "q15t", "-commit", "abc123")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	raw, err := os.ReadFile(idPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id identity
+	if err := json.Unmarshal(raw, &id); err != nil {
+		t.Fatalf("the identity is not JSON: %v: %s", err, raw)
+	}
+	signedBytes, _ := os.ReadFile(signed)
+	refBytes, _ := os.ReadFile(ref)
+	if id.Schema != identitySchema || id.SwitchList != listSource || id.SwitchListSHA256 != hexSHA([]byte(baseList)) ||
+		id.Switches != baseSwitches || id.TestOnlySwitches != baseSwitches || id.Variant != "q15t" || id.Commit != "abc123" ||
+		id.APKSHA256 != hexSHA(signedBytes) || id.SourceSHA256 != hexSHA(refBytes) || id.APK != "signed.apk" {
+		t.Errorf("identity = %+v", id)
+	}
+	want, _ := os.ReadFile(shipped)
+	ours := apkWith(t, dir, "ours.apk", map[string]string{"assets/afk_default_on.txt": string(want)})
+	code, out = runTool("check", "-apk", ours, "-source", ref, "-keep-source")
+	if code != exitRefused || !strings.Contains(out, "is not the source APK's list") {
+		t.Fatalf("a signed APK with another list passed -keep-source: exit %d: %s", code, out)
+	}
+}
+
+// The repository's list, checked with an identity, says so in the identity.
+func TestCheckWithTheRepositorysListNamesItInTheIdentity(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	want, _ := os.ReadFile(shipped)
+	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList})
+	good := apkWith(t, dir, "good.apk", map[string]string{"assets/afk_default_on.txt": string(want)})
+	idPath := filepath.Join(dir, "id.json")
+	if code, out := runTool("check", "-apk", good, "-source", ref, "-list", shipped, "-identity", idPath, "-commit", "c"); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var id identity
+	raw, _ := os.ReadFile(idPath)
+	if err := json.Unmarshal(raw, &id); err != nil || id.SwitchList != listRepository || id.SwitchListSHA256 != hexSHA(want) || id.TestOnlySwitches != 0 {
+		t.Errorf("identity = %+v (%v)", id, err)
+	}
+	store := apkWith(t, dir, "store.apk", map[string]string{otherEntry: "x"})
+	none := apkWith(t, dir, "none.apk", map[string]string{otherEntry: "x"})
+	if code, out := runTool("check", "-apk", none, "-source", store, "-keep-source", "-identity", idPath, "-commit", "c"); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	raw, _ = os.ReadFile(idPath)
+	if err := json.Unmarshal(raw, &id); err != nil || id.SwitchList != listNone || id.SwitchListSHA256 != "" || id.Switches != 0 {
+		t.Errorf("identity of a store build = %+v (%v)", id, err)
+	}
+}
+
+func TestKeepSourceUsageErrors(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"stage", "-apk", "a", "-keep-source", "-list", "b"},
+		{"check", "-apk", "a", "-source", "b", "-keep-source", "-identity", "x"},
+		{"stage", "-apk", "a", "-list", "b", "-stage", "s", "-identity", "x", "-commit", "c"},
+		{"check", "-keep-source", "-apk", "a"},
+	} {
+		if code, _ := runTool(args...); code != exitUsage {
+			t.Errorf("%v: exit %d, want %d", args, code, exitUsage)
+		}
+	}
+}
+
+// The real program, started as a process, writes one "checked" record with the list's sha256 to its durable log.
+func TestTheProgramRecordsTheCheckInItsLog(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList})
+	state := filepath.Join(dir, "state")
+	cmd := exec.Command(os.Args[0], "check", "-apk", ref, "-source", ref, "-keep-source", "-commit", "c")
+	cmd.Env = append(os.Environ(), runMainEnv+"=1", "XDG_STATE_HOME="+state)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(state, "nevr-runtime", "quest-default-on.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("not a JSON line: %q", line)
+		}
+		if rec["event"] == "checked" && rec["switch_list_sha256"] == hexSHA([]byte(baseList)) && rec["list"] == listSource {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no checked record with the list's sha256 in %s", raw)
 	}
 }
