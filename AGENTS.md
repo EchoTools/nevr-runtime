@@ -772,7 +772,7 @@ your seat name, for example `claude-main` or `codex`.
     without the plugin, and an argument cannot set or switch off the timeout. **unittest** (the Python half of
     `just verify`, `tools/unittest_ceiling.py`): each test; a test over it stops the run with exit 124, naming it.
   - **gtest** under Wine (`just test-auth-unit`): each test, by `gtest-deadline`, which reads gtest's RUN and OK lines and
-    kills the program's process group when one test runs past the ceiling. **ctest** (`src/quest/host_tests`): each ctest
+    kills the program's process group when one test runs past the ceiling; it runs in the Wine prefix `tools/lib/wine_prefix.sh` decides (the caller's `WINEPREFIX`, else a prefix of its own with a `z:` drive under the work root, never `~/.wine`) and logs it. **ctest** (`src/quest/host_tests`): each ctest
     test, which is one whole program, by its TIMEOUT property; a test passes no limit of its own. A program run by a
     recipe directly (`timeout` with the ceiling): that program.
   - **go test**: each package's test binary (`-timeout`), not each test: go has no per-test timeout, so every test in a

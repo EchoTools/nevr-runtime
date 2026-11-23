@@ -1065,6 +1065,11 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
         exec build/go-tools/suite-run -recipe test-auth-unit -- just preset={{ preset }} test-auth-unit
     fi
     unset VCPKG_ROOT
+    # Every wine below runs in one prefix with a z: drive, decided in tools/lib/wine_prefix.sh (a WINEPREFIX of the caller wins,
+    # else a prefix of its own under the work root; never the machine's default, ~/.wine); the line it logs names the prefix.
+    source tools/lib/work_root.sh
+    source tools/lib/wine_prefix.sh
+    wine_prefix_ensure
     # A test binary that hangs or runs away must fail the gate, not block it or exhaust the machine: each test in it is held to
     # the ceiling of tools/test_shelf.json by gtest-deadline (per test: it reads gtest's RUN and OK lines), which also leaves the
     # shelf's tests of the binary out of the run. 124 is the "ran over the ceiling" status of gtest-deadline and of timeout(1) and 137 is a process killed by the memory cap. The cap
@@ -2551,6 +2556,10 @@ test-scripting:
     fi
     export NEVR_TEST_TMPDIR="$PWD/build/scripting-mingw-shared/tmp"
     mkdir -p "$NEVR_TEST_TMPDIR"
+    # The wine runs below use the prefix tools/lib/wine_prefix.sh decides (see test-auth-unit).
+    source tools/lib/work_root.sh
+    source tools/lib/wine_prefix.sh
+    wine_prefix_ensure
     # One test executable under wine: it must exit 0, print "<n> tests, 0 failed checks" and run at least
     # the floor, so a test that silently stops being registered fails the gate.
     run_suite() { # $1 executable, $2 minimum number of tests
