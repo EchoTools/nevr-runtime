@@ -1,4 +1,5 @@
 {"component":"sdk/include/nevr","dir":"sdk/include/nevr"}
+{"file":"sdk/include/nevr/broadcast.h","tests":["build","gtest:test_crash_recovery"]}
 {"file":"sdk/include/nevr/level_gate.h","tests":["build","gtest:test_crash_recovery"]}
 {"file":"sdk/include/nevr/plugin_interface.h","tests":["build","go:internal/questrepack/repackfixture","gtest:test_asset_registry","gtest:test_behavioral","gtest:test_combat_cat_compat","gtest:test_crash_recovery","gtest:test_plugin_load_plan","gtest:test_resource_sets","just:test-android","just:test-quest-autopilot","just:test-quest-combat","just:test-quest-hooks","just:test-quest-integration","just:test-quest-plugins","just:test-quest-shared","pytest:test_plugin_sdk_package","pytest:test_runtime_lifecycle_invariants"]}
 {"file":"sdk/include/nevr/plugin_logger.h","tests":["build","gtest:test_crash_recovery","pytest:test_echocombat_plugins_workflow","pytest:test_runtime_lifecycle_invariants"]}

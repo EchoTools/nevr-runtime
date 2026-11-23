@@ -3,13 +3,17 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "nevr/broadcast.h"
 #include "nevr/plugin_logger.h"
 
 namespace {
@@ -225,6 +229,161 @@ TEST(PluginLoggerHeld, WithNoHostLogTheHeldLinesGoToStderrBehindANoteThatSaysSo)
               "[test_plugin] INFO a 1\n"
               "[test_plugin] ERROR b\n");
     PluginLogState() = {};
+}
+
+}  // namespace
+
+// --- API v10: broadcaster messages (nevr/broadcast.h; docs/reference/plugin-broadcast.md) ---
+
+static_assert(NEVR_PLUGIN_API_VERSION == 10, "broadcaster messages are API v10");
+static_assert(offsetof(NevrGameContext, broadcast_listen) > offsetof(NevrGameContext, register_resources),
+              "the v10 fields extend the tail, after register_resources");
+static_assert(offsetof(NevrGameContext, broadcast_send) > offsetof(NevrGameContext, broadcast_listen),
+              "broadcast_send follows broadcast_listen");
+static_assert(offsetof(NevrGameContext, broadcast_authority_peer) > offsetof(NevrGameContext, broadcast_send),
+              "broadcast_authority_peer follows broadcast_send");
+static_assert(std::is_same<decltype(NevrGameContext::broadcast_listen),
+                           int32_t (*)(const char*, uint64_t, NevrBroadcastHandlerFn, void*)>::value,
+              "broadcast_listen has the stated signature");
+static_assert(std::is_same<decltype(NevrGameContext::broadcast_send),
+                           int32_t (*)(const char*, uint64_t, uint64_t, const void*, uint64_t)>::value,
+              "broadcast_send has the stated signature");
+static_assert(std::is_same<decltype(NevrGameContext::broadcast_authority_peer), int32_t (*)(uint64_t*)>::value,
+              "broadcast_authority_peer has the stated signature");
+static_assert(std::is_same<NevrBroadcastHandlerFn, void (*)(void*, uint64_t, uint64_t, const void*, uint64_t)>::value,
+              "the handler has the stated signature");
+static_assert(static_cast<int32_t>(NEVR_BROADCAST_OK) == 0 && static_cast<int32_t>(NEVR_BROADCAST_NOT_READY) == 1 &&
+                  static_cast<int32_t>(NEVR_BROADCAST_BAD_ARGUMENT) == 2 &&
+                  static_cast<int32_t>(NEVR_BROADCAST_RESERVED_TYPE) == 3 &&
+                  static_cast<int32_t>(NEVR_BROADCAST_DUPLICATE_TYPE) == 4 &&
+                  static_cast<int32_t>(NEVR_BROADCAST_SEND_FAILED) == 5 &&
+                  static_cast<int32_t>(NEVR_BROADCAST_NOT_OFFERED) == 6,
+              "the broadcast status values are the published ones");
+// An Envelope of N body bytes is N + 17 bytes (nevr/broadcast.h derives it), and the host's Envelope limit is 1024.
+static_assert(nevr::kBroadcastMaxBody + 17 == 1024, "the body limit is the Envelope limit less the framing");
+
+namespace {
+
+constexpr uint64_t kBcastType = 0x5678;
+constexpr uint64_t kBcastPeer = 0x1234;
+constexpr uint64_t kBcastAuthorityPeer = 0x9abc;
+constexpr int32_t kBcastFakeStatus = NEVR_BROADCAST_SEND_FAILED;
+
+struct BroadcastRecord {
+    int calls = 0;
+    const char* plugin_id = nullptr;
+    uint64_t peer = 0;
+    uint64_t type = 0;
+    const void* body = nullptr;
+    uint64_t size = 0;
+    void* user = nullptr;
+    NevrBroadcastHandlerFn handler = nullptr;
+    uint64_t* authority_out = nullptr;
+};
+BroadcastRecord g_bcast;
+
+int32_t FakeListen(const char* plugin_id, uint64_t type, NevrBroadcastHandlerFn handler, void* user) {
+    ++g_bcast.calls;
+    g_bcast.plugin_id = plugin_id;
+    g_bcast.type = type;
+    g_bcast.handler = handler;
+    g_bcast.user = user;
+    return kBcastFakeStatus;
+}
+
+int32_t FakeSend(const char* plugin_id, uint64_t peer, uint64_t type, const void* body, uint64_t size) {
+    ++g_bcast.calls;
+    g_bcast.plugin_id = plugin_id;
+    g_bcast.peer = peer;
+    g_bcast.type = type;
+    g_bcast.body = body;
+    g_bcast.size = size;
+    return kBcastFakeStatus;
+}
+
+int32_t FakeAuthority(uint64_t* peer) {
+    ++g_bcast.calls;
+    g_bcast.authority_out = peer;
+    *peer = kBcastAuthorityPeer;
+    return kBcastFakeStatus;
+}
+
+void FakeHandler(void* /*user*/, uint64_t /*sender_peer*/, uint64_t /*type*/, const void* /*body*/,
+                 uint64_t /*size*/) {}
+
+NevrGameContext BcastContextWithAllFields() {
+    NevrGameContext ctx = {};
+    ctx.ctx_size = static_cast<uint32_t>(sizeof(NevrGameContext));
+    ctx.plugin_id = "bcast-plugin";
+    ctx.broadcast_listen = FakeListen;
+    ctx.broadcast_send = FakeSend;
+    ctx.broadcast_authority_peer = FakeAuthority;
+    return ctx;
+}
+
+TEST(BroadcastWrappers, NullContextIsNotOfferedAndCallsNothing) {
+    g_bcast = BroadcastRecord{};
+    unsigned char body = 0;
+    uint64_t peer = 0;
+    EXPECT_EQ(nevr::BroadcastListen(nullptr, kBcastType, FakeHandler, nullptr), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(nevr::BroadcastSend(nullptr, kBcastPeer, kBcastType, &body, sizeof body), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(nevr::BroadcastAuthorityPeer(nullptr, &peer), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(g_bcast.calls, 0);
+    EXPECT_EQ(peer, 0u);
+}
+
+TEST(BroadcastWrappers, AContextThatEndsBeforeAFieldIsNotOfferedForIt) {
+    g_bcast = BroadcastRecord{};
+    unsigned char body = 0;
+    uint64_t peer = 0;
+
+    // ctx_size reaches broadcast_listen, and ends where broadcast_send begins.
+    NevrGameContext ctx = BcastContextWithAllFields();
+    ctx.ctx_size = static_cast<uint32_t>(offsetof(NevrGameContext, broadcast_send));
+    EXPECT_EQ(nevr::BroadcastSend(&ctx, kBcastPeer, kBcastType, &body, sizeof body), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(nevr::BroadcastAuthorityPeer(&ctx, &peer), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(g_bcast.calls, 0);
+    EXPECT_EQ(nevr::BroadcastListen(&ctx, kBcastType, FakeHandler, nullptr), kBcastFakeStatus);
+    EXPECT_EQ(g_bcast.calls, 1);
+}
+
+TEST(BroadcastWrappers, ANullFieldIsNotOfferedEvenWithAFullContext) {
+    g_bcast = BroadcastRecord{};
+    unsigned char body = 0;
+    uint64_t peer = 0;
+    NevrGameContext ctx = BcastContextWithAllFields();
+    ctx.broadcast_listen = nullptr;
+    ctx.broadcast_send = nullptr;
+    ctx.broadcast_authority_peer = nullptr;
+    EXPECT_EQ(nevr::BroadcastListen(&ctx, kBcastType, FakeHandler, nullptr), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(nevr::BroadcastSend(&ctx, kBcastPeer, kBcastType, &body, sizeof body), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(nevr::BroadcastAuthorityPeer(&ctx, &peer), NEVR_BROADCAST_NOT_OFFERED);
+    EXPECT_EQ(g_bcast.calls, 0);
+}
+
+TEST(BroadcastWrappers, ForwardsEveryArgumentAndReturnsTheHostsStatus) {
+    g_bcast = BroadcastRecord{};
+    NevrGameContext ctx = BcastContextWithAllFields();
+    const unsigned char body[3] = {1, 2, 3};
+    int marker = 0;
+    EXPECT_EQ(nevr::BroadcastListen(&ctx, kBcastType, FakeHandler, &marker), kBcastFakeStatus);
+    EXPECT_STREQ(g_bcast.plugin_id, "bcast-plugin");
+    EXPECT_EQ(g_bcast.type, kBcastType);
+    EXPECT_EQ(g_bcast.handler, FakeHandler);
+    EXPECT_EQ(g_bcast.user, &marker);
+
+    EXPECT_EQ(nevr::BroadcastSend(&ctx, kBcastPeer, kBcastType, body, sizeof body), kBcastFakeStatus);
+    EXPECT_STREQ(g_bcast.plugin_id, "bcast-plugin");
+    EXPECT_EQ(g_bcast.peer, kBcastPeer);
+    EXPECT_EQ(g_bcast.type, kBcastType);
+    EXPECT_EQ(g_bcast.body, body);
+    EXPECT_EQ(g_bcast.size, sizeof body);
+
+    uint64_t peer = 0;
+    EXPECT_EQ(nevr::BroadcastAuthorityPeer(&ctx, &peer), kBcastFakeStatus);
+    EXPECT_EQ(g_bcast.authority_out, &peer);
+    EXPECT_EQ(peer, kBcastAuthorityPeer);
+    EXPECT_EQ(g_bcast.calls, 3);
 }
 
 }  // namespace

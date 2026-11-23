@@ -533,6 +533,7 @@ Optional DLLs loaded by the runtime from `<nevr root>\plugins\` (`%LOCALAPPDATA%
 | `nevr/level_gate.h` | PC and Quest | `LevelGate`, act only on the levels a plugin's config names |
 | `nevr/symbol_hash.h` | PC and Quest | `EchoVR::CSymbol64Hash` |
 | `nevr/resource_set.h` | PC and Quest | the resource-set format and its parser (API v9, `docs/reference/plugin-resources.md`) |
+| `nevr/broadcast.h` | PC and Quest | typed messages on the game's broadcaster: `BroadcastListen`, `BroadcastSend`, `BroadcastAuthorityPeer` and `kBroadcastMaxBody` (API v10, `docs/reference/plugin-broadcast.md`) |
 | `nevr/yaml_config.h` | PC and Quest | `ParseYamlConfig`, a YAML subset parser |
 | `nevr/pc/nevr_common.h` | PC (`<windows.h>`) | `ResolveVA_Checked`, `ResolveVA_Unchecked`, `ValidatePrologue` (N96, N97), `LoadConfigFile` |
 | `nevr/pc/address_registry.h` | PC (echovr.exe addresses) | verified virtual addresses for plugin hooks |

@@ -227,6 +227,29 @@ struct NevrResourcesDesc {
     const char* label;
 };
 
+/* --- Broadcaster messages (API v10; docs/reference/plugin-broadcast.md) --- */
+
+/* A handler for the messages of one type, called on the game thread once for each message the host admits for that
+ * type. `sender_peer` is the peer the message came from. `body` holds `size` bytes and is valid only for this call. The
+ * handler must not throw: the host calls it, and an exception would unwind through the host's frame. */
+typedef void (*NevrBroadcastHandlerFn)(void* user, uint64_t sender_peer, uint64_t type, const void* body, uint64_t size);
+
+/* What the broadcast calls return. 0 is OK; every other value is a refusal. */
+enum NevrBroadcastStatus : int32_t {
+    NEVR_BROADCAST_OK             = 0,
+    NEVR_BROADCAST_NOT_READY      = 1, /* the host offers the call but has no broadcaster or no session yet: try again on a
+                                        *   later frame */
+    NEVR_BROADCAST_BAD_ARGUMENT   = 2, /* a null plugin_id, handler or output pointer, a null body with a size above 0, a type
+                                        *   of 0, or a body above nevr::kBroadcastMaxBody bytes (nevr/broadcast.h) */
+    NEVR_BROADCAST_RESERVED_TYPE  = 3, /* the type is one the host uses for its own messages (nevr_peer_*) */
+    NEVR_BROADCAST_DUPLICATE_TYPE = 4, /* a handler already listens for the type in this process: one handler per type */
+    NEVR_BROADCAST_SEND_FAILED    = 5, /* the game refused the send */
+    NEVR_BROADCAST_NOT_OFFERED    = 6, /* this host does not offer the call: its context ends before the field, the pointer
+                                        *   is null, the host is a Quest host, or broadcast_authority_peer runs on a dedicated
+                                        *   server, which has no authority peer (*peer is left alone). A plugin must not retry
+                                        *   on this status */
+};
+
 /* Game context passed to the plugin by the host.
  *
  * The host fills every field; a pre-v5 plugin compiled without the trailing
@@ -277,6 +300,26 @@ struct NevrGameContext {
      * whose listed resources resolve nowhere; the Warning names the key. Returns a NevrResourcesStatus. A host
      * that offers no resource sets leaves this null: check ctx_size covers it, and the pointer. */
     int32_t (*register_resources)(const char* plugin_id, const NevrResourcesDesc* desc);
+
+    /* --- v10 additions (broadcaster messages; docs/reference/plugin-broadcast.md) ---
+     * Each field is null on a host that does not offer it, and the Quest host does not offer them in this API version.
+     * A plugin checks ctx_size covers the field and checks the pointer before calling it; nevr/broadcast.h does both. */
+
+    /* Registers `handler` for the messages of `type` that the host admits to this plugin. `plugin_id` is ctx->plugin_id.
+     * The host removes a plugin's listeners when it shuts that plugin down. One handler per type in the process: a
+     * second listener for a type gets NEVR_BROADCAST_DUPLICATE_TYPE. The host admits a message only from the peers the
+     * game's roles allow (on a client, the server's authority peer; on a server, a peer in its match), at a bounded
+     * rate per peer, and drops and logs the rest. Returns a NevrBroadcastStatus. */
+    int32_t (*broadcast_listen)(const char* plugin_id, uint64_t type, NevrBroadcastHandlerFn handler, void* user);
+    /* Sends a message of `type` with the `size` bytes at `body` to `peer` on the game's broadcaster. The host copies the
+     * body before the call returns; a body is at most nevr::kBroadcastMaxBody bytes. Call only from the game thread: from
+     * NevrPluginOnFrame, from a broadcast handler or from NevrPluginOnGameStateChange. The host does not check the thread.
+     * Returns a NevrBroadcastStatus. */
+    int32_t (*broadcast_send)(const char* plugin_id, uint64_t peer, uint64_t type, const void* body, uint64_t size);
+    /* On NEVR_BROADCAST_OK, writes the peer id of the server this client is connected to into *peer. Call only from the
+     * game thread, as for broadcast_send. A dedicated server has no authority peer: it answers NEVR_BROADCAST_NOT_OFFERED
+     * and leaves *peer alone. */
+    int32_t (*broadcast_authority_peer)(uint64_t* peer);
 };
 
 /* Host capability flags */
@@ -367,6 +410,11 @@ typedef void (*NevrPluginShutdown_fn)(void);
  * cross-DLL export signature changes in a backward-incompatible way.
  * Adding new optional exports or new NevrHostFlags values does NOT require a bump.
  *
+ * v10 (broadcaster messages): adds broadcast_listen, broadcast_send and broadcast_authority_peer to the TAIL of
+ * NevrGameContext, after register_resources. A plugin checks ctx->ctx_size covers each field, and the pointer, before
+ * calling it (nevr/broadcast.h wraps the three calls); a pre-v10 plugin never reads them. A host that does not offer
+ * them leaves them null, and the Quest host does not offer them in this API version.
+ *
  * v9 (#2161): adds register_resources to the TAIL of NevrGameContext, after the Quest fields, so a plugin can carry
  * whole levels in its own file (NevrResourcesDesc, nevr/resource_set.h). A plugin checks ctx->ctx_size covers
  * ctx->register_resources, and the pointer, before calling it; a pre-v9 plugin never reads it. The host fills it in
@@ -415,7 +463,7 @@ typedef void (*NevrPluginShutdown_fn)(void);
  * the plugin is v1 (pre-versioning). Fully backward-compatible — existing
  * plugins don't need recompilation.
  */
-#define NEVR_PLUGIN_API_VERSION 9
+#define NEVR_PLUGIN_API_VERSION 10
 
 /* Optional: return the API version the plugin was compiled against */
 typedef uint32_t (*NevrPluginGetApiVersion_fn)(void);

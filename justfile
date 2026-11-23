@@ -3523,10 +3523,10 @@ verify: go-tools
     sensor_nonempty "N114 plugin capability ABI" "non-comment lines of nevr/plugin_interface.h" "$N114_ABI"
     # Pinned to the CURRENT ABI version. The pin guards against a silent REGRESSION
     # below the version where the capability channel (v3), the args channel (v4), the
-    # query API (v5), the host log (v6, #598), the plugin assets (v7, #432), the current level (v8, #1094) and the resource sets (v9, #2161)
+    # query API (v5), the host log (v6, #598), the plugin assets (v7, #432), the current level (v8, #1094), the resource sets (v9, #2161) and the broadcaster messages (v10)
     # landed — a deliberate bump updates this line, exactly as this one did.
-    if ! grep -q 'NEVR_PLUGIN_API_VERSION 9' <<<"$N114_ABI"; then
-        echo "verify: FAIL — N114 NEVR_PLUGIN_API_VERSION is not 9; the capability (v3) + args (v4) + query-API (v5) + host-log (v6) + asset (v7) + level (v8) + resource-set (v9) channels must not regress below v9." >&2
+    if ! grep -q 'NEVR_PLUGIN_API_VERSION 10' <<<"$N114_ABI"; then
+        echo "verify: FAIL — N114 NEVR_PLUGIN_API_VERSION is not 10; the capability (v3) + args (v4) + query-API (v5) + host-log (v6) + asset (v7) + level (v8) + resource-set (v9) + broadcaster (v10) channels must not regress below v10." >&2
         exit 1
     fi
     # N134 S7: the host must resolve NevrPluginInitEx — the v4 per-plugin-args init

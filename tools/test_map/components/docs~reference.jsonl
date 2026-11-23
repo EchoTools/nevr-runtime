@@ -17,6 +17,7 @@
 {"file":"docs/reference/matchmaking-module-reload.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/package-manifest-format.md","tests":["go:cmd/levelpack"]}
 {"file":"docs/reference/plugin-assets.md","none":"documentation: only the scanners read it"}
+{"file":"docs/reference/plugin-broadcast.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/plugin-resources.md","tests":["go:cmd/cargo-extract","go:cmd/levelpack"]}
 {"file":"docs/reference/pns-export-surface.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/pnsrad-load-boundary.md","none":"documentation: only the scanners read it"}

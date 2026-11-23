@@ -9,8 +9,16 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <type_traits>
+
+#include "nevr/broadcast.h"
 
 namespace pm = nevr_peer_message;
+
+// The SDK promises a plugin the body limit the host's codec enforces: one fact with two homes, tied here. The handler a
+// plugin registers is the handler the table calls, so the two types are one type.
+static_assert(nevr::kBroadcastMaxBody == pm::kMaxTypedBodyBytes, "the SDK body limit is the host typed-body limit");
+static_assert(std::is_same_v<NevrBroadcastHandlerFn, pm::HandlerFn>, "a plugin handler is the table handler");
 
 namespace {
 
