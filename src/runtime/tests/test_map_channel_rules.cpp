@@ -116,25 +116,58 @@ TEST(GrantLedger, AGrantThatAwaitsTheNextLaterMountAndItsHoldStayForTheNextTake)
   EXPECT_TRUE(ledger.Take([](const std::string&) { return false; }).granted.empty());
 }
 
-TEST(FinishServerGroup, AFailedFetchTellsTheHoldAndMountsNothing) {
+// The partial list a server's hold is told of (note_partial), kept by the fakes below.
+using FailedMaps = std::vector<std::pair<std::string, std::string>>;
+
+TEST(FinishServerGroup, AFailedFetchTellsTheHoldWithItsReasonAndMountsNothing) {
   GrantLedger ledger;
   std::vector<std::string> failed;
   int mounts = 0;
   int installs = 0;
+  int partials = 0;
   const nevr_maps::FetchReport report = Fetch(nevr_maps::FetchOutcome::kFailed, "manifest_unreachable");
   const nevr_maps::FetchReport out = FinishServerGroup(
-      "g", report, ledger, [&](const std::string& g) { failed.push_back(g); },
+      "g", report, ledger, [&](const std::string& g, const std::string& why) { failed.push_back(g + ":" + why); },
       [&](const std::string&) {
         ++mounts;
         return nevr_maps::MountReport{};
       },
-      [&](const nevr_maps::MountReport&) { ++installs; });
-  EXPECT_EQ(failed, std::vector<std::string>{"g"});
+      [&](const nevr_maps::MountReport&) { ++installs; }, [&](const std::string&, const FailedMaps&) { ++partials; });
+  EXPECT_EQ(failed, std::vector<std::string>{"g:manifest_unreachable"});
   EXPECT_EQ(mounts, 0);
   EXPECT_EQ(installs, 0);
+  EXPECT_EQ(partials, 0);
   EXPECT_TRUE(ledger.Take().holds.empty());
   EXPECT_EQ(out.outcome, nevr_maps::FetchOutcome::kFailed);
   EXPECT_EQ(out.reason, "manifest_unreachable");
+}
+
+// A group whose fetch failed only by maps of its own mounts what it stored (the server hosts the rest of the group), records the
+// hold and installs as a clean fetch does, and names the maps that failed; the hold is not told the check failed. Ported from
+// C-Luddy's FetchServerGroup (fdfd7346e).
+TEST(FinishServerGroup, AGroupWhereOnlyAMapFailedMountsTheRestAndNamesTheFailedMap) {
+  GrantLedger ledger;
+  std::vector<std::string> order;
+  std::vector<std::string> failed;
+  nevr_maps::FetchReport report = Fetch(nevr_maps::FetchOutcome::kFailed, "piece_hash");
+  report.only_maps_failed = true;
+  report.failed_maps = {{"arena_b", "piece_hash"}};
+  FailedMaps partial;
+  FinishServerGroup(
+      "g", report, ledger, [&](const std::string& g, const std::string&) { failed.push_back(g); },
+      [&](const std::string& g) {
+        order.push_back("mount " + g);
+        return Mounted({"arena_a"});
+      },
+      [&](const nevr_maps::MountReport& m) { order.push_back("install " + m.mounted.front()); },
+      [&](const std::string& g, const FailedMaps& maps) {
+        order.push_back("partial " + g);
+        partial = maps;
+      });
+  EXPECT_TRUE(failed.empty());
+  EXPECT_EQ(order, (std::vector<std::string>{"mount g", "install arena_a", "partial g"}));
+  EXPECT_EQ(partial, (FailedMaps{{"arena_b", "piece_hash"}}));
+  EXPECT_EQ(ledger.Take().holds.size(), 1u);
 }
 
 TEST(FinishServerGroup, AFetchedOrCachedGroupMountsRecordsTheHoldThenInstalls) {
@@ -143,7 +176,7 @@ TEST(FinishServerGroup, AFetchedOrCachedGroupMountsRecordsTheHoldThenInstalls) {
     std::vector<std::string> order;
     std::vector<std::string> failed;
     const nevr_maps::FetchReport out = FinishServerGroup(
-        "g", Fetch(outcome), ledger, [&](const std::string& g) { failed.push_back(g); },
+        "g", Fetch(outcome), ledger, [&](const std::string& g, const std::string&) { failed.push_back(g); },
         [&](const std::string& g) {
           order.push_back("mount " + g);
           return Mounted({"arena_a"});
@@ -151,9 +184,10 @@ TEST(FinishServerGroup, AFetchedOrCachedGroupMountsRecordsTheHoldThenInstalls) {
         [&](const nevr_maps::MountReport& m) {
           // The hold is recorded before the install runs.
           order.push_back("install " + m.mounted.front() + " holds=" + std::to_string(ledger.Take().holds.size()));
-        });
+        },
+        [&](const std::string& g, const FailedMaps&) { order.push_back("partial " + g); });
     EXPECT_TRUE(failed.empty());
-    EXPECT_EQ(order, (std::vector<std::string>{"mount g", "install arena_a holds=1"}));
+    EXPECT_EQ(order, (std::vector<std::string>{"mount g", "install arena_a holds=1"})) << "a clean fetch names no partial";
     EXPECT_EQ(out.outcome, outcome);
   }
 }
@@ -161,8 +195,9 @@ TEST(FinishServerGroup, AFetchedOrCachedGroupMountsRecordsTheHoldThenInstalls) {
 TEST(FinishServerGroup, TheHoldCarriesTheMountReportForTheObserver) {
   GrantLedger ledger;
   FinishServerGroup(
-      "g", Fetch(nevr_maps::FetchOutcome::kFetched), ledger, [](const std::string&) {},
-      [](const std::string&) { return Mounted({"arena_a", "arena_b"}); }, [](const nevr_maps::MountReport&) {});
+      "g", Fetch(nevr_maps::FetchOutcome::kFetched), ledger, [](const std::string&, const std::string&) {},
+      [](const std::string&) { return Mounted({"arena_a", "arena_b"}); }, [](const nevr_maps::MountReport&) {},
+      [](const std::string&, const FailedMaps&) {});
   const GrantLedger::Taken taken = ledger.Take();
   ASSERT_EQ(taken.holds.size(), 1u);
   EXPECT_EQ(taken.holds[0].first, "g");

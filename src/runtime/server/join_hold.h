@@ -65,9 +65,9 @@ void MapsNoteMounted(const std::string& group);
 /// deadline until the session ends, and a Warning says why. Any thread.
 void MapsNoteUpdated(const std::string& group, const std::vector<std::string>& ids);
 
-/// The fetch of `group` failed. A mounted group's check lifts the hold with a Warning (the session goes ahead on what is
-/// mounted); a group never mounted keeps its hold to the timeout. Any thread.
-void MapsNoteCheckFailed(const std::string& group);
+/// The fetch of `group` failed as a whole, for `reason` (the Warning names it). A mounted group's check lifts the hold with a
+/// Warning (the session goes ahead on what is mounted); a group never mounted keeps its hold to the timeout. Any thread.
+void MapsNoteCheckFailed(const std::string& group, const std::string& reason);
 
 #ifdef NEVR_TEST_HOOKS
 // Host-test seams (the test_map_hold build defines NEVR_TEST_HOOKS; the shipped runtime does not): a clock in place of

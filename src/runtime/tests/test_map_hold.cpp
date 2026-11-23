@@ -376,9 +376,9 @@ TEST_F(MapHoldTest, AFailedCheckOfAMountedGroupLetsTheSessionGoAhead) {
   nevr_map_hold::NoteGroupMounted(kGroupText, Report());
   nevr_map_hold::OnSessionCreate(kGroupText, kSession);  // the re-check
   ASSERT_TRUE(Accept());
-  nevr_map_hold::NoteFetchFailed(kGroupText);
+  nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
   EXPECT_FALSE(nevr_join_hold::MapsHoldingForTest());
-  EXPECT_EQ(Count(std::string("map check failed group=") + kGroupText, EchoVR::LogLevel::Warning), 1u);
+  EXPECT_EQ(Count(std::string("map check failed group=") + kGroupText + " reason=signature", EchoVR::LogLevel::Warning), 1u);
   Release();
   EXPECT_EQ(g_forwarded.size(), 1u);
 }
@@ -386,7 +386,21 @@ TEST_F(MapHoldTest, AFailedCheckOfAMountedGroupLetsTheSessionGoAhead) {
 TEST_F(MapHoldTest, AFailedFetchOfAGroupNeverMountedKeepsTheHoldToItsTimeout) {
   nevr_map_hold::SetRequestFetch(&FakeRequest);
   nevr_map_hold::OnSessionCreate(kGroupText, kSession);
-  nevr_map_hold::NoteFetchFailed(kGroupText);
+  nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
+  EXPECT_TRUE(nevr_join_hold::MapsHoldingForTest());
+  EXPECT_EQ(CountAny("map check failed"), 0u);
+}
+
+// A group whose fetch failed only by maps of its own mounted the rest: one Warning names each failed map and its reason, and says
+// what the session does without it. The hold is not lifted by it (the observer's NoteGroupMounted does that). Ported from
+// C-Luddy's MapGroupPartialLine (fdfd7346e).
+TEST_F(MapHoldTest, AGroupWithMapsThatFailedOnTheirOwnIsNamedInOneWarning) {
+  nevr_map_hold::SetRequestFetch(&FakeRequest);
+  nevr_map_hold::OnSessionCreate(kGroupText, kSession);
+  nevr_map_hold::NoteGroupPartial(kGroupText, {{"arena_b", "piece_hash"}, {"arena_c", "over_budget"}});
+  EXPECT_EQ(Count(std::string("map group partial group=") + kGroupText + " failed=arena_b:piece_hash,arena_c:over_budget",
+                  EchoVR::LogLevel::Warning),
+            1u);
   EXPECT_TRUE(nevr_join_hold::MapsHoldingForTest());
   EXPECT_EQ(CountAny("map check failed"), 0u);
 }
@@ -395,7 +409,7 @@ TEST_F(MapHoldTest, AFailedCheckDoesNotLiftAHoldForAnUpdate) {
   nevr_map_hold::SetRequestFetch(&FakeRequest);
   nevr_map_hold::OnSessionCreate(kGroupText, kSession);
   nevr_map_hold::NoteGroupMounted(kGroupText, Report({{"arena_a", nevr_maps::kMountedOtherVersionToken}}));
-  nevr_map_hold::NoteFetchFailed(kGroupText);
+  nevr_map_hold::NoteFetchFailed(kGroupText, "signature");
   EXPECT_TRUE(nevr_join_hold::MapsHoldingForTest());
 }
 

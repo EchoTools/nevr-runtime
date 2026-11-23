@@ -106,10 +106,18 @@ std::string MapUpdateLine(const std::string& group, const std::vector<std::strin
          "its restart mounts the new one)";
 }
 
-std::string MapCheckFailedLine(const std::string& group) {
-  return "[NEVR.MAPS] map check failed group=" + group +
-         " (the group's manifest could not be fetched: the session goes ahead on the versions this server has mounted, and the "
-         "next session checks again)";
+std::string MapCheckFailedLine(const std::string& group, const std::string& reason) {
+  return "[NEVR.MAPS] map check failed group=" + group + " reason=" + (reason.empty() ? std::string("unknown") : reason) +
+         " (the group's fetch failed as a whole: the session goes ahead on the versions this server has mounted, and the next "
+         "session checks again)";
+}
+
+std::string MapGroupPartialLine(const std::string& group, const std::vector<std::pair<std::string, std::string>>& failed) {
+  std::string list;
+  for (const auto& [id, reason] : failed) list += (list.empty() ? "" : ",") + id + ":" + reason;
+  return "[NEVR.MAPS] map group partial group=" + group + " failed=" + list +
+         " (these maps could not be stored; the rest of the group mounts, a failed map this server already mounts stays at "
+         "its mounted version, and a session on one it does not hold starts without it)";
 }
 
 std::string MapHoldMountedLine(const std::string& group, std::uint64_t waitedMs) {

@@ -16,6 +16,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/map_run.h"
 
@@ -42,8 +44,12 @@ void NoteFetchProgress(const nevr_maps::FetchProgress& progress);
 /// version while its old one is mounted holds the joins until the session ends (join_hold.h MapsNoteUpdated). Any thread.
 void NoteGroupMounted(const std::string& group, const nevr_maps::MountReport& report);
 
-/// The channel's fetch of `group` failed (join_hold.h MapsNoteCheckFailed). Any thread.
-void NoteFetchFailed(const std::string& group);
+/// The channel's fetch of `group` failed as a whole, for `reason` (join_hold.h MapsNoteCheckFailed). Any thread.
+void NoteFetchFailed(const std::string& group, const std::string& reason);
+
+/// The channel's fetch of `group` failed only by maps of its own (each (id, reason)), and the rest of the group mounted: one
+/// Warning names them (MapGroupPartialLine). The hold is released by the mount (NoteGroupMounted), not by this. Any thread.
+void NoteGroupPartial(const std::string& group, const std::vector<std::pair<std::string, std::string>>& failed);
 
 /// The group a legacy GameServerSessionStart frame names: the GUID at its +0x10 (messages.h, the frame's two GUIDs), in the same
 /// lowercase text the protobuf group id is taken as. "" when the frame is too short to carry it.

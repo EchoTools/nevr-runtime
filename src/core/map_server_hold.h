@@ -141,8 +141,13 @@ std::string MapCheckLine(const std::string& group, const std::string& session);
 // version: the joins wait until the server is restarted).
 std::string MapUpdateLine(const std::string& group, const std::vector<std::string>& ids);
 
-// The Warning when the check of a mounted group could not be made: the session goes ahead on what is mounted.
-std::string MapCheckFailedLine(const std::string& group);
+// The Warning when the check of a mounted group could not be made (the fetch failed as a whole, for `reason`, which is logged as
+// "unknown" when empty): the session goes ahead on what is mounted.
+std::string MapCheckFailedLine(const std::string& group, const std::string& reason);
+
+// The Warning when a server's group fetch failed only by maps of its own ((id, reason) each, FetchReport::failed_maps): the rest of
+// the group mounts. Ported from C-Luddy's MapGroupPartialLine (fdfd7346e).
+std::string MapGroupPartialLine(const std::string& group, const std::vector<std::pair<std::string, std::string>>& failed);
 
 // The Info line when a mount lifts the hold: the group and how long the joins waited.
 std::string MapHoldMountedLine(const std::string& group, std::uint64_t waitedMs);

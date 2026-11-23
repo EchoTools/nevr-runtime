@@ -190,7 +190,10 @@ void TestCheckLines() {
   const std::string update = nevr_maps::MapUpdateLine("grp", {"arena_c", "delta"});
   QCHECK(update.find("[NEVR.MAPS] map update group=grp ids=arena_c,delta reason=mounted_other_version") == 0);
   QCHECK(update.find("the joins wait until the server is restarted") != std::string::npos);
-  QCHECK(nevr_maps::MapCheckFailedLine("grp").find("[NEVR.MAPS] map check failed group=grp (") == 0);
+  QCHECK(nevr_maps::MapCheckFailedLine("grp", "signature").find("[NEVR.MAPS] map check failed group=grp reason=signature (") == 0);
+  QCHECK(nevr_maps::MapCheckFailedLine("grp", "").find("[NEVR.MAPS] map check failed group=grp reason=unknown (") == 0);
+  QCHECK(nevr_maps::MapGroupPartialLine("grp", {{"a", "piece_hash"}, {"b", "over_budget"}})
+             .find("[NEVR.MAPS] map group partial group=grp failed=a:piece_hash,b:over_budget (") == 0);
 }
 
 // A fetch that learns its size later moves the deadline: unknown at the ceiling, then the computed time, never past the ceiling.
