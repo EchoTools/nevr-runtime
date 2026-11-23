@@ -545,10 +545,20 @@ bool MountFromCache(Env& env, const RunConfig& config, const Publish& publish, B
   return MountStore(env, config, limits, store.get(), publish, out);
 }
 
+void SayManifestFallback(Env& env, long status) {
+  env.Event(EventLevel::kInfo, "cdn_manifest",
+            {{"result", "fallback"},
+             {"from", "v2"},
+             {"to", "v1"},
+             {"status", status},
+             {"consequence", "labels with scripts are not offered; v1's labels mount as before"}});
+}
+
 namespace detail {
 
 ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going) {
   ManifestLoad out;
+  const std::uint64_t started = env.NowMs();  // the wait this request is: every record of it carries its ms
   // Step 1: the manifest, read by its bytes. A body that begins with the zstd magic is one frame: its header states the size of the
   // text, that size is held to the device's memory as soon as the header has arrived, and the rest of the body is not downloaded when
   // it does not fit or the header is one no frame may have. Any other body is the JSON text, held to the same text limit as it arrives.
@@ -608,6 +618,9 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
                                   },
                                   keep_going);
   if (http.cancelled) {
+    env.Event(EventLevel::kWarn, "cdn_manifest",
+              {{"result", "cancelled"}, {"url", manifestUrl}, {"ms", env.NowMs() - started},
+               {"consequence", "the caller stopped the manifest request: no CDN asset is fetched this run"}});
     out.stopped = "cancelled";
     return out;
   }
@@ -625,10 +638,14 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
                                  {"code", http.code}};
     if (haveDeclared) fields.push_back({"declared_bytes", declared});
     if ((haveDeclared || plain) && std::string(manifestFailure) == "too_large") fields.push_back({"limit_bytes", limits.manifest_text_bytes});
+    fields.push_back({"ms", env.NowMs() - started});
+    // This request is also the boot fetch, which asks no other key. A demand that gets a 404 on the default key writes its own fallback
+    // record next (ResolveDemand, SayManifestFallback), so the text here does not promise a second request.
     fields.push_back({"consequence", "no CDN asset is fetched this run; what the store holds stays mounted"});
     env.Event(EventLevel::kWarn, "cdn_manifest", fields);
     const bool refused = std::string(manifestFailure) == "not_zstd" || std::string(manifestFailure) == "no_content_size";
     out.stopped = refused ? "manifest_refused" : kStoppedManifestFailed;
+    out.http_status = httpStatus;
     return out;
   }
   Manifest& manifest = out.manifest;
@@ -640,6 +657,7 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
       fields.push_back({"label", parsed.label});
       fields.push_back({"index", parsed.index});
     }
+    fields.push_back({"ms", env.NowMs() - started});
     fields.push_back({"consequence", "no CDN asset is fetched this run; what the store holds stays mounted"});
     env.Event(EventLevel::kWarn, "cdn_manifest", fields);
     out.stopped = parsed.status == ParseStatus::kTooLarge ? kStoppedManifestFailed : "manifest_refused";

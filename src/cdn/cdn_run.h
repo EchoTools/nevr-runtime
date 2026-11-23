@@ -252,4 +252,7 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
 // Worker half. `keep_going` returning false ends it at the next boundary (shutdown).
 RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publish, const std::function<bool()>& keep_going);
 
+// The one Info record of a fall back from the default manifest key to the legacy key, after the default key answered `status` (404).
+void SayManifestFallback(Env& env, long status);
+
 }  // namespace nevr_cdn

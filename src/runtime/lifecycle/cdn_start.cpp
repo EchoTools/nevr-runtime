@@ -199,12 +199,12 @@ SessionDemandOutcome ResolveDemandForSession(std::uint64_t level, std::string_vi
   // The server serves the set this resolve publishes, so its cargo pin follows that set (BindServerDemand, #2792).
   config.boot_only.clear();
   nevr_cargo_pin::BindServerDemand(config);
-  // The manifest's v2 to v1 fallback on a 404 is the client's too: a decision, two-way door (PLAN-v5 R6-a-2b 3.6).
+  // The manifest's v2 to v1 fallback on a 404 is the client's too: a decision, two-way door (PLAN-v5 R6-a-2b 3.6). The demand takes it from
+  // its own one manifest request (ResolveSessionDemand), so the session waits one bound for the manifest, not two.
   nevr_cdn::WindowsEnv& env = ProcessEnv();
-  config = nevr_cdn::ResolveManifestPath(env, config, keep_going);
   const nevr_cdn::DemandInput input{level, std::string(game_type)};
   const nevr_cdn::DemandResult result =
-      nevr_cdn::ResolveDemand(env, config, input, nullptr, PublishServerSet, keep_going);
+      nevr_cdn::ResolveSessionDemand(env, config, input, nullptr, PublishServerSet, keep_going);
   out.ok = result.ok;
   if (!result.ok) out.reason = result.reason;
   return out;

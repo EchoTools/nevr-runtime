@@ -7,6 +7,7 @@
 #include "core/combat_level_class.h"
 #include "cdn/cdn_format.h"
 #include "cdn/cdn_prefetch.h"
+#include "cdn/cdn_service.h"
 #include "cdn/cdn_store.h"
 
 namespace nevr_cdn {
@@ -112,7 +113,7 @@ void SayDemand(Env& env, const DemandResult& r, std::uint64_t level, const std::
 }
 
 // A session whose manifest could not be had (the CDN cannot be reached or answers an error: SavedCopyMayServe, the first-run step's rule)
-// is resolved from the manifest the store saved (ADR 0045 decision 6) and the objects the store holds, so a hiccup in the CDN is not a
+// is resolved from the manifest the store saved (ADR 0045 decision 10) and the objects the store holds, so a hiccup in the CDN is not a
 // session that does not start. A manifest the parser refuses, and a stop (the caller's cancel, the deadline), are not: the session
 // fails as before. The saved copy is held to its record
 // (ReadSavedManifestChecked) and parsed as the boot mount parses it. One Warning says which it was: `saved_copy` (the copy's sha256, the
@@ -331,8 +332,15 @@ DemandResult ResolveDemand(Env& env, const RunConfig& base, const DemandInput& i
     r.reason = kLimitsRefused;
     return finish(std::move(r));
   }
-  // Step 1: the manifest, fetched and not saved (a demand resolve never replaces the saved copy).
+  // Step 1: the manifest, fetched and not saved (a demand resolve never replaces the saved copy). The default key's 404 is the one
+  // answer that asks for the legacy key (the rule is cdn_service.h's ResolveManifestPath): the same request decides it, so the demand
+  // makes no second request for a key that answered, and no wait.
   detail::ManifestLoad loaded = detail::FetchManifest(env, config, limits, going);
+  if (!loaded.ok && loaded.http_status == kManifestMissingStatus && config.manifest_path == kDefaultManifestPath && going()) {
+    SayManifestFallback(env, kManifestMissingStatus);
+    config.manifest_path = kLegacyManifestPath;
+    loaded = detail::FetchManifest(env, config, limits, going);
+  }
   if (!loaded.ok && !FallBackToSaved(env, config.dir, limits, reasonOf(loaded.stopped), &loaded.manifest)) {
     r.reason = reasonOf(loaded.stopped);
     return finish(std::move(r));

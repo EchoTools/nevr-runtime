@@ -961,8 +961,9 @@ void ParseArchiveBodyReadsTheFormatExactly() {
   QCHECK(!nc::ParseArchiveBody(Bytes(hugeD), &parsed));
 }
 
-// One transport wait for the manifest: a CDN that never answers costs this much on the fake clock, the connect bound of the PC and the
-// Quest transports (src/cdn/env_windows.cpp kConnectTimeoutSeconds; the Quest's env_posix.cpp sets the same bound).
+// One transport wait for the manifest: a CDN that never answers costs this much on the fake clock, the connect bound of the PC
+// transport (src/cdn/env_windows.cpp kConnectTimeoutSeconds) and of the Quest's data transport (src/quest/sentinel/data_wiring.h
+// kConnectTimeoutSeconds), both 15 s.
 constexpr std::uint64_t kTransportBoundMs = 15000;
 constexpr std::uint64_t kTwoWaitsMs = 2 * kTransportBoundMs;  // the first wait and a second one in a row
 constexpr const char* kLegacyPath = nc::kLegacyManifestPath;
