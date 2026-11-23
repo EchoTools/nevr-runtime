@@ -895,6 +895,118 @@ func TestABrokenShelfIsAUsageError(t *testing.T) {
 	}
 }
 
+// releaseBranch makes name one commit ahead of origin/main, as a release branch is ahead of the main it was cut from,
+// and leaves HEAD on it.
+func (f *fixture) releaseBranch(name string) {
+	f.t.Helper()
+	f.git("checkout", "-q", "-b", name, "origin/main")
+	f.write("tools/y.py", "release\n")
+	f.commit("release work")
+}
+
+// planBase is the base_ref of the run's last plan record: the ref the change was measured from ("" when there is none).
+func (f *fixture) planBase() string {
+	f.t.Helper()
+	base := ""
+	for _, r := range testkit.RunLogRecords(f.t, f.env, tool) {
+		if r["event"] == "plan" {
+			base, _ = r["base_ref"].(string)
+		}
+	}
+	return base
+}
+
+func TestABranchCutFromOriginMainIsMeasuredFromOriginMain(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/a/x.cpp", "x2\n")
+	f.commit("change a")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := f.planBase(); got != "origin/main" {
+		t.Errorf("base_ref = %q, want origin/main", got)
+	}
+	if !strings.Contains(out, "src/a/x.cpp -> src/a") || strings.Contains(out, "tools/y.py ->") {
+		t.Errorf("the change is not the branch's own commit:\n%s", out)
+	}
+}
+
+func TestABranchCutFromAReleaseBranchIsMeasuredFromThatRelease(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.releaseBranch("release/x")
+	f.git("checkout", "-q", "-b", "branch-r")
+	f.write("src/a/x.cpp", "x2\n")
+	f.commit("branch work")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := f.planBase(); got != "release/x" {
+		t.Errorf("base_ref = %q, want release/x", got)
+	}
+	if !strings.Contains(out, "src/a/x.cpp -> src/a") {
+		t.Errorf("the branch's own commit is not in the change:\n%s", out)
+	}
+	if strings.Contains(out, "tools/y.py ->") {
+		t.Errorf("the release's commit is in the change:\n%s", out)
+	}
+}
+
+func TestAnExplicitBaseWinsOverTheNearestCandidate(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.releaseBranch("release/x")
+	f.git("checkout", "-q", "-b", "branch-r")
+	f.write("src/a/x.cpp", "x2\n")
+	f.commit("branch work")
+	code, out, errs := f.run("-base", "origin/main")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := f.planBase(); got != "origin/main" {
+		t.Errorf("base_ref = %q, want origin/main (the -base given)", got)
+	}
+	for _, line := range []string{"src/a/x.cpp -> src/a", "tools/y.py -> tools"} {
+		if !strings.Contains(out, line) {
+			t.Errorf("with -base origin/main the change lacks %q:\n%s", line, out)
+		}
+	}
+}
+
+func TestABranchRelatedToNoCandidateIsAUsageErrorThatNamesWhatWasTried(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.git("checkout", "-q", "--orphan", "unrelated")
+	f.git("commit", "-q", "--allow-empty", "-m", "unrelated")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.git("checkout", "-q", "branch")
+	code, _, errs := f.run()
+	if code != exitUsage || !strings.Contains(errs, "tried origin/main") {
+		t.Errorf("exit %d, stderr %q: want %d naming the refs tried (origin/main)", code, errs, exitUsage)
+	}
+}
+
+func TestATieBetweenCandidatesGoesToTheFirstOfThem(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.git("branch", "release/x", "origin/main")
+	f.write("src/a/x.cpp", "x2\n")
+	f.commit("change a")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := f.planBase(); got != "origin/main" {
+		t.Errorf("base_ref = %q, want origin/main (first of the tied candidates)", got)
+	}
+	if !strings.Contains(out, "tie") {
+		t.Errorf("the base line does not say the choice was a tie:\n%s", out)
+	}
+}
+
 func containsString(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
