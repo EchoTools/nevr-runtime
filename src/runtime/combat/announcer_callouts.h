@@ -37,7 +37,7 @@
 // (0x4dd7: its own node 0x9b7c22fb and counter +0x20, Wwise 0x5e486409 = vo_hra_gun_equip_blazar) is replaced by PULSAR's
 // path only then; with the records absent the stock chain path runs as before.
 //
-// KNOWN-WRONG #2242: the Quest has no announcer callouts. The Quest sentinel has no script-hook table for the announcer
+// KNOWN-WRONG #2789: the Quest has no announcer callouts. The Quest sentinel has no script-hook table for the announcer
 // script (src/quest/combat holds the other EchoCombat pieces), so the six lines stay silent there until the Quest twin lands.
 //
 // The hooks install only where the game holds the patched sound bank when it reads its sound resources: the bank record

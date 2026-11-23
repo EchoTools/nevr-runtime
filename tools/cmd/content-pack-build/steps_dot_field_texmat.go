@@ -15,7 +15,7 @@ import (
 // texture-streaming records and the two red materials. His script-image edits (fix_dot_field.py:189-233) are H-DOTF,
 // not built here, and no script is touched.
 //
-// The red model's own files are built by no step: KNOWN-WRONG #2242. His tool copies the eight files of the arc's model
+// The red model's own files are built by no step: KNOWN-WRONG #2794. His tool copies the eight files of the arc's model
 // (arcModel, fix_dot_field.py:75-76, :102-121) to redModel and, in the model definition a388ea69e5108f4c, replaces the
 // two arc material ids with the red copies made here (:107-111). Neither G-DOT-FIELD-1 nor G-DOT-FIELD-2 builds them, a
 // gap of the plan. Until a step does, the model and texture-streaming records name a model asset the pack does not

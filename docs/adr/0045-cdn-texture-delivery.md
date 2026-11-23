@@ -102,7 +102,7 @@ process.
    Status on this tree: a PC client arms the decision (`src/runtime/content/cargo_pin.cpp`, `Arm`) and a PC server writes its boot set's
    pin (`BindServerFeed`, `SetCargoServerPin`). A PC server states EchoCombat only while its boot set holds a whole set
    (`nevr_cargo_pin::ServerHoldsSet`, `nevr_server_features::CombatFeatures`, `src/runtime/combat/combat.cpp`; PLAN-v7 5.5 F7), and its
-   features line says `reason=no_combat_set` when it holds none. KNOWN-WRONG #2242: a server whose data directory has no nEVR root runs
+   features line says `reason=no_combat_set` when it holds none. KNOWN-WRONG #2791: a server whose data directory has no nEVR root runs
    no CDN start, so it writes no pin and a client with a set stays in its sessions (the cause is named where `StartServer` returns early).
 10. **Client textures; server game data on demand.** A dedicated server fetches no texture cargo. At boot it fetches only the boot-only
     labels (`combat_content`, `kBootOnlyLabels`, `src/cdn/cdn_run.h`) before its one boot set, stored and then mounted once from the cache,
@@ -119,7 +119,7 @@ process.
     session resolves from the copy the store saved, held to the record of its hash that the fetch wrote beside it, as the first-run step
     goes on from it (decision 11, `SavedCopyMayServe`); the copy is not verified, as a fetched one is not (Not claimed). The other exception is custom maps (`docs/adr/0048-custom-maps-channel.md`, decision 13).
     The installed-files clause is true only after R6-c (7); until then the sentence is written with it and the edge passes no installed
-    source (the tracker is #2242).
+    source (the tracker is #2793).
 11. **Whole-game mode.** On Quest, `assets.whole_game: true` (needs `assets.manifest`) says the manifest holds every asset of the game, so
     the first-run data step (`docs/adr/0011-quest-game-data-first-run.md`) does not fetch the data zip and never ends the process for
     missing `_data`, in any build. The engine reads each boot package set's manifest file straight from disk, with no resolver hook in the

@@ -103,7 +103,7 @@ first. The platform library's slot may hold its own WriteLogV or libr15's (which
   another level. A script would find the mailbox there by inference from the address arithmetic: the reference build's lifted libraries
   translate an echovr.exe address as `re33_ec_page - 0x2104000` and accept only [page + 0xc00, page + 0x1000), so RVA 0x2104ec0 maps to
   page +0xec0. No wave-2 lift reads [page + 0xec0, page + 0xf00) today; the readers come with the script work. Not on the Quest
-  (KNOWN-WRONG #2242): the script hooks that read the mailbox on PC (clock and orb pause, the capture point's rules), the RULES page's
+  (KNOWN-WRONG #2788): the script hooks that read the mailbox on PC (clock and orb pause, the capture point's rules), the RULES page's
   text pointer at +0x24, and PAUSE allowed at +0x35, which a PC client derives from the match-live byte +0x2F that the orb script hook
   writes.
 - **The server's statement** (#2333): `CR15NetGame::LobbySettingsCB(SMsg)` (its GLOB_DAT word, which `BeginMultiplayer` registers) reads the

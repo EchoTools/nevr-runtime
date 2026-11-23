@@ -13,7 +13,7 @@
  *     still sends to it, at its address and port) is decoded by runtime/combat/match_control_rules.h, the same functions PC calls: 'G' writes
  *     the shown bytes of the RULES mailbox (page +0xec0, runtime/combat/rules_state.h; ec_core.h kRulesMailbox), 'R' its T (+0x08), 'L' is
  *     recorded only; on a server that does not state EchoCombat the thread puts the 'G' bytes back to zero, as PC's UpdateGearLists. A
- *     Quest headset is a client: no server half. Not on the Quest (KNOWN-WRONG #2242): the script hooks that read the mailbox, the RULES
+ *     Quest headset is a client: no server half. Not on the Quest (KNOWN-WRONG #2788): the script hooks that read the mailbox, the RULES
  *     page's text pointer at +0x24, and PAUSE allowed at +0x35 (on PC derived from the match-live byte +0x2F the orb script hook writes);
  *   - CR15NetGame::LobbySettingsCB(SMsg) (GLOB_DAT thunk, #2333): the server's features from the lobby settings it gives its clients
  *     (runtime/compat/server_features.h), the gate the hide follows; a session in another lobby clears them (compat/session_router.cpp);
