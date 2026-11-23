@@ -151,6 +151,8 @@ set(PATCHES_SOURCES
     "hook/export_tracer.cpp"
     "lifecycle/state_machine.cpp"
     "ext/plugin_loader.cpp"
+    # Plugin API v10: the host's broadcast calls a plugin's context points at (the handler table and typed messages of compat/peer_message.cpp).
+    "ext/plugin_broadcast.cpp"
     "ext/plugin_load_plan.cpp"
     "ext/plugin_manifest.cpp"
     "ext/plugin_signature.cpp"
@@ -363,6 +365,7 @@ set(PATCHES_HEADERS
     "patch/plugin_assets.h"
     "lifecycle/state_machine.h"
     "ext/plugin_loader.h"
+    "ext/plugin_broadcast.h"
     "ext/builtin_plugin_table.h"
     "ext/plugin_load_plan.h"
     "ext/plugin_load_plan_build.h"
@@ -584,7 +587,7 @@ nevr_build_identity_define(TARGET nevr_runtime READS VERSION COMMIT_FULL
 set_source_files_properties(${NEVR_HOST_UNITS} host/host_dllmain.cpp host/runtime_exports.cpp lifecycle/system_module_loader.cpp
                             PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # Disable PCH for files using ixwebsocket/nlohmann-json — headers conflict with Windows.h macros
-set_source_files_properties(compat/peer_message.cpp compat/ws_bridge.cpp compat/session_router.cpp compat/ws_session_transport.cpp compat/social_names.cpp compat/evr_codec.cpp compat/self_check.cpp patch/asset_cache.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(ext/plugin_broadcast.cpp compat/peer_message.cpp compat/ws_bridge.cpp compat/session_router.cpp compat/ws_session_transport.cpp compat/social_names.cpp compat/evr_codec.cpp compat/self_check.cpp patch/asset_cache.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # #20: the export tracer's thunk layer is windows.h plus a global assembly block; the tracer logs through core.
 set_source_files_properties(hook/export_trace_thunk.cpp hook/export_tracer.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # The CDN core and its PC Env: the core includes no windows.h, and env_windows.cpp and windows_map_fs.cpp define NOMINMAX themselves, so
@@ -2456,6 +2459,18 @@ if(BUILD_TESTING)
       nevr::plugin_sdk)
     gtest_discover_tests(test_peer_message DISCOVERY_MODE PRE_TEST)
 
+    # plugin_broadcast_test.cpp (plugin API v10, ext/plugin_broadcast.cpp): the host's three broadcast calls a plugin's context
+    # points at, against the handler table and the typed-message half (compat/peer_message.cpp): the status each answer maps to,
+    # a handler reached by a delivered message, one handler per type, a plugin's handlers removed at its end, the records.
+    add_executable(test_plugin_broadcast tests/plugin_broadcast_test.cpp ext/plugin_broadcast.cpp compat/peer_message.cpp)
+    set_source_files_properties(tests/plugin_broadcast_test.cpp ext/plugin_broadcast.cpp compat/peer_message.cpp
+      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_compile_options(test_plugin_broadcast PRIVATE -Werror)
+    target_include_directories(test_plugin_broadcast PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_plugin_broadcast PRIVATE GTest::gtest GTest::gtest_main nlohmann_json::nlohmann_json nevr_api nevr_core
+      nevr::plugin_sdk)
+    gtest_discover_tests(test_plugin_broadcast DISCOVERY_MODE PRE_TEST)
+
     # test_lobby_settings_hook.cpp (#2333): the LobbySettingsCB hook under MinHook against a fake game image.
     add_executable(test_lobby_settings_hook tests/test_lobby_settings_hook.cpp patch/lobby_settings_hook.cpp hook/hook_guard.cpp
       log/boot_log_tee.cpp)
@@ -2942,6 +2957,8 @@ if(BUILD_TESTING)
       # system_info.cpp so the test drives the REAL compile-time constants.
       "${CMAKE_SOURCE_DIR}/src/core/build_identity.cpp"
       ext/plugin_loader.cpp
+      # Plugin API v10: the loader's two calls into ext/plugin_broadcast.cpp, recorded by a stand-in (the real file reaches protobuf).
+      tests/plugin_broadcast_stub.cpp
       # #60: plugin_loader.cpp builds the login's plugin report through this.
       ext/plugin_manifest.cpp
       # #432: plugin_loader.cpp and ws_bridge.cpp read the process-wide plugin asset registry.
@@ -3009,6 +3026,7 @@ if(BUILD_TESTING)
       tests/resource_sets_test.cpp
       "${CMAKE_SOURCE_DIR}/src/quest/data/sha256.cpp"
       tests/test_provider_name_redirect.cpp
+      tests/plugin_broadcast_stub.cpp
       patch/asset_cache.cpp
       patch/resource_override.cpp
       patch/netgun_bullets.cpp

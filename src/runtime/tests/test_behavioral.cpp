@@ -2794,6 +2794,89 @@ TEST_F(PluginLoaderDiagnosticTest, InfoPointerStaysValidWhilePluginsAreAddedWith
   EXPECT_EQ(first, GetLoadedPluginInfo(0)) << "adding plugins moved an entry a plugin may have kept";
 }
 
+// Plugin API v10: the loader gives every context a plugin sees the host's broadcast calls (nevr_plugin_broadcast::Offer) and
+// drops a plugin's listeners when the plugin ends (RemoveListeners). tests/plugin_broadcast_stub.cpp stands in for the real
+// ext/plugin_broadcast.cpp here and records both; the real file is test_plugin_broadcast's.
+namespace plugin_broadcast_stub {
+void Reset();
+const std::vector<std::string>& Events();
+void Note(const std::string& event);
+int OfferCalls();
+bool IsOffered(const NevrGameContext& ctx);
+}  // namespace plugin_broadcast_stub
+
+static NevrGameContext g_broadcastFrameCtx = {};
+static NevrGameContext g_broadcastStateCtx = {};
+static void BroadcastFrameProbe(const NevrGameContext* ctx) { g_broadcastFrameCtx = *ctx; }
+static void BroadcastStateProbe(const NevrGameContext* ctx, uint32_t, uint32_t) { g_broadcastStateCtx = *ctx; }
+static void BroadcastShutdownProbe() { plugin_broadcast_stub::Note("shutdown"); }
+
+class PluginBroadcastLoaderTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    TestHook_ClearPlugins();
+    plugin_broadcast_stub::Reset();
+    g_broadcastFrameCtx = {};
+    g_broadcastStateCtx = {};
+  }
+  void TearDown() override { TestHook_ClearPlugins(); }
+};
+
+TEST_F(PluginBroadcastLoaderTest, EveryContextAPluginSeesCarriesTheBroadcastCalls) {
+  TestHook_RegisterPluginOnFrame(BroadcastFrameProbe);
+  TestHook_RegisterPluginOnStateChange(BroadcastStateProbe);
+  NevrGameContext base = {};
+  base.ctx_size = sizeof(NevrGameContext);
+
+  TickPlugins(&base);
+  NotifyPluginsStateChange(&base, 0, 1);
+
+  EXPECT_TRUE(plugin_broadcast_stub::IsOffered(g_broadcastFrameCtx)) << "a per-frame context lacks the broadcast calls";
+  EXPECT_TRUE(plugin_broadcast_stub::IsOffered(g_broadcastStateCtx)) << "a state-change context lacks the broadcast calls";
+  EXPECT_FALSE(plugin_broadcast_stub::IsOffered(base)) << "the caller's context is copied, not written";
+}
+
+TEST_F(PluginBroadcastLoaderTest, UnloadRemovesEachPluginsListenersByItsIdBeforeItsShutdown) {
+  TestHook_RegisterPluginWithId("alpha", BroadcastShutdownProbe);
+
+  UnloadPlugins();
+
+  const std::vector<std::string> expected = {"remove:alpha", "shutdown"};
+  EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
+}
+
+TEST_F(PluginBroadcastLoaderTest, UnloadRemovesEveryPluginsListenersInReverseLoadOrder) {
+  TestHook_RegisterPluginWithId("alpha", nullptr);
+  TestHook_RegisterPluginWithId("beta", nullptr);
+
+  UnloadPlugins();
+
+  const std::vector<std::string> expected = {"remove:beta", "remove:alpha"};
+  EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
+}
+
+TEST_F(PluginLoaderDiagnosticTest, FailedInitRemovesTheListenersTheInitRegistered) {
+  plugin_broadcast_stub::Reset();
+  g_testPluginLoadPlan.push_back({"partial", "test_plugin_partial_init_fail.dll", false, "", "{}"});
+
+  LoadPlugins();
+
+  EXPECT_EQ(GetLoadedPluginCount(), 0);
+  const std::vector<std::string> expected = {"remove:partial"};
+  EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
+}
+
+TEST_F(PluginLoaderDiagnosticTest, FailedInitWithoutShutdownAlsoRemovesTheListeners) {
+  plugin_broadcast_stub::Reset();
+  g_testPluginLoadPlan.push_back({"flaky", "test_plugin_init_fail.dll", false, "", "{}"});
+
+  LoadPlugins();
+
+  EXPECT_EQ(GetLoadedPluginCount(), 0);
+  const std::vector<std::string> expected = {"remove:flaky"};
+  EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
+}
+
 // #496: an entry marked early loads in the early pass, alone; the normal pass loads the
 // rest, the early one is not loaded again, and the report covers both passes.
 static PluginLoadItem EarlyItem(const char* name, const char* file) {

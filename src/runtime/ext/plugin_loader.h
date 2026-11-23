@@ -86,6 +86,8 @@ std::string BuildPluginManifestJson();
 #ifdef NEVR_TEST_HOOKS
 void TestHook_RegisterPluginOnFrame(NevrPluginOnFrame_fn fn);
 void TestHook_RegisterPluginOnStateChange(NevrPluginOnGameStateChange_fn fn);
+// A plugin the loader holds as if it had loaded: `id` is its config entry's name (ctx->plugin_id), `shutdown` its shutdown export.
+void TestHook_RegisterPluginWithId(const char* id, NevrPluginShutdown_fn shutdown);
 void TestHook_ClearPlugins();
 // #741: whether LoadModule may retry with the default search order after the restricted load failed.
 bool TestHook_RestrictedSearchFallbackAllowed(bool enforcing, unsigned long error);

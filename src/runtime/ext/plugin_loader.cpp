@@ -25,6 +25,7 @@
 #include "runtime/lifecycle/crash_recovery.h"  // ServerFatal
 #include "runtime/hook/hook_guard.h"
 #include "runtime/ext/builtin_plugin_table.h"
+#include "runtime/ext/plugin_broadcast.h"       // plugin API v10: the broadcast calls and a plugin's listeners
 #include "runtime/ext/plugin_load_plan.h"       // N134 S6: config-driven load plan
 #include "runtime/ext/plugin_log.h"             // #598: a plugin's log line, as the host writes it
 #include "runtime/ext/plugin_manifest.h"        // #60: the login's plugin report
@@ -139,6 +140,7 @@ static NevrGameContext ContextFor(const NevrGameContext& base, const char* id) {
   ctx.log = HostPluginLog;
   ctx.level_symbol = ObserveMainLevel();
   ctx.level_name = LevelNameOf(ctx.level_symbol);
+  nevr_plugin_broadcast::Offer(ctx);  // v10: on every context, so a plugin may send from its frame and listen again after NOT_READY
   return ctx;
 }
 
@@ -1401,6 +1403,8 @@ class PluginLoadRun {
     }
     nevr_resource_sets::EndPluginInit(pluginId, result == 0);
     if (result != 0) {
+      // Handlers it registered go before its shutdown and before its code may be unmapped; the plugin is not loaded.
+      nevr_plugin_broadcast::RemoveListeners(pluginId);
       // An unsuccessful init may already have installed detours or acquired
       // resources. Give the plugin its shutdown callback before unmapping
       // its code. Without that export there is no safe way to prove cleanup;
@@ -1610,6 +1614,7 @@ static void ReleaseAssetsOf(HMODULE module) {
 
 void UnloadPlugins() {
   for (auto it = g_plugins.rbegin(); it != g_plugins.rend(); ++it) {
+    nevr_plugin_broadcast::RemoveListeners(it->id);  // before its shutdown: no message reaches a handler of a plugin that is going
     if (it->shutdown) {
       it->shutdown();
     }
@@ -1664,6 +1669,14 @@ void TestHook_RegisterPluginOnStateChange(NevrPluginOnGameStateChange_fn fn) {
   p.on_frame = nullptr;
   p.on_state_change = fn;
   p.shutdown = nullptr;
+  g_plugins.push_back(p);
+}
+
+void TestHook_RegisterPluginWithId(const char* id, NevrPluginShutdown_fn shutdown) {
+  LoadedPlugin p = {};
+  p.hModule = nullptr;
+  p.shutdown = shutdown;
+  p.id = InternPluginId(id);
   g_plugins.push_back(p);
 }
 

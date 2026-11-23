@@ -23,18 +23,26 @@ wrappers do both, and answer `NEVR_BROADCAST_NOT_OFFERED` when either fails. A p
 
 ## Contract
 
-- **Handler.** The host calls a handler on the game thread, once for each message it admits for the handler's type. The
+- **Handler.** The host calls a handler on the game thread (from the listener's poll), once for each message it admits for the handler's type. The
   `body` pointer is valid only for that call; a handler that keeps the bytes copies them. A handler must not throw.
 - **Game thread.** `BroadcastSend` and `BroadcastAuthorityPeer` must be called from the game thread: from
   `NevrPluginOnFrame`, from a broadcast handler, or from `NevrPluginOnGameStateChange`. The host does not check the thread.
 - **Admission.** The host admits a message to a handler only from the peers the game's roles allow: on a client, the
-  server's authority peer; on a server, a peer in its match. It also bounds the rate per peer. A message outside those
-  rules is dropped and logged by the host.
+  server's authority peer; on a server, a peer in its match. It also bounds the rate per peer: the bound is the host's own, the one it applies to every typed message it takes from a
+  peer, and this API states no number for it. A message outside those rules is dropped and logged by the host.
 - **Size.** A body is at most `nevr::kBroadcastMaxBody` bytes, which is 1007. A null body with a size above 0 is refused.
   The bound comes from the wire format: an Envelope of N body bytes is N + 17 bytes, and the host's Envelope limit is
   1024 bytes. `nevr/broadcast.h` has the arithmetic.
 - **Ownership.** `plugin_id` is the host's name for the plugin, the `name` of its `config.yaml` entry. The host removes a
-  plugin's listeners when it shuts that plugin down.
+  plugin's listeners when it shuts that plugin down (before the plugin's shutdown export runs) and when its init fails, so a
+  handler never outlives the plugin's code. It logs each registration and each removal (`[NEVR.PLUGIN]`,
+  `docs/standards/logging.md`).
+- **Contexts.** The host sets the three fields in every context it passes a plugin: init, per-frame and state change. A plugin
+  may therefore retry `BroadcastListen` from `NevrPluginOnFrame`. The context's `ctx_size` is the host's
+  `sizeof(NevrGameContext)`; a plugin built before API v10 never reads the fields.
+- **No exception.** No exception crosses the call. When the host's call throws a standard exception (an allocation), the host
+  logs one Warning and answers `NEVR_BROADCAST_NOT_READY` for `BroadcastListen` and `BroadcastAuthorityPeer` (nothing was
+  registered or written) and `NEVR_BROADCAST_SEND_FAILED` for `BroadcastSend`.
 - **One handler per type.** A second listener for a type in the process gets `NEVR_BROADCAST_DUPLICATE_TYPE`.
 - **Platforms.** The Quest host does not offer these fields in this API version.
 
