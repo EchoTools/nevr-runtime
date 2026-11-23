@@ -424,7 +424,7 @@ than at origin's tip (clean tree, the tag on origin at the same commit; every ot
 tagged or published: the manual gate. It is not in `build.yml` (CI checks out the tag itself) and not in `just verify`
 (it must work in a dirty tree).
 
-Build presets: `mingw-debug`, `mingw-release` (Linux default), `debug`, `release` (Windows default).
+Build presets: `mingw-debug`, `mingw-release` (Linux default), `debug`, `release` (Windows default), and `linux-native-debug` (the host compiler, only the logic-only unit tests: `just test-native-unit`).
 
 Build output lands in `build/<preset>/bin/`.
 
@@ -446,6 +446,7 @@ just test-changed             # The fast unit tests that cover this branch's cha
 just test-map                 # Write the map, the directory tools/test_map/, from the build trees (-check: compare, write nothing; -check -paths <files>: check only those rows, naming what absent trees leave unverified)
 just test-full                # The full suite: verify and the suites verify does not run (owner only)
 just test-auth-unit test_x    # Build and run the named GTest binaries only
+just test-native-unit         # The logic-only GTest binaries, built with the host compiler and run natively (no MinGW, no Wine)
 python3 tools/run_tool_tests.py tools/tests/test_x.py   # The named Python tool tests only; `just test-tools <file>` runs them and then the whole Go half of tools/ (test-go-tools), so it is not a file's check
 ```
 

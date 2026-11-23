@@ -1050,6 +1050,30 @@ test-plugins-verbose:
 test-auth-groundtruth:
     cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v -run "TestGroundTruth_No|TestGroundTruth_Auth" ./...
 
+# The logic-only GTest binaries, built with the host compiler and run natively: no MinGW, no Wine (the linux-native-debug
+# preset; the NEVR_HOST_UNIT_TESTS block of the root CMakeLists.txt). It builds the native-unit-tests target, which depends on
+# every target a test fragment appended to NEVR_NATIVE_UNIT_TESTS, then runs each binary
+# build/linux-native-debug/native_unit_tests.list names, held to the test ceiling, and prints each with its exit code. gtest
+# and nlohmann-json come from the tools/quest-host-deps tree. Fail-close: a configure or build failure, an empty list or any
+# failed or timed-out binary exits nonzero. The same tests still build for MinGW and run under Wine in `just test-auth-unit`.
+test-native-unit: _vcpkg-quest-host
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cmake --preset linux-native-debug
+    cmake --build --preset linux-native-debug
+    list=build/linux-native-debug/native_unit_tests.list
+    [[ -s "$list" ]] || { echo "test-native-unit: FAIL — $list is missing or empty" >&2; exit 1; }
+    failed=0
+    while IFS= read -r bin; do
+        [[ -n "$bin" ]] || continue
+        code=0
+        timeout {{ test_ceiling_s }} "$bin" || code=$?
+        echo "test-native-unit: $(basename "$bin") exit=$code"
+        [[ $code -eq 0 ]] || failed=$((failed + 1))
+    done < "$list"
+    [[ $failed -eq 0 ]] || { echo "test-native-unit: FAIL — $failed binaries failed" >&2; exit 1; }
+    echo "test-native-unit: OK"
+
 # Run the C++ GTest suite under Wine (cross-compiled). Fail-close: exits nonzero if
 # the GTest binary cannot be built or found, or if any test fails. Builds the test
 # target with -DBUILD_TESTING=ON (the default presets do not enable it). Add new

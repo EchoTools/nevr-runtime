@@ -7,3 +7,6 @@ target_include_directories(test_process_damage_server_targets PRIVATE "${CMAKE_S
 target_link_libraries(test_process_damage_server_targets PRIVATE GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_process_damage_server_targets DISCOVERY_MODE PRE_TEST)
 set_property(GLOBAL APPEND PROPERTY NEVR_COMBAT_TESTS test_process_damage_server_targets)
+# It compiles no Windows header and calls no Windows function, so the host build runs it too (NEVR_NATIVE_UNIT_TESTS, the
+# NEVR_HOST_UNIT_TESTS block of the root CMakeLists.txt; just test-native-unit).
+set_property(GLOBAL APPEND PROPERTY NEVR_NATIVE_UNIT_TESTS test_process_damage_server_targets)

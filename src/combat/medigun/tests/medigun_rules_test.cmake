@@ -9,3 +9,6 @@ target_include_directories(test_medigun_rules PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(test_medigun_rules PRIVATE GTest::gtest GTest::gtest_main nevr::plugin_sdk nlohmann_json::nlohmann_json)
 gtest_discover_tests(test_medigun_rules DISCOVERY_MODE PRE_TEST)
 set_property(GLOBAL APPEND PROPERTY NEVR_COMBAT_TESTS test_medigun_rules)
+# It compiles no Windows header and calls no Windows function, so the host build runs it too (NEVR_NATIVE_UNIT_TESTS, the
+# NEVR_HOST_UNIT_TESTS block of the root CMakeLists.txt; just test-native-unit).
+set_property(GLOBAL APPEND PROPERTY NEVR_NATIVE_UNIT_TESTS test_medigun_rules)

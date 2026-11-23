@@ -103,6 +103,21 @@
             "cacheVariables": {
                 "NEVR_MAP_PROBES": "ON"
             }
+        },
+        {
+            "name": "linux-native-debug",
+            "displayName": "Host compiler, the logic-only unit tests only (no MinGW, no Wine; just test-native-unit)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_COLOR_DIAGNOSTICS": "ON",
+                "BUILD_TESTING": "ON",
+                "NEVR_HOST_UNIT_TESTS": "ON",
+                "CMAKE_PREFIX_PATH": "${sourceDir}/build/quest-host-vcpkg/x64-linux",
+                "CMAKE_FIND_USE_PACKAGE_REGISTRY": "OFF",
+                "CMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY": "OFF"
+            }
         }
     ],
     "buildPresets": [
@@ -150,6 +165,12 @@
             "name": "mingw-map-probes",
             "displayName": "Build MinGW custom-map probes (never ship)",
             "configurePreset": "mingw-map-probes"
+        },
+        {
+            "name": "linux-native-debug",
+            "displayName": "Build the logic-only unit tests with the host compiler",
+            "configurePreset": "linux-native-debug",
+            "targets": ["native-unit-tests"]
         }
     ]
 }

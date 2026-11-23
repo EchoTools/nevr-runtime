@@ -134,7 +134,11 @@ if(MSVC)
 endif()
 
 # MinGW-specific compile options
-if(MINGW)
+# The host build of the logic-only unit tests (the linux-native-debug preset; the block before the built-in defaults below).
+option(NEVR_HOST_UNIT_TESTS "Configure only the logic-only unit tests, for the host compiler" OFF)
+
+# The host build takes the same warnings as the MinGW build, so a test passes the same compiler checks in both.
+if(MINGW OR NEVR_HOST_UNIT_TESTS)
   add_compile_options(
     -Wall
     -Wextra
@@ -194,6 +198,41 @@ endif()
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_BINARY_DIR}
   "${CMAKE_SOURCE_DIR}/src")
+
+# The host build of the logic-only unit tests (the linux-native-debug preset, `just test-native-unit`): the host compiler, no
+# MinGW, no Wine. It configures only the plugin SDK and the combat tests, and builds only the targets a test fragment appends to
+# the global property NEVR_NATIVE_UNIT_TESTS (a test whose code touches no Windows header or call); gtest and nlohmann-json come
+# from the x64-linux tree of tools/quest-host-deps (`just _vcpkg-quest-host`), which the preset puts on CMAKE_PREFIX_PATH.
+# Nothing below this block (the runtime, the host, the defaults, protobuf) is configured in that build.
+if(NEVR_HOST_UNIT_TESTS)
+  if(WIN32)
+    message(FATAL_ERROR "NEVR_HOST_UNIT_TESTS is the host build of the logic-only tests; this configure targets Windows")
+  endif()
+  # gtest and nlohmann-json from the vcpkg tree only, never a system package (the MinGW addendum: vcpkg-manifest deps only).
+  set(_nevr_host_deps "${CMAKE_SOURCE_DIR}/build/quest-host-vcpkg/x64-linux")
+  find_package(GTest CONFIG REQUIRED)
+  find_package(nlohmann_json CONFIG REQUIRED)
+  foreach(_nevr_dep_dir IN ITEMS "${GTest_DIR}" "${nlohmann_json_DIR}")
+    cmake_path(IS_PREFIX _nevr_host_deps "${_nevr_dep_dir}" NORMALIZE _nevr_dep_in_tree)
+    if(NOT _nevr_dep_in_tree)
+      message(FATAL_ERROR "NEVR_HOST_UNIT_TESTS: ${_nevr_dep_dir} is not in ${_nevr_host_deps}; 'just _vcpkg-quest-host' installs it")
+    endif()
+  endforeach()
+  add_subdirectory(sdk)
+  add_subdirectory(src/combat)
+  get_property(_nevr_native_tests GLOBAL PROPERTY NEVR_NATIVE_UNIT_TESTS)
+  if(NOT _nevr_native_tests)
+    message(FATAL_ERROR "NEVR_HOST_UNIT_TESTS: no test fragment appended a target to NEVR_NATIVE_UNIT_TESTS")
+  endif()
+  # The build preset builds this one target; `just test-native-unit` runs each binary native_unit_tests.list names.
+  add_custom_target(native-unit-tests DEPENDS ${_nevr_native_tests})
+  set(_nevr_native_list "")
+  foreach(_nevr_native_test IN LISTS _nevr_native_tests)
+    string(APPEND _nevr_native_list "$<TARGET_FILE:${_nevr_native_test}>\n")
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/native_unit_tests.list" CONTENT "${_nevr_native_list}")
+  return()
+endif()
 
 # Build-time defaults embedded into the runtime (config/public-defaults.env; see
 # cmake/nevr_builtin_defaults.cmake). The header lands in ${CMAKE_BINARY_DIR}/generated/.

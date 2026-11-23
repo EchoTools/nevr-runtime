@@ -25,13 +25,22 @@ def strip_comments(text: str) -> str:
     return "\n".join(re.sub(r"(?<!\\)#.*", "", line) for line in text.splitlines())
 
 
-def mingw_options(text: str) -> str:
-    """The body of the add_compile_options() call inside the root `if(MINGW)` block."""
-    code = strip_comments(text)
-    block = re.search(r"\bif\s*\(\s*MINGW\s*\)\s*add_compile_options\s*\((.*?)\n\s*\)", code, re.S)
+# The root block's condition: the MinGW build, and the host build of the logic-only unit tests (NEVR_HOST_UNIT_TESTS), which
+# takes the same warnings so a test passes the same compiler checks in both.
+MINGW_BLOCK = re.compile(r"\bif\s*\(\s*MINGW(\s+OR\s+NEVR_HOST_UNIT_TESTS)?\s*\)\s*add_compile_options\s*\((.*?)\n\s*\)", re.S)
+
+
+def mingw_block(text: str) -> re.Match:
+    """The root `if(MINGW ...)` block whose add_compile_options() call carries the warnings."""
+    block = MINGW_BLOCK.search(strip_comments(text))
     if not block:
         raise AssertionError("CMakeLists.txt has no if(MINGW) add_compile_options(...) block")
-    return block.group(1)
+    return block
+
+
+def mingw_options(text: str) -> str:
+    """The body of the add_compile_options() call inside the root `if(MINGW)` block."""
+    return mingw_block(text).group(2)
 
 
 class WerrorFlagTest(unittest.TestCase):
@@ -39,6 +48,10 @@ class WerrorFlagTest(unittest.TestCase):
         options = mingw_options((REPO / "CMakeLists.txt").read_text())
         self.assertIn("-Wall", options, "the block under test is empty or moved")
         self.assertRegex(options, re.compile(r"^\s*-Werror\s*$", re.M), "plain -Werror is missing from the MinGW compile options")
+
+    def test_the_host_unit_tests_take_the_mingw_options(self):
+        block = mingw_block((REPO / "CMakeLists.txt").read_text())
+        self.assertTrue(block.group(1), "the host build of the logic-only unit tests (NEVR_HOST_UNIT_TESTS) no longer takes the MinGW warnings")
 
     def test_no_target_opts_out(self):
         # Tracked files only: an untracked tree inside the checkout (a worktree, a scratch copy) is not main.
