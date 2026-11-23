@@ -73,6 +73,7 @@ TickState& g_tick() {
 struct JoinHoldState {
   bool armed = false;
   bool cached = false;  // the map is on disk and only needs its mount: the notices say Loading, not Downloading
+  bool mount_refused = false;  // the registry refused the map's set at a mount after the arm (NoteMapsRefused): no mount cures it
   std::string id, failed;  // failed: the consequence of a failed fetch of `id`
   std::uint64_t lobby = 0, level = 0, pin = 0, armed_ms = 0;
   nevr_maps::HoldPlan plan;
@@ -346,6 +347,12 @@ bool HoldStep(GameAccess& game, std::uint64_t lobby, std::uint64_t now) {
       HoldLeave(game, now, hold,
                 HoldLeaveDecision(hold.id, "replay_failed", FitLine({{"Map "}, {hold.id, true}, {" could not be loaded. Join again."}})));
     }
+    return false;
+  }
+  if (hold.mount_refused) {
+    HoldLeave(game, now, hold,
+              HoldLeaveDecision(hold.id, "mount_refused",
+                                FitLine({{"Map "}, {hold.id, true}, {" could not be loaded this run. See the nevr log."}})));
     return false;
   }
   if (!hold.failed.empty()) {
@@ -753,6 +760,14 @@ void NoteMapsMounted(const std::vector<std::string>& ids) {
     }
   }
   SetMountedPins(std::move(now));
+}
+
+void NoteMapsRefused(const std::vector<std::string>& ids) {
+  std::lock_guard<std::mutex> lock(g_mutex());
+  // An unarmed hold's flag is harmless: HoldLoadBegin starts every hold from a fresh state.
+  for (const std::string& id : ids) {
+    if (id == g_hold().id) g_hold().mount_refused = true;
+  }
 }
 
 void NoteFetchFailed(const std::string& id, const std::string& consequence) {

@@ -213,7 +213,7 @@ State* g_state = nullptr;
 std::atomic<State*> g_running{nullptr};
 
 // The mount observer: the core's decision, with the PC's withdraw and alias record type. Runs on the mounting thread.
-void OnMount(const nevr_resource_sets::MountReport&) {
+void OnMount(const nevr_resource_sets::MountReport& report) {
   State* st = g_state;
   if (st == nullptr) return;
   // Each mount decides only the grants made since the one before it: a map an earlier mount took is not decided again.
@@ -231,6 +231,8 @@ void OnMount(const nevr_resource_sets::MountReport&) {
   std::vector<std::string> mounted_ids;  // the decision names owners ("map:<id>"); the session pin keys its maps by id
   for (const std::string& owner : decision.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
   nevr_map_session_pin::NoteMapsMounted(mounted_ids);
+  // A set this mount refused is never served this run: a join held for that map leaves now instead of at its timeout.
+  nevr_map_session_pin::NoteMapsRefused(nevr_resource_sets::RefusedMapIds(report));
   Log(decision.withdrawn.empty() ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
       "[NEVR.MAPS] map_summary stage=mount mounted=%zu withdrawn=%s armed=%zu", decision.mounted.size(),
       Join(decision.withdrawn).c_str(), decision.armed);

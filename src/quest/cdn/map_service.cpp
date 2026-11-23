@@ -52,6 +52,8 @@ void OnMount(const nevr_resource_sets::MountReport& report) {
   std::vector<std::string> mounted_ids;  // the outcome names owners ("map:<id>"); the session pin keys its maps by id
   for (const std::string& owner : outcome.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
   nevr_map_session_pin::NoteMapsMounted(mounted_ids);
+  // A set this mount refused is never served this run: a join held for that map leaves now (a no-op until the Quest installs a hold).
+  nevr_map_session_pin::NoteMapsRefused(nevr_resource_sets::RefusedMapIds(report));
   sentinel::LogFields(outcome.withdrawn.empty() ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kWarn, "map_summary",
                       {{"stage", "mount"},
                        {"mounted", outcome.mounted.size()},

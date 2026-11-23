@@ -67,6 +67,17 @@ TEST(MountedOwners, AReportThatIsNotAnArrayOfSetsNamesNoOwner) {
   EXPECT_TRUE(MountedOwners(R"(["map:a", 3, null, {"plugin":7}, {"nothing":1}])").empty());
 }
 
+// The ids whose sets a mount refused, which the observer hands the join hold (NoteMapsRefused): a map owner's refusal names its id,
+// in the report's order; a plugin's refusal names none.
+TEST(RefusedMapIds, NamesTheMapOwnersAMountRefusedInOrder) {
+  nevr_resource_sets::MountReport report;
+  report.refusals.push_back({"map:arena_b", "label", {}});
+  report.refusals.push_back({"echo_plugin", "label", {}});
+  report.refusals.push_back({"map:arena_a", "label", {}});
+  EXPECT_EQ(nevr_resource_sets::RefusedMapIds(report), (std::vector<std::string>{"arena_b", "arena_a"}));
+  EXPECT_TRUE(nevr_resource_sets::RefusedMapIds(nevr_resource_sets::MountReport()).empty());
+}
+
 TEST(GrantLedger, TakeHandsOverEveryGrantAndHoldOnceAndEmptiesTheLedger) {
   GrantLedger ledger;
   ledger.Grant(Mounted({"a"}));

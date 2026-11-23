@@ -1141,6 +1141,39 @@ TEST_F(MapJoinHold, AFailedFetchOfTheHeldMapLeavesAtOnceAndAnotherMapsFailureDoe
   EXPECT_EQ(game.replays, 0);
 }
 
+// A mount the registry refused the held map's set at (a stock key, a level that needs a
+// resource nothing serves, a shadow that could not be built) cannot serve it this run: the join
+// leaves at once with its own notice, not at the timeout, and another map's refusal leaves the hold alone. Ported from C-Luddy's
+// NoteMountRefused (fdfd7346e).
+TEST_F(MapJoinHold, ARefusedMountOfTheHeldMapLeavesAtOnceAndAnotherMapsRefusalDoesNot) {
+  ArenaCSession();
+  ASSERT_TRUE(sp::HoldLoadBegin(game));
+  sp::NoteMapsRefused({"arena_d"});
+  sp::TickWith(game);
+  EXPECT_EQ(game.schedule_calls, 0);
+  EXPECT_EQ(game.First(sp::PinEventKind::kSkew), nullptr);
+  sp::NoteMapsRefused({"arena_c"});
+  sp::TickWith(game);
+  const sp::PinEvent* leave = game.First(sp::PinEventKind::kSkew);
+  ASSERT_NE(leave, nullptr);
+  EXPECT_EQ(leave->reason, "mount_refused");
+  EXPECT_EQ(game.schedule_calls, 1);
+  ASSERT_EQ(game.notices.size(), 1u);
+  EXPECT_EQ(game.notices[0].second, "Map arena_c could not be loaded this run. See the nevr log.");
+  EXPECT_EQ(game.replays, 0);
+  EXPECT_EQ(game.Count(sp::PinEventKind::kHoldReleased), 0u);
+}
+
+// A refusal before the hold armed is an earlier mount's: it never ends a hold armed after it (the next grant may mount).
+TEST_F(MapJoinHold, ARefusalBeforeTheHoldArmedDoesNotEndIt) {
+  ArenaCSession();
+  sp::NoteMapsRefused({"arena_c"});
+  ASSERT_TRUE(sp::HoldLoadBegin(game));
+  sp::TickWith(game);
+  EXPECT_EQ(game.First(sp::PinEventKind::kSkew), nullptr);
+  EXPECT_EQ(game.schedule_calls, 0);
+}
+
 TEST_F(MapJoinHold, AMountOfAnotherVersionIsNeverReplayedInto) {
   ArenaCSession();
   ASSERT_TRUE(sp::HoldLoadBegin(game));

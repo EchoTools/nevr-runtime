@@ -257,6 +257,13 @@ void NoteMapsGranted(const nevr_maps::MountReport& report);
 // (ServerPinFor) and a client decides a version skew from. One writer at a time: the mount observer.
 void NoteMapsMounted(const std::vector<std::string>& ids);
 
+// Any thread. The registry refused the sets of these map ids at a mount (the mount observer, nevr_resource_sets::RefusedMapIds): a
+// stock key, a level that needs a resource nothing serves, or a shadow that could not be built, so no mount this run serves
+// the map. A join held for one of them leaves at the next
+// tick with its own notice instead of waiting out its timeout; a refusal before the hold armed, or of another map, is ignored.
+// Ported from C-Luddy's NoteMountRefused (fdfd7346e).
+void NoteMapsRefused(const std::vector<std::string>& ids);
+
 // Any thread. A fetch that named `id` failed, with the request's consequence. Ignored unless a hold stands for `id`.
 void NoteFetchFailed(const std::string& id, const std::string& consequence);
 

@@ -155,6 +155,16 @@ struct MountReport {
   std::vector<std::int64_t> handles_to_close;  // the files of the refused sets, which nothing will read
 };
 
+// The map ids whose sets `report` refused, in its order: each refusal whose owner is a map owner ("map:<id>"). A plugin's refusal
+// names none. The mount observers of both platforms hand these to the session pin's join hold (NoteMapsRefused).
+inline std::vector<std::string> RefusedMapIds(const MountReport& report) {
+  std::vector<std::string> ids;
+  for (const MountReport::Refused& refused : report.refusals) {
+    if (IsMapOwner(refused.plugin)) ids.push_back(MapIdOfOwner(refused.plugin));
+  }
+  return ids;
+}
+
 class Registry {
  public:
   // `indexSpace`: how many chunk indices the shadow can give out (from kFirstChunkIndex to kChunkIndexLimit).
