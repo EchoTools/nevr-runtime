@@ -100,6 +100,7 @@ holds the two equal.
 Exit code: pytest's. Exceptions, each loud on stderr:
 - 75 when the lock was not free within $NEVR_TEST_LOCK_WAIT_S: no pytest ran;
 - 128 + n when signal n came while the run waited for the lock: no pytest ran;
+- 2 before pytest runs, when no log directory can be named (no $NEVR_TEST_LOG_DIR and no work root);
 - 2 before pytest runs, when the log directory, the log or the start record cannot be written, the
   echo threads cannot start, `--junitxml` is passed (the run owns its XML path), a wait above is
   not a positive number of seconds, the lock file cannot be opened, or $NEVR_TEST_WORKERS is not `auto`, `logical` or a whole number: a run whose record cannot be kept is refused, never run
@@ -144,7 +145,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import shelf_reader  # noqa: E402
 import work_root  # noqa: E402
 
-DEFAULT_LOG_DIR = str(work_root.work_root() / "test-runs" / "tools-tests")
+
+def default_log_dir() -> pathlib.Path:
+    """test-runs/tools-tests in the work root, named when a run needs it and never at import: outside a checkout
+    with no $NEVR_RUNTIME_WORK_ROOT the work root cannot be named, and a run with $NEVR_TEST_LOG_DIR still records."""
+    return work_root.work_root() / "test-runs" / "tools-tests"
+
+
 LOG_DIR_PURPOSE = ("Records of the runs of the tools test suite (tools/run_tool_tests.py): per run its full "
                    "output, JUnit XML and the start and end records in runs.jsonl.")
 LOG_DIR_REMOVED = "kept: the record of every run is the evidence a PR cites; remove a run only when no open PR cites it."
@@ -1028,9 +1035,17 @@ def run_locked(argv: list, lock: MachineLock) -> int:
         print(f"test-tools: FAIL {ceiling_problem}", file=sys.stderr)
         return 2
 
-    log_dir = pathlib.Path(os.environ.get("NEVR_TEST_LOG_DIR") or DEFAULT_LOG_DIR)
     try:
-        work_root.ensure_dir(log_dir, LOG_DIR_PURPOSE, LOG_DIR_REMOVED)
+        log_dir = pathlib.Path(os.environ.get("NEVR_TEST_LOG_DIR") or default_log_dir())
+    except work_root.WorkRootUnknown as exc:
+        print(f"test-tools: FAIL no log directory: {exc}; or set $NEVR_TEST_LOG_DIR", file=sys.stderr)
+        return 2
+    try:
+        try:
+            work_root.ensure_dir(log_dir, LOG_DIR_PURPOSE, LOG_DIR_REMOVED)
+        except work_root.WorkRootUnknown:
+            # ensure_dir makes the directory before it names the root; with no root to name, no README is owed.
+            log_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=log_dir, prefix=".writable-"):
             pass
     except OSError as exc:

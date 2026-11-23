@@ -1169,6 +1169,19 @@ class RunToolTestsRecord(unittest.TestCase):
         record = self.records()[0]
         self.assertEqual((record["head"], record["tree"]), ("unknown", "unknown"))
 
+    def test_no_log_directory_and_no_work_root_is_refused_in_one_line(self):
+        elsewhere = self.root / "not-a-repo"
+        elsewhere.mkdir()
+        result = subprocess.run([sys.executable, str(SCRIPT), "-q", "-p", "no:cacheprovider", str(self.suite)],
+                                capture_output=True, text=True, cwd=elsewhere, timeout=120,
+                                env=self.env(self.logs, NEVR_TEST_LOG_DIR=None, NEVR_RUNTIME_WORK_ROOT=None,
+                                             NEVR_WORK_ROOT=None, GIT_CEILING_DIRECTORIES=str(self.root)))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("Traceback (most recent call last):", result.stderr)
+        self.assertIn("test-tools: FAIL no log directory: NEVR_RUNTIME_WORK_ROOT is not set", result.stderr)
+        self.assertIn("or set $NEVR_TEST_LOG_DIR", result.stderr)
+        self.assertFalse(self.logs.exists())
+
     def test_the_record_says_whether_the_tree_was_clean(self):
         repo = self.root / "repo"
         repo.mkdir()
