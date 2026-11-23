@@ -150,6 +150,12 @@ const oldSrcLine = `  {"name": "src", "dir": "src", "files": {"src/old.cpp": ["g
 // schema2Map is testMap without the src component: src/old.cpp is then covered only by the map at the merge-base.
 func schema2Map() string { return strings.Replace(testMap, oldSrcLine, "", 1) }
 
+// schema2MapKeepingOld is schema2Map with test_old still tied to a file that stays (src/h/x.cpp): the test binary has a
+// file left, so deleting src/old.cpp does not remove it.
+func schema2MapKeepingOld() string {
+	return strings.Replace(schema2Map(), `"src/h/x.cpp": ["build", "gtest:test_h"`, `"src/h/x.cpp": ["build", "gtest:test_old", "gtest:test_h"`, 1)
+}
+
 // shelfOf is a shelf with the ceiling of the owner's order and the given entries (id, reason pairs).
 func shelfOf(entries ...[2]string) string {
 	var parts []string
@@ -509,7 +515,7 @@ func TestAGitMoveBetweenComponentsRunsBothComponentsTests(t *testing.T) {
 	f.git("mv", "src/old.cpp", "src/a/moved.cpp")
 	m := strings.Replace(schema2Map(), `"src/a/x.cpp": ["build", "gtest:test_a", "gtest:test_b", "seams"]`,
 		`"src/a/x.cpp": ["build", "gtest:test_a", "gtest:test_b", "seams"], "src/a/moved.cpp": ["gtest:test_c"]`, 1)
-	f.writeMap(m)
+	f.writeMap(strings.Replace(m, `"src/h/x.cpp": ["build", "gtest:test_h"`, `"src/h/x.cpp": ["build", "gtest:test_old", "gtest:test_h"`, 1))
 	f.commit("move old.cpp into component a")
 	code, out, errs := f.run()
 	if code != 0 {
@@ -538,7 +544,7 @@ func TestADeletedPathIsLookedUpInTheMapAtTheMergeBase(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.dir, "src/old.cpp")); err != nil {
 		t.Fatal(err)
 	}
-	f.writeMap(schema2Map())
+	f.writeMap(schema2MapKeepingOld())
 	f.commit("drop old.cpp and its entry")
 	code, out, errs := f.run()
 	if code != 0 {
@@ -1014,4 +1020,157 @@ func containsString(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// removalMap is testMap with a tools/tests component of two pytest files, a go package under tools/cmd/gone and a gtest
+// whose files are two sources: the base the removal tests delete from.
+const removalMap = `{"schema": 2,
+ "about": ["the removal tests' map"],
+ "targets": {"build": ["just", "build"]},
+ "scanners": [],
+ "components": [
+  {"name": "tools/tests", "dir": "tools/tests", "files": {"tools/tests/test_gone.py": ["pytest:test_gone", "pytest:test_stays"], "tools/tests/test_stays.py": ["pytest:test_stays"]}},
+  {"name": "tools/cmd/gone", "dir": "tools/cmd/gone", "files": {"tools/cmd/gone/main.go": ["go:cmd/gone", "pytest:test_stays"], "tools/cmd/gone/extra.go": ["go:cmd/gone"]}},
+  {"name": "src/g", "dir": "src/g", "files": {"src/g/one.cpp": ["gtest:test_g", "pytest:test_stays"], "src/g/two.cpp": ["gtest:test_g"]}}
+ ]}
+`
+
+// removalFixture is a checkout whose base holds removalMap and the files it names.
+func removalFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.git("checkout", "-q", "main")
+	f.writeMap(removalMap)
+	for _, rel := range []string{"tools/tests/test_gone.py", "tools/tests/test_stays.py", "tools/cmd/gone/main.go", "tools/cmd/gone/extra.go", "src/g/one.cpp", "src/g/two.cpp"} {
+		f.write(rel, "x\n")
+	}
+	f.commit("removal base")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.git("checkout", "-q", "branch")
+	f.git("reset", "-q", "--hard", "main")
+	return f
+}
+
+func (f *fixture) remove(rel string) {
+	f.t.Helper()
+	if err := os.Remove(filepath.Join(f.dir, rel)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestADeletedPytestFileIsNotRunAndTheRestOfThePlanIs(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("tools/tests/test_gone.py")
+	f.commit("delete the pytest file")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	want := "REMOVED pytest:test_gone: its test file tools/tests/test_gone.py was deleted by this change; not run"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	for _, c := range f.calls() {
+		if strings.Contains(c, "test_gone") {
+			t.Errorf("the removed test was run: %q", c)
+		}
+	}
+	if want := []string{"python3 tools/run_tool_tests.py tools/tests/test_stays.py"}; !reflect.DeepEqual(f.calls(), want) {
+		t.Errorf("calls = %q, want %q", f.calls(), want)
+	}
+	removed := false
+	for _, r := range testkit.RunLogRecords(t, f.env, tool) {
+		removed = removed || (r["event"] == "removed" && r["test"] == "pytest:test_gone")
+	}
+	if !removed {
+		t.Error("no removed record for pytest:test_gone in the run log")
+	}
+}
+
+func TestADeletedNonTestPathStillPlansTheTestsOfItsComponent(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("src/g/one.cpp")
+	f.commit("delete one source of the gtest")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if strings.Contains(out, "REMOVED") {
+		t.Errorf("a test was removed though src/g/two.cpp is left:\n%s", out)
+	}
+	if want := []string{"just test-auth-unit test_g", "python3 tools/run_tool_tests.py tools/tests/test_stays.py"}; !reflect.DeepEqual(f.calls(), want) {
+		t.Errorf("calls = %q, want %q", f.calls(), want)
+	}
+}
+
+func TestAGTestWhoseEveryFileIsDeletedIsRemoved(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("src/g/one.cpp")
+	f.remove("src/g/two.cpp")
+	f.commit("delete the gtest's sources")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	want := "REMOVED gtest:test_g: every file the map ties to it (src/g/one.cpp, src/g/two.cpp) was deleted by this change; not run"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	for _, c := range f.calls() {
+		if strings.Contains(c, "test_g") {
+			t.Errorf("the removed gtest was run: %q", c)
+		}
+	}
+}
+
+func TestAGoPackageWhoseDirectoryIsDeletedIsRemoved(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("tools/cmd/gone/main.go")
+	f.remove("tools/cmd/gone/extra.go")
+	f.commit("delete the package")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	want := "REMOVED go:cmd/gone: its package directory tools/cmd/gone has no Go file left after this change; not run"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+}
+
+func TestAChangeWhoseEveryTestIsRemovedRunsNothingAndPasses(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("tools/cmd/gone/main.go")
+	f.remove("tools/cmd/gone/extra.go")
+	f.remove("src/g/one.cpp")
+	f.remove("src/g/two.cpp")
+	f.remove("tools/tests/test_gone.py")
+	f.remove("tools/tests/test_stays.py")
+	f.commit("delete everything")
+	code, out, _ := f.run()
+	if code != 0 || len(f.calls()) != 0 {
+		t.Errorf("exit %d, calls %q\n%s", code, f.calls(), out)
+	}
+	if !strings.Contains(out, "every test of the change is removed, shelved or heavy") {
+		t.Errorf("no summary line:\n%s", out)
+	}
+}
+
+func TestAGoPackageThatKeepsAGoFileIsNotRemoved(t *testing.T) {
+	t.Parallel()
+	f := removalFixture(t)
+	f.remove("tools/cmd/gone/main.go")
+	f.commit("delete one file of the package")
+	code, out, errs := f.run()
+	if code != 0 || strings.Contains(out, "REMOVED") {
+		t.Fatalf("exit %d, want 0 and no REMOVED line\n%s\n%s", code, out, errs)
+	}
+	if got := f.calls(); len(got) == 0 || got[0] != "go -C tools test -count=1 -timeout 30s ./cmd/gone" {
+		t.Errorf("calls = %q: go:cmd/gone did not run", got)
+	}
 }

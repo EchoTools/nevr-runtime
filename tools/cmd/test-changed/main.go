@@ -19,6 +19,11 @@
 //
 // A Go test runs with `-timeout <ceiling>` (per package binary) and `-skip` for the package's shelved tests.
 //
+// A test the change itself removes is not planned: a pytest id whose tools/tests file the change deleted, a go id whose
+// package directory it deleted, a gtest id all of whose files in the map it deleted (testmap.Removed). Each is printed
+// "REMOVED <id>: <why>; not run" and recorded as a "removed" record; it is not a failure, and every other test runs. A
+// deleted path that is not a test's own still plans its component's tests, from the map at the merge-base.
+//
 // A path that was deleted is looked up in the map at the merge-base when the map no longer has it. A changed path that no
 // entry of the map covers stops the run before anything starts, naming the path; the fix is `just test-map`, never a
 // hand edit of the map.
@@ -252,11 +257,17 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	}
 	var changes []change
 	var uncovered []string
+	deleted := map[string]bool{}
 	for _, p := range paths {
+		gone := false
+		if _, statErr := os.Stat(filepath.Join(r.repo, p)); errors.Is(statErr, fs.ErrNotExist) {
+			gone = true
+			deleted[p] = true
+		}
 		lk, ok := m.Lookup(p)
 		fromBase := false
 		if !ok {
-			if _, statErr := os.Stat(filepath.Join(r.repo, p)); errors.Is(statErr, fs.ErrNotExist) {
+			if gone {
 				if bm, err := loadBase(); err == nil {
 					lk, ok = bm.Lookup(p)
 					fromBase = ok
@@ -288,7 +299,8 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		components = append(components, c.component)
 		all = append(all, c.tests...)
 	}
-	selected, skipped, err := testmap.Plan(r.shelf, m.Order(all), r.heavy)
+	ordered, removed := r.dropRemoved(m.Order(all), testmap.Deletion{Paths: deleted, HasGo: r.hasGo}, m, loadBase)
+	selected, skipped, err := testmap.Plan(r.shelf, ordered, r.heavy)
 	if err != nil {
 		return r.fail(exitUsage, "%v", err)
 	}
@@ -305,8 +317,8 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	}
 	r.log.Info("plan", append(choice.logFields(mb, paths, ids), "components", components, "preset", r.preset)...)
 	if len(ids) == 0 {
-		if len(skipped) > 0 {
-			r.say("no tests to run: every test of the change is shelved or heavy (listed above)")
+		if len(skipped) > 0 || removed > 0 {
+			r.say("no tests to run: every test of the change is removed, shelved or heavy (listed above)")
 		} else {
 			r.say("no tests to run: no changed path's component has any")
 		}
@@ -328,6 +340,46 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		}
 	}
 	return r.runSteps(steps, results)
+}
+
+// hasGo reports whether the repository-relative directory holds a Go source file in the checkout.
+func (r *runner) hasGo(rel string) bool {
+	entries, err := os.ReadDir(filepath.Join(r.repo, rel))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+			return true
+		}
+	}
+	return false
+}
+
+// dropRemoved takes out of ids every test the change itself removed (testmap.Removed), printing one "REMOVED" line for
+// each and recording it in the run log. A removed id is not run and is not a failure. The base map is read, for a gtest
+// id's files, only when there is a gtest id and a deletion. It returns the ids left and how many it dropped.
+func (r *runner) dropRemoved(ids []string, del testmap.Deletion, m *testmap.Map, loadBase func() (*testmap.Map, error)) ([]string, int) {
+	if len(del.Paths) == 0 {
+		return ids, 0
+	}
+	maps := []*testmap.Map{m}
+	if bm, err := loadBase(); err == nil {
+		maps = append(maps, bm)
+	}
+	var kept []string
+	dropped := 0
+	for _, id := range ids {
+		why, gone := testmap.Removed(id, del, maps...)
+		if !gone {
+			kept = append(kept, id)
+			continue
+		}
+		dropped++
+		r.say("REMOVED %s: %s; not run", id, why)
+		r.log.Info("removed", "test", id, "reason", why)
+	}
+	return kept, dropped
 }
 
 // The refs a default base is chosen from: origin/main, and the local release branches (AGENTS.md, "Builds").
