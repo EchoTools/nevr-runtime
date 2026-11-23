@@ -201,7 +201,7 @@ func TestCheckKeepSourceAcceptsTheSourcesListAndWritesTheIdentity(t *testing.T) 
 	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList})
 	signed := apkWith(t, dir, "signed.apk", map[string]string{"assets/afk_default_on.txt": baseList, otherEntry: "y"})
 	idPath := filepath.Join(dir, "signed.identity.json")
-	code, out := runTool("check", "-apk", signed, "-source", ref, "-keep-source", "-identity", idPath, "-variant", "q15t", "-commit", "abc123")
+	code, out := runTool("check", "-apk", signed, "-source", ref, "-keep-source", "-identity", idPath, "-variant", "combat", "-commit", "abc123")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
@@ -216,7 +216,7 @@ func TestCheckKeepSourceAcceptsTheSourcesListAndWritesTheIdentity(t *testing.T) 
 	signedBytes, _ := os.ReadFile(signed)
 	refBytes, _ := os.ReadFile(ref)
 	if id.Schema != identitySchema || id.SwitchList != listSource || id.SwitchListSHA256 != hexSHA([]byte(baseList)) ||
-		id.Switches != baseSwitches || id.TestOnlySwitches != baseSwitches || id.Variant != "q15t" || id.Commit != "abc123" ||
+		id.Switches != baseSwitches || id.TestOnlySwitches != baseSwitches || id.Variant != "combat" || id.Commit != "abc123" ||
 		id.APKSHA256 != hexSHA(signedBytes) || id.SourceSHA256 != hexSHA(refBytes) || id.APK != "signed.apk" {
 		t.Errorf("identity = %+v", id)
 	}

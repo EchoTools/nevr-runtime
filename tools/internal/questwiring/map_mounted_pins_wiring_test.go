@@ -9,7 +9,7 @@ func TestThePcGrantAndObserverFeedTheMountedPins(t *testing.T) {
 	code := stripComments(read(t, "src/runtime/content/map_channel.cpp"))
 	before(t, body(t, code, "void GrantMounted(State* st, const nevr_maps::MountReport& report) {"),
 		"st->ledger.Grant(report);", "nevr_map_session_pin::NoteMapsGranted(report);")
-	obs := body(t, code, "void OnMount(const nevr_resource_sets::MountReport&) {")
+	obs := body(t, code, "void OnMount(const nevr_resource_sets::MountReport& report) {")
 	before(t, obs, "nevr_resource_sets::MapIdOfOwner(owner)", "nevr_map_session_pin::NoteMapsMounted(mounted_ids);")
 }
 
