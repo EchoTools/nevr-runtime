@@ -1,3 +1,5 @@
+// Not installed in this build: the combat install table (combat_install.cpp) has no row for this module and nothing calls its Install, so `combat.powerboost_stage`
+// has no effect. The file describes the module as written.
 /* POWER BOOST, the client half (#2187, docs/adr/0046, docs/quest/combat/powerboost.md; rows R51..R56). An EchoCombat server puts POWER
  * BOOST's messages into the heal channel: a heal amount of 1,000,000 or more is never a heal, it is a marker ("I used it", "you are
  * linked", "unlinked"). Without this module those markers reach CR15NetDamageableCS::Heal as enormous heals.
@@ -21,9 +23,9 @@
  * is "not combat"). Each wrapper tests that atomic; every in-scope body (and the cone's continuation) then starts with `scope::LookIsFresh()`
  * (src/quest/combat/README.md rule 9), so while the tick is stopped a combat answer older than a second (kStaleAfterMs) passes every call on, though
  * the atomic still says combat. Anywhere else every
- * wrapper only calls the game's function, the entry passes every call on, and nothing is logged, held, swallowed or sent. The module is a reader
- * of the scope row (`combat.powerboost_stage` 1 to 3 is in combat_install.cpp
- * `ScopeNormal()`'s list), and the install refuses (`scope_not_live`) when the answer cannot change.
+ * wrapper only calls the game's function, the entry passes every call on, and nothing is logged, held, swallowed or sent. The module reads
+ * the scope row's answer (combat_install.cpp `ScopeNormal()` has no term for `combat.powerboost_stage`: the table does not install it), and the
+ * install refuses (`scope_not_live`) when the answer cannot change.
  *
  * Frequency (ADR 0038). ResolveBody has 771 callers and runs many times per frame: the entry's path for every call but the cone's is 10
  * instructions (bti, two adrp/add/ldar pairs, cmp, b.eq, br). Heal is called per damage-dealt message and per heal node; HealNode::Enter

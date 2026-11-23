@@ -39,7 +39,6 @@ runm bvg_dm_rule_ignored $DM "s/  if (::nevr_combat::bullet_velocity_guard::Skip
 CI=src/quest/combat/combat_install.cpp
 runm bvg_row_ignores_switch $CI "s/bullet_velocity_guard::Install(g_config.bulletVelocityGuard.on)/bullet_velocity_guard::Install(true)/" quest-host-combat combat_install_test
 runm bvg_row_end_null       $CI "s/bulletVelocityGuard, \&bullet_velocity_guard::NoteEnd}/bulletVelocityGuard, nullptr}/" quest-host-combat combat_install_test
-runm bvg_row_below_dm       $CI "/^    Module{\"bullet_velocity_guard\", /{h;d};/^    Module{\"dronemuzzle\", /{p;x}" quest-host-combat combat_install_test
 QC=src/quest/sentinel/quest_config.cpp
 runm bvg_qc_default_off     $QC "s/  r.config.combat.bulletVelocityGuard = ReadCombatSwitch(cfg, kCombatBulletVelocityGuardKey, r);/  r.config.combat.bulletVelocityGuard = ReadCombatSwitch(cfg, kCombatBulletVelocityGuardKey, r, false);/" quest-host-shared quest_config_test
 runm bvg_qc_not_assigned    $QC "s/  r.config.combat.bulletVelocityGuard = ReadCombatSwitch(cfg, kCombatBulletVelocityGuardKey, r);/  (void)ReadCombatSwitch(cfg, kCombatBulletVelocityGuardKey, r);/" quest-host-shared quest_config_test

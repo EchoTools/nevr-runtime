@@ -95,8 +95,6 @@ runm dg_stats_final_debug $D "s/final ? sentinel::LogLevel::kInfo : sentinel::Lo
 runm dg_stats_idx_skips   $D "s/{\"idx_skips\", g_idxSkips.load(std::memory_order_relaxed)},/{\"idx_skips\", 0},/"
 # the table row (combat_install.cpp), the key and the schema
 CI=src/quest/combat/combat_install.cpp
-runm dg_row_ignores_switch $CI "s/droneguard::Install(g_config.droneguard.on, g_config.droneguardStage1.on)/droneguard::Install(true, g_config.droneguardStage1.on)/" quest-host-combat combat_install_test
-runm dg_row_end_null      $CI "s/droneguard, \&droneguard::NoteEnd}/droneguard, nullptr}/" quest-host-combat combat_install_test
 QC=src/quest/sentinel/quest_config.cpp
 runm dg_qc_default_off    $QC "s/  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r);/  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r, false);/" quest-host-shared quest_config_test
 runm dg_qc_stage1_on      $QC "s/ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r, \/\*fallback=\*\/false)/ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r)/" quest-host-shared quest_config_test
@@ -111,9 +109,7 @@ runm dg_plain_flags_wrong    $D "s/\*reinterpret_cast<const volatile std::uint8_
 # the second stage is a row of its own: its key and its member (combat_install.cpp)
 runm dg_stage1_row_member  $CI "s/\"combat.droneguard_stage1\", \&nevr_quest::CombatConfig::droneguardStage1}/\"combat.droneguard_stage1\", \&nevr_quest::CombatConfig::droneguard}/" quest-host-combat combat_install_test
 runm dg_stage1_row_key     $CI "s/\"combat.droneguard_stage1\", \&nevr_quest/\"combat.droneguard_stage\", \&nevr_quest/" quest-host-combat combat_install_test
-runm dg_stage1_row_step    $CI "s/Module{\"droneguard_stage1\", nullptr, nullptr,/Module{\"droneguard_stage1\", nullptr, \&DroneguardNormal,/" quest-host-combat combat_install_test
-runm dg_row_member         $CI "s/\"combat.droneguard\", \&nevr_quest::CombatConfig::droneguard,/\"combat.droneguard\", \&nevr_quest::CombatConfig::voipdrop,/" quest-host-combat combat_install_test
-runm dg_row_key            $CI "s/\"combat.droneguard\", \&nevr_quest/\"combat.droneguards\", \&nevr_quest/" quest-host-combat combat_install_test
+runm dg_stage1_row_step    $CI "s/Module{\"droneguard_stage1\", nullptr, nullptr,/Module{\"droneguard_stage1\", nullptr, \&ScriptRedirectNormal,/" quest-host-combat combat_install_test
 # droneguard asks nothing of the scope: it is not a reader of the scope row
 runm dg_reader_listed      $CI "s/ || g_config.custctx.on/ || g_config.custctx.on || g_config.droneguard.on/" quest-host-combat combat_install_test
 # (kOffTarget and kOffHandleIdx are tied to the pinned words by static_assert in droneguard_targets.h: a changed one fails the build)

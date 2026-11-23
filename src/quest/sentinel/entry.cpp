@@ -225,7 +225,8 @@ bool InstallMatchTagsHook() noexcept { return nevr_quest::combat::match_tags::In
 // combat_equip_refire_install line says which words went in; a refused install leaves the game's calls as they are. The sequence
 // asks only where combat runs (docs/adr/0047).
 bool InstallEquipRefireHook() noexcept {
-    // The local tac mod slot is also the EC client's selection (#2242, EchoCombat 2.0.8).
+    // The local tac mod slot is also the EC client's selection (#2242, EchoCombat 2.0.8). The combat install table does not install the EC client in
+    // this build, so ec::TacModPicked returns at once (ec.cpp: it acts only while `Installed()`).
     nevr_quest::combat::equip_refire::OnLocalTacMod(&nevr_quest::combat::ec::TacModPicked);
     return nevr_quest::combat::equip_refire::Install();
 }

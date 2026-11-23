@@ -1,3 +1,5 @@
+// Not installed in this build: the combat install table (combat_install.cpp) has no row for this module and nothing calls its Install, so `combat.ecfx`
+// has no effect. The file describes the module as written.
 /* NEUTRON effects (#2187, docs/quest/combat/ec.md): the client half of EchoCombat v2.0.0's NEUTRON effects deferral. The queue-mode wall library (game
  * content generated on the device: libac4e9374a146d3a4.so) queues {tp, entry | kind} on re33_ec_page at +0xda0 instead of running a NEUTRON
  * effect inside its own node, but only while the u32 at +0xe20 is non-zero. This module is the only writer of +0xe20: it drains the queue on

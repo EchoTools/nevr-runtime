@@ -1,5 +1,9 @@
 # The drone explosion
 
+> **Not installed in this build.** The Quest half described here, `src/quest/combat/dronekill.cpp`, is not installed: the combat install table has no `dronekill` row, so
+> `combat.dronekill_explosion` and `combat.dronekill_hold` (each a switch-only table row that writes a `combat_config_switch` record) have no effect. PC's half
+> (`src/runtime/combat/dronefix.cpp`) is unchanged. The Quest text below describes the module as written, not what a build runs.
+
 A combat drone that dies explodes on this client: one shot down (the EC server's 'K') at once, one that runs out (its own end) when its
 damageable goes off. On PC the first system its script turns off is held back until 2.5 s after the explosion; on the Quest that hold is a
 switch of its own, `combat.dronekill_hold`, off by default (below, "The hold"). The Quest's half is `src/quest/combat/dronekill.cpp` (the

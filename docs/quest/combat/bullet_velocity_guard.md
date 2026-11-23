@@ -3,7 +3,8 @@
 Files: `src/quest/combat/bullet_velocity_guard.{h,cpp}`, `src/quest/combat/bullet_velocity_guard_targets.h` (the pins),
 `src/runtime/combat/bullet_velocity_guard_rules.h` (the rule, one definition for PC and Quest), `src/quest/tests/bullet_velocity_guard_test.cpp`,
 `src/quest/tests/bullet_velocity_guard_pinned_test.cpp`, `src/quest/combat/mutants.d/bullet_velocity_guard.sh`. A normal-phase row of the combat
-install table (`src/quest/combat/combat_install.h`), immediately above `dronemuzzle`'s: it runs in the combat APKs and in no other.
+install table (`src/quest/combat/combat_install.h`): it runs in the combat APKs and in no other. No dronemuzzle row is in the table, so the guard
+is the only hook on FireBullet's slot in this build.
 
 ## Origin
 
@@ -50,9 +51,9 @@ The rule (`nevr_combat::bullet_velocity_guard::Skips`): skip when the vector is 
 that sum is not finite (a NaN or infinite component, or an overflow). A skipped call returns 0 without calling FireBullet; every other call reaches
 FireBullet with the same eight arguments and its result is returned.
 
-Order on the slot. dronemuzzle's assembly entry sits on the same slot and must stay the newest hook there: the manager refuses any install above it
-(`slot_held_by_entry`). So the guard's row is immediately above dronemuzzle's: the guard installs first, the entry joins above it and calls it as its
-next word. A shot the guard skips is skipped for dronemuzzle's continuation as well, which already does nothing on the same condition.
+Order on the slot. dronemuzzle's assembly entry, if it were installed, would sit on the same slot and must stay the newest hook there: the manager refuses any install above it
+(`slot_held_by_entry`). So a guard row would have to sit immediately above dronemuzzle's: the guard installs first, the entry joins above it and calls it as its
+next word. The table has no dronemuzzle row, so no other hook is built on the slot and the order is not exercised in this build. A shot the guard skips is skipped for dronemuzzle's continuation as well, which already does nothing on the same condition.
 
 ## Log lines (sentinel log)
 

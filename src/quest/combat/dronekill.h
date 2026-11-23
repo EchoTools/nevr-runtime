@@ -1,3 +1,5 @@
+// Not installed in this build: the combat install table (combat_install.cpp) has no row for this module and nothing calls its Install, so `combat.dronekill`
+// has no effect. The file describes the module as written.
 /* dronekill (#2187, docs/adr/0046): a combat drone that dies goes off, a drone that has locked on can be grabbed until it fires, its gun, satellite
  * and port stay one model, it chases its target, and its shot hands dronemuzzle the shot's velocity. Rows R45, R47, R48 and the Actor slot Enter's
  * capture needs; docs/quest/combat/dronekill.md has the disassembly reads.
@@ -48,14 +50,14 @@
  * after the first such answer (the leave window, dronekill.md), the tick's due work and the in-scope bodies still run. Each handler tests that atomic; every in-scope body (EnterInScope, FireInScope,
  * AttackInScope) and OnKilled then check `scope::LookIsFresh()` (src/quest/combat/README.md rule 9), so while the game tick is stopped a combat
  * answer older than kStaleAfterMs passes every call to the game and drops the 'K', though the atomic still says combat; at an ask that runs, a stale
- * or missing look is a no-combat-map answer. The module is a reader of the scope row:
- * `combat.dronekill` is in combat_install.cpp `ScopeNormal()`'s list, and the step refuses (`scope_not_live`) when the answer cannot change.
+ * or missing look is a no-combat-map answer. The module reads the scope row's answer
+ * (combat_install.cpp `ScopeNormal()` has no term for `combat.dronekill`: the table does not install it), and the step refuses (`scope_not_live`) when the answer cannot change.
  * Outside a combat map every hook calls the game's function and returns: Enter and FireBulletLocal before anything else,
  * AttackTarget after its call, Actor after its call when no drone Enter is in flight; OnKilled drops the 'K'; the tick clears the tables when the
  * scope ends. An arena level writes only the one `combat_dronekill_scope` line per change of scope; the process writes the final
  * `combat_dronekill_stats` record at its end whenever the module is installed, with zero counts if no combat map was seen.
  *
- * Which APKs (ADR 0046 rule 5). The combat variants only (the normal step of combat_install.h).
+ * Which APKs (ADR 0046 rule 5). No APK in this build: the table has no row for it. Written for the combat variants only (a normal step of combat_install.h).
  *
  * Frequency (ADR 0038). Enter and Actor run once per execution of a script node of that kind, in any level; FireBulletLocal once per drone shot;
  * AttackTarget once per frame per drone that has a target. Not measured on a headset: the `combat_dronekill_scope` line carries each hook's call
@@ -137,7 +139,7 @@ struct Result {
   bool needsTick = false;     // kill / lockon / chase are on: the tick has due work to run
 };
 
-// The step (combat_install.cpp): `on` is `combat.dronekill`. Off: one line, nothing installed. On: refused (`scope_not_live`) when the combat level
+// The step (not in combat_install.cpp's table in this build): `on` is `combat.dronekill`. Off: one line, nothing installed. On: refused (`scope_not_live`) when the combat level
 // answer cannot change (combat_scope.h `Live`), else the loaded libr15 (its build ID), the six functions, the tick (the scope), the four hooks, the
 // kill feed. Fixed status tokens: "installed", "off", "already_ran", "scope_not_live", "module_not_loaded",
 // "no_build_id", "build_id_mismatch", "engine_export_missing", "tick_table_full", "no_find", "slot_not_pinned_function", "no_thread_key",
@@ -182,7 +184,7 @@ struct Stats {
   std::uint32_t held;       // first-system offs held back for an explosion
 };
 Stats CurrentStats() noexcept;
-// The process end (combat_install's table step): the final stats record, when the module is installed.
+// The process end (the step a table row's `end` would name; the table has no dronekill row in this build): the final stats record, when the module is installed.
 void NoteEnd() noexcept;
 
 // ---- test seams ----

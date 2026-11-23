@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// #2187: dronekill and dronemuzzle are the runtime's. The host tests (dronekill_test, dronemuzzle_test) and check/dronemuzzle.sh drive the
+// #2187: dronekill and dronemuzzle are the runtime's source files. The host tests (dronekill_test, dronemuzzle_test) and check/dronemuzzle.sh drive the
 // behaviour and the arm64 entries; these pin what they cannot see on the host: that each continuation reads the next word the manager publishes
-// with an acquire load and the install hands the manager that very word, that the entries are reviewed top-level asm and listed by the frame
-// sensor, that both rows are in the normal step in the plugin's order, and that the keys are on the schema and in the example.
+// with an acquire load and the install hands the manager that very word, and that the entries are reviewed top-level asm and listed by the frame
+// sensor. The combat install table installs neither module (removed_cat_modules_test.go pins that, their keys and the example config), so
+// these pin the module files only.
 
 func TestEachDroneMuzzleContinuationReadsItsNextWordWithAnAcquireLoadAndTheInstallHandsItOver(t *testing.T) {
 	code := stripComments(read(t, "src/quest/combat/dronemuzzle.cpp"))
@@ -80,36 +81,6 @@ func TestDronekillHooksOnlyThroughTheManager(t *testing.T) {
 	for _, forbidden := range []string{"asm(", "InstallAsmEntry", "GotDataSlot", "mprotect", "PROT_WRITE", "SwapWord", "InstallImportHook", "thread_local"} {
 		if strings.Contains(code, forbidden) {
 			t.Errorf("dronekill.cpp hooks through InstallThunk only and keeps no thread_local; it names %s", forbidden)
-		}
-	}
-}
-
-func TestTheDroneRowsAreInTheNormalStepInThePluginsOrder(t *testing.T) {
-	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
-	order := []string{`Module{"refresh_rate"`, `Module{"dronekill", nullptr, &DronekillNormal, "combat.dronekill"`, `Module{"dronemuzzle", nullptr, &DronemuzzleNormal, "combat.dronemuzzle"`, `Module{"gates"`}
-	last := -1
-	for _, row := range order {
-		at := strings.Index(table, row)
-		if at < 0 || at < last {
-			t.Errorf("the normal table must hold %s after the row before it", row)
-		}
-		last = at
-	}
-}
-
-func TestEveryDroneKeyIsOnTheSchemaAndTheExample(t *testing.T) {
-	schema := read(t, "src/core/nevr_config.cpp")
-	example := read(t, "docs/reference/example-config.yaml")
-	reader := read(t, "src/quest/sentinel/quest_config.cpp")
-	for _, key := range []string{"dronekill", "dronemuzzle"} {
-		if !strings.Contains(schema, `"`+key+`"`) {
-			t.Errorf("KnownSections must list combat.%s", key)
-		}
-		if !strings.Contains(example, "  # "+key+":") {
-			t.Errorf("the example config must document combat.%s", key)
-		}
-		if !strings.Contains(reader, `"combat.`+key+`"`) {
-			t.Errorf("quest_config.cpp must read combat.%s", key)
 		}
 	}
 }

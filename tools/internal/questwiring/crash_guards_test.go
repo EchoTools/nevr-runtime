@@ -5,11 +5,12 @@ import (
 	"testing"
 )
 
-// #2178: the crash and timing guards (fxtrail, voipdrop, custctx, droneguard, peerclamp) are the runtime's, and nothing else installs on
-// their slots. The host tests (fxtrail_test, voipdrop_test, custctx_test, droneguard_test, peerclamp_test) drive the
+// #2178: the crash and timing guards (fxtrail, voipdrop, custctx, peerclamp) are the runtime's, and nothing else installs on
+// their slots. The host tests (fxtrail_test, voipdrop_test, custctx_test, peerclamp_test) drive the
 // behaviour; these pin what they cannot see: the registration table's order, which guards read the combat level answer
 // and which act in every level, the files each guard ships, its key in the config reader, schema, line and example, and its
-// hook budget row. The slot addresses are not checked here.
+// hook budget row. The slot addresses are not checked here. droneguard is not one of them: the table does not install it
+// (removed_cat_modules_test.go), so its sources, its row and its example key are not pinned here.
 
 type guard struct {
 	name    string
@@ -25,8 +26,6 @@ var guards = []guard{
 		`Module{"voipdrop", nullptr, &VoipdropNormal, "combat.voipdrop", &nevr_quest::CombatConfig::voipdrop, &voipdrop::NoteEnd}`},
 	{"custctx", "scope::SeenCombatOrLobby()", 3,
 		`Module{"custctx", nullptr, &CustctxNormal, "combat.custctx", &nevr_quest::CombatConfig::custctx, &custctx::NoteEnd}`},
-	{"droneguard", "", 1,
-		`Module{"droneguard", nullptr, &DroneguardNormal, "combat.droneguard", &nevr_quest::CombatConfig::droneguard, &droneguard::NoteEnd}`},
 	{"peerclamp", "scope::SeenCombatOrLobby()", 1,
 		`Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd}`},
 }
@@ -39,11 +38,12 @@ func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendguar
 		before(t, table, prev, g.row)
 		prev = g.row
 	}
-	// droneguard's second stage is a switch of its own: a row with no step, so the switch is one generated combat_config_switch record
+	// droneguard_stage1 is a switch-only row (no step, no module behind it: droneguard is not installed), so its key is one generated
+	// combat_config_switch record; it keeps its place between custctx and peerclamp
 	stage1 := `Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1}`
-	before(t, table, guards[3].row, stage1)
-	before(t, table, stage1, guards[4].row)
-	before(t, table, guards[4].row, `Module{"pfx", nullptr, &PfxNormal}`)
+	before(t, table, guards[2].row, stage1)
+	before(t, table, stage1, guards[3].row)
+	before(t, table, guards[3].row, `Module{"pfx", nullptr, &PfxNormal}`)
 	// the scope's refresh is on while one of the readers of its answer is on, and these three are readers
 	scopeRow := body(t, table, "ModuleResult ScopeNormal()")
 	for _, want := range []string{"g_config.fxtrail.on", "g_config.peerclamp.on", "g_config.custctx.on"} {
@@ -59,7 +59,7 @@ func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendguar
 	// each row reads its own switch from the configuration the constructor's step handed over
 	for _, want := range []string{
 		"fxtrail::Install(g_config.fxtrail.on)", "voipdrop::Install(g_config.voipdrop.on)", "custctx::Install(g_config.custctx.on)",
-		"droneguard::Install(g_config.droneguard.on, g_config.droneguardStage1.on)", "peerclamp::Install(g_config.peerclamp.on)",
+		"peerclamp::Install(g_config.peerclamp.on)",
 	} {
 		if !strings.Contains(table, want) {
 			t.Errorf("combat_install.cpp lacks %q", want)
@@ -124,7 +124,7 @@ func TestOnlyFxtrailAndPeerclampAreScopedByLevelAndTheOthersActInEveryLevelOnPur
 func TestEachGuardHasItsKeyReadKnownLoggedAndDocumented(t *testing.T) {
 	reader, schema := read(t, "src/quest/sentinel/quest_config.cpp"), read(t, "src/core/nevr_config.cpp")
 	line, example := read(t, "src/quest/combat/combat_install.cpp"), read(t, "docs/reference/example-config.yaml")
-	for _, key := range []string{"fxtrail", "voipdrop", "custctx", "droneguard", "droneguard_stage1", "peerclamp"} {
+	for _, key := range []string{"fxtrail", "voipdrop", "custctx", "peerclamp"} {
 		for what, text := range map[string]string{"reader": reader, "schema": schema, "line": line} {
 			if !strings.Contains(text, `"`+key+`"`) && !strings.Contains(text, `"combat.`+key+`"`) {
 				t.Errorf("%s does not name %s", what, key)
@@ -133,13 +133,6 @@ func TestEachGuardHasItsKeyReadKnownLoggedAndDocumented(t *testing.T) {
 		if !strings.Contains(example, "\n  # "+key+": ") {
 			t.Errorf("the example config does not document %s", key)
 		}
-	}
-	// the second stage of droneguard is the one key that defaults off, in the struct and in the reader
-	if !strings.Contains(read(t, "src/quest/sentinel/quest_config.h"), "CombatSwitch droneguardStage1{false, Source::kAbsent}") {
-		t.Error("combat.droneguard_stage1 does not default to off")
-	}
-	if !strings.Contains(reader, "ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r, /*fallback=*/false)") {
-		t.Error("the reader's fallback for combat.droneguard_stage1 is not off")
 	}
 }
 

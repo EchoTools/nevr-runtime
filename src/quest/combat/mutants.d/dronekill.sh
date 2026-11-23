@@ -97,8 +97,6 @@ runm dk_scope_live_unchecked src/quest/combat/dronekill.cpp "/^  if (!scope::Liv
 runm dk_scope_live_token src/quest/combat/dronekill.cpp "s/Refuse(Result{}, \"scope_not_live\"/Refuse(Result{}, \"module_not_loaded\"/"
 runm dk_scope_live_after_image src/quest/combat/dronekill.cpp "/^  if (!scope::Live()) return {false, Refuse(Result{}, \"scope_not_live\"/d; s/^  if (!tick::Add(\&Tick)) return/  if (!scope::Live()) return {false, Refuse(Result{}, \"scope_not_live\", \"\").status};\n&/"
 runm dk_scope_live_over_off src/quest/combat/dronekill.cpp "/^  if (!scope::Live()) return {false, Refuse(Result{}, \"scope_not_live\"/d; s/^ModuleResult Install(bool on, const Words\& words) noexcept {\$/&\n  if (!scope::Live()) return {false, Refuse(Result{}, \"scope_not_live\", \"\").status};/"
-# The scope row's list of readers (combat_install.cpp, a shared file: run while holding the shared lock): dronekill keeps the row on alone.
-runm dkrow_scope_reader src/quest/combat/combat_install.cpp 's/\(|| \|^ *\)g_config\.dronekill\.on/\1false/' quest-host-combat combat_install_test
 runm dk_k_scope src/quest/combat/dronekill.cpp "/^void OnKilled/,/^}/s/  if (!g_installed.load(std::memory_order_acquire) || !g_inScope.load(std::memory_order_relaxed) || !scope::LookIsFresh()) return;/  if (!g_installed.load(std::memory_order_acquire) || !scope::LookIsFresh()) return;/"
 runm dk_install_off src/quest/combat/dronekill.cpp "/^ModuleResult Install/,/^}/s/  if (!on) {/  if (false) {/;$NOWARN"
 runm dk_install_twice src/quest/combat/dronekill.cpp "/^ModuleResult Install/,/^}/s/  if (g_installed.load(std::memory_order_acquire)) return/  if (false) return/"
@@ -126,4 +124,3 @@ runm dk_arena_reads_before_scope src/quest/combat/dronekill.cpp "s/^  if (!g_inS
 runm dk_arena_scans_before_scope src/quest/combat/dronekill.cpp "s/^#include \"quest\/combat\/combat_scope.h\"\$/&\n#include \"quest\/combat\/combat_level.h\"/; s/^  if (!g_inScope.load(std::memory_order_relaxed)) return real(cs, handle, velocity, remote);\$/  { std::uint64_t lv = 0; (void)level::Classify(0, false, \&lv); }\n&/"
 runm dk_arena_tick_scans src/quest/combat/dronekill.cpp "s/^#include \"quest\/combat\/combat_scope.h\"\$/&\n#include \"quest\/combat\/combat_level.h\"/; s/^  if (n % kScopeFrames == 0) RefreshScope();\$/&\n  (void)level::Scan(0, false);/"
 # off by its key is counted off on the phase line (combat_install_test)
-runm dk_off_not_counted src/quest/combat/dronekill.cpp "s#    return {false, \"off\", true};  // off by its key#    return {false, \"off\", false};  // off by its key#" quest-host-combat combat_install_test

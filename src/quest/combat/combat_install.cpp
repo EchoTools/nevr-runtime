@@ -14,11 +14,6 @@
 #include "quest/combat/combat_tick.h"
 #include "quest/combat/custctx.h"
 #include "quest/combat/decals.h"
-#include "quest/combat/droneguard.h"
-#include "quest/combat/dronekill.h"
-#include "quest/combat/dronemuzzle.h"
-#include "quest/combat/ec.h"
-#include "quest/combat/ecfx.h"
 #include "quest/combat/frozen_frame_exit.h"
 #include "quest/combat/fxtrail.h"
 #include "quest/combat/gunconnect.h"
@@ -34,7 +29,6 @@
 #include "quest/combat/peerclamp.h"
 #include "quest/combat/pfx.h"
 #include "quest/combat/pfxtev.h"
-#include "quest/combat/powerboost.h"
 #include "quest/combat/refresh_rate.h"
 #include "quest/combat/script_redirect.h"
 #include "quest/combat/shieldgamma.h"
@@ -73,9 +67,7 @@ ModuleResult RefreshRateNormal() noexcept {
 ModuleResult ScopeNormal() noexcept {
   const bool anyReader = g_config.hudmeter.on || g_config.shieldgammaGamma.on || g_config.shieldgammaTubeMirror.on || g_config.fxtrail.on ||
                          g_config.peerclamp.on || g_config.custctx.on || g_config.frozenFrameExit.on || g_config.soundSymbolGuard.on ||
-                         g_config.gunconnect.on || g_config.sensorwd.on || g_config.aibots.on || g_config.bvh.on || g_config.weaponArm.on ||
-                         g_config.dronekill.on || g_config.ec.on ||
-                         (g_config.powerboostStage.value >= powerboost::kRead && g_config.powerboostStage.value <= powerboost::kCone);
+                         g_config.gunconnect.on || g_config.sensorwd.on || g_config.aibots.on || g_config.bvh.on || g_config.weaponArm.on;
   if (!anyReader) return {false, "off_config", /*off=*/true};
   return scope::InstallNormal();
 }
@@ -122,23 +114,8 @@ ModuleResult DecalsNormal() noexcept {
   return decals::Install(switches);
 }
 
-ModuleResult EcNormal() noexcept {
-  ec::Switches switches;
-  switches.on = g_config.ec.on;
-  switches.words = g_config.ecWords.source == nevr_quest::Source::kFile ? g_config.ecWords.text : nullptr;
-  return ec::Install(switches);
-}
-ModuleResult EcfxNormal() noexcept { return ecfx::Install(g_config.ecfx.on); }
-ModuleResult PowerboostNormal() noexcept { return powerboost::Install(g_config.powerboostStage.value); }
-ModuleResult DronekillNormal() noexcept {
-  dronekill::Words words;
-  words.explosion = g_config.dronekillExplosion.on;  // #1737: the drone explosion rides on dronekill (docs/quest/combat/drone_explosion.md)
-  words.hold = g_config.dronekillHold.on;            // #1737: its first-system off held back (off by default: dronekill.h "The hold")
-  return dronekill::Install(g_config.dronekill.on, words);
-}
 ModuleResult BulletVelocityGuardNormal() noexcept { return bullet_velocity_guard::Install(g_config.bulletVelocityGuard.on); }
 ModuleResult SoundSymbolGuardNormal() noexcept { return sound_symbol_guard::Install(g_config.soundSymbolGuard.on); }
-ModuleResult DronemuzzleNormal() noexcept { return dronemuzzle::Install(g_config.dronemuzzle.on); }
 
 ModuleResult GatesNormal() noexcept {
   headset_gates::Switches switches;
@@ -167,7 +144,6 @@ ModuleResult MusicNormal() noexcept { return music::Install(g_config.music.on); 
 ModuleResult FxtrailNormal() noexcept { return fxtrail::Install(g_config.fxtrail.on); }
 ModuleResult VoipdropNormal() noexcept { return voipdrop::Install(g_config.voipdrop.on); }
 ModuleResult CustctxNormal() noexcept { return custctx::Install(g_config.custctx.on); }
-ModuleResult DroneguardNormal() noexcept { return droneguard::Install(g_config.droneguard.on, g_config.droneguardStage1.on); }
 ModuleResult PeerclampNormal() noexcept { return peerclamp::Install(g_config.peerclamp.on); }
 
 // The registration table, in install order (combat_install.h, "The table"). Each module's unit adds its row at the position the combat
@@ -216,34 +192,25 @@ constexpr std::array kModules{
     Module{"decals", nullptr, &DecalsNormal, "combat.decals", &nevr_quest::CombatConfig::decals},
     Module{"decals_flip_u", nullptr, nullptr, "combat.decals_flip_u", &nevr_quest::CombatConfig::decalsFlipU},
     Module{"decals_flip_v", nullptr, nullptr, "combat.decals_flip_v", &nevr_quest::CombatConfig::decalsFlipV},
-    // ec, then ecfx (#2187): the EC client first, then the modules that ride its net tick; plugin.cpp's order. ec reads the combat level answer (#2382),
-    // so it comes after the `scope` row, and its switch is one of ScopeNormal()'s readers.
-    Module{"ec", nullptr, &EcNormal, "combat.ec", &nevr_quest::CombatConfig::ec},
-    Module{"ecfx", nullptr, &EcfxNormal, "combat.ecfx", &nevr_quest::CombatConfig::ecfx},
-    // dronekill, then dronemuzzle (#2187): the plugin's order (after ec, whose kill feed dronekill registers with; dronemuzzle needs dronekill's shot).
-    // dronekill reads the combat level answer (#2382), so it comes after the `scope` row, and its switch is one of ScopeNormal()'s readers.
-    Module{"dronekill", nullptr, &DronekillNormal, "combat.dronekill", &nevr_quest::CombatConfig::dronekill, &dronekill::NoteEnd},
-    // dronekill_explosion (#1737): a switch of dronekill's with no step of its own (as impactsnd_write), read by DronekillNormal.
+    // The Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row: they are not installed by this build, and
+    // their combat.* keys are parsed and have no effect (LogRemoved). dronekill_explosion, dronekill_hold and droneguard_stage1 below are still
+    // switch-only rows, so their keys are reported as generated records; with no module behind them they have no effect either.
+    // dronekill_explosion (#1737): a switch of dronekill's with no step of its own (as impactsnd_write).
     Module{"dronekill_explosion", nullptr, nullptr, "combat.dronekill_explosion", &nevr_quest::CombatConfig::dronekillExplosion},
-    // dronekill_hold (#1737): the same, the explosion's hold (default off), read by DronekillNormal.
+    // dronekill_hold (#1737): the same, the explosion's hold (default off).
     Module{"dronekill_hold", nullptr, nullptr, "combat.dronekill_hold", &nevr_quest::CombatConfig::dronekillHold},
-    // bullet_velocity_guard (#1737): a thunk on FireBullet's slot, immediately above dronemuzzle's row: dronemuzzle's assembly entry on
-    // that slot must stay the newest hook there (a later install is refused slot_held_by_entry), so the guard installs first and the entry calls it.
+    // bullet_velocity_guard (#1737): a thunk on FireBullet's slot. dronemuzzle is not installed, so no other hook on that slot is built here.
     Module{"bullet_velocity_guard", nullptr, &BulletVelocityGuardNormal, "combat.bullet_velocity_guard", &nevr_quest::CombatConfig::bulletVelocityGuard, &bullet_velocity_guard::NoteEnd},
     // sound_symbol_guard (#1737): a caller-aware thunk on Play3DSound's slot (no other hook there); it reads the combat level answer, so after `scope`,
     // and its switch is one of ScopeNormal()'s readers.
     Module{"sound_symbol_guard", nullptr, &SoundSymbolGuardNormal, "combat.sound_symbol_guard", &nevr_quest::CombatConfig::soundSymbolGuard, &sound_symbol_guard::NoteEnd},
-    Module{"dronemuzzle", nullptr, &DronemuzzleNormal, "combat.dronemuzzle", &nevr_quest::CombatConfig::dronemuzzle},
-    // powerboost last of the five: its link / unlink sends hang on ec's net tick. It reads the combat level answer (#2382), so it comes after the
-    // `scope` row, and its stage (1 to 3: installed) is one of ScopeNormal()'s readers.
-    Module{"powerboost", nullptr, &PowerboostNormal},
     // gunconnect, aibots, weapon_arm (#2185), in the plugin's order: after the table steps, which the plugin installed earlier in its list, they register tick
     // callbacks, so they come after the tick's row; all three read the combat level answer (#2382), so they also come after the `scope` row, and their
     // switches are three of ScopeNormal()'s readers; before the gates, which the plugin installed after all its modules.
     Module{"gunconnect", nullptr, &GunconnectNormal, "combat.gunconnect", &nevr_quest::CombatConfig::gunconnect},
     Module{"aibots", nullptr, &AibotsNormal, "combat.aibots", &nevr_quest::CombatConfig::aibots},
     Module{"weapon_arm", nullptr, &WeaponArmNormal, "combat.weapon_arm", &nevr_quest::CombatConfig::weaponArm},
-    // gates (#2180): the plugin installed them after its tick and its modules (after the table steps and the EC modules above); they register the tick callback the bot gate reads the game from.
+    // gates (#2180): the plugin installed them after its tick and its modules (after the table steps above); they register the tick callback the bot gate reads the game from.
     Module{"gates", nullptr, &GatesNormal},
     // bvh, then wallfire (#2182): the plugin installed them after its tick modules; wallfire needs the tree's four hooks. bvh reads the combat level
     // answer (#2382), so it comes after the `scope` row, and its switch is one of ScopeNormal()'s readers; wallfire asks bvh's InCombatOrLobby().
@@ -254,14 +221,13 @@ constexpr std::array kModules{
     Module{"wallfire", nullptr, &WallfireNormal, "combat.wallfire", &nevr_quest::CombatConfig::wallfire},
     // sendguard: the script-event guard, installed after the modules that hook the tick and before the decisions (#2179).
     Module{"sendguard", nullptr, &SendguardNormal, "combat.sendguard", &nevr_quest::CombatConfig::sendguard, &sendguard::NoteEnd},
-    // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, custctx, droneguard, peerclamp. They hook the game's own slots and
+    // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, custctx, peerclamp. They hook the game's own slots and
     // read the scope's answer where they change a value (fxtrail, peerclamp, custctx's pool refusal), so they come after the scope's row; each writes its
-    // counts at the end of the process. droneguard_stage1 is a switch of droneguard's with no step of its own: its row exists so the switch is one
-    // generated `combat_config_switch` record.
+    // counts at the end of the process. droneguard is not installed (LogRemoved), and droneguard_stage1 is a switch with no module behind it: its row
+    // exists so the switch is one generated `combat_config_switch` record.
     Module{"fxtrail", nullptr, &FxtrailNormal, "combat.fxtrail", &nevr_quest::CombatConfig::fxtrail, &fxtrail::NoteEnd},
     Module{"voipdrop", nullptr, &VoipdropNormal, "combat.voipdrop", &nevr_quest::CombatConfig::voipdrop, &voipdrop::NoteEnd},
     Module{"custctx", nullptr, &CustctxNormal, "combat.custctx", &nevr_quest::CombatConfig::custctx, &custctx::NoteEnd},
-    Module{"droneguard", nullptr, &DroneguardNormal, "combat.droneguard", &nevr_quest::CombatConfig::droneguard, &droneguard::NoteEnd},
     Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1},
     Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd},
     // pfx, then pfxtev (#2188): a decision and no hook, so after the modules that install one; the event ids sit under the gate.
@@ -303,6 +269,15 @@ void WriteSkipped(Phase phase) {
                       {{"phase", PhaseName(phase)}, {"state", "skipped"}, {"variant", build_variant::VariantName(RecordedVariant())},
                        {"active", 0}, {"active_reason", ReasonName(ActiveReason())}, {"modules", 0}, {"installed", 0},
                        {"failed", 0}, {"msg", kInactiveMessage}});
+}
+
+// The Cat-derived modules this build does not install: they have no row and no install function in the table, so a
+// `combat:` key for any of them is parsed and turns nothing on. The module sources stay in the tree until they are rewritten or deleted.
+// Written once, by the normal step, after it ran; the names are the modules' own table names.
+void LogRemoved() noexcept {
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_install_removed",
+                      {{"removed", "ec,ecfx,powerboost,dronekill,dronemuzzle,droneguard"},
+                       {"msg", "Cat-derived modules are not installed in this build: their combat.* keys have no effect"}});
 }
 
 }  // namespace
@@ -363,7 +338,11 @@ const Module* ShippedModules(std::size_t* count) noexcept {
 
 Outcome InstallEarly() noexcept { return RunPhase(Phase::kEarly, kModules.data(), kModules.size()); }
 
-Outcome InstallNormal() noexcept { return RunPhase(Phase::kNormal, kModules.data(), kModules.size()); }
+Outcome InstallNormal() noexcept {
+  const Outcome outcome = RunPhase(Phase::kNormal, kModules.data(), kModules.size());
+  if (outcome.ran) LogRemoved();  // the phase ran once (RunPhase), so the record is written once
+  return outcome;
+}
 
 void RunEnd(const Module* table, std::size_t count) noexcept {
   if (!Active() || StateOf(Phase::kNormal).load(std::memory_order_acquire) != kDone) return;  // nothing was installed
@@ -407,13 +386,6 @@ void LogConfig(const nevr_quest::CombatConfig& config) noexcept {
     sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_config_switch",
                         {{"module", module.name}, {"key", module.switchKey}, {"on", sw.on ? 1 : 0}, {"source", source(sw.source)}});
   }
-  // The two keys of the EC modules and POWER BOOST that are not a boolean (#2187): the EC client's words (a text, its own `combat_ec_words` line
-  // says what was read) and POWER BOOST's stage (an integer).
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_config_switch",
-                      {{"module", "ec"}, {"key", "combat.ec_words"}, {"on", config.ec.on ? 1 : 0}, {"source", source(config.ecWords.source)}});
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_config_switch",
-                      {{"module", "powerboost"}, {"key", "combat.powerboost_stage"}, {"stage", config.powerboostStage.value},
-                       {"on", config.powerboostStage.value > 0 ? 1 : 0}, {"source", source(config.powerboostStage.source)}});
   // A log line is one fixed 768-byte buffer (sentinel/hook_log.cpp): the headset gates' keys are a line of their own, so no line is cut.
   sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_config_gates",
                       {{"gate_perm", config.gatePerm.on ? 1 : 0}, {"gate_perm_source", source(config.gatePerm.source)},

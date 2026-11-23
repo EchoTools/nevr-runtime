@@ -351,14 +351,14 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
 }
 
 // The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impactsnd and its write-switch row
-// after the first and decals with its two flip-switch rows after the last, ec, ecfx, dronekill with its explosion and hold switch rows (#1737), dronemuzzle and powerboost, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
+// after the first and decals with its two flip-switch rows after the last, the explosion and hold switch rows of dronekill (#1737) and no row for the Cat-derived modules, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
 // its two switch rows, wallfire, sendguard, pfx, pfxtev, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
 // adds its row without
 // renumbering this test; the order the plugin installed them in is checked between the named rows.
 void TheShippedTableRowsAreWiredToTheirSteps() {
   std::size_t count = 0;
   const combat::Module* table = combat::ShippedModules(&count);
-  QCHECK(count == 53);
+  QCHECK(count == 47);
   const auto at = [&](const char* name) -> std::size_t {
     for (std::size_t i = 0; i < count; ++i) {
       if (std::strcmp(table[i].name, name) == 0) return i;
@@ -377,22 +377,22 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   QCHECK(3 < at("tick"));
   const std::size_t gates = at("gates"), bvhRow = at("bvh"), bvhGate = at("bvh_gate"), bvhTouch = at("bvh_touch"), wallfire = at("wallfire"),
                     sendguard = at("sendguard"), pfx = at("pfx"), pfxtev = at("pfxtev"), sensorwd = at("sensorwd"), music = at("music");
-  const std::size_t ec = at("ec"), ecfx = at("ecfx"), dronekill = at("dronekill"), dronemuzzle = at("dronemuzzle"), powerboost = at("powerboost");
-  QCHECK(at("shaderstep") < ec && ec < ecfx && ecfx < dronekill && dronekill < dronemuzzle && dronemuzzle < powerboost && powerboost < gates);
-  // the bullet-velocity guard (#1737): immediately above dronemuzzle, whose assembly entry on FireBullet's slot must stay the newest hook
-  // there; a normal step with its switch and its end
+  // the six Cat-derived modules have no row: none of them is in the table
+  for (const char* gone : {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"}) QCHECK(at(gone) == count);
+  QCHECK(at("shaderstep") < gates);
+  // the bullet-velocity guard (#1737): a thunk on FireBullet's slot, with no other hook of this table on that slot; a normal step with its switch and its end
   const std::size_t bvg = at("bullet_velocity_guard");
-  QCHECK(dronekill < bvg && bvg + 2 == dronemuzzle);
-  // the drone explosion's switch (#1737): a switch-only row right after dronekill's, which DronekillNormal reads
+  QCHECK(at("decals_flip_v") < bvg && bvg < count);
+  // the drone explosion's switch (#1737): a switch-only row right after the decals' flip rows; no module reads it
   const std::size_t dkx = at("dronekill_explosion");
-  QCHECK(dkx == dronekill + 1 && dkx < bvg);
-  QCHECK(dronekill < count && table[dronekill].end == &nevr_quest::combat::dronekill::NoteEnd);  // dronekill writes its counts at the end of the process
+  QCHECK(dkx == at("decals_flip_v") + 1 && dkx < bvg);
   if (dkx < count) {
     QCHECK(table[dkx].early == nullptr && table[dkx].normal == nullptr && table[dkx].end == nullptr && table[dkx].switchKey != nullptr &&
            std::strcmp(table[dkx].switchKey, "combat.dronekill_explosion") == 0 &&
            table[dkx].switchMember == &nevr_quest::CombatConfig::dronekillExplosion);
   }
-  // its hold's switch (#1737, default off): a switch-only row right after the explosion's, which DronekillNormal reads
+  // its hold's switch (#1737, default off): a switch-only row right after the explosion's; dronekill is not installed in this build,
+  // so the switch reaches no module
   const std::size_t dkh = at("dronekill_hold");
   QCHECK(dkh == dkx + 1 && dkh < bvg);
   if (dkh < count) {
@@ -414,7 +414,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
            table[bvg].switchMember == &nevr_quest::CombatConfig::bulletVelocityGuard);
   }
   // gunconnect, aibots and weapon_arm (#2185): each registers a tick callback, so each comes after the tick's row, and before the gates, which the plugin installed after all its modules
-  QCHECK(at("tick") < at("gunconnect") && powerboost < at("gunconnect") && at("gunconnect") < at("aibots") && at("aibots") < at("weapon_arm") && at("weapon_arm") < gates);
+  QCHECK(at("tick") < at("gunconnect") && at("gunconnect") < at("aibots") && at("aibots") < at("weapon_arm") && at("weapon_arm") < gates);
   QCHECK(table[at("gunconnect")].early == nullptr && table[at("gunconnect")].normal != nullptr && table[at("aibots")].normal != nullptr && table[at("weapon_arm")].normal != nullptr);
   QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < sendguard && sendguard < pfx && pfx < count);
   // sensorwd, then music (#2184): after the decisions, as the plugin installed them after the modules that move before them.
@@ -493,8 +493,8 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   }
 }
 
-// The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 35 modules have a normal one (the script redirect, the tick,
-// the combat level answer, the refresh-rate rule, the four table steps, impactsnd, decals, ec, ecfx, dronekill, dronemuzzle, powerboost, gunconnect, aibots, weapon_arm, the gates,
+// The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 33 modules have a normal one (the script redirect, the tick,
+// the combat level answer, the refresh-rate rule, the four table steps, impactsnd, decals, gunconnect, aibots, weapon_arm, the gates,
 // bvh, wallfire, sendguard, pfx, pfxtev, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
 // hook refuse with their fixed token and each line names them; the rule and the two decisions install.
 void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTableStepsNormal() {
@@ -512,15 +512,14 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
   // heaps and memsys refuse (no libr15 here); the texel-buffer guard hooks nothing of libr15, so its requests go in (vk_ext_window takes them)
   QCHECK(early.ran && early.modules == 3 && early.installed == 1 && early.failed == 2 && early.off == 0);
   // The normal step runs the tick (combat_tick.h) first, the refresh-rate rule after it (#2172), the four resource table steps in the plugin's order
-  // (#2177) with the impact sounds (#2183) after the first and the level decals after the last, the EC client, NEUTRON effects, dronekill,
-  // dronemuzzle and POWER BOOST (#2187), the headset gates (#2180), the static BVH and the wall-fire check (#2182: the BVH is refused for want of a
+  // (#2177) with the impact sounds (#2183) after the first and the level decals after the last, the headset gates (#2180), the static BVH and the wall-fire check (#2182: the BVH is refused for want of a
   // libr15, and the wall-fire check for want of the BVH), sendguard (#2179), the pfx gate and the event-effect decision, which hook nothing (#2188),
   // then gunconnect, aibots and weapon_arm (#2185), levelname with the booster pool (#2181) and, last, the scanner-sphere watchdog and the combat music (#2184), on by default. On the host no libr15 is loaded, so the tick, the table
-  // steps, the impact sounds, the EC client, dronekill, POWER BOOST (at its default stage 3), gunconnect, aibots, weapon_arm, the gates, the BVH, the wall-fire check, sendguard,
-  // levelname, the watchdog and the music are refused and named (NEUTRON effects refuse without the client, dronemuzzle without dronekill's shot, the booster pool without levelname); the rule
+  // steps, the impact sounds, gunconnect, aibots, weapon_arm, the gates, the BVH, the wall-fire check, sendguard,
+  // levelname, the watchdog and the music are refused and named (the booster pool refuses without levelname); the rule
   // installs (it registers its callback for a tick that may come later), and so do the two decisions; the level decals, on by default, find no
   // decals.bin and are off: counted apart, neither installed nor failed.
-  QCHECK(normal.ran && normal.modules == 39 && normal.installed == 3 && normal.failed == 33 && normal.off == 3);
+  QCHECK(normal.ran && normal.modules == 33 && normal.installed == 3 && normal.failed == 27 && normal.off == 3);
   const std::vector<Line> lines = Lines("combat_install");
   QCHECK(lines.size() == 2U);
   if (lines.size() == 2U) {
@@ -530,13 +529,13 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick makes the line a Warning
     QCHECK(ResultsOf(lines[1]) ==
            std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impactsnd=module_not_loaded tablestep=module_not_loaded "
-               "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table ec=scope_not_live ecfx=needs_ec dronekill=scope_not_live "
-               "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off dronemuzzle=needs_dronekill_shot powerboost=scope_not_live gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
-               "wallfire=bvh_not_installed sendguard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded droneguard=module_not_loaded "
+               "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
+               "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
+               "wallfire=bvh_not_installed sendguard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
                "peerclamp=scope_not_live pfx=installed pfxtev=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
     // one record per module with a step, early first: 3 early and 39 normal
     const std::vector<Line> records = Lines("combat_install_module");
-    QCHECK(records.size() == 42U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
+    QCHECK(records.size() == 36U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
            Has(records[2].text, "\"phase\":\"early\"") && Has(records[3].text, "\"phase\":\"normal\""));
     // an installed or off module's record is Info, a refused one's a Warning, and its outcome says which
     for (const Line& r : records) {
@@ -576,16 +575,16 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   const combat::Outcome early = combat::InstallEarly();
   const combat::Outcome normal = combat::InstallNormal();
   QCHECK(early.modules == 3 && early.installed == 1 && early.failed == 1 && early.off == 1);
-  QCHECK(normal.modules == 39 && normal.installed == 3 && normal.failed == 32 && normal.off == 4);
+  QCHECK(normal.modules == 33 && normal.installed == 3 && normal.failed == 26 && normal.off == 4);
   const std::vector<Line> lines = Lines("combat_install");
   QCHECK(lines.size() == 2U);
   if (lines.size() == 2U) {
     QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested\"" && Has(lines[0].text, "\"off\":1"));
     QCHECK(Has(lines[0].text, "1 of 3 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick
-    QCHECK(Has(ResultsOf(lines[1]), "sendguard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded droneguard=module_not_loaded peerclamp=scope_not_live pfx=installed pfxtev=installed"));
+    QCHECK(Has(ResultsOf(lines[1]), "sendguard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live pfx=installed pfxtev=installed"));
     QCHECK(Has(lines[1].text, "\"off\":4"));
-    QCHECK(Has(lines[1].text, "3 of 39 combat modules installed in this phase; 4 off by their config key or with nothing to act on; the others keep"));
+    QCHECK(Has(lines[1].text, "3 of 33 combat modules installed in this phase; 4 off by their config key or with nothing to act on; the others keep"));
   }
   Done();
   // bvh and wallfire switched off (#2182): both are off, not failed, beside the decals (no decals.bin); the BVH's two switches of its own have no step
@@ -598,12 +597,12 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   noBvh.wallfire = {false, nevr_quest::Source::kFile};
   combat::SetConfig(noBvh);
   const combat::Outcome off2 = combat::InstallNormal();
-  QCHECK(off2.modules == 39 && off2.installed == 3 && off2.failed == 31 && off2.off == 5);
+  QCHECK(off2.modules == 33 && off2.installed == 3 && off2.failed == 25 && off2.off == 5);
   const std::vector<Line> offLines = Lines("combat_install");
   QCHECK(offLines.size() == 1U);
   if (offLines.size() == 1U) {
     QCHECK(Has(ResultsOf(offLines[0]), "bvh=off_config wallfire=off_config sendguard=module_not_loaded"));
-    QCHECK(Has(offLines[0].text, "\"off\":5") && Has(offLines[0].text, "3 of 39 combat modules installed in this phase; 5 off by their config key or with nothing to act on"));
+    QCHECK(Has(offLines[0].text, "\"off\":5") && Has(offLines[0].text, "3 of 33 combat modules installed in this phase; 5 off by their config key or with nothing to act on"));
   }
   combat::SetConfig(nevr_quest::CombatConfig{});
   Done();
@@ -618,6 +617,7 @@ void TheRealStepsConsultTheGate() {
     const std::vector<Line> lines = Lines("combat_install");
     QCHECK(lines.size() == 1U);
     QCHECK(lines.size() == 1U && Has(lines[0].text, "\"state\":\"skipped\""));
+    QCHECK(Lines("combat_install_removed").empty());  // nothing ran, so the removed-modules record is not written either
     QCHECK(Lines("combat_sendguard_install").empty() && Lines("combat_sendguard_stats").empty());  // no module of combat's ran or spoke
     QCHECK(Lines("combat_bvh_install").empty() && Lines("combat_wallfire_install").empty());
     // the script redirect (#2189): a plain release or the arena APK asks the host for nothing, so every script loads under its own name
@@ -732,16 +732,15 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   combat::LogConfig(tables);
   const std::vector<Line> records = Lines("combat_config_switch");
   // per call, in the table's order: the table steps with impactsnd and its write key after meshstep and decals with its two flip keys after
-  // shaderstep (#2183), ec, ecfx, dronekill and dronemuzzle (#2187), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and sendguard's (#2182, #2179), the
-  // levelname's (#2181), the watchdog's and the combat music's (#2184), then the two keys of the EC client and POWER BOOST that are not a boolean (#2187);
+  // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and sendguard's (#2182, #2179), the
+  // levelname's (#2181), the watchdog's and the combat music's (#2184);
   // the texel-buffer guard's (#1650) first, its row being early
   const char* const order[] = {"texel_buffer_guard", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "meshstep",      "impactsnd",     "impactsnd_write", "tablestep", "instmodel", "shaderstep",
-                               "decals",        "decals_flip_u", "decals_flip_v",   "ec",        "ecfx",      "dronekill",
-                               "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "dronemuzzle",   "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "sendguard",
-                               "fxtrail",       "voipdrop",      "custctx",         "droneguard", "droneguard_stage1", "peerclamp",
+                               "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "sendguard",
+                               "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
   constexpr std::size_t kSwitches = sizeof(order) / sizeof(order[0]);
-  constexpr std::size_t kPerCall = kSwitches + 2;
+  constexpr std::size_t kPerCall = kSwitches;
   QCHECK(records.size() == 2 * kPerCall);
   const char* const kOnDefault = "\"on\":1,\"source\":\"default\"";
   const char* const kOffDefault = "\"on\":0,\"source\":\"default\"";
@@ -766,12 +765,8 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
         QCHECK(line.text.size() < 200);
       }
     }
-    // the EC client and POWER BOOST (#2187): the words and the stage are records of their own, after the table's rows
-    for (std::size_t call = 0; call < 2; ++call) {
-      const auto at = [&](std::size_t k) { return records[call * kPerCall + k].text.substr(records[call * kPerCall + k].text.find("\"event\"")); };
-      QCHECK(at(kSwitches) == "\"event\":\"combat_config_switch\",\"module\":\"ec\",\"key\":\"combat.ec_words\",\"on\":1,\"source\":\"default\"}");
-      QCHECK(at(kSwitches + 1) == "\"event\":\"combat_config_switch\",\"module\":\"powerboost\",\"key\":\"combat.powerboost_stage\",\"stage\":3,\"on\":1,\"source\":\"default\"}");
-    }
+    // The two keys of the Cat-derived modules that had records of their own (ec_words, powerboost_stage) write none
+    for (const Line& l : records) QCHECK(!Has(l.text, "\"module\":\"ec\"") && !Has(l.text, "\"module\":\"powerboost\""));
   }
   Done();
 }
@@ -872,9 +867,6 @@ void TheHudmeterAndShieldgammaRowsReadTheirKeysFromTheResolvedSection() {
   off.aibots = {false, nevr_quest::Source::kFile};           // practice AI bots read the scope too (#2382)
   off.bvh = {false, nevr_quest::Source::kFile};              // the static BVH reads the scope too (#2382)
   off.weaponArm = {false, nevr_quest::Source::kFile};        // the gun hand default reads the scope too (#2382)
-  off.dronekill = {false, nevr_quest::Source::kFile};        // dronekill reads the scope too (#2382)
-  off.ec = {false, nevr_quest::Source::kFile};               // the EC client reads the scope too (#2382)
-  off.powerboostStage = {0, nevr_quest::Source::kFile};      // POWER BOOST reads the scope too (#2382), at stages 1 to 3
   combat::SetConfig(off);
   combat::InstallNormal();
   QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "hudmeter=off shieldgamma=off"));
@@ -1161,103 +1153,16 @@ void TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff() {
   cfg.bulletVelocityGuard = {false, nevr_quest::Source::kFile};
   combat::SetConfig(cfg);
   const combat::Outcome o = combat::InstallNormal();
-  QCHECK(o.modules == 39 && o.off == 4 && o.installed == 3 && o.failed == 32);  // decals is off too: no decals.bin on the host
+  QCHECK(o.modules == 33 && o.off == 4 && o.installed == 3 && o.failed == 26);  // decals is off too: no decals.bin on the host
   const std::vector<Line> lines = Lines("combat_install");
-  if (o.modules != 39 || o.off != 4 || o.installed != 3 || o.failed != 32)
+  if (o.modules != 33 || o.off != 4 || o.installed != 3 || o.failed != 26)
     std::fprintf(stderr, "bullet_velocity_guard off by its key: installed=%zu failed=%zu off=%zu %s\n", o.installed, o.failed, o.off,
                  lines.empty() ? "" : ResultsOf(lines[0]).c_str());
-  QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), " bullet_velocity_guard=off sound_symbol_guard=off dronemuzzle="));
+  QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), " bullet_velocity_guard=off sound_symbol_guard=off gunconnect="));
   const std::vector<Line> install = Lines("combat_bullet_velocity_guard_install");
   QCHECK(install.size() == 1U && Has(install[0].text, "\"result\":\"off\",\"reason\":\"off_config\""));
   combat::SetConfig(nevr_quest::CombatConfig{});
   nevr_quest::combat::bullet_velocity_guard::ResetForTest();
-  Done();
-}
-
-// The five modules of #2187 switched off by their key are off, not failed: each alone, then all five. The phase line counts them in `off`
-// and nowhere else, and names each one `off`.
-void TheEcAndDroneModulesSwitchedOffByTheirKeyAreCountedOff() {
-  struct Case {
-    const char* name;
-    void (*set)(nevr_quest::CombatConfig&);
-  };
-  const Case cases[] = {
-      {"ec", [](nevr_quest::CombatConfig& c) { c.ec = {false, nevr_quest::Source::kFile}; }},
-      {"ecfx", [](nevr_quest::CombatConfig& c) { c.ecfx = {false, nevr_quest::Source::kFile}; }},
-      {"dronekill", [](nevr_quest::CombatConfig& c) { c.dronekill = {false, nevr_quest::Source::kFile}; }},
-      {"dronemuzzle", [](nevr_quest::CombatConfig& c) { c.dronemuzzle = {false, nevr_quest::Source::kFile}; }},
-      {"powerboost", [](nevr_quest::CombatConfig& c) { c.powerboostStage = {0, nevr_quest::Source::kFile}; }},
-  };
-  const auto reset = [] {
-    nevr_quest::combat::ec::ResetForTest();
-    nevr_quest::combat::ecfx::ResetForTest();
-    nevr_quest::combat::dronekill::ResetForTest();
-    nevr_quest::combat::dronemuzzle::ResetForTest();
-    nevr_quest::combat::powerboost::ResetForTest();
-  };
-  nevr_quest::CombatConfig all;
-  for (const Case& c : cases) {
-    reset();
-    Process(bv::Variant::kCombat);
-    nevr_quest::CombatConfig one;
-    c.set(one);
-    c.set(all);
-    combat::SetConfig(one);
-    const combat::Outcome o = combat::InstallNormal();
-    QCHECK(o.modules == 39 && o.off == 4 && o.installed == 3 && o.failed == 32);  // decals is off too: no decals.bin on the host
-    if (o.modules != 39 || o.off != 4 || o.installed != 3 || o.failed != 32)
-      std::fprintf(stderr, "%s off by its key: installed=%zu failed=%zu off=%zu\n", c.name, o.installed, o.failed, o.off);
-    const std::vector<Line> lines = Lines("combat_install");
-    QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), std::string(" ") + c.name + "=off ") && Has(lines[0].text, "\"off\":4"));
-    Done();
-  }
-  reset();
-  Process(bv::Variant::kCombat);
-  combat::SetConfig(all);
-  const combat::Outcome o = combat::InstallNormal();
-  QCHECK(o.modules == 39 && o.off == 8 && o.installed == 3 && o.failed == 28);
-  const std::vector<Line> lines = Lines("combat_install");
-  QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), "ec=off ecfx=off dronekill=off bullet_velocity_guard=module_not_loaded sound_symbol_guard=off dronemuzzle=off powerboost=off") && Has(lines[0].text, "\"off\":8"));
-  combat::SetConfig(nevr_quest::CombatConfig{});
-  reset();
-  Done();
-}
-
-// The EC client's rows read their keys from the resolved section (#2187): each off by the file's word, and the words the file gave reach the module
-// (its words line says `config` and carries the mask; no libr15 is loaded, so the module refuses after reading them).
-void TheEcRowsReadTheirKeysFromTheResolvedSection() {
-  Process(bv::Variant::kCombat);
-  nevr_quest::combat::ec::ResetForTest();
-  nevr_quest::combat::ecfx::ResetForTest();
-  nevr_quest::CombatConfig off;
-  off.ec = {false, nevr_quest::Source::kFile};
-  off.ecfx = {false, nevr_quest::Source::kFile};
-  combat::SetConfig(off);
-  combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "ec=off ecfx=off"));
-  Done();
-  Process(bv::Variant::kCombat);
-  nevr_quest::combat::ec::ResetForTest();
-  nevr_quest::combat::ecfx::ResetForTest();
-  nevr_quest::CombatConfig words;
-  std::strcpy(words.ecWords.text, "types=V noequip");
-  words.ecWords.source = nevr_quest::Source::kFile;
-  combat::SetConfig(words);
-  combat::InstallNormal();
-  const std::vector<Line> line = Lines("combat_ec_words");
-  QCHECK(line.size() == 1U && Has(line[0].text, "\"source\":\"config\"") && Has(line[0].text, "\"types_mask\":\"0x0000000000000001\"") &&
-         Has(line[0].text, "\"equip_store\":0"));
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "ec=scope_not_live ecfx=needs_ec"));  // the words are read before the scope refuses
-  Done();
-  // The defaults: the shipped words.
-  Process(bv::Variant::kCombat);
-  nevr_quest::combat::ec::ResetForTest();
-  nevr_quest::combat::ecfx::ResetForTest();
-  combat::SetConfig(nevr_quest::CombatConfig{});
-  combat::InstallNormal();
-  QCHECK(Has(Lines("combat_ec_words")[0].text, "\"source\":\"default\"") && Has(Lines("combat_ec_words")[0].text, "\"types_mask\":\"0x000000000000000f\""));
-  nevr_quest::combat::ec::ResetForTest();
-  nevr_quest::combat::ecfx::ResetForTest();
   Done();
 }
 
@@ -1300,7 +1205,7 @@ void TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem() {
   combat::SetConfig(musicOff);
   const combat::Outcome mOff = combat::InstallNormal();
   // off by its key: counted apart, not failed (the decals are off too, for want of a decals.bin)
-  QCHECK(mOff.modules == 39 && mOff.off == 4 && mOff.installed == 3 && mOff.failed == 32);
+  QCHECK(mOff.modules == 33 && mOff.off == 4 && mOff.installed == 3 && mOff.failed == 26);
   QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "sensorwd=scope_not_live music=off_config"));
   QCHECK(Has(Lines("combat_install")[0].text, "\"off\":4"));
   QCHECK(Has(Lines("combat_install_module").back().text, "\"module\":\"music\",\"outcome\":\"off\",\"status\":\"off_config\""));
@@ -1311,7 +1216,7 @@ void TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem() {
   sensorOff.sensorwd = {false, nevr_quest::Source::kFile};
   combat::SetConfig(sensorOff);
   const combat::Outcome sOff = combat::InstallNormal();
-  QCHECK(sOff.modules == 39 && sOff.off == 4 && sOff.installed == 3 && sOff.failed == 32);
+  QCHECK(sOff.modules == 33 && sOff.off == 4 && sOff.installed == 3 && sOff.failed == 26);
   QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "sensorwd=off_config music=module_not_loaded"));
   QCHECK(Has(Lines("combat_install")[0].text, "\"off\":4"));
   {
@@ -1350,9 +1255,8 @@ void TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection() {
   QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impactsnd=off_config") && Has(ResultsOf(Lines("combat_install")[0]), "decals=no_table"));
   // a module off by its key is off, not failed: the phase line counts it apart (impactsnd by its key, decals for want of a decals.bin), and the
   // nineteen others are failed: no libr15 on the host, or already_ran for the rows this test does not reset
-  QCHECK(Has(Lines("combat_install")[0].text, "\"modules\":39") && Has(Lines("combat_install")[0].text, "\"off\":4") &&
-         Has(Lines("combat_install")[0].text, "\"failed\":32"));
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "ec=already_ran"));
+  QCHECK(Has(Lines("combat_install")[0].text, "\"modules\":33") && Has(Lines("combat_install")[0].text, "\"off\":4") &&
+         Has(Lines("combat_install")[0].text, "\"failed\":26"));
   QCHECK(Lines("combat_impactsnd_refused").empty() && Has(Lines("combat_impactsnd_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   Process(bv::Variant::kCombat);
@@ -1483,11 +1387,11 @@ void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
     }
     return count;
   };
-  const char* const names[] = {"fxtrail", "voipdrop", "custctx", "droneguard", "droneguard_stage1", "peerclamp"};
+  const char* const names[] = {"fxtrail", "voipdrop", "custctx", "droneguard_stage1", "peerclamp"};
   const std::size_t first = at("fxtrail");
-  QCHECK(first < count && at("sendguard") + 1 == first && first + 6 == at("pfx") && at("scope") < first);
-  for (std::size_t i = 0; i < 6 && first + i < count; ++i) QCHECK(std::strcmp(table[first + i].name, names[i]) == 0);
-  for (const char* name : {"fxtrail", "voipdrop", "custctx", "droneguard", "peerclamp"}) {
+  QCHECK(first < count && at("sendguard") + 1 == first && first + 5 == at("pfx") && at("scope") < first);
+  for (std::size_t i = 0; i < 5 && first + i < count; ++i) QCHECK(std::strcmp(table[first + i].name, names[i]) == 0);
+  for (const char* name : {"fxtrail", "voipdrop", "custctx", "peerclamp"}) {
     const combat::Module& m = table[at(name)];
     QCHECK(m.early == nullptr && m.normal != nullptr && m.end != nullptr && m.switchKey != nullptr && m.switchMember != nullptr);
   }
@@ -1504,7 +1408,7 @@ void EachGuardRowReadsItsOwnSwitch() {
     nevr_quest::CombatSwitch nevr_quest::CombatConfig::*member;
   };
   const Case cases[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail},     {"voipdrop", &nevr_quest::CombatConfig::voipdrop},
-                        {"custctx", &nevr_quest::CombatConfig::custctx},     {"droneguard", &nevr_quest::CombatConfig::droneguard},
+                        {"custctx", &nevr_quest::CombatConfig::custctx},
                         {"peerclamp", &nevr_quest::CombatConfig::peerclamp}};
   Process(bv::Variant::kCombat);
   const combat::Outcome base = combat::InstallNormal();
@@ -1544,7 +1448,6 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
   };
   const Only cases[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail, true},     {"peerclamp", &nevr_quest::CombatConfig::peerclamp, true},
                         {"custctx", &nevr_quest::CombatConfig::custctx, true},     {"voipdrop", &nevr_quest::CombatConfig::voipdrop, false},
-                        {"droneguard", &nevr_quest::CombatConfig::droneguard, false},
                         {"frozen_frame_exit", &nevr_quest::CombatConfig::frozenFrameExit, true},
                         {"sound_symbol_guard", &nevr_quest::CombatConfig::soundSymbolGuard, true},  // the sound-symbol guard (#1737) reads the scope too
                         {"gunconnect", &nevr_quest::CombatConfig::gunconnect, true},  // gun connect (#2382) reads the scope too
@@ -1552,8 +1455,6 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
                         {"aibots", &nevr_quest::CombatConfig::aibots, true},          // practice AI bots (#2382) read the scope too
                         {"bvh", &nevr_quest::CombatConfig::bvh, true},                // the static BVH (#2382) reads the scope too
                         {"weapon_arm", &nevr_quest::CombatConfig::weaponArm, true},   // the gun hand default (#2382) reads the scope too
-                        {"dronekill", &nevr_quest::CombatConfig::dronekill, true},    // dronekill (#2382) reads the scope too
-                        {"ec", &nevr_quest::CombatConfig::ec, true},                 // the EC client (#2382) reads the scope too
                         {"texture_quest2_step_down", &nevr_quest::CombatConfig::textureQuest2StepDown, false}};  // the Quest 2 step-down (#1737) has a tick of its own and reads no scope
   for (const Only& c : cases) {
     Process(bv::Variant::kCombat);
@@ -1564,16 +1465,12 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
     cfg.peerclamp = {false, nevr_quest::Source::kFile};
     cfg.custctx = {false, nevr_quest::Source::kFile};
     cfg.voipdrop = {false, nevr_quest::Source::kFile};
-    cfg.droneguard = {false, nevr_quest::Source::kFile};
     cfg.frozenFrameExit = {false, nevr_quest::Source::kFile};
     cfg.gunconnect = {false, nevr_quest::Source::kFile};
     cfg.sensorwd = {false, nevr_quest::Source::kFile};
     cfg.aibots = {false, nevr_quest::Source::kFile};
     cfg.bvh = {false, nevr_quest::Source::kFile};
     cfg.weaponArm = {false, nevr_quest::Source::kFile};
-    cfg.dronekill = {false, nevr_quest::Source::kFile};
-    cfg.ec = {false, nevr_quest::Source::kFile};
-    cfg.powerboostStage = {0, nevr_quest::Source::kFile};
     cfg.*c.member = {true, nevr_quest::Source::kFile};
     combat::SetConfig(cfg);
     combat::InstallNormal();
@@ -1583,22 +1480,6 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
       if (!c.reader) QCHECK(Has(ResultsOf(lines[0]), "scope=off_config"));
       if (c.reader) QCHECK(!Has(ResultsOf(lines[0]), "scope=off_config"));
     }
-    Done();
-  }
-  // POWER BOOST's switch is its stage (an integer, not a CombatSwitch): stages 1 to 3 install the module and keep the row on; 0 and 4 install nothing
-  for (const int stage : {0, 1, 3, 4}) {
-    Process(bv::Variant::kCombat);
-    nevr_quest::combat::powerboost::ResetForTest();
-    nevr_quest::CombatConfig cfg;
-    for (const Only& c : cases) cfg.*c.member = {false, nevr_quest::Source::kFile};
-    cfg.hudmeter = {false, nevr_quest::Source::kFile};
-    cfg.shieldgammaTubeMirror = {false, nevr_quest::Source::kFile};
-    cfg.powerboostStage = {stage, nevr_quest::Source::kFile};
-    combat::SetConfig(cfg);
-    combat::InstallNormal();
-    const std::vector<Line> lines = Lines("combat_install");
-    QCHECK(lines.size() == 1U);
-    if (lines.size() == 1U) QCHECK(Has(ResultsOf(lines[0]), "scope=off_config") == (stage < 1 || stage > 3));
     Done();
   }
 }
@@ -1678,7 +1559,6 @@ void TheGuardKeysAreLoggedAsOneSwitchRecordEachWithTheirSources() {
   cfg.fxtrail = {false, nevr_quest::Source::kFile};
   cfg.voipdrop = {true, nevr_quest::Source::kFile};  // each key a different value or source than its neighbours, so a row naming a neighbour's member is seen
   cfg.custctx = {false, nevr_quest::Source::kAbsent};
-  cfg.droneguard = {true, nevr_quest::Source::kAbsent};
   cfg.droneguardStage1 = {true, nevr_quest::Source::kFile};
   cfg.peerclamp = {false, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
@@ -1690,10 +1570,10 @@ void TheGuardKeysAreLoggedAsOneSwitchRecordEachWithTheirSources() {
     const char* source;
   };
   const Want first[] = {{"fxtrail", "combat.fxtrail", 0, "config"},         {"voipdrop", "combat.voipdrop", 1, "config"},
-                        {"custctx", "combat.custctx", 0, "default"},        {"droneguard", "combat.droneguard", 1, "default"},
+                        {"custctx", "combat.custctx", 0, "default"},
                         {"droneguard_stage1", "combat.droneguard_stage1", 1, "config"}, {"peerclamp", "combat.peerclamp", 0, "config"}};
   const Want second[] = {{"fxtrail", "combat.fxtrail", 1, "default"},         {"voipdrop", "combat.voipdrop", 1, "default"},
-                         {"custctx", "combat.custctx", 1, "default"},         {"droneguard", "combat.droneguard", 1, "default"},
+                         {"custctx", "combat.custctx", 1, "default"},
                          {"droneguard_stage1", "combat.droneguard_stage1", 0, "default"}, {"peerclamp", "combat.peerclamp", 1, "default"}};
   const auto recordFor = [](const std::vector<Line>& lines, std::size_t pass, const char* key) -> const Line* {
     std::size_t seen = 0;
@@ -1756,9 +1636,6 @@ void TheHandWrittenConfigFieldsReadTheirOwnMembers() {
   cfg.pfxtev = {true, nevr_quest::Source::kFile};
   cfg.gatePerm = {false, nevr_quest::Source::kFile};
   cfg.gateLink = {false, nevr_quest::Source::kFile};
-  cfg.ec = {false, nevr_quest::Source::kFile};
-  cfg.ecWords.source = nevr_quest::Source::kFile;
-  cfg.powerboostStage = {1, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
   const std::vector<Line> main = Lines("combat_config");
   QCHECK(main.size() == 1U);
@@ -1778,12 +1655,7 @@ void TheHandWrittenConfigFieldsReadTheirOwnMembers() {
       QCHECK(Has(gates[0].text, want));
     }
   }
-  bool words = false, stage = false;
-  for (const Line& l : Lines("combat_config_switch")) {
-    words = words || Has(l.text, "\"module\":\"ec\",\"key\":\"combat.ec_words\",\"on\":0,\"source\":\"config\"");
-    stage = stage || Has(l.text, "\"module\":\"powerboost\",\"key\":\"combat.powerboost_stage\",\"stage\":1,\"on\":1,\"source\":\"config\"");
-  }
-  QCHECK(words && stage);
+  for (const Line& l : Lines("combat_config_switch")) QCHECK(!Has(l.text, "\"module\":\"ec\"") && !Has(l.text, "\"module\":\"powerboost\""));
   Done();
 }
 
@@ -1903,25 +1775,6 @@ void TheBvhRowHandsTheModuleItsGateAndTouchKeys() {
   combat::SetConfig(nevr_quest::CombatConfig{});
 }
 
-// droneguard refuses on the host (no libr15) before it tries its stage 1, and its refusal names the combat.droneguard_stage1 value the row handed it
-// (#2382): off, then on, each set by the file.
-void TheDroneguardRowHandsTheModuleItsStageOneKey() {
-  for (const bool stage1 : {false, true}) {
-    nevr_quest::combat::droneguard::ResetForTest();
-    Process(bv::Variant::kCombat);
-    nevr_quest::CombatConfig cfg;
-    cfg.droneguardStage1 = {stage1, nevr_quest::Source::kFile};
-    combat::SetConfig(cfg);
-    combat::InstallNormal();
-    const std::vector<Line> install = Lines("combat_droneguard_install");
-    QCHECK(install.size() == 1U && Has(install[0].text, "\"reason\":\"module_not_loaded\"") &&
-           Has(install[0].text, std::string("\"droneguard_stage1\":") + (stage1 ? "1" : "0")));
-    QCHECK(NoLineIsCut());
-    Done();
-  }
-  combat::SetConfig(nevr_quest::CombatConfig{});
-}
-
 // The booster pool's row hands it whether levelname installed (#2382): with levelname installed on an image of the four words it hooks, the booster
 // pool is told so and goes on to its own install, which finds no libr15 on the host; told otherwise it would answer needs_levelname.
 void TheBoosterRowHandsTheModuleWhetherLevelnameInstalled() {
@@ -1948,6 +1801,62 @@ void TheBoosterRowHandsTheModuleWhetherLevelnameInstalled() {
   ln::SetImageLookupForTest(nullptr);
   nevr_quest::combat::boosterpool::ResetForTest();
   image.Drop();
+  Done();
+}
+
+// The six Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row and no install
+// function. With every one of their keys set on, none installs, none writes a record of its own, none is named on the phase line, and one
+// `combat_install_removed` record names all six, once, with its consequence. The keys stay parsed; they turn nothing on.
+void TheRemovedModulesAreNotInstalledWhateverTheirKeysSay() {
+  const char* const gone[] = {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"};
+  std::size_t count = 0;
+  const combat::Module* table = combat::ShippedModules(&count);
+  for (const char* name : gone) {
+    for (std::size_t i = 0; i < count; ++i) QCHECK(std::strcmp(table[i].name, name) != 0);
+  }
+  nevr_quest::combat::ec::ResetForTest();
+  nevr_quest::combat::ecfx::ResetForTest();
+  nevr_quest::combat::dronekill::ResetForTest();
+  nevr_quest::combat::dronemuzzle::ResetForTest();
+  nevr_quest::combat::powerboost::ResetForTest();
+  nevr_quest::combat::droneguard::ResetForTest();
+  Process(bv::Variant::kCombat);
+  nevr_quest::CombatConfig all;
+  all.ec = {true, nevr_quest::Source::kFile};
+  all.ecfx = {true, nevr_quest::Source::kFile};
+  all.dronekill = {true, nevr_quest::Source::kFile};
+  all.dronemuzzle = {true, nevr_quest::Source::kFile};
+  all.droneguard = {true, nevr_quest::Source::kFile};
+  all.powerboostStage = {3, nevr_quest::Source::kFile};
+  combat::SetConfig(all);
+  const combat::Outcome normal = combat::InstallNormal();
+  QCHECK(normal.ran && normal.modules == 33 && normal.installed == 3 && normal.failed == 27 && normal.off == 3);
+  const std::vector<Line> phase = Lines("combat_install");
+  QCHECK(phase.size() == 1U);
+  if (phase.size() == 1U) {
+    const std::string results = ResultsOf(phase[0]);
+    for (const char* name : gone) {
+      QCHECK(!Has(results, std::string(" ") + name + "=") && !Has(results, std::string("\"results\":\"") + name + "="));
+    }
+  }
+  for (const char* event : {"combat_ec_install", "combat_ecfx_install", "combat_powerboost_install", "combat_dronekill_install",
+                            "combat_dronemuzzle_install", "combat_droneguard_install"}) {
+    QCHECK(Lines(event).empty());
+  }
+  for (const char* name : gone) {
+    for (const Line& l : Lines("combat_install_module")) QCHECK(!Has(l.text, std::string("\"module\":\"") + name + "\""));
+  }
+  const std::vector<Line> removed = Lines("combat_install_removed");
+  QCHECK(removed.size() == 1U);
+  if (removed.size() == 1U) {
+    QCHECK(removed[0].level == sentinel::LogLevel::kInfo);
+    QCHECK(Has(removed[0].text, "\"removed\":\"ec,ecfx,powerboost,dronekill,dronemuzzle,droneguard\""));
+    QCHECK(Has(removed[0].text, "Cat-derived modules are not installed in this build: their combat.* keys have no effect"));
+  }
+  combat::InstallNormal();  // the phase ran once: a second step writes no second record
+  QCHECK(Lines("combat_install_removed").size() == 1U);
+  QCHECK(NoLineIsCut());
+  combat::SetConfig(nevr_quest::CombatConfig{});
   Done();
 }
 
@@ -1978,10 +1887,9 @@ int main() {
   TheThreeSwitchesAreReportedOneRecordEachFromTheTable();
   TheGunAndBotRowsReadTheirKeysFromTheResolvedSection();
   TheBotsRowTellsTheModuleWhetherThisIsADevelopmentBuild();
-  TheEcRowsReadTheirKeysFromTheResolvedSection();
+  TheRemovedModulesAreNotInstalledWhateverTheirKeysSay();
   TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff();
   TheTexelBufferGuardRowReadsItsKey();
-  TheEcAndDroneModulesSwitchedOffByTheirKeyAreCountedOff();
   TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem();
   TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection();
   TheBvhRowsReadTheirKeysFromTheResolvedSection();
@@ -1998,7 +1906,6 @@ int main() {
   TheImpactsndRowHandsTheModuleItsWriteKey();
   TheDecalsRowHandsTheModuleItsFlipKeys();
   TheBvhRowHandsTheModuleItsGateAndTouchKeys();
-  TheDroneguardRowHandsTheModuleItsStageOneKey();
   TheBoosterRowHandsTheModuleWhetherLevelnameInstalled();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "combat_install_test: %d check(s) failed\n", quest_test::Failures());

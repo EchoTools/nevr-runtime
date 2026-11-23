@@ -1,3 +1,5 @@
+// Not installed in this build: the combat install table (combat_install.cpp) has no row for this module and nothing calls its Install, so `combat.droneguard`
+// has no effect. The file describes the module as written.
 /* The drone's follow update is skipped while its target is null, instead of crashing the game (#2178).
  *
  * What the game does. CR15NetFollowPlayerCS::Update calls Follow(SCompactPoolHandle) once per enabled component, through its PLT stub (the one
@@ -17,7 +19,7 @@
  * where the stock call would dereference null; every other call reaches the game's Follow with the same two arguments. Whether the arena
  * has CR15NetFollowPlayerCS components at all is not established; `combat_droneguard_stats` gives the call count on a headset.
  *
- * Which APKs (docs/adr/0046 rule 5). It runs where combat::Active() is true: the combat variants. Its switches are `combat.droneguard` (default
+ * Which APKs (docs/adr/0046 rule 5). It runs in no APK in this build (no table row). Written to run where combat::Active() is true, the combat variants. Its switches are `combat.droneguard` (default
  * true) and `combat.droneguard_stage1` (default false; read only when the first is on) in config.yaml. The imported combat plugin had no switch file, and its build option
  * for the second stage is gone.
  *
@@ -93,7 +95,7 @@ bool ResolveEngineFns(std::uintptr_t base, EngineFns* out) noexcept;
 // off by its switch answers `off` (status "off_config"). installed with stage 1 asked and not available answers status "installed_null_half".
 ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on, bool stage1, const EngineFns* fns) noexcept;
 
-// The table's row: InstallAt on the loaded libr15 with the production pins and, for stage 1, the engine functions dlsym finds.
+// The step a table row would call (the table has none in this build): InstallAt on the loaded libr15 with the production pins and, for stage 1, the engine functions dlsym finds.
 ModuleResult Install(bool on, bool stage1) noexcept;
 
 struct Stats {
@@ -107,7 +109,7 @@ struct Stats {
 };
 Stats CurrentStats() noexcept;
 
-// The table's end-of-process step: writes the final combat_droneguard_stats line when the guard is installed, nothing otherwise.
+// The end-of-process step a table row would name (the table has none in this build): writes the final combat_droneguard_stats line when the guard is installed, nothing otherwise.
 void NoteEnd() noexcept;
 
 // ---- test support ------------------------------------------------------------------------------------------------------

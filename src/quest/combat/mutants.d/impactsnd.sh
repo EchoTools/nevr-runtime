@@ -185,7 +185,7 @@ runm ci_write_row_dropped      src/quest/combat/combat_install.cpp 's/^    Modul
 # the phase line names why a module is off (decals is off for want of a decals.bin as well as by its key)
 runm ci_off_msg_reason_dropped src/quest/combat/combat_install.cpp 's/ config key or with nothing to act on", outcome.off/ config key", outcome.off/' quest-host-combat combat_install_test
 # the arena APK and a plain release (#2300): the gate keeps the impact sounds and the level decals from running at all
-runm ci_arena_runs_impactsnd_decals src/quest/combat/combat_install.cpp 's/^Outcome InstallNormal() noexcept { return RunPhase(/Outcome InstallNormal() noexcept { ImpactsndNormal(); DecalsNormal(); return RunPhase(/' quest-host-combat combat_install_test
+runm ci_arena_runs_impactsnd_decals src/quest/combat/combat_install.cpp 's/^  const Outcome outcome = RunPhase(Phase::kNormal, kModules.data(), kModules.size());$/  ImpactsndNormal(); DecalsNormal();\n&/' quest-host-combat combat_install_test
 # while a combat level's table is in scope the tick asks the levels once a second; an arena space that shares the table gets the stock ids back and the
 # tick stops (no recheck is the tree before the fix)
 runm im_no_recheck              $C 's/^  if (!g_unscoping.load(std::memory_order_acquire) \&\& now >= g_nextScope) {$/  if (false \&\& now >= g_nextScope) {/'

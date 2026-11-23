@@ -1,10 +1,14 @@
 # Combat module `ec` and `ecfx`: the EC network client, EC's spare page, the tac-mod store and hide, NEUTRON effects
 
+> **Not installed in this build.** The combat install table (`src/quest/combat/combat_install.cpp`) has no row for `ec` or `ecfx` and nothing calls their `Install`:
+> `combat.ec`, `combat.ec_words` and `combat.ecfx` are parsed and have no effect, and the sentinel's `combat_install_removed` record names both modules.
+> The sources, tests and this document describe the modules as written, not what a build runs.
+
 Code: `src/quest/combat/ec.{h,cpp}`, `ec_core.h`, `ec_targets.h`, the rules shared with PC `src/runtime/patch/ec_rules.h` (#2358), `ecfx.{h,cpp}`, `ecfx_core.h` (the drain's rules are `src/runtime/patch/ecfx_rules.h`, shared with PC); the page `src/quest/sentinel/ec_page.{h,cpp}`.
 Tests: `src/quest/tests/ec_test.cpp`, `ec_page_test.cpp` (with `ec_page_shim.cpp`, `ec_page_libr15.cpp`, `ec_page_script.cpp`, `ec_page_other.cpp`),
 `ecfx_test.cpp` (with `ecfx_wall_stub.cpp`), the `CheckRealEc` part of `got_pinned_test.cpp`, `TestExportAllowlist` and
 `TestEcPageIsAnExportedDataPage` in `tests/quest/elf_groundtruth_test.go`. Mutants: `src/quest/combat/mutants.d/ec.sh`, `ecfx.sh`.
-Registration: `ec`, then `ecfx`, in the normal phase of `combat_install.cpp` (after `refresh_rate`, before `gates`). Pinned build: the store
+Registration: none; `combat_install.cpp` has no row for either module. Pinned build: the store
 libr15 (build ID `b243509c08ce677aeb95fa348016949b3fc45230`), libpnsovr.so (`ca47bb8d...`) and libpnsrad.so (`c58fb82e...`).
 
 ## What the EC script libraries need from the runtime
@@ -139,8 +143,8 @@ and the answer is fresh. A combat answer older than 1 s (the game thread stopped
 back, and its line names the class `stale`. The bound: a stopped tick takes the client out of scope within 1 s plus 250 ms (plus one 5 ms step) of the
 tick's last look, because the freshness test is made at the client's own looks, at most 250 ms apart in scope (`ec.cpp` `kScopeEveryMs`, `kStepUs`). A torn read of the answer (no whole record in four tries) is named `no_look` and takes the client out of
 scope until the next read, 250 ms later (it fails closed). A level change reaches the client within about 500 ms: the game thread's look is made at most
-every 250 ms and this thread reads at most every 250 ms, plus up to one game frame. The module is one of the scope row's readers (`combat.ec` is in `ScopeNormal()` in `combat_install.cpp`),
-and its install refuses with `scope_not_live` when the answer cannot change. An Echo Arena level is out, and so are the
+every 250 ms and this thread reads at most every 250 ms, plus up to one game frame. The module reads the scope row's answer, and its install refuses with `scope_not_live` when the answer cannot change;
+`ScopeNormal()` in `combat_install.cpp` has no term for `combat.ec`, because the table does not install the module. An Echo Arena level is out, and so are the
 lobbies arena players use (`mpl_lobby_b`, `_b2`, `_b2_lowspec`, `_b_arena`, `_b_social`), which are no Echo Arena level. Out of scope:
 
 - recvfrom and sendto call libc and return: no datagram is consumed, nothing is counted, no lock is taken, no net tick runs (so ecfx never drains
@@ -163,6 +167,8 @@ The cost per call is in the unit's arena notes and
 the PR body (ADR 0038).
 
 ## Config
+
+The three keys are parsed (`quest_config.cpp`) and have no effect in this build; the defaults and meanings below are the module's.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

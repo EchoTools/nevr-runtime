@@ -1,5 +1,9 @@
 # dronekill (rows R45, R47, R48, and the Actor slot Enter's capture needs)
 
+> **Not installed in this build.** The combat install table (`src/quest/combat/combat_install.cpp`) has no row for `dronekill` and nothing calls `dronekill::Install`:
+> `combat.dronekill`, `combat.dronekill_explosion` and `combat.dronekill_hold` are parsed and have no effect, and the sentinel's `combat_install_removed`
+> record names the module. The sources, tests and this document describe the module as written, not what a build runs.
+
 A combat drone that the server says died goes off, a drone that has locked on stays grabbable until it fires, its gun, satellite and port show as
 one, it chases its target, and its shot hands dronemuzzle the shot's velocity. Only hooks through the hook manager and calls into libr15;
 **no code page is written**.
@@ -25,8 +29,8 @@ the leave window below is the default behaviour of the combat APK, not an effect
 
 ## What it hooks
 
-Four CallbackThunks on JUMP_SLOTs of libr15 (`dronekill_targets.h`), installed through `sentinel::InstallThunk` by the normal step of
-`combat_install.cpp` (after refresh_rate, before dronemuzzle). Each target names the pinned function as the expected original.
+Four CallbackThunks on JUMP_SLOTs of libr15 (`dronekill_targets.h`), installed through `sentinel::InstallThunk` by `dronekill::Install`, which
+the table in `combat_install.cpp` does not call. Each target names the pinned function as the expected original.
 
 | Row | Function | JUMP_SLOT (ELF) | real fn (ELF) = disassembly VA, size | handler |
 |---|---|---|---|---|
@@ -81,8 +85,8 @@ scope is on. The scope is on while a combat map is loaded and no Echo Arena leve
 `dronekill::Tick` asks the combat level answer every 32 frames (`kScopeFrames`), one `combat_scope.h`
 `LastLook()` record judged by `InCombatMap(look)` (a combat map, no Echo Arena level, fresh), whose level the change line names, and keeps the answer in
 one atomic, read by `InCombatScope()` (false before the first tick: fail closed). The combat lobby is not the scope (no drone is in it as far as
-this module knows; `dronekill_test` checks `mpl_lobby_b_combat` is out of scope). The module is one of the scope row's readers (`combat.dronekill` is in
-`ScopeNormal()` in `combat_install.cpp`), and its step refuses with `scope_not_live` when the answer cannot change.
+this module knows; `dronekill_test` checks `mpl_lobby_b_combat` is out of scope). The module reads the scope row's answer, and its step refuses with `scope_not_live` when the answer cannot change;
+`ScopeNormal()` in `combat_install.cpp` has no term for `combat.dronekill`, because the table does not install the module.
 
 Out of scope: Enter and FireBulletLocal call the game's function and return before anything else (no shot frame, so dronemuzzle passes too);
 AttackTarget returns after its call; Actor returns after its call when no drone Enter is in flight on any thread (always, out of scope); a
@@ -122,7 +126,7 @@ scope is off. The window is counted from that answer, not from the map's end. Th
 first look that reads the map's end comes at most 250 ms after the end while the game tick runs (`kLookEveryMs`, the scope row's look). The
 first no-combat-map ask comes at most 31 frames after that look, and the scope ends 64 frames after that ask. So the due work's last frame is at
 most 94 frames after the first frame whose look reads the end. The 31 holds because the scope row's refresh runs before dronekill's
-tick in the same frame: `combat_install.cpp` lists the `scope` module before the `dronekill` module, and `combat_tick.cpp` calls the
+tick in the same frame: a table that installed `dronekill` would list the `scope` module before it, and `combat_tick.cpp` calls the
 tick callbacks in registration order, so a look on frame L is already stored when the ask on frame L reads it. With the refresh after
 the tick, the bound would be 95. The bound also assumes one `Tick` call per frame (`dronekill.h` describes the game's frame tick that
 way; the rate is not measured here).

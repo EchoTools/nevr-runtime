@@ -1,9 +1,13 @@
 # Module `droneguard` (row R35)
 
+> **Not installed in this build.** The combat install table (`src/quest/combat/combat_install.cpp`) has no row for `droneguard` and nothing calls `droneguard::Install`:
+> `combat.droneguard` and `combat.droneguard_stage1` are parsed and have no effect (`droneguard_stage1` keeps a switch-only row that writes its
+> `combat_config_switch` record), and the sentinel's `combat_install_removed` record names the module. The sources, tests and this document
+> describe the module as written, not what a build runs.
+
 Files: `src/quest/combat/droneguard.{h,cpp}`, `src/quest/combat/droneguard_targets.h` (the pins), `src/quest/tests/droneguard_test.cpp`,
-`src/quest/combat/mutants.d/droneguard.sh`. The module is a normal-phase row of the combat install table (`src/quest/combat/combat_install.h`): it runs in the
-combat APKs and in no other. Switches in `config.yaml` (docs/adr/0046 rule 4): `combat.droneguard` (default true) and `combat.droneguard_stage1`
-(default false; read only when the first is on). The plugin had no switch file; its build option for the second stage is gone.
+`src/quest/combat/mutants.d/droneguard.sh`. The module has no row in the combat install table (`src/quest/combat/combat_install.cpp`), so it runs in no APK. Its switches in `config.yaml` (docs/adr/0046 rule 4) are `combat.droneguard` (default true) and `combat.droneguard_stage1`
+(default false; read only when the first is on), both without effect. The plugin had no switch file; its build option for the second stage is gone.
 
 Origin: Ducky's echoquest-combat reference build, afk_droneguard.cpp (the rule at :1, the constants at :42-48, :66-80, `IdxSkip` :86-99, `StateLine` :108-124,
 `FollowHook` :126-146; docs/audits/2026-11-05-q15t-origin-citations.md rows 34-36 and 149-150), reconstructed in the combat plugin imported in #1591. The reference build marks the module "TEST ONLY"; its wave19a on-list turns it on, and so does the default here. The word pins are the plugin's addition to

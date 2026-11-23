@@ -11,8 +11,9 @@
  * result is returned. dronemuzzle's drone-shot test uses the same rule (one definition).
  *
  * Order on the slot. dronemuzzle's assembly entry on the same slot must stay the newest hook there (got_hook.h, "Assembly entries"): a hook
- * installed after it is refused `slot_held_by_entry`. So this row sits immediately above dronemuzzle's in combat_install.cpp's table: the guard
- * installs first, the entry joins above it and calls it, and a shot the guard skips is skipped for dronemuzzle's continuation too.
+ * installed after it is refused `slot_held_by_entry`. So a table that installed dronemuzzle would put this row immediately above dronemuzzle's: the guard
+ * installs first, the entry joins above it and calls it, and a shot the guard skips is skipped for dronemuzzle's continuation too. combat_install.cpp's table
+ * has no dronemuzzle row, so in this build the guard is the only hook on the slot and that order is not exercised.
  *
  * Arena (same APK). It acts in every level, on purpose: README rule 9's crash-only exception. A shot with no usable velocity divides by zero in
  * code arena and combat share, and every call that does not take that path reaches FireBullet unchanged, so an arena match sees the game's own
@@ -21,7 +22,7 @@
  * Which APKs (ADR 0046 rule 5). The combat variants (the normal step of combat_install.h). Switch: `combat.bullet_velocity_guard`, default
  * true (upstream's recipe ships its fireguard off; the doc says why this one is on).
  *
- * Owner (ADR 0039). This file owns whether a FireBullet call with no usable velocity reaches FireBullet. dronemuzzle owns the slot's newest hook.
+ * Owner (ADR 0039). This file owns whether a FireBullet call with no usable velocity reaches FireBullet. dronemuzzle, where it is installed, owns the slot's newest hook.
  *
  * Origin. The fireguard switch of kotorvr's echoquest-combat, runtime/native/afkxr/afk_fx.cpp (its `HookFire` hook and "guards" block; the lines
  * are named in bullet_velocity_guard_targets.h), read as text and rebuilt on this tree's hook manager and rule.

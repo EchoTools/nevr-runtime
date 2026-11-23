@@ -1,3 +1,5 @@
+// Not installed in this build: the combat install table (combat_install.cpp) has no row for this module and nothing calls its Install, so `combat.dronemuzzle`
+// has no effect. The file describes the module as written.
 /* dronemuzzle (#2187, docs/adr/0046): a combat drone's bullets leave its gun (rows R49 CncaGameSpace::WorldTeleport and R50
  * CR15NetBulletCS::FireBullet; drone fix F4 + F6). docs/quest/combat/dronemuzzle.md has the disassembly reads; the rule is runtime/patch/dronemuzzle_rules.h (shared with PC).
  *
@@ -22,7 +24,7 @@
  * entry: `bti c`, three to load the call-site word with ldar, `cmp`, `b.eq` (not taken), three to load the next word with ldar, `br`
  * (docs/quest/combat/dronemuzzle.md, "Arena cost"). The tick only times frames.
  *
- * Which APKs (ADR 0046 rule 5). The combat variants only (the normal step of combat_install.h).
+ * Which APKs (ADR 0046 rule 5). No APK in this build: the table has no row for it. Written for the combat variants only (a normal step of combat_install.h).
  *
  * Origin. The reference build's `runtime/native/afkxr/afk_dronemuzzle.cpp` (kotorvr's echoquest-combat; its thunks at lines 145-182), which ports
  * EchoCombat's `plugin/dronefix.cpp`: the muzzle transform df 916-941, FireBullet df 943-1019 (shooter velocity df 1012, tracers
@@ -53,7 +55,7 @@ struct Result {
   sentinel::GotStatus teleport = sentinel::GotStatus::kNotInstalled, fire = sentinel::GotStatus::kNotInstalled;
 };
 
-// The step (combat_install.cpp): `on` is `combat.dronemuzzle`. Fixed status tokens: "installed", "off", "needs_dronekill_shot", "already_ran",
+// The step (not in combat_install.cpp's table in this build): `on` is `combat.dronemuzzle`. Fixed status tokens: "installed", "off", "needs_dronekill_shot", "already_ran",
 // "module_not_loaded", "no_build_id", "build_id_mismatch", "tick_table_full", "hook_failed".
 ModuleResult Install(bool on) noexcept;
 // The two entries on the image `lookup` finds, with `pins`. A failed second install removes the first.

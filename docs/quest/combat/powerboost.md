@@ -1,5 +1,9 @@
 # POWER BOOST, the client half (rows R51..R56)
 
+> **Not installed in this build.** The combat install table (`src/quest/combat/combat_install.cpp`) has no row for `powerboost` and nothing calls `powerboost::Install`:
+> `combat.powerboost_stage` is parsed and has no effect, and the sentinel's `combat_install_removed` record names the module. The sources, tests and
+> this document describe the module as written, not what a build runs.
+
 Files: `src/quest/combat/powerboost.{h,cpp}`, `src/runtime/patch/powerboost_rules.h` (the marker decode, the cone and the link markers,
 shared with PC's `src/runtime/combat/powerboost.cpp` and tested on PC by `src/runtime/tests/test_powerboost_rules.cpp`),
 `src/quest/combat/powerboost_core.h` (the link line's filter), `src/quest/combat/powerboost_targets.h`,
@@ -74,9 +78,8 @@ game's own radius check, as it does a radius that is not finite.
 The combat APKs also play Echo Arena, and the module is installed in both. It acts only while a combat map or the combat lobby is
 loaded and no Echo Arena level is: the game tick asks the combat level answer (`combat_scope.h`) once every 32 frames (and when the CR15Game
 changes), one `LastLook()` record judged by `InCombatOrLobby(look)`, and keeps the answer in an atomic. Before a tick has seen a look the answer is "not combat". Outside that scope every wrapper only calls the game's function, the entry's
-continuation returns ResolveBody's own body, and nothing is logged, held, swallowed, queued or sent. The module is one of the scope row's readers
-(`combat.powerboost_stage` 1 to 3 is in `ScopeNormal()` in `combat_install.cpp`), and its install refuses with `scope_not_live` when the answer
-cannot change. `combat_powerboost_scope` names the look's class as `kind` (`combat_scope.h` `LookClassName`: `combat_or_lobby`, `echo_arena`,
+continuation returns ResolveBody's own body, and nothing is logged, held, swallowed, queued or sent. The module reads the scope row's answer, and its install refuses with `scope_not_live` when the answer
+cannot change; `ScopeNormal()` in `combat_install.cpp` has no term for `combat.powerboost_stage`, because the table does not install the module. `combat_powerboost_scope` names the look's class as `kind` (`combat_scope.h` `LookClassName`: `combat_or_lobby`, `echo_arena`,
 `other`, `no_look`, `stale`) and its `level`. The scope's `Refresh` makes a look at most once every `kLookEveryMs` (250 ms). POWER BOOST asks the look once every
 `kScopeEveryFrames` (32) frames of one game (about 444 ms at 72 Hz), and at once when the game pointer is new. Each ask reads the scope's last
 look, which can be up to `kLookEveryMs` old, so a change of the game reaches POWER BOOST's answer after up to 250 ms (the look) plus up to 32
