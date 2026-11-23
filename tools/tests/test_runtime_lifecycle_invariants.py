@@ -440,9 +440,13 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
         self.assertRegex(streamer, re.compile(
             r"case ix::WebSocketMessageType::Error:(?:(?!WebSocketMessageType::Message).)*?"
             r"m_bearerAuth\.OnError\s*\(\s*msg->errorInfo\.http_status", re.S))
+        # The registration path reaches ConnectTelemetry with the token it obtained: RequestRegistration
+        # stores that token in pending->wsToken, and SendInitialRegistration (which runs once the UPnP
+        # mapping has a result or its bound passes) passes it on. The scan depends on that function's
+        # signature and on the text "pending.wsToken".
         server = gameserver_text()
-        request = extract_braced_function(server, "VOID GameServerLib::RequestRegistration(")
-        self.assertRegex(request, r"\bConnectTelemetry\s*\(\s*wsToken\s*\)")
+        sent = extract_braced_function(server, "void GameServerLib::SendInitialRegistration(")
+        self.assertRegex(sent, r"\bConnectTelemetry\s*\(\s*pending\.wsToken\s*\)")
         telemetry = (ROOT / "src/runtime/server/gameserver_telemetry.cpp").read_text()
         fallback = extract_braced_function(telemetry, "void GameServerLib::ConnectTelemetry(")
         self.assertRegex(fallback, re.compile(
