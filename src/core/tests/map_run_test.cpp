@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <set>
@@ -24,6 +25,7 @@
 #include "core/base64.h"
 #include "cdn/cdn_limits.h"
 #include "core/map_channel.h"
+#include "core/map_grant_ledger.h"
 #include "core/map_fetch_queue.h"
 #include "core/map_request_serve.h"
 #include "core/map_channel.h"
@@ -1751,6 +1753,103 @@ TEST(SupersededVersions, TheRunKeepsTheLatestStoredVersionAndDropsItOnceSettled)
   settled.kept = {"beta"};
   nevr_map_channel::MergeMountReport(run, settled);
   EXPECT_TRUE(run.superseded_versions.empty());
+}
+
+// The first mount of a run's map sets waits for the game's manifest (#2764). A wait that runs out leaves the gate open: the next attempt
+// (the next pass, or a session's request) waits again, and the mount runs once the manifest is ready, so a slow start does not refuse
+// every later map for the run. Only a stop abandons the registration.
+TEST(FirstMountGate, AManifestReadyAfterAFirstAttemptStillMountsAndOnlyAStopAbandons) {
+  constexpr std::uint32_t kWaitMs = 200;
+  constexpr std::uint32_t kPollMs = 50;
+  constexpr std::uint64_t kBuiltRecords = 10400;  // any count above 0: the manifest is built
+  std::uint64_t records = 0;
+  std::uint32_t slept = 0;
+  int mounts = 0;
+  int abandons = 0;
+  std::vector<std::pair<std::uint32_t, unsigned>> not_ready;  // (waited_ms, attempt) of each attempt that found no manifest
+  nevr_map_channel::FirstMountGate gate;
+  const auto attempt = [&](bool going) {
+    return gate.Attempt([&] { return records; }, [going] { return going; }, [&](std::uint32_t ms) { slept += ms; }, kWaitMs, kPollMs,
+                        [&] { ++mounts; }, [&](const nevr_map_channel::ManifestWait& w, unsigned n) { not_ready.emplace_back(w.waited_ms, n); },
+                        [&](const nevr_map_channel::ManifestWait&) { ++abandons; });
+  };
+  EXPECT_EQ(attempt(true).outcome, nevr_map_channel::ManifestWaitOutcome::kNotYet);
+  EXPECT_FALSE(gate.Settled());
+  EXPECT_EQ(mounts, 0);
+  EXPECT_EQ(abandons, 0);
+  EXPECT_EQ(not_ready, (std::vector<std::pair<std::uint32_t, unsigned>>{{kWaitMs, 1u}}));
+  EXPECT_EQ(slept, kWaitMs);
+
+  records = kBuiltRecords;  // the game has built its manifest
+  EXPECT_EQ(attempt(true).outcome, nevr_map_channel::ManifestWaitOutcome::kReady);
+  EXPECT_TRUE(gate.Settled());
+  EXPECT_EQ(mounts, 1);
+  EXPECT_EQ(attempt(true).outcome, nevr_map_channel::ManifestWaitOutcome::kReady);
+  EXPECT_EQ(mounts, 1) << "the first mount runs once";
+
+  nevr_map_channel::FirstMountGate stopping;
+  records = 0;
+  const nevr_map_channel::ManifestWait stopped =
+      stopping.Attempt([&] { return records; }, [] { return false; }, [](std::uint32_t) {}, kWaitMs, kPollMs, [&] { ++mounts; },
+                       [&](const nevr_map_channel::ManifestWait&, unsigned) {}, [&](const nevr_map_channel::ManifestWait& w) {
+                         ++abandons;
+                         EXPECT_EQ(w.waited_ms, 0u) << "a stop before the first poll waited nothing";
+                       });
+  EXPECT_EQ(stopped.outcome, nevr_map_channel::ManifestWaitOutcome::kStopped);
+  EXPECT_TRUE(stopping.Settled());
+  EXPECT_EQ(abandons, 1);
+  EXPECT_EQ(mounts, 1);
+}
+
+// The boot's grant and two requests' grants all come before a deferred first mount (#2764): that mount takes all three maps' sets, so
+// its observer, deciding what the ledger hands over (the PC's ledger too, core/map_grant_ledger.h), names all three as mounted. A later
+// mount right after it, with nothing new (the first mount took every held set), is handed no owner and withdraws none.
+TEST(FirstMountGate, AMountDecidesEveryGrantNotYetDecidedAndALaterEmptyMountWithdrawsNone) {
+  const auto grant = [](std::initializer_list<const char*> ids) {
+    MountReport report;
+    for (const char* id : ids) report.mounted.push_back(id);
+    return report;
+  };
+  nevr_map_channel::GrantLedger ledger;
+  ledger.Grant(grant({"boot"}));
+  ledger.Grant(grant({"alpha"}));
+  ledger.Grant(grant({"beta"}));
+  std::vector<std::string> withdrawn;
+  const auto decide = [&](const nevr_config_alias::OwnerLevels& mounted) {
+    return nevr_map_channel::DecideMount(
+        ledger.Take().granted, mounted, [&](const std::string& owner) { withdrawn.push_back(owner); },
+        [](const std::string&, std::uint64_t) { return false; });
+  };
+  const nevr_map_channel::MountDecision first = decide({{"map:boot", {}}, {"map:alpha", {}}, {"map:beta", {}}});
+  EXPECT_EQ(first.mounted, (std::vector<std::string>{"map:boot", "map:alpha", "map:beta"}));
+
+  const nevr_map_channel::MountDecision empty_later = decide({});
+  EXPECT_TRUE(empty_later.mounted.empty());
+  EXPECT_TRUE(withdrawn.empty()) << "a later mount with nothing new withdraws none of the first mount's maps";
+
+  ledger.Grant(grant({"gamma"}));
+  EXPECT_EQ(decide({{"map:gamma", {}}}).mounted, std::vector<std::string>{"map:gamma"});
+  EXPECT_TRUE(withdrawn.empty());
+}
+
+// A request's mount has no stop of its own; the wait it runs for a first mount ends when the channel's stop stops the requests, and
+// that is a stop: the registration is abandoned, as at the pass's own wait.
+TEST_F(OnDemandTest, ARequestsWaitForTheFirstMountEndsAtTheChannelsStop) {
+  constexpr std::uint32_t kWaitMs = 100;
+  constexpr std::uint32_t kPollMs = 50;
+  MapRequests requests(env);
+  nevr_map_channel::FirstMountGate gate;
+  int abandons = 0;
+  const auto attempt = [&] {
+    return gate.Attempt([] { return std::uint64_t{0}; }, nevr_map_channel::UntilRequestsStop(requests), [](std::uint32_t) {}, kWaitMs,
+                        kPollMs, [] {}, [](const nevr_map_channel::ManifestWait&, unsigned) {},
+                        [&](const nevr_map_channel::ManifestWait&) { ++abandons; });
+  };
+  EXPECT_EQ(attempt().outcome, nevr_map_channel::ManifestWaitOutcome::kNotYet);
+  requests.Stop();
+  EXPECT_EQ(attempt().outcome, nevr_map_channel::ManifestWaitOutcome::kStopped);
+  EXPECT_EQ(abandons, 1);
+  EXPECT_TRUE(gate.Settled());
 }
 
 TEST(StoredGroupsToMount, AGroupWhereOnlyAMapFailedMountsAndAWholeFailureDoesNot) {

@@ -109,8 +109,10 @@ Downloaded maps live in `<nEVR root>\cache\maps\` (`MapsCacheDir`, `src/core/nev
   the boot would never happen: that run takes `MountOnDemandFor(is_server, root_busy=true)`, which is false, and mounts its cached maps
   at boot, fetching nothing (`map_start reason=busy`). A hold on a cached map that ends in a leave says "Loading <id> took too long" or
   "Map <id> could not be loaded", not Downloading.
-- On the Quest a manifest the game has not ready within `kManifestWaitMs` abandons the run's map registration, so every later
-  request is refused `too_late` and nothing retries (KNOWN-WRONG #2764, `quest/cdn/map_service.cpp`).
+- On the Quest the first mount of map sets waits for the game's manifest at most `kManifestWaitMs` an attempt; an attempt that runs
+  out is logged `maps_mount result=deferred` and tried again at the next pass and before each request's mount, and a set a request
+  registers meanwhile is held for it (`nevr_map_channel::FirstMountGate`, `quest/cdn/map_service.cpp`). Only a stop abandons the
+  registration (`maps_mount result=abandoned`).
 - A map fetched during a session mounts in the same run: the fetch worker's request pass calls
   `Channel::MountGroups` with `MountScope`, which grants only the ids the request named (`mount_on_demand` is the scope's
   switch), registers each granted map's set, and calls

@@ -206,27 +206,39 @@ void TheWaitPollsUntilTheManifestIsBuilt() {
   ms::ResetForTest();
 }
 
-// KNOWN-WRONG #2764: a manifest that is not built within the wait abandons the run's registration for good. The record says so, with the
-// time waited, and later registrations are refused too_late; the observer hears of the end with an empty report.
-void AManifestThatIsNeverBuiltAbandonsTheRegistrationAndSaysSo() {
+// A manifest that is not built within the wait defers the first mount (#2764): the record says so, with the time waited and the attempt,
+// the registered set stays held, a later registration is still taken, and nothing is abandoned (the observer hears nothing yet).
+void AManifestThatIsNotBuiltInTimeDefersTheMountAndKeepsTheRegistration() {
   Reset();
   QCHECK(Register(kAlphaOwner, "alpha_never", ValidSet()));
   QCHECK(!qs::MountWhenManifestReady(&NeverBuilt, &Holds, &Publish, kShortWaitMs, kKeepGoing));
   const std::string record = Last("maps_mount");
-  QCHECK(Field(record, "result") == "abandoned");
+  QCHECK(Field(record, "result") == "deferred");
   QCHECK(std::stoul(Field(record, "waited_ms")) >= kShortWaitMs);  // it waited at least the time it was given
+  QCHECK(Field(record, "attempt") == "1");
   QCHECK(Field(record, "consequence") != "<absent>");
-  QCHECK(g_published == 0 && g_observed == 1 && g_observed_sets == 0);
-  QCHECK(ms::Held() == 0);
-  QCHECK(!Register(kBetaOwner, "beta_late", ValidSet(kBetaLevel, kBetaComponent)));  // kTooLate
+  QCHECK(g_published == 0 && g_observed == 0);
+  QCHECK(ms::Held() == 1);
+  QCHECK(Register(kBetaOwner, "beta_late", ValidSet(kBetaLevel, kBetaComponent)));  // still open: not too late
   ms::ResetForTest();
 }
 
-// A wait with no time to give looks once and gives up at once: waited_ms is 0, not a poll step.
+// The next attempt after a deferred one waits again and mounts once the manifest is built: a slow start does not lose the run's maps.
+void AFirstMountDeferredOnceMountsAtTheNextAttempt() {
+  Reset();
+  QCHECK(Register(kAlphaOwner, "alpha_retry", ValidSet()));
+  QCHECK(!qs::MountWhenManifestReady(&NeverBuilt, &Holds, &Publish, kShortWaitMs, kKeepGoing));
+  QCHECK(Field(Last("maps_mount"), "result") == "deferred");
+  QCHECK(qs::MountWhenManifestReady(&BuiltAtOnce, &Holds, &Publish, kLongWaitMs, kKeepGoing));
+  QCHECK(g_published == 1 && g_observed == 1 && g_observed_sets == 1);
+  ms::ResetForTest();
+}
+
+// A wait with no time to give looks once and defers at once: waited_ms is 0, not a poll step.
 void AWaitOfNoTimeGivesUpWithoutWaiting() {
   Reset();
   QCHECK(!qs::MountWhenManifestReady(&NeverBuilt, &Holds, &Publish, kNoWaitMs, kKeepGoing));
-  QCHECK(Field(Last("maps_mount"), "result") == "abandoned" && Field(Last("maps_mount"), "waited_ms") == "0");
+  QCHECK(Field(Last("maps_mount"), "result") == "deferred" && Field(Last("maps_mount"), "waited_ms") == "0");
   QCHECK(g_looks == 1);
   ms::ResetForTest();
 }
@@ -338,7 +350,8 @@ int main() {
   ASetThatTheGameAlreadyHoldsIsNotMounted();
   NothingRegisteredMountsNothing();
   TheWaitPollsUntilTheManifestIsBuilt();
-  AManifestThatIsNeverBuiltAbandonsTheRegistrationAndSaysSo();
+  AManifestThatIsNotBuiltInTimeDefersTheMountAndKeepsTheRegistration();
+  AFirstMountDeferredOnceMountsAtTheNextAttempt();
   AWaitOfNoTimeGivesUpWithoutWaiting();
   AStoppedWorkerGivesTheWaitUpAtOnce();
   ALaterMountOfAnUnbuiltManifestOrBeforeTheFirstMountMountsNothing();

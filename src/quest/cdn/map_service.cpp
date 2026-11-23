@@ -11,6 +11,7 @@
 
 #include "core/config_alias.h"
 #include "core/map_channel.h"
+#include "core/map_grant_ledger.h"
 #include "core/map_request.h"
 #include "core/map_request_serve.h"
 #include "core/map_session_pin.h"
@@ -34,9 +35,10 @@ namespace {
 constexpr std::uint32_t kPollMs = 50;
 
 std::atomic<bool> g_started{false};
-// The owners this run's boot granted, written once by Start before the mount thread exists; the observer reads them on that thread.
-std::vector<std::string>& g_granted_owners() {
-  static std::vector<std::string> instance;  // function-local: no load-time initializer in the sentinel (tools/check_quest_static_init.sh)
+// The grants the next mount's observer decides and takes (core/map_grant_ledger.h, the PC's ledger too): the boot's, written by Start
+// before the mount thread exists, then each request's and pass's, written on the worker's thread, where the observer runs.
+nevr_map_channel::GrantLedger& g_ledger() {
+  static nevr_map_channel::GrantLedger instance;  // function-local: no load-time initializer in the sentinel (tools/check_quest_static_init.sh)
   return instance;
 }
 
@@ -47,7 +49,9 @@ std::string JoinOwners(const std::vector<std::string>& owners) {
 }
 
 void OnMount(const nevr_resource_sets::MountReport& report) {
-  const MountOutcome outcome = ApplyMount(g_granted_owners(), report);
+  // This mount decides every grant not yet decided, and takes them: a later mount is told only the grants made after it (#2764).
+  // No set of the Quest's waits past a running mount (grants and mounts run on one thread), so the plain Take hands over every grant.
+  const MountOutcome outcome = ApplyMount(g_ledger().Take().granted, report);
   // The registry's mount completed: a join held for one of these maps replays its level load (a no-op until the Quest installs a hold).
   std::vector<std::string> mounted_ids;  // the outcome names owners ("map:<id>"); the session pin keys its maps by id
   for (const std::string& owner : outcome.mounted) mounted_ids.push_back(nevr_resource_sets::MapIdOfOwner(owner));
@@ -71,7 +75,9 @@ struct State {
   std::unique_ptr<nevr_maps::MapRequests> requests;  // the sessions' requests (core/map_request.h); the seams call into it for the process
   std::unique_ptr<nevr_map_channel::FetchWorker> worker;  // one pass, then parked until a request (core/map_channel.h)
   std::atomic<nevr_map_channel::FetchWorker*> worker_ptr{nullptr};  // set before the worker starts, so a request from then on wakes it
-  bool manifest_waited = false;  // the first pass waits for the game's manifest once; only the worker's thread reads it
+  // The run's first mount of map sets, tried at each pass and before each request's mount until it runs or a stop abandons it (#2764);
+  // only the worker's thread uses it.
+  nevr_map_channel::FirstMountGate first_mount;
 };
 
 // The running channel's state for Stop: published by Start once its worker runs; null when the channel never ran.
@@ -117,29 +123,44 @@ nevr_resource_sets::StockView StockOf(HasContext* context, std::uint64_t records
 
 }  // namespace
 
+namespace {
+
+// One attempt at the run's first mount through `gate` (FirstMountGate), with the Quest's records: deferred or abandoned.
+bool AttemptFirstMount(nevr_map_channel::FirstMountGate& gate, std::uint64_t (*records)(), bool (*has)(std::uint64_t type, std::uint64_t name),
+                       void (*publish)(const nevr_shadow::Shadow*), std::uint32_t wait_ms, const std::function<bool()>& keep_going) {
+  bool mounted = false;
+  gate.Attempt(
+      records, keep_going, [](std::uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }, wait_ms, kPollMs,
+      [&] {
+        HasContext context{has};
+        mounted = map_sets::Mount(StockOf(&context, records()), publish).sets != 0;
+      },
+      [](const nevr_map_channel::ManifestWait& w, unsigned attempt) {
+        sentinel::LogFields(sentinel::LogLevel::kWarn, "maps_mount",
+                            {{"result", "deferred"},
+                             {"waited_ms", w.waited_ms},
+                             {"attempt", attempt},
+                             {"consequence",
+                              "the game's manifest is not built yet: no downloaded map is served until it is; the next pass or a session's "
+                              "request waits for it again"}});
+      },
+      [](const nevr_map_channel::ManifestWait& w) {
+        sentinel::LogFields(sentinel::LogLevel::kWarn, "maps_mount",
+                            {{"result", "abandoned"},
+                             {"waited_ms", w.waited_ms},
+                             {"consequence", "the process is stopping: no downloaded map is served this run"}});
+        map_sets::Abandon();
+      });
+  return mounted;
+}
+
+}  // namespace
+
 bool MountWhenManifestReady(std::uint64_t (*records)(), bool (*has)(std::uint64_t type, std::uint64_t name),
                             void (*publish)(const nevr_shadow::Shadow*), std::uint32_t wait_ms,
                             const std::function<bool()>& keep_going) {
-  std::uint32_t waited = 0;
-  // KNOWN-WRONG #2764: a manifest that is not ready within wait_ms abandons the run's map registration for good. Every map now mounts
-  // through it (ADR 0048 decision 16, on demand), so each later request's set is refused too_late, the pin tells the player "did not
-  // load" with that token, and nothing retries: the wait runs once per process (State::manifest_waited). Only a restart recovers.
-  while (records() == 0) {
-    if (waited >= wait_ms || !keep_going()) {
-      sentinel::LogFields(sentinel::LogLevel::kWarn, "maps_mount",
-                          {{"result", "abandoned"},
-                           {"waited_ms", waited},
-                           {"consequence",
-                            "no downloaded map is served this run: later requests are refused too_late and are not retried, restart the "
-                            "game to mount a map"}});
-      map_sets::Abandon();
-      return false;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
-    waited += kPollMs;
-  }
-  HasContext context{has};
-  return map_sets::Mount(StockOf(&context, records()), publish).sets != 0;
+  nevr_map_channel::FirstMountGate once;
+  return AttemptFirstMount(once, records, has, publish, wait_ms, keep_going);
 }
 
 bool MountLaterNow(std::uint64_t (*records)(), bool (*has)(std::uint64_t type, std::uint64_t name),
@@ -150,17 +171,26 @@ bool MountLaterNow(std::uint64_t (*records)(), bool (*has)(std::uint64_t type, s
   return map_sets::MountLater(StockOf(&context, count), publish).sets != 0;
 }
 
+// The run's first mount of map sets, if it has not run yet: one attempt, which waits at most kManifestWaitMs (AttemptFirstMount).
+void EnsureFirstMount(State* state, const std::function<bool()>& keep_going) {
+  if (state->first_mount.Settled()) return;
+  AttemptFirstMount(state->first_mount, &resource_request::GameManifestRecords, &resource_request::GameManifestHolds,
+                    &resource_request::PublishMapSets, kManifestWaitMs, keep_going);
+}
+
 // The worker's mount of the groups a pass or a request stored (ADR 0048 decision 16), on this thread: the cache mount grants each map's
 // set, the registry mounts it beside the earlier ones and the resolver is given the one new shadow. `asked` limits the mount under
 // mount_on_demand (ChannelConfig), as on the PC.
 nevr_maps::MountReport MountGranted(State* state, const std::vector<std::string>& groups, const std::vector<std::string>& asked) {
   const nevr_maps::MountReport mounted = state->channel->MountGroups(groups, NowUtc(), asked);
   nevr_map_session_pin::NoteMapsGranted(mounted);  // the pins wait for the registry's mount (NoteMapsMounted)
-  g_granted_owners().clear();  // the observer decides the grants of this mount only
-  for (const std::string& id : mounted.mounted) {
-    g_granted_owners().push_back(std::string(nevr_resource_sets::kMapOwnerPrefix) + id);
-  }
+  // The next mount decides this grant, with every earlier one no mount has decided yet (#2764).
+  g_ledger().Grant(mounted);
   nevr_config_alias::InstallIfStaged();
+  // A request may come before the first mount ran (the game's manifest was not built at the last attempt): it waits for it again, so the
+  // set it just registered is taken by that first mount; once the first mount ran, the later mount takes it. The channel's stop ends
+  // that wait (UntilRequestsStop), so a stop at process end abandons the registration as the pass's own wait does.
+  EnsureFirstMount(state, nevr_map_channel::UntilRequestsStop(*state->requests));
   MountLaterNow(&resource_request::GameManifestRecords, &resource_request::GameManifestHolds, &resource_request::PublishMapSets);
   return mounted;
 }
@@ -192,7 +222,7 @@ bool Start(nevr_cdn::Env* env, const nevr_map_channel::Settings& settings, nevr_
   if (boot.start != nevr_map_channel::Start::kRun) {
     return false;  // the core logged why (not_configured or the refusal); nothing was granted, no thread starts
   }
-  for (const std::string& id : boot.report.mounted) g_granted_owners().push_back(std::string(nevr_resource_sets::kMapOwnerPrefix) + id);
+  g_ledger().Grant(boot.report);
   nevr_map_session_pin::NoteMapsGranted(boot.report);  // the pins wait for the registry's mount (NoteMapsMounted)
   // A session success asks for its group, and the session pin for a map of it the Quest lacks: both land in the request entry, which
   // the worker serves below (core/map_request.h, the PC's InstallClientRequests). The pin reads the boot's view until a pass lists more.
@@ -206,16 +236,12 @@ bool Start(nevr_cdn::Env* env, const nevr_map_channel::Settings& settings, nevr_
                       {{"result", "started"},
                        {"mounted", boot.report.mounted.size()},
                        {"deferred", boot.report.deferred.size()}});
-  // The worker's pass: the manifest wait (once), the session requests, then the background pass over the groups the cache holds.
+  // The worker's pass: the first mount's attempt (until it has run, EnsureFirstMount), the session requests, then the background pass over the groups the cache holds.
   // A request's fetch is on demand (only the map it asked for, and the held maps are updated), and its group is listed after it, so the
   // pin's view names what arrived and what plays after the next start (the map sets mount once per run: quest/sentinel/map_sets.h).
   // Like the PC's, the worker keeps the core's gap between extra passes (kExtraFetchGapMs).
   nevr_map_channel::FetchWorker::Pass pass = [state, deriver](const std::function<bool()>& keep_going) {
-    if (!state->manifest_waited) {
-      state->manifest_waited = true;
-      MountWhenManifestReady(&resource_request::GameManifestRecords, &resource_request::GameManifestHolds,
-                             &resource_request::PublishMapSets, kManifestWaitMs, keep_going);
-    }
+    EnsureFirstMount(state, keep_going);
     const nevr_map_channel::GroupFetch fetch = [state, deriver, &keep_going](const std::string& group,
                                                                              const nevr_maps::FetchScope& scope) {
       return nevr_maps::FetchGroup(*state->env, state->fs, state->channel->config(), group, state->channel->TakeDeferred(), deriver, NowUtc(),

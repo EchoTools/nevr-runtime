@@ -33,7 +33,7 @@ inline constexpr const char* kDefaultCacheDir = "/data/data/com.readyatdawn.r15/
 // (sentinel/process_end_hook.h kFlushBudgetMs, checked in map_service.cpp): the plugin records come before it, the report after it.
 inline constexpr std::chrono::milliseconds kProcessEndStopWait{100};
 
-// How long the mount waits for the game's first resource request before it gives the run up (map_sets::Abandon).
+// How long one attempt of the first mount waits for the game's manifest; an attempt that runs out is tried again (#2764).
 inline constexpr std::uint32_t kManifestWaitMs = 120000;
 
 // The channel's config for the Quest: the cache directory and the platform; the rest comes from the core's settings.
@@ -43,7 +43,8 @@ nevr_maps::ChannelConfig MakeChannelConfig(const std::string& cache_dir = kDefau
 std::string NowUtc();
 
 // Waits (polling, at most `wait_ms`, while `keep_going`) until `records` reports a built manifest, then mounts the registered sets
-// against `has` and publishes them with `publish`. On a timeout the run's registration is abandoned. True when it mounted.
+// against `has` and publishes them with `publish`. One attempt: a wait that runs out logs maps_mount result=deferred and leaves the
+// registration open for another attempt (nevr_map_channel::FirstMountGate); a stop (`keep_going` false) abandons it. True when it mounted.
 bool MountWhenManifestReady(std::uint64_t (*records)(), bool (*has)(std::uint64_t type, std::uint64_t name),
                             void (*publish)(const nevr_shadow::Shadow*), std::uint32_t wait_ms,
                             const std::function<bool()>& keep_going);

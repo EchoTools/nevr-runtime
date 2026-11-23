@@ -562,4 +562,56 @@ bool StopChannel(nevr_maps::MapRequests* requests, FetchWorker* worker, std::ato
   return worker->Stop(wait);
 }
 
+ManifestWait WaitForManifest(const std::function<std::uint64_t()>& records, const std::function<bool()>& keep_going,
+                             const std::function<void(std::uint32_t)>& sleep_ms, std::uint32_t wait_ms, std::uint32_t poll_ms) {
+  ManifestWait w;
+  while (records() == 0) {
+    if (!keep_going()) {
+      w.outcome = ManifestWaitOutcome::kStopped;
+      return w;
+    }
+    if (w.waited_ms >= wait_ms) {
+      w.outcome = ManifestWaitOutcome::kNotYet;
+      return w;
+    }
+    sleep_ms(poll_ms);
+    w.waited_ms += poll_ms;
+  }
+  w.outcome = ManifestWaitOutcome::kReady;
+  return w;
+}
+
+ManifestWait FirstMountGate::Attempt(const std::function<std::uint64_t()>& records, const std::function<bool()>& keep_going,
+                                     const std::function<void(std::uint32_t)>& sleep_ms, std::uint32_t wait_ms, std::uint32_t poll_ms,
+                                     const std::function<void()>& mount,
+                                     const std::function<void(const ManifestWait&, unsigned attempt)>& not_ready,
+                                     const std::function<void(const ManifestWait&)>& abandon) {
+  if (settled_) {
+    ManifestWait done;
+    done.outcome = last_;
+    return done;
+  }
+  ++attempts_;
+  const ManifestWait w = WaitForManifest(records, keep_going, sleep_ms, wait_ms, poll_ms);
+  last_ = w.outcome;
+  switch (w.outcome) {
+    case ManifestWaitOutcome::kReady:
+      settled_ = true;
+      mount();
+      break;
+    case ManifestWaitOutcome::kStopped:
+      settled_ = true;
+      abandon(w);
+      break;
+    case ManifestWaitOutcome::kNotYet:
+      not_ready(w, attempts_);
+      break;
+  }
+  return w;
+}
+
+std::function<bool()> UntilRequestsStop(const nevr_maps::MapRequests& requests) {
+  return [&requests] { return !requests.stopped(); };
+}
+
 }  // namespace nevr_map_channel

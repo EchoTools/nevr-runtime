@@ -266,4 +266,38 @@ inline constexpr std::chrono::milliseconds kStopWait{2000};
 bool StopChannel(nevr_maps::MapRequests* requests, FetchWorker* worker, std::atomic<FetchWorker*>* worker_ptr,
                  std::chrono::milliseconds wait);
 
+// The wait for the game's manifest before a platform's first mount of map sets (ADR 0048 decision 16): `records` is polled every
+// `poll_ms`, sleeping through `sleep_ms`, for at most `wait_ms`. kReady once it holds records, kStopped when `keep_going` turned false
+// (the process is ending), kNotYet when the wait ran out.
+enum class ManifestWaitOutcome { kReady, kNotYet, kStopped };
+struct ManifestWait {
+  ManifestWaitOutcome outcome = ManifestWaitOutcome::kNotYet;
+  std::uint32_t waited_ms = 0;
+};
+ManifestWait WaitForManifest(const std::function<std::uint64_t()>& records, const std::function<bool()>& keep_going,
+                             const std::function<void(std::uint32_t)>& sleep_ms, std::uint32_t wait_ms, std::uint32_t poll_ms);
+
+// The run's first mount of map sets, tried until it runs (#2764). Since no map mounts at boot (decision 16's K7 amendment), every map
+// a session asks for mounts through it, so a game whose manifest is not ready within one wait must not end the run's registration: a
+// wait that runs out leaves the gate open (`not_ready` says how long and which attempt it was), and the next attempt (the next pass,
+// or a session's request) waits again. Only a stop abandons the registration (`abandon`, told how long that attempt waited). Once `mount` ran, or a stop abandoned it,
+// the gate is settled and an attempt does nothing. The worker's thread only.
+class FirstMountGate {
+ public:
+  bool Settled() const { return settled_; }
+  ManifestWait Attempt(const std::function<std::uint64_t()>& records, const std::function<bool()>& keep_going,
+                       const std::function<void(std::uint32_t)>& sleep_ms, std::uint32_t wait_ms, std::uint32_t poll_ms,
+                       const std::function<void()>& mount, const std::function<void(const ManifestWait&, unsigned attempt)>& not_ready,
+                       const std::function<void(const ManifestWait&)>& abandon);
+
+ private:
+  bool settled_ = false;
+  ManifestWaitOutcome last_ = ManifestWaitOutcome::kNotYet;
+  unsigned attempts_ = 0;
+};
+
+// A wait's keep_going for a caller with no stop of its own (a request's mount): true until the channel's stop stops `requests`
+// (StopChannel stops them first), so a stop at process end ends the wait at its next poll and abandons the first mount.
+std::function<bool()> UntilRequestsStop(const nevr_maps::MapRequests& requests);
+
 }  // namespace nevr_map_channel
