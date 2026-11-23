@@ -423,6 +423,51 @@ class RewriteSpellings(unittest.TestCase):
     def test_a_spelling_is_rewritten_at_a_path_boundary_only(self):
         rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
         self.assertEqual(rewrite(b"x=/a/main/src y=/a/main-work z=/a/mainx"), (b"x=/w/src y=/a/main-work z=/a/mainx", 1))
+        self.assertEqual(rewrite(b"/a/main.d/x"), (b"/a/main.d/x", 0))
+        self.assertEqual(rewrite(b"/a/main+x/y"), (b"/a/main+x/y", 0))
+
+    def test_a_spelling_after_a_path_character_is_not_rewritten(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"a./a/main/inc"), (b"a./a/main/inc", 0))
+        self.assertEqual(rewrite(b"a+/a/main/inc"), (b"a+/a/main/inc", 0))
+        self.assertEqual(rewrite(b"a-/a/main/inc"), (b"a-/a/main/inc", 0))
+
+    def test_a_flag_after_a_path_character_is_not_a_flag(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"a.-I/a/main/inc"), (b"a.-I/a/main/inc", 0))
+        self.assertEqual(rewrite(b"a+-I/a/main/inc"), (b"a+-I/a/main/inc", 0))
+        self.assertEqual(rewrite(b"a--I/a/main/inc"), (b"a--I/a/main/inc", 0))
+        self.assertEqual(rewrite(b"a/-I/a/main/inc"), (b"a/-I/a/main/inc", 0))
+
+    def test_a_lowercase_one_letter_flag_is_a_flag(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"-o/a/main/x.o"), (b"-o/w/x.o", 1))
+
+    def test_only_a_literal_dot_dir_precedes_an_object_path(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"-dir/a/main/inc"), (b"-dir/a/main/inc", 0))
+        self.assertEqual(rewrite(b"xdir/a/main/inc"), (b"xdir/a/main/inc", 0))
+
+    def test_a_spelling_that_follows_another_path_component_is_not_rewritten(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"/usr/x86_64-w64-mingw32/a/main/inc"), (b"/usr/x86_64-w64-mingw32/a/main/inc", 0))
+        self.assertEqual(rewrite(b"/usr//a/main/inc"), (b"/usr//a/main/inc", 0))
+        self.assertEqual(rewrite(b"mydir/a/main/inc"), (b"mydir/a/main/inc", 0))
+        self.assertEqual(rewrite(b"ab-I/a/main/x"), (b"ab-I/a/main/x", 0))
+
+    def test_a_spelling_after_a_one_letter_flag_or_a_cmake_object_name_is_rewritten(self):
+        rewrite = self.tool.spellings_rewriter(["/a/main"], "/w")
+        self.assertEqual(rewrite(b"-I/a/main/src -L/a/main/lib -S/a/main -B/a/main/x"), (b"-I/w/src -L/w/lib -S/w -B/w/x", 4))
+        self.assertEqual(rewrite(b"CMakeFiles/t.dir/a/main/x.o"), (b"CMakeFiles/t.dir/w/x.o", 1))
+
+    def test_the_leftover_check_uses_the_same_boundary_as_the_rewrite(self):
+        copy = self.base / "copy"
+        copy.mkdir()
+        worktree = self.base / "wt"
+        (copy / "a.txt").write_bytes(b"/usr/x86_64-w64-mingw32/a/main/inc")
+        self.assertIsNone(self.tool.leftover_main_path(copy, {"/a/main"}, worktree))
+        (copy / "a.txt").write_bytes(b"-I/a/main/inc")
+        self.assertEqual(self.tool.leftover_main_path(copy, {"/a/main"}, worktree), "a.txt: /a/main")
 
     def test_the_longest_spelling_is_replaced_whole_when_another_extends_it(self):
         rewrite = self.tool.spellings_rewriter(["/a/main", "/a/main/src/.."], "/w")

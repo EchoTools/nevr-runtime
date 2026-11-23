@@ -35,7 +35,7 @@ worktree's own commit and configured clean is copied as it is.
 The checkout path is rewritten in every spelling that resolves to the checkout: the resolved path, the path the caller
 gave and the CMAKE_HOME_DIRECTORY of CMakeCache.txt, when a link names the same checkout (a tree configured through a
 link would otherwise keep that spelling in build.ninja and regenerate the main checkout's tree). A spelling is only
-taken at a path-component boundary, and the longest first. A path that resolves to another checkout is not rewritten,
+taken at a path-component boundary (`_PATH_BEFORE`, `_PATH_AFTER`), and the longest first. A path that resolves to another checkout is not rewritten,
 and the cache check refuses a tree configured for another checkout.
 
 The copy is scanned before it is moved into place. Every file of the copy that does not have a binary
@@ -146,11 +146,19 @@ def command_hash(data: bytes) -> int:
     return _mix(a ^ _SECRET[0] ^ n, b ^ _SECRET[1])
 
 
+# A spelling of the checkout starts a path only where no path character precedes it; after a one-letter flag such as
+# -I, -L, -S or -B that is itself at a boundary; or after the `.dir` CMake writes before an absolute path in an object
+# name (CMakeFiles/<target>.dir/home/...). A spelling inside a longer path (/usr/x86_64-w64-mingw32/<spelling>) is not
+# the checkout. It ends where no path character follows it.
+_PATH_BEFORE = rb"(?:(?<![\w.+/-])|(?<=(?<![\w.+/-])-[A-Za-z])|(?<=\.dir))"
+_PATH_AFTER = rb"(?![\w.+-])"
+
+
 def spellings_rewriter(olds, new: str):
-    """bytes -> (bytes, count): every path in `olds` becomes `new` where it ends at a path-component boundary. The
-    longest spelling is tried first, so a spelling that is the start of another is never taken for it."""
+    """bytes -> (bytes, count): every path in `olds` becomes `new` where it starts and ends at a path-component boundary.
+    The longest spelling is tried first, so a spelling that is the start of another is never taken for it."""
     ordered = sorted(set(olds), key=len, reverse=True)
-    pattern = re.compile(b"(?:" + b"|".join(re.escape(o.encode()) for o in ordered) + rb")(?![\w.+-])")
+    pattern = re.compile(_PATH_BEFORE + b"(?:" + b"|".join(re.escape(o.encode()) for o in ordered) + b")" + _PATH_AFTER)
     needles = [o.encode() for o in ordered]
     replacement = new.encode().replace(b"\\", b"\\\\")
 
@@ -344,7 +352,7 @@ def leftover_main_path(copy: pathlib.Path, spellings: set[str], worktree: pathli
     Files with a binary suffix are not read (objects keep the old path in what they embed, by design). The worktree's
     own path is set aside first: a worktree under the main checkout has the main checkout's path as its prefix."""
     own = re.compile(re.escape(str(worktree).encode()) + rb"(?![\w.+-])")
-    patterns = [re.compile(re.escape(s.encode()) + rb"(?![\w.+-])") for s in sorted(spellings)]
+    patterns = [re.compile(_PATH_BEFORE + re.escape(s.encode()) + _PATH_AFTER) for s in sorted(spellings)]
     spelled = {p.pattern: s for p, s in zip(patterns, sorted(spellings))}
 
     def find(data: bytes) -> str | None:
