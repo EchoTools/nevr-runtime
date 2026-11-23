@@ -216,14 +216,88 @@ VOID GameServerLib::RequestRegistration(INT64 serverId, CHAR*, EchoVR::SymbolId 
       static_cast<long long>(serverId), static_cast<unsigned long long>(regionId),
       static_cast<unsigned long long>(versionLock));
 
+  // A registration still held for an earlier UPnP mapping carries the earlier token and parts: drop it before the
+  // cancel flag is cleared, so PollPendingRegistration cannot send it while the new mint runs.
+  m_pendingRegistration.reset();
+  // A new registration is not cancelled by an earlier unregister or shutdown.
+  m_registrationCancelled.store(false, std::memory_order_release);
+  // The session JWT for the operator's server-host account (token auth, BAC-1) is minted off the game thread
+  // (serverdb_token_wait.h), the same shape as the UPnP mapping below. This call starts the mint and returns.
+  // PollPendingToken, from Update(), continues the registration with the token, or with none when the bound has
+  // passed. Re-auth each registration: the access token TTL is ~1h (BAC-5).
+  m_pendingToken.reset();
+  auto pending = std::make_unique<PendingToken>();
+  pending->serverId = serverId;
+  pending->regionId = regionId;
+  pending->versionLock = versionLock;
+  pending->state = state;
+  const nevr_serverdb_token_wait::TokenWait::Clock::time_point startedAt =
+      nevr_serverdb_token_wait::TokenWait::Clock::now();
+  Log(EchoVR::LogLevel::Info, "%s",
+      nevr_serverdb_token_wait::FormatStarted(static_cast<long long>(serverId),
+                                              static_cast<long long>(nevr_serverdb_token_wait::kTokenBound.count()))
+          .c_str());
+  // The mint captures nothing of the game object: it runs AcquireServerDbToken, which is safe on any thread (its
+  // mint is serialised, RunSerializedMint).
+  pending->startedAt = startedAt;
+  pending->wait.Start(
+      []() {
+        nevr_serverdb_token_wait::MintResult result;
+        result.token = AcquireServerDbToken(result.reason);
+        return result;
+      },
+      startedAt);
+  m_pendingToken = std::move(pending);
+}
+
+// Game thread, once per Update(). Continues the held registration when its token is in or its bound has passed.
+// A token that did not come (the mint gave none, or the bound passed) continues with no token, which stops the server
+// (N102). An unregister or a shutdown since the mint started drops the registration: nothing is connected or sent.
+void GameServerLib::PollPendingToken() {
+  if (!m_pendingToken) return;
+  const nevr_serverdb_token_wait::TokenWait::Clock::time_point now = nevr_serverdb_token_wait::TokenWait::Clock::now();
+  const nevr_serverdb_token_wait::Outcome outcome = m_pendingToken->wait.Poll(now);
+  const bool cancelled = m_registrationCancelled.load(std::memory_order_acquire);
+  const nevr_serverdb_token_wait::Decision decision = nevr_serverdb_token_wait::DecideContinue(cancelled, outcome);
+  if (decision == nevr_serverdb_token_wait::Decision::kWait) return;
+
+  std::unique_ptr<PendingToken> held = std::move(m_pendingToken);
+  const long long serverId = static_cast<long long>(held->serverId);
+  if (decision == nevr_serverdb_token_wait::Decision::kCancel) {
+    Log(EchoVR::LogLevel::Info, "%s", nevr_serverdb_token_wait::FormatDropped(serverId).c_str());
+    return;
+  }
+  const long long waitedMs =
+      static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - held->startedAt).count());
+  const long long boundMs = static_cast<long long>(nevr_serverdb_token_wait::kTokenBound.count());
+  if (outcome == nevr_serverdb_token_wait::Outcome::kTimedOut) {
+    Log(EchoVR::LogLevel::Warning, "%s", nevr_serverdb_token_wait::FormatTimedOut(serverId, boundMs).c_str());
+    ContinueRegistration(*held, std::string(), nevr_serverdb_token_wait::kTimedOutReason);
+    return;
+  }
+  const std::string token = held->wait.Token();
+  if (token.empty()) {
+    Log(EchoVR::LogLevel::Warning, "%s", nevr_serverdb_token_wait::FormatNoToken(serverId, waitedMs).c_str());
+    ContinueRegistration(*held, token, held->wait.Reason());
+    return;
+  }
+  Log(EchoVR::LogLevel::Info, "%s", nevr_serverdb_token_wait::FormatObtained(serverId, waitedMs).c_str());
+  ContinueRegistration(*held, token, std::string());
+}
+
+// The registration after its token. It is the route, the ServerDB connection, the broadcaster's address, the UPnP
+// step and the registration itself; it runs on the game thread from PollPendingToken.
+void GameServerLib::ContinueRegistration(const PendingToken& held, const std::string& wsToken,
+                                         const std::string& tokenFailureReason) {
+  const INT64 serverId = held.serverId;
+  const EchoVR::SymbolId regionId = held.regionId;
+  const EchoVR::SymbolId versionLock = held.versionLock;
+  const SessionState& state = held.state;
+
   // An explicit ServerDB URI (services.serverdb) is dialed as given; without one, ChooseServerDbRoute
   // below builds the token-route or URL-parameter URI.
   const char* serverDbUri = NevrCfgGetFlat("serverdb_host");
 
-  // Acquire a session JWT for the operator's server-host account (token auth, BAC-1).
-  // Re-auth each registration: the access token TTL is ~1h (BAC-5).
-  std::string tokenFailureReason;
-  std::string wsToken = AcquireServerDbToken(tokenFailureReason);
   // N102: no token means every ServerDB connection below will be rejected.
   // Continuing produces a server that logs connection failures forever
   // instead of exiting with a cause.
@@ -344,8 +418,6 @@ VOID GameServerLib::RequestRegistration(INT64 serverId, CHAR*, EchoVR::SymbolId 
   // The registration's own parts. With UPnP on they wait in m_pendingRegistration until the mapping has a
   // result (PollPendingRegistration, from Update()): the game thread is not held for the mapping.
   m_pendingRegistration.reset();
-  // A new registration is not cancelled by an earlier unregister or shutdown.
-  m_registrationCancelled.store(false, std::memory_order_release);
   auto pending = std::make_unique<PendingRegistration>();
   const nevr_build_identity::Info& buildId = nevr_build_identity::Get();  // N112: the version is the build's one semver version
   pending->params.loginSessionId = GuidToUuidString(nevr_login_session::Get());

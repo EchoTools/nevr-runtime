@@ -290,6 +290,10 @@ VOID GameServerLib::Update() {
   // process ServerDB traffic for a server that no longer exists.
   if (m_gameThreadHandoff.Service()) return;
 
+  // The ServerDB token a registration waits for is minted off this thread; continue the registration here once the
+  // token is in or its bound has passed (one null check when nothing is held).
+  PollPendingToken();
+
   // The initial registration waits for its UPnP mapping's result off this thread; send it here once that
   // result is in or its bound has passed (one null check when nothing is held).
   PollPendingRegistration();

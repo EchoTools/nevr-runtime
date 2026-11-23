@@ -13,6 +13,7 @@
 #include "runtime/server/main_thread_handoff.h"
 #include "runtime/server/registration_envelope.h"
 #include "runtime/server/server_context.h"
+#include "runtime/server/serverdb_token_wait.h"
 #include "runtime/server/slot_index.h"
 #include "runtime/server/telemetry_streamer.h"
 #include "runtime/server/upnp_announce.h"
@@ -130,8 +131,25 @@ class GameServerLib : public EchoVR::IServerLib {
     nevr_upnp_announce::UpnpAnnounce announce;
   };
   std::unique_ptr<PendingRegistration> m_pendingRegistration;
-  // Set by the unregister and graceful-shutdown paths (before they run), read by PollPendingRegistration on the
-  // game thread: a held registration is dropped, not sent. Reset by RequestRegistration for a new registration.
+  // The ServerDB token a registration waits for, minted off the game thread (RequestRegistration starts it,
+  // PollPendingToken continues it). Game thread only; the worker touches only `wait`'s own shared state.
+  struct PendingToken {
+    INT64 serverId = 0;
+    EchoVR::SymbolId regionId = 0;
+    EchoVR::SymbolId versionLock = 0;
+    nevr_game_server::SessionState state;
+    nevr_serverdb_token_wait::TokenWait::Clock::time_point startedAt{};
+    nevr_serverdb_token_wait::TokenWait wait;
+  };
+  std::unique_ptr<PendingToken> m_pendingToken;
+  // Once per Update(): continues the registration whose token is in, or whose bound has passed (no token then).
+  void PollPendingToken();
+  // Continues a registration with the token its mint produced (empty when it produced none, or the bound passed):
+  // the route, the ServerDB connection, the broadcaster's address, UPnP and the registration itself. Game thread only.
+  void ContinueRegistration(const PendingToken& held, const std::string& wsToken,
+                            const std::string& tokenFailureReason);
+  // Set by the unregister and graceful-shutdown paths (before they run), read by PollPendingRegistration and
+  // PollPendingToken on the game thread: a held registration is dropped, not sent. Reset by RequestRegistration.
   std::atomic<bool> m_registrationCancelled{false};
   // Once per Update(): sends the held registration when its mapping has a result or its bound passed.
   void PollPendingRegistration();
