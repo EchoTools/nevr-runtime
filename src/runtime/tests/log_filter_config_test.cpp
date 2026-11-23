@@ -267,3 +267,88 @@ TEST(LogFilterConfig, EverySixBoolWordIsReadableAndANonWordIsNot) {
   EXPECT_EQ(cfg.file_enabled, MakeDefaultConfig().file_enabled);
   EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"file_enabled"})) << "maybe is not a bool word";
 }
+
+// A flow list is not a bool or a number: the scalar readers see its text as empty, so the key is named and keeps its
+// default. Read-only pin of the existing readers (the flow reader leaves str empty for a list).
+TEST(LogFilterConfig, ScalarKeyGivenAFlowListKeepsItsDefaultAndIsNamed) {
+  for (const auto& k : kBoolKeys) ExpectUnreadableKeepsDefault(k, "[1]");
+  for (const auto& k : kIntKeys) ExpectUnreadableKeepsDefault(k, "[1]");
+  for (const auto& k : kUint32Keys) ExpectUnreadableKeepsDefault(k, "[1]");
+}
+
+// file_dir is a path, not a bool or a number: a flow list or a null value has no path to read, so it keeps the default
+// and is named; a text value is still the folder.
+TEST(LogFilterConfig, FileDirAsAFlowListOrNullKeepsTheDefaultAndIsNamed) {
+  const LogFilterConfig want = MakeDefaultConfig();
+  for (const char* text : {"file_dir: [x]\n", "file_dir:\n"}) {
+    const LogFilterConfig cfg = ParseYamlLogFilterConfig(text);
+    EXPECT_EQ(cfg.file_dir, want.file_dir) << text << " keeps the default folder";
+    EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"file_dir"})) << text << " is named as unreadable";
+  }
+  const LogFilterConfig readable = ParseYamlLogFilterConfig("file_dir: logs\n");
+  EXPECT_EQ(readable.file_dir, "logs");
+  EXPECT_TRUE(readable.unreadable_keys.empty());
+}
+
+// #2634 follow-up: a list key is read only as a list. A flow sequence (`[a, b]`, `[]`) is one; text that is not a list
+// keeps the built-in default and is named, so the run never clears a default list by mistake.
+TEST(LogFilterConfig, YamlFlowListReplacesTheDefaultList) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "suppress_channels: [\"[ONLY]\"]\n"
+      "suppress_patterns: [only pattern, \"a, b\"]\n");
+  EXPECT_EQ(cfg.suppress_channels, (std::vector<std::string>{"[ONLY]"}));
+  EXPECT_EQ(cfg.suppress_patterns, (std::vector<std::string>{"only pattern", "a, b"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+}
+
+TEST(LogFilterConfig, YamlEmptyFlowListReplacesWithEmpty) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns: []\ntruncate_patterns: []\n");
+  EXPECT_TRUE(cfg.suppress_patterns.empty());
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
+  EXPECT_TRUE(cfg.dropped_rules.empty());
+}
+
+TEST(LogFilterConfig, YamlListKeyWithoutAListKeepsItsDefaultAndIsNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns: only pattern\nsuppress_channels:\n");
+  EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
+  EXPECT_EQ(cfg.suppress_channels, MakeDefaultConfig().suppress_channels);
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_patterns", "suppress_channels"}));
+}
+
+TEST(LogFilterConfig, YamlUnindentedListItemsKeepTheDefaultAndAreNamed) {
+  // The YAML subset reads a list item only when it is indented, so these items are not a list: the default stays.
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("suppress_patterns:\n- only pattern\n");
+  EXPECT_EQ(cfg.suppress_patterns, MakeDefaultConfig().suppress_patterns);
+  EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"suppress_patterns"}));
+}
+
+// A truncate rule whose max_length is not a positive integer is left out and named by its index among the rule objects.
+TEST(LogFilterConfig, YamlTruncateRuleWithoutAPositiveMaxLengthIsDroppedAndNamed) {
+  const char* const unreadable[] = {"abc", "0", "-5", "12abc", "", "99999999999999999999"};
+  for (const char* text : unreadable) {
+    const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+        std::string("truncate_patterns:\n  - {prefix: \"[X]\", max_length: ") + text + "}\n");
+    EXPECT_TRUE(cfg.truncate_rules.empty()) << "max_length: " << text;
+    EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[0].max_length"}))
+        << "max_length: " << text;
+  }
+}
+
+TEST(LogFilterConfig, YamlTruncateRuleWithoutMaxLengthIsDroppedAndNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("truncate_patterns:\n  - {prefix: \"[X]\"}\n");
+  EXPECT_TRUE(cfg.truncate_rules.empty());
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[0].max_length"}));
+}
+
+TEST(LogFilterConfig, YamlTruncateRulesKeepTheReadableOneAndNameTheOther) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig(
+      "truncate_patterns:\n"
+      "  - {prefix: \"[A]\", max_length: " + std::to_string(kReplacementTruncateMax) + "}\n"
+      "  - {prefix: \"[B]\", max_length: abc}\n");
+  ASSERT_EQ(cfg.truncate_rules.size(), 1u);
+  EXPECT_EQ(cfg.truncate_rules[0].prefix, "[A]");
+  EXPECT_EQ(cfg.truncate_rules[0].max_length, kReplacementTruncateMax);
+  EXPECT_EQ(cfg.dropped_rules, (std::vector<std::string>{"truncate_patterns[1].max_length"}));
+  EXPECT_TRUE(cfg.unreadable_keys.empty()) << "a dropped rule is not a key that keeps its default";
+}

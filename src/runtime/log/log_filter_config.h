@@ -52,6 +52,11 @@ struct LogFilterConfig {
      * the wrong type and so reports the whole file invalid instead, which leaves this list empty. */
     std::vector<std::string> unreadable_keys;
 
+    /* #2634 follow-up: the truncate rules a YAML file names that are left out because their max_length is not a positive
+     * integer, each as "truncate_patterns[<index>].max_length" (the index among the rule objects the parser read, from 0).
+     * The filter says so once per rule; a dropped rule is not applied. */
+    std::vector<std::string> dropped_rules;
+
     bool        valid = false;
 };
 

@@ -349,3 +349,69 @@ TEST(YamlConfigHelpers, TrimUnquoteIndent) {
   EXPECT_EQ(yaml_indent("\tx"), 0);
   EXPECT_EQ(yaml_indent(""), 0);
 }
+
+TEST(YamlConfigFlowLists, FlowSequenceBecomesAList) {
+  const YamlConfig cfg = ParseYamlConfig("items: [a, b]\n");
+  const YamlValue* v = Find(cfg, "items");
+  ASSERT_NE(v, nullptr);
+  EXPECT_TRUE(v->is_list);
+  EXPECT_FALSE(v->is_object_list);
+  ASSERT_EQ(v->list.size(), kTwoItems);
+  EXPECT_EQ(v->list[0], "a");
+  EXPECT_EQ(v->list[1], "b");
+}
+
+TEST(YamlConfigFlowLists, QuotedItemsKeepTheirCommasAndLoseTheirQuotes) {
+  const YamlConfig cfg = ParseYamlConfig("items: [\"a, b\", 'c']\n");
+  const YamlValue* v = Find(cfg, "items");
+  ASSERT_NE(v, nullptr);
+  EXPECT_TRUE(v->is_list);
+  ASSERT_EQ(v->list.size(), kTwoItems);
+  EXPECT_EQ(v->list[0], "a, b");
+  EXPECT_EQ(v->list[1], "c");
+}
+
+TEST(YamlConfigFlowLists, WhitespaceAroundItemsIsTrimmed) {
+  const YamlConfig cfg = ParseYamlConfig("items: [  a ,b  ]\n");
+  ASSERT_NE(Find(cfg, "items"), nullptr);
+  ASSERT_EQ(Find(cfg, "items")->list.size(), kTwoItems);
+  EXPECT_EQ(Find(cfg, "items")->list[0], "a");
+  EXPECT_EQ(Find(cfg, "items")->list[1], "b");
+}
+
+TEST(YamlConfigFlowLists, EmptyFlowSequenceIsAnEmptyList) {
+  const YamlConfig cfg = ParseYamlConfig("items: []\n");
+  const YamlValue* v = Find(cfg, "items");
+  ASSERT_NE(v, nullptr);
+  EXPECT_TRUE(v->is_list);
+  EXPECT_TRUE(v->list.empty());
+  EXPECT_TRUE(v->str.empty());
+}
+
+TEST(YamlConfigFlowLists, ItemsUnderAFlowKeyAreDropped) {
+  const YamlConfig cfg = ParseYamlConfig("items: [x]\n  - stray\n");
+  ASSERT_NE(Find(cfg, "items"), nullptr);
+  ASSERT_EQ(Find(cfg, "items")->list.size(), kOneItem);
+  EXPECT_EQ(Find(cfg, "items")->list[0], "x");
+}
+
+TEST(YamlConfigFlowLists, ScalarWithBracketsInsideStaysAScalar) {
+  const YamlConfig cfg = ParseYamlConfig("a: x [b]\n");
+  ASSERT_NE(Find(cfg, "a"), nullptr);
+  EXPECT_EQ(Find(cfg, "a")->str, "x [b]");
+  EXPECT_FALSE(Find(cfg, "a")->is_list);
+}
+
+TEST(YamlConfigFlowLists, UnterminatedFlowSequenceStaysAScalar) {
+  const YamlConfig cfg = ParseYamlConfig("a: [b, c\n");
+  ASSERT_NE(Find(cfg, "a"), nullptr);
+  EXPECT_EQ(Find(cfg, "a")->str, "[b, c");
+  EXPECT_FALSE(Find(cfg, "a")->is_list);
+}
+
+TEST(YamlConfigFlowLists, NestedFlowSequenceStaysAScalar_LimitOfTheSubset) {
+  const YamlConfig cfg = ParseYamlConfig("a: [b, [c]]\n");
+  ASSERT_NE(Find(cfg, "a"), nullptr);
+  EXPECT_FALSE(Find(cfg, "a")->is_list);
+  EXPECT_EQ(Find(cfg, "a")->str, "[b, [c]]");
+}
