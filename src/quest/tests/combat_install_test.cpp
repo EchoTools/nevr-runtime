@@ -358,7 +358,7 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
 void TheShippedTableRowsAreWiredToTheirSteps() {
   std::size_t count = 0;
   const combat::Module* table = combat::ShippedModules(&count);
-  QCHECK(count == 47);
+  QCHECK(count == 48);
   const auto at = [&](const char* name) -> std::size_t {
     for (std::size_t i = 0; i < count; ++i) {
       if (std::strcmp(table[i].name, name) == 0) return i;
@@ -372,9 +372,13 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   QCHECK(count >= 3 && std::strcmp(table[2].name, "texel_buffer_guard") == 0 && table[2].early != nullptr && table[2].normal == nullptr &&
          table[2].end != nullptr && table[2].switchKey != nullptr && std::strcmp(table[2].switchKey, "combat.texel_buffer_guard") == 0 &&
          table[2].switchMember == &nevr_quest::CombatConfig::texelBufferGuard);
-  QCHECK(count >= 4 && std::strcmp(table[3].name, "script_redirect") == 0 && table[3].early == nullptr && table[3].normal != nullptr &&
-         table[3].switchKey == nullptr && table[3].end == nullptr);
-  QCHECK(3 < at("tick"));
+  // the season package (C1): early, right after the texel-buffer guard (the last of the early rows, before the first normal one), with its switch and no end step
+  QCHECK(count >= 4 && std::strcmp(table[3].name, "season") == 0 && table[3].early != nullptr && table[3].normal == nullptr && table[3].end == nullptr &&
+         table[3].switchKey != nullptr && std::strcmp(table[3].switchKey, "combat.season") == 0 &&
+         table[3].switchMember == &nevr_quest::CombatConfig::season);
+  QCHECK(count >= 5 && std::strcmp(table[4].name, "script_redirect") == 0 && table[4].early == nullptr && table[4].normal != nullptr &&
+         table[4].switchKey == nullptr && table[4].end == nullptr);
+  QCHECK(4 < at("tick"));
   const std::size_t gates = at("gates"), bvhRow = at("bvh"), bvhGate = at("bvh_gate"), bvhTouch = at("bvh_touch"), wallfire = at("wallfire"),
                     sendguard = at("sendguard"), pfx = at("pfx"), pfxtev = at("pfxtev"), sensorwd = at("sensorwd"), music = at("music");
   // the six Cat-derived modules have no row: none of them is in the table
@@ -510,7 +514,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
   const combat::Outcome early = combat::InstallEarly();
   const combat::Outcome normal = combat::InstallNormal();
   // heaps and memsys refuse (no libr15 here); the texel-buffer guard hooks nothing of libr15, so its requests go in (vk_ext_window takes them)
-  QCHECK(early.ran && early.modules == 3 && early.installed == 1 && early.failed == 2 && early.off == 0);
+  QCHECK(early.ran && early.modules == 4 && early.installed == 1 && early.failed == 3 && early.off == 0);  // season refuses too: no libr15
   // The normal step runs the tick (combat_tick.h) first, the refresh-rate rule after it (#2172), the four resource table steps in the plugin's order
   // (#2177) with the impact sounds (#2183) after the first and the level decals after the last, the headset gates (#2180), the static BVH and the wall-fire check (#2182: the BVH is refused for want of a
   // libr15, and the wall-fire check for want of the BVH), sendguard (#2179), the pfx gate and the event-effect decision, which hook nothing (#2188),
@@ -525,7 +529,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
   if (lines.size() == 2U) {
     QCHECK(Has(lines[0].text, "\"phase\":\"early\"") && Has(lines[1].text, "\"phase\":\"normal\""));
     QCHECK(lines[0].level == sentinel::LogLevel::kWarn);
-    QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=module_not_loaded memsys=module_not_loaded texel_buffer_guard=requested\"");
+    QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=module_not_loaded memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"");
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick makes the line a Warning
     QCHECK(ResultsOf(lines[1]) ==
            std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impactsnd=module_not_loaded tablestep=module_not_loaded "
@@ -533,10 +537,11 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
                "wallfire=bvh_not_installed sendguard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
                "peerclamp=scope_not_live pfx=installed pfxtev=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
-    // one record per module with a step, early first: 3 early and 39 normal
+    // one record per module with a step, early first: 4 early (heaps, memsys, the texel-buffer guard, season) and 33 normal
     const std::vector<Line> records = Lines("combat_install_module");
-    QCHECK(records.size() == 36U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
-           Has(records[2].text, "\"phase\":\"early\"") && Has(records[3].text, "\"phase\":\"normal\""));
+    QCHECK(records.size() == 37U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
+           Has(records[2].text, "\"phase\":\"early\"") && Has(records[3].text, "\"phase\":\"early\"") && Has(records[4].text, "\"phase\":\"normal\""));
+    QCHECK(Has(records[3].text, "\"module\":\"season\",\"outcome\":\"failed\",\"status\":\"module_not_loaded\""));
     // an installed or off module's record is Info, a refused one's a Warning, and its outcome says which
     for (const Line& r : records) {
       const bool failed = Has(r.text, "\"outcome\":\"failed\"");
@@ -544,7 +549,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
       QCHECK(r.level == (failed ? sentinel::LogLevel::kWarn : sentinel::LogLevel::kInfo));
     }
     QCHECK(Has(records.back().text, "\"module\":\"music\",\"outcome\":\"failed\",\"status\":\"module_not_loaded\""));
-    QCHECK(Has(Lines("combat_install_module")[14].text, "\"module\":\"decals\",\"outcome\":\"off\",\"status\":\"no_table\""));
+    QCHECK(Has(Lines("combat_install_module")[15].text, "\"module\":\"decals\",\"outcome\":\"off\",\"status\":\"no_table\""));
     // the script redirect's own line (#2189): the host registry refuses here (no lib<hash>_nevr.so beside this program), an Error with the
     // registry's answer and the nine hashes it was asked for
     const std::vector<Line> redirect = Lines("combat_script_redirect_install");
@@ -574,13 +579,13 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   combat::SetConfig(cfg);
   const combat::Outcome early = combat::InstallEarly();
   const combat::Outcome normal = combat::InstallNormal();
-  QCHECK(early.modules == 3 && early.installed == 1 && early.failed == 1 && early.off == 1);
+  QCHECK(early.modules == 4 && early.installed == 1 && early.failed == 2 && early.off == 1);
   QCHECK(normal.modules == 33 && normal.installed == 3 && normal.failed == 26 && normal.off == 4);
   const std::vector<Line> lines = Lines("combat_install");
   QCHECK(lines.size() == 2U);
   if (lines.size() == 2U) {
-    QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested\"" && Has(lines[0].text, "\"off\":1"));
-    QCHECK(Has(lines[0].text, "1 of 3 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
+    QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"" && Has(lines[0].text, "\"off\":1"));
+    QCHECK(Has(lines[0].text, "1 of 4 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick
     QCHECK(Has(ResultsOf(lines[1]), "sendguard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live pfx=installed pfxtev=installed"));
     QCHECK(Has(lines[1].text, "\"off\":4"));
@@ -734,8 +739,8 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   // per call, in the table's order: the table steps with impactsnd and its write key after meshstep and decals with its two flip keys after
   // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and sendguard's (#2182, #2179), the
   // levelname's (#2181), the watchdog's and the combat music's (#2184);
-  // the texel-buffer guard's (#1650) first, its row being early
-  const char* const order[] = {"texel_buffer_guard", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "meshstep",      "impactsnd",     "impactsnd_write", "tablestep", "instmodel", "shaderstep",
+  // the texel-buffer guard's (#1650) first, its row being early, then the season package's (C1), the next early row
+  const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "meshstep",      "impactsnd",     "impactsnd_write", "tablestep", "instmodel", "shaderstep",
                                "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "sendguard",
                                "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
@@ -1125,7 +1130,7 @@ void TheTexelBufferGuardRowReadsItsKey() {
   cfg.texelBufferGuard = {false, nevr_quest::Source::kFile};
   combat::SetConfig(cfg);
   const combat::Outcome off = combat::InstallEarly();
-  QCHECK(off.modules == 3 && off.off == 1 && off.installed == 0 && off.failed == 2);
+  QCHECK(off.modules == 4 && off.off == 1 && off.installed == 0 && off.failed == 3);
   const std::vector<Line> lines = Lines("combat_install");
   QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), "texel_buffer_guard=off"));
   const std::vector<Line> install = Lines("combat_texel_buffer_guard_install");
@@ -1138,9 +1143,37 @@ void TheTexelBufferGuardRowReadsItsKey() {
   combat::SetConfig(nevr_quest::CombatConfig{});
   Process(bv::Variant::kCombat);
   const combat::Outcome on = combat::InstallEarly();
-  QCHECK(on.modules == 3 && on.off == 0 && on.installed == 1);
+  QCHECK(on.modules == 4 && on.off == 0 && on.installed == 1);
   QCHECK(nevr_quest::vk_window::RequestDeviceFunction("vkAllocateDescriptorSets", reinterpret_cast<nevr_quest::vk_window::ProcFn>(&Done), &real,
                                                       "test") == nevr_quest::vk_window::RequestStatus::kDuplicate);
+  nevr_quest::vk_window::ResetForTest();
+  nevr_quest::combat::texel_buffer_guard::ResetForTest();
+  Done();
+}
+
+// The season package's row reads its key (C1): off by the file it is counted off, not failed, and installs nothing (no libr15 is read); on (the default)
+// it asks for the library, finds none on the host and is refused with its fixed token.
+void TheSeasonRowReadsItsKey() {
+  nevr_quest::vk_window::ResetForTest();
+  nevr_quest::combat::texel_buffer_guard::ResetForTest();
+  Process(bv::Variant::kCombat);
+  nevr_quest::CombatConfig cfg;
+  cfg.season = {false, nevr_quest::Source::kFile};
+  combat::SetConfig(cfg);
+  const combat::Outcome off = combat::InstallEarly();
+  QCHECK(off.modules == 4 && off.off == 1 && off.installed == 1 && off.failed == 2);  // heaps and memsys refuse (no libr15), the texel guard installs
+  const std::vector<Line> lines = Lines("combat_install");
+  QCHECK(lines.size() == 1U && Has(ResultsOf(lines[0]), "texel_buffer_guard=requested season=off"));
+  const std::vector<Line> install = Lines("combat_season_install");
+  QCHECK(install.size() == 1U && Has(install[0].text, "\"result\":\"off\",\"reason\":\"combat.season\""));
+  nevr_quest::vk_window::ResetForTest();
+  nevr_quest::combat::texel_buffer_guard::ResetForTest();
+  combat::SetConfig(nevr_quest::CombatConfig{});
+  Process(bv::Variant::kCombat);
+  const combat::Outcome on = combat::InstallEarly();
+  QCHECK(on.modules == 4 && on.off == 0 && on.failed == 3);
+  const std::vector<Line> onLines = Lines("combat_install");
+  QCHECK(onLines.size() == 1U && Has(ResultsOf(onLines[0]), "season=module_not_loaded"));
   nevr_quest::vk_window::ResetForTest();
   nevr_quest::combat::texel_buffer_guard::ResetForTest();
   Done();
@@ -1890,6 +1923,7 @@ int main() {
   TheRemovedModulesAreNotInstalledWhateverTheirKeysSay();
   TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff();
   TheTexelBufferGuardRowReadsItsKey();
+  TheSeasonRowReadsItsKey();
   TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem();
   TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection();
   TheBvhRowsReadTheirKeysFromTheResolvedSection();

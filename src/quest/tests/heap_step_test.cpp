@@ -215,8 +215,9 @@ void TeachSites() {
 void TheStepRunsBeforeAndroidMainReadsAnySize() {
   Begin(bv::Variant::kCombat);
   const combat::Outcome early = combat::InstallEarly();
-  // heaps, memsys and the texel-buffer guard (#1650: its row is early too; it only registers requests with vk_ext_window)
-  QCHECK(early.ran && early.modules == 3 && early.installed == 3 && early.failed == 0);
+  // heaps, memsys and the texel-buffer guard (#1650: its row is early too; it only registers requests with vk_ext_window) install; the season package's
+  // row (C1) is early as well and finds no libr15 of its own on the host (it looks the process's own image up, not this test's), so it refuses and is named
+  QCHECK(early.ran && early.modules == 4 && early.installed == 3 && early.failed == 1);
   TeachSites();
   g_lines.clear();
   const Seen seen = ModelAndroidMain();
@@ -300,7 +301,7 @@ void TheShippedRowsReadTheirSwitch() {
   Begin(bv::Variant::kCombat);
   combat::SetConfig(cfg);
   combat::Outcome o = combat::InstallEarly();
-  QCHECK(o.ran && o.modules == 3 && o.installed == 2 && o.failed == 0 && o.off == 1);  // heaps is off (counted apart), memsys and the texel-buffer guard install
+  QCHECK(o.ran && o.modules == 4 && o.installed == 2 && o.failed == 1 && o.off == 1);  // heaps is off (counted apart), memsys and the texel-buffer guard install, season refuses (no libr15 of its own)
   for (const heaps::RowPin& row : heaps::kRows) QCHECK(g_image.Get<std::uintptr_t>(row.slot) == g_image.Base() + row.ro);
   QCHECK(*g_image.Slot(g_pins.initSlot) == memsys::InitThunk::EntryAddress());
   End();
@@ -310,7 +311,7 @@ void TheShippedRowsReadTheirSwitch() {
   Begin(bv::Variant::kCombat);
   combat::SetConfig(cfg);
   o = combat::InstallEarly();
-  QCHECK(o.ran && o.modules == 3 && o.installed == 2 && o.failed == 0 && o.off == 1);  // memsys is off (counted apart), heaps installs without the System heap, the texel-buffer guard installs
+  QCHECK(o.ran && o.modules == 4 && o.installed == 2 && o.failed == 1 && o.off == 1);  // memsys is off (counted apart), heaps installs without the System heap, the texel-buffer guard installs, season refuses
   QCHECK(g_image.Get<std::uintptr_t>(heaps::kRows[1].slot) == g_image.Base() + heaps::kRows[1].ro);
   QCHECK(g_image.Get<std::uintptr_t>(heaps::kRows[0].slot) != g_image.Base() + heaps::kRows[0].ro);
   QCHECK(*g_image.Slot(g_pins.initSlot) == reinterpret_cast<void*>(&FakeInit) && *g_image.Slot(g_pins.allocSlot) == reinterpret_cast<void*>(&FakeAlloc));

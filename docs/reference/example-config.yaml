@@ -19,7 +19,7 @@
 #
 # The Quest reads exactly these keys: services.socket_uri, auth.http_uri, auth.http_key, auth.server_key,
 # social.facade, social.send_presence_to_meta, diagnostics.hardware_dump, diagnostics.ui_event_probe,
-# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.sendguard, combat.meshstep, combat.instmodel, combat.shaderstep, combat.tablestep, the combat.gate_* keys, combat.pfx, combat.pfxtev, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.ec, combat.ec_words, combat.ecfx, combat.powerboost_stage, combat.dronekill, combat.dronekill_explosion, combat.dronekill_hold, combat.dronemuzzle, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the six crash-guard keys (fxtrail, voipdrop, custctx, droneguard, droneguard_stage1, peerclamp). Every other key below is PC only: the
+# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.sendguard, combat.meshstep, combat.instmodel, combat.shaderstep, combat.tablestep, the combat.gate_* keys, combat.pfx, combat.pfxtev, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.ec, combat.ec_words, combat.ecfx, combat.powerboost_stage, combat.dronekill, combat.dronekill_explosion, combat.dronekill_hold, combat.dronemuzzle, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the six crash-guard keys (fxtrail, voipdrop, custctx, droneguard, droneguard_stage1, peerclamp). Every other key below is PC only: the
 # Quest accepts it (it is valid YAML under a known section) and reads nothing from it.
 #
 # A file the parser cannot use as a whole (a YAML error, an unknown top-level key, a top level that is not a
@@ -371,6 +371,18 @@ combat:
   # was made and `combat_texel_buffer_guard_end` what was written. `false` requests nothing. A value that is not a boolean keeps the default, with a
   # warning that names the key. Read once at launch. Default (absent): true.
   # texel_buffer_guard: false
+
+  # Quest only. A boolean. A season marker file picks one holiday season for the one APK (src/quest/combat/season.h): `season.xmas`, `season.hall` or
+  # `season.summ` in the `files/afk` folder of the app's media folder or data folder. With one valid marker, a table the APK carries
+  # (`libafkseason.so`, text, in its lib folder) is checked against the season's manifest and package files in the media folder, and the engine's
+  # language-package add is followed by the season package's add; the season's effect words are then on and the others off. With no marker nothing
+  # changes (the normal lobby, and the old season word files keep working). Two markers, a table or package that does not match, or a game that is not
+  # the pinned build refuse the season: nothing is added. It acts in every level, once, during the engine's start, before the first level loads.
+  # The sentinel log lines `combat_season_install` and `combat_season_hook` say what was installed and `combat_season_verdict` says what the marker
+  # decided; `combat_season_language_add` is written once when the language add was acted on, with `combat_season_add` and `combat_season_hash` before
+  # it, and `combat_season_refused` names a refusal's reason. `false` reads no marker and hooks nothing. A value that is not a boolean keeps the
+  # default, with a warning that names the key. Read once at launch. Default (absent): true.
+  # season: false
 
   # Quest only. A boolean. On a Quest 2 whose player chose no texture level, the eye buffer is Very Low (1152 x 1264 per eye) in a settled combat
   # map, and the player's level everywhere else (src/quest/combat/texture_quest2.h, docs/quest/combat/texture_quest2.md). "Chose no level" means

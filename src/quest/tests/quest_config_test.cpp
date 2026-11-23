@@ -1483,6 +1483,8 @@ void CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides() {
                       {"sound_symbol_guard", &nevr_quest::CombatConfig::soundSymbolGuard, false},
                       // The texel-buffer guard (#1650): on unless the file says false (the reference build ships g40guard on).
                       {"texel_buffer_guard", &nevr_quest::CombatConfig::texelBufferGuard, true},
+                      // The season package (C1): on unless the file says false (upstream's season module is on; no marker file changes nothing).
+                      {"season", &nevr_quest::CombatConfig::season, true},
                       // The Quest 2 step-down (#1737): off unless the file says true (opt-in: the deadlock is unobserved; upstream ships it on), and its
                       // lobby switch on (the combat lobby is combat-only).
                       {"texture_quest2_step_down", &nevr_quest::CombatConfig::textureQuest2StepDown, false},

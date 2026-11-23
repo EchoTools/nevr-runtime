@@ -30,8 +30,9 @@ set(_cec src/quest/combat/ec.cpp src/quest/combat/ecfx.cpp src/quest/sentinel/ec
 # and they read the game's levels through the combat tick and the level answer (table_step.cpp), which those programs already link.
 set(_ctables src/quest/combat/meshstep.cpp src/quest/combat/instmodel.cpp src/quest/combat/shaderstep.cpp src/quest/combat/tablestep.cpp
              src/quest/combat/table_step.cpp)
-# The three modules of #2185 and the component-system lookup they share: every program that links combat_install.cpp links them, its table names their installs.
-set(_cmods src/quest/combat/gunconnect.cpp src/quest/combat/aibots.cpp src/quest/combat/weapon_arm.cpp src/quest/combat/gamespace.cpp)
+# The three modules of #2185, the component-system lookup they share and the season package (C1): every program that links combat_install.cpp links them, its table names their installs.
+set(_cmods src/quest/combat/gunconnect.cpp src/quest/combat/aibots.cpp src/quest/combat/weapon_arm.cpp src/quest/combat/gamespace.cpp
+          src/quest/combat/season.cpp)
 # The wrist HUD, the shield colour and the combat level answer they read (#2186): the table names them, so every program that links combat_install.cpp takes them.
 set(_cwrist src/quest/combat/hudmeter.cpp src/quest/combat/shieldgamma.cpp src/quest/combat/combat_scope.cpp)
 # The frozen-frame exit (#2377): the table names it, so every program that links combat_install.cpp takes it, and the two sentinel files it ends
@@ -245,6 +246,13 @@ nevr_ht_test(gunconnect_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 # (combat_scope.cpp, #2382): an Echo Arena level, no look or a stale look refuses the call (SeenEchoArena).
 nevr_ht_test(aibots_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/aibots_test.cpp src/quest/combat/aibots.cpp ${_cscope_srcs})
+# The holiday season (season.h, ported from afk_season.cpp at cae98284): the verdict and the language add's decision against fake files and engine
+# memory, the device's file reads on real files, and the hook: the real wrapper through the thunk's entry into the AddPackage JUMP_SLOT of a libr15
+# image built in memory, against a fake AddPackage, called from two call sites. The language add's site acts once, every other call passes through
+# unchanged, each pinned word refuses the install before the slot is touched, a slot another hook took is left alone, the switch, the lines, the table's
+# row. season_pinned_test (hooks-pinned) resolves the relocation and every word in the real libr15.
+nevr_ht_test(season_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
+  SRC src/quest/tests/season_test.cpp src/quest/combat/season.cpp)
 # The gun hand default (#2185, T-26): the plugin test's sections, a marker the plugin wrote that stops the
 # module, then the switch, the scope (a profile with a marker never scans the levels; no hand is set in an arena level), the install on an image. The
 # scope is the real combat level answer (combat_scope.cpp, #2382): a stale look sets nothing, and a scope that cannot change refuses the install.

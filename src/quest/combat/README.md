@@ -69,3 +69,7 @@ Both steps ask `combat::Active()` and install nothing when it is false. A plain 
    The third exception is a module that is not combat behaviour: `new_unlocks_clear` (the clear of the new unlocks in the customization menu, #2410)
    ships to every APK and acts in every level because it fixes a profile call; its slot is called once per click, its original runs first with the
    same arguments, and its header says so.
+   The fourth exception is a boot-time package add: `season` takes CResourceManager::AddPackage's slot and acts once, on the one call that returns to the
+   language add's site in CEngine::InitGlobals, and passes every other call through unchanged with the same arguments. InitGlobals runs during the engine's
+   start, before any level is loaded, so a combat-scope test would block the one call the module exists for. Even the language add itself is made by the
+   game's function first, with its own arguments, and its result is the call's result; what the module adds comes after it. Its header says so and why.

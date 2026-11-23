@@ -44,6 +44,7 @@ add_library(nevr_quest_combat STATIC
   powerboost.cpp
   refresh_rate.cpp
   script_redirect.cpp
+  season.cpp
   sendguard.cpp
   sensorwd.cpp
   shaderstep.cpp

@@ -31,6 +31,7 @@
 #include "quest/combat/pfxtev.h"
 #include "quest/combat/refresh_rate.h"
 #include "quest/combat/script_redirect.h"
+#include "quest/combat/season.h"
 #include "quest/combat/shieldgamma.h"
 #include "quest/combat/sound_symbol_guard.h"
 #include "quest/combat/texel_buffer_guard.h"
@@ -59,6 +60,9 @@ ModuleResult HeapsEarly() noexcept { return heaps::Install(g_config.heaps.on, g_
 ModuleResult MemsysEarly() noexcept { return memsys::Install(g_config.memsys.on); }
 // The texel-buffer guard (#1650): its two requests go to vk_ext_window before the game's first Vulkan lookup, so its row is early.
 ModuleResult TexelBufferGuardEarly() noexcept { return texel_buffer_guard::Early(g_config.texelBufferGuard.on); }
+// The season package (C1): InitGlobals makes the language add during the engine's own start, so its row is early (season.h); the AddPackage slot is not one a
+// plugin's normal pass has taken by then.
+ModuleResult SeasonEarly() noexcept { return season::Install(g_config.season.on); }
 ModuleResult RefreshRateNormal() noexcept {
   return refresh_rate::Install(g_config.refreshRate.on, g_config.refreshRateLobby.on, g_config.refreshRateQuest2At72.on);
 }
@@ -159,6 +163,10 @@ constexpr std::array kModules{
     // (README rule 9, its second exception: a default for a value the API leaves undefined until it is written).
     Module{"texel_buffer_guard", &TexelBufferGuardEarly, nullptr, "combat.texel_buffer_guard", &nevr_quest::CombatConfig::texelBufferGuard,
            &texel_buffer_guard::End},
+    // season (C1): early, after the other early rows. It takes AddPackage's JUMP_SLOT through the hook manager before CEngine::InitGlobals makes the language
+    // add, and only for a valid season marker (README rule 8: no plugin hooks that slot at its normal pass, and a slot already taken is refused and left alone).
+    // It has no scope test (README rule 9, its fourth exception); its switch is not a reader of ScopeNormal().
+    Module{"season", &SeasonEarly, nullptr, "combat.season", &nevr_quest::CombatConfig::season},
     // script_redirect (#2189): first of the normal rows (script_redirect.h), so a script load the later rows' installs cause is already redirected.
     Module{"script_redirect", nullptr, &ScriptRedirectNormal},
     // tick, then refresh_rate (#2172): the game-thread tick installs first (combat_tick.h), and every module with a per-frame callback registers

@@ -274,6 +274,7 @@ struct CombatConfig {
   // `combat.texture_quest2_lobby`: the combat lobby (`mpl_lobby_b_combat`, combat-only, combat_level.h) is a step-down place too.
   CombatSwitch textureQuest2Lobby{true, Source::kAbsent};
   CombatSwitch texelBufferGuard{true, Source::kAbsent};  // `combat.texel_buffer_guard`: a new descriptor set's uniform texel bindings hold a zeroed view (combat/texel_buffer_guard.h)
+  CombatSwitch season{true, Source::kAbsent};  // `combat.season`: a season marker file adds the season's package after the language package (combat/season.h); no marker, no change
   CombatSwitch soundSymbolGuard{false, Source::kAbsent};  // `combat.sound_symbol_guard`: in a combat level, a sound post that can only fail is not made (combat/sound_symbol_guard.h; default OFF, a performance guard)
   CombatSwitch fxtrail;     // `combat.fxtrail`: a bullet's trail effect that has no instance ends its trail, combat maps only (combat/fxtrail.h)
   CombatSwitch voipdrop;    // `combat.voipdrop`: a voice packet whose table page cannot be allocated is dropped (combat/voipdrop.h)
