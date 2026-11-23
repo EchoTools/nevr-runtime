@@ -67,4 +67,3 @@ runm ecfx_sum_sound    $F "/^  g_totals.sound += c.sound;\$/d"
 runm ecfx_sum_refused  $F "/^  g_totals.refused += c.refused;\$/d"
 runm ecfx_sum_stale    $F "/^  g_totals.stale += c.stale;\$/d"
 runm ecfx_sum_level    $F "s#g_totals.notRun ? LogLevel::kWarn : LogLevel::kInfo#LogLevel::kInfo#"
-# off by its key is counted off on the phase line (combat_install_test)

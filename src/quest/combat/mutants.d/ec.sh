@@ -122,8 +122,7 @@ runm ec_page_publish    $P "s#RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL#RTLD_NOW | RT
 # arena pays nothing, by count (the send / receive handler reads game memory, or scans the levels, before the scope test)
 runm ec_arena_reads_before_scope $E 's#^  if (!InCombatScope()) return real(fd, buf, len, flags, to, tolen);#  { bool ok_ = true; (void)SafeRead<std::uint32_t>(reinterpret_cast<std::uintptr_t>(buf), \&ok_); }\n  if (!InCombatScope()) return real(fd, buf, len, flags, to, tolen);#'
 runm ec_arena_scans_before_scope_multi $E 's#^\#include "quest/combat/combat_scope.h"$#&\n\#include "quest/combat/combat_level.h"#; s#^  if (!InCombatScope()) return real(fd, buf, len, flags, from, fromlen);#  (void)level::Scan(0, false);\n  if (!InCombatScope()) return real(fd, buf, len, flags, from, fromlen);#'
-# off by its key is counted off on the phase line (combat_install_test)
-# the arena APK and a plain release run no normal step, so no #2187 module writes a line (combat_install_test, TheRealStepsConsultTheGate)
+# the arena APK and a plain release run no normal step (combat_install_test, TheRealStepsConsultTheGate)
 runm ec_arena_normal_runs src/quest/combat/combat_install.cpp "s#  if (!Active()) {#  if (!Active() \&\& phase == Phase::kEarly) {#" quest-host-combat combat_install_test
 # the past-cap count (#2358): the predicate's boundary (shared rules), and the count the Quest writes (its stat and the summary's capped)
 runm ec_capped_pred     $R 's#|| consumed < kMaxConsumePerCall) return false;#|| consumed <= kMaxConsumePerCall) return false;#'

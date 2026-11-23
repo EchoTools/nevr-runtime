@@ -143,7 +143,6 @@ runm pb_cfg_quiet          $Q 's/" rejected reason=out_of_range (default stays)"
 # arena pays nothing, by count (the arena path of the node handler reads game memory / the heal handlers scan the levels before the scope test)
 runm pb_arena_reads_before_scope $P 's/^  if (!Scoped()) return original(node, data);/  { bool ok_ = true; (void)SafeRead<std::uint32_t>(reinterpret_cast<std::uintptr_t>(data) + 0x20, \&ok_); }\n  if (!Scoped()) return original(node, data);/'
 runm pb_arena_scans_before_scope $P 's/^#include "quest\/combat\/combat_scope.h"$/&\n#include "quest\/combat\/combat_level.h"/; s/^  if (!Scoped()) return original(cs, handle, amount, user);/  (void)level::Scan(0);\n  if (!Scoped()) return original(cs, handle, amount, user);/'
-# off by its key (stage 0) is counted off on the phase line (combat_install_test)
 # the one look and the scope line's fields: the decision, the logged class and the logged level come from one record (combat_scope.h LastLook)
 runm pb_one_look_in        $P 's/^  const bool in = scope::InCombatOrLobby(look);$/  const bool in = scope::InCombatOrLobby(scope::LastLook());/'
 runm pb_one_look_kind      $P 's/^  const scope::LookClass cls = scope::ClassOf(look);$/  const scope::LookClass cls = scope::ClassOf(scope::LastLook());/'
