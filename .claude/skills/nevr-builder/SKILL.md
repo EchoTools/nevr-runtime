@@ -1,0 +1,120 @@
+---
+name: nevr-builder
+description: Use when you are a builder handed one seam (one entry of a seam list, with its files, test and log record) to build on its own branch for the merge seat, and before the stack reviewer reads an area. The order of work, the known traps of this tree, the commit, and the checks a stack review makes across pieces.
+---
+
+# Building one seam
+
+A seam is one small piece of a release, written up front with its files, its test, its log record and the files it
+shares. You build exactly that piece on its own branch; the merge seat batches it with others, a test seat runs the
+big builds, and a reviewer reads your area's pieces as one stack. Load `nevr-work` first; this skill adds what that
+skill does not say for a seam.
+
+## Before the first edit
+
+1. Read your seam entry whole: id, area, kind, size, needs, files, test, log, shares, reconstruction.
+2. Every seam named under "needs" is folded: its commit is an ancestor of your base
+   (`git merge-base --is-ancestor <sha> HEAD`). If one is not, stop and report it; do not build its part yourself.
+3. Load the skill the seam's kind names (`nevr-test-row` for any test, plus one of `nevr-combat-message`,
+   `nevr-combat-rule`, `nevr-hook-bind`, `nevr-reconstruct`, `nevr-cat-removal`).
+4. Look each file up in `docs/standards/n-rules.md` (AGENTS.md "The N-rules index") and keep every rule it names.
+5. Your worktree is the path the seat's brief gives (the seat makes it with `just new-worktree`); do not make another.
+6. Size check: a seam marked L, or one whose files you cannot hold at once, is not built. Report it for a split.
+
+## Order of work
+
+1. Write the test first and run it red against the base: it must fail for the reason the seam names.
+2. Write the smallest code that turns it green. Touch only the files the seam lists; a file it does not list is a
+   finding to report, not an edit to make.
+3. Add the log record the seam names, with the tag, event, level and fields it names, and a test case that asserts
+   the record (the test reads the line the code wrote, not a copy of the format string).
+4. Prove each changed line with a mutant (`mutant-proof`).
+5. Run the quick check the seat was given, once, on the tip. Never a whole suite.
+6. Commit (below) and report the branch, the tip sha and the quick-check output. You do not land unless the brief says so.
+
+## The traps (each has bitten a builder in this tree)
+
+1. **The typed envelope costs 17 bytes for a body of 128 to 1007 bytes.** One home: `nevr-combat-message`, section 2. A
+   body limit derived from one varint size is wrong; the arithmetic is there.
+2. **A deleted copy constructor ends aggregate initialisation.** Since C++20 a struct with a user-declared (even
+   deleted) constructor is not an aggregate, so `Handle h{x}` stops compiling. Give the type an explicit constructor.
+3. **`<atomic>` under C++23 pulls in winpthreads' pthread.h.** Include `<pthread.h>` and use its declarations,
+   with a named cast where one is needed. Never declare `pthread_mutex_lock` or any pthread function by hand.
+4. **`u8path` is deprecated and `path::u8string()` returns `std::u8string`.** Convert through `std::u8string`
+   with the tree's shared test helper when it exists (`git grep -n path_utf8 -- src/runtime/tests`), else a
+   two-line helper in your own test file. Never a C-style cast between `char8_t` and `char`.
+5. **A by-value `const std::pair` loop variable fails `-Werror=range-loop-construct`.** Write
+   `for (const auto& [key, value] : map)`.
+6. **The test map is written by `just test-map` (AGENTS.md "Builds").** A builder has no build trees, so it writes only its
+   own rows by hand (`nevr-test-row`); the foreman's or the test agent's batch checks them. `just test-changed` measures
+   your branch from its nearest base, so a missing row for one of your files fails it, naming the file.
+7. **A rebase continue strips `#` headings from the message.** The evidence headings start with `##`. Write the
+   message to a file and commit with `git commit --cleanup=whitespace -F <file>`; after any rebase, read the message
+   back (`git log -1 --format=%B`) and restore it the same way.
+8. **Delete only by exact path.** `rm` takes the literal absolute path of a file your own command made, under your own
+   scratch directory, never a shell variable or a glob.
+9. **No job counts, no game.** Never pass `-j` or `--parallel`; the build script the seat gives you sets the build
+   host's limits. Never run `wine` or `echovr.exe` yourself. The one GTest the seam names runs through that script,
+   with its own `WINEPREFIX`.
+10. **NOT_READY is not NOT_OFFERED.** One home: `nevr-combat-message`, section 5 (the retry rule of plugin API v10).
+11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
+    `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the
+    message names that tree (`git rev-parse HEAD^{tree}`); a reword needs `git -c core.commentChar=';'` or
+    `--cleanup=whitespace`, because the default cleanup strips the `## ` headings.
+12. **Run test binaries in place.** Run a GTest binary from `build/<preset>/bin`, or through `just test-auth-unit <bin>` with
+    `GTEST_FILTER`. A copy of the executable elsewhere misses its plugin fixture DLLs and fails for no reason of yours.
+13. **The shell's greps are not the system's.** In a script use `/usr/bin/grep`, not an interactive alias. Wine logs end each line in CR (`tr -d '\r'`). In zsh `$REF:path` is a history modifier: write `${REF}:path`.
+14. **A worktree needs its inputs once.** A worktree made before a change to the worktree inputs needs `just worktree-setup`
+    once before `just build`. Scratch goes under the work root, never in `/tmp`.
+15. **A verdict survives a rebase only when the patch does.** `git patch-id --stable` equal before and after means the
+    reviewed patch is unchanged; a conflict resolution that changes a hunk is a new patch and needs a new review.
+16. **A deleted or renamed path must leave the docs.** A piece that deletes or renames a path searches the tree for
+    the old one (`git grep -n -F <path>`) and fixes every doc line that names it, a path in backticks included. Before
+    you commit run `python3 tools/verify_doc_paths.py`: the release has FAIL lines of its own, so compare with the base
+    and fix the ones your piece adds. A reviewer's `git grep` does not run that check; the test agent's batch does.
+
+## The commit
+
+- Conventional subject, one logical change (AGENTS.md "Commits, versions and requirement words").
+- Author from the repo's git config, unsigned, and the one trailer the RELEASE line's AGENTS.md "Commit identity" asks
+  for: `Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>`. Read it in the release's AGENTS.md, not in the main
+  checkout's: that file writes out a different, house trailer, which is wrong on this line. A seam that re-expresses
+  someone's work adds that person's credit trailer too (copy it from the file's history:
+  `git log --format=%B -- <file>`).
+- The message carries the sections `landed-commit-evidence` lists, built with that skill and checked with its consumer
+  until it exits 0. Paths in it are repo-relative; scratch is `<scratch>`.
+- Verify: `git log --format='%h %G? %an %ae %(trailers:key=Co-Authored-By,valueonly)' -1`.
+
+## The area stack review (for the reviewer)
+
+One reviewer reads every seam of an area at once, on the stacked tip. A single-piece review has already passed each
+piece; the stack review looks only for what lies between pieces:
+
+- **One number, two homes.** A constant written in two files (a size bound, a message id, a VA, a prologue) is tied by
+  one test that includes both and compares them. Find each such pair in the stack and the test that ties it.
+- **One record, two pieces.** A log record written by one piece and relied on by another (a test, a doc, the
+  logging.md row) has the same tag, event and field names in all of them.
+- **One ABI, three faces.** A field of the plugin ABI, its host wiring and its reference doc say the same thing:
+  status values, retry rule, ownership, limits.
+- **One owner.** No two pieces hook the same VA or decide the same behaviour (ADR 0039).
+- **Inert until cutover.** No feature piece is installed by `src/runtime/combat/combat.cpp` before its area's cutover
+  seam.
+
+Read the area's entry in the seam list for its own checks. A stack review writes one `Verdict: MERGE|FIX <full sha>` line per piece, in stack order.
+
+## Checklist
+
+- [ ] Seam entry read whole; every "needs" is an ancestor of the base.
+- [ ] Kind's skill loaded; n-rules rows read for each file.
+- [ ] Worktree is the one the seat's brief names.
+- [ ] Test red on the base for the stated reason, green on the tip.
+- [ ] Only the listed files changed (`git diff --name-only <base>..HEAD`).
+- [ ] A path the piece deletes or renames is named in no doc: `python3 tools/verify_doc_paths.py` adds no FAIL line.
+- [ ] Log record present and asserted by a test.
+- [ ] One mutant per changed line of behaviour, each red; restored tree green.
+- [ ] No trap of the sixteen in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+      move-only type).
+- [ ] Map rows added by hand for each new file; `just test-map` is left to the seat that has the build trees.
+- [ ] Quick check run once on the tip, output quoted.
+- [ ] Commit identity verified; evidence check exits 0; message read back after any rebase.
+- [ ] Branch and tip sha reported; nothing pushed unless the brief says so.
