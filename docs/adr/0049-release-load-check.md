@@ -11,7 +11,7 @@ cargo-publish gap below is not filed yet.
 | `docs/standards/logging.md` | whole | 1-EOF |
 | `RELEASING.md` | 506 | 1-EOF |
 | `docs/reference/verifying-a-release.md` | 1538 | 1-520 and 1138-1538; 521-1137 (the Rust and C# listings of steps 1 to 8) by `grep` for `kind`, `contents`, `member` |
-| `docs/adr/0004`, `0005`, `0007`, `0008`, `0010`, `0011`, `0012`, `0013`, `0018`, `0019`, `0021`, `0023`, `0024`, `0026`, `0028`, `0029`, `0032`, `0035`, `0036`, `0039`, `0040`, `0041`, `0042`, `0044`, `0045`, `0046`, `0047`, `0048` | each its own | each 1-EOF |
+| `0004`, `0005`, `0007`, `0008`, `0010`, `0011`, `0012`, `0013`, `0018`, `0019`, `0021`, `0023`, `0024`, `0026`, `0028`, `0029`, `0032`, `0035`, `0036`, `0039`, `0040`, `0041`, `0042`, `0044`, `0045`, `0046`, `0047`, `0048` | each its own | each 1-EOF |
 | `src/quest/plugin/script_redirect.cpp` | 486 | 1-120, 175-290 |
 | `src/quest/combat/script_redirect_list.h` | 17 | 1-EOF |
 | `tools/internal/scriptgate/scriptgate.go` | 251 | 1-40 |
@@ -76,7 +76,7 @@ RELEASING.md step 3 ("Checks": signing, hashes and the manifest entry) and step 
 
 ### 1. One tool, one rule: a load target the player cannot resolve refuses the set
 
-`tools/cmd/load-check` (Go, ADR 0044), over a pure package `tools/internal/loadcheck`. It takes a **set**: what one
+The tool is tools/cmd/load-check (NOT YET BUILT; backlog B006 item 26, Build the release load check that ADR 0049 designs), a Go command under ADR 0044, over a pure package tools/internal/loadcheck (NOT YET BUILT; the same item). It takes a **set**: what one
 platform's player will have when the set is live. It derives every load target from the bytes of the set, resolves each
 against the set, and exits 0 only when every target resolves. Otherwise it exits 1 and prints one line per unresolved
 target, `UNRESOLVED <platform> <kind> <name> needed_by=<input>:<where> looked_in=<places>`, or `UNREADABLE <platform> <kind> <input>` when a load target cannot be read from the bytes (D3, D7), then a count. Nothing it reads
@@ -91,7 +91,7 @@ is a list typed by hand: a name list in the tool would be the second home of a f
 | The CDN cargo manifest and its blobs | both | the file `cargo-publish` is about to upload, and the blobs it names |
 | The release manifest | both | the unsigned manifest the signer is about to sign (RELEASING.md step 5) |
 | Stock game data, per platform | both | the data the release's `game-data` entry names (`android-arm64`; `windows-x86_64` once the signer publishes it, `docs/reference/verifying-a-release.md`, step 8), checked against a pin like `tools/quest_stock_data.pin` |
-| The stock PC script folder's names | PC | the names under `bin/win10/scripts` of the stock install of the pinned build, pinned as a sorted list with its sha256 (`tools/pc_stock_scripts.pin`, new) |
+| The stock PC script folder's names | PC | the names under `bin/win10/scripts` of the stock install of the pinned build, pinned as a sorted list with its sha256 (tools/pc_stock_scripts.pin, new; NOT YET BUILT; backlog B006 item 26, Build the release load check that ADR 0049 designs) |
 
 A pinned input that does not match its pin stops the check with exit 2 before any verdict: a verdict over the wrong
 stock data is not a verdict.
@@ -150,7 +150,7 @@ manifests; it needs no headset and no game run. Its time on a real release is no
 
 ## Tests, failing first
 
-| Test (`tools/internal/loadcheck`) | Input | Must show |
+| Test (package tools/internal/loadcheck; NOT YET BUILT; backlog B006 item 26, Build the release load check that ADR 0049 designs) | Input | Must show |
 | --- | --- | --- |
 | `TestPC6181CombatContentRefused` | manifest `16cac030` as fixture, the pinned 567 stock names | 4 `UNRESOLVED windows-x86_64 script` lines, the four names above, `needed_by=combat_content` |
 | `TestPCScriptsListedResolve` | the same manifest with a `scripts` list for the four, each with a resolving `stock_source` | exit 0 |
@@ -185,10 +185,10 @@ is wrong, and the record is revised before anything is built on it.
 
 ## Plan
 
-1. The `NEVR-SCRIPT-REDIRECT` literal in the registering image, generated from `kHashes` and the tail. `tools/internal/loadcheck` with D1 (through `scriptgate`), D3, D4, D7 and the PC and Quest resolution, and the eleven tests above, on fact fixtures
+1. The `NEVR-SCRIPT-REDIRECT` literal in the registering image, generated from `kHashes` and the tail. tools/internal/loadcheck (NOT YET BUILT; backlog B006 item 26, Build the release load check that ADR 0049 designs) with D1 (through `scriptgate`), D3, D4, D7 and the PC and Quest resolution, and the eleven tests above, on fact fixtures
    extracted once from the named artifacts (the extractor is part of the tool: `load-check facts <apk|zip>`). Red on the
    two incidents, green on v6.17.0.
-2. `tools/pc_stock_scripts.pin` from a stock install, by the seat that holds a copy, with the pinned build.
+2. tools/pc_stock_scripts.pin (NOT YET BUILT; backlog B006 item 26, Build the release load check that ADR 0049 designs) from a stock install, by the seat that holds a copy, with the pinned build.
 3. `cargo-publish` calls it; the planning test shows a publish of `16cac030` refused before any upload.
 4. `just load-check-release`, and RELEASING.md step 3's list ("only: signing, hashes, and the manifest entry") gains the load check. `tools/cmd/content-pack-build`, which imports `scriptgate` today, calls the same package.
 5. The signer's `sign-manifest` runs it (a change in `release-signer`, filed there).

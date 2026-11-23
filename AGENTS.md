@@ -969,7 +969,7 @@ your seat name, for example `claude-main` or `codex`.
   git-ignored and never compiled in; never print it. A worktree has every input the main checkout has: `just worktree-setup`
   (`tools/worktree-setup.sh`) copies each of these the main checkout has and the worktree lacks, with its mode and group kept,
   and never over what the worktree already holds: `.env`, `config/public-defaults.env`, `certs/root-ca.crt`, `certs/chain.pem`,
-  `certs/code-signing.key`, `cmake/codesign/selfsigned.crt`, `cmake/codesign/selfsigned.key`, `CMakeUserPresets.json`, the two
+  `certs/code-signing.key`, the self-signed pair in `cmake/codesign/` (`selfsigned.crt` and `selfsigned.key`, git-ignored, copied only when the main checkout has them), `CMakeUserPresets.json`, the two
   files `.worktreeinclude` lists, and each git-ignored entry under `modules/` (the private build modules: counted in its output
   and record, never named). A file the main checkout lacks is recorded as missing, not an error. `tools/worktree-setup.sh --check`
   (run by `just configure` through `_build-inputs`) fails and names each file the worktree lacks while the main checkout has it,
