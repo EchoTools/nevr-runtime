@@ -1,4 +1,4 @@
 {"component":"src/combat/drone","dir":"src/combat/drone"}
 {"file":"src/combat/drone/drone_kill_targets.h","tests":["build","gtest:test_drone_kill_targets"]}
 {"file":"src/combat/drone/drone_muzzle_targets.h","tests":["build","gtest:test_drone_muzzle_targets"]}
-{"file":"src/combat/drone/fire_bullet_local.cpp","tests":["build","gtest:test_fire_bullet_local"]}
+{"file":"src/combat/drone/fire_bullet_local.cpp","tests":["build","gtest:test_fire_bullet_local","pytest:test_naming_inventory"]}
