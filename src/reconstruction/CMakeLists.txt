@@ -279,6 +279,7 @@ add_library(nevr_r15_reconstruction STATIC
     r15/ccomponent_handle_cr15_net_bullet_cs_find_internal.cpp
     r15/ccomponent_handle_cr15_net_bullet_cs_refresh_cache.cpp
     r15/ccomponent_handle_cr15_net_heal_bubble_target_cs_refresh_cache.cpp
+    r15/cr15_net_player_equipment_cs_get_weapon_slot.cpp
     r15/cr15_net_var_cs_int.cpp
     r15/cr15_net_var_cs_symbol.cpp
     r15/scomponent_node_utils_actor.cpp

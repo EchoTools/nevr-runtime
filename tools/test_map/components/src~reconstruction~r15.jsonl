@@ -173,6 +173,7 @@
 {"file":"src/reconstruction/r15/cr15_net_game_user_id_from_net_id.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/cr15_net_game_user_name.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/cr15_net_heal_bubble_cs_set_target_inside_bubble.cpp","tests":["build","go:internal/questwiring"]}
+{"file":"src/reconstruction/r15/cr15_net_player_equipment_cs_get_weapon_slot.cpp","tests":["build","gtest:test_get_weapon_slot","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/cr15_net_var_cs_int.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/cr15_net_var_cs_symbol.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/cr15_net_voip_receiver_cs_receive_voip.cpp","tests":["build","go:internal/questwiring"]}
@@ -271,6 +272,7 @@
 {"file":"src/reconstruction/r15/party_lobby_unjoinable.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/party_permissions.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/patrol_update.cpp","tests":["build","go:internal/questwiring"]}
+{"file":"src/reconstruction/r15/pipeline_prelude.h","tests":["build","gtest:test_get_weapon_slot","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/play_2d_sound.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/play_3d_sound.cpp","tests":["build","go:internal/questwiring"]}
 {"file":"src/reconstruction/r15/post_wwise_event.cpp","tests":["build","go:internal/questwiring"]}
