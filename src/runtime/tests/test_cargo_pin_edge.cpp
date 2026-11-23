@@ -383,3 +383,33 @@ TEST_F(CargoPinEdge, AServerWithAnEmptyCacheAtItsDeadlineWritesNoneAndAClientWit
   ASSERT_NE(skew, nullptr);
   EXPECT_EQ(skew->reason, "server_none");
 }
+
+// #2791: a server whose data directory has no nEVR root runs no CDN start. It still states that it holds no set: its tick writes
+// kCargoPinNone (not 0, the key of a server older than the pin, which a client stays on), it holds no set even after a run whose boot
+// set was whole, and a client with a set leaves its combat session with server_none (row 10).
+TEST_F(CargoPinEdge, AServerWithNoNevrRootWritesNoneAndAClientWithASetLeaves) {
+  CountingEnv server_env;
+  nc::RunConfig earlier;
+  earlier.dir = kDir;
+  earlier.platform = nc::kWindowsX64;
+  earlier.policy = PolicyOn();
+  ncp::BindServerFeed(earlier, &server_env);
+  earlier.on_boot(BootWith(Golden(), Whole(), kCauseNone));
+  ASSERT_TRUE(ncp::ServerHoldsSet());
+
+  ncp::BindServerWithoutSet(&server_env);
+  EXPECT_FALSE(ncp::ServerHoldsSet());
+  FakeServer host;
+  host.owner["level"] = kLevel;
+  Tick(host);
+  EXPECT_EQ(host.owner[sp::kOwnerCargoPinKey], ncp::kCargoPinNone);
+
+  CountingEnv client_env;
+  nc::RunConfig client = BoundConfig(&client_env, /*boot_state=*/false);
+  client.on_boot(BootWith(Golden(), Whole(), kCauseNone));
+  FakeClient game = ClientAt(host.owner[sp::kOwnerCargoPinKey]);
+  Tick(game);
+  const sp::PinEvent* skew = FindCargoSkew(game);
+  ASSERT_NE(skew, nullptr);
+  EXPECT_EQ(skew->reason, "server_none");
+}

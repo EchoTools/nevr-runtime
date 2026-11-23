@@ -160,10 +160,10 @@ bool Start() noexcept {
 
 bool StartServer() noexcept {
   const std::string root = nevr_root::RootA();
-  // KNOWN-WRONG #2791: this early return binds no feed and publishes no boot set, so the server writes no nevr_cargo_pin key and states no
-  // EchoCombat (ServerHoldsSet stays false). A client with a set reads no key, which is the pre-R11 server case and it stays, so the
-  // Warning below's "leaves its combat sessions" is not what happens on this path.
+  // With no root there is no cache and no CDN start; the server's feed is still told it holds nothing, so it writes kCargoPinNone and a
+  // client with a set leaves its combat sessions, as the Warning says (BindServerWithoutSet, #2791).
   if (root.empty()) {
+    nevr_cargo_pin::BindServerWithoutSet(&ProcessEnv());
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.CDN] cdn_start role=server result=off reason=no_nevr_root consequence=\"this server holds no EchoCombat set this run: it states "
         "no EchoCombat, and every client with one leaves its combat sessions\"");

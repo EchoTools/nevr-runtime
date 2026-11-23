@@ -31,4 +31,10 @@ void BindFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env);
 // nevr_cdn::StartServer. The session pin's cargo decision is the client's, so none is armed here.
 void BindServerFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env);
 
+// A dedicated server that runs no CDN start (its data directory has no nEVR root: lifecycle/cdn_start.cpp StartServer): binds the server's
+// feed and tells it once with nothing mounted, as the core's server start does when its cache directory cannot be made (cdn_run.cpp,
+// no_cache_dir). So the server's tick writes kCargoPinNone, it holds no set, and a client with one leaves its combat sessions (row 10)
+// instead of reading no key and staying, as for a server older than the pin (#2791).
+void BindServerWithoutSet(nevr_cdn::Env* env);
+
 }  // namespace nevr_cargo_pin

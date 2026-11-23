@@ -138,4 +138,11 @@ void BindServerFeed(nevr_cdn::RunConfig& config, nevr_cdn::Env* env) {
   config.on_boot = [](const nevr_cdn::BootMount& boot) { SetBootSet(boot); };
 }
 
+void BindServerWithoutSet(nevr_cdn::Env* env) {
+  nevr_cdn::RunConfig config;
+  config.platform = nevr_cdn::kWindowsX64;  // the PC server's platform; an empty set pins none on any
+  BindServerFeed(config, env);
+  config.on_boot(nevr_cdn::BootMount());
+}
+
 }  // namespace nevr_cargo_pin

@@ -102,8 +102,8 @@ process.
    Status on this tree: a PC client arms the decision (`src/runtime/content/cargo_pin.cpp`, `Arm`) and a PC server writes its boot set's
    pin (`BindServerFeed`, `SetCargoServerPin`). A PC server states EchoCombat only while its boot set holds a whole set
    (`nevr_cargo_pin::ServerHoldsSet`, `nevr_server_features::CombatFeatures`, `src/runtime/combat/combat.cpp`; PLAN-v7 5.5 F7), and its
-   features line says `reason=no_combat_set` when it holds none. KNOWN-WRONG #2791: a server whose data directory has no nEVR root runs
-   no CDN start, so it writes no pin and a client with a set stays in its sessions (the cause is named where `StartServer` returns early).
+   features line says `reason=no_combat_set` when it holds none. A server whose data directory has no nEVR root runs no CDN start and
+   holds no set: it writes `kCargoPinNone` (`nevr_cargo_pin::BindServerWithoutSet`), so a client with a set leaves its combat sessions.
 10. **Client textures; server game data on demand.** A dedicated server fetches no texture cargo. At boot it fetches only the boot-only
     labels (`combat_content`, `kBootOnlyLabels`, `src/cdn/cdn_run.h`) before its one boot set, stored and then mounted once from the cache,
     bounded by `kServerBootFetchMs`; a fetch that ends at the bound or fails leaves the cache's set. A server with no whole set writes
