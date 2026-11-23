@@ -95,7 +95,9 @@ the body the encoder made and gets every field back, for each of the fifteen typ
   `unknown_type`, `bad_body` (`Refusal::kBadBody`; here, a body that is not a JSON object), `wrong_sender`,
   `not_for_server`. Added by the combat core for a body: `missing_field`, `wrong_type`, `out_of_range`,
   `unknown_word`, `unknown_field`. Added for direction and rules: `not_for_client` (a client-to-server type received by a client), `match_control_off`, `not_private`, `medigun_off`
-  (section 4 says where each applies). Each token has its own test case.
+  (section 4 says where each applies). `not_active` (an `overcharge_link` from a peer with no open use window, section 4 row 14)
+  and `table_full` (an `overcharge_link` for a 65th distinct target of one peer, section 7's 64) are rule tokens of the same kind.
+  Each token has its own test case.
 - **Idempotent.** A receiver keeps the ids it has acted on (Cat's ring of 32, `nevr_ec::BasicState::FirstTime`, is the
   model), and a message whose id or sequence it has seen has no second effect. That is not a refusal: it is logged at
   Debug.
@@ -126,7 +128,7 @@ answers `not_for_server`, a client that receives a C-to-S type answers `not_for_
 | 11 | `nevr_combat_rules` | `0x287dd9a47a36b827` | 'G' and 'R' | S to all on a change; S to one peer when the server greets it | the server | 207 |
 | 12 | `nevr_combat_map_switch` | `0x17b66ee6ea9eab66` | 'L' | S to all | the server, for a map ask it took | 9 |
 | 13 | `nevr_combat_overcharge_use` | `0xca2d2426e40a287f` | the use marker, `[1e6, 2e6)` (+ rez) | C to S | a client whose player used POWER BOOST | 69 |
-| 14 | `nevr_combat_overcharge_link` | `0x5b85e5a2088ca66f` | the link marker, `[2e6, 3e6)` (+ rez) | C to S | a client with a POWER BOOST use of its own within `kUseWindowMs` | 69 |
+| 14 | `nevr_combat_overcharge_link` | `0x5b85e5a2088ca66f` | the link marker, `[2e6, 3e6)` (+ rez) | C to S | a client with a POWER BOOST use of its own within `kUseWindowMs`; the server refuses with `not_active` when the peer has no open use window and `table_full` for a 65th distinct target | 69 |
 | 15 | `nevr_combat_overcharge_unlink` | `0x4d8806230b155c81` | the unlink marker, `[6e6, 7e6)` | C to S | as #14 | 25 |
 
 Each id is `EchoVR::CSymbol64Hash` of the name, recomputed for this record with the repository's Go hash

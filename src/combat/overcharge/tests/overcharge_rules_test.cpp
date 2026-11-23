@@ -1,0 +1,627 @@
+// Tests for combat/overcharge/overcharge_rules.h (docs/adr/0050-combat-message-schema.md sections 2, 3, 4, 5, 7).
+//
+// The codec: each body round-trips at every bound, the largest encoded bodies are the ADR's sizes, every encoder output parses
+// as JSON, and every refusal token has a case (empty, oversize, bad JSON, missing field, wrong type, out of range, unknown key,
+// and the encoder's refusals). The rule: a use opens a window that ends at its time, a link is taken only inside it, an
+// unlink removes, a tick ends a window and forgets its links, the table bounds hold, and the reduction a target gets is the
+// server's own, never a field of a message.
+#include "combat/overcharge/overcharge_rules.h"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <string_view>
+
+#include <nlohmann/json.hpp>
+
+#include "nevr/broadcast.h"
+
+namespace oc = nevr_combat::overcharge;
+using oc::Refusal;
+
+namespace {
+
+// ADR 0050 section 4, "Largest body (bytes)": overcharge_use 69, overcharge_link 69, overcharge_unlink 25, overcharge 17.
+constexpr std::size_t kAdrUseBodyBytes = 69;
+constexpr std::size_t kAdrLinkBodyBytes = 69;
+constexpr std::size_t kAdrUnlinkBodyBytes = 25;
+constexpr std::size_t kAdrOutcomeBodyBytes = 17;
+
+// The ids the rule's cases use. A peer is a 64-bit id; a damageable is a 32-bit handle.
+constexpr std::uint64_t kPeerA = 7;
+constexpr std::uint64_t kPeerB = 9;
+constexpr std::uint64_t kPeerNoWindow = 11;
+constexpr std::uint32_t kUserHandle = 1234;
+constexpr std::uint32_t kTeammate = 42;
+constexpr std::uint32_t kOtherTeammate = 43;
+constexpr std::uint32_t kAnyClaimedPermille = 999;
+constexpr std::uint32_t kAnyClaimedSeconds = 5;
+constexpr std::uint64_t kStartMs = 1000;
+constexpr std::uint64_t kWindowSeconds = 2;
+constexpr std::uint64_t kWindowMs = kWindowSeconds * oc::kMsPerSecond;
+constexpr std::uint64_t kLongWindowSeconds = 10;
+constexpr std::uint64_t kShortWindowSeconds = 1;
+constexpr std::uint32_t kSomeDamageable = 1234;
+constexpr std::uint32_t kSomeSeconds = 10;
+constexpr std::uint32_t kSomePermille = 500;
+constexpr std::uint32_t kPermilleOverBound = oc::kMaxPermille + 1;
+constexpr std::uint32_t kSecondsOverBound = oc::kMaxSeconds + 1;
+constexpr std::uint32_t kLinkMinSeconds = 1;
+constexpr std::uint32_t kZeroSeconds = 0;
+constexpr std::uint64_t kNoWindowMs = 0;
+// The peer the eviction case fills the table from: peers 1 and up are taken, the first of the long windows is peer 2.
+constexpr std::uint64_t kFirstOtherPeer = 2;
+// A use made after the first window has ended without a Tick, and one made a second into an open window.
+constexpr std::uint64_t kReuseMs = 5 * oc::kMsPerSecond;
+constexpr std::uint64_t kMidWindowMs = oc::kMsPerSecond;
+
+// The window's full table of links, the peer table's fill.
+constexpr std::size_t kLinksToFill = oc::kMaxLinks;
+constexpr std::size_t kPeersToFill = oc::kMaxPeers;
+
+// The payload used in a few cases, and the server's table value.
+constexpr std::uint32_t kReduction = oc::kServerDamageReductionPermille;
+
+// The host's bound (sdk/include/nevr/broadcast.h) and the codec's must be one number.
+static_assert(oc::kMaxBodyBytes == nevr::kBroadcastMaxBody, "the body bound is the SDK's broadcast bound");
+static_assert(oc::kMaxDamageable + 1 == oc::kNoDamageable, "4294967295 is the one value past the damageable range");
+static_assert(oc::kNoDamageable == 4294967295U, "SlotDamageable's no-player value");
+
+// The JSON a test checks: parsed, not compared as text.
+nlohmann::json ParseJson(const std::string& body) { return nlohmann::json::parse(body, nullptr, /*allow_exceptions=*/false); }
+
+// Compares refusal tokens by name, so a failing case prints the token that came back.
+void ExpectRefusal(Refusal got, Refusal want) {
+  EXPECT_EQ(std::string(oc::RefusalName(got)), std::string(oc::RefusalName(want)));
+}
+
+// ---- the codec: round trips
+
+TEST(OverchargeCodec, UseRoundTripsAtEveryBound) {
+  const oc::OverchargeUse cases[] = {
+      {0, 0, 0, false},
+      {oc::kMaxDamageable, oc::kMaxPermille, oc::kMaxSeconds, true},
+      {kSomeDamageable, kSomePermille, kSomeSeconds, false},
+  };
+  for (const oc::OverchargeUse& want : cases) {
+    const std::string body = oc::EncodeOverchargeUse(want);
+    ASSERT_FALSE(body.empty());
+    const nlohmann::json parsed = ParseJson(body);
+    ASSERT_TRUE(parsed.is_object()) << body;
+    EXPECT_EQ(parsed.at("damageable").get<std::uint32_t>(), want.damageable);
+    EXPECT_EQ(parsed.at("dr_permille").get<std::uint32_t>(), want.drPermille);
+    EXPECT_EQ(parsed.at("seconds").get<std::uint32_t>(), want.seconds);
+    EXPECT_EQ(parsed.at("rez").get<bool>(), want.rez);
+    EXPECT_EQ(parsed.size(), oc::kUseKeys.size());
+    const auto back = oc::DecodeOverchargeUse(body);
+    ExpectRefusal(back.refusal, Refusal::kNone);
+    EXPECT_EQ(back.value.damageable, want.damageable);
+    EXPECT_EQ(back.value.drPermille, want.drPermille);
+    EXPECT_EQ(back.value.seconds, want.seconds);
+    EXPECT_EQ(back.value.rez, want.rez);
+  }
+}
+
+TEST(OverchargeCodec, LinkRoundTripsAtEveryBound) {
+  const oc::OverchargeLink cases[] = {
+      {0, 0, kLinkMinSeconds, false},
+      {oc::kMaxDamageable, oc::kMaxPermille, oc::kMaxSeconds, true},
+  };
+  for (const oc::OverchargeLink& want : cases) {
+    const std::string body = oc::EncodeOverchargeLink(want);
+    ASSERT_FALSE(body.empty());
+    const auto back = oc::DecodeOverchargeLink(body);
+    ExpectRefusal(back.refusal, Refusal::kNone);
+    EXPECT_EQ(back.value.damageable, want.damageable);
+    EXPECT_EQ(back.value.drPermille, want.drPermille);
+    EXPECT_EQ(back.value.seconds, want.seconds);
+    EXPECT_EQ(back.value.rez, want.rez);
+  }
+}
+
+TEST(OverchargeCodec, UnlinkAndOutcomeRoundTripAtTheirBounds) {
+  for (const std::uint32_t handle : {std::uint32_t{0}, oc::kMaxDamageable}) {
+    const std::string body = oc::EncodeOverchargeUnlink({handle});
+    ASSERT_FALSE(body.empty());
+    const auto back = oc::DecodeOverchargeUnlink(body);
+    ExpectRefusal(back.refusal, Refusal::kNone);
+    EXPECT_EQ(back.value.damageable, handle);
+  }
+  for (const std::uint32_t id : {oc::kMinRequestId, oc::kMaxRequestId}) {
+    const std::string body = oc::EncodeOverchargeOutcome({id});
+    ASSERT_FALSE(body.empty());
+    const auto back = oc::DecodeOverchargeOutcome(body);
+    ExpectRefusal(back.refusal, Refusal::kNone);
+    EXPECT_EQ(back.value.id, id);
+  }
+}
+
+TEST(OverchargeCodec, LargestBodiesAreTheAdrSizes) {
+  EXPECT_EQ(oc::EncodeOverchargeUse({oc::kMaxDamageable, oc::kMaxPermille, oc::kMaxSeconds, false}).size(), kAdrUseBodyBytes);
+  EXPECT_EQ(oc::EncodeOverchargeLink({oc::kMaxDamageable, oc::kMaxPermille, oc::kMaxSeconds, false}).size(), kAdrLinkBodyBytes);
+  EXPECT_EQ(oc::EncodeOverchargeUnlink({oc::kMaxDamageable}).size(), kAdrUnlinkBodyBytes);
+  EXPECT_EQ(oc::EncodeOverchargeOutcome({oc::kMaxRequestId}).size(), kAdrOutcomeBodyBytes);
+}
+
+// ---- the codec: refusals (every token has a case)
+
+struct BodyCase {
+  const char* body;
+  Refusal want;
+};
+
+TEST(OverchargeCodec, UseRefusesEachBadBody) {
+  const BodyCase cases[] = {
+      {"", Refusal::kEmpty},
+      {"{", Refusal::kBadBody},
+      {"not json", Refusal::kBadBody},
+      {"[]", Refusal::kBadBody},
+      {"null", Refusal::kBadBody},
+      {"42", Refusal::kBadBody},
+      {"{}", Refusal::kMissingField},
+      {R"({"dr_permille":0,"seconds":0,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":0,"seconds":0,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":0,"dr_permille":0,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":0,"dr_permille":0,"seconds":0})", Refusal::kMissingField},
+      {R"({"damageable":"1","dr_permille":0,"seconds":0,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":1.0,"dr_permille":0,"seconds":0,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":-1,"dr_permille":0,"seconds":0,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":1,"dr_permille":0.5,"seconds":0,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":1,"dr_permille":0,"seconds":true,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":1,"dr_permille":0,"seconds":0,"rez":1})", Refusal::kWrongType},
+      {R"({"damageable":1,"dr_permille":0,"seconds":0,"rez":"false"})", Refusal::kWrongType},
+      {R"({"damageable":4294967295,"dr_permille":0,"seconds":0,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":4294967296,"dr_permille":0,"seconds":0,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":1000,"seconds":0,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1000,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0,"seconds":0,"rez":false,"extra":1})", Refusal::kUnknownField},
+  };
+  for (const BodyCase& c : cases) {
+    SCOPED_TRACE(c.body);
+    ExpectRefusal(oc::DecodeOverchargeUse(c.body).refusal, c.want);
+  }
+}
+
+TEST(OverchargeCodec, LinkRefusesEachBadBody) {
+  const BodyCase cases[] = {
+      {"", Refusal::kEmpty},
+      {"[1]", Refusal::kBadBody},
+      {R"({"dr_permille":0,"seconds":1,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":1,"seconds":1,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":1,"dr_permille":0,"rez":false})", Refusal::kMissingField},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1})", Refusal::kMissingField},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1.5,"rez":false})", Refusal::kWrongType},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1,"rez":0})", Refusal::kWrongType},
+      {R"({"damageable":4294967295,"dr_permille":0,"seconds":1,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":1000,"seconds":1,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0,"seconds":0,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1000,"rez":false})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0,"seconds":1,"rez":false,"x":true})", Refusal::kUnknownField},
+  };
+  for (const BodyCase& c : cases) {
+    SCOPED_TRACE(c.body);
+    ExpectRefusal(oc::DecodeOverchargeLink(c.body).refusal, c.want);
+  }
+}
+
+TEST(OverchargeCodec, UnlinkAndOutcomeRefuseEachBadBody) {
+  const BodyCase unlink[] = {
+      {"", Refusal::kEmpty},
+      {"nope", Refusal::kBadBody},
+      {"{}", Refusal::kMissingField},
+      {R"({"damageable":"x"})", Refusal::kWrongType},
+      {R"({"damageable":4294967295})", Refusal::kOutOfRange},
+      {R"({"damageable":1,"dr_permille":0})", Refusal::kUnknownField},
+  };
+  for (const BodyCase& c : unlink) {
+    SCOPED_TRACE(c.body);
+    ExpectRefusal(oc::DecodeOverchargeUnlink(c.body).refusal, c.want);
+  }
+  const BodyCase outcome[] = {
+      {"", Refusal::kEmpty},
+      {"{}", Refusal::kMissingField},
+      {R"({"id":0})", Refusal::kOutOfRange},
+      {R"({"id":4294967296})", Refusal::kOutOfRange},
+      {R"({"id":-1})", Refusal::kWrongType},
+      {R"({"id":"1"})", Refusal::kWrongType},
+      {R"({"id":1,"item":"veil"})", Refusal::kUnknownField},
+  };
+  for (const BodyCase& c : outcome) {
+    SCOPED_TRACE(c.body);
+    ExpectRefusal(oc::DecodeOverchargeOutcome(c.body).refusal, c.want);
+  }
+}
+
+TEST(OverchargeCodec, OversizeIsTheBodyPastTheBoundAndNothingElse) {
+  // One byte past the bound is oversize before any parse. Exactly the bound is not: it is read, and as it is not a JSON object
+  // it is bad_body.
+  const std::string over(oc::kMaxBodyBytes + 1, ' ');
+  const std::string at(oc::kMaxBodyBytes, ' ');
+  ExpectRefusal(oc::DecodeOverchargeUse(over).refusal, Refusal::kOversize);
+  ExpectRefusal(oc::DecodeOverchargeLink(over).refusal, Refusal::kOversize);
+  ExpectRefusal(oc::DecodeOverchargeUnlink(over).refusal, Refusal::kOversize);
+  ExpectRefusal(oc::DecodeOverchargeOutcome(over).refusal, Refusal::kOversize);
+  ExpectRefusal(oc::DecodeOverchargeUse(at).refusal, Refusal::kBadBody);
+}
+
+// ---- the codec: encoders refuse what a decoder would refuse
+
+TEST(OverchargeCodec, EncoderRefusesWhatTheDecoderWould) {
+  EXPECT_TRUE(oc::EncodeOverchargeUse({oc::kNoDamageable, 0, 0, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeUse({1, kPermilleOverBound, 0, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeUse({1, 0, kSecondsOverBound, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeLink({oc::kNoDamageable, 0, kLinkMinSeconds, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeLink({1, 0, kZeroSeconds, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeLink({1, kPermilleOverBound, kLinkMinSeconds, false}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeUnlink({oc::kNoDamageable}).empty());
+  EXPECT_TRUE(oc::EncodeOverchargeOutcome({0}).empty());
+}
+
+// ---- the rule
+
+TEST(OverchargeRule, AUseOpensAWindowThatEndsAtItsTime) {
+  oc::OverchargeRules rules;
+  ExpectRefusal(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kWindowMs;
+  EXPECT_TRUE(rules.WindowOpen(kPeerA, kStartMs));
+  EXPECT_TRUE(rules.WindowOpen(kPeerA, end - 1));  // before
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, end));     // at
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, end + 1)); // after
+}
+
+TEST(OverchargeRule, ALinkInsideTheWindowIsTakenAndOutsideItIsRefused) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kWindowMs;
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, end - 1), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end - 1), kReduction);
+
+  oc::OverchargeRules late;
+  ASSERT_EQ(late.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ExpectRefusal(late.Link(kPeerA, kTeammate, end), Refusal::kNotActive);
+  EXPECT_EQ(late.LinkCount(kPeerA, end), 0U);
+}
+
+TEST(OverchargeRule, ALinkFromAPeerWithNoWindowIsNotActive) {
+  oc::OverchargeRules rules;
+  ExpectRefusal(rules.Link(kPeerNoWindow, kTeammate, kStartMs), Refusal::kNotActive);
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerB, kTeammate, kStartMs), Refusal::kNotActive);
+}
+
+TEST(OverchargeRule, ALinkToNoPlayerIsOutOfRange) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerA, oc::kNoDamageable, kStartMs), Refusal::kOutOfRange);
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 0U);
+}
+
+TEST(OverchargeRule, AUseOfNoPlayerOrOutOfRangeFieldsOpensNothing) {
+  oc::OverchargeRules rules;
+  ExpectRefusal(rules.Use(kPeerA, {oc::kNoDamageable, 0, kWindowSeconds, false}, kStartMs), Refusal::kOutOfRange);
+  ExpectRefusal(rules.Use(kPeerA, {1, kPermilleOverBound, kWindowSeconds, false}, kStartMs), Refusal::kOutOfRange);
+  ExpectRefusal(rules.Use(kPeerA, {1, 0, kSecondsOverBound, false}, kStartMs), Refusal::kOutOfRange);
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, kStartMs));
+}
+
+TEST(OverchargeRule, AZeroSecondUseOpensNoWindow) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kZeroSeconds, false}, kStartMs), Refusal::kNone);
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, kStartMs));
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNotActive);
+}
+
+TEST(OverchargeRule, AnUnlinkRemovesTheTargetAndAnAbsentOneChangesNothing) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kOtherTeammate, kStartMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(kOtherTeammate, kStartMs), kReduction);
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 1U);
+  rules.Unlink(kPeerA, kTeammate);      // not linked any more: no effect
+  rules.Unlink(kPeerNoWindow, kTeammate);  // no such peer: no effect
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 1U);
+  EXPECT_EQ(rules.DamageReductionPermille(kOtherTeammate, kStartMs), kReduction);
+}
+
+TEST(OverchargeRule, ATickEndsAWindowAndForgetsItsLinks) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
+  rules.Tick(end - 1);
+  EXPECT_EQ(rules.LinkCount(kPeerA, end - 1), 1U);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end - 1), kReduction);
+  rules.Tick(end);
+  EXPECT_EQ(rules.LinkCount(kPeerA, end), 0U);
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, end));
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end), 0U);
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, end), Refusal::kNotActive);
+}
+
+TEST(OverchargeRule, AnUnendedWindowGivesNoReductionEvenBeforeTick) {
+  // Reductions read the time, so they do not depend on whether Tick has run.
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, end + kWindowMs), 0U);
+}
+
+// The claim is read only while the window is open at the time asked. An ended window gives 0 whether or not Tick has run, the
+// same rule the links and the reduction follow: a stale slot left by a missing Tick must not return the old claim.
+TEST(OverchargeRule, TheClaimIsReadOnlyInsideTheWindowAndZeroAfterIt) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kAnyClaimedPermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerA, end - 1), kAnyClaimedPermille);
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerA, end), 0U);  // ended, Tick has not run
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerA, end + kWindowMs), 0U);
+  rules.Tick(end);
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerA, end), 0U);
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerNoWindow, kStartMs), 0U);
+}
+
+// Tick closes a window for every later query, including one at a time before the window's end. A Tick that cleared only the
+// links and kept the slot occupied would leave the window open at end - 1; this case is the one that tells the two apart.
+TEST(OverchargeRule, TickedWindowStaysEndedForAnEarlierTime) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kAnyClaimedPermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
+  rules.Tick(end);
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, end - 1));
+  EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, end - 1), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end - 1), 0U);
+  EXPECT_EQ(rules.ClaimedDrPermille(kPeerA, end - 1), 0U);
+  EXPECT_EQ(rules.LinkCount(kPeerA, end - 1), 0U);
+}
+
+// LinkCount reads the window at the time asked, as the claim does: an ended window gives no links whether or not Tick has run.
+TEST(OverchargeRule, TheLinkCountIsZeroAfterAnUntickedWindowEnds) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
+  EXPECT_EQ(rules.LinkCount(kPeerA, end - 1), 1U);
+  EXPECT_EQ(rules.LinkCount(kPeerA, end), 0U);  // ended, Tick has not run
+  EXPECT_EQ(rules.LinkCount(kPeerA, end + kWindowMs), 0U);
+}
+
+TEST(OverchargeRule, ASecondUseReplacesTheWindowEnd) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  const std::uint64_t restart = 500;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, restart), Refusal::kNone);
+  const std::uint64_t end = restart + kShortWindowSeconds * oc::kMsPerSecond;
+  EXPECT_TRUE(rules.WindowOpen(kPeerA, end - 1));
+  EXPECT_FALSE(rules.WindowOpen(kPeerA, end));
+}
+
+TEST(OverchargeRule, TheLinkTableHoldsKMaxLinksAndNoMore) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, oc::kMaxSeconds, false}, kNoWindowMs), Refusal::kNone);
+  for (std::uint32_t i = 1; i <= kLinksToFill; ++i) {
+    ASSERT_EQ(rules.Link(kPeerA, i, kStartMs), Refusal::kNone) << i;
+  }
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
+  ExpectRefusal(rules.Link(kPeerA, static_cast<std::uint32_t>(kLinksToFill + 1), kStartMs), Refusal::kTableFull);
+  ExpectRefusal(rules.Link(kPeerA, 1, kStartMs), Refusal::kNone);  // already linked: no second effect, not a full-table refusal
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
+}
+
+TEST(OverchargeRule, ThePeerTableEvictsTheWindowThatEndsFirst) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(1, {kUserHandle, 0, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  for (std::uint64_t peer = kFirstOtherPeer; peer <= kPeersToFill; ++peer) {
+    ASSERT_EQ(rules.Use(peer, {kUserHandle, 0, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone) << peer;
+  }
+  ASSERT_EQ(rules.Use(kPeersToFill + 1, {kUserHandle, 0, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  EXPECT_FALSE(rules.WindowOpen(1, kNoWindowMs));  // the one that ended first made way
+  EXPECT_TRUE(rules.WindowOpen(kFirstOtherPeer, kNoWindowMs));
+  EXPECT_TRUE(rules.WindowOpen(kPeersToFill + 1, kNoWindowMs));
+}
+
+TEST(OverchargeRule, TheUserAndItsLinkedTeammatesGetTheServersReductionAndNothingElse) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, kStartMs), kReduction);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), kReduction);
+  EXPECT_EQ(rules.DamageReductionPermille(kOtherTeammate, kStartMs), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(oc::kNoDamageable, kStartMs), 0U);
+}
+
+// The key case: the reduction the server applies never comes from a message field. Two rules take the same use and the same
+// link with different claimed permille and seconds; the reduction is the server's table value in both, and a claim of 999 is
+// recorded and not used.
+TEST(OverchargeRule, TheReductionNeverComesFromAMessageField) {
+  oc::OverchargeRules honest;
+  oc::OverchargeRules claiming;
+  ASSERT_EQ(honest.Use(kPeerA, {kUserHandle, 0, kAnyClaimedSeconds, false}, kStartMs), Refusal::kNone);
+  ASSERT_EQ(claiming.Use(kPeerA, {kUserHandle, kAnyClaimedPermille, kAnyClaimedSeconds, true}, kStartMs), Refusal::kNone);
+
+  EXPECT_EQ(honest.DamageReductionPermille(kUserHandle, kStartMs), kReduction);
+  EXPECT_EQ(claiming.DamageReductionPermille(kUserHandle, kStartMs), kReduction);
+  EXPECT_NE(claiming.DamageReductionPermille(kUserHandle, kStartMs), kAnyClaimedPermille);
+  EXPECT_EQ(claiming.ClaimedDrPermille(kPeerA, kStartMs), kAnyClaimedPermille);  // recorded as the claim
+  EXPECT_EQ(honest.ClaimedDrPermille(kPeerA, kStartMs), 0U);
+
+  // A link carries its own claim, and the rule takes only the target from it.
+  const std::string linkBody = oc::EncodeOverchargeLink({kTeammate, kAnyClaimedPermille, kLinkMinSeconds, true});
+  const auto link = oc::DecodeOverchargeLink(linkBody);
+  ASSERT_EQ(link.refusal, Refusal::kNone);
+  ASSERT_EQ(claiming.Link(kPeerA, link.value.damageable, kStartMs), Refusal::kNone);
+  EXPECT_EQ(claiming.DamageReductionPermille(kTeammate, kStartMs), kReduction);
+  EXPECT_NE(claiming.DamageReductionPermille(kTeammate, kStartMs), kAnyClaimedPermille);
+}
+
+// The probe: a window ends and Tick never runs; the same peer uses again. The old link must not be live in the new window.
+TEST(OverchargeRule, AStaleLinkDoesNotSurviveAnExpiredWindowThatTickNeverClosed) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.DamageReductionPermille(kTeammate, kNoWindowMs), kReduction);
+  // The first window ended at kShortWindowSeconds. No Tick. The second window opens at kReuseMs.
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kReuseMs), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kReuseMs), 0U);
+  EXPECT_EQ(rules.LinkCount(kPeerA, kReuseMs), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, kReuseMs), kReduction);  // the new use's own handle is in it
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, kReuseMs), Refusal::kNone);     // linking again is what makes it count
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kReuseMs), kReduction);
+}
+
+// A use while the window is still open keeps the links made in it: the window only moves.
+TEST(OverchargeRule, ASecondUseInsideAnOpenWindowKeepsItsLinks) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kMidWindowMs), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kMidWindowMs), kReduction);
+  EXPECT_EQ(rules.LinkCount(kPeerA, kMidWindowMs), 1U);
+}
+
+// ---- exhaustive: every value of each bounded field, every bit of a handle, every link slot
+
+bool Ok(Refusal r) { return r == Refusal::kNone; }
+
+TEST(OverchargeCodec, EveryPermilleAndEverySecondsRoundTrips) {
+  for (std::uint32_t v = 0; v <= oc::kMaxPermille; ++v) {
+    const auto use = oc::DecodeOverchargeUse(oc::EncodeOverchargeUse({kSomeDamageable, v, 0, false}));
+    EXPECT_TRUE(Ok(use.refusal)) << v;
+    EXPECT_EQ(use.value.drPermille, v) << v;
+    const auto link = oc::DecodeOverchargeLink(oc::EncodeOverchargeLink({kSomeDamageable, v, kLinkMinSeconds, false}));
+    EXPECT_TRUE(Ok(link.refusal)) << v;
+    EXPECT_EQ(link.value.drPermille, v) << v;
+  }
+  for (std::uint32_t v = 0; v <= oc::kMaxSeconds; ++v) {
+    const auto use = oc::DecodeOverchargeUse(oc::EncodeOverchargeUse({kSomeDamageable, 0, v, false}));
+    EXPECT_TRUE(Ok(use.refusal)) << v;
+    EXPECT_EQ(use.value.seconds, v) << v;
+  }
+  for (std::uint32_t v = kLinkMinSeconds; v <= oc::kMaxSeconds; ++v) {
+    const auto link = oc::DecodeOverchargeLink(oc::EncodeOverchargeLink({kSomeDamageable, 0, v, false}));
+    EXPECT_TRUE(Ok(link.refusal)) << v;
+    EXPECT_EQ(link.value.seconds, v) << v;
+  }
+}
+
+TEST(OverchargeCodec, EveryBitOfAHandleAndOfAnOutcomeIdRoundTrips) {
+  for (unsigned bit = 0; bit < 32; ++bit) {
+    const auto one = static_cast<std::uint32_t>(std::uint32_t{1} << bit);
+    const std::uint32_t bitsBelow = one - 1;
+    const std::uint32_t allButBit = oc::kNoDamageable ^ one;  // a valid handle: every bit set but this one
+    for (const std::uint32_t h : {one, bitsBelow, allButBit}) {
+      const auto unlink = oc::DecodeOverchargeUnlink(oc::EncodeOverchargeUnlink({h}));
+      EXPECT_TRUE(Ok(unlink.refusal)) << bit << ":" << h;
+      EXPECT_EQ(unlink.value.damageable, h) << bit << ":" << h;
+      const auto use = oc::DecodeOverchargeUse(oc::EncodeOverchargeUse({h, kSomePermille, kSomeSeconds, false}));
+      EXPECT_TRUE(Ok(use.refusal)) << bit << ":" << h;
+      EXPECT_EQ(use.value.damageable, h) << bit << ":" << h;
+      const auto link = oc::DecodeOverchargeLink(oc::EncodeOverchargeLink({h, kSomePermille, kLinkMinSeconds, false}));
+      EXPECT_TRUE(Ok(link.refusal)) << bit << ":" << h;
+      EXPECT_EQ(link.value.damageable, h) << bit << ":" << h;
+    }
+    const auto id = oc::DecodeOverchargeOutcome(oc::EncodeOverchargeOutcome({one}));
+    EXPECT_TRUE(Ok(id.refusal)) << bit;
+    EXPECT_EQ(id.value.id, one) << bit;
+  }
+}
+
+TEST(OverchargeCodec, TheRezFlagRoundTripsBothWays) {
+  for (const bool rez : {false, true}) {
+    const auto use = oc::DecodeOverchargeUse(oc::EncodeOverchargeUse({kSomeDamageable, kSomePermille, kSomeSeconds, rez}));
+    EXPECT_TRUE(Ok(use.refusal));
+    EXPECT_EQ(use.value.rez, rez);
+    const auto link = oc::DecodeOverchargeLink(oc::EncodeOverchargeLink({kSomeDamageable, kSomePermille, kLinkMinSeconds, rez}));
+    EXPECT_TRUE(Ok(link.refusal));
+    EXPECT_EQ(link.value.rez, rez);
+  }
+}
+
+TEST(OverchargePins, TheConstantsAreTheStockValuesAndTheAdrBounds) {
+  // ability_properties.buff.dr = 0.09 (src/core/combat_balance/balance_values.h:61) is 90 permille.
+  EXPECT_EQ(oc::kServerDamageReductionPermille, 90U);
+  EXPECT_EQ(oc::kMaxPeers, 32U);   // AcceptLimiter::kMaxPeers (src/runtime/compat/peer_message_rules.h)
+  EXPECT_EQ(oc::kMaxLinks, 64U);   // kBubbles * kLinksPerBubble (src/runtime/patch/powerboost_rules.h), ADR section 7
+  EXPECT_EQ(oc::kMaxPermille, 999U);
+  EXPECT_EQ(oc::kMaxSeconds, 999U);
+  EXPECT_EQ(oc::kMinLinkSeconds, 1U);
+  EXPECT_EQ(oc::kMsPerSecond, 1000U);
+  EXPECT_EQ(oc::kMinRequestId, 1U);
+  EXPECT_EQ(oc::kMinDamageable, 0U);
+  EXPECT_EQ(oc::kMaxBodyBytes, 1007U);
+}
+
+TEST(OverchargeRule, EachLinkSlotIsTakenAndUnlinkedWithoutDisturbingTheRest) {
+  oc::OverchargeRules rules;
+  constexpr std::uint32_t kFirstTarget = 100;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, oc::kMaxSeconds, false}, kNoWindowMs), Refusal::kNone);
+  for (std::size_t i = 0; i < kLinksToFill; ++i) {
+    const auto target = static_cast<std::uint32_t>(kFirstTarget + i);
+    ASSERT_EQ(rules.Link(kPeerA, target, kStartMs), Refusal::kNone) << i;
+    ASSERT_EQ(rules.Link(kPeerA, target, kStartMs), Refusal::kNone) << i;  // a re-link: no second slot
+  }
+  ASSERT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
+  for (std::size_t i = 0; i < kLinksToFill; ++i) {
+    const auto target = static_cast<std::uint32_t>(kFirstTarget + i);
+    EXPECT_EQ(rules.DamageReductionPermille(target, kStartMs), kReduction) << i;
+  }
+  // Unlink the slots in order. Each swap moves the last link into the gap; every link still held keeps its reduction.
+  for (std::size_t i = 0; i < kLinksToFill; ++i) {
+    const auto target = static_cast<std::uint32_t>(kFirstTarget + i);
+    rules.Unlink(kPeerA, target);
+    EXPECT_EQ(rules.DamageReductionPermille(target, kStartMs), 0U) << i;
+    EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill - i - 1) << i;
+    for (std::size_t j = i + 1; j < kLinksToFill; ++j) {
+      EXPECT_EQ(rules.DamageReductionPermille(static_cast<std::uint32_t>(kFirstTarget + j), kStartMs), kReduction)
+          << i << "," << j;
+    }
+  }
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 0U);
+  // The freed table takes a new target again.
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 1U);
+}
+
+TEST(OverchargeRule, TheLargestValidHandleIsATargetAndNoPlayerIsNot) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerA, oc::kMaxDamageable, kStartMs), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(oc::kMaxDamageable, kStartMs), kReduction);
+  EXPECT_EQ(rules.DamageReductionPermille(oc::kNoDamageable, kStartMs), 0U);
+}
+
+// A free slot holds peer 0 but no window: peer 0 gets a window of its own, through Claim, when it uses.
+TEST(OverchargeRule, PeerZeroIsNotAFreeSlot) {
+  oc::OverchargeRules rules;
+  EXPECT_FALSE(rules.WindowOpen(0, kStartMs));
+  EXPECT_EQ(rules.LinkCount(0, kStartMs), 0U);
+  ExpectRefusal(rules.Link(0, kTeammate, kStartMs), Refusal::kNotActive);
+  ASSERT_EQ(rules.Use(0, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
+  EXPECT_TRUE(rules.WindowOpen(0, kStartMs));
+  ExpectRefusal(rules.Link(0, kTeammate, kStartMs), Refusal::kNone);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), kReduction);
+}
+
+// A slot taken from a peer whose window had ended gives the new peer none of the old peer's links.
+TEST(OverchargeRule, AClaimedSlotGivesTheEvictedPeersLinksNothing) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(1, {kUserHandle, 0, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(1, kTeammate, kNoWindowMs), Refusal::kNone);
+  for (std::uint64_t peer = kFirstOtherPeer; peer <= kPeersToFill; ++peer) {
+    ASSERT_EQ(rules.Use(peer, {kUserHandle, 0, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone) << peer;
+  }
+  const std::uint64_t newcomer = kPeersToFill + 1;
+  ASSERT_EQ(rules.Use(newcomer, {kOtherTeammate, 0, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
+  EXPECT_EQ(rules.LinkCount(newcomer, kNoWindowMs), 0U);
+  EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kNoWindowMs), 0U);
+}
+
+}  // namespace
