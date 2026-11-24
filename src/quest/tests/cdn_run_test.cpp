@@ -19,6 +19,7 @@
 #include "cdn/cdn_script_gate.h"
 #include "cdn/cdn_scripts.h"
 #include "cdn/cdn_service.h"
+#include "cdn/combat_script_bundle.h"
 #include "quest/tests/cdn_fake_env.h"
 #include "quest/tests/cdn_zstd_support.h"
 #include "quest/tests/test_check.h"
@@ -58,6 +59,7 @@ struct World {
   std::vector<Obj> other_objs;
   std::vector<json> script_list;  // the label's own `scripts` list (cdn_manifest.h), when non-empty
   nc::RunConfig config;
+  std::string platform = "android-arm64";  // the platform every entry of this manifest names
 
   explicit World(int n = 4) {
     config.dir = kDir;
@@ -74,14 +76,14 @@ struct World {
     o.name = name;
     objs.push_back(o);
   }
-  static json EntryOf(const Obj& o, const std::string& label) {
+  static json EntryOf(const Obj& o, const std::string& label, const std::string& plat = "android-arm64") {
     (void)label;
-    return json{{"platform", "android-arm64"}, {"type", o.type}, {"name", o.name}, {"format", "zstd-frame"}, {"sha256", o.sha},
+    return json{{"platform", plat}, {"type", o.type}, {"name", o.name}, {"format", "zstd-frame"}, {"sha256", o.sha},
                 {"size", o.frame.size()},      {"bytes", o.bytes}, {"align", 16}};
   }
   std::string ManifestText() const {
     json entries = json::array();
-    for (const Obj& o : objs) entries.push_back(EntryOf(o, label));
+    for (const Obj& o : objs) entries.push_back(EntryOf(o, label, platform));
     for (const json& e : extra_entries) entries.push_back(e);
     json labels = json::object();
     json own = json{{"entries", entries}};
@@ -93,7 +95,7 @@ struct World {
     labels[label] = own;
     if (!other_label.empty()) {
       json others = json::array();
-      for (const Obj& o : other_objs) others.push_back(EntryOf(o, other_label));
+      for (const Obj& o : other_objs) others.push_back(EntryOf(o, other_label, platform));
       labels[other_label] = json{{"entries", others}};
     }
     return json{{"schema", "nevr-cargo-manifest"}, {"schema_version", 1}, {"labels", labels}, {"empty", empty}}.dump();
@@ -2368,9 +2370,106 @@ void ARunOnceWithAHangingDefaultManifestAsksItOnce() {
   QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
 }
 
+// ── the package's scripts list for combat_content (brief 14; cdn/combat_script_bundle.h) ──────────────────────────────────────────
+
+// The 6.18.1 fixture whose entries name the Windows platform: the bundle's rows are for that platform only, so the cases that expect
+// rows read them (the fetch and the boot mount alike).
+World WindowsCombatWorld() {
+  World w = CombatWorld();
+  w.platform = nc::kWindowsX64.name;
+  return w;
+}
+
+// The 6.18.1 fixture on the Windows platform, with its default key answering nothing: the legacy key holds the manifest.
+void ServeLegacyOnly(const World& w, FakeEnv& env) {
+  w.Serve(env);
+  env.server[std::string(kBase) + nc::kLegacyManifestPath] = env.server[ManifestUrl()];
+}
+
+nc::RunConfig WindowsDefaultKeyConfig(const World& w) {
+  nc::RunConfig c = ClientConfig(w);
+  c.platform = nc::kWindowsX64;
+  c.manifest_path = nc::kDefaultManifestPath;
+  return c;
+}
+
+// The v2 key answers 404 and the legacy key answers: the fallback applies the package's rows for the records the label names. The
+// label's one record is 94ba7ca39fc97e1a, so one row is added; one record says so.
+void TheLegacyFallbackAppliesTheBundleForTheRecordsTheLabelNames() {
+  const World w = WindowsCombatWorld();
+  FakeEnv env;
+  ServeLegacyOnly(w, env);
+  Captured cap;
+  nc::ClientBoot(env, WindowsDefaultKeyConfig(w), cap.Sink());
+  QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
+  QCHECK(RequestsOf(env, std::string(kBase) + nc::kLegacyManifestPath) == 1);
+  const cdn_test::Record* applied = env.FindRecord("cdn_scripts_bundle", "result", "applied");
+  QCHECK(applied != nullptr);
+  if (applied != nullptr) {
+    QCHECK(applied->Get("source") == "fetch");
+    QCHECK(applied->Get("label") == kCombat);
+    QCHECK(applied->Get("scripts") == "1");
+    QCHECK(applied->Get("withheld") == "0");
+  }
+}
+
+// A default key that answers with a manifest that lists no scripts for the label gets the package's rows too, and the fetch says so in its
+// own record (source fetch). The rule is the manifest's content, whichever key answered; the boot mount then writes its own record
+// (source boot) for the saved copy. The legacy key is never asked, so the default key is the one that answered.
+void ADefaultKeyThatAnswersGetsTheBundleToo() {
+  const World w = WindowsCombatWorld();
+  FakeEnv env;
+  w.Serve(env);
+  env.server[DefaultManifestUrl()] = env.server[ManifestUrl()];
+  Captured cap;
+  nc::ClientBoot(env, WindowsDefaultKeyConfig(w), cap.Sink());
+  QCHECK(RequestsOf(env, DefaultManifestUrl()) == 1);
+  QCHECK(RequestsOf(env, std::string(kBase) + nc::kLegacyManifestPath) == 0);
+  const cdn_test::Record* fetched = env.FindRecord("cdn_scripts_bundle", "source", "fetch");
+  QCHECK(fetched != nullptr);
+  if (fetched != nullptr) {
+    QCHECK(fetched->Get("result") == "applied");
+    QCHECK(fetched->Get("scripts") == "1");
+  }
+}
+
+// A later start mounts from the saved manifest, which lists no scripts for the label: the boot half applies the same rows, with its own
+// record (source boot).
+void ALaterStartAppliesTheBundleToTheSavedManifest() {
+  const World w = WindowsCombatWorld();
+  FakeEnv first;
+  ServeLegacyOnly(w, first);
+  Captured cap;
+  nc::ClientBoot(first, WindowsDefaultKeyConfig(w), cap.Sink());
+  FakeEnv later(first.fs_);
+  Captured again;
+  nc::ClientBoot(later, WindowsDefaultKeyConfig(w), again.Sink());
+  const cdn_test::Record* boot = later.FindRecord("cdn_scripts_bundle", "source", "boot");
+  QCHECK(boot != nullptr);
+  if (boot != nullptr) QCHECK(boot->Get("result") == "applied" && boot->Get("scripts") == "1");
+}
+
+// A manifest that lists scripts for the label keeps its own list: the bundle is not applied, and its one record says why.
+void AManifestThatListsScriptsForTheLabelKeepsItsOwnList() {
+  World w = WindowsCombatWorld();
+  w.script_list.push_back(ListedScriptJson());
+  FakeEnv env;
+  ServeLegacyOnly(w, env);
+  Captured cap;
+  nc::ClientBoot(env, WindowsDefaultKeyConfig(w), cap.Sink());
+  const cdn_test::Record* unused = env.FindRecord("cdn_scripts_bundle", "result", "unused");
+  QCHECK(unused != nullptr);
+  if (unused != nullptr) QCHECK(unused->Get("reason") == nc::kBundleManifestLists);
+  QCHECK(env.FindRecord("cdn_scripts_bundle", "result", "applied") == nullptr);
+}
+
 int main() {
   AHangingDefaultManifestIsAskedOnceByTheBootFetch();
   ADefaultKeyThat404sFallsBackToTheLegacyKeyOnceInTheBootFetch();
+  TheLegacyFallbackAppliesTheBundleForTheRecordsTheLabelNames();
+  ADefaultKeyThatAnswersGetsTheBundleToo();
+  ALaterStartAppliesTheBundleToTheSavedManifest();
+  AManifestThatListsScriptsForTheLabelKeepsItsOwnList();
   TheLoadedManifestRecordSaysItsWait();
   ARunOnceWithAHangingDefaultManifestAsksItOnce();
   AStartWithAWholeCacheMakesNoRequestBeforeTheBootPublish();

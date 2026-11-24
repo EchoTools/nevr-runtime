@@ -119,9 +119,10 @@ void ReportRefusals(Env& env, const Manifest& manifest, const char* source) {
   }
 }
 
-// The package's own `scripts` list for `combat_content` (combat_script_bundle.h), read into a manifest that lists none: the v1 manifest the
-// client falls back to on a 404 for the default key. One record says what it did, so a run's log shows the four scripts resolving with no
-// v2 manifest. `source` is "boot" (the saved copy, whose key is not kept) or "fetch" (the fallback).
+// The package's own `scripts` list for `combat_content` (combat_script_bundle.h), read into a manifest that lists none for the label, whichever
+// key answered: the default key's manifest, or the v1 manifest the client falls back to on a 404 for it. One record says what it did, so a
+// run's log shows the four scripts resolving with no `scripts` list in the manifest. `source` is "boot" (the saved copy, whose key is not
+// kept) or "fetch" (the manifest the fetch read).
 void UseBundledScripts(Env& env, Manifest& manifest, const Platform& platform, const char* source) {
   const BundleOutcome o = ApplyBundledScripts(manifest, platform, kBundleLabel, kCombatScripts, kCombatScriptCount);
   if (*o.skipped != '\0') {
@@ -956,10 +957,9 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     return result;
   }
   Manifest& manifest = loaded.manifest;
-  // The fallback from the default key to the legacy key is the one case the package's scripts list stands in for the manifest's.
-  if (config.manifest_path == kDefaultManifestPath && asked.manifest_path == kLegacyManifestPath) {
-    UseBundledScripts(env, manifest, config.platform, "fetch");
-  }
+  // The package's scripts list stands in wherever the manifest lists none for the label, whichever key answered: the boot mount applies the
+  // same rule to the saved manifest (MountStore), so one manifest gets one answer in both places (combat_script_bundle.h).
+  UseBundledScripts(env, manifest, config.platform, "fetch");
   const std::string& body = loaded.body;
   const long httpStatus = loaded.http_status;
   const std::string& manifestUrl = loaded.url;

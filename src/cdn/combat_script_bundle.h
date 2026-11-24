@@ -2,13 +2,14 @@
  * decisions 4, 5 and 7).
  *
  * The CDN's v1 manifest declares the four script records of `combat_content` but lists no `scripts`, so the gate refuses the label
- * (script_undelivered, cdn_script_gate.h) and none of it mounts. The client's fallback from a 404 on v2/manifest.json.zst lands on that
- * manifest. This table is the label's `scripts` list for that case: it is read into the manifest's ScriptEntry rows (Manifest::scripts)
- * and the registrar and the gate take it from there, unchanged (cdn_scripts.h, cdn_script_gate.h). No script byte is in the package:
+ * (script_undelivered, cdn_script_gate.h) and none of it mounts. A manifest that lists none for the label, whichever key answered (the
+ * default key's, or the v1 fallback after a 404 on v2/manifest.json.zst), gets this table as the label's `scripts` list: it is read into
+ * the manifest's ScriptEntry rows (Manifest::scripts), and the registrar and the gate take it from there, unchanged
+ * (cdn_scripts.h, cdn_script_gate.h). No script byte is in the package:
  * the registrar makes each copy on the device from the player's own stock file, and no stock file is ever written.
  *
  * The values. `stock_sha256` is the SHA-256 of the stock script file, which the registrar checks before it copies (stock_hash). Computed
- * 2026-11-24 over the files of one Echo Arena install, <install>/bin/win10/scripts/: 6a0f689e5b91c666.dll (116736 bytes),
+ * over the files of one Echo Arena install, <install>/bin/win10/scripts/: 6a0f689e5b91c666.dll (116736 bytes),
  * 190ed14fe3da5ed1.dll (80384 bytes), b87ba2039b049d5e.dll (55808 bytes). That install's echovr.exe has the sha256 that
  * tools/verify_pe_contract.py pins for the supported PC build (b6d08277...a52043), so the values hold for that build. A stock script
  * of another game build would need new values; the registrar then refuses the label stock_hash and the label stays off, as without

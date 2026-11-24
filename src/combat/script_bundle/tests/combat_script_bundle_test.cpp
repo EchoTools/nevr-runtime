@@ -97,12 +97,13 @@ TEST(CombatScriptBundle, FourNamesResolveForWindowsWithTheirStockSource) {
     std::uint64_t name;
     std::uint64_t source;
   } want[] = {{kOvercharge, kHeal}, {kDotField, kDetonator}, {kUmbralVeil, kBarrier}, {kNeutron, kBarrier}};
+  constexpr std::size_t kHexSha256Length = 64;  // a SHA-256 in lowercase hex
   for (std::size_t i = 0; i < kFour; ++i) {
     EXPECT_EQ(m.scripts[i].name, want[i].name);
     EXPECT_EQ(m.scripts[i].stock_source, want[i].source);
     EXPECT_EQ(m.scripts[i].platform, std::string(kWindowsX64.name));
     EXPECT_EQ(m.scripts[i].label, std::string(kBundleLabel));
-    EXPECT_EQ(m.scripts[i].stock_sha256.size(), 64u);
+    EXPECT_EQ(m.scripts[i].stock_sha256.size(), kHexSha256Length);
   }
 }
 
@@ -148,7 +149,8 @@ TEST(CombatScriptBundle, OnlyScriptsTheLabelNamesGetRows) {
   Manifest m = V1Manifest();
   m.entries.erase(m.entries.begin());  // Overcharge's record is gone
   const BundleOutcome o = ApplyBundledScripts(m, kWindowsX64, kBundleLabel, kCombatScripts, kCombatScriptCount);
-  EXPECT_EQ(o.added, 3u);
+  constexpr std::size_t kRowsWithOverchargeGone = 3;  // four rows less the one whose record was removed
+  EXPECT_EQ(o.added, kRowsWithOverchargeGone);
   EXPECT_FALSE(ListsScript(m, kWindowsX64, kBundleLabel, kOvercharge));
 }
 
