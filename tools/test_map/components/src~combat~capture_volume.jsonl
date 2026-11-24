@@ -1,0 +1,2 @@
+{"component":"src/combat/capture_volume","dir":"src/combat/capture_volume"}
+{"file":"src/combat/capture_volume/cr15_net_capture_volume_cs_update.cpp","tests":["build","gtest:test_capture_volume_update"]}
