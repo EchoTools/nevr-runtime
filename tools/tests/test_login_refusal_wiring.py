@@ -182,9 +182,10 @@ class TheConfigLineNamesTheConfigTheLoaderFound(unittest.TestCase):
 
 class TheTestIsBuiltAndRun(unittest.TestCase):
     def test_cmake_builds_it(self):
-        cmake = read("src/runtime/CMakeLists.txt")
-        self.assertIn("add_executable(test_login_refusal tests/test_login_refusal.cpp)", cmake)
-        self.assertIn("gtest_discover_tests(test_login_refusal", cmake)
+        self.assertIn("add_subdirectory(tests/native)", read("src/runtime/CMakeLists.txt"))
+        fragment = read("src/runtime/tests/native/login_refusal_test.cmake")
+        self.assertIn("add_executable(test_login_refusal ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_login_refusal.cpp)", fragment)
+        self.assertIn("gtest_discover_tests(test_login_refusal", fragment)
 
     def test_the_unit_recipe_builds_and_runs_it(self):
         justfile = read("justfile")

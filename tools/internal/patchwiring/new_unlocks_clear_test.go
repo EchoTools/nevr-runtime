@@ -130,7 +130,10 @@ func TestRegisteredInTheBuild(t *testing.T) {
 	t.Parallel()
 	cmake := read(t, "src/runtime/CMakeLists.txt")
 	mustContain(t, cmake, `"patch/new_unlocks_clear.cpp"`, "src/runtime/CMakeLists.txt")
-	mustContain(t, cmake, "add_executable(test_new_unlocks_clear tests/new_unlocks_clear_rules_test.cpp)", "src/runtime/CMakeLists.txt")
+	mustContain(t, cmake, "add_subdirectory(tests/native)", "src/runtime/CMakeLists.txt")
+	const fragment = "src/runtime/tests/native/new_unlocks_clear_test.cmake"
+	mustContain(t, read(t, fragment),
+		"add_executable(test_new_unlocks_clear ${CMAKE_SOURCE_DIR}/src/runtime/tests/new_unlocks_clear_rules_test.cpp)", fragment)
 	mustContain(t, read(t, "justfile"), "test_new_unlocks_clear.exe", "justfile")
 }
 

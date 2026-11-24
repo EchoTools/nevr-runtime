@@ -79,9 +79,11 @@ TEST(CliCheck, ValueFlagWithAValueIsAccepted) {
 }
 
 TEST(CliCheck, TelemetryRateMustBeANumberAboveZero) {
+  // The refusal names the flag, not the value: argv is echovr.exe, -server, -telemetry-rate, abc.
+  constexpr int kTelemetryRateIndex = 2;
   nevr_cli_check::Rejection out;
   ASSERT_TRUE(Line().Add(L"-server").Add(L"-telemetry-rate").Add(L"abc").Check(&out));
-  EXPECT_EQ(out.index, 1);
+  EXPECT_EQ(out.index, kTelemetryRateIndex);
   EXPECT_NE(out.why.find(L"abc"), std::wstring::npos);
 
   nevr_cli_check::Rejection zero;

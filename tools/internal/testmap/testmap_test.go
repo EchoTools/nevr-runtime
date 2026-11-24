@@ -299,8 +299,9 @@ func TestEncodeSortsTheListsWithoutChangingTheMap(t *testing.T) {
 	}
 }
 
-// The places a combat test fragment lives (src/combat/CMakeLists.txt globs the same two).
-var combatFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake"}
+// The places a test fragment lives: the combat core's two (src/combat/CMakeLists.txt globs the same two) and the runtime's
+// native tests (src/runtime/tests/native/CMakeLists.txt globs the same one).
+var testFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake", "src/runtime/tests/native/*.cmake"}
 
 // trackedFiles returns the repository's tracked files: as a set, the set of their directories, and as a list.
 func trackedFiles(t *testing.T, root string) (tracked, direct map[string]bool, list []string) {
@@ -358,9 +359,10 @@ func TestTheRepositoryMapNamesRealTests(t *testing.T) {
 		}
 	}
 	var cmake []byte
-	// The combat core's test fragments (src/combat/CMakeLists.txt includes each) define the targets of their gtest ids.
+	// The test fragments (src/combat/CMakeLists.txt and src/runtime/tests/native/CMakeLists.txt include each) define the
+	// targets of their gtest ids.
 	files := []string{"src/runtime/CMakeLists.txt", "src/core/maps.cmake"}
-	for _, pattern := range combatFragmentPatterns {
+	for _, pattern := range testFragmentPatterns {
 		found, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			t.Fatal(err)
@@ -401,7 +403,7 @@ func TestTheRepositoryMapNamesRealTests(t *testing.T) {
 		case m.Targets[id] != nil:
 		case kind == KindGTest:
 			if !regexp.MustCompile(`add_executable\(` + regexp.QuoteMeta(name) + `\b`).Match(cmake) {
-				t.Errorf("%s is not an add_executable of src/runtime/CMakeLists.txt, src/core/maps.cmake or a combat test fragment", id)
+				t.Errorf("%s is not an add_executable of src/runtime/CMakeLists.txt, src/core/maps.cmake or a test fragment", id)
 			}
 		case kind == KindJust:
 			if !recipes[name] {

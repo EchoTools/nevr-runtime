@@ -220,6 +220,9 @@ if(NEVR_HOST_UNIT_TESTS)
   endforeach()
   add_subdirectory(sdk)
   add_subdirectory(src/combat)
+  # The runtime's own tests that compile no Windows header, one fragment per target (src/runtime/tests/native/CMakeLists.txt):
+  # only that directory of src/runtime is configured here, never the runtime, protobuf or the defaults header.
+  add_subdirectory(src/runtime/tests/native)
   # Every combat test source, src/combat/**/tests/*_test.cpp, is built natively as well (a new one is a .cpp, no fragment). A source a
   # fragment already builds is that fragment's target, never a second one; a source named in NEVR_NATIVE_UNIT_EXCLUSIONS
   # (src/combat/tests/native_unit_exclusions.cmake, one reason per entry) is not built on the host.

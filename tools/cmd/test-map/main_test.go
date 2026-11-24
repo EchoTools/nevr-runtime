@@ -323,6 +323,68 @@ func TestACombatFragmentsExecutableTheTreeLacksIsCoveredByTheSourcesBesideIt(t *
 	}
 }
 
+// A runtime native fragment (src/runtime/tests/native/<stem>_test.cmake) names a GTest executable: the executable's inputs and
+// the fragment itself are covered by it, as a combat fragment's are.
+func TestARuntimeNativeFragmentNamesAGTestAndIsCoveredByIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/runtime/tests/native/e_test.cmake", "add_executable(test_e ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_e.cpp)\n")
+	f.write("src/runtime/tests/test_e.cpp", "")
+	f.write("src/runtime/patch/e_rules.h", "")
+	f.track()
+	f.ninjaOut(fakeTree, "targets all", "bin/test_e.exe: CXX_EXECUTABLE_LINKER__test_e\n")
+	f.ninjaOut(fakeTree, "inputs bin/test_e.exe", f.abs("src/runtime/tests/test_e.cpp")+
+		"\nsrc/runtime/tests/native/CMakeFiles/test_e.dir/__/test_e.cpp.obj\n")
+	f.ninjaOut(fakeTree, "deps", "src/runtime/tests/native/CMakeFiles/test_e.dir/__/test_e.cpp.obj: #deps 1, deps mtime 1 (VALID)\n"+
+		"    "+f.abs("src/runtime/patch/e_rules.h")+"\n")
+	m := f.mapper(t)
+	if err := m.gtests(); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/runtime/tests/native/e_test.cmake", "src/runtime/tests/test_e.cpp", "src/runtime/patch/e_rules.h"} {
+		if !m.cov[file]["gtest:test_e"] {
+			t.Errorf("%s is not covered by gtest:test_e: %v", file, m.cov.ids(file))
+		}
+	}
+	if len(m.fallbacks) != 0 {
+		t.Errorf("an executable the tree has fell back to its sources: %v", m.fallbacks)
+	}
+}
+
+// A runtime native fragment's executable the tree does not have is covered by the source its block names. Only a .cmake file
+// directly in src/runtime/tests/native is a fragment: its CMakeLists.txt, a file one directory below it and a .cmake file
+// beside it are not read.
+func TestARuntimeNativeFragmentsExecutableTheTreeLacksIsCoveredByTheSourceItNames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/runtime/tests/native/g_test.cmake", "add_executable(test_g ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_g.cpp)\n")
+	f.write("src/runtime/tests/test_g.cpp", "")
+	f.write("src/runtime/tests/native/CMakeLists.txt", "add_executable(test_q ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_g.cpp)\n")
+	f.write("src/runtime/tests/native/sub/r_test.cmake", "add_executable(test_r ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_g.cpp)\n")
+	f.write("src/runtime/tests/s_test.cmake", "add_executable(test_s ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_g.cpp)\n")
+	f.track()
+	m := f.mapper(t)
+	if err := m.gtests(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"gtest:test_q", "gtest:test_r", "gtest:test_s"} {
+		for file, ids := range m.cov {
+			if ids[id] {
+				t.Errorf("%s is covered by %s, though no test fragment names it", file, id)
+			}
+		}
+	}
+	if !m.cov["src/runtime/tests/test_g.cpp"]["gtest:test_g"] {
+		t.Errorf("the source of test_g is not covered by it: %v", m.cov.ids("src/runtime/tests/test_g.cpp"))
+	}
+	if !m.cov["src/runtime/tests/native/g_test.cmake"]["gtest:test_g"] {
+		t.Errorf("the fragment of test_g is not covered by it: %v", m.cov.ids("src/runtime/tests/native/g_test.cmake"))
+	}
+	if len(m.fallbacks) != 1 || m.fallbacks[0] != "test_g" {
+		t.Errorf("fallbacks = %v, want [test_g]", m.fallbacks)
+	}
+}
+
 // A Quest group is covered by its own preset's targets only: a file only the whole build compiles is not its.
 func TestAQuestGroupTakesOnlyItsPresetsTargetClosure(t *testing.T) {
 	t.Parallel()

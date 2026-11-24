@@ -82,6 +82,10 @@ const (
 	currentListDirToken = "${CMAKE_CURRENT_LIST_DIR}/"
 )
 
+// The runtime's tests that compile no Windows header are fragments too, src/runtime/tests/native/<stem>_test.cmake, which
+// src/runtime/tests/native/CMakeLists.txt includes in the MinGW build and in the host build: each names its own GTest executable.
+const runtimeNativeFragmentDir = "src/runtime/tests/native"
+
 // buildNinjaTarget is the ninja target `just build` builds in the mingw tree: everything, so every file it compiles is the
 // build target's (the shipped DLLs, the libovr stub, the test fixtures alike).
 const buildNinjaTarget = "all"
@@ -389,7 +393,7 @@ func (m *mapper) readRepo(rel string) (string, error) {
 
 // gtests covers each GTest executable's files: its ninja inputs and their header dependencies. An executable the tree does
 // not have (added since the last build) is covered by the sources its add_executable block names. The executables are the
-// add_executable blocks of src/runtime/CMakeLists.txt, src/core/maps.cmake and each combat test fragment.
+// add_executable blocks of src/runtime/CMakeLists.txt, src/core/maps.cmake and each test fragment (isTestFragment).
 func (m *mapper) gtests() error {
 	dir, have, err := m.treeOrAbsent(testmap.DefaultPreset, "just build")
 	if err != nil {
@@ -408,7 +412,7 @@ func (m *mapper) gtests() error {
 		sources = append(sources, cmakeText{file, text})
 	}
 	for _, f := range m.tracked {
-		if !isCombatFragment(f) {
+		if !isTestFragment(f) {
 			continue
 		}
 		text, err := m.readRepo(f)
@@ -421,7 +425,7 @@ func (m *mapper) gtests() error {
 		for _, sub := range addExecutableRe.FindAllStringSubmatch(src.text, -1) {
 			name, body := sub[executableNameGroup], sub[executableBodyGroup]
 			id := testmap.KindGTest + ":" + name
-			if isCombatFragment(src.file) {
+			if isTestFragment(src.file) {
 				m.cov.add(src.file, id) // the fragment is the test's own build file: a change to it is run by the test it defines
 			}
 			if !have {
@@ -454,9 +458,16 @@ func (m *mapper) gtests() error {
 	return nil
 }
 
-// isCombatFragment reports whether f is a combat test fragment: a .cmake file in a tests directory under src/combat.
-func isCombatFragment(f string) bool {
-	return strings.HasPrefix(f, srcCombat) && strings.HasSuffix(f, cmakeSuffix) && path.Base(path.Dir(f)) == combatFragmentDir
+// isTestFragment reports whether f is a test fragment: a combat test fragment (a .cmake file in a tests directory under
+// src/combat) or a runtime native fragment (a .cmake file directly in src/runtime/tests/native).
+func isTestFragment(f string) bool {
+	if !strings.HasSuffix(f, cmakeSuffix) {
+		return false
+	}
+	if strings.HasPrefix(f, srcCombat) && path.Base(path.Dir(f)) == combatFragmentDir {
+		return true
+	}
+	return path.Dir(f) == runtimeNativeFragmentDir
 }
 
 // build covers every input of `just build`'s ninja target with the build target.

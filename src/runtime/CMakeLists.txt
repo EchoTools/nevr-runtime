@@ -1714,25 +1714,6 @@ if(BUILD_TESTING)
     endif()
     gtest_discover_tests(test_session_unregister DISCOVERY_MODE PRE_TEST)
 
-    # co-op AI diagnostic (issue #63): the pure decisions behind patch/coop_ai_trace.cpp.
-    add_executable(test_coop_ai_trace tests/test_coop_ai_trace.cpp)
-    target_include_directories(test_coop_ai_trace PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_coop_ai_trace PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_coop_ai_trace DISCOVERY_MODE PRE_TEST)
-
-    # #954 frame-time probe: the PURE half (frame/frame_stats.h: ring, window math, return-address predicate,
-    # ovrPerfStats extraction, log lines). The hook and the log call (frame_stats.cpp) are not linked here.
-    add_executable(test_frame_stats tests/test_frame_stats.cpp)
-    target_include_directories(test_frame_stats PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_frame_stats PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_frame_stats DISCOVERY_MODE PRE_TEST)
-
-    # The build's language standard: this binary fails to compile below C++23 (std::expected, the __cplusplus assert).
-    add_executable(test_cxx_standard tests/test_cxx_standard.cpp)
-    target_include_directories(test_cxx_standard PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_cxx_standard PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_cxx_standard DISCOVERY_MODE PRE_TEST)
-
     add_executable(test_xpid_patch tests/test_xpid_patch.cpp)
     target_include_directories(test_xpid_patch PRIVATE
       ${CMAKE_SOURCE_DIR}/src
@@ -1856,13 +1837,6 @@ if(BUILD_TESTING)
     target_include_directories(test_yaml_config PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_yaml_config PRIVATE GTest::gtest GTest::gtest_main nevr::plugin_sdk)
     gtest_discover_tests(test_yaml_config DISCOVERY_MODE PRE_TEST)
-
-    # The equipment station's icon-key tables (runtime/combat/station_icon_keys.h): header-only data VeilNet binary-searches.
-    add_executable(test_station_icon_keys tests/test_station_icon_keys.cpp)
-    set_source_files_properties(tests/test_station_icon_keys.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_station_icon_keys PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_station_icon_keys PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_station_icon_keys DISCOVERY_MODE PRE_TEST)
 
     # Stable C-string storage and direct config-accessor failure-boundary tests.
     add_executable(test_service_config
@@ -2122,20 +2096,6 @@ if(BUILD_TESTING)
     target_link_libraries(test_credential_cache_check PRIVATE nevr::plugin_sdk
       GTest::gtest GTest::gtest_main nlohmann_json::nlohmann_json)
     gtest_discover_tests(test_credential_cache_check DISCOVERY_MODE PRE_TEST)
-
-    # #520: which game socket is config, login or matchmaker (compat/socket_role.h): header only, pure.
-    add_executable(test_socket_role tests/test_socket_role.cpp)
-    set_source_files_properties(tests/test_socket_role.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_socket_role PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_socket_role PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_socket_role DISCOVERY_MODE PRE_TEST)
-
-    # #1254: what a refused login does (compat/login_refusal.h): header only, pure.
-    add_executable(test_login_refusal tests/test_login_refusal.cpp)
-    set_source_files_properties(tests/test_login_refusal.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_login_refusal PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_login_refusal PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_login_refusal DISCOVERY_MODE PRE_TEST)
 
     # ADR 0048 decision 9: the session pin's login entries as the PC login carries them, and the pure RegistrationEntries
     # (the registration does not carry them yet: KNOWN-WRONG #2796). The pure part is core/map_session_pin.cpp, in nevr_core;
@@ -2518,89 +2478,6 @@ if(BUILD_TESTING)
       nlohmann_json::nlohmann_json)
     gtest_discover_tests(test_lobby_settings_hook DISCOVERY_MODE PRE_TEST)
 
-    # test_deadlock_monitor.cpp: the monitor thread loop (patch/deadlock_monitor_loop.h), the one the hook runs.
-    add_executable(test_deadlock_monitor tests/test_deadlock_monitor.cpp)
-    target_include_directories(test_deadlock_monitor PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_deadlock_monitor PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_deadlock_monitor DISCOVERY_MODE PRE_TEST)
-
-    # test_party_follow_dedup.cpp (#1413): the lobby join state (compat/lobby_join_state.h) and the follow decision
-    # (patch/party_follow_dedup_rules.h). Both header-only, pure.
-    add_executable(test_party_follow_dedup tests/test_party_follow_dedup.cpp)
-    target_include_directories(test_party_follow_dedup PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_party_follow_dedup PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_party_follow_dedup DISCOVERY_MODE PRE_TEST)
-
-    # test_follow_record.cpp (#1413): the party-follow proceed run and the follow-decision tracker that the JoinPartyLobby
-    # and CanFollowParty hooks write from (patch/follow_record_rules.h). Header-only, pure.
-    add_executable(test_follow_record tests/test_follow_record.cpp)
-    target_include_directories(test_follow_record PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_follow_record PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_follow_record DISCOVERY_MODE PRE_TEST)
-
-    # test_lobby_failure_message.cpp (#1443, header-only patch/lobby_failure_message_rules.h): the service message on the
-    # error page for the lobby failure codes the game shows as a literal.
-    add_executable(test_lobby_failure_message tests/test_lobby_failure_message.cpp)
-    target_include_directories(test_lobby_failure_message PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_lobby_failure_message PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_lobby_failure_message DISCOVERY_MODE PRE_TEST)
-
-    # test_menu_version_label.cpp (#747, header-only patch/menu_version_label_rules.h).
-    add_executable(test_menu_version_label tests/test_menu_version_label.cpp)
-    set_source_files_properties(tests/test_menu_version_label.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_menu_version_label PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_menu_version_label PRIVATE nevr::plugin_sdk GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_menu_version_label DISCOVERY_MODE PRE_TEST)
-
-    # test_equipment_refire.cpp (#2121, header-only patch/equipment_refire_rules.h; the Quest host test compiles the same header).
-    add_executable(test_equipment_refire tests/test_equipment_refire.cpp)
-    set_source_files_properties(tests/test_equipment_refire.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_equipment_refire PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_equipment_refire PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_equipment_refire DISCOVERY_MODE PRE_TEST)
-
-    # new_unlocks_clear_rules_test.cpp (#2410, header-only patch/new_unlocks_clear_rules.h).
-    add_executable(test_new_unlocks_clear tests/new_unlocks_clear_rules_test.cpp)
-    set_source_files_properties(tests/new_unlocks_clear_rules_test.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_new_unlocks_clear PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_new_unlocks_clear PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_new_unlocks_clear DISCOVERY_MODE PRE_TEST)
-
-    # test_dronemuzzle_rules.cpp (#2337, header-only patch/dronemuzzle_rules.h; the Quest host test compiles the same header).
-    add_executable(test_dronemuzzle_rules tests/test_dronemuzzle_rules.cpp)
-    set_source_files_properties(tests/test_dronemuzzle_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_dronemuzzle_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_dronemuzzle_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_dronemuzzle_rules DISCOVERY_MODE PRE_TEST)
-
-    # test_powerboost_rules.cpp (#2339, header-only patch/powerboost_rules.h; the Quest host test compiles the same header).
-    add_executable(test_powerboost_rules tests/test_powerboost_rules.cpp)
-    set_source_files_properties(tests/test_powerboost_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_powerboost_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_powerboost_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_powerboost_rules DISCOVERY_MODE PRE_TEST)
-
-    # test_ec_rules.cpp (#2358, header-only patch/ec_rules.h; the Quest host test compiles the same header).
-    add_executable(test_ec_rules tests/test_ec_rules.cpp)
-    set_source_files_properties(tests/test_ec_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_ec_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_ec_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_ec_rules DISCOVERY_MODE PRE_TEST)
-
-    # test_dronekill_rules.cpp (#2359, header-only patch/dronekill_rules.h; the Quest host test compiles the same header).
-    add_executable(test_dronekill_rules tests/test_dronekill_rules.cpp)
-    set_source_files_properties(tests/test_dronekill_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_dronekill_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_dronekill_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_dronekill_rules DISCOVERY_MODE PRE_TEST)
-
-    # test_ecfx_rules.cpp (#2349, header-only patch/ecfx_rules.h; the Quest host test compiles the same header).
-    add_executable(test_ecfx_rules tests/test_ecfx_rules.cpp)
-    set_source_files_properties(tests/test_ecfx_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_ecfx_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_ecfx_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_ecfx_rules DISCOVERY_MODE PRE_TEST)
-
     # test_splash_skip.cpp (#962, header-only patch/splash_skip_rules.h).
     add_executable(test_splash_skip tests/test_splash_skip.cpp)
     set_source_files_properties(tests/test_splash_skip.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
@@ -2621,13 +2498,6 @@ if(BUILD_TESTING)
     target_include_directories(test_cmdline_strip PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_cmdline_strip PRIVATE GTest::gtest GTest::gtest_main nevr_core)
     gtest_discover_tests(test_cmdline_strip DISCOVERY_MODE PRE_TEST)
-
-    # test_cli_check.cpp (#1253, header-only lifecycle/cli_check.h over core/cli_flags.h and core/cli_option_value.h).
-    add_executable(test_cli_check tests/test_cli_check.cpp)
-    set_source_files_properties(tests/test_cli_check.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_include_directories(test_cli_check PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_cli_check PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_cli_check DISCOVERY_MODE PRE_TEST)
 
     # The custom-map probes' game-free half (probe/probe_logic.cpp): the config reader, the level diff, the P-SUBLEVEL matcher,
     # the P-SKEW client and the P-RULES store check. Nothing is hooked.
@@ -2771,12 +2641,6 @@ if(BUILD_TESTING)
     target_include_directories(test_veilnet_gate PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_veilnet_gate PRIVATE GTest::gtest GTest::gtest_main)
     gtest_discover_tests(test_veilnet_gate DISCOVERY_MODE PRE_TEST)
-
-    # #2242 (EchoCombat 82ad7ba): PAYLOAD SPEED, the payload PAUSE rule and the third row's text (runtime/combat/payload_speed_rules.h).
-    add_executable(test_payload_speed_rules tests/test_payload_speed_rules.cpp)
-    target_include_directories(test_payload_speed_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_payload_speed_rules PRIVATE GTest::gtest GTest::gtest_main)
-    gtest_discover_tests(test_payload_speed_rules DISCOVERY_MODE PRE_TEST)
 
     # #600: the PowerBoost values his release ships, for a key config.yaml leaves out (runtime/combat/shipped_settings.h).
     add_executable(test_combat_shipped_settings tests/test_combat_shipped_settings.cpp)
@@ -3272,5 +3136,10 @@ if(BUILD_TESTING)
     target_include_directories(test_crash_recovery PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_crash_recovery PRIVATE GTest::gtest GTest::gtest_main nevr::plugin_sdk nlohmann_json::nlohmann_json)
     gtest_discover_tests(test_crash_recovery DISCOVERY_MODE PRE_TEST)
+
+    # The runtime tests that compile no Windows header: one fragment per target in tests/native/ (its CMakeLists.txt says
+    # how). Here they build for MinGW and `just test-auth-unit` runs them under Wine; the root CMakeLists.txt's
+    # NEVR_HOST_UNIT_TESTS block adds the same directory, so `just test-native-unit` also builds and runs them natively.
+    add_subdirectory(tests/native)
   endif()
 endif()
