@@ -40,6 +40,11 @@ inline constexpr std::uint32_t kMatchLive = 0x2f;
 // The bytes a new session starts with (#2242, EchoCombat 2.0.3): LOADOUTS all, SERIES-10 ONLY off, POINT RATE and PAYLOAD SPEED
 // x1 (4 quarters), PAUSE off and nothing queued. The LOADOUTS byte is veilnet.cpp's LOADOUT_ALL, the mailbox's +11h.
 inline constexpr std::uint32_t kClassicShown = 0x11;
+// The ask bytes a page writes and VeilNet reads (veilnet.cpp CLASSIC_REQUESTS, CLASSIC_WANT, WANT_PAUSE): the count moves once per
+// ask, the ask's value is bit 0, and kWantPause marks a PAUSE ask. The podium's TEAM READY row writes them (podium_pages_rules.h).
+inline constexpr std::uint32_t kClassicRequests = 0x12;
+inline constexpr std::uint32_t kClassicWant = 0x13;
+inline constexpr std::uint32_t kWantPause = 0x20;
 inline constexpr std::uint32_t kChassisShown = 0x2C;
 inline constexpr std::uint32_t kPspeedShown = 0x31;
 inline constexpr std::uint32_t kPauseQueuedShown = 0x34;

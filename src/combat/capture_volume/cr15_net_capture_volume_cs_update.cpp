@@ -35,7 +35,7 @@
 // message handle returned by value from an inline (one orr x,#1<<32 i64 store); the CSymbol64 hashes read from the
 // aligned word before each tagged literal, declared hidden by address (DAT_032cf31a, DAT_02cb195a, DAT_032cf340,
 // DAT_032cf3d5, DAT_032cf3fe). No volatile, no asm labels.
-// PC vs Quest behaviour: PC's nevr-pm code cave at 0x140d649c6 (veilnet.cpp:2550,2598) scales capture progress
+// PC vs Quest behaviour: PC's nevr-pm code cave at 0x140d649c6 (veilnet.cpp:2551,2599) scales capture progress
 // (the dt read from the clock at +0x3c); Quest has no such patch, so this source is the unpatched game logic.
 #include <cstdint>
 #include <cstddef>

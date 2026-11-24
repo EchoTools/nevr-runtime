@@ -477,7 +477,8 @@ float *g_rules_total = nullptr;
 //: then the RULES page 2 state (tools/fix_rules_pages.py): +10 page shown, +11 LOADOUTS shown (0 ALL, 1 CLASSIC, 2 NEW),
 //: +12 requests, +13 the value asked for.
 constexpr uint32_t RULES_BELOW_PAGE_END = 0x140;
-constexpr uint32_t CLASSIC_SHOWN = nevr_combat::rules::kClassicShown, CLASSIC_REQUESTS = 0x12, CLASSIC_WANT = 0x13;
+constexpr uint32_t CLASSIC_SHOWN = nevr_combat::rules::kClassicShown, CLASSIC_REQUESTS = nevr_combat::rules::kClassicRequests,
+                   CLASSIC_WANT = nevr_combat::rules::kClassicWant;
 constexpr uint32_t STATION_CELLS = nevr_combat::rules::kStationCells;  // +14..+16: equipment station cells shown per gear type
 constexpr uint64_t CLASSIC_ITEMS = 4;           // each gear list's stock items come first
 uint8_t *g_rules = nullptr;                     // the RULES mailbox
@@ -587,7 +588,7 @@ constexpr ULONGLONG PAUSE_OK_DELAY_MS = 1000;
 constexpr uint64_t EVT_ALL_UPDATE_STATE = 0x2bcc9f98038227ffull;   // nevt_all_update_state
 constexpr uint64_t EVT_ALIGNMENT_CHANGED = 0x48f6befc619771a8ull;  // delegate_onlobbymemberalignmentchanged
 ULONGLONG g_live_since = 0;
-constexpr uint32_t WANT_PAUSE = 0x20;           // in +13: a PAUSE ask, bit 0 the value
+constexpr uint32_t WANT_PAUSE = nevr_combat::rules::kWantPause;  // in +13: a PAUSE ask, bit 0 the value
 
 // nEVR port (#2289): the match type comes from the session game type the runtime stores (combat/match_type.h), not from
 // the game's session log line, which echovr.exe logs and this module does not watch. The last privacy logged, so each

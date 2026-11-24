@@ -155,17 +155,17 @@ const CatAsk kCatAsks[] = {
      {.rule = mc::AskRule::kLoadout, .loadout = mc::Loadout::kNew}, {}},
     {"LOADOUT_ALL (veilnet.cpp, Tick, p.id <= LOADOUT_NEW)", "podium asks for the ALL loadout", false,
      {.rule = mc::AskRule::kLoadout, .loadout = mc::Loadout::kAll}, {}},
-    // SERIES-10 ONLY: WANT_CHASSIS (0x80, veilnet.cpp:487), bit 0 the value; Tick reads `p.id & WANT_CHASSIS`.
-    {"WANT_CHASSIS (veilnet.cpp:487, Tick)", "podium asks for SERIES-10 ONLY on", false,
+    // SERIES-10 ONLY: WANT_CHASSIS (0x80, veilnet.cpp:488), bit 0 the value; Tick reads `p.id & WANT_CHASSIS`.
+    {"WANT_CHASSIS (veilnet.cpp:488, Tick)", "podium asks for SERIES-10 ONLY on", false,
      {.rule = mc::AskRule::kSeries10Only, .on = true}, {}},
-    // POINT RATE: WANT_RATE (0x40, veilnet.cpp:498), the value in quarters in id >> 8, taken when kRateSteps holds it (Tick).
-    {"WANT_RATE (veilnet.cpp:498, Tick, kRateSteps)", "podium asks for POINT RATE at 10 quarters", false,
+    // POINT RATE: WANT_RATE (0x40, veilnet.cpp:499), the value in quarters in id >> 8, taken when kRateSteps holds it (Tick).
+    {"WANT_RATE (veilnet.cpp:499, Tick, kRateSteps)", "podium asks for POINT RATE at 10 quarters", false,
      {.rule = mc::AskRule::kRate, .quarters = kHighestQuarters}, {}},
-    // PAUSE: WANT_PAUSE (0x20, veilnet.cpp:590), bit 0 the value; Tick reads `(p.id & WANT_CHASSIS|WANT_RATE|WANT_PAUSE) == WANT_PAUSE`.
-    {"WANT_PAUSE (veilnet.cpp:590, Tick)", "podium asks for PAUSE on", false,
+    // PAUSE: WANT_PAUSE (0x20, veilnet.cpp:591), bit 0 the value; Tick reads `(p.id & WANT_CHASSIS|WANT_RATE|WANT_PAUSE) == WANT_PAUSE`.
+    {"WANT_PAUSE (veilnet.cpp:591, Tick)", "podium asks for PAUSE on", false,
      {.rule = mc::AskRule::kPause, .on = true}, {}},
-    // MAP: WANT_MAP (0x20000000, veilnet.cpp:614) | map index 0..3, taken as a map ask in any privacy (Tick).
-    {"WANT_MAP (veilnet.cpp:614, Tick)", "podium asks for map 3 (SURGE)", true, {}, {.map = kHighestMap}},
+    // MAP: WANT_MAP (0x20000000, veilnet.cpp:615) | map index 0..3, taken as a map ask in any privacy (Tick).
+    {"WANT_MAP (veilnet.cpp:615, Tick)", "podium asks for map 3 (SURGE)", true, {}, {.map = kHighestMap}},
 };
 
 TEST(MatchControlAsks, EachOfCatsAsksIsCarriedByItsCombatAsk) {
