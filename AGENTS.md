@@ -37,7 +37,7 @@ step points to the skill and does not repeat it. Each skill has a Go consumer in
 - `verify-published-release`: a release is published and its bytes must be proven before anyone tests it (consumer `release-verify`).
 - `file-or-close-issue`: a defect is found and not fixed in the same turn, or an issue is being closed (consumer `issue-prose`).
 
-`merge-cleanup`, `nevr-work`, `design-multiplatform-feature` and `repo-hygiene` are skills too (after a landing; at the start of any task; when designing or changing a feature that must work on more than one platform, or before writing platform-specific code; at the start and end of work in a repo, or a cleanup of it) and have no consumer of this kind; so do the seam skills `nevr-builder`, `nevr-test-row`, `nevr-reconstruct`, `nevr-hook-bind`, `nevr-combat-message`, `nevr-combat-rule` and `nevr-cat-removal`, which a builder loads to build one seam of a seam list (each description names its moment).
+`merge-cleanup`, `nevr-work`, `design-multiplatform-feature`, `repo-hygiene` and `merge-fold` are skills too (after a landing; at the start of any task; when designing or changing a feature that must work on more than one platform, or before writing platform-specific code; at the start and end of work in a repo, or a cleanup of it; when a MERGE-verified piece is folded onto the local release branch) and have no consumer of this kind; so do the seam skills `nevr-builder`, `nevr-test-row`, `nevr-reconstruct`, `nevr-hook-bind`, `nevr-combat-message`, `nevr-combat-rule` and `nevr-cat-removal`, which a builder loads to build one seam of a seam list (each description names its moment).
 
 ## How an agent works here
 
@@ -65,6 +65,7 @@ These seven rules come before every other rule in this file. Each carries its re
 | Diagnose a failure | "Analysis: read what the program wrote, before anything else" |
 | Open an issue or post anything public | "Documentation, plans and findings", `docs/standards/planning.md` |
 | Tag, release or deploy | `RELEASING.md`, "Production Deployment" |
+| Fold a MERGE-verified piece onto the local release branch (never a push) | `.claude/skills/merge-fold/SKILL.md` (skill `merge-fold`) |
 
 - **Recover a session.** At the start of a session, and after a context summary, rebuild the state with commands and act on what they print: `git fetch origin main`; `git worktree list`; for each worktree the ledger (`$REAP_LEDGER`) credits to your seat, `git -C <worktree> status --porcelain` and `git -C <worktree> log --oneline origin/main..HEAD`; then the unit's issue, when it has one. A worktree with commits ahead of `origin/main` and a clean status is at its quick check, its review or "Landing": take that step. Uncommitted changes in your own worktree are an unfinished tranche: read the diff, finish it, commit it.
 
