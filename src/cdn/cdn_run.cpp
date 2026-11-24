@@ -119,10 +119,15 @@ void ReportRefusals(Env& env, const Manifest& manifest, const char* source) {
   }
 }
 
+}  // namespace
+
+namespace detail {
+
 // The package's own `scripts` list for `combat_content` (combat_script_bundle.h), read into a manifest that lists none for the label, whichever
-// key answered: the default key's manifest, or the v1 manifest the client falls back to on a 404 for it. One record says what it did, so a
-// run's log shows the four scripts resolving with no `scripts` list in the manifest. `source` is "boot" (the saved copy, whose key is not
-// kept) or "fetch" (the manifest the fetch read).
+// key answered: the default key's manifest, or the v1 manifest the client falls back to on a 404 for it. The rule is the manifest's content,
+// not its key, and the demand resolve, the fetch and the boot mount all apply it (cdn_run.h). One record says what it did, so a run's log
+// shows the four scripts resolving with no `scripts` list in the manifest. `source` is "boot" (the saved copy, whose key is not kept),
+// "fetch" or "demand" (the manifest each one read).
 void UseBundledScripts(Env& env, Manifest& manifest, const Platform& platform, const char* source) {
   const BundleOutcome o = ApplyBundledScripts(manifest, platform, kBundleLabel, kCombatScripts, kCombatScriptCount);
   if (*o.skipped != '\0') {
@@ -141,10 +146,6 @@ void UseBundledScripts(Env& env, Manifest& manifest, const Platform& platform, c
              {"consequence", withheld ? "a bundled script has no valid stock_sha256: its label stays off, as without the bundle"
                                       : "the label's scripts are copied on this device from the player's own stock files; no script byte travels"}});
 }
-
-}  // namespace
-
-namespace detail {
 
 // The gate's refusals for a manifest, with no event: what GatedPolicy applies and reports. The registrar runs first, so the gate knows
 // what it held.
@@ -546,7 +547,7 @@ bool MountStore(Env& env, const RunConfig& config, const Limits& limits, Store* 
     return finish(false);
   }
   ReportRefusals(env, manifest, "boot");
-  UseBundledScripts(env, manifest, config.platform, "boot");
+  detail::UseBundledScripts(env, manifest, config.platform, "boot");
   const std::uint64_t mountStarted = env.NowMs();
   std::vector<GatedLabel> gated;
   const Policy policy = detail::GatedPolicy(env, config, manifest, "boot", &gated);
@@ -959,7 +960,7 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
   Manifest& manifest = loaded.manifest;
   // The package's scripts list stands in wherever the manifest lists none for the label, whichever key answered: the boot mount applies the
   // same rule to the saved manifest (MountStore), so one manifest gets one answer in both places (combat_script_bundle.h).
-  UseBundledScripts(env, manifest, config.platform, "fetch");
+  detail::UseBundledScripts(env, manifest, config.platform, "fetch");
   const std::string& body = loaded.body;
   const long httpStatus = loaded.http_status;
   const std::string& manifestUrl = loaded.url;

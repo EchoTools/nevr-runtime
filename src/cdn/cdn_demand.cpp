@@ -339,6 +339,9 @@ DemandResult ResolveDemand(Env& env, const RunConfig& base, const DemandInput& i
     r.reason = reasonOf(loaded.stopped);
     return finish(std::move(r));
   }
+  // The package's scripts list for combat_content, by the same rule as the boot mount and the fetch (cdn_run.h): a manifest that lists no
+  // scripts for the label gets the rows, whichever key answered, before the gate reads the manifest.
+  detail::UseBundledScripts(env, loaded.manifest, config.platform, "demand");
   const Manifest& manifest = loaded.manifest;
   std::unique_ptr<Store> store = detail::OpenStoreLogged(env, config.dir, limits, "demand");
 

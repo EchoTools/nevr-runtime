@@ -257,6 +257,12 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
 // record). `config` takes the key that answered. The one place the 404 rule lives: FetchAndMount and ResolveDemand both call it.
 ManifestLoad FetchManifestOrLegacy(Env& env, RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going);
 
+// The package's `scripts` list for `combat_content` (combat_script_bundle.h), added to a manifest that lists none for the label. The rule
+// is the manifest's content, whichever key answered: the boot mount, the fetch and the demand resolve each call it on the manifest they
+// read (`source` is "boot", "fetch" or "demand"; the cdn_scripts_bundle record names it). Its rows are checked against the stock files
+// by stock_sha256 before any copy (cdn_script_gate.h).
+void UseBundledScripts(Env& env, Manifest& manifest, const Platform& platform, const char* source);
+
 }  // namespace detail
 
 // Worker half. `keep_going` returning false ends it at the next boundary (shutdown).

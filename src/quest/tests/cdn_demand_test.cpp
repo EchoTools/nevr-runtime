@@ -19,6 +19,7 @@
 #include "cdn/cdn_demand.h"
 #include "cdn/cdn_run.h"
 #include "cdn/cdn_service.h"
+#include "cdn/combat_script_bundle.h"
 #include "core/combat_level_class.h"
 #include "core/resource_shadow.h"
 #include "quest/tests/cdn_fake_env.h"
@@ -96,6 +97,7 @@ constexpr std::size_t kThree = 3;
 constexpr std::size_t kFour = 4;
 constexpr std::size_t kFive = 5;
 constexpr std::size_t kSeven = 7;
+constexpr std::size_t kNeutronRow = 3;  // nc::kCombatScripts[3]: the Neutron copy of the stock barrier (cdn/combat_script_bundle.h)
 
 // ── archive bodies ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -148,6 +150,18 @@ Item AssetItem(const std::string& label, std::uint64_t name, char fill) {
   it.type = kAssetType;
   it.name = name;
   it.frame = MakeFrame(kAssetBytes, kAssetFrameBytes, fill);
+  it.bytes = kAssetBytes;
+  Seal(&it);
+  return it;
+}
+
+// A script record of the label: a frame of its own, typed as a script, so the label names it (the bundle matches by name).
+Item ScriptItem(const std::string& label, std::uint64_t name) {
+  Item it;
+  it.label = label;
+  it.type = nevr_resource_sets::kScriptType;
+  it.name = name;
+  it.frame = MakeFrame(kAssetBytes, kAssetFrameBytes, 'h');
   it.bytes = kAssetBytes;
   Seal(&it);
   return it;
@@ -886,6 +900,28 @@ void ThePublishedSetIsToldToTheDemandSeam() {
   QCHECK(told == 0);
 }
 
+// ── the package's scripts list for combat_content (brief 14; cdn/combat_script_bundle.h) ──────────────────────────────────────
+
+// A combat session whose manifest lists no scripts for combat_content gets the package's rows, as the boot and fetch paths give them.
+// The label's one script record is the Neutron row (kCombatScripts[kNeutronRow]), so one row is added and the demand's own record
+// says so (source demand). Without the call in the demand resolve this record is never written.
+void ACombatDemandWhoseManifestListsNoScriptsGetsTheBundle() {
+  Set s;
+  s.items.push_back(ScriptItem(kCombat, nc::kCombatScripts[kNeutronRow].name));
+  FakeEnv env;
+  s.Serve(env);
+  Captured got;
+  const nc::DemandResult r = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoCombat), nullptr, got.Sink(), [] { return true; });
+  QCHECK(r.ok);
+  const cdn_test::Record* rec = env.FindRecord("cdn_scripts_bundle", "source", "demand");
+  QCHECK(rec != nullptr);
+  if (rec != nullptr) {
+    QCHECK(rec->Get("result") == "applied");
+    QCHECK(rec->Get("label") == kCombat);
+    QCHECK(rec->Get("scripts") == "1");
+  }
+}
+
 // ── the modes' levels (LevelsOfMode, RootLevels) ───────────────────────────────────────────────────────────────────────────
 
 bool Contains(const std::vector<std::uint64_t>& v, std::uint64_t x) {
@@ -1039,6 +1075,7 @@ int main() {
   TheDemandResolveNeverSavesTheManifest();
   TheSecondSessionPublishesItsOwnSet();
   ThePublishedSetIsToldToTheDemandSeam();
+  ACombatDemandWhoseManifestListsNoScriptsGetsTheBundle();
   AHeldObjectAtAnotherSizeIsRefusedNotServed();
   ReadFrameOfAnUnheldObjectIsRefused();
   AnUnreachableCdnResolvesFromTheSavedManifestAndAWarmStore();
