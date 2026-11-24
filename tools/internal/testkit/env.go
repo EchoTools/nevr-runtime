@@ -34,15 +34,24 @@ const safeDirectoryKey = "safe.directory"
 // prefix, so the setting covers what is under the work root and nothing else.
 const safeDirectoryGlob = "*"
 
+// SafeDirectoryRootEnv names the work root that the safe.directory scope is taken from when it is not the work root of
+// the command's own environment. cmd/test-go-tools starts go test with its scratch folder as NEVR_RUNTIME_WORK_ROOT, so
+// the tests' files stay out of the real work root, and passes the real work root here, for the scope only (#2813).
+const SafeDirectoryRootEnv = "NEVR_TEST_SAFE_DIRECTORY_ROOT"
+
 // SafeDirectory is the scope of safe.directory for a command started by a caller whose environment getenv reads:
-// <work root>/*, the work root named by internal/runroot.WorkRoot (NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside
-// the main checkout of the current directory). ok is false when no work root can be named, or when it is the
-// filesystem root, whose scope "/*" would be every path, as wide as "*" alone; the setting is then left out. The value
-// is never "*" alone.
+// <work root>/*, where the work root is SafeDirectoryRootEnv when getenv has it, else the work root named by
+// internal/runroot.WorkRoot (NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout of the current
+// directory). ok is false when no work root can be named, or when it is the filesystem root, whose scope "/*" would be
+// every path, as wide as "*" alone; the setting is then left out. The value is never "*" alone.
 func SafeDirectory(getenv func(string) string) (scope string, ok bool) {
-	root, err := runroot.WorkRoot(getenv)
-	if err != nil {
-		return "", false
+	root := getenv(SafeDirectoryRootEnv)
+	if root == "" {
+		named, err := runroot.WorkRoot(getenv)
+		if err != nil {
+			return "", false
+		}
+		root = named
 	}
 	root = filepath.Clean(root)
 	if root == string(filepath.Separator) {

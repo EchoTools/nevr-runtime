@@ -199,7 +199,9 @@ func testTools(opts options, ctx context.Context, args []string, getenv func(str
 			log.Warn("run root not removed", "error", err.Error())
 		}
 	}()
-	var forwarded []string
+	// The real work root reaches go test for its safe.directory scope only (#2813): the child's NEVR_RUNTIME_WORK_ROOT is
+	// the scratch folder made above, and a test's git must still read a repository under the real root.
+	forwarded := []string{testkit.SafeDirectoryRootEnv + "=" + wr}
 	if v := getenv(stockDataEnv); v != "" {
 		forwarded = append(forwarded, stockDataEnv+"="+v)
 	}
