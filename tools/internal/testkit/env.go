@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/runroot"
 )
 
 // gitConfig is the configuration every command gets through GIT_CONFIG_COUNT: a fixed identity, and no signing, so a
@@ -21,13 +23,43 @@ var gitConfig = [][2]string{
 	{"init.defaultBranch", "main"},
 }
 
+// safeDirectoryKey is the one git setting of the environment that depends on the machine: safe.directory, scoped to the
+// caller's work root (SafeDirectory). It goes after gitConfig's, at index len(gitConfig). GIT_CONFIG_GLOBAL=/dev/null
+// drops the user configuration where a machine allows a worktree another account owns, so without it git refuses such
+// a worktree under the work root ("detected dubious ownership", exit 128) in every test that runs git there. The same
+// setting, with the same scope, is tools/run_tool_tests.py's safe_directory for the Python tests.
+const safeDirectoryKey = "safe.directory"
+
+// safeDirectoryGlob is the last element of the scope: git matches a safe.directory value that ends in "/*" as a path
+// prefix, so the setting covers what is under the work root and nothing else.
+const safeDirectoryGlob = "*"
+
+// SafeDirectory is the scope of safe.directory for a command started by a caller whose environment getenv reads:
+// <work root>/*, the work root named by internal/runroot.WorkRoot (NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside
+// the main checkout of the current directory). ok is false when no work root can be named, or when it is the
+// filesystem root, whose scope "/*" would be every path, as wide as "*" alone; the setting is then left out. The value
+// is never "*" alone.
+func SafeDirectory(getenv func(string) string) (scope string, ok bool) {
+	root, err := runroot.WorkRoot(getenv)
+	if err != nil {
+		return "", false
+	}
+	root = filepath.Clean(root)
+	if root == string(filepath.Separator) {
+		return "", false
+	}
+	return filepath.Join(root, safeDirectoryGlob), true
+}
+
 // Env returns the environment for a command a test starts, as exec.Cmd.Env wants it. It starts from nothing: the
 // caller's variables do not reach the command, except PATH, which a command is found through, and the Go build and
 // module caches (GOCACHE and GOMODCACHE, as the caller's go resolves them: they are build caches, not user
 // configuration, and a go command started with empty ones builds cold, 26 s against 1.6 s for this module). It sets:
 //
 //   - GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1 and GIT_TERMINAL_PROMPT=0, and the identity and the
-//     commit.gpgsign=false, tag.gpgsign=false and init.defaultBranch=main of gitConfig through GIT_CONFIG_COUNT;
+//     commit.gpgsign=false, tag.gpgsign=false and init.defaultBranch=main of gitConfig through GIT_CONFIG_COUNT, then
+//     safe.directory scoped to the caller's work root (SafeDirectory, read from the caller's environment, not from the
+//     NEVR_RUNTIME_WORK_ROOT set below), left out when no work root can be named;
 //   - HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME, NEVR_RUNTIME_WORK_ROOT and TMPDIR, each an existing
 //     directory of its own below t.TempDir().
 //
@@ -71,8 +103,12 @@ func EnvAt(root string, getenv func(string) string, goBin string, extra ...strin
 	e.set("GIT_CONFIG_GLOBAL", "/dev/null")
 	e.set("GIT_CONFIG_NOSYSTEM", "1")
 	e.set("GIT_TERMINAL_PROMPT", "0")
-	e.set("GIT_CONFIG_COUNT", strconv.Itoa(len(gitConfig)))
-	for i, kv := range gitConfig {
+	config := gitConfig
+	if scope, ok := SafeDirectory(getenv); ok {
+		config = append(config[:len(config):len(config)], [2]string{safeDirectoryKey, scope})
+	}
+	e.set("GIT_CONFIG_COUNT", strconv.Itoa(len(config)))
+	for i, kv := range config {
 		e.set("GIT_CONFIG_KEY_"+strconv.Itoa(i), kv[0])
 		e.set("GIT_CONFIG_VALUE_"+strconv.Itoa(i), kv[1])
 	}

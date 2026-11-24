@@ -419,3 +419,144 @@ func TestEnvAsksGoAgainWhenTheCallersEnvironmentChanges(t *testing.T) {
 		}
 	}
 }
+
+// gitRefusesDubiousOwner is git's exit code when its ownership check refuses a repository ("detected dubious
+// ownership"): the red this scope exists for.
+const gitRefusesDubiousOwner = 128
+
+// gitConfigPairs reads the GIT_CONFIG_KEY_n/VALUE_n pairs of env up to its GIT_CONFIG_COUNT, in order, as key=value.
+func gitConfigPairs(t *testing.T, env []string) []string {
+	t.Helper()
+	text, ok := lookup(env, "GIT_CONFIG_COUNT")
+	if !ok {
+		t.Fatal("GIT_CONFIG_COUNT is not set")
+	}
+	count, err := strconv.Atoi(text)
+	if err != nil {
+		t.Fatalf("GIT_CONFIG_COUNT = %q: %v", text, err)
+	}
+	var pairs []string
+	for i := range count {
+		k, _ := lookup(env, "GIT_CONFIG_KEY_"+strconv.Itoa(i))
+		v, _ := lookup(env, "GIT_CONFIG_VALUE_"+strconv.Itoa(i))
+		pairs = append(pairs, k+"="+v)
+	}
+	return pairs
+}
+
+// fixedGitConfig is gitConfig as key=value, the settings every environment has before the scoped one.
+func fixedGitConfig() []string {
+	var pairs []string
+	for _, kv := range gitConfig {
+		pairs = append(pairs, kv[0]+"="+kv[1])
+	}
+	return pairs
+}
+
+func TestEnvAtScopesSafeDirectoryToTheCallersWorkRootAfterTheFixedSettings(t *testing.T) {
+	t.Parallel()
+	vars := map[string]string{"NEVR_RUNTIME_WORK_ROOT": "/elsewhere/work"}
+	env, err := EnvAt(t.TempDir(), func(k string) string { return vars[k] }, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join(append(fixedGitConfig(), "safe.directory=/elsewhere/work/*"), "\n")
+	if got := strings.Join(gitConfigPairs(t, env), "\n"); got != want {
+		t.Errorf("git config pairs:\n%s\nwant:\n%s", got, want)
+	}
+	// The command's own NEVR_RUNTIME_WORK_ROOT is the kit's directory; the scope is the caller's work root, not that one.
+	if own, _ := lookup(env, "NEVR_RUNTIME_WORK_ROOT"); own == "/elsewhere/work" {
+		t.Errorf("NEVR_RUNTIME_WORK_ROOT = %q: the command got the caller's work root, not one of its own", own)
+	}
+}
+
+func TestEnvAtCleansATrailingSeparatorOutOfTheScope(t *testing.T) {
+	t.Parallel()
+	got, ok := SafeDirectory(func(k string) string {
+		return map[string]string{"NEVR_RUNTIME_WORK_ROOT": "/elsewhere/work/"}[k]
+	})
+	if !ok || got != "/elsewhere/work/*" {
+		t.Errorf("SafeDirectory = %q, %v; want /elsewhere/work/*, true", got, ok)
+	}
+}
+
+func TestEnvAtSetsNoSafeDirectoryWhenNoWorkRootCanBeNamed(t *testing.T) {
+	t.Parallel()
+	// The old name alone names no work root (internal/runroot refuses it), so nothing is scoped.
+	vars := map[string]string{"NEVR_WORK_ROOT": "/old/name"}
+	env, err := EnvAt(t.TempDir(), func(k string) string { return vars[k] }, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(gitConfigPairs(t, env), "\n"), strings.Join(fixedGitConfig(), "\n"); got != want {
+		t.Errorf("git config pairs:\n%s\nwant only the fixed ones:\n%s", got, want)
+	}
+	key := "GIT_CONFIG_KEY_" + strconv.Itoa(len(gitConfig))
+	if v, ok := lookup(env, key); ok {
+		t.Errorf("%s = %q with no work root", key, v)
+	}
+}
+
+func TestEnvAtSetsNoSafeDirectoryForTheFilesystemRoot(t *testing.T) {
+	t.Parallel()
+	// "/" as the work root would make the scope "/*", every absolute path: as wide as "*" alone.
+	for _, root := range []string{"/", "//"} {
+		vars := map[string]string{"NEVR_RUNTIME_WORK_ROOT": root}
+		env, err := EnvAt(t.TempDir(), func(k string) string { return vars[k] }, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := strings.Join(gitConfigPairs(t, env), "\n"), strings.Join(fixedGitConfig(), "\n"); got != want {
+			t.Errorf("work root %q: git config pairs:\n%s\nwant only the fixed ones:\n%s", root, got, want)
+		}
+	}
+}
+
+func TestSafeDirectoryIsNeverEverything(t *testing.T) {
+	t.Parallel()
+	for _, root := range []string{"/", "//", "", "*"} {
+		got, ok := SafeDirectory(func(k string) string { return map[string]string{"NEVR_RUNTIME_WORK_ROOT": root}[k] })
+		if got == "*" || got == "/*" {
+			t.Errorf("work root %q: SafeDirectory = %q, %v; the scope is everything", root, got, ok)
+		}
+	}
+}
+
+// The red this scope fixes: under GIT_CONFIG_GLOBAL=/dev/null git no longer reads the machine's allowance for a
+// worktree another account owns, and refuses it with exit 128. git's GIT_TEST_ASSUME_DIFFERENT_OWNER=1 makes its
+// ownership check fail as it does for such a worktree (git status runs the same check as the ls-files of the
+// questwiring tests that went red). With Env, a repository under the caller's work root is read and
+// one outside it is still refused, so the scope is not everything.
+func TestEnvReadsARepositoryAnotherAccountOwnsUnderTheWorkRootOnly(t *testing.T) {
+	t.Parallel()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, outside := filepath.Join(base, "work"), filepath.Join(base, "outside")
+	setup := Env(t)
+	for _, repo := range []string{filepath.Join(work, "wt"), filepath.Join(outside, "wt")} {
+		cmd := exec.CommandContext(t.Context(), "git", "init", "-q", repo)
+		cmd.Env = setup
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v\n%s", repo, err, out)
+		}
+	}
+	vars := map[string]string{"PATH": os.Getenv("PATH"), "NEVR_RUNTIME_WORK_ROOT": work}
+	env, err := EnvAt(t.TempDir(), func(k string) string { return vars[k] }, "", "GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc := func(repo string) (int, string) {
+		cmd := exec.CommandContext(t.Context(), "git", "-C", repo, "status", "--porcelain")
+		cmd.Env = env
+		out, _ := cmd.CombinedOutput()
+		return cmd.ProcessState.ExitCode(), string(out)
+	}
+	if code, out := rc(filepath.Join(work, "wt")); code != 0 {
+		t.Errorf("git status under the work root: exit %d, want 0\n%s", code, out)
+	}
+	if code, out := rc(filepath.Join(outside, "wt")); code != gitRefusesDubiousOwner {
+		t.Errorf("git status outside the work root: exit %d, want %d (refused)\n%s", code, gitRefusesDubiousOwner, out)
+	}
+}
