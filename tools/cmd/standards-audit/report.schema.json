@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nevr-standards-audit/v1",
+  "title": "standards-audit report, version 1",
+  "description": "One run of tools/cmd/standards-audit over a scope at a rev. The command writes it and its validate subcommand reads it; TestSchemaMatchesTheReportType holds this file to the Go types field for field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "rev", "rules_rev", "scope", "generated_at", "agent", "model", "catalog", "rule_sources", "files_scanned", "findings", "summary"],
+  "properties": {
+    "schema": {"const": "nevr-standards-audit/v1"},
+    "rev": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit audited."},
+    "rules_rev": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the rule sources were read at."},
+    "scope": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Repository-relative paths, sorted."},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "agent": {"type": "string", "minLength": 1},
+    "model": {"type": "string", "minLength": 1},
+    "catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "rules"],
+      "properties": {
+        "version": {"type": "string", "minLength": 1},
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "source_kind", "source_ref", "section", "statement"],
+            "properties": {
+              "id": {"type": "string", "description": "<kind>:<ref>[:<section>], never reused for another rule."},
+              "source_kind": {"enum": ["adr", "agents", "standard", "n-rule", "ruling"]},
+              "source_ref": {"type": "string", "description": "ADR number, AGENTS.md section, n-rule id, or the ruling's name."},
+              "section": {"type": "string", "description": "The item or section cited; for a ruling, why it has no ADR yet."},
+              "statement": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "rule_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "ref", "path", "blob", "status", "status_line", "violation_items", "unlabelled_items", "checked_items"],
+        "properties": {
+          "kind": {"enum": ["adr", "agents", "standard", "n-rule", "ruling"]},
+          "ref": {"type": "string"},
+          "path": {"type": "string", "description": "Empty for a ruling, which has no file."},
+          "blob": {"type": "string", "description": "The git blob id read at rules_rev; empty for a ruling."},
+          "status": {"type": "string", "description": "An ADR's status word (accepted, proposed, superseded; none when it has no Status line); for a ruling, why it has no ADR yet; empty for other kinds."},
+          "status_line": {"type": "string", "description": "An ADR's Status line as written."},
+          "violation_items": {"type": "array", "items": {"type": "string"}, "description": "An ADR's 'Finding a violation' item ids."},
+          "unlabelled_items": {"type": "integer", "minimum": 0, "description": "Bullets of that section with no item id: not checked, and no id to name them by."},
+          "checked_items": {"type": "array", "items": {"type": "string"}, "description": "Those items a catalog rule decides; the rest are not checked."}
+        }
+      }
+    },
+    "files_scanned": {"type": "array", "items": {"type": "string"}},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "verdict", "file", "line", "evidence", "basis", "liveness", "liveness_basis"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^SA-[0-9a-f]{16}$", "description": "sha256 of rule, file, the site's code text and its ordinal: the same violation keeps its id across runs and moved lines."},
+          "rule": {"type": "string"},
+          "verdict": {"enum": ["VIOLATES", "COMPLIANT", "UNVERIFIED"]},
+          "file": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1},
+          "evidence": {"type": "string", "description": "The site's line as written, cut at 240 bytes."},
+          "basis": {"type": "string", "description": "Why the rule decided this verdict."},
+          "liveness": {"enum": ["live", "dead"]},
+          "liveness_basis": {"type": "string"}
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findings", "violates", "compliant", "unverified", "live", "dead", "by_rule"],
+      "properties": {
+        "findings": {"type": "integer"},
+        "violates": {"type": "integer"},
+        "compliant": {"type": "integer"},
+        "unverified": {"type": "integer"},
+        "live": {"type": "integer"},
+        "dead": {"type": "integer"},
+        "by_rule": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["violates", "compliant", "unverified"],
+            "properties": {
+              "violates": {"type": "integer"},
+              "compliant": {"type": "integer"},
+              "unverified": {"type": "integer"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

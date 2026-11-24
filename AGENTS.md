@@ -36,6 +36,7 @@ step points to the skill and does not repeat it. Each skill has a Go consumer in
 - `run-on-a-copy`: before any launch script, scenario run or Go system suite that starts the game (consumer `run-copy`).
 - `verify-published-release`: a release is published and its bytes must be proven before anyone tests it (consumer `release-verify`).
 - `file-or-close-issue`: a defect is found and not fixed in the same turn, or an issue is being closed (consumer `issue-prose`).
+- `standards-audit`: a section of code is audited against the ADRs, AGENTS.md, `docs/standards/` and the rulings with no ADR yet, or two audits of it are compared (consumer `standards-audit`).
 
 `merge-cleanup`, `nevr-work`, `design-multiplatform-feature`, `repo-hygiene` and `merge-fold` are skills too (after a landing; at the start of any task; when designing or changing a feature that must work on more than one platform, or before writing platform-specific code; at the start and end of work in a repo, or a cleanup of it; when a MERGE-verified piece is folded onto the local release branch) and have no consumer of this kind; so do the seam skills `nevr-builder`, `nevr-test-row`, `nevr-reconstruct`, `nevr-hook-bind`, `nevr-combat-message`, `nevr-combat-rule` and `nevr-cat-removal`, which a builder loads to build one seam of a seam list (each description names its moment).
 

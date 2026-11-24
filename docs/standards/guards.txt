@@ -7,3 +7,4 @@ mutant-proof	mutant-proof	just test-tools
 run-copy	run-copy	just test-tools
 release-verify	release-verify	just test-tools
 issue-prose	issue-prose	just test-tools
+standards-audit	standards-audit	just test-tools

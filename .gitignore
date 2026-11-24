@@ -170,6 +170,7 @@ dump.rdb
 !.claude/skills/nevr-combat-rule/
 !.claude/skills/nevr-cat-removal/
 !.claude/skills/merge-fold/
+!.claude/skills/standards-audit/
 !.claude/agents/
 .claude/agents/*
 !.claude/agents/nevr-runtime-engineer.md
