@@ -1,4 +1,6 @@
 {"component":"src/combat/tests","dir":"src/combat/tests"}
+{"file":"src/combat/tests/body_coexistence_test.cmake","tests":["gtest:test_body_coexistence","pytest:test_werror_live"]}
+{"file":"src/combat/tests/body_coexistence_test.cpp","tests":["build","gtest:test_body_coexistence","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_host_fake.h","tests":["build","gtest:test_combat_host"]}
 {"file":"src/combat/tests/combat_host_test.cmake","tests":["gtest:test_combat_host"]}
 {"file":"src/combat/tests/combat_host_test.cpp","tests":["build","gtest:test_combat_host"]}

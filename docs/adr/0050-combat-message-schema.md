@@ -342,6 +342,62 @@ and `<stem>_test.cmake` share a stem and differ only in extension, which naming.
 platform word after its first; the directory names are lower case with `_` (N-DIRS). The component that owns the fifteen
 messages is named by the change that writes their codec.
 
+**Linking an imported body into the PC runtime.** An imported body is compiled into `nevr_runtime` only through a PC binding
+translation unit under `src/runtime/combat/`. The binding includes, at global scope and in this order, the standard headers
+the body needs and `combat/pipeline_prelude.h`; then it includes the body's source inside a namespace named for that one body:
+
+```cpp
+#include <cstdint>
+#include <cstddef>
+#include "combat/pipeline_prelude.h"
+namespace binding_heal_bubble_update {
+#include "combat/medigun/cr15_net_heal_bubble_cs_update.cpp"
+// the body's externs, defined here, in the same namespace
+}
+```
+
+The prelude is `#pragma once` and defines its typedefs and helpers at global scope. Included inside a body's namespace, it would
+reach only the first body that pulled it in, so the binding includes it before any namespace opens; a body's own quoted include
+of it then does nothing. The GetWeaponSlot body quotes it at its top. The binding's target puts `src/combat` on its include path
+for that quoted include.
+
+The namespace gives the body's qualified names (`NRadEngine::SCompactPoolHandle`, `NRadEngine::NRadGame::CR15NetGame` and the
+rest) an enclosing namespace of its own. Two bodies can define one name with two layouts: the GetWeaponSlot body's
+`SCompactPoolHandle` is one `uint64_t` and the heal bubble body's is a `uint16_t` index and a `uint16_t` generation. Included
+without the wrappers, the second body is a redefinition and the build fails. `src/combat/tests/body_coexistence_test.cpp`
+compiles both bodies this way in one translation unit and runs them in one binary: its cases pin the two handle sizes, one call
+of the GetWeaponSlot getter, and one parameter update of the heal bubble body. A binding defines the body's out-of-line members,
+and the functions and data the body declares and does not define, inside the same namespace. It holds the PC adapter from the
+hooked game function's real shape to the body's signature. The body's text is kept byte for byte; the binding edits none of it.
+
+The runtime links one translation unit per body, so the hazard that matters across units is a shared symbol. A distinct
+namespace gives a body's types, functions, vtables and weak symbols distinct mangled names, so two binding translation units
+define no symbol in common. The namespace name is unique per body across the whole runtime.
+
+No other target includes a body. `nevr_combat` stays free of bodies, a body is in no library, and a binding translation unit is
+the only file that includes one. A binding is listed in `PATCHES_SOURCES` in `src/runtime/CMakeLists.txt` with its own
+per-source flags, with `SKIP_PRECOMPILE_HEADERS`, and with no runtime header that brings `windows.h` into the body's scope.
+
+This paragraph calls both bodies imported. The bullet above keeps the word "proven" for a body graded ACCEPT; the heal bubble
+body carries the grade REVIEW in its own header (`src/combat/medigun/cr15_net_heal_bubble_cs_update.cpp`), and is not called proven.
+
+**Call shapes the adapter accounts for.** The binding's adapter accounts for two differences between the bodies and the PC
+binary, and the body's text is not changed to do it:
+
+- The heal bubble body tests its component's validity through the vtable slot `0x1d0` (`Valid()` in the body). That is the
+  Quest slot. The PC binary calls the same virtual `IsComponentValid` at slot `0x1c8` (`src/combat/medigun/heal_bubble_update_targets.h`).
+  This record does not settle how the adapter makes the body's read reach slot `0x1c8`; it is the first question of the heal bubble binding.
+- The GetWeaponSlot body returns the slot as its value, which is the Quest shape. The PC function takes its output by pointer
+  (the handle in `r8`, the output in `rdx`) and returns that pointer in `rax` (`src/combat/medigun/medigun_targets.h`);
+  `src/runtime/combat/powerboost.cpp` calls it as `Real_Slot(cs, out, handle)`.
+
+**Detours already present.** `src/runtime/combat/powerboost.cpp` already detours both targets: GetWeaponSlot at `SLOT_RVA`
+(`0xcea200`) and the heal bubble update at `BUBBLE_UPDATE_RVA` (`0xd66310`). A binding for either body sits behind that detour
+and adds no detour of its own, because one owner holds each hooked function (ADR 0039).
+
+A binding that calls the body in place of `Real_Slot` or `Real_BubbleUpdate` replaces the original of a per-frame function. That
+is a full replacement under ADR 0038: it needs an ADR 0038 measurement recorded before it ships. The binding task owns that measurement.
+
 ## Alternatives
 
 - **A fixed binary layout like Cat's 16 bytes.** Small, and the receiver already knows it. Rejected: it is a format
