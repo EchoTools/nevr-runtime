@@ -15,17 +15,19 @@
 // their own token, and nothing acts on the message. An encoder refuses what the decoder would refuse and answers an empty string.
 //
 // This is the item_use component's one rules header (docs/adr/0050-combat-message-schema.md section 10: a component's codec is in its
-// <component>_rules.h, with no file of its own); the item-use rule (admission, the idempotence of a repeated id and the server's
-// decision), a later piece, is appended to this same header and its cases to item_use_rules_test.cpp. It is platform-free (the
-// standard library, nlohmann/json and combat/combat_messages.h) and writes no log line: the edge that takes these messages logs a
-// refusal by its token (RefusalName).
+// <component>_rules.h, with no file of its own): the codec first, then the item-use rule (admission, the idempotence of a repeated id,
+// the server's decision and a client's tokens), with its cases in item_use_rules_test.cpp. It is platform-free (the standard library,
+// nlohmann/json and combat/combat_messages.h) and writes no log line: the edge that takes these messages logs a refusal by its token
+// (RefusalName, RuleRefusalName).
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -191,7 +193,8 @@ Refusal CheckKeys(const nlohmann::json& body, const std::array<const char*, N>& 
   return Refusal::kNone;
 }
 
-// The same bound the decoder checks, for an encoder's value.
+// The same bound the decoder checks, for an encoder's value and for the item-use rule's ids (the zero-filled ring of ec_rules.h
+// never held 0).
 inline bool IdInRange(std::uint32_t id) { return id >= kMinRequestId && id <= kMaxRequestId; }
 
 }  // namespace detail
@@ -234,5 +237,250 @@ inline Parsed<ItemOutcome> DecodeItemOutcome(std::string_view body) {
   if (out.refusal == Refusal::kNone) out.refusal = detail::CheckKeys(obj, kOutcomeKeys);
   return out;
 }
+
+// ======== the item-use rule
+//
+// The item-use rule (docs/adr/0050-combat-message-schema.md sections 3 to 5; messages #1 to #5): what the server does with an
+// item_use request from a client, and what a client does with the outcome the server sends back. The codec of the bodies is
+// the first half of this header; this half is the decision.
+//
+//   - The server (ServerRule) takes a request only from a peer in its match. It answers one outcome per request: the message type of
+//     the item (OutcomeType) with the request's id, for every other peer of the match ("S to others", ADR section 4). A request id it
+//     has already acted on gets no second outcome; that is not a refusal (ADR section 3, "Idempotent").
+//   - A client (ClientRule) takes an outcome only from its authority peer, once per id, and each taken outcome adds one token to the
+//     item's token block. A client's own use adds a local token for every item except the teleport.
+//
+// Re-expressed from EchoCombat's rules as the runtime keeps them in src/runtime/patch/ec_rules.h, read and not copied. What it
+// counts, which this header follows:
+//   - the dedupe ring: the last 32 ids, a message whose id is in the ring has no second effect (BasicState::FirstTime);
+//   - the token block of an item: a count and an expiry; a block whose life is over starts again at 0, then one more token, good for
+//     1.5 seconds (AddToken, kTokenLife);
+//   - the client's own use adds a local token for veil, point and overcharge and none for the teleport (WatchUses: "the teleporting
+//     machine shows its own").
+// Where it differs, on purpose: the ring holds (peer, id) pairs and not ids alone (a second client that draws the same id is another
+// request), a request or an outcome that is refused is not remembered, and time is a millisecond input and never a clock read.
+//
+// Platform-free: the standard library and the codec. It writes no log line and reads no clock: the edge that binds it (S12) logs the
+// decision with the tokens of this header (RuleRefusalName, VerdictName) and passes the time and the peers in. Nothing installs it.
+
+// ---- the rule's bounds
+
+// ADR section 3, "Idempotent": a receiver keeps the ids it has acted on, as Cat's ring of 32 does (ec_rules.h BasicState::seen). A
+// request that has left the ring is acted on again.
+inline constexpr std::size_t kRememberedRequests = 32;
+
+// A token's life, in milliseconds: ec_rules.h kTokenLife is 15000000 in 100 ns units, 1.5 s.
+inline constexpr std::uint64_t kTokenLifeMs = 1500;
+
+// ---- the side that is deciding, and the tokens of a decision
+
+enum class Role { kClient, kServer };
+
+// What a decision came to. A duplicate is neither granted nor refused: the request or outcome was already acted on.
+enum class Verdict { kGranted, kDuplicate, kRefused };
+
+inline const char* VerdictName(Verdict v) {
+  switch (v) {
+    case Verdict::kGranted: return "granted";
+    case Verdict::kDuplicate: return "duplicate";
+    case Verdict::kRefused: return "refused";
+  }
+  return "unknown";
+}
+
+// The rule's refusal tokens, in the host's spelling (ADR section 3: wrong_sender, not_for_server, not_for_client, unknown_type) and the
+// combat core's (out_of_range). The codec's own tokens (Refusal) are given before a body reaches this rule.
+enum class RuleRefusal {
+  kNone,
+  kWrongSender,   // the server: the sender is not a peer of its match. A client: the sender is not its authority peer.
+  kNotForServer,  // a server received one of the four outcomes
+  kNotForClient,  // a client received an item_use request
+  kUnknownType,   // a message type that is none of the five
+  kOutOfRange,    // an id of 0 (the ring's "empty" value), or an item that is none of the four: a decoded body holds neither
+};
+
+inline const char* RuleRefusalName(RuleRefusal r) {
+  switch (r) {
+    case RuleRefusal::kNone: return "none";
+    case RuleRefusal::kWrongSender: return "wrong_sender";
+    case RuleRefusal::kNotForServer: return "not_for_server";
+    case RuleRefusal::kNotForClient: return "not_for_client";
+    case RuleRefusal::kUnknownType: return "unknown_type";
+    case RuleRefusal::kOutOfRange: return "out_of_range";
+  }
+  return "unknown";
+}
+
+/// The combat core's refusal of a message by its direction (ADR section 4: the host's Admit first, then the direction). The server
+/// takes the item_use request only, a client the four outcomes only; any other type is unknown to the item-use rule.
+inline RuleRefusal DirectionRefusal(Role role, std::uint64_t type) {
+  const bool isUse = type == kItemUseMessageType;
+  const bool isOutcome = ItemOfOutcomeType(type).has_value();
+  if (!isUse && !isOutcome) return RuleRefusal::kUnknownType;
+  if (role == Role::kServer) return isUse ? RuleRefusal::kNone : RuleRefusal::kNotForServer;
+  return isOutcome ? RuleRefusal::kNone : RuleRefusal::kNotForClient;
+}
+
+namespace detail {
+
+// A request id is acted on once. The last kRememberedRequests (peer, id) pairs are kept; the oldest is overwritten first.
+class RequestRing {
+ public:
+  /// True when the pair is not in the ring, and then it is in. False (and nothing changes) when it is already there.
+  bool FirstTime(std::uint64_t peer, std::uint32_t id) {
+    for (const Entry& e : entries_) {
+      if (e.used && e.peer == peer && e.id == id) return false;
+    }
+    entries_[next_] = Entry{true, peer, id};
+    next_ = (next_ + 1) % kRememberedRequests;
+    return true;
+  }
+
+ private:
+  struct Entry {
+    bool used = false;
+    std::uint64_t peer = 0;
+    std::uint32_t id = 0;
+  };
+  std::array<Entry, kRememberedRequests> entries_{};
+  std::size_t next_ = 0;
+};
+
+}  // namespace detail
+
+// ---- the server
+
+/// What the server decided for one request. Act on it by `verdict`: kGranted means send `outcomeType` with an EncodeItemOutcome body
+/// of `id` to each of `recipients`; kDuplicate and kRefused send nothing.
+struct UseDecision {
+  Verdict verdict = Verdict::kRefused;
+  RuleRefusal refusal = RuleRefusal::kNone;  // set when verdict is kRefused
+  Item item = Item::kVeil;                   // the request's item (every verdict but a refusal for an item that is none of the four)
+  std::uint32_t id = 0;                      // the request's id
+  std::uint64_t outcomeType = 0;             // OutcomeType(item) when granted, else 0
+  std::vector<std::uint64_t> recipients;     // the match's peers but the sender, when granted
+};
+
+class ServerRule {
+ public:
+  /// Decides one decoded request from `sender`. `matchPeers` are the peers of the server's match (the host's MatchView::peers); the
+  /// sender must be one of them. Order of the checks: the sender, the request's values, then the ring.
+  UseDecision Decide(std::uint64_t sender, std::span<const std::uint64_t> matchPeers, const ItemUse& use) {
+    UseDecision out;
+    out.item = use.item;
+    out.id = use.id;
+    bool inMatch = false;
+    for (const std::uint64_t p : matchPeers) {
+      if (p == sender) inMatch = true;
+    }
+    if (!inMatch) {
+      out.refusal = RuleRefusal::kWrongSender;
+      return out;
+    }
+    const std::uint64_t outcomeType = OutcomeType(use.item);
+    if (outcomeType == 0 || !detail::IdInRange(use.id)) {
+      out.refusal = RuleRefusal::kOutOfRange;
+      return out;
+    }
+    if (!ring_.FirstTime(sender, use.id)) {
+      out.verdict = Verdict::kDuplicate;
+      return out;
+    }
+    out.verdict = Verdict::kGranted;
+    out.outcomeType = outcomeType;
+    for (const std::uint64_t p : matchPeers) {
+      if (p != sender) out.recipients.push_back(p);
+    }
+    return out;
+  }
+
+ private:
+  detail::RequestRing ring_;
+};
+
+// ---- the client
+
+/// An item's token block (ec_rules.h: +00 u32 count, +08 u64 expiry). `expiryMs` is on the caller's millisecond clock.
+struct TokenBlock {
+  std::uint32_t count = 0;
+  std::uint64_t expiryMs = 0;
+};
+
+/// What a client decided for one outcome. A token was added only when verdict is kGranted.
+struct OutcomeDecision {
+  Verdict verdict = Verdict::kRefused;
+  RuleRefusal refusal = RuleRefusal::kNone;  // set when verdict is kRefused
+  Item item = Item::kVeil;                   // the item whose outcome it is, when the message type is one of the four
+  std::uint32_t id = 0;
+  TokenBlock block;                          // the item's block after the decision
+};
+
+class ClientRule {
+ public:
+  /// Decides one decoded outcome of message type `type` from `sender` at `nowMs`. `authority` is the server's peer (empty when no session
+  /// has one: nothing is taken). Order of the checks: the sender, the direction, the id, then the ring.
+  OutcomeDecision Decide(std::uint64_t sender, std::optional<std::uint64_t> authority, std::uint64_t type, const ItemOutcome& outcome,
+                         std::uint64_t nowMs) {
+    OutcomeDecision out;
+    out.id = outcome.id;
+    if (!authority || sender != *authority) {
+      out.refusal = RuleRefusal::kWrongSender;
+      return out;
+    }
+    const RuleRefusal direction = DirectionRefusal(Role::kClient, type);
+    if (direction != RuleRefusal::kNone) {
+      out.refusal = direction;
+      return out;
+    }
+    const std::optional<Item> item = ItemOfOutcomeType(type);
+    out.item = *item;
+    if (!detail::IdInRange(outcome.id)) {
+      out.refusal = RuleRefusal::kOutOfRange;
+      return out;
+    }
+    if (!ring_.FirstTime(sender, outcome.id)) {
+      out.verdict = Verdict::kDuplicate;
+      out.block = blocks_[Index(*item)];
+      return out;
+    }
+    AddToken(*item, nowMs);
+    out.verdict = Verdict::kGranted;
+    out.block = blocks_[Index(*item)];
+    return out;
+  }
+
+  /// The client's own use of `item` at `nowMs`: a local token for every item but the teleport. True when one was added.
+  bool NoteLocalUse(Item item, std::uint64_t nowMs) {
+    if (!LocalUseGivesToken(item)) return false;
+    AddToken(item, nowMs);
+    return true;
+  }
+
+  /// Whether the client's own use of the item adds a local token (ec_rules.h WatchUses: not for the teleport).
+  static bool LocalUseGivesToken(Item item) { return item != Item::kTeleport; }
+
+  /// The item's block as last written.
+  TokenBlock Block(Item item) const { return blocks_[Index(item)]; }
+
+  /// The tokens the item holds at `nowMs`: its count while its life lasts, 0 at its expiry and after.
+  std::uint32_t TokensAt(Item item, std::uint64_t nowMs) const {
+    const TokenBlock& b = blocks_[Index(item)];
+    return nowMs < b.expiryMs ? b.count : 0;
+  }
+
+ private:
+  static std::size_t Index(Item item) { return static_cast<std::size_t>(item); }
+
+  // ec_rules.h AddToken: a block whose life is over starts again at 0; then one more token, good for kTokenLifeMs.
+  void AddToken(Item item, std::uint64_t nowMs) {
+    TokenBlock& b = blocks_[Index(item)];
+    if (nowMs >= b.expiryMs) b.count = 0;
+    ++b.count;
+    b.expiryMs = nowMs + kTokenLifeMs;
+  }
+
+  detail::RequestRing ring_;
+  std::array<TokenBlock, kItems.size()> blocks_{};
+};
 
 }  // namespace nevr_combat::item_use

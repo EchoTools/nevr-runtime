@@ -3,6 +3,9 @@
 // The request and each of the four outcomes round-trip (encode, parse as JSON, decode), the largest bodies are the ADR's sizes,
 // and every refusal token has its own case: empty, oversize (one past 1007), bad JSON, missing field, wrong type (a negative
 // integer included), out of range, unknown word, unknown field, and the encoder's refusals.
+//
+// Then the item-use rule (the second half of the header): the server's decision on an item_use request and a client's decision on
+// an outcome (ADR sections 3 and 4, rows 1 to 5).
 #include "combat/item_use/item_use_rules.h"
 
 #include <gtest/gtest.h>
@@ -10,16 +13,22 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include "nevr/broadcast.h"
+#include "runtime/patch/ec_rules.h"
 
 namespace iu = nevr_combat::item_use;
 using iu::Item;
 using iu::Refusal;
+using iu::Role;
+using iu::RuleRefusal;
+using iu::Verdict;
 
 namespace {
 
@@ -447,4 +456,585 @@ TEST(ItemUseRulesEncoder, EveryBodyItMakesIsOneJsonObjectTheDecoderTakes) {
     EXPECT_TRUE(ParseJson(body).is_object()) << body;
     EXPECT_EQ(std::string_view(body).find('\n'), std::string_view::npos);
   }
+}
+
+// ======== the item-use rule
+//
+// The item-use rule: the server's decision on an item_use request and a client's decision on an outcome
+// (docs/adr/0050-combat-message-schema.md sections 3 and 4, rows 1 to 5).
+//
+// The server: one outcome per request from a peer of the match, to every other peer; a repeated id gets none; a peer that is not in
+// the match is refused; the ring holds the last 32 requests. A client: an outcome only from its authority, once per id, one token
+// per taken outcome in the item's own block, and the block's life as ec_rules.h counts it. The numbers the ADR and ec_rules.h fix
+// are written here once more as their own constants; the one that lives in ec_rules.h too is tied to it by a case.
+
+namespace {
+
+// The message types are the codec's cases' kAdr*Type constants above (ADR 0050 section 4), and kIdZero is theirs too.
+
+// ADR section 3 "Idempotent": the ring of 32. ec_rules.h kTokenLife: 15000000 in 100 ns units, and 10000 of those are a millisecond.
+constexpr std::size_t kAdrRing = 32;
+constexpr std::uint32_t kAdrRing32 = 32;
+constexpr std::uint64_t kEcTokenLife100ns = 15000000;
+constexpr std::uint64_t k100nsPerMs = 10000;
+constexpr std::uint64_t kAdrTokenLifeMs = 1500;
+
+// Peers: the match of the server cases is A, B and C; D is in no match; the client's authority is the server, and a stranger is not.
+constexpr std::uint64_t kPeerA = 0x1a01;
+constexpr std::uint64_t kPeerB = 0x2b02;
+constexpr std::uint64_t kPeerC = 0x3c03;
+constexpr std::uint64_t kPeerD = 0x4d04;
+constexpr std::uint64_t kAuthority = 0x5e05;
+constexpr std::uint64_t kStranger = 0x6f06;
+constexpr std::uint64_t kZeroPeer = 0;
+
+// Request ids.
+constexpr std::uint32_t kIdOne = 1;
+constexpr std::uint32_t kIdTwo = 2;
+constexpr std::uint32_t kIdThree = 3;
+constexpr std::uint32_t kIdSeven = 7;
+constexpr std::uint32_t kIdBig = 0xabcd1234u;
+constexpr std::uint32_t kIdMax = 0xffffffffu;
+constexpr std::uint32_t kIdOffset = 100;
+constexpr std::uint32_t kExtraRequests = 5;
+// A refused request is sent this many times, to show that none of them is remembered.
+constexpr int kRefusedRepeats = 2;
+// The ring is filled this many times over, and then kExtraRequests more.
+constexpr std::uint32_t kRingRounds = 2;
+
+// An Item value that is none of the four (the cast is what a caller that skipped the decoder could make).
+constexpr int kNoItemValue = 4;
+
+// Times, in milliseconds.
+constexpr std::uint64_t kT0 = 10000;
+constexpr std::uint64_t kJustBeforeExpiry = kAdrTokenLifeMs - 1;
+constexpr std::uint64_t kLater = 500;
+constexpr std::uint32_t kTwoTokens = 2;
+constexpr std::uint32_t kThreeTokens = 3;
+constexpr std::uint32_t kFourTokens = 4;
+
+struct ItemType {
+  Item item;
+  std::uint64_t type;
+  const char* word;
+};
+
+constexpr std::array<ItemType, 4> kItemTypes{{
+    {Item::kVeil, kAdrVeilType, "veil"},
+    {Item::kPoint, kAdrPointType, "point"},
+    {Item::kTeleport, kAdrTeleportType, "teleport"},
+    {Item::kOvercharge, kAdrOverchargeType, "overcharge"},
+}};
+
+const std::vector<std::uint64_t> kMatch{kPeerA, kPeerB, kPeerC};
+
+iu::ItemUse Use(Item item, std::uint32_t id) { return iu::ItemUse{item, id}; }
+
+Item BadItem() { return static_cast<Item>(kNoItemValue); }
+
+}  // namespace
+
+// ---- the numbers
+
+TEST(ItemUseRulesNumbers, TheRingIsTheAdrsAndEcRulesRing) {
+  EXPECT_EQ(iu::kRememberedRequests, kAdrRing);
+  nevr_ec::BasicState<int> ec;
+  EXPECT_EQ(sizeof(ec.seen) / sizeof(ec.seen[0]), iu::kRememberedRequests);
+}
+
+TEST(ItemUseRulesNumbers, TheTokenLifeIsEcRulesTokenLifeInMilliseconds) {
+  EXPECT_EQ(nevr_ec::kTokenLife, kEcTokenLife100ns);
+  EXPECT_EQ(iu::kTokenLifeMs, kEcTokenLife100ns / k100nsPerMs);
+  EXPECT_EQ(iu::kTokenLifeMs, kAdrTokenLifeMs);
+}
+
+TEST(ItemUseRulesNumbers, TheMessageTypesAreTheAdrsValues) {
+  EXPECT_EQ(iu::kItemUseMessageType, kAdrItemUseType);
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    EXPECT_EQ(iu::OutcomeType(row.item), row.type);
+  }
+}
+
+TEST(ItemUseRulesNames, EachVerdictAndEachRuleRefusalHasItsOwnToken) {
+  EXPECT_STREQ(iu::VerdictName(Verdict::kGranted), "granted");
+  EXPECT_STREQ(iu::VerdictName(Verdict::kDuplicate), "duplicate");
+  EXPECT_STREQ(iu::VerdictName(Verdict::kRefused), "refused");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kNone), "none");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kWrongSender), "wrong_sender");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kNotForServer), "not_for_server");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kNotForClient), "not_for_client");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kUnknownType), "unknown_type");
+  EXPECT_STREQ(iu::RuleRefusalName(RuleRefusal::kOutOfRange), "out_of_range");
+}
+
+// ---- the direction of a message type
+
+TEST(ItemUseRulesDirection, AServerTakesTheRequestAndNothingElse) {
+  EXPECT_EQ(iu::DirectionRefusal(Role::kServer, kAdrItemUseType), RuleRefusal::kNone);
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    EXPECT_EQ(iu::DirectionRefusal(Role::kServer, row.type), RuleRefusal::kNotForServer);
+  }
+  EXPECT_EQ(iu::DirectionRefusal(Role::kServer, kAdrDroneKilledType), RuleRefusal::kUnknownType);
+  EXPECT_EQ(iu::DirectionRefusal(Role::kServer, kNoType), RuleRefusal::kUnknownType);
+}
+
+TEST(ItemUseRulesDirection, AClientTakesTheFourOutcomesAndNothingElse) {
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    EXPECT_EQ(iu::DirectionRefusal(Role::kClient, row.type), RuleRefusal::kNone);
+  }
+  EXPECT_EQ(iu::DirectionRefusal(Role::kClient, kAdrItemUseType), RuleRefusal::kNotForClient);
+  EXPECT_EQ(iu::DirectionRefusal(Role::kClient, kAdrDroneKilledType), RuleRefusal::kUnknownType);
+  EXPECT_EQ(iu::DirectionRefusal(Role::kClient, kNoType), RuleRefusal::kUnknownType);
+}
+
+// ---- the server
+
+TEST(ItemUseRulesServer, EachItemGetsOneOutcomeOfItsOwnTypeWithTheRequestsId) {
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    iu::ServerRule rule;
+    const iu::UseDecision d = rule.Decide(kPeerB, kMatch, Use(row.item, kIdBig));
+    EXPECT_EQ(d.verdict, Verdict::kGranted);
+    EXPECT_EQ(d.refusal, RuleRefusal::kNone);
+    EXPECT_EQ(d.item, row.item);
+    EXPECT_EQ(d.id, kIdBig);
+    EXPECT_EQ(d.outcomeType, row.type);
+  }
+}
+
+TEST(ItemUseRulesServer, TheOutcomeGoesToEveryMatchPeerButTheRequester) {
+  iu::ServerRule rule;
+  const iu::UseDecision d = rule.Decide(kPeerB, kMatch, Use(Item::kVeil, kIdOne));
+  ASSERT_EQ(d.verdict, Verdict::kGranted);
+  const std::vector<std::uint64_t> expected{kPeerA, kPeerC};
+  EXPECT_EQ(d.recipients, expected);
+}
+
+TEST(ItemUseRulesServer, TheFirstAndTheLastPeerOfTheMatchAreEachSkippedWhenTheyAsk) {
+  iu::ServerRule first;
+  const std::vector<std::uint64_t> afterFirst{kPeerB, kPeerC};
+  EXPECT_EQ(first.Decide(kPeerA, kMatch, Use(Item::kPoint, kIdOne)).recipients, afterFirst);
+  iu::ServerRule last;
+  const std::vector<std::uint64_t> beforeLast{kPeerA, kPeerB};
+  EXPECT_EQ(last.Decide(kPeerC, kMatch, Use(Item::kPoint, kIdOne)).recipients, beforeLast);
+}
+
+TEST(ItemUseRulesServer, ALoneRequesterIsGrantedAndHasNoOneToTell) {
+  iu::ServerRule rule;
+  const std::vector<std::uint64_t> alone{kPeerA};
+  const iu::UseDecision d = rule.Decide(kPeerA, alone, Use(Item::kOvercharge, kIdOne));
+  EXPECT_EQ(d.verdict, Verdict::kGranted);
+  EXPECT_TRUE(d.recipients.empty());
+  EXPECT_EQ(d.outcomeType, kAdrOverchargeType);
+}
+
+TEST(ItemUseRulesServer, ARequestIdSeenTwiceGetsNoSecondOutcome) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdSeven)).verdict, Verdict::kGranted);
+  const iu::UseDecision again = rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdSeven));
+  EXPECT_EQ(again.verdict, Verdict::kDuplicate);
+  EXPECT_EQ(again.refusal, RuleRefusal::kNone);
+  EXPECT_EQ(again.id, kIdSeven);
+  EXPECT_EQ(again.item, Item::kVeil);
+  EXPECT_EQ(again.outcomeType, 0u);
+  EXPECT_TRUE(again.recipients.empty());
+}
+
+TEST(ItemUseRulesServer, TheIdIsTheRequestWhateverTheItemOfTheRepeatIs) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdSeven)).verdict, Verdict::kGranted);
+  const iu::UseDecision again = rule.Decide(kPeerA, kMatch, Use(Item::kTeleport, kIdSeven));
+  EXPECT_EQ(again.verdict, Verdict::kDuplicate);
+  EXPECT_EQ(again.outcomeType, 0u);
+}
+
+TEST(ItemUseRulesServer, TheSameIdFromAnotherMatchPeerIsAnotherRequest) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdSeven)).verdict, Verdict::kGranted);
+  const iu::UseDecision other = rule.Decide(kPeerB, kMatch, Use(Item::kVeil, kIdSeven));
+  EXPECT_EQ(other.verdict, Verdict::kGranted);
+  const std::vector<std::uint64_t> expected{kPeerA, kPeerC};
+  EXPECT_EQ(other.recipients, expected);
+}
+
+TEST(ItemUseRulesServer, ADifferentIdFromTheSamePeerIsAnotherRequest) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdTwo)).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesServer, APeerOutsideTheMatchIsRefusedAsWrongSender) {
+  iu::ServerRule rule;
+  const iu::UseDecision d = rule.Decide(kPeerD, kMatch, Use(Item::kVeil, kIdOne));
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kWrongSender);
+  EXPECT_EQ(d.outcomeType, 0u);
+  EXPECT_TRUE(d.recipients.empty());
+}
+
+TEST(ItemUseRulesServer, AnEmptyMatchTakesNoRequest) {
+  iu::ServerRule rule;
+  const std::vector<std::uint64_t> none;
+  const iu::UseDecision d = rule.Decide(kPeerA, none, Use(Item::kVeil, kIdOne));
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kWrongSender);
+}
+
+TEST(ItemUseRulesServer, APeerZeroIsAMatchPeerWhenTheMatchHoldsIt) {
+  iu::ServerRule rule;
+  const std::vector<std::uint64_t> withZero{kPeerA, kZeroPeer};
+  const iu::UseDecision d = rule.Decide(kZeroPeer, withZero, Use(Item::kVeil, kIdOne));
+  EXPECT_EQ(d.verdict, Verdict::kGranted);
+  const std::vector<std::uint64_t> expected{kPeerA};
+  EXPECT_EQ(d.recipients, expected);
+}
+
+TEST(ItemUseRulesServer, ARefusedRequestIsNotRememberedSoThePeerJoiningLaterIsTaken) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerD, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kRefused);
+  const std::vector<std::uint64_t> grown{kPeerA, kPeerD};
+  EXPECT_EQ(rule.Decide(kPeerD, grown, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesServer, AnIdOfZeroIsOutOfRangeAndIsNeverRemembered) {
+  iu::ServerRule rule;
+  for (int i = 0; i < kRefusedRepeats; ++i) {
+    SCOPED_TRACE(i);
+    const iu::UseDecision d = rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdZero));
+    EXPECT_EQ(d.verdict, Verdict::kRefused);
+    EXPECT_EQ(d.refusal, RuleRefusal::kOutOfRange);
+    EXPECT_EQ(d.outcomeType, 0u);
+  }
+}
+
+TEST(ItemUseRulesServer, TheLargestIdIsGranted) {
+  iu::ServerRule rule;
+  const iu::UseDecision d = rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdMax));
+  EXPECT_EQ(d.verdict, Verdict::kGranted);
+  EXPECT_EQ(d.id, kIdMax);
+}
+
+TEST(ItemUseRulesServer, AnItemThatIsNoneOfTheFourIsOutOfRangeAndIsNeverRemembered) {
+  iu::ServerRule rule;
+  const iu::UseDecision d = rule.Decide(kPeerA, kMatch, Use(BadItem(), kIdOne));
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kOutOfRange);
+  EXPECT_EQ(d.outcomeType, 0u);
+  EXPECT_TRUE(d.recipients.empty());
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesServer, TheSenderIsCheckedBeforeTheValues) {
+  iu::ServerRule rule;
+  const iu::UseDecision d = rule.Decide(kPeerD, kMatch, Use(BadItem(), kIdZero));
+  EXPECT_EQ(d.refusal, RuleRefusal::kWrongSender);
+}
+
+TEST(ItemUseRulesServer, TheRingHoldsTheLastThirtyTwoRequests) {
+  iu::ServerRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + i)).verdict, Verdict::kGranted) << i;
+  }
+  // The oldest of the last 32 is still a duplicate, and so is the newest.
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kDuplicate);
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + kAdrRing32 - 1)).verdict, Verdict::kDuplicate);
+}
+
+TEST(ItemUseRulesServer, TheThirtyThirdRequestEvictsTheOldestAndTheOldestFirst) {
+  iu::ServerRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + i)).verdict, Verdict::kGranted);
+  }
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + kAdrRing32)).verdict, Verdict::kGranted);
+  // Ids 2..33 are the last 32; id 1 left the ring and is acted on again, which in turn evicts id 2, then id 3.
+  for (std::uint32_t i = 1; i <= kAdrRing; ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + i)).verdict, Verdict::kDuplicate);
+  }
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdTwo)).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdThree)).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesServer, TheRingWrapsAroundMoreThanOnce) {
+  iu::ServerRule rule;
+  constexpr std::uint32_t kCount = kAdrRing32 * kRingRounds + kExtraRequests;
+  for (std::uint32_t i = 0; i < kCount; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOffset + i)).verdict, Verdict::kGranted) << i;
+  }
+  for (std::uint32_t i = 0; i < kCount - kAdrRing32; ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOffset + i)).verdict, Verdict::kGranted);
+  }
+}
+
+TEST(ItemUseRulesServer, ADuplicateTakesNoPlaceInTheRing) {
+  iu::ServerRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + i)).verdict, Verdict::kGranted);
+  }
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdSeven)).verdict, Verdict::kDuplicate);
+  }
+  ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOffset)).verdict, Verdict::kGranted);
+  // Only id 1 left the ring: ids 2 to 33 are still remembered.
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdTwo)).verdict, Verdict::kDuplicate);
+}
+
+TEST(ItemUseRulesServer, ARefusedRequestTakesNoPlaceInTheRing) {
+  iu::ServerRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne + i)).verdict, Verdict::kGranted);
+  }
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerD, kMatch, Use(Item::kVeil, kIdOffset + i)).verdict, Verdict::kRefused);
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdZero)).verdict, Verdict::kRefused);
+  }
+  EXPECT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kDuplicate);
+}
+
+TEST(ItemUseRulesServer, ThePeersShareOneRingOfThirtyTwo) {
+  iu::ServerRule rule;
+  ASSERT_EQ(rule.Decide(kPeerB, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOffset + i)).verdict, Verdict::kGranted);
+  }
+  // 32 later requests of another peer pushed the first one out.
+  EXPECT_EQ(rule.Decide(kPeerB, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+}
+
+// ---- the client
+
+namespace {
+
+iu::ItemOutcome Outcome(std::uint32_t id) { return iu::ItemOutcome{id}; }
+
+}  // namespace
+
+TEST(ItemUseRulesClient, AnOutcomeFromTheAuthorityAddsOneTokenToItsItem) {
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    iu::ClientRule rule;
+    const iu::OutcomeDecision d = rule.Decide(kAuthority, kAuthority, row.type, Outcome(kIdBig), kT0);
+    EXPECT_EQ(d.verdict, Verdict::kGranted);
+    EXPECT_EQ(d.refusal, RuleRefusal::kNone);
+    EXPECT_EQ(d.item, row.item);
+    EXPECT_EQ(d.id, kIdBig);
+    EXPECT_EQ(d.block.count, 1u);
+    EXPECT_EQ(d.block.expiryMs, kT0 + kAdrTokenLifeMs);
+    EXPECT_EQ(rule.TokensAt(row.item, kT0), 1u);
+  }
+}
+
+TEST(ItemUseRulesClient, TheTokensOfTheFourItemsAreFourBlocks) {
+  iu::ClientRule rule;
+  std::uint32_t id = kIdOffset;
+  std::uint32_t wanted = 1;
+  for (const ItemType& row : kItemTypes) {
+    for (std::uint32_t i = 0; i < wanted; ++i) {
+      ASSERT_EQ(rule.Decide(kAuthority, kAuthority, row.type, Outcome(id++), kT0).verdict, Verdict::kGranted);
+    }
+    ++wanted;
+  }
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0), 1u);
+  EXPECT_EQ(rule.TokensAt(Item::kPoint, kT0), kTwoTokens);
+  EXPECT_EQ(rule.TokensAt(Item::kTeleport, kT0), kThreeTokens);
+  EXPECT_EQ(rule.TokensAt(Item::kOvercharge, kT0), kFourTokens);
+}
+
+TEST(ItemUseRulesClient, AnOutcomeFromAnyoneButTheAuthorityIsRefusedAsWrongSenderAndAddsNothing) {
+  iu::ClientRule rule;
+  const iu::OutcomeDecision d = rule.Decide(kStranger, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0);
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kWrongSender);
+  EXPECT_EQ(d.block.count, 0u);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0), 0u);
+  // Nothing was remembered: the authority's outcome with the same id is taken.
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesClient, WithNoAuthorityYetNothingIsTaken) {
+  iu::ClientRule rule;
+  const iu::OutcomeDecision d = rule.Decide(kAuthority, std::nullopt, kAdrVeilType, Outcome(kIdOne), kT0);
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kWrongSender);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0), 0u);
+}
+
+TEST(ItemUseRulesClient, AnAuthorityPeerOfZeroIsTakenWhenItIsThere) {
+  iu::ClientRule rule;
+  EXPECT_EQ(rule.Decide(kZeroPeer, kZeroPeer, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kAuthority, kZeroPeer, kAdrVeilType, Outcome(kIdTwo), kT0).refusal, RuleRefusal::kWrongSender);
+}
+
+TEST(ItemUseRulesClient, ARequestFromTheAuthorityIsNotForAClient) {
+  iu::ClientRule rule;
+  const iu::OutcomeDecision d = rule.Decide(kAuthority, kAuthority, kAdrItemUseType, Outcome(kIdOne), kT0);
+  EXPECT_EQ(d.verdict, Verdict::kRefused);
+  EXPECT_EQ(d.refusal, RuleRefusal::kNotForClient);
+}
+
+TEST(ItemUseRulesClient, AnotherMessageTypeIsUnknownToTheRule) {
+  iu::ClientRule rule;
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrDroneKilledType, Outcome(kIdOne), kT0).refusal, RuleRefusal::kUnknownType);
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kNoType, Outcome(kIdOne), kT0).refusal, RuleRefusal::kUnknownType);
+}
+
+TEST(ItemUseRulesClient, TheSenderIsCheckedBeforeTheDirection) {
+  iu::ClientRule rule;
+  EXPECT_EQ(rule.Decide(kStranger, kAuthority, kAdrItemUseType, Outcome(kIdOne), kT0).refusal, RuleRefusal::kWrongSender);
+}
+
+TEST(ItemUseRulesClient, TheDirectionIsCheckedBeforeTheId) {
+  iu::ClientRule rule;
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrItemUseType, Outcome(kIdZero), kT0).refusal, RuleRefusal::kNotForClient);
+}
+
+TEST(ItemUseRulesClient, AnIdOfZeroIsOutOfRangeAndAddsNothing) {
+  iu::ClientRule rule;
+  for (int i = 0; i < kRefusedRepeats; ++i) {
+    SCOPED_TRACE(i);
+    const iu::OutcomeDecision d = rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdZero), kT0);
+    EXPECT_EQ(d.verdict, Verdict::kRefused);
+    EXPECT_EQ(d.refusal, RuleRefusal::kOutOfRange);
+    EXPECT_EQ(d.block.count, 0u);
+  }
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0), 0u);
+}
+
+TEST(ItemUseRulesClient, TheLargestIdIsTaken) {
+  iu::ClientRule rule;
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdMax), kT0).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesClient, AnIdSeenTwiceAddsNoSecondToken) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrPointType, Outcome(kIdSeven), kT0).verdict, Verdict::kGranted);
+  const iu::OutcomeDecision again = rule.Decide(kAuthority, kAuthority, kAdrPointType, Outcome(kIdSeven), kT0 + kLater);
+  EXPECT_EQ(again.verdict, Verdict::kDuplicate);
+  EXPECT_EQ(again.refusal, RuleRefusal::kNone);
+  EXPECT_EQ(again.item, Item::kPoint);
+  EXPECT_EQ(again.id, kIdSeven);
+  EXPECT_EQ(again.block.count, 1u);
+  EXPECT_EQ(again.block.expiryMs, kT0 + kAdrTokenLifeMs);
+  EXPECT_EQ(rule.TokensAt(Item::kPoint, kT0 + kLater), 1u);
+  EXPECT_EQ(rule.Block(Item::kPoint).expiryMs, kT0 + kAdrTokenLifeMs);
+}
+
+TEST(ItemUseRulesClient, TheIdIsTheOutcomeWhateverTheItemOfTheRepeatIs) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrPointType, Outcome(kIdSeven), kT0).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdSeven), kT0).verdict, Verdict::kDuplicate);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0), 0u);
+}
+
+TEST(ItemUseRulesClient, ARefusedOutcomeTakesNoPlaceInTheRing) {
+  iu::ClientRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne + i), kT0).verdict, Verdict::kGranted);
+  }
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kStranger, kAuthority, kAdrVeilType, Outcome(kIdOffset + i), kT0).verdict, Verdict::kRefused);
+    ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdZero), kT0).verdict, Verdict::kRefused);
+  }
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kDuplicate);
+}
+
+TEST(ItemUseRulesClient, TheRingHoldsTheLastThirtyTwoOutcomesAndEvictsTheOldestFirst) {
+  iu::ClientRule rule;
+  for (std::uint32_t i = 0; i < kAdrRing; ++i) {
+    ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne + i), kT0).verdict, Verdict::kGranted);
+  }
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kDuplicate);
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne + kAdrRing32), kT0).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdTwo), kT0).verdict, Verdict::kDuplicate);
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdTwo), kT0).verdict, Verdict::kGranted);
+}
+
+TEST(ItemUseRulesClient, TokensWithinOneLifeAddUpAndEachRenewsTheLife) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  const iu::OutcomeDecision second =
+      rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdTwo), kT0 + kJustBeforeExpiry);
+  EXPECT_EQ(second.verdict, Verdict::kGranted);
+  EXPECT_EQ(second.block.count, kTwoTokens);
+  EXPECT_EQ(second.block.expiryMs, kT0 + kJustBeforeExpiry + kAdrTokenLifeMs);
+}
+
+TEST(ItemUseRulesClient, ABlockAtItsExpiryStartsAgainAtOne) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdTwo), kT0 + kJustBeforeExpiry).verdict, Verdict::kGranted);
+  const std::uint64_t expiry = kT0 + kJustBeforeExpiry + kAdrTokenLifeMs;
+  const iu::OutcomeDecision third = rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdThree), expiry);
+  EXPECT_EQ(third.block.count, 1u);
+  EXPECT_EQ(third.block.expiryMs, expiry + kAdrTokenLifeMs);
+}
+
+TEST(ItemUseRulesClient, ABlockPastItsExpiryStartsAgainAtOne) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrOverchargeType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrOverchargeType, Outcome(kIdTwo), kT0 + kLater).verdict, Verdict::kGranted);
+  const std::uint64_t later = kT0 + kLater + kAdrTokenLifeMs + kLater;
+  EXPECT_EQ(rule.Decide(kAuthority, kAuthority, kAdrOverchargeType, Outcome(kIdThree), later).block.count, 1u);
+}
+
+TEST(ItemUseRulesClient, ATokenIsHeldUntilTheMillisecondBeforeItsExpiry) {
+  iu::ClientRule rule;
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrVeilType, Outcome(kIdOne), kT0).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0 + kJustBeforeExpiry), 1u);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0 + kAdrTokenLifeMs), 0u);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0 + kAdrTokenLifeMs + kLater), 0u);
+}
+
+TEST(ItemUseRulesClient, AnItemThatNeverGotATokenHoldsNone) {
+  const iu::ClientRule rule;
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    EXPECT_EQ(rule.TokensAt(row.item, kT0), 0u);
+    EXPECT_EQ(rule.Block(row.item).count, 0u);
+    EXPECT_EQ(rule.Block(row.item).expiryMs, 0u);
+  }
+}
+
+TEST(ItemUseRulesClient, TheClientsOwnUseAddsALocalTokenForEveryItemButTheTeleport) {
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    iu::ClientRule rule;
+    const bool teleport = row.item == Item::kTeleport;
+    EXPECT_EQ(iu::ClientRule::LocalUseGivesToken(row.item), !teleport);
+    EXPECT_EQ(rule.NoteLocalUse(row.item, kT0), !teleport);
+    EXPECT_EQ(rule.TokensAt(row.item, kT0), teleport ? 0u : 1u);
+    EXPECT_EQ(rule.Block(row.item).expiryMs, teleport ? 0u : kT0 + kAdrTokenLifeMs);
+  }
+}
+
+TEST(ItemUseRulesClient, ALocalTokenAndAnOutcomeShareTheItemsBlockAndOnlyThatBlock) {
+  iu::ClientRule rule;
+  ASSERT_TRUE(rule.NoteLocalUse(Item::kPoint, kT0));
+  ASSERT_EQ(rule.Decide(kAuthority, kAuthority, kAdrPointType, Outcome(kIdOne), kT0 + kLater).verdict, Verdict::kGranted);
+  EXPECT_EQ(rule.TokensAt(Item::kPoint, kT0 + kLater), kTwoTokens);
+  EXPECT_EQ(rule.TokensAt(Item::kVeil, kT0 + kLater), 0u);
+  EXPECT_EQ(rule.TokensAt(Item::kTeleport, kT0 + kLater), 0u);
+  EXPECT_EQ(rule.TokensAt(Item::kOvercharge, kT0 + kLater), 0u);
+}
+
+// ---- the two sides together
+
+TEST(ItemUseRulesRoundTrip, TheServersOutcomeIsTheBodyAClientDecodesAndTakes) {
+  iu::ServerRule server;
+  const iu::UseDecision granted = server.Decide(kPeerA, kMatch, Use(Item::kOvercharge, kIdBig));
+  ASSERT_EQ(granted.verdict, Verdict::kGranted);
+  const std::string body = iu::EncodeItemOutcome(iu::ItemOutcome{granted.id});
+  const iu::Parsed<iu::ItemOutcome> parsed = iu::DecodeItemOutcome(body);
+  ASSERT_EQ(parsed.refusal, iu::Refusal::kNone);
+  iu::ClientRule client;
+  const iu::OutcomeDecision taken = client.Decide(kAuthority, kAuthority, granted.outcomeType, parsed.value, kT0);
+  EXPECT_EQ(taken.verdict, Verdict::kGranted);
+  EXPECT_EQ(taken.item, Item::kOvercharge);
+  EXPECT_EQ(client.TokensAt(Item::kOvercharge, kT0), 1u);
 }
