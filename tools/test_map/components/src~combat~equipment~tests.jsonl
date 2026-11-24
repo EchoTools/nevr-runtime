@@ -1,4 +1,8 @@
 {"component":"src/combat/equipment/tests","dir":"src/combat/equipment/tests"}
+{"file":"src/combat/equipment/tests/equip_init_rules_test.cmake","tests":["gtest:test_equip_init_rules"]}
+{"file":"src/combat/equipment/tests/equip_init_rules_test.cpp","tests":["build","gtest:test_equip_init_rules"]}
+{"file":"src/combat/equipment/tests/equip_init_test.cmake","tests":["gtest:test_equip_init"]}
+{"file":"src/combat/equipment/tests/equip_init_test.cpp","tests":["build","gtest:test_equip_init"]}
 {"file":"src/combat/equipment/tests/equipment_update_targets_test.cmake","tests":["gtest:test_equipment_update_targets"]}
 {"file":"src/combat/equipment/tests/equipment_update_targets_test.cpp","tests":["build","gtest:test_equipment_update_targets"]}
 {"file":"src/combat/equipment/tests/equipment_update_test.cmake","tests":["gtest:test_equipment_update"]}

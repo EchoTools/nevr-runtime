@@ -3,4 +3,5 @@
 # in words, with the first compile or link error's key words. A reason holds no ';' and no '|'.
 set(NEVR_NATIVE_UNIT_EXCLUSIONS
   "combat_host_windows_test|needs the Windows edge (combat_host_windows.cpp, <windows.h> and the plugin ABI's broadcast calls); not host-compilable"
+  "equip_init_test|needs the PC binding of EquipInit (equip_init.cpp, <windows.h>, MinHook and the runtime's hook manager) on a fake image; not host-compilable"
 )

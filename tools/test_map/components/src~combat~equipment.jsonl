@@ -1,3 +1,7 @@
 {"component":"src/combat/equipment","dir":"src/combat/equipment"}
+{"file":"src/combat/equipment/equip_init.cpp","tests":["build","gtest:test_equip_init"]}
+{"file":"src/combat/equipment/equip_init.h","tests":["build","gtest:test_equip_init"]}
+{"file":"src/combat/equipment/equip_init_rules.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules"]}
+{"file":"src/combat/equipment/equip_init_targets.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules"]}
 {"file":"src/combat/equipment/equipment_update.h","tests":["build","gtest:test_equipment_update"]}
 {"file":"src/combat/equipment/equipment_update_targets.h","tests":["build","gtest:test_equipment_update_targets"]}
