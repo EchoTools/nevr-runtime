@@ -195,6 +195,8 @@ SessionDemandOutcome ResolveDemandForSession(std::uint64_t level, std::string_vi
   nevr_cdn::RunConfig config = nevr_cdn::MakeRunConfig(settings, dir, nevr_cdn::kWindowsX64);
   config.policy.role = nevr_cdn::Role::kServer;
   config.script_dir = GameScriptDir();
+  // The registrar the boot paths set (#2807): a demand-resolved session's scripts are claimed by the same copy rule, not refused for lack of one.
+  config.registrar = nevr_cdn_scripts::PcRegistrar(dir, nevr_plugin_trust::ActiveMode() == nevr_plugin_trust::Mode::SignedOnly);
   // The demand resolve does not apply boot_only: a session's set is the manifest's of its own fetch, whatever the boot set (StartServer) held.
   // The server serves the set this resolve publishes, so its cargo pin follows that set (BindServerDemand, #2792).
   config.boot_only.clear();
