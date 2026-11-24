@@ -1,4 +1,6 @@
 {"component":"src/combat/medigun/tests","dir":"src/combat/medigun/tests"}
+{"file":"src/combat/medigun/tests/cr15_net_heal_bubble_cs_update_active_heal_bubble_test.cmake","tests":["gtest:test_heal_bubble_active_update"]}
+{"file":"src/combat/medigun/tests/cr15_net_heal_bubble_cs_update_active_heal_bubble_test.cpp","tests":["build","gtest:test_heal_bubble_active_update"]}
 {"file":"src/combat/medigun/tests/cr15_net_heal_bubble_cs_update_test.cmake","tests":["gtest:test_heal_bubble_update"]}
 {"file":"src/combat/medigun/tests/cr15_net_heal_bubble_cs_update_test.cpp","tests":["build","gtest:test_heal_bubble_update"]}
 {"file":"src/combat/medigun/tests/cr15_net_player_equipment_cs_get_weapon_slot_test.cmake","tests":["gtest:test_get_weapon_slot"]}
