@@ -6,7 +6,7 @@ description: Use when a MERGE-verified piece is folded onto the local release br
 # merge-fold
 
 Folds one reviewed piece into the local `release/v6.20.0`, one piece per batch, oldest first. It is the one home of
-the fold procedure: the merge seat's state file points here, and the batch record format is the one in batch 064's
+the fold procedure, and the batch record format is the one in batch 064's
 `BATCH.md` under the work root.
 
 `<work root>` is `$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout (AGENTS.md "Working
@@ -49,7 +49,7 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
   and `git config "branch.$BR.description" "<the same reason>"`.
 - A ledger row in `<work root>/LEDGER.md`: the artifact cell `"$B (branch $BR)"`, owner `nevr-runtime-merge-handler`,
   the purpose, and the remove-when.
-- `just worktree-setup` in `$B`. Without it `test_verify_doc_paths` is red.
+- `just worktree-setup` in `$B`, so that the host smoke (step 4c) can build from the batch's own build inputs.
 
 ## 3. Replay the piece
 
@@ -60,10 +60,11 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 
 ## 4. Gate, in the batch worktree
 
-The gate is the cheap set that nevr-pm ruled on (letter 20261124-081725-d2ca91): patch-id equal, commit-evidence, the
-four Go packages and the host smoke. A rebuild of the map trees is not a fold gate; the rows are regenerated
-periodically (section 5). `just test-changed` is not the fold gate either: its build step is the per-fold tree build the
-ruling dropped, and its mapped ids are not on the cheap set. Run in this order. Each exit code goes in the batch record.
+The gate is the cheap set: patch-id equal, commit-evidence, the
+four Go packages and the host smoke. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062
+and 065 its reds were row drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The
+rows are regenerated periodically (section 5). `just test-changed` is not the fold gate either: its build step is a
+per-fold tree build, and its mapped ids are not on the cheap set. Run in this order. Each exit code goes in the batch record.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
@@ -81,7 +82,7 @@ Any non-zero exit makes the batch RED: record it (section 8), and stop. Do not f
 ## 5. Map rows
 
 A fold writes no map rows and runs no `just test-map`. The rows under `tools/test_map/` are regenerated periodically, on
-the build host, from the build trees (nevr-pm's ruling in step 4). A piece that adds tests commits its own rows, and its
+the build host, from the build trees (the reason is in section 4). A piece that adds tests commits its own rows, and its
 review reads them. Rows that are stale between regenerations are accepted: the host smoke proves the code. A red
 `just test-map -check` is a row finding for the next regeneration, not a fold stop, and the batch record names it.
 
@@ -101,7 +102,8 @@ review reads them. Rows that are stale between regenerations are accepted: the h
    the piece", remove-when "at the release cut". Kept until then.
 2. `git -C "<release worktree>" status --porcelain` prints nothing.
 3. `git -C "<release worktree>" merge --ff-only "$BR"`. A refusal means the release tip moved: make a new batch worktree
-   from the new tip (step 2), replay the piece (step 3) and run the gate again (step 4). The backup stays.
+   from the new tip (step 2), replay the piece (step 3) and run the gate again (step 4). The backup stays. The refused
+   batch's worktree and branch stay until the new batch folds or goes red; the new batch records the new `PREV`.
 4. `git -C "<release worktree>" rev-parse HEAD` equals `git -C "$B" rev-parse HEAD`.
 5. `just remove-worktree "$B" && git branch -D "$BR"`. The ledger row becomes `REMOVED` with the tip.
 6. Host smoke: taken in step 4c, before this fast-forward, so the release tip moves only to a tree that passed it. Do not
