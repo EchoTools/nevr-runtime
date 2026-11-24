@@ -119,3 +119,38 @@ class WerrorBuildTest(unittest.TestCase):
         result = compile_with(self.runtime, FIXTURES / "warning_canary.cpp")
         self.assertNotEqual(result.returncode, 0, "a deliberate #warning compiled: -Werror is not live")
         self.assertIn("-Werror=cpp", result.stderr)
+
+
+NATIVE_LIST = REPO / "build" / "linux-native-debug" / "native_unit_tests.list"
+NATIVE_EXCLUSIONS = REPO / "src" / "combat" / "tests" / "native_unit_exclusions.cmake"
+
+
+@unittest.skipUnless(NATIVE_LIST.exists(), "no native_unit_tests.list in build/linux-native-debug")
+class NativeUnitGlobTest(unittest.TestCase):
+    """The host build (`just test-native-unit`) builds every src/combat/**/tests/*_test.cpp that its exclusion list does not
+    name, one binary each: a fragment's target or the glob's. It reads the list the configure wrote; it builds nothing."""
+
+    def sources(self):
+        return sorted(p for p in (REPO / "src" / "combat").rglob("*_test.cpp") if p.parent.name == "tests")
+
+    def exclusions(self):
+        return re.findall(r'"([A-Za-z0-9_]+)\|([^"]*)"', NATIVE_EXCLUSIONS.read_text())
+
+    def test_every_combat_test_source_is_listed_or_excluded(self):
+        excluded = {stem for stem, _ in self.exclusions()}
+        expected = [p for p in self.sources() if p.stem not in excluded]
+        listed = [line for line in NATIVE_LIST.read_text().splitlines() if line.strip()]
+        # The SDK's yaml test is built by the host block itself, not from src/combat (CMakeLists.txt, test_yaml_config).
+        host_only = ["test_yaml_config"]
+        self.assertEqual(len(listed), len(expected) + len(host_only), f"the list names {len(listed)} binaries, the sources not excluded are {len(expected)} and host-only {len(host_only)}")
+        for name in host_only:
+            self.assertTrue(any(line.endswith(name) for line in listed), f"{name} is not in the list")
+        self.assertEqual(len(set(listed)), len(listed), "the list names one binary twice")
+
+    def test_every_exclusion_names_a_source_and_a_reason(self):
+        stems = {p.stem for p in self.sources()}
+        entries = self.exclusions()
+        self.assertTrue(entries, "the exclusion list parsed no entries: the pattern or the file moved")
+        for stem, reason in entries:
+            self.assertIn(stem, stems, f"exclusion {stem} names no combat test source")
+            self.assertTrue(reason.strip(), f"exclusion {stem} has no reason")

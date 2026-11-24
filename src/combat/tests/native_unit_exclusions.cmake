@@ -1,0 +1,6 @@
+# The combat tests the host build (`just test-native-unit`, the NEVR_HOST_UNIT_TESTS block of the root CMakeLists.txt) does not build.
+# Every src/combat/**/tests/*_test.cpp is built there unless it is listed here. One entry per test: "<file stem>|<reason>", the reason
+# in words, with the first compile or link error's key words. A reason holds no ';' and no '|'.
+set(NEVR_NATIVE_UNIT_EXCLUSIONS
+  "combat_host_windows_test|needs the Windows edge (combat_host_windows.cpp, <windows.h> and the plugin ABI's broadcast calls); not host-compilable"
+)

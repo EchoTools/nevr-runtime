@@ -21,6 +21,8 @@ if(BUILD_TESTING)
     file(GLOB _combat_fragments CONFIGURE_DEPENDS
       "${CMAKE_CURRENT_SOURCE_DIR}/*/tests/*.cmake"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cmake")
+    # The host build's exclusion list is read by the root CMakeLists.txt, not a fragment: it appends no target.
+    list(FILTER _combat_fragments EXCLUDE REGEX "/native_unit_exclusions\\.cmake$")
     foreach(_combat_fragment IN LISTS _combat_fragments)
       get_property(_combat_before GLOBAL PROPERTY NEVR_COMBAT_TESTS)
       include("${_combat_fragment}")

@@ -1,5 +1,5 @@
 {"component":"src/combat","dir":"src/combat"}
-{"file":"src/combat/CMakeLists.txt","tests":["build","go:cmd/test-map","go:internal/testmap"]}
+{"file":"src/combat/CMakeLists.txt","tests":["build","go:cmd/test-map","go:internal/testmap","pytest:test_werror_live"]}
 {"file":"src/combat/combat_host.h","tests":["build","gtest:test_behavioral","gtest:test_combat_edge","gtest:test_combat_host","gtest:test_combat_host_windows"]}
 {"file":"src/combat/combat_host_windows.cpp","tests":["build","gtest:test_behavioral","gtest:test_combat_edge","gtest:test_combat_host_windows"]}
 {"file":"src/combat/combat_host_windows.h","tests":["build","gtest:test_behavioral","gtest:test_combat_edge","gtest:test_combat_host_windows"]}
