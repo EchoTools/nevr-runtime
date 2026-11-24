@@ -23,9 +23,9 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 3. **Replays run with** `-c rerere.enabled=false -c core.commentChar=';'`, so a cached resolution never applies
    silently and a `;` line is not taken for a comment.
 4. **Map rows are generated, never typed.** `tools/test_map/` is written by `just test-map` alone (AGENTS.md "Builds";
-   the nevr-test-row skill, section 4). Nobody edits a row by hand.
-5. **Conflicts.** Resolved only in `tools/test_map/` (take the piece's own rows; the periodic regeneration fixes the rest,
-   section 5) and in the justfile's `test-auth-unit` list line (replay the piece's token insertions and check the token
+   the nevr-test-row skill, section 4). Nobody edits a row by hand, including to resolve a conflict.
+5. **Conflicts.** Resolved only in `tools/test_map/`, by taking the piece's own rows as its commit has them (never a
+   hand-written row; the periodic regeneration fixes the rest, section 5) and in the justfile's `test-auth-unit` list line (replay the piece's token insertions and check the token
    multiset). Any other conflict: stop, and send the piece back.
 6. **A red gate is recorded, not folded.** The batch worktree stays until the PM seat has the evidence.
 7. **The gate below is the whole gate.** No wait for another seat's green run.
@@ -42,7 +42,8 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 ## 2. Batch worktree
 
 - `NNN` is the batch number, `BR=batch/v6.20.0/NNN`, `B=<work root>/worktrees/nevr-runtime-merge-handler/batch-NNN`.
-- `git worktree add --no-track -b "$BR" "$B" release/v6.20.0`. The start is the local release tip, not `origin/main`:
+- `git worktree add --no-track -b "$BR" "$B" release/v6.20.0`, or, in the fast-forward case of step 1, the same command with
+  `<piece>` as the start point instead of `release/v6.20.0`. The start is the local release tip, not `origin/main`:
   the release line is local, so AGENTS.md "Branch lifecycle" (which cuts from origin/main) does not apply to it.
 - `git worktree lock --reason "nevr-runtime-merge-handler: batch NNN, delete when folded or when red evidence is filed" "$B"`
   and `git config "branch.$BR.description" "<the same reason>"`.
@@ -61,7 +62,8 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 
 The gate is the cheap set that nevr-pm ruled on (letter 20261124-081725-d2ca91): patch-id equal, commit-evidence, the
 four Go packages and the host smoke. A rebuild of the map trees is not a fold gate; the rows are regenerated
-periodically (section 5). Run in this order. Each exit code goes in the batch record.
+periodically (section 5). `just test-changed` is not the fold gate either: its build step is the per-fold tree build the
+ruling dropped, and its mapped ids are not on the cheap set. Run in this order. Each exit code goes in the batch record.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
@@ -69,7 +71,8 @@ b. `go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/polic
 c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`.
    Exit 0 is required. Record three numbers: the native test binaries that exit 0, the ones that exit non-zero (required:
    0), and the test count the piece's own binary reports, read from that binary's output header before its
-   `test-native-unit: <name> exit=` line. A total is never taken from one binary's header.
+   `test-native-unit: <name> exit=` line. A total is never taken from one binary's header. If the piece has no native
+   binary of its own, record `none` for that number.
 d. A batch that changes `patch/` or `src/runtime/CMakeLists.txt` also runs `python3 tools/verify_patch_source_inventory.py`
    (exit 0).
 
@@ -93,10 +96,12 @@ review reads them. Rows that are stale between regenerations are accepted: the h
 
 ## 7. Fast-forward and clean up
 
-1. Backup: `BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)`, then `git branch "$BK" release/v6.20.0`.
+1. Backup: `BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)`, then `git branch "$BK" release/v6.20.0`. Its ledger row
+   (AGENTS.md "Ownership and cleanup"): artifact `$BK`, owner `nevr-runtime-merge-handler`, purpose "fold safety net for
+   the piece", remove-when "at the release cut". Kept until then.
 2. `git -C "<release worktree>" status --porcelain` prints nothing.
-3. `git -C "<release worktree>" merge --ff-only "$BR"`. A refusal means the release tip moved: return to step 3 on the
-   new tip. The backup stays.
+3. `git -C "<release worktree>" merge --ff-only "$BR"`. A refusal means the release tip moved: make a new batch worktree
+   from the new tip (step 2), replay the piece (step 3) and run the gate again (step 4). The backup stays.
 4. `git -C "<release worktree>" rev-parse HEAD` equals `git -C "$B" rev-parse HEAD`.
 5. `just remove-worktree "$B" && git branch -D "$BR"`. The ledger row becomes `REMOVED` with the tip.
 6. Host smoke: taken in step 4c, before this fast-forward, so the release tip moves only to a tree that passed it. Do not
