@@ -232,3 +232,245 @@ TEST(PodiumPagesRules, TeamReadyConstantsAreTheStockValues) {
   ASSERT_EQ(sizeof pp::kTeamReadyBytes, sizeof kExpectedTeamReadyPin);
   EXPECT_EQ(std::memcmp(pp::kTeamReadyBytes, kExpectedTeamReadyPin, sizeof kExpectedTeamReadyPin), 0);
 }
+
+// ---- S3: TEAM READY grey, the shared node body of the six Cat sites (team_ready_grey.cpp) ------------------------------------------
+// Each case fails when the body it names changes: the PAUSE choice at the store, the owner reference, the wait block, the child index
+// arithmetic, the pending count, the follow call and the finished mark. The full-table hazard is kept, and a death test pins it.
+// The body is included inside its own namespace, as the binding does, and this test defines the two externs it declares.
+namespace grey_test_binding {
+#include "combat/podium_pages/team_ready_grey.cpp"
+using FollowFn = std::int64_t (*)(std::uint8_t* node_entry);
+FollowFn g_followImpl = nullptr;
+const volatile std::uint8_t* pause_allowed = nullptr;
+extern "C" std::int64_t follow_node_chain(std::uint8_t* node_entry) { return g_followImpl(node_entry); }
+}  // namespace grey_test_binding
+namespace grey = grey_test_binding;
+
+namespace {
+
+constexpr std::size_t kGreyTableBytes = grey::kEntryCount * grey::kEntryStride;
+constexpr std::uint64_t kGreyGeneration = 0x1122334455667788ULL;
+constexpr std::uint64_t kGreyArgument = 0x0102030405060708ULL;
+constexpr std::uint64_t kGreyInheritD0 = 0x2A2B2C2D2E2F3031ULL;
+constexpr std::uint64_t kGreyInheritB8 = 0x3A3B3C3D3E3F4041ULL;
+constexpr std::int32_t kGreyOwnerRefs = 4;
+constexpr std::uint8_t kPauseOff = 0;
+constexpr std::uint8_t kPauseOn = 1;
+constexpr std::uint8_t kPauseOnOther = 2;
+constexpr std::size_t kBusyBeforeSpawn = 3;
+constexpr std::int64_t kFinishedMark = -2;
+constexpr std::int64_t kNotPending = 0;
+constexpr std::int32_t kPendingOnSpawnValue = 1;
+constexpr std::uintptr_t kChildNodeOffset = grey::kEntryNode;
+
+struct GreyFollow {
+  int calls = 0;
+  std::uint8_t* last = nullptr;
+  std::int64_t childEnds = 0;  // 1: the chain ends (the child's node becomes -1)
+};
+
+GreyFollow g_greyFollow;
+
+std::int64_t FakeFollow(std::uint8_t* entry) {
+  ++g_greyFollow.calls;
+  g_greyFollow.last = entry;
+  if (g_greyFollow.childEnds != 0) grey::Store<std::int64_t>(entry, kChildNodeOffset, grey::kFreeEntry);
+  return 0;
+}
+
+// Host memory laid out as the game lays the records: a context, its data, a table of entries, an owner, a wait block and self.
+constexpr std::size_t kGreyCtxBytes = 0x100;
+constexpr std::size_t kGreyOwnerBytes = 0x10;
+constexpr std::size_t kGreyWaitBytes = 0x40;
+constexpr std::size_t kGreyDataBytes = grey::kDataArgument + grey::kSlotSize + grey::kSlotSize;
+
+struct GreyWorld {
+  alignas(8) std::uint8_t ctx[kGreyCtxBytes] = {};
+  alignas(8) std::uint8_t data[kGreyDataBytes] = {};
+  alignas(8) std::uint8_t table[kGreyTableBytes] = {};
+  alignas(8) std::uint8_t owner[kGreyOwnerBytes] = {};
+  alignas(8) std::uint8_t wait[kGreyWaitBytes] = {};
+  alignas(8) std::uint8_t self[grey::kEntryStride] = {};
+  volatile std::uint8_t pause = kPauseOff;
+
+  GreyWorld() {
+    g_greyFollow = GreyFollow{};
+    for (std::size_t n = 0; n < grey::kEntryCount; ++n) {
+      grey::Store<std::int64_t>(table, n * grey::kEntryStride + kChildNodeOffset, grey::kFreeEntry);
+    }
+    grey::Store<std::int64_t>(ctx, grey::kCtxGeneration, static_cast<std::int64_t>(kGreyGeneration));
+    grey::Store<std::uint8_t*>(ctx, grey::kCtxData, data);
+    grey::Store<std::uint8_t*>(ctx, grey::kCtxTable, table);
+    grey::Store<std::uint64_t>(data, grey::kDataArgument, kGreyArgument);
+    grey::Store<std::int32_t>(owner, grey::kOwnerRefCount, kGreyOwnerRefs);
+    grey::Store<std::uint8_t*>(self, grey::kSelfContext, ctx);
+    grey::Store<std::uint8_t*>(self, grey::kEntryOwner, owner);
+    grey::Store<std::uint8_t*>(self, grey::kEntryWaitBlock, wait);
+    grey::Store<std::int64_t>(self, grey::kEntryChild, grey::kNoChild);
+    grey::Store<std::int64_t>(self, grey::kEntryInheritD0, static_cast<std::int64_t>(kGreyInheritD0));
+    grey::Store<std::int64_t>(self, grey::kEntryInherit, static_cast<std::int64_t>(kGreyInheritB8));
+  }
+
+  std::uint8_t* Child(std::size_t index) { return table + index * grey::kEntryStride; }
+
+  std::int64_t Run(grey::FollowFn follow = &FakeFollow) {
+    grey::g_followImpl = follow;
+    grey::pause_allowed = &pause;
+    return grey::script_node_0b1a2557_run_disable_button(self);
+  }
+};
+
+}  // namespace
+
+TEST(TeamReadyGrey, AnEmptyPauseByteStartsDisableButtonInTheChild) {
+  GreyWorld w;
+  w.pause = kPauseOff;
+  w.Run();
+  EXPECT_EQ(grey::Load<std::uint64_t>(w.Child(0), kChildNodeOffset), grey::kDisableButtonNode);
+}
+
+TEST(TeamReadyGrey, AnyNonzeroPauseByteStartsEnableButtonInTheChild) {
+  for (std::uint8_t byte : {kPauseOn, kPauseOnOther}) {
+    GreyWorld w;
+    w.pause = byte;
+    w.Run();
+    EXPECT_EQ(grey::Load<std::uint64_t>(w.Child(0), kChildNodeOffset), grey::kEnableButtonNode) << "byte " << int{byte};
+  }
+}
+
+TEST(TeamReadyGrey, AMissingPauseByteReadsAsNotAllowed) {
+  EXPECT_EQ(grey::StartNodeFor(nullptr), grey::kDisableButtonNode);
+  const volatile std::uint8_t off = kPauseOff;
+  const volatile std::uint8_t on = kPauseOn;
+  EXPECT_EQ(grey::StartNodeFor(&off), grey::kDisableButtonNode);
+  EXPECT_EQ(grey::StartNodeFor(&on), grey::kEnableButtonNode);
+}
+
+TEST(TeamReadyGrey, ASpawnTakesTheOwnerWaitBlockAndTheArgumentAsTheOriginalDoes) {
+  GreyWorld w;
+  w.Run();
+  auto* child = w.Child(0);
+  EXPECT_EQ(grey::Load<std::uint8_t*>(child, grey::kEntryOwner), w.owner);
+  EXPECT_EQ(grey::Load<std::int32_t>(w.owner, grey::kOwnerRefCount), kGreyOwnerRefs + 1);
+  EXPECT_EQ(grey::Load<std::uint8_t*>(child, grey::kEntryWait), w.wait);
+  EXPECT_EQ(grey::Load<std::int32_t>(w.wait, grey::kWaitPending), kPendingOnSpawnValue);
+  EXPECT_EQ(grey::Load<std::uint64_t>(w.wait, grey::kWaitTag), grey::kWaitBlockTag);
+  EXPECT_EQ(grey::Load<std::uint64_t>(w.wait, grey::kWaitArgument), kGreyArgument);
+  EXPECT_EQ(grey::Load<std::uint8_t*>(child, grey::kEntryArgPointer), w.wait + grey::kWaitArgument);
+  EXPECT_EQ(grey::Load<std::uint8_t>(child, grey::kEntryFlag), 1);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryInheritD0), static_cast<std::int64_t>(kGreyInheritD0));
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryInherit), static_cast<std::int64_t>(kGreyInheritB8));
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryC0), grey::kUnset);
+  EXPECT_EQ(grey::Load<std::int32_t>(child, grey::kEntryIndex), 0);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryStamp), static_cast<std::int64_t>(kGreyGeneration));
+}
+
+TEST(TeamReadyGrey, TheChildIndexIsTheEntryOffsetFromTheTable) {
+  GreyWorld w;
+  for (std::size_t n = 0; n < kBusyBeforeSpawn; ++n) grey::Store<std::int64_t>(w.Child(n), kChildNodeOffset, 1);
+  w.Run();
+  EXPECT_EQ(grey::Load<std::int64_t>(w.self, grey::kEntryChild), static_cast<std::int64_t>(kBusyBeforeSpawn));
+  EXPECT_EQ(grey::Load<std::uint8_t*>(w.Child(kBusyBeforeSpawn), grey::kEntryWait), w.wait);
+  EXPECT_EQ(grey::Load<std::int32_t>(w.Child(kBusyBeforeSpawn), grey::kEntryIndex), static_cast<std::int32_t>(kBusyBeforeSpawn));
+}
+
+TEST(TeamReadyGrey, ALaterEntryRunsTheChildWithoutSpawningAgain) {
+  GreyWorld w;
+  w.Run();
+  EXPECT_EQ(g_greyFollow.calls, 1);
+  EXPECT_EQ(g_greyFollow.last, w.Child(0));
+  const std::int32_t refs = grey::Load<std::int32_t>(w.owner, grey::kOwnerRefCount);
+  const std::int64_t rc = w.Run();
+  EXPECT_EQ(rc, grey::kSuspend) << "the wait block is still pending, so the node suspends";
+  EXPECT_EQ(g_greyFollow.calls, 2);
+  EXPECT_EQ(grey::Load<std::int32_t>(w.owner, grey::kOwnerRefCount), refs) << "no second spawn takes a second reference";
+  EXPECT_EQ(grey::Load<std::uint64_t>(w.Child(0), kChildNodeOffset), grey::kDisableButtonNode) << "the start node is not rewritten";
+}
+
+TEST(TeamReadyGrey, ChildEndingMarksItFinishedAndTheNodeContinuesWhenNothingIsPending) {
+  GreyWorld w;
+  g_greyFollow.childEnds = 1;
+  EXPECT_EQ(w.Run(), grey::kSuspend);
+  EXPECT_EQ(grey::Load<std::int64_t>(w.self, grey::kEntryChild), kFinishedMark);
+  grey::Store<std::int32_t>(w.wait, grey::kWaitPending, kNotPending);
+  EXPECT_EQ(w.Run(), 0) << "finished child and no pending count: continue on output 0";
+  EXPECT_EQ(g_greyFollow.calls, 1) << "a finished child is not run again";
+}
+
+TEST(TeamReadyGrey, ASpawnThatWasNotPendingDoesNotSuspend) {
+  GreyWorld w;
+  g_greyFollow.childEnds = 1;
+  w.Run();
+  grey::Store<std::int32_t>(w.wait, grey::kWaitPending, kNotPending);
+  EXPECT_EQ(w.Run(), 0);
+}
+
+TEST(TeamReadyGrey, AFullTableWritesThroughTheNullChildAsTheOriginalDoes) {
+  // Kept hazard (DEBT 3 in the commit message; the owner has not decided it): with every entry busy, the start node is written to address 0x10.
+  GreyWorld w;
+  for (std::size_t n = 0; n < grey::kEntryCount; ++n) grey::Store<std::int64_t>(w.Child(n), kChildNodeOffset, 1);
+  EXPECT_DEATH(w.Run(), "");
+}
+
+TEST(TeamReadyGrey, TheConstantsAreTheReconstructionsValues) {
+  // The expected values, each declared once here: the reconstruction's own numbers.
+  constexpr std::uint64_t kExpectedDisableButton = 0xD7552910ULL;
+  constexpr std::uint64_t kExpectedEnableButton = 0x9252F6F0ULL;
+  constexpr std::uint64_t kExpectedWaitTag = 0x7B363F6A0DA42070ULL;
+  constexpr std::uintptr_t kExpectedFollowRva = 0xA020;
+  constexpr std::uint32_t kExpectedEntryCount = 0x41;
+  constexpr std::uint32_t kExpectedEntryStride = 0xE0;
+  constexpr std::uintptr_t kExpectedCtxTable = 0x70;
+  constexpr std::uintptr_t kExpectedDataArgument = 0x478;
+  constexpr std::uintptr_t kExpectedEntryNode = 0x10;
+  constexpr std::uintptr_t kExpectedEntryChild = 0x48;
+  constexpr std::uintptr_t kExpectedEntryWaitBlock = 0xB0;
+  constexpr std::uintptr_t kExpectedEntryArgPointer = 0xC8;
+  constexpr std::uintptr_t kExpectedWaitArgument = 0x10;
+  EXPECT_EQ(grey::kDisableButtonNode, kExpectedDisableButton);
+  EXPECT_EQ(grey::kEnableButtonNode, kExpectedEnableButton);
+  EXPECT_EQ(grey::kWaitBlockTag, kExpectedWaitTag);
+  EXPECT_EQ(grey::kFollowNodeChainRva, kExpectedFollowRva);
+  EXPECT_EQ(grey::kEntryCount, kExpectedEntryCount);
+  EXPECT_EQ(grey::kEntryStride, kExpectedEntryStride);
+  EXPECT_EQ(grey::kCtxTable, kExpectedCtxTable);
+  EXPECT_EQ(grey::kDataArgument, kExpectedDataArgument);
+  EXPECT_EQ(grey::kEntryNode, kExpectedEntryNode);
+  EXPECT_EQ(grey::kEntryChild, kExpectedEntryChild);
+  EXPECT_EQ(grey::kEntryWaitBlock, kExpectedEntryWaitBlock);
+  EXPECT_EQ(grey::kEntryArgPointer, kExpectedEntryArgPointer);
+  EXPECT_EQ(grey::kWaitArgument, kExpectedWaitArgument);
+}
+
+// The review's gaps (B1, B2): the reset of a claimed entry is observable, and the pin ends at the DisableButton store.
+TEST(TeamReadyGrey, ThePinEndsAtTheDisableButtonStoreItNames) {
+  constexpr std::size_t kPinLength = 105;
+  constexpr std::size_t kStoreAt = 0x60;
+  constexpr std::uint8_t kStoreBytes[] = {0xb8, 0x10, 0x29, 0x55, 0xd7, 0x48, 0x89, 0x41, 0x10};
+  ASSERT_EQ(sizeof grey::kPin, kPinLength);
+  EXPECT_EQ(std::memcmp(grey::kPin + kStoreAt, kStoreBytes, sizeof kStoreBytes), 0);
+}
+
+TEST(TeamReadyGrey, ClaimingADirtyFreeEntryResetsEveryFieldTheOriginalResets) {
+  constexpr std::uint8_t kDirty = 0xAA;
+  constexpr std::uint8_t kFlagLowByteSet = 1;
+  GreyWorld w;
+  std::memset(w.Child(0), kDirty, grey::kEntryStride);
+  grey::Store<std::int64_t>(w.Child(0), kChildNodeOffset, grey::kFreeEntry);
+  w.Run();
+  auto* child = w.Child(0);
+  const auto gen = static_cast<std::int64_t>(kGreyGeneration);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryScratch), 0);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryStampCopy), gen);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryStampOwn), gen);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryField38), 0);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryField40), grey::kUnset);
+  EXPECT_EQ(grey::Load<std::int64_t>(child, grey::kEntryChild), grey::kNoChild);
+  for (std::uintptr_t off = grey::kEntryZeroFirst; off <= grey::kEntryZeroLast; off += grey::kSlotSize) {
+    if (off == grey::kEntryWait) continue;  // set to the wait block below
+    EXPECT_EQ(grey::Load<std::int64_t>(child, off), 0) << "offset " << off;
+  }
+  EXPECT_EQ(grey::Load<std::uint8_t*>(child, grey::kEntryWait), w.wait);
+  EXPECT_EQ(grey::Load<std::int32_t>(child, grey::kEntryFlag), static_cast<std::int32_t>(kFlagLowByteSet));
+  EXPECT_EQ(grey::Load<std::int32_t>(child, grey::kEntryIndex), 0);
+}

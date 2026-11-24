@@ -360,7 +360,7 @@ TEST_F(PodiumPages, AChangedByteRefusesTheWholeTerminalWithRuleSixFieldsAndWrite
 TEST_F(PodiumPages, RegisterLogsOnceWithItsConsequence) {
   pp::Register();
   pp::Register();  // a second call is a no-op
-  EXPECT_EQ(Count("podium pages fix registered script=d4653fc2065e8184 hooks=7", EchoVR::LogLevel::Info), 1);
+  EXPECT_EQ(Count("podium pages fix registered script=d4653fc2065e8184 hooks=13", EchoVR::LogLevel::Info), 1);  // 7 rows + 6 grey rows
 }
 
 // TEAM READY while the match is live: the node asks PAUSE (the count and the value written through the mailbox) and ends its

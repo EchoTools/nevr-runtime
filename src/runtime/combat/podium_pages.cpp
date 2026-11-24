@@ -7,12 +7,27 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 #include "core/logging.h"
 #include "runtime/combat/rules_state.h"
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
+
+// The TEAM READY grey body (combat/podium_pages/team_ready_grey.cpp) is included here inside its own namespace (ADR 0050 section 10),
+// and this translation unit defines the two externs it declares: the script module's follow_node_chain (RVA 0xA020, bound per call
+// by GreyNodeHook) and the PAUSE-allowed byte (set per call by GreyNodeHook).
+namespace binding_podium_grey {
+#include "combat/podium_pages/team_ready_grey.cpp"
+
+using FollowNodeChainFn = std::int64_t (*)(std::uint8_t* node_entry);
+FollowNodeChainFn g_followTarget = nullptr;
+const volatile std::uint8_t* pause_allowed = nullptr;
+
+extern "C" std::int64_t follow_node_chain(std::uint8_t* node_entry) { return g_followTarget(node_entry); }
+}  // namespace binding_podium_grey
 
 namespace nevr_combat::podium_pages {
 namespace {
@@ -97,6 +112,36 @@ std::uint64_t TeamReadyHook(void* ctx) {
   return 0;
 }
 
+// The six TEAM READY grey rows (S3): the six Cat sites are the entries of one handler template (see team_ready_grey.cpp's header). Each row is
+// pinned by the 105 bytes the six functions share through the DisableButton store (read from the script DLL), and each is a parent node's dispatch
+// target: the parent node ids are in team_ready_grey.cpp's header.
+inline constexpr std::size_t kGreyRowCount = 6;
+inline constexpr std::uint32_t kGreyRvas[kGreyRowCount] = {0x25510, 0x11F20, 0x149E0, 0x193F0, 0x1B1A0, 0x1F520};
+const char* const kGreyNames[kGreyRowCount] = {
+    "podium TEAM READY grey: fn 0x25510, parent node 0x0B1A2557", "podium TEAM READY grey: fn 0x11F20, parent node 0xE477EAB8",
+    "podium TEAM READY grey: fn 0x149E0, parent node 0xC5B40D1D", "podium TEAM READY grey: fn 0x193F0, parent node 0x8E3360D3",
+    "podium TEAM READY grey: fn 0x1B1A0, parent node 0x8004D144", "podium TEAM READY grey: fn 0x1F520, parent node 0x4A68F31C"};
+void* g_greyStock[kGreyRowCount] = {};  // the grey body never calls its stock function; the table still wants a slot per row
+
+// TEAM READY grey (S3): the six Cat sites are one handler template (see team_ready_grey.cpp's header), so one detour serves all six rows. The
+// body is combat/podium_pages/team_ready_grey.cpp; its PAUSE choice reads the mailbox's PAUSE-allowed byte at the store. The chain runner is the script
+// module's own follow_node_chain, at its RVA; the table's LoadedBase gives the module while its hooks are installed.
+std::uint64_t GreyNodeHook(void* self) {
+  NEVR_SCRIPT_HOOK_CALL("podium TEAM READY grey node");
+  void* base = nevr_script_hooks::LoadedBase(kScript);
+  if (base == nullptr) {
+    Log(EchoVR::LogLevel::Error,
+        "[NEVR.COMBAT] podium TEAM READY grey node ran with no script base script=%016llx: the node returns 0 without a run",
+        static_cast<unsigned long long>(kScript));
+    return 0;
+  }
+  binding_podium_grey::g_followTarget = reinterpret_cast<binding_podium_grey::FollowNodeChainFn>(
+      static_cast<std::uint8_t*>(base) + binding_podium_grey::kFollowNodeChainRva);
+  binding_podium_grey::pause_allowed = g_mailbox != nullptr ? g_mailbox + rules::kPauseAllowed : nullptr;
+  return static_cast<std::uint64_t>(
+      binding_podium_grey::script_node_0b1a2557_run_disable_button(static_cast<std::uint8_t*>(self)));
+}
+
 }  // namespace
 
 void Rows(nevr_script_hooks::Hook (&out)[kRowCount]) {
@@ -118,14 +163,23 @@ void Register() {
   auto* exe = reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr));
   if (exe == nullptr || g_registered.exchange(true)) return;
   g_mailbox = exe + rules::kMailboxRva;
-  nevr_script_hooks::Hook rows[kRowCount];
-  Rows(rows);
-  nevr_script_hooks::Register(rows, kRowCount);
+  constexpr std::size_t kAllRows = kRowCount + kGreyRowCount;
+  // Rows() fills the seven plan rows; the grey rows follow them. Copied, since Rows takes an array of kRowCount exactly.
+  nevr_script_hooks::Hook plan[kRowCount];
+  Rows(plan);
+  nevr_script_hooks::Hook rows[kAllRows];
+  for (std::size_t i = 0; i < kRowCount; ++i) rows[i] = plan[i];
+  for (std::size_t i = 0; i < kGreyRowCount; ++i) {
+    const std::uint32_t rva = kGreyRvas[i];
+    rows[kRowCount + i] = {kScript, rva, binding_podium_grey::kPin, sizeof binding_podium_grey::kPin, reinterpret_cast<void*>(&GreyNodeHook),
+                           &g_greyStock[i], kGreyNames[i]};
+  }
+  nevr_script_hooks::Register(rows, kAllRows);
   Log(EchoVR::LogLevel::Info,
       "[NEVR.COMBAT] podium pages fix registered script=%016llx hooks=%zu (NEXT pages the rules page, RULES/BACK set its "
       "page, the start button is enabled on the rules page, TEAM READY asks PAUSE while the match is live; installed when the "
       "terminal loads; NAMED DEBT, PLAN-v7 section 16)",
-      static_cast<unsigned long long>(kScript), kRowCount);
+      static_cast<unsigned long long>(kScript), kAllRows);
 }
 
 #ifdef NEVR_TEST_HOOKS
