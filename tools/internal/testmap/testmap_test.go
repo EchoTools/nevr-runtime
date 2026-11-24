@@ -302,18 +302,11 @@ func TestEncodeSortsTheListsWithoutChangingTheMap(t *testing.T) {
 // The places a combat test fragment lives (src/combat/CMakeLists.txt globs the same two).
 var combatFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake"}
 
-// The repository's own map covers every tracked file and names only tests that exist, so `just test-changed` can
-// neither skip a file nor run something that is not there.
-func TestTheRepositoryMapCoversEveryTrackedFileAndNamesRealTests(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-	m, err := Load(filepath.Join(root, DefaultPath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tracked := map[string]bool{}
-	direct := map[string]bool{}
-	var list []string
+// trackedFiles returns the repository's tracked files: as a set, the set of their directories, and as a list.
+func trackedFiles(t *testing.T, root string) (tracked, direct map[string]bool, list []string) {
+	t.Helper()
+	tracked = map[string]bool{}
+	direct = map[string]bool{}
 	for _, f := range strings.Split(output(t, root, "git", "ls-files", "-z"), "\x00") {
 		if f == "" {
 			continue
@@ -322,9 +315,37 @@ func TestTheRepositoryMapCoversEveryTrackedFileAndNamesRealTests(t *testing.T) {
 		direct[dirOf(f)] = true
 		list = append(list, f)
 	}
+	return tracked, direct, list
+}
+
+// The repository's own map covers every tracked file, so `just test-changed` cannot skip a file. A branch adds the rows
+// for its new files with `just test-map` (AGENTS.md "Builds"). This function is the only test of that coverage, so a
+// run can skip it by name and keep TestTheRepositoryMapNamesRealTests, the map's other checks. #2806 tracks the rows of
+// the local release line, which the build host regenerates.
+func TestTheRepositoryMapCoversEveryTrackedFile(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	m, err := Load(filepath.Join(root, DefaultPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, list := trackedFiles(t, root)
 	for _, f := range m.Uncovered(list) {
 		t.Errorf("tracked file %s is in neither files nor none of its directory's component: run just test-map and commit %s", f, DefaultPath)
 	}
+}
+
+// The repository's own map names only tests that exist and files that are tracked, so `just test-changed` can neither
+// run something that is not there nor keep a row for a file that is gone. Its coverage check is
+// TestTheRepositoryMapCoversEveryTrackedFile.
+func TestTheRepositoryMapNamesRealTests(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	m, err := Load(filepath.Join(root, DefaultPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked, direct, list := trackedFiles(t, root)
 	for _, f := range m.Stale(list) {
 		t.Errorf("%s is in the map and is not a tracked file: run just test-map and commit %s", f, DefaultPath)
 	}
