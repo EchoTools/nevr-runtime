@@ -24,6 +24,7 @@
 #include "core/hooking.h"
 #include "core/logging.h"
 #include "runtime/combat/shared_magazine.h"
+#include "runtime/combat/shared_magazine_rules.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hooks.h"
 
@@ -39,6 +40,7 @@ constexpr std::uint64_t kDet = 0xc8e8d0b1a894e7feULL;
 constexpr std::uint64_t kNotDot = (std::uint64_t{0xdeadbeef} << 32) | (sm::kDot & 0xffffffffULL);
 constexpr std::uint32_t kConstantRva = 0x291b0;
 constexpr std::uint32_t kOtherCallerRva = 0x20000;
+constexpr std::uint32_t kStockExecutorResult = 0x4d2;  // what the fake stock executor returns
 
 std::vector<std::string> g_logged;
 void CaptureLog(EchoVR::LogLevel, const CHAR* message) { g_logged.push_back(message); }
@@ -100,22 +102,33 @@ class SharedMagazineInstalled : public ::testing::Test {
     SetBootLogSink(&CaptureLog);
     base_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x30000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     ASSERT_NE(base_, nullptr);
-    // The condition: the real start (sub rsp, 0x388; mov rax, [rcx]; movdqa xmm0, [rip+const]), then the type read.
-    const std::uint32_t at = sm::kConditionRva;
-    std::vector<std::uint8_t> v(sm::kConditionPrologue, sm::kConditionPrologue + sizeof sm::kConditionPrologue);
-    Rel32(v, at, kConstantRva);                         // (the movdqa's disp32)
-    Emit(v, {0x8b, 0x15});                              // mov edx, dword [rip+type field id]
-    Rel32(v, at, sm::kTypeFieldIdRva);
-    Emit(v, {0x4c, 0x8d, 0x44, 0x24, 0x28});            // lea r8, [rsp+0x28]
-    Emit(v, {0x48, 0x8d, 0x8c, 0x24, 0x80, 0, 0, 0});   // lea rcx, [rsp+0x80]
-    Emit(v, {0xff, 0x15});                              // call [rip+slot]
-    Rel32(v, at, sm::kAccessorSlotRva);
-    Emit(v, {0x48, 0xb8});                              // mov rax, arc
-    Imm64(v, sm::kArc);
-    Emit(v, {0x48, 0x39, 0x44, 0x24, 0x28,              // cmp [rsp+0x28], rax
-             0x0f, 0x94, 0xc1, 0x84, 0xc9, 0x0f, 0x94, 0xc0,  // sete cl; test cl, cl; sete al
-             0x48, 0x81, 0xc4, 0x88, 0x03, 0x00, 0x00, 0xc3});  // add rsp, 0x388; ret
-    std::memcpy(base_ + at, v.data(), v.size());
+    // The condition, written at 0x1F290 and again at 0x22230 (its twin, which node 849d6789's executor calls):
+    // the real start (sub rsp, 0x388; mov rax, [rcx]; movdqa xmm0, [rip+const]), then the type read.
+    const auto write_condition = [this](std::uint32_t at) {
+      std::vector<std::uint8_t> v(sm::kConditionPrologue, sm::kConditionPrologue + sizeof sm::kConditionPrologue);
+      Rel32(v, at, kConstantRva);                         // (the movdqa's disp32)
+      Emit(v, {0x8b, 0x15});                              // mov edx, dword [rip+type field id]
+      Rel32(v, at, sm::kTypeFieldIdRva);
+      Emit(v, {0x4c, 0x8d, 0x44, 0x24, 0x28});            // lea r8, [rsp+0x28]
+      Emit(v, {0x48, 0x8d, 0x8c, 0x24, 0x80, 0, 0, 0});   // lea rcx, [rsp+0x80]
+      Emit(v, {0xff, 0x15});                              // call [rip+slot]
+      Rel32(v, at, sm::kAccessorSlotRva);
+      Emit(v, {0x48, 0xb8});                              // mov rax, arc
+      Imm64(v, sm::kArc);
+      Emit(v, {0x48, 0x39, 0x44, 0x24, 0x28,              // cmp [rsp+0x28], rax
+               0x0f, 0x94, 0xc1, 0x84, 0xc9, 0x0f, 0x94, 0xc0,  // sete cl; test cl, cl; sete al
+               0x48, 0x81, 0xc4, 0x88, 0x03, 0x00, 0x00, 0xc3});  // add rsp, 0x388; ret
+      std::memcpy(base_ + at, v.data(), v.size());
+    };
+    write_condition(sm::kConditionRva);
+    write_condition(sm::kExplodedConditionRva);
+    // Node 849d6789's executor: the real first 0x39 bytes, then `add rsp, 0x58; mov eax, kStockExecutorResult; ret`, so a call
+    // that reaches it returns a value no skip returns.
+    std::vector<std::uint8_t> x(sm::kFrisbeeDisablePrologue, sm::kFrisbeeDisablePrologue + sizeof sm::kFrisbeeDisablePrologue);
+    Emit(x, {0x48, 0x83, 0xc4, 0x58, 0xb8});
+    for (int i = 0; i < 4; ++i) x.push_back(static_cast<std::uint8_t>(kStockExecutorResult >> (8 * i)));
+    Emit(x, {0xc3});
+    std::memcpy(base_ + sm::kFrisbeeDisableRva, x.data(), x.size());
     // Another caller of the accessor, as the script's 20 others: it calls through the slot for the type field.
     std::vector<std::uint8_t> o;
     Emit(o, {0x48, 0x83, 0xec, 0x38});                  // sub rsp, 0x38
@@ -132,6 +145,7 @@ class SharedMagazineInstalled : public ::testing::Test {
   }
   void TearDown() override {
     MH_RemoveHook(base_ + sm::kConditionRva);
+    MH_RemoveHook(base_ + sm::kFrisbeeDisableRva);
     VirtualFree(base_, 0, MEM_RELEASE);
     sh::ResetForTest();
     sm::ResetForTest();
@@ -142,6 +156,12 @@ class SharedMagazineInstalled : public ::testing::Test {
     void* data[4] = {};  // the condition's `mov rax, [rcx]`
     void* thread[4] = {data, nullptr, nullptr, nullptr};
     return reinterpret_cast<bool (*)(void*)>(base_ + sm::kConditionRva)(thread);
+  }
+  std::uint64_t Executor(std::uint64_t type) {
+    g_type = type;
+    void* data[4] = {};  // the executor's `mov rax, [rcx]`, and the condition's
+    void* entry[4] = {data, nullptr, nullptr, nullptr};
+    return reinterpret_cast<std::uint64_t (*)(void*)>(base_ + sm::kFrisbeeDisableRva)(entry);
   }
   void OtherCaller(std::uint64_t type) {
     g_type = type;
@@ -161,7 +181,7 @@ TEST_F(SharedMagazineInstalled, TheDotAndTheDroneGetNoFrisbee) {
   sm::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Count("script hooks installed script=190ed14fe6c74dd3"), 1);
-  EXPECT_EQ(Count("hooks=1 slots=1"), 2) << "the registration line and the install line";
+  EXPECT_EQ(Count("hooks=2 slots=1 pins=1"), 2) << "the registration line and the install line";
   EXPECT_FALSE(Condition(sm::kArc));
   EXPECT_FALSE(Condition(sm::kDot));
   EXPECT_FALSE(Condition(sm::kDrone));
@@ -176,6 +196,40 @@ TEST_F(SharedMagazineInstalled, TheDotAndTheDroneGetNoFrisbee) {
   sh::OnUnloading(sm::kScript, base_);
   EXPECT_EQ(Slot(), reinterpret_cast<void*>(&EngineAccessor));
   EXPECT_TRUE(Condition(sm::kDot)) << "stock again after the free";
+}
+
+TEST_F(SharedMagazineInstalled, TheDotAndTheDroneSkipTheFrisbeeDisable) {
+  EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult) << "stock: the executor asks the engine";
+  sm::Register();
+  sh::OnLoaded(sm::kScript, base_);
+  EXPECT_EQ(Executor(sm::kDot), sm::kNodeDone);
+  EXPECT_EQ(Executor(sm::kDrone), sm::kNodeDone);
+  EXPECT_EQ(Executor(sm::kArc), kStockExecutorResult) << "the arc has a frisbee component: stock";
+  EXPECT_EQ(Executor(kDet), kStockExecutorResult) << "another ordnance: stock";
+  EXPECT_EQ(Executor(kNotDot), kStockExecutorResult) << "the type is compared as the qword it is";
+  sh::OnUnloading(sm::kScript, base_);
+  EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult) << "stock again after the free";
+}
+
+TEST_F(SharedMagazineInstalled, AnExecutorWhoseConditionReadsNoTypeRunsStock) {
+  sm::Register();
+  sh::OnLoaded(sm::kScript, base_);
+  EXPECT_EQ(Executor(sm::kDot), sm::kNodeDone);
+  // The condition at 0x22230 now loads the next dword as its field id: no type is read, so the stock executor runs.
+  std::uint8_t* load = base_ + sm::kExplodedConditionRva + sizeof sm::kConditionPrologue + 4 + 2;
+  std::int32_t disp = 0;
+  std::memcpy(&disp, load, sizeof disp);
+  disp += 4;
+  std::memcpy(load, &disp, sizeof disp);
+  EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult);
+}
+
+TEST_F(SharedMagazineInstalled, ADifferentConditionAt22230RefusesTheScript) {
+  base_[sm::kExplodedConditionRva] ^= 0xff;  // the pinned condition is not the one the row was written against
+  sm::Register();
+  sh::OnLoaded(sm::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=190ed14fe6c74dd3"), 1);
+  EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult) << "the script runs stock";
 }
 
 TEST_F(SharedMagazineInstalled, AConditionThatReadsNoTypeKeepsTheGamesAnswer) {

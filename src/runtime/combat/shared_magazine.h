@@ -4,7 +4,7 @@
 // read as text, reconstructed here as hooks on the shared magazine script, 190ed14fe6c74dd3).
 //
 // On every throw the script runs node 93def80d, "magazine type != arc", and when it holds node e8657155 enables the
-// magazine's CR15FrisbeeCR. The arc is left out on purpose (without the frisbee its dampener slows it to a stop). The
+// magazine's R14Frisbee. The arc is left out on purpose (without the frisbee its dampener slows it to a stop). The
 // DOT FIELD and the drone fly like the arc and have no frisbee component, so each throw of either logged "Scriptnode
 // can't find actor/component ... Target Component: 0x84C65832F0B8B181". The condition becomes "type is not arc, dot or
 // drone".
@@ -47,7 +47,7 @@ std::uint64_t ReadField(AccessorFn engine, std::uint32_t type_field, bool in_con
 /// The type the last ReadField recorded on this thread inside the condition, and whether one was.
 bool RecordedType(std::uint64_t* type);
 
-/// Registers the hook and the slot with the script hook table. Once.
+/// Registers the rows (two detours and one pin, see shared_magazine.cpp) and the slot with the script hook table. Once.
 void Register();
 
 #ifdef NEVR_TEST_HOOKS
