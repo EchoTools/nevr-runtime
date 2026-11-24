@@ -174,7 +174,10 @@ class SessionDemandWiring(unittest.TestCase):
     def test_build_lists_the_source_and_the_test(self):
         cmake = (ROOT / "src/runtime/CMakeLists.txt").read_text()
         self.assertIn('"server/session_demand.cpp"', cmake)
-        self.assertIn("add_executable(test_session_demand_rules tests/test_session_demand_rules.cpp)", cmake)
+        self.assertIn("add_subdirectory(tests/native)", cmake)
+        fragment = (ROOT / "src/runtime/tests/native/session_demand_rules_test.cmake").read_text()
+        self.assertIn("add_executable(test_session_demand_rules ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_session_demand_rules.cpp)",
+                      fragment)
 
 
 if __name__ == "__main__":

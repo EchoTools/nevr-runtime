@@ -151,9 +151,8 @@ class NativeUnitGlobTest(unittest.TestCase):
         excluded = {stem for stem, _ in self.exclusions()}
         expected = [p for p in self.sources() if p.stem not in excluded]
         listed = [line for line in NATIVE_LIST.read_text().splitlines() if line.strip()]
-        # The SDK's yaml test is built by the host block itself, not from src/combat (CMakeLists.txt, test_yaml_config), and
-        # the runtime's native fragments each build one target.
-        host_only = ["test_yaml_config"] + self.runtime_targets()
+        # The runtime's native fragments each build one target (the SDK's yaml test, test_yaml_config, among them).
+        host_only = self.runtime_targets()
         self.assertEqual(len(listed), len(expected) + len(host_only), f"the list names {len(listed)} binaries, the sources not excluded are {len(expected)} and host-only {len(host_only)}")
         names = {pathlib.Path(line).name for line in listed}
         for name in host_only:

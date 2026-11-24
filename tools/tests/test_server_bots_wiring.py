@@ -502,8 +502,10 @@ class TheTestIsBuiltAndRun(unittest.TestCase):
 
     def test_cmake_builds_it(self) -> None:
         cmake = strip_comments(read(ROOT / "src/runtime/CMakeLists.txt").replace("#", "//"))
-        self.assertIn("add_executable(test_server_bots tests/test_server_bots.cpp)", cmake)
-        self.assertIn("gtest_discover_tests(test_server_bots", cmake)
+        self.assertIn("add_subdirectory(tests/native)", cmake)
+        fragment = strip_comments(read(ROOT / "src/runtime/tests/native/server_bots_test.cmake").replace("#", "//"))
+        self.assertIn("add_executable(test_server_bots ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_server_bots.cpp)", fragment)
+        self.assertIn("gtest_discover_tests(test_server_bots", fragment)
 
     def test_the_unit_recipe_builds_and_runs_it(self) -> None:
         justfile = read(ROOT / "justfile")

@@ -11,6 +11,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CMAKE = (REPO / "src/runtime/CMakeLists.txt").read_text(encoding="utf-8")
+FRAGMENT = (REPO / "src/runtime/tests/native/session_router_test.cmake").read_text(encoding="utf-8")
 JUSTFILE = (REPO / "justfile").read_text(encoding="utf-8")
 
 
@@ -25,8 +26,11 @@ class SessionRouterPcWiringTest(unittest.TestCase):
         self.assertRegex(sources, r'(?m)^\s*"compat/session_router\.cpp"\s*$', "nevr_runtime does not compile the router")
 
     def test_the_router_host_test_is_built_from_the_quest_test_source(self):
-        exe = block(CMAKE, "add_executable(test_session_router", ")\n")
-        for src in ("../quest/tests/session_router_test.cpp", "compat/session_router.cpp", "compat/evr_codec.cpp"):
+        self.assertIn("add_subdirectory(tests/native)", CMAKE)
+        exe = block(FRAGMENT, "add_executable(test_session_router", ")\n")
+        for src in ("${CMAKE_SOURCE_DIR}/src/runtime/../quest/tests/session_router_test.cpp",
+                    "${CMAKE_SOURCE_DIR}/src/runtime/compat/session_router.cpp",
+                    "${CMAKE_SOURCE_DIR}/src/runtime/compat/evr_codec.cpp"):
             self.assertIn(src, exe)
 
     def test_test_auth_unit_builds_and_runs_it(self):

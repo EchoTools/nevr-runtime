@@ -114,7 +114,9 @@ class TheKeyAndTheBuild(unittest.TestCase):
     def test_the_source_and_the_test_are_built(self):
         cmake = read("src/runtime/CMakeLists.txt")
         self.assertIn('"server/join_hold.cpp"', cmake)
-        self.assertIn("add_executable(test_join_hold tests/test_join_hold.cpp)", cmake)
+        self.assertIn("add_subdirectory(tests/native)", cmake)
+        fragment = read("src/runtime/tests/native/join_hold_test.cmake")
+        self.assertIn("add_executable(test_join_hold ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_join_hold.cpp)", fragment)
 
     def test_the_test_runs_in_test_auth_unit(self):
         self.assertGreaterEqual(read("justfile").count("test_join_hold"), 2)

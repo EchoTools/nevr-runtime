@@ -146,10 +146,14 @@ func TestLoadTimingInstallFollowsTheJoinHoldInstallWithItsAnswer(t *testing.T) {
 func TestTheLoadTimingSourceAndTestsAreBuilt(t *testing.T) {
 	t.Parallel()
 	cmake := read(t, "src/runtime/CMakeLists.txt")
-	for _, want := range []string{`"hook/load_timing.cpp"`, "add_executable(test_load_timing_rules tests/load_timing_rules_test.cpp)"} {
+	for _, want := range []string{`"hook/load_timing.cpp"`, "add_subdirectory(tests/native)"} {
 		if !strings.Contains(cmake, want) {
 			t.Errorf("src/runtime/CMakeLists.txt does not contain %q", want)
 		}
+	}
+	const fragment = "src/runtime/tests/native/load_timing_rules_test.cmake"
+	if want := "add_executable(test_load_timing_rules ${CMAKE_SOURCE_DIR}/src/runtime/tests/load_timing_rules_test.cpp)"; !strings.Contains(read(t, fragment), want) {
+		t.Errorf("%s does not contain %q", fragment, want)
 	}
 	quest := regexp.MustCompile(`nevr_ht_test\(load_timing_rules_test GROUP shared[^)]*src/quest/tests/load_timing_rules_test\.cpp`)
 	if !quest.MatchString(read(t, "src/quest/host_tests/groups/shared.cmake")) {
