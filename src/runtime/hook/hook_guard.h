@@ -24,8 +24,9 @@ namespace nevr_hook_guard {
 /// Snapshot the first bytes at `target` under `name`. Called automatically by
 /// PatchDetour (gamepatches_internal.h) after a successful install, so every
 /// PatchDetour call site is covered without touching the site.
-/// Once the fixed table is full the call is counted (DroppedCount) and reported at ERROR by the
-/// next VerifyAll — never silent — but it never fails the boot: this is a diagnostic. It does
+/// The table has no cap: when every slot is taken it adds a chunk (VirtualAlloc, no heap). Only an
+/// allocation that fails drops the call; the drop is counted (DroppedCount) and reported at ERROR by
+/// the next VerifyAll — never silent — but it never fails the boot: this is a diagnostic. It does
 /// not log itself, because it runs in the boot phase, before the game's log exists.
 void Record(const void* target, const char* name);
 
@@ -70,10 +71,10 @@ struct Overlap {
 /// before it writes, and refuses the write when it is true.
 bool FindOverlap(const void* start, std::size_t length, Overlap* hit);
 
-/// How many Record() calls found the table full: detours nothing is guarding.
+/// How many Record() calls found every slot taken and could not add a chunk: detours nothing is guarding.
 int DroppedCount();
 
-/// The fixed number of addresses the table holds.
+/// How many slots the table holds now. It grows by a chunk when a Record() finds every slot taken.
 int Capacity();
 
 #ifdef NEVR_TEST_HOOKS
@@ -83,6 +84,10 @@ void SetBeforePublishForTest(void (*callback)());
 /// Run `callback` in VerifyAll right after it copies a slot and before it reads the target's bytes, so a
 /// test can retire or rewrite the record while VerifyAll holds its copy.
 void SetAfterReadForTest(void (*callback)());
+
+/// Replace the function that allocates a chunk (zeroed memory of `bytes`, or null with the Win32 error set), so a
+/// test can make the table's growth fail. Null puts VirtualAlloc back; ResetForTest does too.
+void SetChunkAllocatorForTest(void* (*allocate)(std::size_t bytes));
 
 /// Test-only: drop every recorded site. The guard is deliberately process-global
 /// (hooked addresses live in loaded modules and are never freed in production),

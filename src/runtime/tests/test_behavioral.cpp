@@ -7532,22 +7532,53 @@ TEST(N84_HookGuard, UnreadableTarget_Ignored) {
     VirtualFree(reserved, 0, MEM_RELEASE);
 }
 
-// The table holds every install site the runtime has. 70 is the count of call lines in src/ that reach
-// nevr_hook_guard::Record (counted in hook_guard.cpp, next to kMaxGuarded); a capacity below it drops
-// guards on a healthy boot. A new site raises that count and this number with it.
-TEST(N84_HookGuard, CapacityCoversEveryInstallSiteTheRuntimeHas) {
-    constexpr int kInstallSitesInSource = 70;
-    EXPECT_GE(nevr_hook_guard::Capacity(), kInstallSitesInSource);
+// A combat build records more detours than the source's call lines suggest: tables of rows and per-script hooks each
+// record one site. The owner's in-headset run of 6.20.0-dev.156+083d4e653 logged `hook guard table full cap=128
+// dropped=45`, so that build recorded 128 + 45 = 173 detours. Every one of them must be held, each at its own address:
+// the table grows past its first chunk instead of dropping them.
+TEST(N84_HookGuard, HoldsEveryDetourACombatInstallRecords) {
+    constexpr int kCombatInstallRecords = 173;
+    nevr_hook_guard::ResetForTest();
+    GuardScratch s;
+    ASSERT_NE(s.page, nullptr);
+
+    // One byte apart, so each record is its own address; the page is committed, so every 16-byte snapshot is readable.
+    unsigned char* base = static_cast<unsigned char*>(s.page);
+    for (int i = 0; i < kCombatInstallRecords; i++) nevr_hook_guard::Record(base + i, "N84_combat_install");
+    EXPECT_EQ(nevr_hook_guard::DroppedCount(), 0) << "the guard table dropped detours a combat install records";
+    EXPECT_EQ(nevr_hook_guard::RecordedCount(), kCombatInstallRecords);
+    EXPECT_TRUE(nevr_hook_guard::IsOurDetour(base + kCombatInstallRecords - 1)) << "the last detour recorded is not held";
 }
 
-// A full table must not look like a clean one. Recording past Capacity() drops the site, and the drop
-// has to be counted and reported at ERROR by VerifyAll, not vanish.
-TEST(N84_HookGuard, FullTable_DropsAreCountedAndReportedLoudly) {
+// The table grows when every slot is taken, and only a chunk allocation that fails drops a record. These tests make
+// the allocation fail through the test seam; the error it sets is the one the report must name.
+namespace {
+
+constexpr DWORD kFailedChunkAllocationError = ERROR_NOT_ENOUGH_MEMORY;
+
+void* FailChunkAllocation(std::size_t) {
+    SetLastError(kFailedChunkAllocationError);
+    return nullptr;
+}
+
+// Makes the table's growth fail for one test body and puts VirtualAlloc back when it ends, early return included.
+struct FailedGrowthScope {
+    FailedGrowthScope() { nevr_hook_guard::SetChunkAllocatorForTest(&FailChunkAllocation); }
+    ~FailedGrowthScope() { nevr_hook_guard::SetChunkAllocatorForTest(nullptr); }
+};
+
+}  // namespace
+
+// A table that could not grow must not look like a clean one. A Record() that finds every slot taken and cannot add a
+// chunk drops the site, and the drop has to be counted and reported at ERROR by VerifyAll, not vanish; the records
+// already made stay held.
+TEST(N84_HookGuard, FailedGrowth_DropsAreCountedAndReportedLoudly) {
     nevr_hook_guard::ResetForTest();
     ClearTestLogs();
     GuardScratch s;
     ASSERT_NE(s.page, nullptr);
     memset(s.page, 0x90, 32);
+    FailedGrowthScope failedGrowth;
 
     const int cap = nevr_hook_guard::Capacity();
     ASSERT_GT(cap, 0);
@@ -7559,12 +7590,16 @@ TEST(N84_HookGuard, FullTable_DropsAreCountedAndReportedLoudly) {
 
     nevr_hook_guard::Record(s.page, "N84_dropped_first");
     nevr_hook_guard::Record(s.page, "N84_dropped_second");
-    EXPECT_EQ(nevr_hook_guard::RecordedCount(), cap) << "a full table must not grow";
+    EXPECT_EQ(nevr_hook_guard::Capacity(), cap) << "a failed allocation must not add slots";
+    EXPECT_EQ(nevr_hook_guard::RecordedCount(), cap) << "the records already made must be kept";
+    EXPECT_TRUE(nevr_hook_guard::IsOurDetour(s.page)) << "a record made before the drop is no longer held";
     EXPECT_EQ(nevr_hook_guard::DroppedCount(), 2);
 
     EXPECT_EQ(nevr_hook_guard::VerifyAll("test:overflow"), 0) << "a drop is not an overwrite";
     EXPECT_TRUE(TestLogContains("hook guard table full cap=")) << "the drop was not reported";
     EXPECT_TRUE(TestLogContains("dropped=2 first=N84_dropped_first")) << "the report must name the first dropped detour";
+    const std::string error = "error=" + std::to_string(kFailedChunkAllocationError);
+    EXPECT_TRUE(TestLogContains(error)) << "the report must name the allocation's Win32 error";
 
     // Edge-triggered: the same drops are not reported again, a new drop is.
     ClearTestLogs();
@@ -7575,13 +7610,14 @@ TEST(N84_HookGuard, FullTable_DropsAreCountedAndReportedLoudly) {
     EXPECT_TRUE(TestLogContains("dropped=3 first=N84_dropped_first"));
 }
 
-// Overflow itself does not Log(): the drop is counted and VerifyAll() reports it once.
-TEST(N84_HookGuard, FullTable_RecordDoesNotLogUnderTheLoaderLock) {
+// A drop itself does not Log(): the drop is counted and VerifyAll() reports it once.
+TEST(N84_HookGuard, FailedGrowth_RecordDoesNotLogUnderTheLoaderLock) {
     nevr_hook_guard::ResetForTest();
     ClearTestLogs();
     GuardScratch s;
     ASSERT_NE(s.page, nullptr);
     memset(s.page, 0x90, 32);
+    FailedGrowthScope failedGrowth;
     for (int i = 0; i < nevr_hook_guard::Capacity() + 3; i++) nevr_hook_guard::Record(s.page, "N84_fill");
     EXPECT_EQ(nevr_hook_guard::DroppedCount(), 3);
     EXPECT_FALSE(TestLogContains("hook guard")) << "Record() logged on overflow; it can run under the loader lock";
