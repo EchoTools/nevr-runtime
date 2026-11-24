@@ -790,6 +790,18 @@ your seat name, for example `claude-main` or `codex`.
     property), and `just test-changed` prints it as the "Builds" bullet says. A test comes off the shelf only when someone rewrites it to run fast (the
     aim for a unit test is milliseconds; the ceiling is only the limit). No test file carries a skip of its own for a
     test the shelf names, and an entry for a test that does not exist fails `go -C tools test ./internal/testshelf`.
+- **The local release line folds on a fixed cheap set, the one named exception to "an agent never picks tests" above.**
+  A piece folds onto the local release line by a fast-forward, never a push, when its patch-id equals the reviewed
+  piece's and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
+  `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`; then
+  `go -C tools test -count=1 -skip '^TestTheRepositoryMapCoversEveryTrackedFile$' ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`,
+  which skips the coverage test by name until the build host regenerates `tools/test_map/`; then
+  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`; and `python3 tools/verify_patch_source_inventory.py` when
+  `patch/` or `src/runtime/CMakeLists.txt` changes. The fold runs fixed packages, not the map's picks, because
+  `just test-changed` builds a tree per fold. A branch that lands on `main` still runs `just test-changed`, once, as above.
+  On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
+  run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC
+  login test (the system test for runtime and auth changes), not by a branch's or the release line's check.
 - **No agent runs the full suite or any whole suite.** The whole suites are `just test-full` (`just verify` and the
   suites it does not run), `just verify`, `just test-tools` with no argument that names test files (options, their values
   and directories leave it whole; a file narrows only the Python half, since `just test-tools <file>` still runs `go test` over all of `tools/`: the clean form for one file is `python3 tools/run_tool_tests.py <file>`) and `just test-auth-unit` with no binary and no `GTEST_FILTER`; only the owner runs them, at the
