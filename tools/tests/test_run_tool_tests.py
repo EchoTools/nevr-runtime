@@ -139,6 +139,20 @@ def test_commits_and_tags_with_the_caller_wanting_signatures():
         assert run(repo, "symbolic-ref", "--short", "HEAD") == "main"
 '''
 
+# Runs git in a repository under the work root and in one outside it, each as if another account owned it (git's own
+# GIT_TEST_ASSUME_DIFFERENT_OWNER, which makes its ownership check fail), with the child's git environment as it is.
+SAFE_DIRECTORY_SUITE = '''
+import os, subprocess
+
+def rc(repo):
+    env = dict(os.environ, GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
+    return subprocess.run(["git", "-C", repo, "ls-files"], capture_output=True, text=True, env=env).returncode
+
+def test_a_repository_another_account_owns_is_read_under_the_work_root_and_refused_outside_it():
+    assert rc(os.environ["RUN_TOOL_TESTS_INSIDE"]) == 0
+    assert rc(os.environ["RUN_TOOL_TESTS_OUTSIDE"]) == 128
+'''
+
 
 PASS_SUITE = '''
 def test_holds():
@@ -1533,12 +1547,19 @@ class RunToolTestsRecord(unittest.TestCase):
         "GIT_CONFIG_KEY_3": "tag.gpgsign", "GIT_CONFIG_VALUE_3": "false",
         "GIT_CONFIG_KEY_4": "init.defaultBranch", "GIT_CONFIG_VALUE_4": "main"}
 
+    def expected_child_git_env(self, root: str) -> dict:
+        """EXPECTED_GIT_ENV and, after its five settings, safe.directory scoped to the work root `root`."""
+        return {**self.EXPECTED_GIT_ENV, "GIT_CONFIG_COUNT": "6",
+                "GIT_CONFIG_KEY_5": "safe.directory", "GIT_CONFIG_VALUE_5": f"{root}/*"}
+
     def test_the_child_pytest_gets_a_fixed_git_identity_and_no_display_or_gpg_home(self):
         # The caller has a git setup of its own, a display and a gpg home; none of it reaches the child.
+        work = str(self.root / "work")
         seen, _ = self.env_dump_run(DISPLAY=":9", WAYLAND_DISPLAY="wayland-9", GNUPGHOME="/nonexistent/gnupg",
                                     GIT_CONFIG_GLOBAL="/nonexistent/gitconfig", GIT_CONFIG_COUNT="1",
-                                    GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="true")
-        for key, value in self.EXPECTED_GIT_ENV.items():
+                                    GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="true",
+                                    NEVR_RUNTIME_WORK_ROOT=work)
+        for key, value in self.expected_child_git_env(work).items():
             self.assertEqual(seen.get(key), value, key)
         for key in ("DISPLAY", "WAYLAND_DISPLAY", "GNUPGHOME"):
             self.assertNotIn(key, seen)
@@ -1566,8 +1587,12 @@ class RunToolTestsRecord(unittest.TestCase):
         self.assertIn("GNUPGHOME", end["env_removed"])
 
     def test_the_start_record_names_what_was_set_and_removed(self):
-        _, start = self.env_dump_run(DISPLAY=":9", WAYLAND_DISPLAY="wayland-9", GNUPGHOME="/nonexistent/gnupg")
+        work = str(self.root / "work")
+        _, start = self.env_dump_run(DISPLAY=":9", WAYLAND_DISPLAY="wayland-9", GNUPGHOME="/nonexistent/gnupg",
+                                     NEVR_RUNTIME_WORK_ROOT=work)
         self.assertEqual(start["env_set"], self.EXPECTED_GIT_ENV)
+        self.assertEqual(start["env_scoped"], {"safe.directory": f"{work}/*"})
+        self.assertIn(f"test-tools: env scoped safe.directory={work}/*\n", Path(start["log"]).read_text())
         self.assertEqual(start["env_removed"], ["DISPLAY", "WAYLAND_DISPLAY", "GNUPGHOME"])
         log = Path(start["log"]).read_text()
         self.assertIn("test-tools: env removed DISPLAY WAYLAND_DISPLAY GNUPGHOME\n", log)
@@ -1617,6 +1642,33 @@ class RunToolTestsRecord(unittest.TestCase):
     def test_the_hermetic_set_is_the_five_git_settings_and_the_two_isolation_variables(self):
         self.assertEqual(load_script().HERMETIC_SET, self.EXPECTED_GIT_ENV)
 
+    def test_safe_directory_is_scoped_to_the_callers_work_root_and_never_to_everything(self):
+        env, _, scoped = load_script().hermetic_environment({"NEVR_RUNTIME_WORK_ROOT": "/elsewhere/work"})
+        self.assertEqual({k: v for k, v in env.items() if k.startswith("GIT_")},
+                         self.expected_child_git_env("/elsewhere/work"))
+        self.assertEqual(scoped, {"safe.directory": "/elsewhere/work/*"})
+
+    def test_no_safe_directory_is_set_when_no_work_root_can_be_named(self):
+        # The old variable alone names no work root (tools/work_root.py refuses it), so nothing is scoped.
+        # os.environ is cleared of both variables so the refusal must come from the explicit dict, not the shell (R3).
+        cleared = {k: v for k, v in os.environ.items() if k not in ("NEVR_WORK_ROOT", "NEVR_RUNTIME_WORK_ROOT")}
+        with mock.patch.dict(os.environ, cleared, clear=True):
+            env, _, scoped = load_script().hermetic_environment({"NEVR_WORK_ROOT": "/old/name"})
+            self.assertEqual({k: v for k, v in env.items() if k.startswith("GIT_")}, self.EXPECTED_GIT_ENV)
+            self.assertEqual(scoped, {})
+
+    def test_a_child_reads_a_repository_another_account_owns_under_the_work_root_only(self):
+        work, outside = self.root / "work", self.root / "outside"
+        for repo in (work / "wt", outside / "wt"):
+            repo.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+        suite = self.write_suite("safedir", SAFE_DIRECTORY_SUITE)
+        env = self.env(self.logs, NEVR_RUNTIME_WORK_ROOT=str(work), RUN_TOOL_TESTS_INSIDE=str(work / "wt"),
+                       RUN_TOOL_TESTS_OUTSIDE=str(outside / "wt"))
+        result = subprocess.run([sys.executable, str(SCRIPT), "-q", "-p", "no:cacheprovider", str(suite)],
+                                capture_output=True, text=True, cwd=REPO, env=env, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_a_junit_file_that_cannot_be_read_is_recorded_as_unreadable(self):
         module = load_script()
         self.assertEqual(module.failing_ids(self.root), ([], "unreadable"))  # a directory
@@ -1660,6 +1712,7 @@ NEEDS_PYTEST = (
     "test_pytest_killed_by_a_signal_the_runner_did_not_send_exits_128_plus_it",
     "test_pytests_output_is_echoed_to_stdout",
     "test_a_child_that_commits_and_tags_ignores_the_callers_git_config_signing_hooks_and_identity",
+    "test_a_child_reads_a_repository_another_account_owns_under_the_work_root_only",
     "test_a_variable_the_caller_never_had_is_not_recorded_as_removed",
     "test_the_child_pytest_gets_a_fixed_git_identity_and_no_display_or_gpg_home",
     "test_the_exit_code_names_the_first_of_two_different_signals",

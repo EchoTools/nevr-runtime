@@ -49,13 +49,17 @@ def _checkout_root() -> pathlib.Path:
     return common.parent.parent / ROOT_NAME
 
 
-def work_root() -> pathlib.Path:
+def work_root(environ=None) -> pathlib.Path:
     """$NEVR_RUNTIME_WORK_ROOT, else the sibling nevr-runtime-work of the main checkout. Read on every call, so a test can
-    set the variable. The old name alone is refused, because a stale shell would otherwise pick another root silently."""
-    override = os.environ.get(ENV_VAR)
+    set the variable. The old name alone is refused, because a stale shell would otherwise pick another root silently.
+    `environ` is the environment the variables are read from (os.environ when None): a caller that builds another
+    process's environment names the root that process will see."""
+    if environ is None:
+        environ = os.environ
+    override = environ.get(ENV_VAR)
     if override:
         return pathlib.Path(override)
-    if os.environ.get(OLD_ENV_VAR):
+    if environ.get(OLD_ENV_VAR):
         raise WorkRootUnknown(f"{OLD_ENV_VAR} is set and {ENV_VAR} is not: the variable was renamed to {ENV_VAR}; "
                               f"set {ENV_VAR} and unset {OLD_ENV_VAR}")
     return _checkout_root()

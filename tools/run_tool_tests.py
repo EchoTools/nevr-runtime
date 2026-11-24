@@ -93,9 +93,14 @@ run without pytest-timeout, or whose arguments set or switch off the timeout, is
 The environment. pytest is started with a fixed one, so a run gives the same answer for whoever starts it:
 `HERMETIC_SET` (no user or system git configuration, a fixed identity, no commit or tag signing, `main` as the
 initial branch) and without the variables in `HERMETIC_UNSET` (no display for a test that starts Wine, no gpg home).
-Both records, and the log's header, name what was set and which of the removed variables the caller had
-(`env_set`, `env_removed`). The `verify` recipe's unittest line in the justfile carries the same variables, and a test
-holds the two equal.
+One more git setting follows HERMETIC_SET's, at the next index, so GIT_CONFIG_COUNT is one more: `safe.directory` scoped
+to `<work root>/*` (`safe_directory`; the work root as tools/work_root.py names it from the caller's environment). The
+user configuration git no longer reads is where a machine allows a worktree another account owns, so without it git
+refuses such a worktree under the work root ("dubious ownership", exit 128) in every test that runs git there. It is
+never `*` alone, and when no work root can be named it is not set. Both records, and the log's header, name what was
+set, the scoped setting and which of the removed variables the caller had (`env_set`, `env_scoped`, `env_removed`).
+The `verify` recipe's unittest line in the justfile carries the same variables as HERMETIC_SET, and a test holds the
+two equal; it carries no scoped setting.
 
 Exit code: pytest's. Exceptions, each loud on stderr:
 - 75 when the lock was not free within $NEVR_TEST_LOCK_WAIT_S: no pytest ran;
@@ -228,6 +233,9 @@ HERMETIC_SET = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                 "GIT_CONFIG_COUNT": str(len(HERMETIC_GIT_CONFIG)),
                 **{f"GIT_CONFIG_{kind}_{i}": text for i, pair in enumerate(HERMETIC_GIT_CONFIG)
                    for kind, text in zip(("KEY", "VALUE"), pair)}}
+# The one git setting of the child that depends on the machine: safe.directory, scoped to the work root (the module
+# docstring says why). It goes after HERMETIC_GIT_CONFIG's, at index len(HERMETIC_GIT_CONFIG).
+SAFE_DIRECTORY_KEY = "safe.directory"
 # The caller's git authorship and config-parameter variables go too: git sets GIT_CONFIG_PARAMETERS for `git -c` and
 # for aliases, and the authorship ones would name another author in a commit the tests make (#2149).
 HERMETIC_UNSET = ("DISPLAY", "WAYLAND_DISPLAY", "GNUPGHOME", "GIT_CONFIG_PARAMETERS", "GIT_AUTHOR_NAME",
@@ -290,15 +298,35 @@ def git(*args: str):
     return out.stdout.strip() if out.returncode == 0 else None
 
 
-def hermetic_environment(environ) -> tuple:
-    """(the environment pytest is started with, the variables of HERMETIC_UNSET `environ` had).
+def safe_directory(environ):
+    """`<work root>/*`, the work root named from `environ` as tools/work_root.py names it; None when it cannot be named.
+    git matches a value that ends in `/*` as a path prefix, so the setting covers what is under the work root and
+    nothing else."""
+    try:
+        root = work_root.work_root(environ)
+    except work_root.WorkRootUnknown:
+        return None
+    return f"{root}/*"
 
-    A GIT_CONFIG_KEY_n or GIT_CONFIG_VALUE_n of the caller's past HERMETIC_SET's count is left where it is: git reads
+
+def hermetic_environment(environ) -> tuple:
+    """(the environment pytest is started with, the variables of HERMETIC_UNSET `environ` had, the scoped settings
+    added after HERMETIC_SET's as {key: value}, empty when the work root cannot be named).
+
+    A GIT_CONFIG_KEY_n or GIT_CONFIG_VALUE_n of the caller's past the child's count is left where it is: git reads
     only the first GIT_CONFIG_COUNT of them."""
     removed = [name for name in HERMETIC_UNSET if name in environ]
     env = {k: v for k, v in environ.items() if k not in HERMETIC_UNSET}
     env.update(HERMETIC_SET)
-    return env, removed
+    scoped = {}
+    scope = safe_directory(environ)
+    if scope is not None:
+        index = len(HERMETIC_GIT_CONFIG)
+        env[f"GIT_CONFIG_KEY_{index}"] = SAFE_DIRECTORY_KEY
+        env[f"GIT_CONFIG_VALUE_{index}"] = scope
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        scoped[SAFE_DIRECTORY_KEY] = scope
+    return env, removed, scoped
 
 
 def run_stem(start: datetime.datetime, head: str) -> str:
@@ -1096,7 +1124,7 @@ def run_locked(argv: list, lock: MachineLock) -> int:
                          "limited_by": "ceiling" if cpus > DEFAULT_WORKER_CEILING else "cpu"}
     # The plugins and workers come before the arguments, so an argument (`-n 2`, `-p no:xdist`) wins.
     plan = plugin_plan(args, os.environ, workers)
-    child_env, env_removed = hermetic_environment(os.environ)
+    child_env, env_removed, env_scoped = hermetic_environment(os.environ)
     child_env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     seed_args, seed = randomly_seed([*plan["flags"], *args], child_env)
     cmd = [sys.executable, "-m", "pytest", f"--junitxml={xml_path}", *plan["flags"], *ceiling_flags, *seed_args, *args]
@@ -1107,7 +1135,7 @@ def run_locked(argv: list, lock: MachineLock) -> int:
             "plugins": env["plugins"], "plugin_autoload": "off", "mode": plan["mode"], "workers": plan["workers"],
             "serial_reason": plan["serial_reason"], "workers_source": workers_source,
             "workers_basis": workers_basis, "lock": lock_info, "randomly_seed": seed, "env_set": HERMETIC_SET,
-            "env_removed": env_removed, "log": str(log_path), "junit": str(xml_path)}
+            "env_scoped": env_scoped, "env_removed": env_removed, "log": str(log_path), "junit": str(xml_path)}
 
     try:
         log = log_path.open("w", encoding="utf-8")
@@ -1150,6 +1178,8 @@ def run_locked(argv: list, lock: MachineLock) -> int:
                       if lock_info.get("state") == "inherited" else
                       f"test-tools: lock not taken ({lock_info['reason']}: the arguments name test paths)"),
                      f"test-tools: env set {' '.join(f'{k}={v}' for k, v in HERMETIC_SET.items())}",
+                     "test-tools: env scoped "
+                     + (' '.join(f'{k}={v}' for k, v in env_scoped.items()) or "none (no work root can be named)"),
                      f"test-tools: env removed {' '.join(env_removed) or 'none'}", f"test-tools: cmd {' '.join(cmd)}"):
             run.emit(line + "\n")
         output_complete = True
