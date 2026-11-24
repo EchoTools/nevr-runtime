@@ -15,3 +15,5 @@
 {"file":"src/combat/drone/tests/emit_on_death_test.cpp","tests":["build","gtest:test_emit_on_death"]}
 {"file":"src/combat/drone/tests/fire_bullet_local_test.cmake","tests":["gtest:test_fire_bullet_local"]}
 {"file":"src/combat/drone/tests/fire_bullet_local_test.cpp","tests":["build","gtest:test_fire_bullet_local"]}
+{"file":"src/combat/drone/tests/follow_player_update_test.cmake","tests":["gtest:test_follow_player_update","pytest:test_werror_live"]}
+{"file":"src/combat/drone/tests/follow_player_update_test.cpp","tests":["build","gtest:test_follow_player_update","pytest:test_werror_live"]}
