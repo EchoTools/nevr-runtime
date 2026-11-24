@@ -1,6 +1,6 @@
 # ADR 0049: before a release is signed or a manifest is published, every library and script the game will load resolves in what a player has
 
-Status: proposed. Nothing of it is built. The plan is the section "Plan" below. No issue tracks it yet, and the
+Status: accepted. Nothing of it is built. The plan is the section "Plan" below. No issue tracks it yet, and the
 cargo-publish gap below is not filed yet.
 
 ## Read for this record

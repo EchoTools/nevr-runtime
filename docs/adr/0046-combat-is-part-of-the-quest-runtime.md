@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0046: combat is part of the Quest runtime, and the combat plugin is folded into it
 
-Status: proposed. Applies to the Quest build. Builds on ADR 0019 (the plugin loader), ADR 0021 (libr15 patched at build time), ADR 0034
+Status: accepted. Applies to the Quest build. Builds on ADR 0019 (the plugin loader), ADR 0021 (libr15 patched at build time), ADR 0034
 (one hook manager per process), ADR 0035 (every shipped file and reconstruction traces to its source), ADR 0038 (the hot-path rule), ADR 0039 (one owner
 per game behaviour) and ADR 0040 (every build names its variant). Tracking issue: #2168.
 

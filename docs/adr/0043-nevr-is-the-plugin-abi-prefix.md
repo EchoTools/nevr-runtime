@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0043: `Nevr` is the prefix of the plugin and module C ABI, and `Nvr` is a deprecated alias
 
-Status: proposed. Applies to `sdk/include/nevr/`, `src/extension/`, both plugin loaders (`src/runtime/ext/plugin_loader.cpp`,
+Status: accepted. Applies to `sdk/include/nevr/`, `src/extension/`, both plugin loaders (`src/runtime/ext/plugin_loader.cpp`,
 `src/quest/plugin/plugin_loader.cpp`) and every plugin built against them. Amends `docs/standards/naming.md`.
 
 ## Context

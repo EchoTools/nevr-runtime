@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0038: a measured cost per frame decides between a hook, a full replacement and a checked byte patch
 
-Status: proposed. Applies to every change this repo makes to a game function on a hot path, on PC and Quest. Amends
+Status: accepted. Applies to every change this repo makes to a game function on a hot path, on PC and Quest. Amends
 AGENTS.md "Guardrails" ("Prefer a hook to a byte patch") and builds on ADR 0021 and ADR 0034.
 
 ## Context

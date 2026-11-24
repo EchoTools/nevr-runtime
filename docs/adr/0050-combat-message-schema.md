@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0050: the combat message schema
 
-Status: proposed. Nothing of it is built. It fixes the names, ids, fields, bounds, senders and rates of the messages
+Status: accepted. Nothing of it is built. It fixes the names, ids, fields, bounds, senders and rates of the messages
 that replace EchoCombat's 16-byte datagrams, before the code that carries them (the combat component's codec, its PC
 edge and its Quest edge, none of which is in the tree yet). It also records where a combat component's files live.
 Builds on ADR 0039 (one owner per game behaviour) and ADR 0046 (combat is part of the Quest runtime).

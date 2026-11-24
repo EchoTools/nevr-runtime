@@ -34,7 +34,7 @@
 //      if (!g_server) ...; veilnet::Start in src/runtime/combat/combat.cpp reaches HookDispatch). That macro
 //      (cat_compat.h) resolves to cat::Attach, which installs through PatchDetour and registers with HookGuard
 //      (cat_compat.cpp, patching.h). ADR 0039 rule 2 and its O1 would allow a second observer to join the manager's
-//      own chain, but the PC manager (ADR 0034, still "proposed") installs at most one MinHook detour per target and
+//      own chain, but the PC manager (ADR 0034) installs at most one MinHook detour per target and
 //      has no chain built yet, so there is nothing to join. The cutover that moves the hide into the core, when it
 //      happens, is the one that owns it.
 #pragma once

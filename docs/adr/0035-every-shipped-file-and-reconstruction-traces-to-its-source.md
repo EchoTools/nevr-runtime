@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0035: every file we ship and every reconstruction we make traces to its source
 
-Status: proposed. Applies to every artifact a release or a dev build ships (the Quest APK, the Windows zip) and to every
+Status: accepted. Applies to every artifact a release or a dev build ships (the Quest APK, the Windows zip) and to every
 reconstruction in the tree (a hook, a build-time row, a replaced function).
 
 ## Context

@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0034: one hook manager per process owns every hooked slot, and plugins hook through it
 
-Status: proposed. Applies to the Quest build and the PC client. Supersedes the parts of ADR 0019 that refuse a second
+Status: accepted. Applies to the Quest build and the PC client. Supersedes the parts of ADR 0019 that refuse a second
 handler on one slot: decision 5's "no chaining in v1", decision 9's refusal of a plugin claim on a registered slot, the
 "Chaining" bullet of section 5
 (chaining refused in v1, "a later ADR"), the first two rules of section 9, and "Chaining of hooks on one slot" among

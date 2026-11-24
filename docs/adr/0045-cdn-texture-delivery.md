@@ -1,6 +1,6 @@
 # ADR 0045: Game textures are served from a CDN cache through the game's own resolver
 
-Status: proposed. Applies to `src/core/resource_shadow.*`, `src/cdn/cdn_*`, `src/quest/cdn/`, the resolver hook in
+Status: accepted. Applies to `src/core/resource_shadow.*`, `src/cdn/cdn_*`, `src/quest/cdn/`, the resolver hook in
 `src/quest/sentinel/resource_request_hook.cpp` and, for the PC half, `src/runtime/patch/plugin_assets.cpp`. Supersedes
 `docs/adr/0005-cosmetics-cdn-format.md` (the v1 `.evrp` tint packages, which write nothing to the game). Amends the cache path of
 `docs/reference/content-packs.md` and the in-place write of `NEVR_RegisterResourceOverride` for textures. Read together with the

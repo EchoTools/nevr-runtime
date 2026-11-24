@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0048: Custom maps are served from a CDN as content-addressed pieces under one signed manifest per lobby group
 
-Status: proposed. Issue #2733. Applies to the custom-map channel's core in `src/core/` (`map_types.h`, `map_format.h`,
+Status: accepted. Issue #2733. Applies to the custom-map channel's core in `src/core/` (`map_types.h`, `map_format.h`,
 `minisign_verify.h`, `map_manifest.h`, `map_index.h`, `map_derive.h`, `map_run.h`, `map_fetch_queue.h`, `config_alias.h`,
 `script_image_rules.h`, `resource_set_registry.h`), its build fragment `src/core/maps.cmake`, and the `maps` section of
 `config.yaml` (`src/core/nevr_config.cpp`, flat keys in `src/runtime/lifecycle/service_map.cpp`). Reuses ADR 0045
