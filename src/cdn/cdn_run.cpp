@@ -7,6 +7,7 @@
 
 #include "cdn/cdn_prefetch.h"
 #include "cdn/cdn_scripts.h"
+#include "cdn/combat_script_bundle.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -116,6 +117,28 @@ void ReportRefusals(Env& env, const Manifest& manifest, const char* source) {
                  {"consequence", "these records are neither fetched nor served"}});
     }
   }
+}
+
+// The package's own `scripts` list for `combat_content` (combat_script_bundle.h), read into a manifest that lists none: the v1 manifest the
+// client falls back to on a 404 for the default key. One record says what it did, so a run's log shows the four scripts resolving with no
+// v2 manifest. `source` is "boot" (the saved copy, whose key is not kept) or "fetch" (the fallback).
+void UseBundledScripts(Env& env, Manifest& manifest, const Platform& platform, const char* source) {
+  const BundleOutcome o = ApplyBundledScripts(manifest, platform, kBundleLabel, kCombatScripts, kCombatScriptCount);
+  if (*o.skipped != '\0') {
+    if (std::string(o.skipped) == kBundleManifestLists) {
+      env.Event(EventLevel::kInfo, "cdn_scripts_bundle",
+                {{"source", source}, {"label", kBundleLabel}, {"result", "unused"}, {"reason", o.skipped},
+                 {"consequence", "the manifest's own scripts list is used"}});
+    }
+    return;
+  }
+  if (o.added == 0 && o.withheld == 0) return;  // no row for this platform names a script of the label
+  const bool withheld = o.withheld != 0;
+  env.Event(withheld ? EventLevel::kWarn : EventLevel::kInfo, "cdn_scripts_bundle",
+            {{"source", source}, {"label", kBundleLabel}, {"result", withheld ? "withheld" : "applied"}, {"scripts", o.added},
+             {"withheld", o.withheld},
+             {"consequence", withheld ? "a bundled script has no valid stock_sha256: its label stays off, as without the bundle"
+                                      : "the label's scripts are copied on this device from the player's own stock files; no script byte travels"}});
 }
 
 }  // namespace
@@ -522,6 +545,7 @@ bool MountStore(Env& env, const RunConfig& config, const Limits& limits, Store* 
     return finish(false);
   }
   ReportRefusals(env, manifest, "boot");
+  UseBundledScripts(env, manifest, config.platform, "boot");
   const std::uint64_t mountStarted = env.NowMs();
   std::vector<GatedLabel> gated;
   const Policy policy = detail::GatedPolicy(env, config, manifest, "boot", &gated);
@@ -932,6 +956,10 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     return result;
   }
   Manifest& manifest = loaded.manifest;
+  // The fallback from the default key to the legacy key is the one case the package's scripts list stands in for the manifest's.
+  if (config.manifest_path == kDefaultManifestPath && asked.manifest_path == kLegacyManifestPath) {
+    UseBundledScripts(env, manifest, config.platform, "fetch");
+  }
   const std::string& body = loaded.body;
   const long httpStatus = loaded.http_status;
   const std::string& manifestUrl = loaded.url;
