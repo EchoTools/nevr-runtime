@@ -36,6 +36,17 @@ void Record(const void* target, const char* name);
 /// VerifyAll. Same table, same never-fails contract as Record.
 void RecordBytes(const void* target, const char* name, const unsigned char (&bytes)[16]);
 
+/// Record the word at `slot` under `name`: the pointer-sized word it holds after a hook wrote `value` there
+/// (PatchSlot in patching.h, ADR 0034 rule 1). A slot's record is that one word and nothing past it, where a
+/// detour's record is the first 16 bytes of the function, so a neighbouring slot, or data beside it that the game
+/// changes, is never reported as an overwrite. VerifyAll compares the word, FindOverlap reports it (kind "slot") and
+/// IsOurDetour is false for it, which is no function's entry. Same table, same never-fails contract as Record.
+void RecordSlot(const void* slot, const char* name, const void* value);
+
+/// The name a live record at exactly `target` was recorded under, or null when none is. The name is the call site's
+/// string literal, not owned by the caller. A refusal names its owner with it (ADR 0034 rule 5).
+const char* OwnerOf(const void* target);
+
 /// Re-read every recorded address and compare. Logs one ERROR per mismatch with
 /// the address, the name, expected vs actual bytes, and `context` (what just
 /// happened — normally the plugin filename). Returns the number of mismatches.
@@ -62,11 +73,12 @@ struct Overlap {
   std::uintptr_t start;
   std::size_t length;
   const char* name;  // the hook's or the writer's name
-  const char* kind;  // "hook": a recorded detour (its first 16 bytes); "write": a range ProcessMemcpy wrote
+  const char* kind;  // "hook": a recorded detour (its first 16 bytes); "slot": a recorded slot's word (RecordSlot);
+                     // "write": a range ProcessMemcpy wrote
 };
 
 /// Whether [start, start + length) overlaps anything this runtime hooked or wrote: a live HookGuard record (the
-/// detour's first 16 bytes, which cover MinHook's 5- and 14-byte jumps) or a range ProcessMemcpy recorded
+/// detour's first 16 bytes, which cover MinHook's 5- and 14-byte jumps, or a slot's own word) or a range ProcessMemcpy recorded
 /// (write_ranges.h). The first overlap found is copied to `*hit`. A writer that must not land on our hooks asks this
 /// before it writes, and refuses the write when it is true.
 bool FindOverlap(const void* start, std::size_t length, Overlap* hit);

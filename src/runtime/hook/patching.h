@@ -72,6 +72,152 @@ inline MH_STATUS PatchRetire(void* target) {
   return MH_RemoveHook(target);
 }
 
+/// The result of one lifted compare-and-swap on a slot (PatchSlot and PatchSlotRetire share it).
+namespace nevr_patch_slot {
+
+enum class Result {
+  kStored,      // the slot held `from`; it holds `to` now
+  kMismatch,    // the slot held `found`, not `from`; nothing was written
+  kLiftFailed,  // the page could not be made writable; nothing was written
+};
+
+struct Outcome {
+  Result result;
+  void* found;          // kMismatch: the value the slot held
+  DWORD error;          // kLiftFailed: the Win32 error of the protection call
+  DWORD restoreError;   // 0, or the Win32 error of putting the protection back (the store stands either way)
+};
+
+/// Make the slot's page writable, replace `from` with `to` in one compare-and-swap, and put the page's protection
+/// back. `protect` has VirtualProtect's signature; a test passes one that fails or acts while the page is lifted.
+/// The page is put back after a mismatch too, so a refusal leaves the protection as it found it.
+template <typename Protect>
+inline Outcome CompareExchange(void** slot, void* from, void* to, Protect&& protect) {
+  DWORD oldProtect = 0;
+  if (!protect(static_cast<LPVOID>(slot), sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+    return Outcome{Result::kLiftFailed, nullptr, GetLastError(), ERROR_SUCCESS};
+  }
+  // One compare-and-swap: a slot that changed after the caller read it (or while the page was lifted) is never written.
+  void* const found = InterlockedCompareExchangePointer(static_cast<PVOID volatile*>(slot), to, from);
+  DWORD ignoredProtect = 0;
+  DWORD restoreError = ERROR_SUCCESS;
+  if (!protect(static_cast<LPVOID>(slot), sizeof(void*), oldProtect, &ignoredProtect)) restoreError = GetLastError();
+  return Outcome{found == from ? Result::kStored : Result::kMismatch, found, ERROR_SUCCESS, restoreError};
+}
+
+inline unsigned long long Va(const void* p) {
+  return static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(p));
+}
+
+}  // namespace nevr_patch_slot
+
+/// ADR 0034 rule 1, the PC slot write: replace a function pointer held in a game module's data (a script DLL's slot, a
+/// vtable entry) with `replacement`, only while the slot holds `expected`. One compare-and-swap, so a slot that changed
+/// after the caller read it is never written; a page that is not writable is made writable for the store and put back.
+/// A refusal (a slot that holds anything else, a second write on a held slot, a null `name`, a null or unaligned
+/// slot, a page that cannot be lifted) writes nothing, records nothing and logs one Warning (logging.md, Rule 6);
+/// it returns FALSE and the caller treats the hook as not installed. On success the slot's own word is recorded with
+/// HookGuard (N84), so a slot something else rewrites is reported like a detour something else overwrote.
+/// `name` is required (N84): a null `name` is refused at run time here, where PatchDetour substitutes "(unnamed)".
+/// `protect` has VirtualProtect's signature; PatchSlot below passes the real one.
+template <typename Protect>
+inline BOOL PatchSlotWithOps(void** slot, void* expected, void* replacement, const char* name, Protect&& protect) {
+  using nevr_patch_slot::Va;
+  if (name == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot hook refused name=(none) slot=0x%llX reason=no_name; a hook has no name HookGuard can report "
+        "it under, so nothing was written and the hook is not installed",
+        Va(slot));
+    return FALSE;
+  }
+  if (slot == nullptr || (reinterpret_cast<std::uintptr_t>(slot) % sizeof(void*)) != 0) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot hook refused name=%s slot=0x%llX reason=bad_slot; the address is null or not aligned to a "
+        "word, so nothing was written and the hook is not installed",
+        name, Va(slot));
+    return FALSE;
+  }
+  const nevr_patch_slot::Outcome outcome = nevr_patch_slot::CompareExchange(slot, expected, replacement, protect);
+  if (outcome.result == nevr_patch_slot::Result::kLiftFailed) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot hook FAILED name=%s slot=0x%llX error=%lu reason=protect_failed; the page could not be made "
+        "writable, so nothing was written and the hook is not installed",
+        name, Va(slot), outcome.error);
+    return FALSE;
+  }
+  if (outcome.restoreError != ERROR_SUCCESS) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot protection not restored name=%s slot=0x%llX error=%lu; the slot was written and stays "
+        "hooked, its page stays writable",
+        name, Va(slot), outcome.restoreError);
+  }
+  if (outcome.result == nevr_patch_slot::Result::kMismatch) {
+    const char* const owner = nevr_hook_guard::OwnerOf(slot);
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot hook refused name=%s slot=0x%llX expected=0x%llX actual=0x%llX owner=%s "
+        "reason=slot_changed; the slot does not hold the value the hook was written against, so nothing was written "
+        "and the hook is not installed",
+        name, Va(slot), Va(expected), Va(outcome.found), owner != nullptr ? owner : "none");
+    return FALSE;
+  }
+  nevr_hook_guard::RecordSlot(slot, name, replacement);
+  // Per item, so Debug (logging.md, Rule 13): the aggregate is the caller's.
+  Log(EchoVR::LogLevel::Debug,
+      "[NEVR.PATCH] slot hooked name=%s slot=0x%llX expected=0x%llX replacement=0x%llX; HookGuard checks its word",
+      name, Va(slot), Va(expected), Va(replacement));
+  return TRUE;
+}
+
+inline BOOL PatchSlot(void** slot, void* expected, void* replacement, const char* name) {
+  return PatchSlotWithOps(slot, expected, replacement, name,
+                          [](LPVOID address, SIZE_T size, DWORD newProtect, PDWORD oldProtect) {
+                            return VirtualProtect(address, size, newProtect, oldProtect);
+                          });
+}
+
+/// Remove the hook PatchSlot installed: forget the slot's HookGuard record first (the store below changes the word the
+/// record holds, and a VerifyAll between the two would report it as an overwrite, as PatchRetire orders it), then put
+/// `original` back with one compare-and-swap that succeeds only while the slot holds `replacement`. A slot that holds
+/// anything else keeps it, and one Warning names the hook, the slot, the value found and ours. Returns TRUE only when
+/// the slot was put back.
+template <typename Protect>
+inline BOOL PatchSlotRetireWithOps(void** slot, void* original, void* replacement, const char* name, Protect&& protect) {
+  using nevr_patch_slot::Va;
+  const char* const shown = name != nullptr ? name : "(unnamed)";
+  nevr_hook_guard::Retire(slot);
+  const nevr_patch_slot::Outcome outcome = nevr_patch_slot::CompareExchange(slot, replacement, original, protect);
+  if (outcome.result == nevr_patch_slot::Result::kLiftFailed) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot not put back name=%s slot=0x%llX error=%lu reason=protect_failed; the page could not be made "
+        "writable, so the slot keeps the hook's value and the hook is still in place, no longer guarded",
+        shown, Va(slot), outcome.error);
+    return FALSE;
+  }
+  if (outcome.restoreError != ERROR_SUCCESS) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot protection not restored name=%s slot=0x%llX error=%lu; its page stays writable", shown,
+        Va(slot), outcome.restoreError);
+  }
+  if (outcome.result == nevr_patch_slot::Result::kMismatch) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] slot not put back name=%s slot=0x%llX found=0x%llX ours=0x%llX; something else rewrote the "
+        "slot, so it keeps what it holds",
+        shown, Va(slot), Va(outcome.found), Va(replacement));
+    return FALSE;
+  }
+  Log(EchoVR::LogLevel::Debug,
+      "[NEVR.PATCH] slot retired name=%s slot=0x%llX original=0x%llX replacement=0x%llX", shown, Va(slot),
+      Va(original), Va(replacement));
+  return TRUE;
+}
+
+inline BOOL PatchSlotRetire(void** slot, void* original, void* replacement, const char* name) {
+  return PatchSlotRetireWithOps(slot, original, replacement, name,
+                                [](LPVOID address, SIZE_T size, DWORD newProtect, PDWORD oldProtect) {
+                                  return VirtualProtect(address, size, newProtect, oldProtect);
+                                });
+}
+
 /// Layout must match the declaration in gameserver.cpp (used via GetProcAddress).
 struct NevrUPnPConfig {
   BOOL   enabled;

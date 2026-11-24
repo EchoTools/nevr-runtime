@@ -15,6 +15,10 @@ namespace {
 /// forms plus a couple of following bytes.
 constexpr int kSnapshotBytes = 16;
 
+/// Bytes compared for a slot record: the slot's own pointer-sized word and nothing past it (RecordSlot).
+constexpr int kSlotBytes = static_cast<int>(sizeof(void*));
+static_assert(kSlotBytes <= kSnapshotBytes, "a slot's word fits the record's buffer");
+
 /// The table has no cap: it is a list of chunks, and a Record() that finds every slot taken adds a chunk. This table is
 /// our own, not a game structure, so the game's binaries give it no size, and no count of the install is known before
 /// the installs run (one call line records one detour per table row or per script hook; a combat build recorded 173).
@@ -43,12 +47,14 @@ struct GuardedSite {
                               // re-log the identical ERROR every ~30s periodic check.
   const void* target;
   const char* name;  // string literal from the call site; not owned
+  int width;         // how many of `bytes` are compared: kSnapshotBytes for a detour, kSlotBytes for a slot
   unsigned char bytes[kSnapshotBytes];
 };
 
 struct Snapshot {
   const void* target;
   const char* name;
+  int width;
   unsigned char bytes[kSnapshotBytes];
   LONG gen;
   LONG seq;  // the slot's seq when it was copied: even, and unchanged across the copy
@@ -144,6 +150,7 @@ bool ReadSlot(LONG i, Snapshot& out) {
   if (gen == 0) return false;
   out.target = s.target;
   out.name = s.name;
+  out.width = s.width;
   memcpy(out.bytes, s.bytes, kSnapshotBytes);
   out.gen = gen;
   out.seq = before;
@@ -169,10 +176,11 @@ namespace nevr_hook_guard {
 
 namespace {
 
-// `bytes` is the owner's record of what it wrote, or null to snapshot what is at `target` now.
-void RecordImpl(const void* target, const char* name, const unsigned char* bytes) {
+// `bytes` is the owner's record of what it wrote, or null to snapshot what is at `target` now; `width` is how many
+// bytes the record holds and VerifyAll compares.
+void RecordImpl(const void* target, const char* name, const unsigned char* bytes, int width) {
   if (target == nullptr) return;
-  if (!Readable(target, kSnapshotBytes)) return;
+  if (!Readable(target, static_cast<size_t>(width))) return;
 
   AcquireSRWLockExclusive(&g_writerLock);
   LONG idx = -1;
@@ -216,7 +224,8 @@ void RecordImpl(const void* target, const char* name, const unsigned char* bytes
   InterlockedIncrement(&s.seq);  // odd: readers skip the slot until it is published
   s.target = target;
   s.name = name != nullptr ? name : "(unnamed)";
-  memcpy(s.bytes, bytes != nullptr ? bytes : static_cast<const unsigned char*>(target), kSnapshotBytes);
+  s.width = width;
+  memcpy(s.bytes, bytes != nullptr ? bytes : static_cast<const unsigned char*>(target), static_cast<size_t>(width));
 #ifdef NEVR_TEST_HOOKS
   if (g_beforePublishForTest != nullptr) g_beforePublishForTest();
 #endif
@@ -229,11 +238,26 @@ void RecordImpl(const void* target, const char* name, const unsigned char* bytes
 
 }  // namespace
 
-void Record(const void* target, const char* name) { RecordImpl(target, name, nullptr); }
+void Record(const void* target, const char* name) { RecordImpl(target, name, nullptr, kSnapshotBytes); }
 
 void RecordBytes(const void* target, const char* name, const unsigned char (&bytes)[16]) {
   static_assert(sizeof(bytes) == kSnapshotBytes, "the host's hook record is the guard's snapshot size");
-  RecordImpl(target, name, bytes);
+  RecordImpl(target, name, bytes, kSnapshotBytes);
+}
+
+void RecordSlot(const void* slot, const char* name, const void* value) {
+  unsigned char word[kSlotBytes];
+  memcpy(word, &value, kSlotBytes);
+  RecordImpl(slot, name, word, kSlotBytes);
+}
+
+const char* OwnerOf(const void* target) {
+  const LONG used = SlotsInUse();
+  for (LONG i = 0; i < used; i++) {
+    Snapshot snap{};
+    if (ReadSlot(i, snap) && snap.target == target) return snap.name;
+  }
+  return nullptr;
 }
 
 bool IsOurDetour(const void* target) {
@@ -242,6 +266,7 @@ bool IsOurDetour(const void* target) {
   for (LONG i = 0; i < used; i++) {
     Snapshot snap{};
     if (!ReadSlot(i, snap) || snap.target != target) continue;
+    if (snap.width != kSnapshotBytes) continue;  // a slot record is a data word, no function's entry
     if (memcmp(target, snap.bytes, kSnapshotBytes) == 0) return true;
   }
   return false;
@@ -290,11 +315,11 @@ int VerifyAll(const char* context) {
     if (g_afterReadForTest != nullptr) g_afterReadForTest();
 #endif
     if (snap.target == nullptr) continue;
-    if (!Readable(snap.target, kSnapshotBytes)) continue;
+    if (!Readable(snap.target, static_cast<size_t>(snap.width))) continue;
 
     unsigned char now[kSnapshotBytes];
-    memcpy(now, snap.target, kSnapshotBytes);
-    if (memcmp(now, snap.bytes, kSnapshotBytes) == 0) continue;
+    memcpy(now, snap.target, static_cast<size_t>(snap.width));
+    if (memcmp(now, snap.bytes, static_cast<size_t>(snap.width)) == 0) continue;
 
     // The bytes differ, and a Retire explains that: it changes the slot (seq, then gen 0) before MH_RemoveHook writes the
     // game's bytes back, so a copy taken across that is not an overwrite. A Record can reuse the slot the same way. A slot
@@ -313,8 +338,8 @@ int VerifyAll(const char* context) {
 
     char expected[kSnapshotBytes * 2 + 1];
     char actual[kSnapshotBytes * 2 + 1];
-    FormatBytes(snap.bytes, kSnapshotBytes, expected, sizeof(expected));
-    FormatBytes(now, kSnapshotBytes, actual, sizeof(actual));
+    FormatBytes(snap.bytes, snap.width, expected, sizeof(expected));
+    FormatBytes(now, snap.width, actual, sizeof(actual));
 
     // ERROR, not Warning: an operator MUST act. Two MinHook instances on one
     // address means the second trampolined off our JMP stub, and which of the
@@ -365,8 +390,9 @@ bool FindOverlap(const void* start, std::size_t length, Overlap* hit) {
     Snapshot snap{};
     if (!ReadSlot(i, snap)) continue;
     const auto t = reinterpret_cast<std::uintptr_t>(snap.target);
-    if (!nevr_write_ranges::Overlaps(s, length, t, kSnapshotBytes)) continue;
-    if (hit != nullptr) *hit = Overlap{t, static_cast<std::size_t>(kSnapshotBytes), snap.name, "hook"};
+    const auto width = static_cast<std::size_t>(snap.width);
+    if (!nevr_write_ranges::Overlaps(s, length, t, width)) continue;
+    if (hit != nullptr) *hit = Overlap{t, width, snap.name, snap.width == kSnapshotBytes ? "hook" : "slot"};
     return true;
   }
   nevr_write_ranges::Range r{};

@@ -44,6 +44,7 @@
 #include <signal.h>
 #include <new>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -7802,6 +7803,486 @@ TEST(N84_HookGuard, VerifyAllSkipsASlotRetiredWhileItIsCopied) {
   EXPECT_EQ(mismatches, 0) << "a record retired while VerifyAll held its copy was reported as overwritten";
   EXPECT_FALSE(TestLogContains("hook overwritten")) << "the restored bytes were logged as an overwrite";
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0) << "the seam did not retire the record";
+  nevr_hook_guard::ResetForTest();
+}
+
+// ============================================================================
+// N84 / ADR 0034 rule 1 — PatchSlot and PatchSlotRetire: the PC manager's checked, recorded slot write.
+//
+// A slot is a pointer-sized word in memory the game owns (a script DLL's data, a vtable). The page here is a real
+// VirtualAlloc'd buffer of words; no word is ever called, so the values are distinct tags and not addresses of code.
+// Each case reads the line the code wrote (the test log), not a copy of the format string.
+// ============================================================================
+
+namespace {
+
+constexpr std::uintptr_t kSlotOriginal = 0x7A110001;     // what the slot holds before the hook
+constexpr std::uintptr_t kSlotReplacement = 0x7A110002;  // the hook
+constexpr std::uintptr_t kSlotOther = 0x7A110003;        // something else that rewrote the slot
+constexpr std::uintptr_t kSlotSecond = 0x7A110004;       // a second hook's replacement
+constexpr std::uintptr_t kWordBefore = 0x7A110005;       // the word before the slot
+constexpr std::uintptr_t kWordAfter = 0x7A110006;        // the word after the slot
+constexpr std::uintptr_t kWordAfterChanged = 0x7A110007; // what the game later writes into the word after
+constexpr std::size_t kSlotPageBytes = 4096;
+constexpr std::size_t kSlotPageWords = kSlotPageBytes / sizeof(void*);
+constexpr std::size_t kIndexBefore = 0;
+constexpr std::size_t kIndexSlot = 1;
+constexpr std::size_t kIndexAfter = 2;
+constexpr std::size_t kIndexLast = kSlotPageWords - 1;
+constexpr DWORD kFakeOldProtect = PAGE_READONLY;       // what the fake protect reports as the protection it replaced
+constexpr DWORD kFakeProtectError = ERROR_ACCESS_DENIED;
+constexpr int kStaleFill = 0x5A;                       // the byte an earlier, retired record leaves in the table
+constexpr const char* kSlotHookName = "N84_slot_hook";
+constexpr const char* kSlotHookNameTwo = "N84_slot_hook_two";
+
+void* SlotValue(std::uintptr_t v) { return reinterpret_cast<void*>(v); }
+
+std::string SlotHex(const void* p) {
+  std::ostringstream out;
+  out << "0x" << std::hex << std::uppercase << reinterpret_cast<std::uintptr_t>(p);
+  return out.str();
+}
+
+// A page of words: [before][slot][after] at the front, the rest zero.
+struct SlotPage {
+  void** words = nullptr;
+  SlotPage() {
+    words = static_cast<void**>(VirtualAlloc(nullptr, kSlotPageBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (words == nullptr) return;
+    words[kIndexBefore] = SlotValue(kWordBefore);
+    words[kIndexSlot] = SlotValue(kSlotOriginal);
+    words[kIndexAfter] = SlotValue(kWordAfter);
+  }
+  ~SlotPage() {
+    if (words != nullptr) VirtualFree(words, 0, MEM_RELEASE);
+  }
+  SlotPage(const SlotPage&) = delete;
+  SlotPage& operator=(const SlotPage&) = delete;
+  void** Slot() const { return &words[kIndexSlot]; }
+  DWORD Protection() const {
+    MEMORY_BASIC_INFORMATION mbi{};
+    VirtualQuery(words, &mbi, sizeof(mbi));
+    return mbi.Protect;
+  }
+};
+
+// A stand-in for VirtualProtect: records every argument it is given in its own variables, can fail the lift (call 1) or
+// the restore (call 2), and can run a step while the slot is lifted (where a concurrent writer would act).
+struct FakeProtect {
+  int calls = 0;
+  int failCall = 0;  // 1: the lift fails; 2: the restore fails; 0: neither
+  void (*whileLifted)(void*) = nullptr;
+  void* whileLiftedArg = nullptr;
+  void* liftAddress = nullptr;
+  SIZE_T liftSize = 0;
+  DWORD liftProtect = 0;
+  void* restoreAddress = nullptr;
+  SIZE_T restoreSize = 0;
+  DWORD restoreProtect = 0;
+  int recordedWhenLifted = -1;
+
+  BOOL operator()(LPVOID address, SIZE_T size, DWORD protect, PDWORD old) {
+    calls++;
+    if (calls == 1) {
+      liftAddress = address;
+      liftSize = size;
+      liftProtect = protect;
+      recordedWhenLifted = nevr_hook_guard::RecordedCount();
+      if (failCall == 1) {
+        SetLastError(kFakeProtectError);
+        return FALSE;
+      }
+      *old = kFakeOldProtect;
+      if (whileLifted != nullptr) whileLifted(whileLiftedArg);
+      return TRUE;
+    }
+    restoreAddress = address;
+    restoreSize = size;
+    restoreProtect = protect;
+    if (failCall == 2) {
+      SetLastError(kFakeProtectError);
+      return FALSE;
+    }
+    *old = 0;
+    return TRUE;
+  }
+};
+
+void RewriteSlotAsOther(void* slot) { *static_cast<void**>(slot) = SlotValue(kSlotOther); }
+
+void StartSlotTest() {
+  nevr_hook_guard::ResetForTest();
+  ClearTestLogs();
+}
+
+}  // namespace
+
+TEST(N84_PatchSlot, AMatchWritesTheReplacementAndRecordsTheSlot) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement)) << "the replacement was not stored";
+  EXPECT_EQ(page.words[kIndexBefore], SlotValue(kWordBefore)) << "the word before the slot was written";
+  EXPECT_EQ(page.words[kIndexAfter], SlotValue(kWordAfter)) << "the word after the slot was written";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1);
+  EXPECT_STREQ(nevr_hook_guard::OwnerOf(page.Slot()), kSlotHookName) << "HookGuard holds no record at the slot";
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:slot-written"), 0);
+  const std::string line = TestLogLinesWith("slot hooked");
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Debug, "slot hooked name=" + std::string(kSlotHookName)))
+      << line;
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot())), std::string::npos) << line;
+  EXPECT_NE(line.find("expected=" + SlotHex(SlotValue(kSlotOriginal)) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("replacement=" + SlotHex(SlotValue(kSlotReplacement)) + ";"), std::string::npos) << line;
+  EXPECT_FALSE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot")) << "a clean install logged a Warning";
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, AMismatchWritesNothingAndLogsTheFourFields) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  page.words[kIndexSlot] = SlotValue(kSlotOther);  // the slot holds neither expected nor replacement
+  EXPECT_FALSE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther)) << "a refused write changed the slot";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0) << "a refused write was recorded";
+  const std::vector<std::string> lines = TestLogLinesContaining("slot hook refused");
+  ASSERT_EQ(lines.size(), 1u) << TestLogLinesWith("slot");
+  const std::string& line = lines[0];
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook refused name="));
+  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("expected=" + SlotHex(SlotValue(kSlotOriginal)) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("actual=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("owner=none "), std::string::npos) << "no record exists, so no owner: " << line;
+  EXPECT_NE(line.find("reason=slot_changed;"), std::string::npos) << line;
+  EXPECT_FALSE(TestLogContains("slot hooked")) << "a refused write reported an install";
+}
+
+TEST(N84_PatchSlot, ASecondWriteIsRefusedAndNamesTheOwner) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  ClearTestLogs();
+  EXPECT_FALSE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotSecond), kSlotHookNameTwo))
+      << "a second hook wrote a slot the first one holds";
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement)) << "the second write replaced the first";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1) << "the refused write was recorded";
+  const std::vector<std::string> lines = TestLogLinesContaining("slot hook refused");
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_NE(lines[0].find("name=" + std::string(kSlotHookNameTwo)), std::string::npos) << lines[0];
+  EXPECT_NE(lines[0].find("actual=" + SlotHex(SlotValue(kSlotReplacement)) + " "), std::string::npos) << lines[0];
+  EXPECT_NE(lines[0].find("owner=" + std::string(kSlotHookName)), std::string::npos) << lines[0];
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:second-write"), 0);
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, ANullNameIsRefusedAndNothingIsWritten) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  EXPECT_FALSE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), nullptr));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal)) << "an unnamed hook was written";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook refused name=(none)"));
+  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=no_name"), std::string::npos);
+}
+
+TEST(N84_PatchSlot, ABadSlotAddressIsRefused) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  EXPECT_FALSE(PatchSlot(nullptr, SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=bad_slot"), std::string::npos);
+  ClearTestLogs();
+  // One byte into the buffer: not aligned to a word.
+  void** unaligned = reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(page.Slot()) + 1);
+  EXPECT_FALSE(PatchSlot(unaligned, SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=bad_slot"), std::string::npos);
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal));
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+}
+
+TEST(N84_PatchSlot, RetirePutsTheOriginalBackOverItsOwnValueAndForgetsTheRecordFirst) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  FakeProtect fake;
+  EXPECT_TRUE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
+                                     kSlotHookName, fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal)) << "the original was not put back";
+  EXPECT_EQ(fake.recordedWhenLifted, 0) << "the guard record was still live when the slot was written back";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:slot-retired"), 0) << "the restored word was reported as an overwrite";
+  EXPECT_FALSE(TestLogContains("hook overwritten"));
+  EXPECT_FALSE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot not put back"));
+  const std::string retired = TestLogLinesWith("slot retired");
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Debug, "slot retired name=" + std::string(kSlotHookName)));
+  EXPECT_NE(retired.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << retired;
+  EXPECT_NE(retired.find("original=" + SlotHex(SlotValue(kSlotOriginal)) + " "), std::string::npos) << retired;
+  EXPECT_NE(retired.find("replacement=" + SlotHex(SlotValue(kSlotReplacement))), std::string::npos) << retired;
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, RetireWithoutANameStillLogsUnderAPlaceholder) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  page.words[kIndexSlot] = SlotValue(kSlotOther);
+  EXPECT_FALSE(PatchSlotRetire(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), nullptr));
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot not put back name=(unnamed)"));
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, RecordSlotHoldsTheValueItIsGivenNotWhatIsThere) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  // The word is the original; the record is told the replacement was written, so the guard must find a difference.
+  nevr_hook_guard::RecordSlot(page.Slot(), kSlotHookName, SlotValue(kSlotReplacement));
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:record-value"), 1) << "the record took the word that was there";
+  nevr_hook_guard::ResetForTest();
+  nevr_hook_guard::RecordSlot(page.Slot(), kSlotHookName, SlotValue(kSlotOriginal));
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:record-value-equal"), 0);
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, RetireOverAnotherValueKeepsItAndLogsWhatWasFound) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  page.words[kIndexSlot] = SlotValue(kSlotOther);  // something else rewrote the slot after us
+  EXPECT_FALSE(PatchSlotRetire(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName))
+      << "a slot that holds another value was reported as put back";
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther)) << "the retire overwrote a value that is not ours";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0) << "the record stays after a refused put-back";
+  const std::vector<std::string> lines = TestLogLinesContaining("slot not put back");
+  ASSERT_EQ(lines.size(), 1u) << TestLogLinesWith("slot");
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot not put back name="));
+  EXPECT_NE(lines[0].find("name=" + std::string(kSlotHookName)), std::string::npos) << lines[0];
+  EXPECT_NE(lines[0].find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << lines[0];
+  EXPECT_NE(lines[0].find("found=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << lines[0];
+  EXPECT_NE(lines[0].find("ours=" + SlotHex(SlotValue(kSlotReplacement)) + ";"), std::string::npos) << lines[0];
+  EXPECT_FALSE(TestLogContains("slot retired")) << "a refused put-back reported a retirement";
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, TheRecordIsTheSlotsOwnWordAndNothingPastIt) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  page.words[kIndexAfter] = SlotValue(kWordAfterChanged);  // the game changes the data beside the slot
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:neighbour"), 0)
+      << "the word after the slot was reported as an overwrite of the slot";
+  EXPECT_FALSE(TestLogContains("hook overwritten"));
+  page.words[kIndexSlot] = SlotValue(kSlotOther);  // something rewrites the slot itself
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:slot-rewritten"), 1);
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Error,
+                                     "hook overwritten name=" + std::string(kSlotHookName)));
+  // The line shows the word and nothing past it: kSlotReplacement and kSlotOther as the 8 little-endian bytes of the word.
+  EXPECT_TRUE(TestLogContains("expected=0200117a00000000 actual=0300117a00000000 "))
+      << TestLogLinesWith("hook overwritten");
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, TheLastWordOfAPageIsRecordedAndVerified) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  void** last = &page.words[kIndexLast];
+  *last = SlotValue(kSlotOriginal);
+  // Nothing past this word is committed: a record that read 16 bytes would not be taken.
+  ASSERT_TRUE(PatchSlot(last, SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1);
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:last-word"), 0);
+  *last = SlotValue(kSlotOther);
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:last-word-rewritten"), 1) << "the last word of a page is not guarded";
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, ASlotRecordIsNoFunctionEntryAndCoversOneWord) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  // The slot's record reuses a freed table slot whose last 8 bytes still hold an earlier detour's snapshot, and the
+  // word after the slot is those same bytes: a 16-byte compare would take the slot for a detoured function.
+  constexpr int kStaleBytes = 16;
+  GuardScratch stale;
+  ASSERT_NE(stale.page, nullptr);
+  memset(stale.page, kStaleFill, kStaleBytes);
+  nevr_hook_guard::Record(stale.page, "N84_stale");
+  ASSERT_EQ(nevr_hook_guard::Retire(stale.page), 1);
+  memset(&page.words[kIndexAfter], kStaleFill, sizeof(void*));
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_FALSE(nevr_hook_guard::IsOurDetour(page.Slot())) << "a slot record was taken for a detoured function";
+  nevr_hook_guard::Overlap hit{};
+  ASSERT_TRUE(nevr_hook_guard::FindOverlap(page.Slot(), sizeof(void*), &hit));
+  EXPECT_EQ(hit.start, reinterpret_cast<std::uintptr_t>(page.Slot()));
+  EXPECT_EQ(hit.length, sizeof(void*)) << "the slot's range is the word, not a detour's 16 bytes";
+  EXPECT_STREQ(hit.name, kSlotHookName);
+  EXPECT_STREQ(hit.kind, "slot");
+  EXPECT_FALSE(nevr_hook_guard::FindOverlap(&page.words[kIndexAfter], sizeof(void*), &hit))
+      << "the word after the slot was reported as owned";
+  EXPECT_FALSE(nevr_hook_guard::FindOverlap(&page.words[kIndexBefore], sizeof(void*), &hit))
+      << "the word before the slot was reported as owned";
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, AReadOnlyPageIsMadeWritableForTheStoreAndPutBack) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  DWORD old = 0;
+  ASSERT_TRUE(VirtualProtect(page.words, kSlotPageBytes, PAGE_READONLY, &old));
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_EQ(page.Protection(), static_cast<DWORD>(PAGE_READONLY)) << "the page protection was not put back";
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement));
+  // A refusal on a read-only page leaves it read-only too.
+  EXPECT_FALSE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotSecond), kSlotHookNameTwo));
+  EXPECT_EQ(page.Protection(), static_cast<DWORD>(PAGE_READONLY)) << "a refusal left the page writable";
+  // And so does a retire.
+  EXPECT_TRUE(PatchSlotRetire(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  EXPECT_EQ(page.Protection(), static_cast<DWORD>(PAGE_READONLY)) << "a retire left the page writable";
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal));
+  ASSERT_TRUE(VirtualProtect(page.words, kSlotPageBytes, PAGE_READWRITE, &old));
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, TheLiftAndTheRestoreCoverTheWordAndNothingElse) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  FakeProtect fake;
+  ASSERT_TRUE(PatchSlotWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName,
+                               fake));
+  EXPECT_EQ(fake.calls, 2) << "one lift and one restore";
+  EXPECT_EQ(fake.liftAddress, static_cast<void*>(page.Slot()));
+  EXPECT_EQ(fake.liftSize, sizeof(void*));
+  EXPECT_EQ(fake.liftProtect, static_cast<DWORD>(PAGE_EXECUTE_READWRITE));
+  EXPECT_EQ(fake.restoreAddress, static_cast<void*>(page.Slot()));
+  EXPECT_EQ(fake.restoreSize, sizeof(void*));
+  EXPECT_EQ(fake.restoreProtect, kFakeOldProtect) << "the restore did not use the protection the lift replaced";
+  EXPECT_EQ(fake.recordedWhenLifted, 0) << "the slot was recorded before it was written";
+  FakeProtect retireFake;
+  ASSERT_TRUE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
+                                     kSlotHookName, retireFake));
+  EXPECT_EQ(retireFake.calls, 2);
+  EXPECT_EQ(retireFake.liftAddress, static_cast<void*>(page.Slot()));
+  EXPECT_EQ(retireFake.liftSize, sizeof(void*));
+  EXPECT_EQ(retireFake.liftProtect, static_cast<DWORD>(PAGE_EXECUTE_READWRITE));
+  EXPECT_EQ(retireFake.restoreAddress, static_cast<void*>(page.Slot()));
+  EXPECT_EQ(retireFake.restoreSize, sizeof(void*));
+  EXPECT_EQ(retireFake.restoreProtect, kFakeOldProtect);
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, ASlotThatChangedAfterTheCallerReadItIsNeverWritten) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  FakeProtect fake;
+  fake.whileLifted = &RewriteSlotAsOther;  // a concurrent writer acts between the lift and the store
+  fake.whileLiftedArg = page.Slot();
+  EXPECT_FALSE(PatchSlotWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName,
+                                fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther)) << "the store overwrote what the other writer put there";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+  const std::string line = TestLogLinesWith("slot hook refused");
+  EXPECT_NE(line.find("actual=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << line;
+  EXPECT_EQ(fake.calls, 2) << "the page was not put back after the refusal";
+}
+
+TEST(N84_PatchSlot, ARetireAfterTheSlotChangedMidwayKeepsWhatItFound) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  FakeProtect fake;
+  fake.whileLifted = &RewriteSlotAsOther;
+  fake.whileLiftedArg = page.Slot();
+  EXPECT_FALSE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
+                                      kSlotHookName, fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther));
+  EXPECT_NE(TestLogLinesWith("slot not put back").find("found=" + SlotHex(SlotValue(kSlotOther)) + " "),
+            std::string::npos);
+  EXPECT_EQ(fake.calls, 2) << "the page was not put back after the refusal";
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, AFailedLiftWritesNothingAndSaysWhy) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  FakeProtect fake;
+  fake.failCall = 1;
+  EXPECT_FALSE(PatchSlotWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName,
+                                fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal)) << "the slot was written on a page that could not be lifted";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+  EXPECT_EQ(fake.calls, 1) << "a restore was attempted for a lift that failed";
+  const std::string line = TestLogLinesWith("slot hook FAILED");
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook FAILED name=" + std::string(kSlotHookName)));
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
+  EXPECT_NE(line.find("reason=protect_failed"), std::string::npos) << line;
+}
+
+TEST(N84_PatchSlot, AFailedRetireLiftKeepsTheSlotAndSaysWhy) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  FakeProtect fake;
+  fake.failCall = 1;
+  EXPECT_FALSE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
+                                      kSlotHookName, fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement));
+  const std::string line = TestLogLinesWith("slot not put back");
+  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
+  EXPECT_NE(line.find("reason=protect_failed"), std::string::npos) << line;
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, AFailedRestoreStillInstallsAndSaysThePageStaysWritable) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  FakeProtect fake;
+  fake.failCall = 2;
+  EXPECT_TRUE(PatchSlotWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName,
+                               fake))
+      << "the hook is in place, so the install did succeed";
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement));
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1);
+  const std::string line = TestLogLinesWith("slot protection not restored");
+  EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot protection not restored name="));
+  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
+  nevr_hook_guard::ResetForTest();
+}
+
+TEST(N84_PatchSlot, AFailedRestoreOfARetireStillPutsTheOriginalBack) {
+  StartSlotTest();
+  SlotPage page;
+  ASSERT_NE(page.words, nullptr);
+  ASSERT_TRUE(PatchSlot(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
+  FakeProtect fake;
+  fake.failCall = 2;
+  EXPECT_TRUE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
+                                     kSlotHookName, fake));
+  EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal));
+  const std::string line = TestLogLinesWith("slot protection not restored");
+  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
+  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
   nevr_hook_guard::ResetForTest();
 }
 
