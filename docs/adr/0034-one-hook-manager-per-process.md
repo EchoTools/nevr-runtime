@@ -17,7 +17,8 @@ section 13's non-goals. It also supersedes, from ADR 0019 section 5, the stateme
 which the tree never implemented (the name appears only in comments under `src/quest`). And from ADR 0019 section 11 it
 supersedes predictions P5 and P6: a second claim on a slot chains, and a plugin claim on a sentinel slot joins the chain.
 `DuplicateRefusedAndADifferentHandlerChains` and `ASentinelClaimAndAPluginClaimShareOneChain` in
-`src/quest/tests/got_hook_test.cpp` test those joins.
+`src/quest/tests/got_hook_test.cpp` test those joins. Decision 1's PC slot write builds on ADR 0046 decision 2: it is the
+PC twin of the Quest manager's pinned ABS64 target.
 
 ## Context
 
@@ -64,8 +65,12 @@ G6A-094 names those modules' source: the `afkxr` modules of Ducky's reference co
 `src/runtime/patch/social_facade.cpp`, `src/runtime/hook/dll_load_hook.cpp`). Some install directly and are recorded
 nowhere: the `BuildCmdLineSyntaxDefinitions` and `PreprocessCommandLine` hooks of `src/runtime/lifecycle/initialize.cpp`
 (`Hooking::Attach`), the four hooks of
-`src/modules/platform-compat/src/platform_compat.cpp` and `src/runtime/patch/plugin_assets.cpp` (`MH_CreateHook`). A plugin that installs its own
-detours declares `NEVR_PLUGIN_CAP_HOOKS_ENGINE`, whose comment says "a second MinHook instance does not share the host's
+`src/modules/platform-compat/src/platform_compat.cpp` and `src/runtime/patch/plugin_assets.cpp` (`MH_CreateHook`). The
+script-hook tables' Slot rows replace a function pointer in a game script's data: the slot loop of `OnLoaded` in
+`src/runtime/hook/script_hooks.cpp` stores each row's replacement with `InterlockedExchangePointer`, outside the manager,
+and records nothing with HookGuard (KNOWN-WRONG #2820). `PutBack` in the same file puts the engine's value back when the
+game frees the script, with a compare-and-swap that leaves a slot something else rewrote and logs it at Warning. A
+plugin that installs its own detours declares `NEVR_PLUGIN_CAP_HOOKS_ENGINE`, whose comment says "a second MinHook instance does not share the host's
 hook table" (`sdk/include/nevr/plugin_interface.h`); the SDK's `nevr/pc/hook_manager.h` is a scoped MinHook lifecycle the
 plugin supplies itself.
 
@@ -76,7 +81,51 @@ original through its `BYTEHOOK_CALL_PREV()` macro ([bytedance/bhook](https://git
 ## Decision
 
 1. **One hook manager per process.** On Quest, the sentinel's GOT backend and its build-time inline rows. On PC, the runtime's
-   hook table behind `PatchDetour` and HookGuard.
+   hook table behind `PatchDetour` and HookGuard, and its slot write.
+   - **The PC slot write.** A hook that replaces a function pointer held in a game module's data (a script DLL's slot, a
+     vtable entry) installs through `PatchSlot` in `src/runtime/hook/patching.h`, beside `PatchDetour`, and is removed
+     through `PatchSlotRetire`:
+     `BOOL PatchSlot(void** slot, void* expected, void* replacement, const char* name)` and
+     `BOOL PatchSlotRetire(void** slot, void* original, void* replacement, const char* name)`. `name` is required, as
+     for `PatchDetour` (N84).
+   - **Checked.** `PatchSlot` writes the slot with one compare-and-swap of `expected` for `replacement`, so the check and
+     the store are one atomic operation and a slot that changed after the caller read it is never written. A slot on a
+     page that is not writable (a vtable in a read-only section) is made writable for the store and its protection is put
+     back, inside the manager. A slot that does not hold `expected` is refused: nothing is written, and one Warning names
+     the hook, the slot's address, the expected value and the actual value (`docs/standards/logging.md`, Rule 6), and,
+     when HookGuard holds a record at that slot, its name as the owner (rule 5). A refused or failed write returns FALSE;
+     the caller treats it as a hook that did not install.
+   - **Recorded.** A written slot is recorded with HookGuard (N84) as a slot record: the slot's address, the hook's name
+     and the pointer-sized word it now holds (the replacement). A detour's record is the first 16 bytes of the function
+     after the detour is in; a slot's record is the slot's own word and nothing past it, so a neighbouring slot replaced
+     after it, or data beside it that the game changes, is not reported. `VerifyAll` compares that word after each plugin
+     loads, so a slot something else rewrote is reported like a detour something else overwrote; `FindOverlap` reports
+     the slot's word as a range the runtime owns; `IsOurDetour` is false for a slot record, which is no function's
+     entry.
+   - **Restored only over its own value.** `PatchSlotRetire` forgets the HookGuard record first (as `PatchRetire` does),
+     then puts `original` back with one compare-and-swap that succeeds only while the slot holds `replacement`. A slot
+     that holds anything else keeps it, and one Warning names the hook, the slot, the value found and ours, as `PutBack`
+     in `src/runtime/hook/script_hooks.cpp` does. It returns TRUE only when the slot was put back.
+   - **A second write is refused.** A second `PatchSlot` on a slot finds the first replacement, not its `expected`, and
+     is refused with the owner named, as MinHook refuses a second `PatchDetour` at one address. A second handler on a
+     slot joins it through rule 2's chain, never through a second write. The script-hook tables refuse a second row for
+     one slot at registration (ADR 0039).
+   - **The same rule on Quest.** The Quest twin is ADR 0046 decision 2's first operation: a vtable or factory word
+     installed as a pinned ABS64 target of the GOT backend (`src/quest/sentinel/got_hook.h`), a code pointer the manager
+     writes as a hook. The same on both platforms: the write is a compare-and-swap against the value the slot must hold,
+     a mismatch is refused at Warning with the slot and both values, the slot is held in the manager's one record of
+     what it owns, and removal stores the old value only over our own. What differs: a Quest slot is a word a relocation
+     names (module, symbol and relocation type, the ABS64 word pinned by its link-time address, with an optional build
+     ID), held in the GOT backend's registry, which has a budget and chains several handlers on one slot; a PC slot is a
+     data word named by its address (a script's base plus the row's RVA, or a vtable entry), held in HookGuard, which
+     has no cap and keeps no chain. A Quest target may name no exact original and ask instead for an address inside an
+     executable mapping; `PatchSlot` always takes the exact value, and a caller whose check is such a test (the
+     script-hook tables' Slot rows: a non-null address inside the game executable's image) passes the value that test
+     accepted, read in the same install. ADR 0046 decision 2's checked write of a data slot (`GotDataSlot`) refuses a
+     code pointer and has no twin here: on PC a store of a data pointer is a store of game data (rule 6).
+   - **What it is not.** A slot write installs a hook, so the hot-path rule applies to it as to a detour (ADR 0038, and
+     ADR 0051 rule 3, proposed). A store of a value the game reads as data stays outside this ADR
+     (rule 6), and so does a checked byte patch, whose write is `nevr_checked_patch`, not this operation.
 2. **Several handlers per slot, in a defined order.** The manager keeps a chain for each slot and each handler reaches the
    next through the manager, so a second consumer of a slot never needs a second mechanism. The order and every
    insertion are logged (N17's per-hook outcome and aggregate line). The manager can also retire a hook whose target
@@ -105,7 +154,10 @@ Scope: `src/quest`, `src/runtime`, `src/modules`, `src/core`, `sdk`, and, for H4
 
 - **H1.** A page-protection call (`mprotect`, `mmap` or `mremap` on an image page, `VirtualProtect` on a game module's
   page) or a store into a slot that holds a code pointer (a GOT, RELRO or vtable entry, or a function-pointer data word)
-  of a game library, outside the manager. A checked byte patch and a store of game data (rule 6) are not hits.
+  of a game library, outside the manager. A checked byte patch and a store of game data (rule 6) are not hits. On PC, a
+  store into such a slot made through `PatchSlot` (rule 1) is the manager's and is not a hit; any other store into it,
+  `InterlockedExchangePointer` or a plain assignment included, is. The script-hook tables' Slot rows
+  (`src/runtime/hook/script_hooks.cpp`, the slot loop of `OnLoaded`) are its first users.
 - **H2.** An install path that does not register with the manager: `InstallImportHook`, `InstallChainedImportHook`,
   `SwapWord`, `got_swap`, a direct `Hooking::Attach` or `MH_CreateHook` whose target HookGuard does not record, or a
   plugin's own `MH_CreateHook`.

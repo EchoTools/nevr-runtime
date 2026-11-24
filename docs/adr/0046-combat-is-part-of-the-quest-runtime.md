@@ -51,6 +51,7 @@ section of `config.yaml`, the `combat` host-test group, `test-quest-combat`, and
    target (a vtable or factory word that names a symbol); a checked write of a data slot (a GLOB_DAT that holds a data pointer,
    ADR 0019 section 5 (iii), kept in the manager's file by N151); and an install path for a reviewed assembly entry that needs its
    caller's registers, declared by a record the frame sensor walks, which stays the newest handler on its slot.
+   The PC twin of the first is ADR 0034 decision 1's slot write (`PatchSlot`).
 3. **One owner per behaviour.** The clock levels belong to the sentinel's `clock_levels`; the combat plugin's clock module is deleted and its
    `args: {clock: raise}` is `diagnostics.clock_levels_override: true`. The refresh rate belongs to the combat refresh-rate rule, a
    decision the render-configuration handler asks, as it asks `clock_levels`; render_config logs the value applied. The handler runs in every APK, so
