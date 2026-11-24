@@ -29,6 +29,7 @@
 #include "runtime/combat/dot_script.h"
 #include "runtime/combat/drone_script.h"
 #include "runtime/combat/orb_pause.h"
+#include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/rules_button.h"
 #include "runtime/combat/script_guard.h"
@@ -266,9 +267,11 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::unlock_time::Register(mailbox);
   c::station_cells::ResetForTest();
   c::station_cells::Register(mailbox);
+  c::podium_pages::ResetForTest();
+  c::podium_pages::Register();
   EXPECT_EQ(Count("hook row refused", EchoVR::LogLevel::Warning), 0)
       << "two production tables hook one (script, rva): one of them must give the function up";
-  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 13) << "all thirteen modules that log a registration ran";
+  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 14) << "all fourteen modules that log a registration ran";
 }
 
 TEST_F(ScriptHooks, TheLoadedBaseIsKnownFromTheLoadToTheLastFree) {

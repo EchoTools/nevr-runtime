@@ -39,7 +39,7 @@ std::uint8_t PayloadMap() { return g_mailbox != nullptr ? g_mailbox[rules::kPayl
 // own pin: it ends here, as its cave did). Off the rules page the stock body runs.
 std::uint64_t RestartHook(void* ctx) {
   NEVR_SCRIPT_HOOK_CALL("podium RESTART");
-  if (MenuPageOf(ctx) != kMenuPageRules) return g_restart(ctx);
+  if (!RestartIsOurs(MenuPageOf(ctx))) return g_restart(ctx);
   const std::uint64_t next = RestartNext(g_page, PayloadMap());
   std::memcpy(static_cast<std::uint8_t*>(ctx) + kNodeNext, &next, sizeof next);
   return 0;
@@ -57,7 +57,7 @@ std::uint64_t Menu1Hook(void* ctx) {
 // RULES and BACK: the page and the press flag are set, then the stock body runs with the press as it was.
 std::uint64_t RulesHook(void* ctx) {
   NEVR_SCRIPT_HOOK_CALL("podium RULES");
-  RulesPress(g_page, MenuPageOf(ctx) == kMenuPageRules, PayloadMap());
+  RulesPress(g_page, RulesPressIsBack(MenuPageOf(ctx)), PayloadMap());
   return g_rules(ctx);
 }
 
@@ -82,55 +82,17 @@ std::uint64_t AlignHook(void* /*ctx*/) {
 
 }  // namespace
 
-std::int32_t MenuPageOf(const void* ctx) {
-  if (ctx == nullptr) return 0;
-  std::uint64_t node = 0;  // [ctx] is the script's node pointer
-  std::memcpy(&node, ctx, sizeof node);
-  if (node == 0) return 0;
-  std::uint64_t data = 0;  // [node + kDataPointer] is the script's data
-  std::memcpy(&data, reinterpret_cast<const std::uint8_t*>(static_cast<std::uintptr_t>(node)) + kDataPointer, sizeof data);
-  if (data == 0) return 0;
-  std::int32_t menuPage = 0;
-  std::memcpy(&menuPage, reinterpret_cast<const std::uint8_t*>(static_cast<std::uintptr_t>(data)) + kMenuPage,
-              sizeof menuPage);
-  return menuPage;
-}
-
-std::uint64_t RestartNext(PageState& state, std::uint8_t payloadMap) {
-  if (payloadMap != 0) return kHideFrom;  // a payload map has one page: NEXT keeps it and only hides the labels
-  state.page = (state.page == kPageOne) ? kPageTwo : kPageOne;
-  return state.page == kPageTwo ? kHideFrom : kShowFrom;
-}
-
-void MenuOneStarts(PageState& state, std::uint8_t payloadMap) {
-  state.page = payloadMap != 0 ? kPageTwo : kPageOne;
-}
-
-void RulesPress(PageState& state, bool backNow, std::uint8_t payloadMap) {
-  if (backNow) {
-    state.page = kPageOne;
-    state.press = kPressBack;
-    return;
-  }
-  state.page = payloadMap != 0 ? kPageTwo : kPageOne;
-  state.press = kPressRules;
-}
-
-bool EnableShowsTrue(std::int32_t menuPage) { return menuPage == kMenuPageRules; }
-
 void Rows(nevr_script_hooks::Hook (&out)[kRowCount]) {
-  out[0] = {kScript, kRestartRva, kRestartBytes, sizeof kRestartBytes, reinterpret_cast<void*>(&RestartHook),
-            reinterpret_cast<void**>(&g_restart), "podium RESTART: NEXT on the rules page"};
-  out[1] = {kScript, kMenu1Rva, kMenu1Bytes, sizeof kMenu1Bytes, reinterpret_cast<void*>(&Menu1Hook),
-            reinterpret_cast<void**>(&g_menu1), "podium MENU1: the rules page starts on page 1 or 2"};
-  out[2] = {kScript, kRulesCheckRva, kRulesCheckBytes, sizeof kRulesCheckBytes, reinterpret_cast<void*>(&RulesHook),
-            reinterpret_cast<void**>(&g_rules), "podium RULES/BACK: the page and the press flag"};
-  out[3] = {kScript, kEnableCheckRva, kEnableCheckBytes, sizeof kEnableCheckBytes, reinterpret_cast<void*>(&EnableHook),
-            reinterpret_cast<void**>(&g_enable), "podium start enable check 1: true on the rules page"};
-  out[4] = {kScript, kMatchCheckRva, kMatchCheckBytes, sizeof kMatchCheckBytes, reinterpret_cast<void*>(&MatchHook),
-            reinterpret_cast<void**>(&g_match), "podium start enable check 2: true on the rules page"};
-  out[5] = {kScript, kAlignCheckRva, kAlignCheckBytes, sizeof kAlignCheckBytes, reinterpret_cast<void*>(&AlignHook),
-            &g_alignStock, "podium alignment check: 1 (the layout pass runs)"};
+  void* const detours[kRowCount] = {reinterpret_cast<void*>(&RestartHook), reinterpret_cast<void*>(&Menu1Hook),
+                                    reinterpret_cast<void*>(&RulesHook),   reinterpret_cast<void*>(&EnableHook),
+                                    reinterpret_cast<void*>(&MatchHook),   reinterpret_cast<void*>(&AlignHook)};
+  void** const stocks[kRowCount] = {reinterpret_cast<void**>(&g_restart), reinterpret_cast<void**>(&g_menu1),
+                                    reinterpret_cast<void**>(&g_rules),   reinterpret_cast<void**>(&g_enable),
+                                    reinterpret_cast<void**>(&g_match),   &g_alignStock};
+  for (std::size_t i = 0; i < kRowCount; ++i) {
+    const RowSpec& spec = kRowSpecs[i];
+    out[i] = {kScript, spec.rva, spec.bytes, spec.size, detours[i], stocks[i], spec.name};
+  }
 }
 
 void Register() {

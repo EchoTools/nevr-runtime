@@ -1,0 +1,3 @@
+{"component":"src/combat/podium_pages/tests","dir":"src/combat/podium_pages/tests"}
+{"file":"src/combat/podium_pages/tests/podium_pages_rules_test.cmake","tests":["gtest:test_podium_pages_rules","pytest:test_werror_live"]}
+{"file":"src/combat/podium_pages/tests/podium_pages_rules_test.cpp","tests":["build","gtest:test_podium_pages_rules","pytest:test_werror_live"]}

@@ -77,3 +77,23 @@ func TestTheQuestClientWritesTheMailboxThroughTheHeaderFromTheServerOnly(t *test
 		t.Error("the Quest's mailbox is no longer rules_state.h's RVA on the EC page")
 	}
 }
+
+// Brief 13 item 2 (S1): the podium terminal's rules page 2 (runtime/combat/podium_pages.h) installs only when combat.cpp
+// registers it. test_podium_pages.cpp drives its rows and test_script_hooks.cpp registers it beside every other production
+// table; combat.cpp hooks the game and links no test binary, so this pins that the module's start registers it, with the
+// fixes that read the RULES mailbox VeilNet's match control keeps (podium_pages reads the payload map there).
+
+func TestThePodiumPagesRegisterUnderMatchControl(t *testing.T) {
+	t.Parallel()
+	src := code(t, "src/runtime/combat/combat.cpp")
+	if !strings.Contains(src, `#include "runtime/combat/podium_pages.h"`) {
+		t.Error("combat.cpp does not include runtime/combat/podium_pages.h")
+	}
+	block := body(t, src, "if (veilnet::MatchControlStarted()) {")
+	if !strings.Contains(block, "podium_pages::Register();") {
+		t.Errorf("the match control block does not register the podium pages, so the RULES page has no page 2:\n%s", block)
+	}
+	if n := strings.Count(src, "podium_pages::Register("); n != 1 {
+		t.Errorf("combat.cpp calls podium_pages::Register %d times, want 1 (inside the match control block)", n)
+	}
+}

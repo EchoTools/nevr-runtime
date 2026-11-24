@@ -23,6 +23,7 @@
 #include "runtime/combat/drone_script.h"
 #include "runtime/combat/equip_cell.h"
 #include "runtime/combat/orb_pause.h"
+#include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/rules_button.h"
 #include "runtime/combat/rules_state.h"
@@ -189,6 +190,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // PAUSE also holds Combat's clocks (clock_pause.h), read from the same mailbox.
     // POINT RATE and PAUSE also set how fast a capture point's points rise (point_rate.h), from the same mailbox.
     // The RULES page's starting scores reach the capture points through the same mailbox (capture_scores.h).
+    // The RULES page's page 2 (LOADOUTS) pages on NEXT and starts where the mailbox's payload map says (podium_pages.h).
     if (veilnet::MatchControlStarted()) {
       orb_pause::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
       clock_pause::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
@@ -196,6 +198,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
       capture_scores::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
       capture_time::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
       unlock_time::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
+      podium_pages::Register();
     }
 
     // TEAM READY (a podium terminal button) works with more than one player and for demo accounts: hooks on Combat's

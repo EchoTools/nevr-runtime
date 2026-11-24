@@ -1,0 +1,2 @@
+{"component":"src/combat/podium_pages","dir":"src/combat/podium_pages"}
+{"file":"src/combat/podium_pages/podium_pages_rules.h","tests":["build","gtest:test_podium_pages","gtest:test_podium_pages_rules"]}
