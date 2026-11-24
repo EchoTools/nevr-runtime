@@ -29,8 +29,8 @@
 // once per node transition of a running DOT trigger, a handful per throw. Each does a constant-size compare (three, six),
 // so neither is on a per-frame path and no measurement is needed.
 //
-// The gate is the script hook table's, not a combat group: the DOT FIELD has no combat.* key of its own, and W-REG decides
-// where Register is called from combat.cpp.
+// The gate is the script hook table's, not a combat group: the DOT FIELD has no combat.* key of its own, so combat.cpp calls
+// Register ungated, beside dot_script (#2805).
 
 #include <cstddef>
 #include <cstdint>
@@ -86,7 +86,7 @@ std::uint64_t EventForOriginal(std::uint64_t event);
 /// The next node for (`node`, `event`): the row's when one matches, else `stock` (the game's).
 std::uint64_t NextNode(std::uint64_t node, std::uint64_t event, std::uint64_t stock);
 
-/// Registers both hooks with the script hook table. Once. Called from combat.cpp by W-REG (not in this change).
+/// Registers both hooks with the script hook table. Once. Called from combat.cpp (#2805).
 void Register();
 
 #ifdef NEVR_TEST_HOOKS

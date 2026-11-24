@@ -1,5 +1,6 @@
 {"component":"tools/internal/combatwiring","dir":"tools/internal/combatwiring"}
 {"file":"tools/internal/combatwiring/doc.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
+{"file":"tools/internal/combatwiring/dot_loc_register_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/dronekill_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/dronemuzzle_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/ec_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}

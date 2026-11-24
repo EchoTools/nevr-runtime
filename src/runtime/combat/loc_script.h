@@ -27,7 +27,7 @@
 // is one interrupt-time read and one compare; the detonator guard and the spawn run only when a token is held. No
 // measurement is taken here (no live run; see the commit message).
 //
-// Registration is a pure entry point (Register, called from combat.cpp by W-REG, not in this change). Nothing is logged per
+// Registration is a pure entry point (Register, called from combat.cpp under veil, #2805). Nothing is logged per
 // event; Register logs once with its consequence.
 
 #include <cstddef>
@@ -87,7 +87,7 @@ bool TakeToken(std::uint8_t* token, std::uint64_t now);
 /// is taken. A token is taken only when the effect runs, so a refused effect takes none.
 bool ClaimEffect(const std::uint8_t* node, std::uint8_t* token, std::uint64_t now);
 
-/// Registers both hooks with the script hook table. Once. Called from combat.cpp by W-REG (not in this change).
+/// Registers both hooks with the script hook table. Once. Called from combat.cpp under veil (#2805).
 void Register();
 
 }  // namespace nevr_combat::loc_script

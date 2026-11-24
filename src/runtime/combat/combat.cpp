@@ -20,8 +20,10 @@
 #include "runtime/combat/clock_pause.h"
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/dot_script.h"
+#include "runtime/combat/dot_trigger.h"
 #include "runtime/combat/drone_script.h"
 #include "runtime/combat/equip_cell.h"
+#include "runtime/combat/loc_script.h"
 #include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
@@ -147,6 +149,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // (shared_magazine.h). It changes no gameplay value, so no group gates it.
     shared_magazine::Register();
 
+    // The DOT trigger fix (dot_trigger.h) gates on the script hook table, not a combat group, and the DOT FIELD has no combat.*
+    // key of its own, so it is called ungated beside dot_script (#2805).
+    dot_trigger::Register();
+
     // The shared cells are written by Cat's scripts and code alike: checked once against everything the runtime owns.
     const bool cells = GateWrite(reinterpret_cast<const void*>(gameBase + kCellsRva), kCellsLength,
                                  "EchoCombat .data-tail cells (tokens, counters, FX queue, RULES mailbox)");
@@ -177,6 +183,9 @@ void Install(std::uintptr_t gameBase, bool isServer) {
       station_cells::Register(reinterpret_cast<const volatile std::uint8_t*>(gameBase + station_cells::kRulesMailboxRva +
                                                                              station_cells::kCellCountsOffset));
     }
+    // The translocator fix (loc_script.h) writes the LOC token and counter, which VeilNet fills (veilnet.cpp). Both sit in the cells
+    // region GateWrite checked above, and veil implies cells (veilWanted), so the fix is installed only where that check passed (#2805).
+    if (veil) loc_script::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),
              !at(Group::kVeil).on ? "needs_combat.veil"
