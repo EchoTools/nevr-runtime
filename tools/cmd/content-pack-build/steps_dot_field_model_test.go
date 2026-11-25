@@ -1,7 +1,7 @@
 package main
 
 // The DOT FIELD red bubble's model files (#2794) over synthetic records, no byte of the game's:
-// stock_steps_test.go runs the step over the shipped data when a machine has it. The eight model types, the definition's
+// stock_steps_test.go runs the step over the shipped data when a machine has it. The seven model types, the definition's
 // material offsets and the red model's name are written here from his tool (tools/fix_dot_field.py:74-79), not read from
 // the step, so a wrong constant in the step fails here.
 
@@ -24,9 +24,12 @@ const (
 	modelRedName       = "fx_dot_field_bubble" // RED_MODEL's CSymbol64 name, fix_dot_field.py:79
 )
 
-// modelFileTypes are the eight model files of the arc bubble's model (fix_dot_field.py:75-76).
+// modelFileTypes are the seven model files of the arc bubble's model that the step writes. His tool lists eight
+// (fix_dot_field.py:75-76); 0x7b9a4c9fd03f37eb is left out because the shipped arc model's file of that type is zero bytes
+// (635 records, all zero-size, in stock set 48037dc70b0ecab2) and Pack.Put refuses an empty body. The B008 run over the
+// shipped data is TestTheDotFieldRedModelFilesBuildOverTheShippedData (stock_steps_test.go).
 var modelFileTypes = []uint64{
-	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824, 0x7b9a4c9fd03f37eb,
+	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824,
 	0xa388ea69e5108f4c, 0xb7d338793fa37832, 0xc2434c5a99e139ce, 0xe642bfb1abcf76df,
 }
 
@@ -99,9 +102,13 @@ func TestTheRedModelNameIsItsCSymbol64(t *testing.T) {
 	}
 }
 
-// The step writes eight red model files, each the arc model's bytes, the definition with its two arc materials named as the
-// red copies; the arc's own files are not changed, and nothing else is.
+// The step writes seven red model files (redModelFileCount), each the arc model's bytes, the definition with its two arc
+// materials named as the red copies; the arc's own files are not changed, and nothing else is. The count is checked on the
+// step's list and on this test's list: both are seven, because the shipped arc model's eighth file is zero bytes.
 func TestTheDotFieldRedModelFilesAreTheArcModelWithTheRedMaterials(t *testing.T) {
+	if len(redModelTypes) != redModelFileCount || len(modelFileTypes) != redModelFileCount {
+		t.Fatalf("the step lists %d types and this test %d, want %d each", len(redModelTypes), len(modelFileTypes), redModelFileCount)
+	}
 	stock := armModelFiles()
 	p := modelPack(t, stock)
 	if err := modelStep(t).Apply(p); err != nil {
@@ -109,7 +116,7 @@ func TestTheDotFieldRedModelFilesAreTheArcModelWithTheRedMaterials(t *testing.T)
 	}
 	got := p.changes[Sets[0]]
 	if len(got) != len(modelFileTypes) {
-		t.Fatalf("%d resources changed, want %d (the eight red model files and nothing else)", len(got), len(modelFileTypes))
+		t.Fatalf("%d resources changed, want %d (the seven red model files and nothing else)", len(got), len(modelFileTypes))
 	}
 	for _, typ := range modelFileTypes {
 		b := got[redKey(typ, redModel)]

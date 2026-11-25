@@ -138,6 +138,34 @@ func TestTheChangedResourcesAreTheDeclaredOnes(t *testing.T) {
 	t.Logf("%d resources changed", len(distinct))
 }
 
+// TestTheDotFieldRedModelFilesBuildOverTheShippedData runs the DOT FIELD red bubble's model step over the shipped data (#2794):
+// each model file it lists has its arc model record in the stock set, so the step builds without a refusal and writes exactly
+// the listed files, and its declared fields are those files. Before this test the step's list held a type the shipped data
+// does not list for the arc model, and the step folded without a run over the data (brief 18 item 1, B008).
+func TestTheDotFieldRedModelFilesBuildOverTheShippedData(t *testing.T) {
+	data := os.Getenv("NEVR_STOCK_DATA")
+	if data == "" {
+		t.Skip("NEVR_STOCK_DATA is not set (a stock PC data folder: manifests/ and packages/)")
+	}
+	p := newStockPack(t, data)
+	st := modelStep(t)
+	if err := st.Apply(p); err != nil {
+		t.Fatalf("%s over the shipped data: %v", st.Name, err)
+	}
+	if len(st.Writes) != len(modelFileTypes) {
+		t.Errorf("%d declared fields, want %d (one per red model file)", len(st.Writes), len(modelFileTypes))
+	}
+	got := p.changes[Sets[0]]
+	if len(got) != len(modelFileTypes) {
+		t.Errorf("%d resources changed over the shipped data, want %d (the red model's files)", len(got), len(modelFileTypes))
+	}
+	for _, typ := range modelFileTypes {
+		if _, ok := got[redKey(typ, redModel)]; !ok {
+			t.Errorf("red model file %016x was not written over the shipped data", typ)
+		}
+	}
+}
+
 // declaredResources is the records the steps say they change: every (type, record) of every declared field. required are
 // the ones some non-Optional field names; optional the ones only Optional fields name. The set of a field is not part of
 // the key (a client set holds the RULES canvas in whichever set lists it, while its field says Sets[0]). names[key] are the

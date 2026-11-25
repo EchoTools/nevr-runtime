@@ -8,23 +8,33 @@ import (
 
 // The DOT FIELD red bubble's model files (#2794). he_is_the_cat's tool
 // tools/fix_dot_field.py (82ad7ba) red_assets (:102-121) makes the red model (redModel, CSymbol64("fx_dot_field_bubble"),
-// :79) a copy of the arc mine's bubble model (arcModel, :74) in each of its eight model files (MODEL_TYPES, :75-76). In the
-// model definition (MODEL_DEF, a388ea69e5108f4c, :77) the two arc material ids are replaced by the red copies that
+// :79) a copy of the arc mine's bubble model (arcModel, :74) in each of its model files (MODEL_TYPES, :75-76: eight types).
+// In the model definition (MODEL_DEF, a388ea69e5108f4c, :77) the two arc material ids are replaced by the red copies that
 // steps_dot_field_texmat.go makes (:107-111); every other file is the arc's bytes unchanged.
 //
-// Bytes written: eight resources of Sets[0], each named (type, redModel): the arc model file's bytes, and for the
+// This step writes seven of the eight. The type 0x7b9a4c9fd03f37eb is left out: over the shipped stock set 48037dc70b0ecab2
+// its arc model file is zero bytes (its 635 records of that type are all zero-size), and Pack.Put refuses an empty body, so
+// the step cannot serve it (the B008 run, brief 18 item 1). stock_steps_test.go's
+// TestTheDotFieldRedModelFilesBuildOverTheShippedData runs this step over the shipped data.
+//
+// Bytes written: seven resources of Sets[0], each named (type, redModel): the arc model file's bytes, and for the
 // definition, those bytes with each arc material id replaced by its red copy. A definition that names neither arc material
 // is refused, as his tool refuses it (:109-110). The arc model's own files are not changed.
 //
-// Declared fields (Step.Writes, what the stage82 oracle compares): each of the eight red model files, whole.
+// Declared fields (Step.Writes, what the stage82 oracle compares): each of the seven red model files, whole.
 //
 // Order: no record of this step is written by another step, so it has no After; its materials are read by name and need
 // not exist yet, as the definition names them and steps_dot_field_texmat.go writes them.
 const dotFieldModelStep = "DOT FIELD red bubble: model files"
 
-// redModelTypes are the eight model files of the arc bubble's model (fix_dot_field.py:75-76).
+// redModelFileCount is the model files the step writes: the seven of his eight (fix_dot_field.py:75-76) that the shipped data
+// holds non-empty. redModelTypes must hold exactly this many (steps_dot_field_model_test.go checks it).
+const redModelFileCount = 7
+
+// redModelTypes are the seven model files of the arc bubble's model the step writes (fix_dot_field.py:75-76 lists eight; the
+// eighth, 0x7b9a4c9fd03f37eb, is zero bytes in the shipped arc model, see the header).
 var redModelTypes = []uint64{
-	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824, 0x7b9a4c9fd03f37eb,
+	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824,
 	0xa388ea69e5108f4c, 0xb7d338793fa37832, 0xc2434c5a99e139ce, 0xe642bfb1abcf76df,
 }
 
@@ -43,7 +53,7 @@ func init() {
 // wholeModelFile is a declared field of one red model file: all of its bytes.
 func wholeModelFile(b []byte) ([]byte, error) { return append([]byte(nil), b...), nil }
 
-// dotFieldModelFiles serves the red model's eight files: each is the arc model's file under the red model's name, and the
+// dotFieldModelFiles serves the red model's seven files: each is the arc model's file under the red model's name, and the
 // definition takes the red materials. Every body is built before the first is put, so a refusal changes nothing.
 func dotFieldModelFiles(p *Pack) error {
 	bodies := make(map[uint64][]byte, len(redModelTypes))

@@ -16,7 +16,8 @@ import (
 // not built here, and no script is touched.
 //
 // The red model's own files are built by steps_dot_field_model.go (#2794): his tool copies the eight files of the arc's
-// model (arcModel, fix_dot_field.py:75-76, :102-121) to redModel and, in the model definition a388ea69e5108f4c, replaces the
+// model (arcModel, fix_dot_field.py:75-76, :102-121) to redModel, the step seven of them (the shipped data has no body for
+// the eighth; see that file's header), and, in the model definition a388ea69e5108f4c, replaces the
 // two arc material ids with the red copies made here (:107-111). The model and texture-streaming records name that model.
 //
 //  1. Materials (fix_dot_field.py:78-87, :113-120). The bubble model names two materials, 4a9b00b6ec40fbfa and
