@@ -216,6 +216,7 @@ each one gives; do the step this way on yours:
 | "System test for runtime and auth changes": the production server, display `:0` | The PC login test runs on main after the release cut, not on a branch. When you run it, log in to the server your build's embedded defaults point at, or one you run. Never use the user's own display; use the headless Xvfb `:101` display exactly as described. |
 | "Landing": the push of `main` | Without push access to `EchoTools/nevr-runtime`, run the quick check, take the review to its MERGE verdict, rebase onto `origin/main` and rerun the tests, then stop: push the branch to your fork and post its name and tip SHA on the issue. A maintainer's agent fetches it ("Git") and lands it. Never open a pull request. Never push to `main` of another remote. |
 | `config/public-defaults.env` | Copy `config/public-defaults.env.example` and fill in the four public values. They are public by design (every client embeds them); if you don't have them, ask in an issue. `just worktree-setup` copies the main checkout's file into a new worktree. |
+| `just worktree-setup` (in a linked worktree) | It fills the submodules and `gen/` from the build checkout, and stops without one. `just build-checkout <rev>` only checks the commit out there; in that checkout, `git submodule update --init` fills its submodules, `just proto` makes its `gen/`, and `just configure` configures its build tree (`NEVR_BUILD_CHECKOUT` names another checkout). The main checkout and a clone with no worktrees need none. |
 | `just test-winvm` | Needs a Windows VM you provide (`tools/winvm/README.md`). |
 
 **Keep Wine off the user's desktop.** `just verify` runs GTest binaries under Wine, and several tests and scripts
@@ -343,7 +344,7 @@ Every branch an agent creates has a documented deletion point from the moment it
 - **On landing or abandoning:** the seat that created the branch removes its worktree and deletes the branch in the same turn. `tools/reap_merged.py` is a backstop, not the plan.
 - **"Landed" means** the tip is in `origin/main`: `git merge-base --is-ancestor <branch> origin/main` succeeds.
 - **Before deleting an unmerged branch,** print its tip SHA, and check `git -C <worktree> status --porcelain` is empty. Uncommitted work is work.
-- **Remove a worktree with `just remove-worktree <absolute path>`** (`tools/remove_worktree.py`; `--dry-run` proves and changes nothing; run it from the main checkout or another worktree, never from inside the one it removes). Before it changes anything it refuses when a process has its cwd inside (a shell of your own session included), when anything is uncommitted or ignored beyond build output, when an initialised submodule has uncommitted work or a commit that is on no remote, or when a plain copy under `extern/` (what `just worktree-setup` makes) differs from the main checkout's. It runs no `git submodule deinit` and no `--force`, and leaves the shared submodule config as it found it. `tools/reap_merged.py` removes through it. A check that only prints, followed by a removal, is not the check.
+- **Remove a worktree with `just remove-worktree <absolute path>`** (`tools/remove_worktree.py`; `--dry-run` proves and changes nothing; run it from the main checkout or another worktree, never from inside the one it removes). Before it changes anything it refuses when a process has its cwd inside (a shell of your own session included), when anything is uncommitted or ignored beyond build output, when an initialised submodule has uncommitted work or a commit that is on no remote, or when a plain copy under `extern/` (what `just worktree-setup` makes) differs from every checkout that has it (the main checkout, and the build checkout the setup fills from). It runs no `git submodule deinit` and no `--force`, and leaves the shared submodule config as it found it. `tools/reap_merged.py` removes through it. A check that only prints, followed by a removal, is not the check.
 
 ## Build Commands
 
@@ -356,7 +357,7 @@ just verbose-build      # Build with full compiler output
 just clean              # Remove build/ and dist/
 just preset=mingw-debug build  # Use a specific preset
 just proto                     # Regenerate protobuf from BSR (requires buf CLI)
-just worktree-setup            # Make a fresh git worktree buildable (copies extern/ and gen/ from the main checkout, seeds build/<preset> from the main checkout's, whatever commit it was built at)
+just worktree-setup            # Make a fresh git worktree buildable (copies extern/ and gen/ from the build checkout, the git-ignored inputs from the main checkout, and stops without a build checkout; seeds build/<preset> from the build checkout's, whatever commit it was built at; a refused seed stops it)
 just install-hooks             # Once per clone: link the tracked post-checkout hook so a new linked worktree gets the files .worktreeinclude lists (.mcp.json, .claude/settings.local.json)
 just release-preflight           # Refuse unless this clone is exactly origin/main: no local-only tag, no uncommitted or untracked change, nothing unpushed, not behind (read-only; run before any release step)
 just package-dev                 # LOCAL dev package from a clean tree: Windows zip + Quest APK in build/package-dev/<sha>/, stamped -dev (a release is only a CI build of a v<x.y.z> tag; never tags or publishes); the Quest APK is signed with the keystore file `NEVR_QUEST_KEYSTORE` names (passphrase in `NEVR_QUEST_KEYSTORE_PASS`)
@@ -377,7 +378,7 @@ export NEVR_QUEST_KEYSTORE=<the persistent keystore file>
 export NEVR_QUEST_KEYSTORE_PASS=<its store passphrase>
 ```
 
-The build also needs `config/public-defaults.env` (`just worktree-setup` copies it from the main checkout; or copy `config/public-defaults.env.example`) and an nlohmann/json include tree, which `just preset=mingw-dev _vcpkg-mingw` installs. The repack needs `unzip patchelf zip zipalign apksigner aapt2 readelf nm keytool python3` on PATH.
+The build also needs `config/public-defaults.env` (`just worktree-setup` copies it from the main checkout, and warns when the main checkout lacks it; or copy `config/public-defaults.env.example`) and an nlohmann/json include tree, which `just preset=mingw-dev _vcpkg-mingw` installs. The repack needs `unzip patchelf zip zipalign apksigner aapt2 readelf nm keytool python3` on PATH.
 
 Tester APK of the working tree (the sentinel is a development build; no Windows build):
 
@@ -984,23 +985,24 @@ your seat name, for example `claude-main` or `codex`.
 - **Fresh worktrees need build inputs.** `just install-hooks`, run once per clone, gives each new linked worktree
   the gitignored files `.worktreeinclude` lists (`.mcp.json`, `.claude/settings.local.json`; Claude Code's own worktrees
   copy them from the same file). Run `just worktree-setup` in the new linked worktree: it
-  copies `extern/{minhook,breakpad,lss}` (without their `.git` files) and `gen/` from the main
+  copies `extern/{minhook,breakpad,lss}` (without their `.git` files) and `gen/` from the build
   checkout, only into places that are absent or empty. On a branch that pins `extern/luau` (read by `just
-  test-scripting`, so by `just verify`) it fills that too: from the main checkout when that has it, else by
+  test-scripting`, so by `just verify`) it fills that too: from the build checkout (the setup stops without one) when that has it, else by
   `git submodule update --init extern/luau` in the worktree (network), and a failure is an error. It keeps anything already there (delete `gen/`
-  to refresh it), never touches the main checkout, and copies the main checkout's submodule content (it warns when this branch pins other commits: then remove
+  to refresh it), never writes the build checkout (the fill source), and copies the build checkout's submodule content (it warns when this branch pins other commits: then remove
   that `extern/<d>` and run `git submodule update --init extern/<d>`).
-  It then seeds `build/$PRESET` (`PRESET`, default `mingw-release`, as the justfile reads it) from the main
-  checkout's, with `tools/seed_build_tree.py`: the configured tree is copied with the checkout path rewritten in its
+  It then seeds `build/$PRESET` (`PRESET`, default `mingw-release`, as the justfile reads it) from the fixed build
+  checkout's (`$NEVR_BUILD_CHECKOUT`, else `<work root>/build-checkout/nevr-runtime`) when that has a configured tree; there is
+  no fallback to the main checkout: without a checkout, or without a configured tree, the setup stops with exit 1 and a logged
+  reason (a run record in `$XDG_STATE_HOME/nevr-runtime/worktree-setup.jsonl`). The seed is `tools/seed_build_tree.py`: the configured tree is copied with the checkout path rewritten in its
   text files, ninja's deps log and ninja's build log (paths and command hashes), and the mtimes of source files
-  identical to the main checkout's are aligned, and a source that differs is made newer, so a build that follows compiles
-  only what differs. It seeds only an absent or empty `build/$PRESET`, and only when the copy no longer names the main
+  identical to the build checkout's are aligned, and a source that differs is made newer, so a build that follows compiles
+  only what differs. It seeds only an absent or empty `build/$PRESET`, and only when the copy no longer names the source
   checkout's path (a tree configured through a link to the checkout is refused), and never when a `ninja`, `cmake` or
-  `ctest` is running in the main checkout's tree. A tree built at another commit, or configured with uncommitted changes
+  `ctest` is running in the source checkout's tree. A tree built at another commit, or configured with uncommitted changes
   (`git describe` ends in `-dirty`), is seeded too: the commit and the describe string are read at configure time, so its
   configure is re-run on the first build, and the identity readers rebuild. It
-  never writes the main checkout, prints what it did or why it did not (a
-  worktree that is not seeded still builds, from scratch), and appends one record to
+  never writes the source, prints what it did or why it did not, and appends one record to
   `$XDG_STATE_HOME/nevr-runtime/seed-build-tree.jsonl`.
   The build embeds the public client defaults from `config/public-defaults.env` (git-ignored: CI
   writes it from the repository's Actions variables, and `just worktree-setup` copies it from the main
@@ -1014,7 +1016,7 @@ your seat name, for example `claude-main` or `codex`.
   files `.worktreeinclude` lists, and each git-ignored entry under `modules/` (the private build modules: counted in its output
   and record, never named). A file the main checkout lacks is recorded as missing, not an error. `tools/worktree-setup.sh --check`
   (run by `just configure` through `_build-inputs`) fails and names each file the worktree lacks while the main checkout has it,
-  counts the `modules/` entries it lacks, and changes nothing.
+  counts the `modules/` entries it lacks, and changes nothing. In a linked worktree it also fails when there is no build checkout (`fill_source`): `just configure`, `just build` and the recipes that build (`test-auth-unit`) then need `just build-checkout <rev>` first; the main checkout needs none.
 - **Client login test mechanics.** Run `NEVR_GAME_ROOT=<copy> ./launch-client.sh --dll <absolute path to the
   build's BugSplat64.dll; the nevr-runtime.dll beside it is deployed with it> --exit-after-login` from your checkout. The
   build is `mingw-plugin-dev` (the default `--dll`, #1230): a `mingw-release` host refuses its unsigned runtime and the

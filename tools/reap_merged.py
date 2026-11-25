@@ -13,7 +13,7 @@ A worktree is reaped only when every proof holds:
   4. idle:     no process has its cwd inside the worktree;
   5. ledger:   the ledger credits the worktree to a seat (an item not in the ledger is not ours);
   6. submodules:  tools/remove_worktree.py proves each initialised submodule holds nothing that is on no
-               remote and each plain copy under extern/ equals the main checkout's.
+               remote and each plain copy under extern/ equals the main checkout's or the build checkout's.
 Anything that fails a proof is listed with the reason and left alone.
 
 For a worktree that passes: print the ignored list, unlock, remove it with tools/remove_worktree.py (no

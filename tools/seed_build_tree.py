@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Seed a linked worktree's build/<preset> from the main checkout's, so the worktree's first build is incremental.
+"""Seed a linked worktree's build/<preset> from the source checkout's (the build checkout, as worktree-setup passes it), so the worktree's first build is incremental.
 
     tools/seed_build_tree.py --main DIR --worktree DIR --preset NAME [--log FILE]
 
 `just worktree-setup` runs it. The worktree's build/<preset> is filled only when it is absent or an empty
-directory; a directory with content is kept as it is. The main checkout is only read.
+directory; a directory with content is kept as it is. The source checkout is only read.
 
 A build tree is not relocatable as it stands, so the copy is made in a staging directory inside the worktree's
 build/ and moved into place when it is complete:
@@ -19,9 +19,9 @@ build/ and moved into place when it is complete:
      "command line changed" and rebuilds. The new hash is computed from the command ninja prints for the copy
      (`ninja -t commands`) with the path replaced; an entry whose command cannot be found is dropped (the edge
      rebuilds, nothing wrong is kept);
-  4. a tracked source file that is byte-identical to the main checkout's gets the main checkout's mtime; one that
+  4. a tracked source file that is byte-identical to the source checkout's gets the source checkout's mtime; one that
      differs gets the time of the seed. ninja decides by mtime alone, and a worktree's files may carry a time older
-     than the objects the main checkout built, so a differing file is made newer than every object in the copy and
+     than the objects the source checkout built, so a differing file is made newer than every object in the copy and
      rebuilds.
 
 The commit is not a guard. The commit (NEVR_GIT_COMMIT_FULL), the version and the describe string (with `-dirty` when
@@ -34,21 +34,22 @@ worktree's own commit and configured clean is copied as it is.
 
 The checkout path is rewritten in every spelling that resolves to the checkout: the resolved path, the path the caller
 gave and the CMAKE_HOME_DIRECTORY of CMakeCache.txt, when a link names the same checkout (a tree configured through a
-link would otherwise keep that spelling in build.ninja and regenerate the main checkout's tree). A spelling is only
+link would otherwise keep that spelling in build.ninja and regenerate the source checkout's tree). A spelling is only
 taken at a path-component boundary (`_PATH_BEFORE`, `_PATH_AFTER`), and the longest first. A path that resolves to another checkout is not rewritten,
 and the cache check refuses a tree configured for another checkout.
 
 The copy is scanned before it is moved into place. Every file of the copy that does not have a binary
-suffix is searched for the spellings of the main checkout's path (the same set the rewrite uses),
-with the worktree's own path set aside (a worktree under the main checkout contains it); a hit
+suffix is searched for the spellings of the source checkout's path (the same set the rewrite uses),
+with the worktree's own path set aside (a worktree under the source checkout contains it); a hit
 means the copy is not moved into place and nothing is kept.
 
-What is not carried: objects built in the main checkout keep the main checkout's path in anything they embed
+What is not carried: objects built in the source checkout keep the source checkout's path in anything they embed
 (`__FILE__`, debug info); the rebuilt ones carry the worktree's.
 
 Every outcome (seeded, kept, not seeded and why) is printed and appended as one JSON line to the log
 (default $XDG_STATE_HOME/nevr-runtime/seed-build-tree.jsonl); a log that cannot be written is an error.
-Exit status: 0 for seeded, kept and not seeded (the worktree still builds, from scratch); 1 for an error; 2 for usage.
+Exit status: 0 for seeded and kept; 3 for not seeded (the source was refused: the worktree is not built from it, and a
+caller must stop, never build cold); 1 for an error; 2 for usage.
 """
 from __future__ import annotations
 
@@ -176,7 +177,7 @@ def path_rewriter(old: str, new: str):
 
 
 def checkout_spellings(main: pathlib.Path, candidates) -> set[str]:
-    """Every spelling of the main checkout's path: the resolved path, and each candidate (an absolute path the caller
+    """Every spelling of the source checkout's path: the resolved path, and each candidate (an absolute path the caller
     or the cache gives) whose resolved path is that checkout. A link to the checkout is one of them; a path to another
     checkout is not."""
     found = {str(main)}
@@ -300,7 +301,7 @@ def rewrite_text_files(copy: pathlib.Path, rewrite) -> int:
 
 
 def align_source_mtimes(main: pathlib.Path, worktree: pathlib.Path) -> tuple[int, int]:
-    """Give each tracked file that is byte-identical to the main checkout's the main checkout's mtime, and each one that
+    """Give each tracked file that is byte-identical to the source checkout's the source checkout's mtime, and each one that
     differs the time now (newer than every object the copy holds, so it rebuilds). Returns (aligned, touched)."""
     listing = subprocess.run(["git", "-C", str(worktree), "ls-files", "-z"], check=True, capture_output=True,
                              env=_git_env()).stdout
@@ -347,10 +348,10 @@ def built_modified(build_ninja: pathlib.Path) -> bool:
 
 
 def leftover_main_path(copy: pathlib.Path, spellings: set[str], worktree: pathlib.Path) -> str | None:
-    """The first file (or link) of `copy` that still names the main checkout by one of `spellings`, as `path: spelling`.
+    """The first file (or link) of `copy` that still names the source checkout by one of `spellings`, as `path: spelling`.
 
     Files with a binary suffix are not read (objects keep the old path in what they embed, by design). The worktree's
-    own path is set aside first: a worktree under the main checkout has the main checkout's path as its prefix."""
+    own path is set aside first: a worktree under the source checkout has the source checkout's path as its prefix."""
     own = re.compile(re.escape(str(worktree).encode()) + rb"(?![\w.+-])")
     patterns = [re.compile(_PATH_BEFORE + re.escape(s.encode()) + _PATH_AFTER) for s in sorted(spellings)]
     spelled = {p.pattern: s for p, s in zip(patterns, sorted(spellings))}
@@ -425,7 +426,7 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
     given = os.path.abspath(main)
     main, worktree = pathlib.Path(main).resolve(), pathlib.Path(worktree).resolve()
     if main == worktree:
-        return Result("not-seeded", "the worktree is the main checkout; there is nothing to seed it from")
+        return Result("not-seeded", "the worktree is the source checkout; there is nothing to seed it from")
     src = main / "build" / preset
     if worktree == src or src in worktree.parents:
         return Result("not-seeded", f"the worktree {worktree} is inside {src}, the tree it would be copied from")
@@ -435,7 +436,7 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
             return Result("kept", f"build/{preset} already has content; left as it is")
     for name in ("CMakeCache.txt", "build.ninja", ".ninja_log"):
         if not (src / name).is_file():
-            return Result("not-seeded", f"{main}/build/{preset} has no {name}: the main checkout has not built {preset}")
+            return Result("not-seeded", f"{main}/build/{preset} has no {name}: the source checkout has not built {preset}")
     for key, want in (("CMAKE_HOME_DIRECTORY", main), ("CMAKE_CACHEFILE_DIR", src)):
         have = _cache_value(src / "CMakeCache.txt", key)
         if have is None or pathlib.Path(have).resolve() != want:
@@ -480,12 +481,12 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
             os.utime(staging / name, ns=(st.st_atime_ns, st.st_mtime_ns))
         if identity_stale:
             # ninja regenerates the build when build.ninja is older than one of its inputs (the CMakeLists.txt files
-            # of the worktree, which are newer than the epoch). The main checkout's mtime may not be older than them.
+            # of the worktree, which are newer than the epoch). The source checkout's mtime may not be older than them.
             os.utime(staging / "build.ninja", ns=(0, 0))
         left = leftover_main_path(staging, spellings, worktree)
         if left:
-            return Result("not-seeded", f"the copy still names the main checkout after the rewrite ({left}): that tree was configured "
-                          "through another spelling of its path, so building it would regenerate the main checkout's tree")
+            return Result("not-seeded", f"the copy still names the source checkout after the rewrite ({left}): that tree was configured "
+                          "through another spelling of its path, so building it would regenerate the source checkout's tree")
         aligned, touched = align_source_mtimes(main, worktree)
         if dst.exists():
             dst.rmdir()
@@ -520,9 +521,13 @@ def append_record(log: pathlib.Path, record: dict) -> None:
         raise SystemExit(1)
 
 
+# The exit status of a seed that was refused: worktree-setup.sh stops and records the refusal (the docstring says so).
+EXIT_NOT_SEEDED = 3
+
+
 def main_cli(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Seed a worktree's build/<preset> from the main checkout's.")
-    ap.add_argument("--main", required=True, type=pathlib.Path, help="the main checkout")
+    ap = argparse.ArgumentParser(description="Seed a worktree's build/<preset> from the source checkout's.")
+    ap.add_argument("--main", required=True, type=pathlib.Path, help="the source checkout")
     ap.add_argument("--worktree", required=True, type=pathlib.Path, help="the linked worktree to seed")
     ap.add_argument("--preset", required=True, help="CMake preset, the build/<preset> directory")
     ap.add_argument("--log", type=pathlib.Path, help="JSON-lines log (default: see the module docstring)")
@@ -548,11 +553,13 @@ def main_cli(argv: list[str]) -> int:
               f"{c['source_mtimes_touched']} differing sources made newer"
               + ("; the configure re-runs first (the tree was built at another commit or with uncommitted changes)"
                  if c["configure_rerun"] else "")
-              + f", in {record['seconds']} s; the first build rebuilds only what differs from the main checkout's last build")
+              + f", in {record['seconds']} s; the first build rebuilds only what differs from the source checkout's last build")
     elif result.status == "kept":
         print(f"kept: {result.reason}")
     elif result.status == "not-seeded":
-        print(f"not seeded: {result.reason}; the first build in this worktree compiles from scratch", file=sys.stderr)
+        print(f"not seeded: {result.reason}; the worktree's build tree is not made from it: fix the reason and run "
+              f"worktree-setup again (a worktree is never built cold silently)", file=sys.stderr)
+        return EXIT_NOT_SEEDED
     else:
         print(f"error: seeding build/{args.preset} failed: {result.reason}; build/{args.preset} was not created", file=sys.stderr)
         return 1

@@ -80,6 +80,7 @@ class FixtureCase(unittest.TestCase):
 
     def run_tool(self, *args, cwd=None, path_prefix=None, **extra_env):
         env = gitenv.clean_env()
+        env["NEVR_BUILD_CHECKOUT"] = str(self.tmp / "no-build-checkout")  # the work root's default is not this fixture's
         env.update(REMOVE_WORKTREE_LOG=str(self.log), **extra_env)
         if path_prefix:
             env["PATH"] = f"{path_prefix}{os.pathsep}{env['PATH']}"
@@ -157,6 +158,26 @@ class RemoveWorktreeTest(FixtureCase):
             self.assertNotRegex(c, r"(^| )(--force|-f)( |$)")
             self.assertNotRegex(c, r"submodule (init|update)")
 
+    def test_a_plain_copy_that_matches_the_build_checkout_is_not_refused(self):
+        wb = self.add_worktree("wb")
+        (wb / "extern/breakpad/file.txt").write_text("edited in the worktree\n")
+        build = self.tmp / "build"
+        (build / "extern/breakpad").mkdir(parents=True)
+        (build / "extern/breakpad/file.txt").write_text("edited in the worktree\n")
+        result = self.run_tool(str(wb), NEVR_BUILD_CHECKOUT=str(build))
+        self.assertNotIn("extern/breakpad:", result.stderr)
+
+    def test_a_plain_copy_that_matches_neither_checkout_is_refused_and_names_both(self):
+        wb = self.add_worktree("wb")
+        (wb / "extern/breakpad/file.txt").write_text("edited in the worktree\n")
+        build = self.tmp / "build"
+        (build / "extern/breakpad").mkdir(parents=True)
+        (build / "extern/breakpad/file.txt").write_text("the build checkout's copy\n")
+        result = self.run_tool(str(wb), NEVR_BUILD_CHECKOUT=str(build))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("extern/breakpad: a plain copy that differs from the main checkout's and the build checkout's", result.stderr)
+        self.assertEqual((wb / "extern/breakpad/file.txt").read_text(), "edited in the worktree\n")
+
     def test_a_plain_copy_that_differs_from_the_main_checkout_is_refused_and_nothing_changes(self):
         wb = self.add_worktree("wb")
         (wb / "extern/breakpad/file.txt").write_text("edited in the worktree\n")
@@ -183,7 +204,7 @@ class RemoveWorktreeTest(FixtureCase):
         shutil.rmtree(self.main / "extern/breakpad")
         result = self.run_tool(str(wb))
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the main checkout has no extern/breakpad to compare it with", result.stderr)
+        self.assertIn("extern/breakpad: a plain copy, and no checkout has extern/breakpad to compare it with", result.stderr)
         self.assertTrue(wb.exists())
 
     def test_a_commit_in_the_submodule_that_no_remote_holds_is_refused(self):

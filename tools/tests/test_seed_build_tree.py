@@ -536,6 +536,18 @@ class NotSeeded(SeedFixture):
         self.assertEqual(self.seed().status, "seeded")
         self.assertEqual(pending_steps(self.wt_build())[0], [])
 
+    def test_the_cli_refuses_with_exit_three_names_the_reason_and_records_it(self):
+        (self.build / "build.ninja").unlink()
+        log = self.tmp / "refused.jsonl"
+        proc = subprocess.run([sys.executable, "-I", str(TOOL), "--main", str(self.main), "--worktree", str(self.wt),
+                               "--preset", self.PRESET, "--log", str(log)], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertIn("not seeded", proc.stderr)
+        self.assertIn("never built cold silently", proc.stderr)
+        self.assertFalse(self.wt_build().exists())
+        record = json.loads(log.read_text().splitlines()[-1])
+        self.assertEqual(record["status"], "not-seeded")
+
     def test_a_main_checkout_without_the_preset_says_so(self):
         shutil.rmtree(self.build)
         result = self.seed()
@@ -704,7 +716,7 @@ class Cli(SeedFixture):
     def test_not_seeding_says_why_on_stderr_and_is_recorded(self):
         shutil.rmtree(self.build)
         proc, log = self.run_cli()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.returncode, 3, proc.stderr)
         self.assertIn("not seeded", proc.stderr)
         self.assertIn(f"build/{self.PRESET}", proc.stderr)
         self.assertEqual(json.loads(log.read_text().splitlines()[-1])["status"], "not-seeded")

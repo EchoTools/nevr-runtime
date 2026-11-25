@@ -24,6 +24,8 @@ def copy_script_with_lib(src, dst):
     shutil.copy(src, dst)
     (dst.parent / "lib").mkdir(exist_ok=True)
     shutil.copy(REPO / "tools/lib/owned.sh", dst.parent / "lib/owned.sh")
+    # The script sources the work-root rule too (its build checkout is the seed source).
+    shutil.copy(REPO / "tools/lib/work_root.sh", dst.parent / "lib/work_root.sh")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPO / "tools"))
 from gitenv import clean_env, git  # noqa: E402
@@ -90,10 +92,12 @@ class WorktreeSetupTest(unittest.TestCase):
         # The real list of what a worktree is given, so the fixture and the script read the same file.
         shutil.copy(REPO / ".worktreeinclude", self.main / ".worktreeinclude")
         git(self.main, "init", "-q")
-        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/seed_build_tree.py", "src/in.txt",
+        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/lib/work_root.sh", "tools/seed_build_tree.py", "src/in.txt",
             ".worktreeinclude", *GEN_INPUTS)
         # The seeder appends to a log under XDG_STATE_HOME: keep a test run out of the real one.
-        patcher = mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.tmp / "state")})
+        # The main checkout stands in for the build checkout (extern/, gen/, its build tree): never the real one.
+        patcher = mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(self.tmp / "state"),
+                                               "NEVR_BUILD_CHECKOUT": str(self.main)})
         patcher.start()
         self.addCleanup(patcher.stop)
         git(self.main, "commit", "-q", "-m", "init", "--no-gpg-sign")
@@ -112,6 +116,9 @@ class WorktreeSetupTest(unittest.TestCase):
         # A real worktree has the submodule directories, empty (a gitlink checks out as an empty directory).
         for name in ("minhook", "breakpad", "lss"):
             (self.wt / "extern" / name).mkdir(parents=True)
+        # A refused seed stops the setup, so the main checkout a test runs the script against has
+        # its build tree, as a real one does. A test about a main checkout with no build removes it first.
+        self.build_main_tree("mingw-release")
 
     def run_script(self, cwd, *args):
         return subprocess.run([str(cwd / "tools/worktree-setup.sh"), *args], cwd=cwd, capture_output=True, text=True,
@@ -131,7 +138,7 @@ class WorktreeSetupTest(unittest.TestCase):
 
     def build_main_tree(self, preset):
         build = self.main / "build" / preset
-        build.mkdir(parents=True)
+        build.mkdir(parents=True, exist_ok=True)
         (build / "CMakeCache.txt").write_text(
             f"CMAKE_HOME_DIRECTORY:INTERNAL={self.main}\nCMAKE_CACHEFILE_DIR:INTERNAL={build}\n")
         commit = git(self.main, "rev-parse", "HEAD").stdout.strip()
@@ -142,11 +149,14 @@ class WorktreeSetupTest(unittest.TestCase):
         time.sleep(0.05)
         return build
 
-    def test_a_main_checkout_without_a_build_tree_is_not_seeded_and_says_why(self):
+    def test_a_main_checkout_without_a_build_tree_stops_the_setup_and_says_why(self):
+        # A refused seed is loud: the setup exits non-zero, names the reason, and builds nothing cold.
+        shutil.rmtree(self.main / "build")
         result = self.run_script(self.wt)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("not seeded", result.stderr)
         self.assertIn("build/mingw-release", result.stderr)
+        self.assertIn("was refused or failed", result.stderr)
         self.assertFalse((self.wt / "build/mingw-release").exists())
 
     def test_a_built_main_checkout_seeds_the_worktree_build_tree(self):
@@ -178,7 +188,7 @@ class WorktreeSetupTest(unittest.TestCase):
                                 env=env, timeout=60)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("build/mingw-release", result.stderr)
-        self.assertIn("seeding it from the main checkout failed", result.stderr)
+        self.assertIn("was refused or failed", result.stderr)
 
     def test_the_public_defaults_keep_the_main_checkouts_mtime(self):
         old = 1_700_000_000
@@ -377,6 +387,25 @@ class WorktreeSetupTest(unittest.TestCase):
                 self.assertEqual(dst.stat().st_gid, src.stat().st_gid, "group")
                 self.assertEqual(entries[rel]["state"], "filled")
                 self.assertEqual(entries[rel]["source"], os.path.realpath(src))
+
+    def test_the_inputs_come_from_the_main_checkout_when_the_build_checkout_has_none(self):
+        # The real build checkout holds the submodules and gen/, never the git-ignored inputs: a stand-in with none of them.
+        build = self.tmp / "build-only"
+        for name in ("minhook", "breakpad", "lss"):
+            d = build / "extern" / name
+            d.mkdir(parents=True)
+            (d / "CMakeLists.txt").write_text(f"# {name}\n")
+        (build / ".git").write_text("gitdir: elsewhere\n")
+        (build / "gen/cpp").mkdir(parents=True)
+        (build / "gen/cpp/x.pb.cc").write_text("// generated\n")
+        with mock.patch.dict(os.environ, {"NEVR_BUILD_CHECKOUT": str(build)}):
+            self.run_script(self.wt)  # the seed is refused (no build tree there): only the inputs are checked here
+        entries = self.entries(self.records()[-1])
+        for rel in ALL_INPUTS:
+            with self.subTest(rel=rel):
+                self.assertEqual((self.wt / rel).read_bytes(), (self.main / rel).read_bytes())
+                self.assertEqual(entries[rel]["state"], "filled")
+                self.assertEqual(entries[rel]["source"], os.path.realpath(self.main / rel))
 
     def test_an_input_already_in_the_worktree_is_kept_and_never_replaced(self):
         for rel in ALL_INPUTS:
@@ -973,7 +1002,7 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertEqual(self.run_script(self.wt).returncode, 0)
         self.assertEqual((self.wt / "gen").stat().st_mode & 0o777, 0o755)
 
-    def test_a_bare_layout_needs_the_override_then_works(self):
+    def test_a_bare_layout_fills_from_the_build_checkout_and_stops_without_one(self):
         bare = self.tmp / "proj"
         bare.mkdir()
         git(self.tmp, "clone", "-q", "--bare", str(self.main), str(bare / ".bare"))
@@ -981,15 +1010,17 @@ class WorktreeSetupTest(unittest.TestCase):
         git(bare / ".bare", "worktree", "add", "-q", "--no-track", "-b", "b", str(wt))
         for name in ("minhook", "breakpad", "lss"):
             (wt / "extern" / name).mkdir(parents=True, exist_ok=True)
-        refused = subprocess.run([str(wt / "tools/worktree-setup.sh")], cwd=wt, capture_output=True, text=True,
-                                 timeout=60)
-        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
-        self.assertIn("NEVR_MAIN_CHECKOUT", refused.stderr)
-        env = dict(os.environ, NEVR_MAIN_CHECKOUT=str(self.main))
-        ok = subprocess.run([str(wt / "tools/worktree-setup.sh")], cwd=wt, capture_output=True, text=True, env=env,
-                            timeout=60)
+        # The build checkout names the source of the fills; a bare layout names its main checkout for the git-ignored inputs
+        # (NEVR_MAIN_CHECKOUT, as the base requires).
+        ok = subprocess.run([str(wt / "tools/worktree-setup.sh")], cwd=wt, capture_output=True, text=True, timeout=120,
+                            env=dict(os.environ, NEVR_BUILD_CHECKOUT=str(self.main), NEVR_MAIN_CHECKOUT=str(self.main)))
         self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
-        self.assertTrue((wt / "extern/minhook/CMakeLists.txt").exists())
+        self.assertIn("fills from:", ok.stdout)
+        stopped = subprocess.run([str(wt / "tools/worktree-setup.sh")], cwd=wt, capture_output=True, text=True, timeout=60,
+                                 env=dict(os.environ, NEVR_BUILD_CHECKOUT=str(self.tmp / "no-build-checkout"),
+                                          NEVR_MAIN_CHECKOUT=str(self.main)))
+        self.assertEqual(stopped.returncode, 1, stopped.stdout + stopped.stderr)
+        self.assertIn("no build checkout", stopped.stderr)
 
     def test_check_needs_minhook_and_a_generated_source_but_not_the_quest_submodules(self):
         shutil.copytree(self.main / "extern/minhook", self.wt / "extern/minhook", dirs_exist_ok=True)
@@ -1021,11 +1052,54 @@ class WorktreeSetupTest(unittest.TestCase):
                                 text=True, env=bad, timeout=60)
         self.assertEqual(result.returncode, 2)
 
+    def test_a_main_checkout_without_extern_stops_the_setup_as_a_bare_layout_does(self):
+        # The guard that refuses a main checkout with no extern/ (a bare repository's parent) is kept from the base.
+        empty = self.tmp / "no-extern"
+        empty.mkdir()
+        env = dict(os.environ, NEVR_MAIN_CHECKOUT=str(empty))
+        result = subprocess.run([str(self.wt / "tools/worktree-setup.sh")], cwd=self.wt, capture_output=True,
+                                text=True, env=env, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("bare repository?", result.stderr)
+
+    def test_the_fills_come_from_the_build_checkout_when_it_has_one(self):
+        # The fixture's main checkout stands in for the build checkout here: it has extern/, gen/ and its build tree.
+        with mock.patch.dict(os.environ, {"NEVR_BUILD_CHECKOUT": str(self.main)}):
+            result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"fills from: {os.path.realpath(self.main)} (build checkout)", result.stdout)
+        self.assertNotIn("the fills and the seed come from the main checkout", result.stderr)
+
+    def test_without_a_build_checkout_the_setup_stops_with_a_nonzero_exit_and_a_logged_reason(self):
+        with mock.patch.dict(os.environ, {"NEVR_BUILD_CHECKOUT": str(self.tmp / "no-build-checkout")}):
+            result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("no build checkout", result.stderr)
+        self.assertNotIn("filled from", result.stdout)
+        record = self.records()[-1]
+        self.assertEqual(record["outcome"], "stopped")
+        self.assertEqual(record["inputs"][0]["state"], "refused")
+        self.assertIn("no build checkout", record["inputs"][0]["reason"])
+
+    def test_check_without_a_build_checkout_fails_and_names_it(self):
+        with mock.patch.dict(os.environ, {"NEVR_BUILD_CHECKOUT": str(self.tmp / "no-build-checkout")}):
+            result = self.run_script(self.wt, "--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        # The help line also says "the build checkout": only the missing item carries this text.
+        self.assertIn("no checkout with extern/ there", result.stderr)
+
+    def test_check_in_a_plain_checkout_needs_no_build_checkout(self):
+        # CI and a clone with no worktrees check out the main checkout alone: its --check (run by `just configure`) must pass.
+        with mock.patch.dict(os.environ, {"NEVR_BUILD_CHECKOUT": str(self.tmp / "no-build-checkout")}):
+            result = self.run_script(self.main, "--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 class WorktreeSetupLuauTest(unittest.TestCase):
     """extern/luau is a submodule the main checkout may not have initialised: setup fills it either way (#893)."""
 
-    ENV = dict(clean_env(), GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="protocol.file.allow", GIT_CONFIG_VALUE_0="always")
+    ENV = dict(clean_env(), GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="protocol.file.allow", GIT_CONFIG_VALUE_0="always",
+           NEVR_BUILD_CHECKOUT="/nonexistent/no-build-checkout")  # never the real build checkout
 
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="worktree-setup-luau-test-", dir="/var/tmp"))
@@ -1042,7 +1116,7 @@ class WorktreeSetupLuauTest(unittest.TestCase):
         shutil.copy(SEEDER, self.main / "tools/seed_build_tree.py")
         copy_gen_inputs(self.main)
         git(self.main, "init", "-q")
-        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/seed_build_tree.py", *GEN_INPUTS)
+        git(self.main, "add", "tools/worktree-setup.sh", "tools/lib/owned.sh", "tools/lib/work_root.sh", "tools/seed_build_tree.py", *GEN_INPUTS)
         git(self.main, "commit", "-q", "-m", "init", "--no-gpg-sign")
         git(self.main, "submodule", "add", "-q", str(self.upstream), "extern/luau", env=self.ENV)
         git(self.main, "commit", "-q", "-m", "pin luau", "--no-gpg-sign")
@@ -1055,6 +1129,16 @@ class WorktreeSetupLuauTest(unittest.TestCase):
         stamp_gen(self.main)
         (self.main / "config").mkdir()
         (self.main / "config/public-defaults.env").write_text(DEFAULTS)
+        # A refused seed stops the setup: the main checkout has its build tree, as a real one does.
+        (self.main / "src").mkdir()
+        (self.main / "src/in.txt").write_text("input\n")
+        build = self.main / "build/mingw-release"
+        build.mkdir(parents=True)
+        (build / "CMakeCache.txt").write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={self.main}\nCMAKE_CACHEFILE_DIR:INTERNAL={build}\n")
+        commit = git(self.main, "rev-parse", "HEAD").stdout.strip()
+        (build / "build.ninja").write_text(
+            f"rule cp\n  command = cp $in $out # -DNEVR_GIT_COMMIT_FULL=\\\"{commit}\\\"\nbuild out.txt: cp {self.main}/src/in.txt\n")
+        subprocess.run(["ninja", "-C", str(build)], check=True, capture_output=True)
         self.wt = self.tmp / "wt"
         git(self.main, "worktree", "add", "-q", "--no-track", "-b", "feature", str(self.wt))
         for name in ("minhook", "breakpad", "lss"):
@@ -1062,7 +1146,8 @@ class WorktreeSetupLuauTest(unittest.TestCase):
 
     def run_script(self):
         return subprocess.run([str(self.wt / "tools/worktree-setup.sh")], cwd=self.wt, capture_output=True, text=True,
-                              timeout=120, env=dict(self.ENV, XDG_STATE_HOME=str(self.tmp / "state")))
+                              timeout=120, env=dict(self.ENV, XDG_STATE_HOME=str(self.tmp / "state"),
+                                            NEVR_BUILD_CHECKOUT=str(self.main)))
 
     def test_luau_is_copied_from_a_main_checkout_that_has_it(self):
         self.assertTrue((self.main / "extern/luau/VM/src/lapi.cpp").exists(), "the fixture's main has luau")

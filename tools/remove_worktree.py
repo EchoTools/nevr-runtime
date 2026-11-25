@@ -15,7 +15,7 @@ worktree exactly as it was.
        `modules/` directory, the submodule's working tree is clean, and its repository holds no commit that
        is not on a remote (HEAD, every branch and tag and the stash: nothing is lost with the repository);
      - a plain copy (no `.git`, what `just worktree-setup` makes): git cannot see a change inside it, so
-       it is compared with the main checkout's copy and must be identical to it;
+       it is compared with the copy in the main checkout and in the build checkout the setup fills from, and must be identical to one of them;
   5. every repository under the worktree's own `modules/` directory holds nothing that is not on a remote.
 
 Then: unlock; delete each initialised submodule's `.git` file; move `<git dir>/worktrees/<name>/modules` aside
@@ -41,9 +41,12 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+import work_root  # noqa: E402
+
 # Ignored paths that are build output or per-worktree setup, not work. Anything else ignored (a run
 # log, a scratch file) blocks removal: move it out first. A plain copy under extern/ is covered by the
-# comparison with the main checkout, not by this list. The second line is what the post-checkout hook
+# comparison with the checkouts it may have come from, not by this list. The second line is what the post-checkout hook
 # (.worktreeinclude) and `just worktree-setup` copy in from the main checkout, and the pytest cache. The third
 # is what tools/worktree-setup.sh copies in beside them: the signing files and CMakeUserPresets.json (its
 # file_inputs), and every entry under modules/ (the private build modules, git-ignored and never work). An entry
@@ -166,6 +169,18 @@ def odd_ignored(path, ign):
     return odd
 
 
+def build_checkout_candidate():
+    """The build checkout the worktree setup fills its extern/ copies from: $NEVR_BUILD_CHECKOUT, else the work root's
+    build-checkout/nevr-runtime (the rule of tools/worktree-setup.sh). None when no work root can be named."""
+    named = os.environ.get("NEVR_BUILD_CHECKOUT")
+    if named:
+        return named
+    try:
+        return str(work_root.work_root() / "build-checkout" / "nevr-runtime")
+    except work_root.WorkRootUnknown:
+        return None
+
+
 def diff_trees(a, b, limit=5):
     """Differences between two directory trees, the top-level `.git` of each ignored (at most `limit`)."""
     diffs = []
@@ -274,14 +289,19 @@ def plan(path):
             continue
         dotgit = os.path.join(sub, ".git")
         if not os.path.lexists(dotgit):
-            diffs = None
-            theirs = os.path.join(main, name)
-            if not os.path.isdir(theirs):
-                reasons.append(f"{name}: a plain copy, and the main checkout has no {name} to compare it with")
-            else:
-                diffs = diff_trees(sub, theirs)
-                if diffs:
-                    reasons.append(f"{name}: a plain copy that differs from the main checkout's ({'; '.join(diffs)})")
+            # An older worktree's copy came from the main checkout, a new one from the build checkout the setup fills from.
+            # The copy is dropped when it matches one of them, and refused only when it matches neither.
+            sources = [("the main checkout's", main)]
+            build = build_checkout_candidate()
+            if build and os.path.realpath(build) != os.path.realpath(main):
+                sources.append(("the build checkout's", build))
+            found = [(label, os.path.join(src, name)) for label, src in sources if os.path.isdir(os.path.join(src, name))]
+            if not found:
+                reasons.append(f"{name}: a plain copy, and no checkout has {name} to compare it with")
+            elif all(diff_trees(sub, path) for _, path in found):
+                first = diff_trees(sub, found[0][1])
+                who = " and ".join(label for label, _ in found)
+                reasons.append(f"{name}: a plain copy that differs from {who} ({'; '.join(first)})")
             copies.append(name)
             continue
         if not os.path.isfile(dotgit) or os.path.islink(dotgit):
