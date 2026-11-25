@@ -4636,9 +4636,6 @@ verify: go-tools
     # #451: the self-check wiring goes through the tested gate functions (source check).
     python3 tools/verify_self_check_wiring.py
     python3 tools/verify_gtest_floor.py
-    # Wave 10.2: PATCHES_SOURCES is the compiled runtime patch inventory. A
-    # patch addition/removal requires a reviewed update to its pinned list.
-    python3 tools/verify_patch_source_inventory.py
     # Wave 5/10: every concrete mode_patches.cpp byte rewrite must have a
     # PE-backed assertRVABytes row. Detours/import hooks are deliberately not
     # included: they are not ordinary prologue rewrites.

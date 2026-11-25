@@ -10,7 +10,7 @@ import (
 
 // #2835: PATCHES_SOURCES lists each source once. CMake builds a source listed twice once (one compile edge in the nevr_runtime
 // target), so a repeated entry says a file is built twice when it is built once, and a later edit can remove one copy believing
-// it removes the file. tools/verify_patch_source_inventory.py refuses a repeated patch/ entry only; these cases cover every
+// it removes the file. These cases cover every
 // entry of the list.
 
 const (

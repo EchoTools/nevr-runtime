@@ -121,6 +121,50 @@ def extract_braced_function(source: str, signature: str) -> str:
     raise AssertionError(f"unterminated function body: {signature}")
 
 
+def cmake_code(text: str) -> str:
+    """CMake text without its # comments, so prose cannot satisfy a check."""
+    return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+
+
+def registration_problems(directory: str, filename: str, pattern: str = "*.cpp", root_cmake: str | None = None,
+                          dir_cmake: str | None = None) -> list[str]:
+    """Why a source is not registered by its directory's glob, one line per problem (none when it is registered).
+
+    src/runtime/<directory>/CMakeLists.txt globs `pattern` with CONFIGURE_DEPENDS and the parent adds the directory. The file
+    is registered when that CMakeLists exists and globs the pattern, the file is in the directory, no REMOVE_ITEM line in
+    that CMakeLists names it, a target_sources(nevr_runtime PRIVATE ...) line feeds the glob's variable to nevr_runtime, and
+    src/runtime/CMakeLists.txt has add_subdirectory(directory). The texts can be passed in,
+    so a test can hand it a broken copy.
+    """
+    base = ROOT / "src/runtime" / directory
+    dir_file = base / "CMakeLists.txt"
+    if dir_cmake is None:
+        dir_cmake = dir_file.read_text() if dir_file.is_file() else ""
+    if root_cmake is None:
+        root_cmake = (ROOT / "src/runtime/CMakeLists.txt").read_text()
+    problems = []
+    if not dir_file.is_file():
+        problems.append(f"src/runtime/{directory}/CMakeLists.txt does not exist")
+    glob = r'file\(\s*GLOB\s+(\w+)\s+CONFIGURE_DEPENDS\s+"\$\{CMAKE_CURRENT_SOURCE_DIR\}/' + re.escape(pattern) + r'"\s*\)'
+    dir_code = cmake_code(dir_cmake)
+    found = re.search(glob, dir_code)
+    if not found:
+        problems.append(f"src/runtime/{directory}/CMakeLists.txt does not glob {pattern} with CONFIGURE_DEPENDS")
+    else:
+        # The glob must reach nevr_runtime: a target_sources(nevr_runtime PRIVATE ...) line names the glob's variable.
+        feeds = r"target_sources\(\s*nevr_runtime\s+PRIVATE[^)]*\$\{" + re.escape(found.group(1)) + r"\}"
+        if not re.search(feeds, dir_code):
+            problems.append(f"src/runtime/{directory}/CMakeLists.txt does not feed {found.group(1)} to nevr_runtime")
+    if not (base / filename).is_file():
+        problems.append(f"src/runtime/{directory}/{filename} does not exist")
+    for line in dir_code.splitlines():
+        if "REMOVE_ITEM" in line and f'/{filename}"' in line:
+            problems.append(f"src/runtime/{directory}/CMakeLists.txt excludes {filename}")
+    if not re.search(rf"^\s*add_subdirectory\(\s*{re.escape(directory)}\s*\)", cmake_code(root_cmake), re.M):
+        problems.append(f"src/runtime/CMakeLists.txt does not add_subdirectory({directory})")
+    return problems
+
+
 class RuntimeLifecycleInvariantTest(unittest.TestCase):
     def test_normal_exit_reports_resource_buffers_before_process_termination(self):
         source = (ROOT / "src/runtime/lifecycle/crash_recovery.cpp").read_text()
@@ -818,6 +862,54 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
 
         self.assertNotIn("0x43e6963ac76beee4", source)
 
+
+class RegistrationRuleTest(unittest.TestCase):
+    """registration_problems is the one rule for a source's build registration (its Go twin is tools/internal/cmakeglob)."""
+
+    DIR = "patch"
+
+    def _fixture(self):
+        source = sorted((ROOT / "src/runtime/patch").glob("*.cpp"))[0].name
+        dir_cmake = (
+            'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")\n'
+            "target_sources(nevr_runtime PRIVATE ${NEVR_RUNTIME_PATCH_SOURCES})\n"
+        )
+        return source, dir_cmake, "add_subdirectory(patch)\n"
+
+    def test_a_registered_source_has_no_problem(self):
+        source, dir_cmake, top = self._fixture()
+        self.assertEqual(registration_problems(self.DIR, source, root_cmake=top, dir_cmake=dir_cmake), [])
+
+    def test_each_broken_fact_is_reported(self):
+        source, dir_cmake, top = self._fixture()
+        cases = {
+            "no glob": (dir_cmake.replace("file(GLOB", "# file(GLOB"), top, "does not glob"),
+            "glob not fed to nevr_runtime": (dir_cmake.replace("target_sources(nevr_runtime", "target_sources(other"), top, "does not feed"),
+            "excluded by REMOVE_ITEM": (dir_cmake + 'list(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/%s")\n' % source,
+                                        top, "excludes"),
+            "directory not added": (dir_cmake, "# add_subdirectory(patch)\n", "does not add_subdirectory"),
+        }
+        for name, (d, root, want) in cases.items():
+            with self.subTest(name):
+                problems = registration_problems(self.DIR, source, root_cmake=root, dir_cmake=d)
+                self.assertTrue(any(want in p for p in problems), problems)
+
+    def test_a_missing_source_is_reported(self):
+        _, dir_cmake, top = self._fixture()
+        problems = registration_problems(self.DIR, "no_such_source.cpp", root_cmake=top, dir_cmake=dir_cmake)
+        self.assertTrue(any("does not exist" in p for p in problems), problems)
+
+
+    def test_each_of_the_eleven_directories_registers_a_source_by_its_glob(self):
+        # The rule runs once per directory, on a source the directory's glob must feed (a file another CMake line removes is
+        # not that one). The eleven are the directories the top file adds.
+        directories = ("patch", "compat", "cargo", "frame", "combat", "content", "log", "hook", "ext", "server", "lifecycle")
+        for directory in directories:
+            cmake = (ROOT / "src/runtime" / directory / "CMakeLists.txt").read_text()
+            removed = set(re.findall(r'REMOVE_ITEM[^\n]*/([^/"\n]+\.cpp)"', cmake_code(cmake)))
+            candidates = [p.name for p in sorted((ROOT / "src/runtime" / directory).glob("*.cpp")) if p.name not in removed]
+            self.assertTrue(candidates, directory)
+            self.assertEqual(registration_problems(directory, candidates[0]), [], directory)
 
 if __name__ == "__main__":
     unittest.main()

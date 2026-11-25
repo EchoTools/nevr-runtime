@@ -1,6 +1,7 @@
 package logwiring
 
 import (
+	"github.com/EchoTools/nevr-runtime/tools/internal/cmakeglob"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -121,6 +122,26 @@ func inOrder(t *testing.T, where, text, a, b string, lastB bool) {
 	}
 }
 
+// registeredByGlob fails the test unless file is built into nevr_runtime by the glob of cmakePath's directory: the rule is
+// cmakeglob.Problems, shared with the other wiring packages and the Python wiring tests.
+func registeredByGlob(t *testing.T, cmakePath, file string) {
+	t.Helper()
+	for _, p := range cmakeglob.Problems(cmakeGlobRead(t), cmakePath, file) {
+		t.Error(p)
+	}
+}
+
+// cmakeGlobRead reads a repository file for cmakeglob: its text and whether it exists.
+func cmakeGlobRead(t *testing.T) func(string) (string, bool) {
+	return func(rel string) (string, bool) {
+		b, err := os.ReadFile(filepath.Join(root(t), rel))
+		if err != nil {
+			return "", false
+		}
+		return string(b), true
+	}
+}
+
 func TestPeerTimeoutServerHookIsOnDestroyPeerAtTheReconstructedAddress(t *testing.T) {
 	t.Parallel()
 	mustContain(t, peerTimeoutHook, source(t, peerTimeoutHook), "nevr_patch_addresses::DESTROY_PEER")
@@ -203,7 +224,5 @@ func TestPeerTimeoutTheFrameTickChecksTheNoSendThreshold(t *testing.T) {
 
 func TestPeerTimeoutTheSourcesAreInTheRuntimeLibrary(t *testing.T) {
 	t.Parallel()
-	const path = "src/runtime/CMakeLists.txt"
-	cmake := source(t, path)
-	mustContain(t, path, cmake, `"patch/peer_timeout_log.cpp"`)
+	registeredByGlob(t, "src/runtime/patch/CMakeLists.txt", "peer_timeout_log.cpp")
 }

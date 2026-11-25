@@ -10,17 +10,26 @@ and the server escalation live in mode_patches.cpp (PatchEnableServer), which no
   - the detour forwards all fifteen parameters and returns the original's result.
 """
 
+from __future__ import annotations
+
 import unittest
 from pathlib import Path
 
 from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 
 ROOT = Path(__file__).resolve().parents[2]
+SOURCE = "broadcaster_allow_incoming.cpp"
 
 
 def read(path: str) -> str:
     return (ROOT / path).read_text()
+
+
+def directory_cmake(directory: str) -> str | None:
+    path = ROOT / "src/runtime" / directory / "CMakeLists.txt"
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def mode_patches() -> str:
@@ -90,8 +99,20 @@ class TheDetourForwardsEverything(unittest.TestCase):
 
 class TheSourceIsInTheBuild(unittest.TestCase):
     def test_cmake_compiles_the_source(self):
-        cmake = read("src/runtime/CMakeLists.txt")
-        self.assertIn('"patch/broadcaster_allow_incoming.cpp"', cmake)
+        self.assertEqual(registration_problems("patch", SOURCE, root_cmake=read("src/runtime/CMakeLists.txt"), dir_cmake=directory_cmake("patch")), [])
+
+    def test_the_registration_check_fails_when_a_piece_is_removed(self):
+        top = read("src/runtime/CMakeLists.txt")
+        patch = directory_cmake("patch")
+        glob = 'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")'
+        self.assertIn("add_subdirectory(patch)", top)
+        self.assertIn(glob, patch)
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top.replace("add_subdirectory(patch)", "", 1), dir_cmake=patch))
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top, dir_cmake=patch.replace(glob, "", 1)))
+        excluded = '\nlist(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/' + SOURCE + '")  # test\n'
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top, dir_cmake=patch + excluded))
+        self.assertTrue(registration_problems("patch", "no_such_file.cpp", root_cmake=top, dir_cmake=patch))
+        self.assertTrue(registration_problems("no_such_directory", SOURCE, root_cmake=top))
 
     def test_the_identity_manifest_pins_the_site(self):
         self.assertIn('"va": "0x140F7FE50"', read("tools/hook_identity_manifest.json"))

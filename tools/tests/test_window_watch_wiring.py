@@ -8,7 +8,7 @@ game's quit flag happens only after the site's bytes were compared.
 import unittest
 from pathlib import Path
 
-from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments, registration_problems
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +25,7 @@ class WindowWatchWiring(unittest.TestCase):
         self.assertIn("nevr_window_watch::Poll(", body)
 
     def test_the_watch_is_in_the_runtime_sources(self):
-        self.assertIn('"frame/window_watch.cpp"', read("src/runtime/CMakeLists.txt"))
+        self.assertEqual(registration_problems("frame", "window_watch.cpp"), [])
 
     def test_a_server_never_polls(self):
         body = strip_comments(extract_braced_function(read("src/runtime/frame/window_watch.cpp"),

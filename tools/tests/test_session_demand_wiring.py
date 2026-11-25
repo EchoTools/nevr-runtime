@@ -22,14 +22,14 @@ gameserver_callbacks.cpp, gameserver.cpp and boot.cpp, which no test target link
     process (ServerFatal);
   - Shutdown cancels the worker before m_shutdownComplete is set;
   - a server installs the read hook (EnsureResolverHook) in boot.cpp, and a failed install is ServerFatal;
-  - the build lists the source and the test target.
+  - the server directory's glob registers the source, and the build adds the test target.
 """
 
 import re
 import unittest
 from pathlib import Path
 
-from tools.tests.test_runtime_lifecycle_invariants import strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import strip_comments, registration_problems
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -172,8 +172,8 @@ class SessionDemandWiring(unittest.TestCase):
         self.assertNotIn("nevr_session_demand::", reconnect)
 
     def test_build_lists_the_source_and_the_test(self):
+        self.assertEqual(registration_problems("server", "session_demand.cpp"), [])
         cmake = (ROOT / "src/runtime/CMakeLists.txt").read_text()
-        self.assertIn('"server/session_demand.cpp"', cmake)
         self.assertIn("add_subdirectory(tests/native)", cmake)
         fragment = (ROOT / "src/runtime/tests/native/session_demand_rules_test.cmake").read_text()
         self.assertIn("add_executable(test_session_demand_rules ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_session_demand_rules.cpp)",

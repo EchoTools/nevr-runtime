@@ -9,15 +9,25 @@ installs the hooks once at boot and runs the due re-fires on the game loop's thr
 Python because every test in tools/tests is Python and the repository has no Go tools module yet; the file reads source text and runs
 nothing."""
 
+from __future__ import annotations
+
 import re
 import unittest
 from pathlib import Path
 
 from tools.tests.test_runtime_lifecycle_invariants import strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 GLUE = ROOT / "src/runtime/patch/equipment_refire.cpp"
 RULES = ROOT / "src/runtime/patch/equipment_refire_rules.h"
+SOURCE = "equipment_refire.cpp"
+
+
+def directory_cmake(directory: str) -> str | None:
+    path = ROOT / "src/runtime" / directory / "CMakeLists.txt"
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
 
 # slot enumerator -> the record field the setter compares and writes (the rules header's kRecordValueOffset)
 FIELD = {"kWeapon": 0x18, "kTacMod": 0x20, "kOrdnance": 0x28}
@@ -164,8 +174,21 @@ class Wiring(unittest.TestCase):
         self.assertEqual(len(re.findall(r"nevr_equipment_refire::OnFrame\(", text)), 1)
 
     def test_the_source_is_in_the_runtime_dll(self):
-        text = strip_comments((ROOT / "src/runtime/CMakeLists.txt").read_text())
-        self.assertIn('"patch/equipment_refire.cpp"', text)
+        top = (ROOT / "src/runtime/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(registration_problems("patch", SOURCE, root_cmake=top, dir_cmake=directory_cmake("patch")), [])
+
+    def test_the_registration_check_fails_when_a_piece_is_removed(self):
+        top = (ROOT / "src/runtime/CMakeLists.txt").read_text(encoding="utf-8")
+        patch = directory_cmake("patch")
+        glob = 'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")'
+        self.assertIn("add_subdirectory(patch)", top)
+        self.assertIn(glob, patch)
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top.replace("add_subdirectory(patch)", "", 1), dir_cmake=patch))
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top, dir_cmake=patch.replace(glob, "", 1)))
+        excluded = '\nlist(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/' + SOURCE + '")  # test\n'
+        self.assertTrue(registration_problems("patch", SOURCE, root_cmake=top, dir_cmake=patch + excluded))
+        self.assertTrue(registration_problems("patch", "no_such_file.cpp", root_cmake=top, dir_cmake=patch))
+        self.assertTrue(registration_problems("no_such_directory", SOURCE, root_cmake=top))
 
 
 if __name__ == "__main__":

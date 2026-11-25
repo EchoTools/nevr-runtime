@@ -5,6 +5,7 @@ Source-order sensors: the argument swap is driven through the real detour by src
 """
 
 from pathlib import Path
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,6 +49,7 @@ def test_the_hook_pins_the_loader_and_uses_the_repo_idioms():
 
 
 def test_the_source_and_its_test_are_built():
+    problems = registration_problems("patch", "provider_name_redirect.cpp")
+    assert not problems, problems
     cmake = _read("src/runtime/CMakeLists.txt")
-    assert '"patch/provider_name_redirect.cpp"' in cmake, "provider_name_redirect.cpp is not in the runtime source list"
     assert "tests/test_provider_name_redirect.cpp" in cmake, "test_provider_name_redirect.cpp is not in test_behavioral"

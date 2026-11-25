@@ -260,7 +260,6 @@ tools/tests/test_verify_hook_invariants.py	ported by its unit of #2132
 tools/tests/test_verify_host_no_core_state.py	ported by its unit of #2132
 tools/tests/test_verify_mode_patch_ground_truth.py	ported by its unit of #2132
 tools/tests/test_verify_parallel.py	ported by its unit of #2132
-tools/tests/test_verify_patch_source_inventory.py	ported by its unit of #2132
 tools/tests/test_verify_pe_contract.py	ported by its unit of #2132
 tools/tests/test_verify_scenario_control_absent.py	ported by its unit of #2132
 tools/tests/test_verify_self_check_wiring.py	ported by its unit of #2132
@@ -286,7 +285,6 @@ tools/verify_host_no_core_state.py	ported by its unit of #2132
 tools/verify_host_seams.py	ported by its unit of #2132
 tools/verify_log_rules.py	ported by its unit of #2132
 tools/verify_mode_patch_ground_truth.py	ported by its unit of #2132
-tools/verify_patch_source_inventory.py	ported by its unit of #2132
 tools/verify_pe_contract.py	ported by its unit of #2132
 tools/verify_quest_sentinel_link.py	ported by its unit of #2132
 tools/verify_scenario_control_absent.py	ported by its unit of #2132

@@ -8,10 +8,12 @@ from __future__ import annotations
 import re
 import unittest
 from pathlib import Path
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems, cmake_code
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "src/runtime/lifecycle/boot.cpp"
 RUNTIME_CMAKE = ROOT / "src/runtime/CMakeLists.txt"
+PATCH_CMAKE = ROOT / "src/runtime/patch/CMakeLists.txt"
 
 CALL = "nevr_netgun_bullets::Install();"
 SERVER_LOG = "[NEVR.RESOURCE] netgun bullet effects skipped reason=server_mode"
@@ -60,11 +62,9 @@ def target_sources(code: str, target: str) -> str:
     return match.group(1) if match else ""
 
 
-def cmake_problems(cmake: str) -> list[str]:
-    code = "\n".join(l.split("#", 1)[0] for l in cmake.splitlines())
-    problems = []
-    if not re.search(r'"patch/netgun_bullets\.cpp"', code):
-        problems.append("patch/netgun_bullets.cpp is not in the runtime sources")
+def cmake_problems(cmake: str, patch_cmake: str) -> list[str]:
+    code = cmake_code(cmake)
+    problems = registration_problems("patch", "netgun_bullets.cpp", root_cmake=cmake, dir_cmake=patch_cmake)
     if "tests/test_netgun_bullets.cpp" not in target_sources(code, "test_crash_recovery"):
         problems.append("tests/test_netgun_bullets.cpp is not built into test_crash_recovery")
     if "patch/netgun_bullets.cpp" not in target_sources(code, "test_behavioral"):
@@ -110,17 +110,23 @@ class NetgunBulletWiring(unittest.TestCase):
         self.assertTrue(gated_call_problems(early))
 
     def test_the_build_compiles_the_transform_and_both_test_files_drive_it(self):
-        self.assertEqual(cmake_problems(RUNTIME_CMAKE.read_text(encoding="utf-8")), [])
+        cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
+        self.assertEqual(cmake_problems(cmake, PATCH_CMAKE.read_text(encoding="utf-8")), [])
 
     def test_the_build_check_fails_when_an_entry_is_gone(self):
         cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
-        for broken in (
-            cmake.replace('"patch/netgun_bullets.cpp"', ""),
-            cmake.replace("tests/test_netgun_bullets.cpp", ""),
-            cmake.replace("      patch/netgun_bullets.cpp\n", ""),
+        patch = PATCH_CMAKE.read_text(encoding="utf-8")
+        glob = 'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")'
+        exclusion = 'list(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/netgun_bullets.cpp")  # a broken copy'
+        for broken_cmake, broken_patch in (
+            (cmake.replace("add_subdirectory(patch)", ""), patch),
+            (cmake, patch.replace(glob, "")),
+            (cmake, patch + exclusion + "\n"),
+            (cmake.replace("tests/test_netgun_bullets.cpp", ""), patch),
+            (cmake.replace("      patch/netgun_bullets.cpp\n", ""), patch),
         ):
-            self.assertNotEqual(broken, cmake)
-            self.assertTrue(cmake_problems(broken))
+            self.assertNotEqual((broken_cmake, broken_patch), (cmake, patch))
+            self.assertTrue(cmake_problems(broken_cmake, broken_patch))
 
 
 if __name__ == "__main__":

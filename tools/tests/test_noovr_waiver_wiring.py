@@ -5,6 +5,7 @@ contrast run named in the PR. Each assertion names the text it looks for, so a f
 """
 
 from pathlib import Path
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,8 +42,8 @@ def test_the_byte_patch_and_its_constants_are_gone():
 
 
 def test_the_hook_is_built_into_the_runtime_and_pins_the_callee_and_site():
-    cmake = _read("src/runtime/CMakeLists.txt")
-    assert '"patch/noovr_arglookup.cpp"' in cmake, "noovr_arglookup.cpp is not in the runtime source list"
+    problems = registration_problems("patch", "noovr_arglookup.cpp")
+    assert problems == [], "noovr_arglookup.cpp is not registered by the patch glob: " + "; ".join(problems)
     addresses = "\n".join(_code_lines("src/runtime/hook/addresses.h"))
     assert "CMAINARGS_FIND_ARG_INDEX_BY_SYMBOL = 0x1400D56A0" in addresses
     assert "NOOVR_ARG_LOOKUP_CALL = 0x140116904" in addresses

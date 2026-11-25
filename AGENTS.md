@@ -818,8 +818,7 @@ your seat name, for example `claude-main` or `codex`.
   `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`, which includes the map's
   coverage check (every tracked file in a component's files or none), so a piece that adds a tracked file without its own
   rows is red at the fold; then
-  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`; and `python3 tools/verify_patch_source_inventory.py` when
-  `patch/` or `src/runtime/CMakeLists.txt` changes. Then `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a Windows-only
+  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`. Then `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a Windows-only
   translation unit, a PC binding, is compiled before it folds, and its non-zero exit is a red fold; `just test-changed -n`
   on the piece records the plan and decides nothing. The fold runs fixed packages, not the map's other picks: it reads no pick from the plan,
   because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold

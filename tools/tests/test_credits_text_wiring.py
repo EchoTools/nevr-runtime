@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import unittest
 from pathlib import Path
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "src/runtime/lifecycle/boot.cpp"
@@ -23,6 +24,11 @@ SITE_NUMBERS = ("0x973520", "0x973AAF", "0x1C745E0")
 def strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     return re.sub(r"//[^\n]*", "", text)
+
+
+def directory_cmake(directory: str) -> str | None:
+    path = ROOT / "src/runtime" / directory / "CMakeLists.txt"
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def gated_call_problems(boot: str) -> list[str]:
@@ -53,7 +59,7 @@ def gated_call_problems(boot: str) -> list[str]:
     return []
 
 
-def cmake_problems(cmake: str) -> list[str]:
+def cmake_problems(cmake: str, patch: str | None) -> list[str]:
     code = "\n".join(l for l in cmake.splitlines() if not l.lstrip().startswith("#"))
     problems = []
     if not re.search(r"add_custom_command\(\s*OUTPUT\s+\"\$\{NEVR_CREDITS_BLOCK_CPP\}\"", code):
@@ -64,8 +70,7 @@ def cmake_problems(cmake: str) -> list[str]:
         problems.append("the block does not depend on config/credits.json")
     if not re.search(r"target_sources\(nevr_runtime\s+PRIVATE\s+\"\$\{NEVR_CREDITS_BLOCK_CPP\}\"\)", code):
         problems.append("the generated source is not added to nevr_runtime")
-    if '"patch/credits_text.cpp"' not in code:
-        problems.append("patch/credits_text.cpp is not in the runtime sources")
+    problems += registration_problems("patch", "credits_text.cpp", root_cmake=cmake, dir_cmake=patch)
     return problems
 
 
@@ -124,19 +129,31 @@ class CreditsWiring(unittest.TestCase):
         self.assertTrue(gated_call_problems(commented), "a commented-out call must not satisfy the check")
 
     def test_the_build_renders_the_block_and_compiles_it_in(self):
-        self.assertEqual(cmake_problems(RUNTIME_CMAKE.read_text(encoding="utf-8")), [])
+        self.assertEqual(cmake_problems(RUNTIME_CMAKE.read_text(encoding="utf-8"), directory_cmake("patch")), [])
 
     def test_the_cmake_check_fails_without_each_piece(self):
         cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
+        patch = directory_cmake("patch")
+        glob = 'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")'
         removals = (
             "--ingame-source",
             'DEPENDS "${CMAKE_SOURCE_DIR}/config/credits.json" ',
             'target_sources(nevr_runtime PRIVATE "${NEVR_CREDITS_BLOCK_CPP}")',
-            '"patch/credits_text.cpp"',
+            "add_subdirectory(patch)",
         )
         for needle in removals:
             self.assertIn(needle, cmake, needle)
-            self.assertTrue(cmake_problems(cmake.replace(needle, "", 1)), f"removing {needle!r} was not noticed")
+            self.assertTrue(cmake_problems(cmake.replace(needle, "", 1), patch), f"removing {needle!r} was not noticed")
+        self.assertIn(glob, patch)
+        self.assertTrue(cmake_problems(cmake, patch.replace(glob, "", 1)), "removing the patch glob was not noticed")
+
+    def test_the_registration_check_fails_when_the_source_is_excluded_or_missing(self):
+        cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
+        patch = directory_cmake("patch")
+        excluded = '\nlist(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/credits_text.cpp")  # test\n'
+        self.assertTrue(cmake_problems(cmake, patch + excluded), "an exclusion of credits_text.cpp was not noticed")
+        self.assertTrue(registration_problems("patch", "no_such_file.cpp", root_cmake=cmake, dir_cmake=patch), "a missing source was not noticed")
+        self.assertTrue(registration_problems("no_such_directory", "credits_text.cpp", root_cmake=cmake), "a missing directory file was not noticed")
 
     def test_only_the_header_names_the_sites(self):
         self.assertEqual(site_naming_problems(runtime_sources()), [])

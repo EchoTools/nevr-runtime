@@ -107,9 +107,33 @@ def listed_sources(block: str, cmake_dir: Path) -> set[Path]:
     return resolved
 
 
+def directory_sources(runtime_dir: Path) -> set[Path]:
+    """The .cpp and .h files the runtime's directories add to nevr_runtime: each directory's glob, less its REMOVE_ITEM names.
+
+    The top file's add_subdirectory lines name the directories; each directory's CMake file globs its own sources and names
+    the ones it leaves to another target. A source moved into a directory is therefore listed there, not in the top file.
+    """
+    found: set[Path] = set()
+    top = (runtime_dir / "CMakeLists.txt").read_text()
+    for sub in re.findall(r"^add_subdirectory\((\w+)\)", top, flags=re.MULTILINE):
+        directory = runtime_dir / sub
+        cmake = directory / "CMakeLists.txt"
+        if not cmake.is_file():
+            continue
+        text = cmake.read_text()
+        excluded = {
+            directory / name
+            for name in re.findall(r'list\(REMOVE_ITEM\s+\w+\s+"\$\{CMAKE_CURRENT_SOURCE_DIR\}/([^"]+)"', text)
+        }
+        for suffix in re.findall(r'file\(GLOB\s+\w+\s+CONFIGURE_DEPENDS\s+"\$\{CMAKE_CURRENT_SOURCE_DIR\}/\*\.(cpp|h)"\)', text):
+            found.update(path for path in directory.glob(f"*.{suffix}") if path not in excluded)
+    return found
+
+
 class SharedRedirectSourceParity(unittest.TestCase):
     def test_production_and_test_targets_use_the_shared_source_and_vectors(self) -> None:
-        runtime = (ROOT / "src/runtime/CMakeLists.txt").read_text()
+        runtime_dir = ROOT / "src/runtime"
+        runtime = (runtime_dir / "CMakeLists.txt").read_text()
         quest = (ROOT / "src/quest/CMakeLists.txt").read_text()
         runtime_test = (ROOT / "src/runtime/tests/test_service_map.cpp").read_text()
         quest_test = (ROOT / "src/quest/tests/service_redirect_test.cpp").read_text()
@@ -119,12 +143,11 @@ class SharedRedirectSourceParity(unittest.TestCase):
         runtime_config = (ROOT / "src/runtime/lifecycle/config.cpp").read_text()
         runtime_config_test = (ROOT / "src/runtime/tests/test_service_config.cpp").read_text()
 
-        patches = cmake_block(runtime, "set(PATCHES_SOURCES", "set(PATCHES_HEADERS")
-        headers = cmake_block(runtime, "set(PATCHES_HEADERS", "add_library(nevr_runtime SHARED")
+        globbed = {path.relative_to(runtime_dir).as_posix() for path in directory_sources(runtime_dir)}
         service_test = cmake_block(runtime, "add_executable(test_service_map", "gtest_discover_tests(test_service_map")
         quest_lib = cmake_block(quest, "add_library(nevr_quest_service_redirect", "# Android-linkable test executable")
 
-        self.assertIn('"lifecycle/service_redirect.cpp"', patches)
+        self.assertIn("lifecycle/service_redirect.cpp", globbed)
         self.assertIn("lifecycle/service_redirect.cpp", service_test)
         self.assertIn("../runtime/lifecycle/service_redirect.cpp", quest_lib)
         self.assertIn("nevr_quest_service_redirect", target_link_libraries(quest, "service_redirect_test"))
@@ -132,7 +155,7 @@ class SharedRedirectSourceParity(unittest.TestCase):
         self.assertIn('"quest/tests/service_redirect_vectors.h"', quest_test)
 
         pool_test = cmake_block(runtime, "add_executable(test_service_config", "gtest_discover_tests(test_service_config")
-        self.assertIn('"lifecycle/stable_string_pool.cpp"', patches)
+        self.assertIn("lifecycle/stable_string_pool.cpp", globbed)
         self.assertIn("tests/test_stable_string_pool.cpp", pool_test)
         self.assertIn("lifecycle/stable_string_pool.cpp", pool_test)
         self.assertIn("lifecycle/service_redirect.cpp", pool_test)
@@ -151,7 +174,7 @@ class SharedRedirectSourceParity(unittest.TestCase):
         self.assertIn("s_serviceRedirectsArmed.load(", redirect_adapter)
         self.assertIn("IsWebSocketBridgeActive() ? 1 : 0", redirect_adapter)
         self.assertIn("GetWebSocketBridgePort()", redirect_adapter)
-        self.assertIn("lifecycle/config_redirect_result.h", headers)
+        self.assertIn("lifecycle/config_redirect_result.h", globbed)
         self.assertIn("config_redirect_result.h", runtime_config)
         self.assertIn("ChooseRedirectedOrOriginal(gameResult, nullptr)", runtime_config_test)
 
@@ -178,6 +201,7 @@ class SharedRedirectSourceParity(unittest.TestCase):
         quest = (quest_dir / "CMakeLists.txt").read_text()
 
         patches = listed_sources(cmake_block(runtime, "set(PATCHES_SOURCES", "set(PATCHES_HEADERS"), runtime_dir)
+        patches |= {path for path in directory_sources(runtime_dir) if path.suffix == ".cpp"}
         service_test = listed_sources(
             cmake_block(runtime, "add_executable(test_service_map", "gtest_discover_tests(test_service_map"),
             runtime_dir,

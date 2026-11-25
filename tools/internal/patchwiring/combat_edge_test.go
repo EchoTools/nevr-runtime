@@ -63,7 +63,7 @@ func TestTheRuntimesOwnerIsNeverDestroyed(t *testing.T) {
 
 func TestTheEdgeIsBuiltIntoTheRuntime(t *testing.T) {
 	t.Parallel()
-	mustContain(t, read(t, "src/runtime/CMakeLists.txt"), `"combat/combat_edge.cpp"`, "src/runtime/CMakeLists.txt")
+	registeredByGlob(t, "src/runtime/combat/CMakeLists.txt", "combat_edge.cpp")
 	mustContain(t, read(t, "justfile"), "test_combat_edge.exe", "justfile")
 }
 

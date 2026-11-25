@@ -95,8 +95,6 @@ c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -
    0), and the test count the piece's own binary reports, read from that binary's output header before its
    `test-native-unit: <name> exit=` line. A total is never taken from one binary's header. If the piece has no native
    binary of its own, record `none` for that number.
-d. A batch that changes `patch/` or `src/runtime/CMakeLists.txt` also runs `python3 tools/verify_patch_source_inventory.py`
-   (exit 0).
 e. The mingw build, always, gated by its recipe (`tools/cmd/build-gate`). In the batch worktree, `just test-changed -n`
    (the plan only, it runs nothing) is run first and its `N test(s), in this order:` line is recorded; the plan decides
    nothing. Then `just build` runs in the batch worktree (the recipe runs its compile through the memory gate), and its
@@ -167,7 +165,6 @@ as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regen
 - [ ] Patch-id equal, or code-only equal where the full ids differ (step 3); or the fold is a fast-forward at the piece.
 - [ ] commit-evidence, the six Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.
-- [ ] `verify_patch_source_inventory.py` exit 0 when `patch/` or the runtime CMake list changed.
 - [ ] The fold writes no map rows (section 5).
 - [ ] New content (a skill, a document or a rule this seat writes) has a fresh review ending in MERGE on the tip.
 - [ ] Backup ref; ff-only; tips equal; batch removed.

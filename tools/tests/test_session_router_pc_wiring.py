@@ -8,6 +8,7 @@ PC suites exercise a different rule set. Each check names the line that makes it
 import re
 import unittest
 from pathlib import Path
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 REPO = Path(__file__).resolve().parents[2]
 CMAKE = (REPO / "src/runtime/CMakeLists.txt").read_text(encoding="utf-8")
@@ -22,8 +23,8 @@ def block(text, start, end):
 
 class SessionRouterPcWiringTest(unittest.TestCase):
     def test_the_runtime_dll_compiles_the_router(self):
-        sources = block(CMAKE, "set(PATCHES_SOURCES", ")\n")
-        self.assertRegex(sources, r'(?m)^\s*"compat/session_router\.cpp"\s*$', "nevr_runtime does not compile the router")
+        self.assertEqual(registration_problems("compat", "session_router.cpp"), [],
+                         "nevr_runtime does not compile the router")
 
     def test_the_router_host_test_is_built_from_the_quest_test_source(self):
         self.assertIn("add_subdirectory(tests/native)", CMAKE)

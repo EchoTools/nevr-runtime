@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,8 +57,7 @@ class CollapseFormatWiring(unittest.TestCase):
     def test_the_rule_table_names_the_script_format_and_is_a_listed_source(self):
         rules = strip_comments(self.rules)
         self.assertIn('{"script_realdiv", "realdiv(", ") divide by zero"}', rules)
-        cmake = (ROOT / "src/runtime/CMakeLists.txt").read_text()
-        self.assertIn('"log/collapse_format_rules.h"', cmake)
+        self.assertEqual(registration_problems("log", "collapse_format_rules.h", pattern="*.h"), [])
 
 
 if __name__ == "__main__":

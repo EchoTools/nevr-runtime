@@ -3,8 +3,8 @@
 {"file":"tools/asset_cache.py","tests":["pytest:test_asset_cache_tool"]}
 {"file":"tools/build_checkout.py","tests":["pytest:test_build_checkout"]}
 {"file":"tools/build_distribution.py","tests":["pytest:test_build_distribution","pytest:test_signing_workflow"]}
-{"file":"tools/ccache.conf","tests":["pytest:test_build_checkout","pytest:test_build_workflow_ccache"]}
-{"file":"tools/ccache_config.sh","tests":["pytest:test_build_checkout"]}
+{"file":"tools/ccache.conf","tests":["go:internal/buildgate","pytest:test_build_checkout","pytest:test_build_workflow_ccache"]}
+{"file":"tools/ccache_config.sh","tests":["go:internal/buildgate","pytest:test_build_checkout"]}
 {"file":"tools/check_embedded_defaults.py","tests":["pytest:test_check_embedded_defaults"]}
 {"file":"tools/check_fresh_test_programs.py","tests":["pytest:test_check_fresh_test_programs"]}
 {"file":"tools/check_pr_issue_link.py","tests":["pytest:test_check_pr_issue_link","pytest:test_pr_issue_link_check_workflow"]}
@@ -86,11 +86,10 @@
 {"file":"tools/verify_host_seams.py","tests":["go:cmd/test-changed","go:cmd/test-map","go:internal/testmap","pytest:test_crash_send_wiring","pytest:test_host_test_seams","pytest:test_minidmp_sender_exports"]}
 {"file":"tools/verify_log_rules.py","tests":["log-rules","go:cmd/test-map","pytest:test_python_guard_scripts"]}
 {"file":"tools/verify_mode_patch_ground_truth.py","tests":["pytest:test_verify_mode_patch_ground_truth"]}
-{"file":"tools/verify_patch_source_inventory.py","tests":["pytest:test_verify_patch_source_inventory"]}
 {"file":"tools/verify_pe_contract.py","tests":["go:cmd/test-map","pytest:test_crash_send_wiring","pytest:test_runtime_dll_name","pytest:test_verify_pe_contract"]}
 {"file":"tools/verify_quest_sentinel_link.py","tests":["pytest:test_quest_sentinel_link"]}
 {"file":"tools/verify_scenario_control_absent.py","tests":["pytest:test_verify_scenario_control_absent"]}
 {"file":"tools/verify_self_check_wiring.py","tests":["pytest:test_verify_self_check_wiring"]}
 {"file":"tools/verify_symbols.py","tests":["pytest:test_installer_name","pytest:test_signing_workflow","pytest:test_verify_symbols"]}
-{"file":"tools/work_root.py","tests":["go:internal/policy","go:internal/runroot","pytest:test_build_distribution","pytest:test_credits","pytest:test_plugin_sdk_package","pytest:test_quest_apk_version","pytest:test_quest_autopilot_run","pytest:test_quest_diagnose","pytest:test_reap_merged","pytest:test_remove_worktree","pytest:test_run_scenario","pytest:test_run_tool_tests","pytest:test_score_log_markers","pytest:test_verify_hook_invariants","pytest:test_verify_patch_source_inventory","pytest:test_work_root_runs"]}
+{"file":"tools/work_root.py","tests":["go:internal/policy","go:internal/runroot","pytest:test_build_distribution","pytest:test_credits","pytest:test_plugin_sdk_package","pytest:test_quest_apk_version","pytest:test_quest_autopilot_run","pytest:test_quest_diagnose","pytest:test_reap_merged","pytest:test_remove_worktree","pytest:test_run_scenario","pytest:test_run_tool_tests","pytest:test_score_log_markers","pytest:test_verify_hook_invariants","pytest:test_work_root_runs"]}
 {"file":"tools/worktree-setup.sh","tests":["pytest:test_remove_worktree","pytest:test_worktree_setup"]}

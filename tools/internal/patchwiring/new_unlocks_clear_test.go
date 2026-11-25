@@ -129,7 +129,7 @@ func TestPolledOncePerFrameOnTheGameLoopThread(t *testing.T) {
 func TestRegisteredInTheBuild(t *testing.T) {
 	t.Parallel()
 	cmake := read(t, "src/runtime/CMakeLists.txt")
-	mustContain(t, cmake, `"patch/new_unlocks_clear.cpp"`, "src/runtime/CMakeLists.txt")
+	registeredByGlob(t, "src/runtime/patch/CMakeLists.txt", "new_unlocks_clear.cpp")
 	mustContain(t, cmake, "add_subdirectory(tests/native)", "src/runtime/CMakeLists.txt")
 	const fragment = "src/runtime/tests/native/new_unlocks_clear_test.cmake"
 	mustContain(t, read(t, fragment),

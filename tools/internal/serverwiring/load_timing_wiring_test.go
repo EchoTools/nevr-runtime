@@ -1,6 +1,9 @@
 package serverwiring
 
 import (
+	"github.com/EchoTools/nevr-runtime/tools/internal/cmakeglob"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -143,13 +146,32 @@ func TestLoadTimingInstallFollowsTheJoinHoldInstallWithItsAnswer(t *testing.T) {
 	before(t, boot, "nevr_join_hold::Install(", install)
 }
 
+// registeredByGlob fails the test unless file is built into nevr_runtime by the glob of cmakePath's directory: the rule is
+// cmakeglob.Problems, shared with the other wiring packages and the Python wiring tests.
+func registeredByGlob(t *testing.T, cmakePath, file string) {
+	t.Helper()
+	for _, p := range cmakeglob.Problems(cmakeGlobRead(t), cmakePath, file) {
+		t.Error(p)
+	}
+}
+
+// cmakeGlobRead reads a repository file for cmakeglob: its text and whether it exists.
+func cmakeGlobRead(t *testing.T) func(string) (string, bool) {
+	return func(rel string) (string, bool) {
+		b, err := os.ReadFile(filepath.Join(root(t), rel))
+		if err != nil {
+			return "", false
+		}
+		return string(b), true
+	}
+}
+
 func TestTheLoadTimingSourceAndTestsAreBuilt(t *testing.T) {
 	t.Parallel()
+	registeredByGlob(t, "src/runtime/hook/CMakeLists.txt", "load_timing.cpp")
 	cmake := read(t, "src/runtime/CMakeLists.txt")
-	for _, want := range []string{`"hook/load_timing.cpp"`, "add_subdirectory(tests/native)"} {
-		if !strings.Contains(cmake, want) {
-			t.Errorf("src/runtime/CMakeLists.txt does not contain %q", want)
-		}
+	if want := "add_subdirectory(tests/native)"; !strings.Contains(cmake, want) {
+		t.Errorf("src/runtime/CMakeLists.txt does not contain %q", want)
 	}
 	const fragment = "src/runtime/tests/native/load_timing_rules_test.cmake"
 	if want := "add_executable(test_load_timing_rules ${CMAKE_SOURCE_DIR}/src/runtime/tests/load_timing_rules_test.cpp)"; !strings.Contains(read(t, fragment), want) {

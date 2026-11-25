@@ -9,7 +9,7 @@ comment-stripped source:
   - a session create arms it, the service's CODE_ENDED and EndServerSession clear it, a reconnect's EndSession does not;
   - Install runs after nevr_server_frame_wait::Install in the deferred bootstrap;
   - network.join_hold_ms is a known key and has no flat-key map entry (it adds nothing to the N133 map);
-  - the build lists the source and the test, and the test runs in test-auth-unit.
+  - the build registers the source through its directory's glob and lists the test, and the test runs in test-auth-unit.
 """
 
 import re
@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 
 from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import registration_problems
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -113,7 +114,7 @@ class TheKeyAndTheBuild(unittest.TestCase):
 
     def test_the_source_and_the_test_are_built(self):
         cmake = read("src/runtime/CMakeLists.txt")
-        self.assertIn('"server/join_hold.cpp"', cmake)
+        self.assertEqual(registration_problems("server", "join_hold.cpp", root_cmake=cmake), [])
         self.assertIn("add_subdirectory(tests/native)", cmake)
         fragment = read("src/runtime/tests/native/join_hold_test.cmake")
         self.assertIn("add_executable(test_join_hold ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_join_hold.cpp)", fragment)
