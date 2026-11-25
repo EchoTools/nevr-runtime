@@ -13,6 +13,10 @@ the fold procedure, and the batch record format is the one in batch 064's
 practices"). `<release worktree>` is the linked worktree that has `release/v6.20.0` checked out (`git worktree list`).
 `<batch>` is the batch worktree of step 2.
 
+The steps below are run by `.claude/skills/merge-fold/fold.sh`: `fold.sh <batch N> <piece tip> <review file> <foreman>`.
+Its machine inputs are the work root (`NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout) and an
+optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <message>`; unset, nothing is sent).
+
 ## Invariants
 
 1. **Local only.** This seat is the only writer of `release/v6.20.0`, and it writes by fast-forward alone. Never
@@ -32,6 +36,9 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
    the token multiset. Any other conflict: stop, and send the piece back.
 6. **A red gate is recorded, not folded.** The batch worktree stays until the PM seat has the evidence.
 7. **The gate below is the whole gate.** No wait for another seat's green run.
+8. **One backup at a time.** `backup/release-v6.20.0/*` holds exactly one ref after each fold: the tip before the latest
+   fold (section 7). A fold deletes the previous one; a red or sent-back batch deletes its own (section 9). The one
+   exception is a previous backup that cannot be deleted after a fast-forward (section 7, step 6): the batch still lands.
 
 ## 1. Check the piece
 
@@ -126,18 +133,28 @@ as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regen
   file to write, ends its report with one `Verdict: MERGE <sha>` or `Verdict: FIX <sha>` line for the tip. Only MERGE
   folds. Check that line yourself, then check the sha matches the tip.
 
-## 7. Fast-forward and clean up
+## 7. Fast-forward, backup lifecycle and clean up
 
-1. Backup: `BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)`, then `git branch "$BK" release/v6.20.0`. Its ledger row
-   (AGENTS.md "Ownership and cleanup"): artifact `$BK`, owner `nevr-runtime-merge-handler`, purpose "fold safety net for
-   the piece", remove-when "at the release cut". Kept until then.
-2. `git -C "<release worktree>" status --porcelain` prints nothing.
-3. `git -C "<release worktree>" merge --ff-only "$BR"`. A refusal means the release tip moved: make a new batch worktree
-   from the new tip (step 2), replay the piece (step 3) and run the gate again (step 4). The backup stays. The refused
-   batch's worktree and branch stay until the new batch folds or goes red; the new batch records the new `PREV`.
-4. `git -C "<release worktree>" rev-parse HEAD` equals `git -C "$B" rev-parse HEAD`.
-5. `just remove-worktree "$B" && git branch -D "$BR"`. The ledger row becomes `REMOVED` with the tip.
-6. Host smoke: taken in step 4c, before this fast-forward, so the release tip moves only to a tree that passed it. Do not
+Backups follow one rule: a backup kept forever has no lifecycle, so at any time exactly one backup exists, the tip before
+the latest fold. A fold makes its backup before the tip moves, and deletes the previous fold's backup once the
+fast-forward is proven.
+
+1. Gates green (section 4) is the precondition. Record the backups that exist now: `PREV_BKS=$(git -C "<release worktree>" for-each-ref --format='%(refname:short)' 'refs/heads/backup/release-v6.20.0/')`.
+   Normally it is one ref, the tip before the previous fold.
+2. `git -C "<release worktree>" status --porcelain` prints nothing. Otherwise the batch is red (section 9).
+3. Backup, before the tip moves: `BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)`, then `git branch "$BK" release/v6.20.0`.
+   Its ledger row (AGENTS.md "Ownership and cleanup"): artifact `$BK`, owner `nevr-runtime-merge-handler`, purpose "the tip
+   before batch N", remove-when "at the next fold, once its gates are green". For the length of steps 4 to 6 two backups exist.
+4. `git -C "<release worktree>" merge --ff-only "$BR"`. A refusal means the release tip moved: the batch is red, and section 9
+   deletes `$BK`. A new batch starts from the new tip (section 2), replays the piece (section 3) and runs the gate again.
+5. Once the fast-forward has succeeded, the tip has moved and `$BK` is the backup of the tip it moved from: from here a red
+   does not delete it. `git -C "<release worktree>" rev-parse HEAD` must equal `git -C "$B" rev-parse HEAD`; if not, the
+   batch is red and `$BK` stays.
+6. Delete the previous backup: `git branch -D` each name in `PREV_BKS`, and mark its ledger row `REMOVED`. If one cannot be
+   deleted, the batch still lands: the batch record says so and the deletion is done by hand. That is the only case where two
+   backups exist after a fold. Exactly one backup remains, `$BK`.
+7. `just remove-worktree "$B" && git branch -D "$BR"`. The ledger row becomes `REMOVED` with the tip.
+8. Host smoke: taken in step 4c, before this fast-forward, so the release tip moves only to a tree that passed it. Do not
    run it again here; the batch record carries its numbers.
 
 ## 8. Records
@@ -157,6 +174,8 @@ as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regen
 - Any gate exit is non-zero (RED).
 - A conflict outside invariant 5, or the release worktree is not clean.
 - The PM seat says hold.
+- The batch has taken its backup (section 7, step 2) and then stops: `git -C "<release worktree>" branch -D "$BK"`, and
+  its ledger row becomes `REMOVED`. The previous backup stays, so exactly one backup still exists.
 
 ## Checklist
 
@@ -169,3 +188,4 @@ as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regen
 - [ ] New content (a skill, a document or a rule this seat writes) has a fresh review ending in MERGE on the tip.
 - [ ] Backup ref; ff-only; tips equal; batch removed.
 - [ ] Batch record, ramp line, ledger row, and the report to the PM seat and the foreman.
+- [ ] Backups: the previous one deleted after the fast-forward; exactly one left (section 7).

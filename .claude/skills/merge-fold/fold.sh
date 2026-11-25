@@ -1,0 +1,170 @@
+#!/bin/bash
+# merge-fold for one queued piece (skill merge-fold, sections 1-8).
+# Usage: fold.sh <batch N> <tip sha> <verdict file> <foreman mailbox>
+# Stops at the first red gate and leaves the batch worktree in place as evidence (invariant 6).
+# Local only: never a push, never just land, fast-forward only (invariant 1).
+set -u
+# Machine inputs: the work root (NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout) and the release
+# worktree (the one with release/v6.20.0 checked out). The optional FOLD_NOTIFY names a notifier run as
+# <notifier> <mailbox> <message>; unset, nothing is sent. FOLD_NOTIFY_TO adds mailboxes (space-separated) to the foreman.
+MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+W=${NEVR_RUNTIME_WORK_ROOT:-$(dirname "$MAIN_CHECKOUT")/nevr-runtime-work}
+REL=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/release\/v6.20.0$/{print w}')
+[ -n "$REL" ] || { echo "fold.sh: no worktree has release/v6.20.0 checked out" >&2; exit 2; }
+N=$1; TIPARG=$2; VF=$3; FOREMAN=$4
+D=$W/batches/$N
+B=$W/worktrees/nevr-runtime-merge-handler/batch-$N
+BR=batch/v6.20.0/$N
+LOG=$D/fold.log
+mkdir -p "$D"
+say() { echo "$*" | tee -a "$LOG"; }
+BK_MADE=0
+red() {
+  say "RED: $*"; echo "RED: $*" > "$D/RESULT.txt"
+  if [ "$BK_MADE" = 1 ] && git -C "$REL" branch -D "$BK" >> "$LOG" 2>&1; then
+    say "lifecycle: this batch's backup $BK deleted (batch aborted)"
+    sed -i "\#^| $BK |# s#| [^|]* |\$#| REMOVED (batch $N aborted, backup deleted) |#" "$W/LEDGER.md"
+  fi
+  exit 1
+}
+
+TIP=$(git -C "$REL" rev-parse --verify --quiet "$TIPARG^{commit}") || red "tip $TIPARG does not resolve"
+PREV=$(git -C "$REL" rev-parse release/v6.20.0)
+say "== batch $N: piece tip $TIP; release tip before $PREV"
+
+# 1. the review file: one verdict line, equal to the piece
+nv=$(grep -c '^Verdict:' "$VF")
+[ "$nv" = 1 ] || red "verdict file $VF has $nv Verdict lines"
+grep -qx "Verdict: MERGE $TIP" "$VF" || red "verdict line is not 'Verdict: MERGE $TIP'"
+say "verdict: $(grep '^Verdict:' "$VF") ($VF)"
+COMMITS=$(git -C "$REL" rev-list --reverse "$PREV..$TIP") || red "rev-list failed"
+[ -n "$COMMITS" ] || red "the tip has no commits outside the release line"
+mapfile -t ORIG <<< "$COMMITS"
+say "piece commits, oldest first: ${ORIG[*]}"
+
+# 2. batch worktree, lock, description, ledger row, worktree setup
+if [ "${FOLD_RESUME:-0}" = 1 ]; then
+  say "FOLD_RESUME=1: batch $N was created and its replay done by hand (row-file union); steps 2 and 3 skipped"
+  cd "$B" || red "cd $B failed"
+else
+[ -e "$B" ] && red "$B already exists"
+git -C "$REL" show-ref --verify --quiet "refs/heads/$BR" && red "branch $BR already exists"
+git -C "$REL" worktree add --no-track -b "$BR" "$B" release/v6.20.0 >> "$LOG" 2>&1 || red "worktree add failed"
+REASON="nevr-runtime-merge-handler: batch $N, delete when folded or when red evidence is filed"
+git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "worktree lock failed"
+git -C "$REL" config "branch.$BR.description" "$REASON"
+printf '%s\n' "| $B (branch $BR) | nevr-runtime-merge-handler | v6.20.0 batch $N: queued piece ${TIP:0:9} (MERGE verified) replayed onto ${PREV:0:9} for the fold; locked | delete when folded or when red evidence is filed |" >> "$W/LEDGER.md"
+cd "$B" || red "cd $B failed"
+just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
+[ $rc = 0 ] || red "worktree-setup exit $rc"
+fi
+
+# 3. replay the piece, oldest commit first
+if [ "${FOLD_RESUME:-0}" != 1 ] && ! git -c rerere.enabled=false -c core.commentChar=';' cherry-pick -x "${ORIG[@]}" > "$D/cherry-pick.txt" 2>&1; then
+  cat "$D/cherry-pick.txt" >> "$LOG"
+  git status --porcelain >> "$LOG"
+  red "cherry-pick stopped; $B is left mid-pick for resolution under invariant 5"
+fi
+mapfile -t NEW < <(git rev-list --reverse "$PREV..HEAD")
+say "replayed as: ${NEW[*]}"
+[ "${#NEW[@]}" = "${#ORIG[@]}" ] || red "replayed ${#NEW[@]} commits, the piece has ${#ORIG[@]}"
+pid() { git show --format= "$1" -- . | git patch-id --stable | cut -d' ' -f1; }
+pidcode() { git show --format= "$1" -- . ':(exclude)tools/test_map' | git patch-id --stable | cut -d' ' -f1; }
+for k in "${!ORIG[@]}"; do
+  p1=$(pid "${ORIG[$k]}"); p2=$(pid "${NEW[$k]}")
+  if [ "$p1" = "$p2" ]; then
+    say "patch-id ${ORIG[$k]:0:9} $p1 | batch ${NEW[$k]:0:9} $p2 EQUAL"
+  else
+    c1=$(pidcode "${ORIG[$k]}"); c2=$(pidcode "${NEW[$k]}")
+    say "patch-id ${ORIG[$k]:0:9} $p1 | batch ${NEW[$k]:0:9} $p2 differs; code-only $c1 | $c2"
+    [ "$c1" = "$c2" ] || red "code-only patch-id differs at commit ${ORIG[$k]:0:9}"
+    say "  the difference is in tools/test_map only (row-file union, batch 178 resolver); code-only EQUAL"
+  fi
+done
+
+# 4. gate, in the batch worktree
+just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc"
+[ $rc = 0 ] || red "go-tools exit $rc"
+build/go-tools/commit-evidence -rev HEAD > "$D/commit-evidence.txt" 2>&1; rc=$?
+say "commit-evidence=$rc $(tail -1 "$D/commit-evidence.txt")"
+[ $rc = 0 ] || red "commit-evidence exit $rc"
+build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate > "$D/gate-b.txt" 2>&1; rc=$?
+say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"
+[ $rc = 0 ] || red "gate b exit $rc"
+grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (gate b)"
+env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit > "$D/smoke-native-unit.txt" 2>&1; rc=$?
+NATIVE_RC=$rc
+S0=$(grep -cE '^test-native-unit: [^ ]+ exit=0$' "$D/smoke-native-unit.txt")
+SN=$(grep -cE '^test-native-unit: [^ ]+ exit=[1-9][0-9]*$' "$D/smoke-native-unit.txt")
+say "native-unit=$rc binaries exit0=$S0 nonzero=$SN"
+[ $rc = 0 ] || red "native-unit exit $rc"
+[ "$SN" = 0 ] || red "native-unit: $SN binaries non-zero"
+
+CH=$(git diff --name-only "$PREV" HEAD)
+if echo "$CH" | grep -qE '(^|/)patch/|^src/runtime/CMakeLists\.txt$'; then
+  python3 tools/verify_patch_source_inventory.py > "$D/patch-inventory.txt" 2>&1; rc=$?
+  say "patch-inventory=$rc"
+  [ $rc = 0 ] || red "patch inventory exit $rc"
+else
+  say "patch-inventory: not applicable (no patch/ or runtime CMakeLists change)"
+fi
+env -u DISPLAY -u WAYLAND_DISPLAY just test-changed -n > "$D/test-changed-plan.txt" 2>&1; prc=$?
+PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
+say "plan=$prc: ${PL:-<no in-this-order line>}"
+if [ "${FOLD_FORCE_BUILD:-1}" = 1 ] || [ $prc -ne 0 ] || [ -z "$PL" ] || echo "$PL" | tr ' ' '\n' | grep -qx build; then
+  say "build: runs (forced at every fold; plan exit $prc)"
+  just build > "$D/build.txt" 2>&1; rc=$?; say "build=$rc"
+  [ $rc = 0 ] || red "build exit $rc"
+else
+  say "build: skipped (plan exit 0, build not listed)"
+fi
+# 5. fold: backup lifecycle (one backup before the tip moves, the previous one deleted after the fast-forward is proven)
+PREV_BKS=$(git -C "$REL" for-each-ref --format='%(refname:short)' 'refs/heads/backup/release-v6.20.0/')
+say "backups before this fold: ${PREV_BKS:-none}"
+[ -z "$(git -C "$REL" status --porcelain)" ] || red "release worktree not clean"
+BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)
+git -C "$REL" branch "$BK" release/v6.20.0 >> "$LOG" 2>&1 || red "backup ref failed"
+BK_MADE=1
+printf '%s\n' "| $BK | nevr-runtime-merge-handler | the tip before batch $N | at the next fold, once its gates are green |" >> "$W/LEDGER.md"
+git -C "$REL" merge --ff-only "$BR" >> "$LOG" 2>&1 || red "ff-only refused: the release tip moved; batch $N kept"
+BK_MADE=0   # the tip has moved: $BK is the backup of the tip it moved from, and a red from here keeps it
+RT=$(git -C "$REL" rev-parse HEAD); BT=$(git -C "$B" rev-parse HEAD)
+[ "$RT" = "$BT" ] || red "tips differ after ff: release $RT batch $BT (backup $BK kept)"
+for prev in $PREV_BKS; do
+  if git -C "$REL" branch -D "$prev" >> "$LOG" 2>&1; then
+    say "lifecycle: previous backup $prev deleted"
+    sed -i "\#^| $prev |# s#| [^|]* |\$#| REMOVED (deleted by batch $N) |#" "$W/LEDGER.md"
+  else
+    say "WARN: previous backup $prev could not be deleted after the fast-forward; batch $N landed, $BK is the backup; delete $prev by hand"
+  fi
+done
+say "FOLDED: release $PREV -> $RT (backup $BK kept as the one backup)"
+
+# 6. clean up: worktree, branch, ledger row
+cd "$REL" || red "cd $REL failed"
+just remove-worktree "$B" >> "$LOG" 2>&1 || red "remove-worktree refused (batch $N kept, release already at $RT)"
+git -C "$REL" branch -D "$BR" >> "$LOG" 2>&1 || red "branch -D failed"
+sed -i "/ batch $N: /s/| delete when folded or when red evidence is filed |\$/| REMOVED (tip ${RT:0:9}) |/" "$W/LEDGER.md"
+
+# 7. records
+{
+  echo "# Batch $N: queued piece ${TIP} (merge-fold, MERGE verified)"
+  echo
+  echo "- Verdict file: $VF"
+  echo "- Piece commits, oldest first: ${ORIG[*]}"
+  echo "- Release tip before: $PREV"
+  echo "- Release tip after: $RT (fast-forward)"
+  echo "- Backup ref: $BK"
+  echo "- Batch worktree and branch removed; ledger row REMOVED."
+  echo "- Nothing pushed; no map rows written; no just test-map run."
+  echo
+  echo "## Fold log (every exit code)"
+  cat "$LOG"
+} > "$D/BATCH.md"
+printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
+echo "FOLDED" > "$D/RESULT.txt"
+MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates green: commit-evidence OK; gate b ok; native-unit $S0 binaries exit 0, $SN non-zero. Backup $BK. Record batches/$N/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
+if [ -n "${FOLD_NOTIFY:-}" ]; then
+  for to in "$FOREMAN" ${FOLD_NOTIFY_TO:-}; do "$FOLD_NOTIFY" "$to" "$MSG" >> "$LOG" 2>&1 || say "notify failed for $to"; done
+fi
+exit 0
