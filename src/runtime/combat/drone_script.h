@@ -10,7 +10,10 @@
 // wrapped by an assembly stub that records each node context and then runs the displaced instructions, and the two stubs
 // are C++ functions that call the detonator script's own node constructor and Execute (its SPAWNPARTICLEEFFECTNODE and
 // PLAYSOUNDNODE, RVAs 0x2710/0x2830 and 0x3900/0x39B0), which are called only while their bytes are the pinned ones
-// (drone_script_pins.h). Nothing else is written, and the cells outside the token are left alone.
+// (drone_script_pins.h). The stubs write the node they build and the context's state word (+0x18, zeroed before each spawn
+// as Cat's spawn stub does; DroneFix puts the saved word back after both stubs). Nothing else in this module writes memory,
+// apart from the token's count and context fields (RecordDispatch) and the two stub addresses (Register); the detonator's
+// Execute writes what it writes.
 //
 // Hot path (ADR 0038): the dispatcher wrapper runs once per node the drone script executes, on the game thread. Its
 // work is seven register saves and restores, one call, an interlocked add to the node count and one store of the
