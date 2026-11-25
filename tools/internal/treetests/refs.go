@@ -28,7 +28,27 @@ func refsOf(text string, tracked []string) map[string]bool {
 			hit[f] = true
 		}
 	}
+	for d := range trackedDirs(tracked) {
+		if strings.Contains(text, `"`+d+`"`) || strings.Contains(text, "'"+d+"'") {
+			for _, f := range tracked {
+				if strings.HasPrefix(f, d+"/") {
+					hit[f] = true
+				}
+			}
+		}
+	}
 	return hit
+}
+
+// trackedDirs is every directory of a tracked file that has a slash in its path (the generator's trackedDirs).
+func trackedDirs(tracked []string) map[string]bool {
+	dirs := map[string]bool{}
+	for _, f := range tracked {
+		for d := path.Dir(f); strings.Contains(d, "/"); d = path.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	return dirs
 }
 
 // coverPytestReferences covers each tracked file that a pytest test's text names (the references rule of the current map: a

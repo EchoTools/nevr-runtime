@@ -126,3 +126,27 @@ func TestDiscoverFindsAFileAPytestTestNamesByItsUniqueBasename(t *testing.T) {
 		t.Errorf("src/foo/bar.cpp is covered by %v, want pytest:test_names (its basename is quoted in the test)", got)
 	}
 }
+
+// A pytest test that names a tracked directory in quotes covers every tracked file under it (the references rule). Red
+// first: the discovery reads no directory references yet.
+func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestQuotes(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_dirs.py": "ROOT = \"src/foo\"\n",
+		"src/foo/bar.cpp":          "",
+		"src/foo/deep/baz.h":       "",
+		"src/other/qux.cpp":        "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/foo/bar.cpp", "src/foo/deep/baz.h"} {
+		if !slices.Contains(cov[file], "pytest:test_dirs") {
+			t.Errorf("%s is covered by %v, want pytest:test_dirs (its directory is quoted in the test)", file, cov[file])
+		}
+	}
+	if got := cov["src/other/qux.cpp"]; slices.Contains(got, "pytest:test_dirs") {
+		t.Errorf("src/other/qux.cpp is not under a quoted directory but is covered by %v", got)
+	}
+}
