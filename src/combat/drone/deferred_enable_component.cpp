@@ -1,7 +1,6 @@
 // CComponentSystem::DeferredEnableComponent
-// Status: written from the PC body, not checker-proven. The behaviour is the same on both builds (nevr-giveyouup's
-// finding: ProcessDamageServer's ACCEPT covers EmitOnDeath's inlined copies; Quest inlines them at 63 and 3 sites,
-// as that finding states them; the mapping of the two counts to the two functions is not re-measured here).
+// Status: written from the PC body, not checker-proven. No checker ACCEPT covers this body in this tree. nevr-giveyouup's
+// finding (ProcessDamageServer's ACCEPT covers EmitOnDeath's inlined copies) is about EmitOnDeath, not this function.
 // PC echovr.exe VA 0x140160070, 302 bytes (the RET at 0x14016019d). ReVault's stored size, 297, stops before the four
 // epilogue pops at 0x140160199..0x14016019c: the bytes win. The address and the prologue are recorded in
 // src/combat/drone/drone_kill_targets.h (kDeferredComponentCall), read in an earlier seam.
