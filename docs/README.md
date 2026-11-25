@@ -47,6 +47,7 @@ Operational procedures and testing protocols.
 | File | Description | Audience |
 | ---- | ----------- | -------- |
 | `testing/smoke-checklist.md` | Every feature a tester can check on a PC game client, a Quest game client or a game server, with the player action and the log line that proves it | Testers and release managers |
+| `testing/b1-tac-mod-scenario.md` | The harness spec for the tac-mod rows: the value each pass reads and from which line, the pass window, the run and pass rules, and the lines still missing | Testers and agents building the combat harness |
 | `.claude/skills/design-multiplatform-feature/SKILL.md` | The seven steps for a feature that runs on PC, Quest and a test double: the port, where PC already does it, one core implementation, thin edges chosen by file, one name, proof on the test edge first, and the review check | Developers and agents designing a cross-platform feature |
 | *(see `just --list` for automated test and verification recipes)* | | |
 
