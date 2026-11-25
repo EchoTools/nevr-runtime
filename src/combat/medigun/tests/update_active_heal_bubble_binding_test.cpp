@@ -1,0 +1,228 @@
+// Tests for the PC binding of UpdateActiveHealBubble (src/runtime/combat/bindings/update_active_heal_bubble.cpp). The binding includes
+// the REVIEW-grade body (debt B008 row 7z) and defines the stand-ins and the install gate. The "fake image" of this test is a 16-byte
+// buffer standing for the bytes at the resolved target; the install itself (the hook manager call) is the cutover seam's, so the test
+// proves the gate's decision, the Rule 6 text and that the detour runs the body on the object it is given.
+#include "runtime/combat/bindings/update_active_heal_bubble.cpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+
+#include "combat/medigun/heal_bubble_update_targets.h"
+
+namespace buahb = binding_update_active_heal_bubble;
+namespace ne = buahb::NRadEngine;
+namespace nrg = ne::NRadGame;
+
+namespace {
+
+// ---- named values ---------------------------------------------------------------------------------------------------------------
+constexpr std::size_t kSlots = 8;
+constexpr std::uint16_t kHandleIndex = 3;     // the handle the detour is given
+constexpr std::uint16_t kHandleSlot = 5;      // the slot the handle map names for it
+constexpr std::uint16_t kDataIndex = 2;       // the data row the slot's instance names
+constexpr std::uint16_t kOtherSlot = 0;       // what a handle index of 0 names: the wrong handle's slot
+constexpr std::int64_t kComponentWanted = 0x0A0A0001;
+constexpr std::int64_t kComponentOther = 0x0A0A0002;
+constexpr std::int64_t kComponentUnrelated = 0x0A0A0003;
+constexpr std::int64_t kSpaceFirst = 0x5A5A0001;
+constexpr std::int64_t kSpaceSecond = 0x5A5A0002;
+constexpr float kDt = 0.25f;
+constexpr int kRefusedExit = 0;  // the guard returned; the child saw no call
+constexpr int kCalledExit = 1;   // the adapter called through a null pointer, or a call was made
+
+// What the fake FindAllTargetsOfTeam records, each in its own variable.
+struct FindRecord {
+  int calls = 0;
+  std::uint16_t team = 0;
+  const ne::CncaGameSpaceMT* gamespace = nullptr;
+  std::int64_t component = 0;
+};
+FindRecord g_find;
+
+void FakeFindAllTargetsOfTeam(ne::CTable<ne::SComponentGUID>&, unsigned short teamid, ne::CncaGameSpaceMT* gs, ne::CSymbol64 component) {
+  ++g_find.calls;
+  g_find.team = teamid;
+  g_find.gamespace = gs;
+  g_find.component = component.value;
+}
+
+// The world the body reads: a handle map, instances, and a data table, as the body's own layout has them.
+struct World {
+  ne::CncaGameSpace first_space{};
+  ne::CncaGameSpace second_space{};
+  nrg::CR15Game game{};
+  ne::CPhysicsCS physics{};
+  ne::SHandleEntry map[kSlots]{};
+  nrg::SR15NetHealBubbleCI instances[kSlots]{};
+  nrg::SR15NetHealBubbleCD::SProperties properties[kSlots]{};
+  nrg::SR15NetHealBubbleCD::SProperties* properties_base = properties;
+  nrg::CR15NetHealBubbleCS first{};
+  nrg::CR15NetHealBubbleCS second{};
+
+  World() {
+    first_space.game = &game;
+    first_space.id = ne::CSymbol64{kSpaceFirst};
+    second_space.game = &game;
+    second_space.id = ne::CSymbol64{kSpaceSecond};
+    map[kHandleIndex] = ne::SHandleEntry{kHandleSlot, 0};
+    map[0] = ne::SHandleEntry{kOtherSlot, 0};
+    instances[kHandleSlot].dataidx = kDataIndex;
+    instances[kHandleSlot].hphys.cs = &physics;
+    instances[kOtherSlot].dataidx = 1;
+    instances[kOtherSlot].hphys.cs = &physics;
+    properties[kDataIndex].targetcomponent = ne::CSymbol64{kComponentWanted};
+    properties[1].targetcomponent = ne::CSymbol64{kComponentOther};
+    properties[0].targetcomponent = ne::CSymbol64{kComponentUnrelated};
+    for (nrg::CR15NetHealBubbleCS* bubble : {&first, &second}) {
+      bubble->m_handlemap = map;
+      bubble->m_data = instances;
+      bubble->m_datatable = &properties_base;
+    }
+    first.m_gamespace = &first_space;
+    second.m_gamespace = &second_space;
+  }
+};
+
+class BindingTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    g_find = FindRecord{};
+    buahb::g_pc = buahb::PcFunctions{};
+  }
+  void TearDown() override { buahb::g_pc = buahb::PcFunctions{}; }
+};
+
+// ---- the pin --------------------------------------------------------------------------------------------------------------------
+
+TEST_F(BindingTest, PinAddressIsTheImageBasePlusTheRvaAndTheTargetsHeaderAgrees) {
+  EXPECT_EQ(buahb::kUpdateActiveHealBubbleVa, buahb::kImageBase + buahb::kUpdateActiveHealBubbleRva);
+  EXPECT_EQ(buahb::kUpdateActiveHealBubbleVa, nevr_combat_medigun::kCalleeUpdateActiveHealBubble);
+}
+
+TEST_F(BindingTest, PinPrologueIsTheSixteenBytesReadFromThePcBinary) {
+  // 48 8b c4 / 48 89 58 18 / 48 89 48 08 / 55 / 56 / 57 / 41 54, as read at file offset 0xd6c5d0 of .text (see the binding).
+  // The pinned prologue length: sixteen bytes, ending on an instruction boundary.
+  constexpr std::size_t kPinnedPrologueBytes = 16;
+  const std::array<std::uint8_t, kPinnedPrologueBytes> read ={0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x48, 0x89, 0x48, 0x08, 0x55, 0x56, 0x57, 0x41, 0x54};
+  EXPECT_EQ(buahb::kPrologue, read);
+  EXPECT_EQ(buahb::kPrologueBytes, read.size());
+}
+
+TEST_F(BindingTest, PinEndsOnAnInstructionBoundaryAndTheStartsAscend) {
+  EXPECT_EQ(buahb::kPrologueInstructionStarts.front(), 0u);
+  EXPECT_EQ(buahb::kPrologueInstructionStarts.back(), buahb::kPrologueBytes);
+  for (std::size_t i = 1; i < buahb::kPrologueInstructionStarts.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_GT(buahb::kPrologueInstructionStarts[i], buahb::kPrologueInstructionStarts[i - 1]);
+  }
+}
+
+TEST_F(BindingTest, PinSizeAndTheCaveInsideIt) {
+  // The length of the .pdata RUNTIME_FUNCTION entry for RVA 0xd6d1d0 (0xd6e653 - 0xd6d1d0); the body's header states the same size.
+  constexpr std::uint32_t kPdataFunctionSize = 5251;
+  EXPECT_EQ(buahb::kUpdateActiveHealBubbleSize, kPdataFunctionSize);
+  EXPECT_GT(buahb::kRadiusTestCaveRva, buahb::kUpdateActiveHealBubbleRva);
+  EXPECT_LT(buahb::kRadiusTestCaveRva, buahb::kUpdateActiveHealBubbleRva + buahb::kUpdateActiveHealBubbleSize);
+}
+
+// ---- the install gate (the fake image: the live bytes at the target) ----------------------------------------------------------------
+
+TEST_F(BindingTest, GateInstallsWhenThePrologueMatchesAndNothingIsOpen) {
+  const auto live = buahb::kPrologue;
+  const auto check = buahb::CheckInstall(live.data(), 0);
+  EXPECT_EQ(check.result, buahb::InstallResult::kInstall);
+  EXPECT_EQ(check.first_difference, buahb::kPrologueBytesChecked);
+}
+
+TEST_F(BindingTest, GateRefusesAChangedByteAtEveryPositionAndNamesIt) {
+  for (std::size_t i = 0; i < buahb::kPrologueBytes; ++i) {
+    SCOPED_TRACE(i);
+    auto live = buahb::kPrologue;
+    live[i] ^= 0x01;
+    const auto check = buahb::CheckInstall(live.data(), 0);
+    EXPECT_EQ(check.result, buahb::InstallResult::kPrologueMismatch);
+    EXPECT_EQ(check.first_difference, i);
+  }
+}
+
+TEST_F(BindingTest, GateNamesTheFirstOfTwoChangedBytes) {
+  constexpr std::size_t kEarly = 4;
+  constexpr std::size_t kLate = 12;
+  auto live = buahb::kPrologue;
+  live[kLate] ^= 0x01;
+  live[kEarly] ^= 0x01;
+  const auto check = buahb::CheckInstall(live.data(), 0);
+  EXPECT_EQ(check.result, buahb::InstallResult::kPrologueMismatch);
+  EXPECT_EQ(check.first_difference, kEarly);
+}
+
+TEST_F(BindingTest, GateRefusesAMatchingPrologueWhileAnyCalleeIsOpen) {
+  const auto live = buahb::kPrologue;
+  const auto check = buahb::CheckInstall(live.data(), buahb::kUnestablishedCallees.size());
+  EXPECT_EQ(check.result, buahb::InstallResult::kUnestablished);
+  EXPECT_EQ(buahb::kUnestablishedCallees.size(), buahb::kUnestablishedCalleeCount);
+  EXPECT_GT(buahb::kUnestablishedCalleeCount, 0u);
+}
+
+TEST_F(BindingTest, GateReportsAMismatchBeforeOpenCallees) {
+  auto live = buahb::kPrologue;
+  live[0] ^= 0x01;
+  const auto check = buahb::CheckInstall(live.data(), buahb::kUnestablishedCallees.size());
+  EXPECT_EQ(check.result, buahb::InstallResult::kPrologueMismatch);
+}
+
+// ---- the Rule 6 text ------------------------------------------------------------------------------------------------------------
+
+TEST_F(BindingTest, MismatchWarningCarriesNameAddressBytesAndFirstDifference) {
+  constexpr std::size_t kChanged = 7;
+  auto live = buahb::kPrologue;
+  live[kChanged] = 0xcc;
+  const std::string text = buahb::PrologueMismatchWarning(live.data(), kChanged);
+  EXPECT_EQ(text,
+            "[NEVR.PATCH] hook failed name=CR15NetHealBubbleCS::UpdateActiveHealBubble va=0x140d6d1d0 "
+            "expected=488bc448895818488948085556574154"
+            " actual=488bc448895818cc8948085556574154 first_difference=7"
+            "; the heal bubble's update is not replaced, so the game's own update runs and the combat core's radius test is not in force");
+}
+
+// ---- the detour -----------------------------------------------------------------------------------------------------------------
+
+TEST_F(BindingTest, DetourRunsTheBodyOnTheGivenObjectAndHandle) {
+  World world;
+  buahb::g_pc.find_all_targets_of_team = &FakeFindAllTargetsOfTeam;
+  buahb::UpdateActiveHealBubbleDetour(&world.second, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
+  ASSERT_EQ(g_find.calls, 1);
+  // The body took the game space from the object it was given (not the other bubble's) ...
+  EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.second_space));
+  // ... the data row from the handle's slot (not index 0's) ...
+  EXPECT_EQ(g_find.component, kComponentWanted);
+  // ... and the team the team lookup answered.
+  EXPECT_EQ(g_find.team, buahb::kStandinTeamId);
+}
+
+TEST_F(BindingTest, DetourOnTheFirstObjectUsesItsOwnGameSpace) {
+  World world;
+  buahb::g_pc.find_all_targets_of_team = &FakeFindAllTargetsOfTeam;
+  buahb::UpdateActiveHealBubbleDetour(&world.first, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
+  ASSERT_EQ(g_find.calls, 1);
+  EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.first_space));
+}
+
+// The body with no PC function set, in a child process: with the null guard in place the stand-in returns an empty table and the
+// child exits kRefusedExit; with the guard removed it calls through a null pointer and the child dies.
+[[noreturn]] void DetourWithNoPcFunctionAndExit() {
+  World world;
+  buahb::UpdateActiveHealBubbleDetour(&world.first, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
+  std::_Exit(g_find.calls == 0 ? kRefusedExit : kCalledExit);
+}
+
+TEST_F(BindingTest, DetourWithNoPcFunctionVisitsNoTarget) {
+  ASSERT_EXIT(DetourWithNoPcFunctionAndExit(), ::testing::ExitedWithCode(kRefusedExit), "");
+}
+
+}  // namespace

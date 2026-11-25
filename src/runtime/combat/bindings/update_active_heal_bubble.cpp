@@ -1,0 +1,301 @@
+// The PC binding of CR15NetHealBubbleCS::UpdateActiveHealBubble (docs/adr/0050-combat-message-schema.md section 10; ADR 0051 rule 3).
+//
+// Debt (ADR 0051 rule 5):
+//   Debt: the body is REVIEW grade, not proven (src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp: strict 0.685,
+//     masked 0.7077).
+//   Rule departed from: ADR 0038 and ADR 0050 section 10: a hot path is fully reconstructed, and a reconstruction is proven before it
+//     is kept.
+//   Why: B008 row 7z. UpdateActiveHealBubble is a hot path (1110 instructions); OVERCHARGE needs its radius test, which today is the
+//     byte patch at PC RVA 0xd6dcc6 inside it, and the full reconstruction is the way off that patch. The reconstruction is the only
+//     one the loop has, at REVIEW grade, until its checker proves it.
+//   Owner: nevr-pm.
+//   What ends it: checker #518 holds R4 ACCEPT (B008 7z, v6.21.0).
+//
+// The body is src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp, kept byte for byte. This file includes it inside
+// a namespace of its own and defines what the body needs from the PC build: the out-of-line functions it calls and the data it reads
+// by address. Every one of them is a stand-in that does nothing or answers neutrally: no PC ABI of a callee was read for this seam, and
+// the table kUnestablishedCallees names each open item. The install gate (CheckInstall) refuses while the table is not empty.
+//
+// Inert: nothing in the tree installs this binding, and the byte patch at 0xd6dcc6 stays. The cutover seam that installs the detour
+// is the one that closes the table. This file includes no Windows header (ADR 0050 section 10), so the PatchDetour call and the
+// resolution of the image base live in the cutover seam; the Rule 6 text of a refused install is built here (PrologueMismatchWarning)
+// and logged there.
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <type_traits>
+
+namespace binding_update_active_heal_bubble {
+
+#include "combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp"
+
+// ---- the pin: where the function is and the bytes the install checks -----------------------------------------------------------
+// Read from the PC binary (not in the tree): echovr.exe, 35397120 bytes, sha256
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043 (the file the process-damage binding's listings were read from).
+// Read with python3 and the struct module from the PE section table: the section holding RVA 0xd6d1d0 is `.text` (VirtualAddress
+// 0x1000, PointerToRawData 0x400), so the file offset is 0xd6d1d0 - 0x1000 + 0x400 = 0xd6c5d0, and the 16 bytes there are the pin below.
+// The instruction boundary: the 64 bytes at that offset, decoded with objdump -D -b binary -mi386:x86-64 -M intel, start instructions at
+// +0x0 (mov rax,rsp), +0x3 (mov [rax+0x18],rbx), +0x7 (mov [rax+0x8],rcx), +0xb (push rbp), +0xc (push rsi), +0xd (push rdi),
+// +0xe (push r12), +0x10 (push r13): the 16 bytes end on an instruction boundary and hold no RIP-relative operand or relative branch,
+// so a trampoline copies them unchanged. The size is the length of the .pdata RUNTIME_FUNCTION entry for RVA 0xd6d1d0: it ends at
+// RVA 0xd6e653, so 0xd6e653 - 0xd6d1d0 = 5251 bytes (the body's header says 5251 too).
+inline constexpr std::uint64_t kImageBase = 0x140000000;
+inline constexpr std::uint64_t kUpdateActiveHealBubbleRva = 0xd6d1d0;
+inline constexpr std::uint64_t kUpdateActiveHealBubbleVa = kImageBase + kUpdateActiveHealBubbleRva;
+inline constexpr std::uint32_t kUpdateActiveHealBubbleSize = 5251;
+// The radius test the byte patch replaces today (a code cave at RVA 0xd6dcc6, inside the function). It stays until the cutover.
+inline constexpr std::uint64_t kRadiusTestCaveRva = 0xd6dcc6;
+inline constexpr std::size_t kPrologueBytes = 16;
+using Prologue = std::array<std::uint8_t, kPrologueBytes>;
+inline constexpr Prologue kPrologue = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x48, 0x89, 0x48, 0x08, 0x55, 0x56, 0x57, 0x41, 0x54};
+inline constexpr std::size_t kPrologueInstructionCount = 8;
+// Offsets of the instruction starts within the function; the last is the first byte after the pin, so the pin ends on a boundary.
+inline constexpr std::array<std::size_t, kPrologueInstructionCount> kPrologueInstructionStarts = {0x0, 0x3, 0x7, 0xb, 0xc, 0xd, 0xe, 0x10};
+static_assert(kPrologueInstructionStarts.back() == kPrologueBytes, "the pin ends on an instruction boundary");
+// The address the body's own constant names for UpdateActiveHealBubble.
+inline constexpr std::uint64_t kBodyUpdateActiveHealBubbleVa = 0x140d6d1d0;
+static_assert(kUpdateActiveHealBubbleVa == kBodyUpdateActiveHealBubbleVa, "R4: address");
+static_assert(kRadiusTestCaveRva > kUpdateActiveHealBubbleRva && kRadiusTestCaveRva < kUpdateActiveHealBubbleRva + kUpdateActiveHealBubbleSize,
+              "the radius-test cave is inside the function");
+
+inline constexpr const char* kHookName = "CR15NetHealBubbleCS::UpdateActiveHealBubble";
+
+// ---- the stand-ins the body links against ---------------------------------------------------------------------------------------
+// None of these is read from the PC binary: each says what it does in place of the game's function.
+
+// The Quest values of the two event names the body sends (DAT_02cb19da, DAT_02cb1a03); the PC values were not read. Zero until then.
+constexpr std::size_t kDataBlockBytes = 8;
+constexpr std::size_t kDataAlign = 8;
+alignas(kDataAlign) extern constexpr char DAT_02cb19da[kDataBlockBytes] = {};
+alignas(kDataAlign) extern constexpr char DAT_02cb1a03[kDataBlockBytes] = {};
+// The merged statics (balance lock, table, settings key, occlusion flag names): zero, so the balance lookup reaches Json() and every
+// flag reads its default of false. Their PC addresses were not read.
+SHealBubbleStatics DAT_038af764;
+
+// The seams the cutover (and the test) set. Null means the stand-in answers neutrally.
+struct PcFunctions {
+  // CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam, PC 0x140cde8d0 (the body's header). The signature is the body's call shape; the
+  // PC ABI of this callee was not read. Null: the table comes back empty, so the body visits no target.
+  void (*find_all_targets_of_team)(NRadEngine::CTable<NRadEngine::SComponentGUID>& targets, unsigned short teamid,
+                                   NRadEngine::CncaGameSpaceMT* gs, NRadEngine::CSymbol64 component);
+};
+inline PcFunctions g_pc{};
+
+// What a team lookup answers in the stand-in: a team record whose flags name team 1 (flag bit 2), so the body's team id is 1.
+inline constexpr std::uint32_t kStandinTeamFlags = 2;
+inline constexpr std::uint16_t kStandinTeamId = 1;
+inline constexpr std::uint32_t kInvalidUserIdValue = 0xffffffffu;
+
+namespace NRadEngine {
+
+void CMemBlock::Detach() noexcept {}
+CMemBlock::CMemBlock(unsigned long long, unsigned long long, CAllocator*) noexcept : m_data(nullptr), m_flags(0) {}
+CMemBlock::~CMemBlock() noexcept {}
+CAllocator* CMemoryContext::CurrentPtr() noexcept { return nullptr; }
+
+// Not established: the PC slots of the virtuals (IsComponentValid is 0x1c8 on PC, heal_bubble_update_targets.h). A component is
+// invalid, owned by nobody.
+int CComponentSystem::IsComponentValid(SCompactPoolHandle) const noexcept { return 0; }
+void CComponentSystem::ComponentGUID() {}
+void CComponentSystem::ComponentID() {}
+SActor CComponentSystem::ComponentOwner(SCompactPoolHandle) const noexcept { return SActor{}; }
+SActorGUID CComponentSystem::ComponentOwnerGUID(SCompactPoolHandle) const noexcept { return SActorGUID{}; }
+void CComponentSystem::v00() {} void CComponentSystem::v01() {} void CComponentSystem::v02() {} void CComponentSystem::v03() {}
+void CComponentSystem::v04() {} void CComponentSystem::v05() {} void CComponentSystem::v06() {} void CComponentSystem::v07() {}
+void CComponentSystem::v08() {} void CComponentSystem::v09() {} void CComponentSystem::v10() {} void CComponentSystem::v11() {}
+void CComponentSystem::v12() {} void CComponentSystem::v13() {} void CComponentSystem::v14() {} void CComponentSystem::v15() {}
+void CComponentSystem::v16() {} void CComponentSystem::v17() {} void CComponentSystem::v18() {} void CComponentSystem::v19() {}
+void CComponentSystem::v20() {} void CComponentSystem::v21() {} void CComponentSystem::v22() {} void CComponentSystem::v23() {}
+void CComponentSystem::v24() {} void CComponentSystem::v25() {} void CComponentSystem::v26() {} void CComponentSystem::v27() {}
+void CComponentSystem::v28() {} void CComponentSystem::v29() {} void CComponentSystem::v30() {} void CComponentSystem::v31() {}
+void CComponentSystem::v32() {} void CComponentSystem::v33() {} void CComponentSystem::v34() {} void CComponentSystem::v35() {}
+void CComponentSystem::v36() {} void CComponentSystem::v37() {} void CComponentSystem::v38() {} void CComponentSystem::v39() {}
+void CComponentSystem::v40() {} void CComponentSystem::v41() {} void CComponentSystem::v42() {} void CComponentSystem::v43() {}
+void CComponentSystem::v44() {} void CComponentSystem::v45() {} void CComponentSystem::v46() {} void CComponentSystem::v47() {}
+void CComponentSystem::v48() {} void CComponentSystem::v49() {} void CComponentSystem::v50() {} void CComponentSystem::v51() {}
+void CComponentSystem::v52() {} void CComponentSystem::v53() {} void CComponentSystem::v54() {} void CComponentSystem::v55() {}
+void CComponentSystem::v56() {} void CComponentSystem::v57() {}
+
+// Not established: PC 0x1405139d0 (StaticRaycastOccluded, the body's header) and the others' ABIs were not read.
+CncaGameSpaceMT* CncaGameSpace::GameSpaceMT(CSymbol64) const noexcept { return nullptr; }
+int CncaGameSpace::StaticRaycastOccluded(const C3Vector&, const C3Vector&) const noexcept { return 0; }
+void CncaGameSpace::SendEventGlobal(CSymbol64, const void*, unsigned long long, CSymbol64, unsigned int) noexcept {}
+
+CPhTarget CPhysicsCS::PrimaryBody(SCompactPoolHandle) const noexcept { return CPhTarget{}; }
+CPhBody* CPhTarget::ResolveBody() const noexcept { return nullptr; }
+CTransfQ CTransformCS::ComputeLocalToWorldTransfQ(SCompactPoolHandle) const noexcept { return CTransfQ{}; }
+
+int CJson::Boolean(CSymbol64, unsigned int def) const noexcept { return static_cast<int>(def); }
+CJson* CJsonConfigCS::Json(CSymbol64) noexcept { return nullptr; }
+
+// Not established: the PC address of the stacking switch was not read; it is off.
+const uint64_t kR14CombatHealBubbleStackingEnable = 0;
+
+namespace NRadGame {
+
+const SR15NetUserId SR15NetUserId::kInvalid = {kInvalidUserIdValue};
+const CSymbol64 CR15NetPropertyModifiersCS::kHealModifier{0};
+
+SR15NetUserId CR15NetGame::UserIdFromNetId(unsigned long long) noexcept { return SR15NetUserId::kInvalid; }
+float CR15NetPropertyModifiersCS::Value(SCompactPoolHandle, CSymbol64, float def) noexcept { return def; }
+
+// FindAllTargetsOfTeam: the seam, or an empty table.
+void CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam(CTable<SComponentGUID>& targets, unsigned short teamid, CncaGameSpaceMT* gs,
+                                                     CSymbol64 component) noexcept {
+  if (g_pc.find_all_targets_of_team == nullptr) {
+    return;
+  }
+  g_pc.find_all_targets_of_team(targets, teamid, gs, component);
+}
+
+void CR15NetDamageableCS::AddCurrentShield(SCompactPoolHandle, float, SR15NetUserId) noexcept {}
+void CR15NetHealBubbleCS::SetTargetInsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>, const C3Vector&,
+                                                unsigned int) noexcept {}
+void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>) noexcept {}
+
+// The net game is a zeroed stand-in (a game object is large; this one lives in bss and is never written).
+CR15NetGame* CR15Game::NetGameMT() const noexcept {
+  static CR15NetGame standin{};
+  return &standin;
+}
+
+}  // namespace NRadGame
+
+// The team lookup answers a one-record team system whose flags name team kStandinTeamId: the body reads the team record unconditionally.
+namespace {
+CTeamCS* StandinTeamSystem() {
+  static CTeamCS system{};
+  static SHandleEntry map[1] = {{0, 0}};
+  static STeamCI record[1] = {{0, kStandinTeamFlags, 0}};
+  system.m_handlemap = map;
+  system.m_data = record;
+  return &system;
+}
+}  // namespace
+
+// Every lookup leaves the head's space null, so Valid() is false; the system it names is a zeroed stand-in of its type (the body
+// calls through it before it tests validity), except the team's, which carries its record.
+template <typename T>
+void CComponentHandle<T>::Find(CncaGameSpaceMT*, const SActorGUID&, CSymbol64) noexcept {
+  m_head.space = nullptr;
+  if constexpr (std::is_same_v<T, CTeamCS>) {
+    m_tail.system = StandinTeamSystem();
+    m_handle = SCompactPoolHandle{0, 0};
+  } else {
+    static T standin{};
+    m_tail.system = &standin;
+  }
+}
+template <typename T>
+CComponentHandle<T>::CComponentHandle(CncaGameSpaceMT* gs, const SActorGUID& guid, CSymbol64 name) noexcept {
+  Find(gs, guid, name);
+}
+template <typename T>
+void CComponentHandle<T>::RefreshCache() const noexcept {}
+
+template <class F>
+F* CDeferredMethodQueue::QueueFunctor(void (*)(CDeferredMethodQueue&, char*)) noexcept {
+  static F standin{};
+  return &standin;
+}
+template <class R, class C, class A, class B, class D>
+void CDeferredMethodQueue::SFunctor3<R, C, A, B, D>::InvokeMethod(CDeferredMethodQueue&, char*) noexcept {}
+
+}  // namespace NRadEngine
+
+// ---- the install gate ------------------------------------------------------------------------------------------------------------
+
+// The callees and data the body needs on PC whose address, ABI, slot or value has not been read. The gate refuses while any is listed.
+struct UnestablishedCallee {
+  const char* what;
+  const char* reason;
+};
+inline constexpr std::size_t kUnestablishedCalleeCount = 11;
+inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
+    {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
+     "IsComponentValid is slot 0x1c8 on PC (heal_bubble_update_targets.h); the other two slots were not read."},
+    {"CncaGameSpace::GameSpaceMT, StaticRaycastOccluded and SendEventGlobal",
+     "StaticRaycastOccluded is PC 0x1405139d0 and SendEventGlobal PC 0x1405100a0 by the body's header and the process-damage binding; their ABIs at this body's call sites, and GameSpaceMT's address, were not read."},
+    {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId", "their PC addresses and ABIs were not read for this body."},
+    {"CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam", "PC 0x140cde8d0 by the body's header; its ABI was not read."},
+    {"CComponentHandle Find and RefreshCache for the six component types", "their PC addresses and ABIs were not read."},
+    {"CR15NetHealBubbleCS::SetTargetInsideBubble and SetTargetOutsideBubble, CR15NetDamageableCS::AddCurrentShield, CR15NetPropertyModifiersCS::Value and kHealModifier",
+     "their PC addresses, ABIs and the modifier symbol were not read."},
+    {"CPhysicsCS::PrimaryBody, CPhTarget::ResolveBody and CTransformCS::ComputeLocalToWorldTransfQ", "their PC addresses and ABIs were not read."},
+    {"CJson::Boolean, CJsonConfigCS::Json and the merged statics DAT_038af764", "their PC addresses were not read."},
+    {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
+     "the Quest values and layouts the body carries were not compared with the PC binary."},
+    {"the body's struct layouts on PC", "the offsets are the Quest reads in the body's comments; the PC offsets were not compared."},
+    {"calls per frame (ADR 0038 measurement)", "not measured: a hot path by the debt row; owed to the cutover seam."},
+}};
+
+inline constexpr std::size_t kPrologueBytesChecked = kPrologueBytes;
+
+enum class InstallResult : std::uint8_t { kInstall, kPrologueMismatch, kUnestablished };
+
+struct InstallCheck {
+  InstallResult result;
+  std::size_t first_difference;  // index of the first byte that differs, or kPrologueBytesChecked when none
+};
+
+// The gate, before any write. `live` is the 16 bytes at the resolved target. `unestablished` is how many entries of
+// kUnestablishedCallees the cutover has not closed (0 means all of them are closed).
+inline InstallCheck CheckInstall(const std::uint8_t* live, std::size_t unestablished) {
+  std::size_t first = kPrologueBytesChecked;
+  for (std::size_t i = 0; i < kPrologueBytesChecked; ++i) {
+    if (live[i] != kPrologue[i]) {
+      first = i;
+      break;
+    }
+  }
+  if (first != kPrologueBytesChecked) {
+    return {InstallResult::kPrologueMismatch, first};
+  }
+  if (unestablished != 0) {
+    return {InstallResult::kUnestablished, first};
+  }
+  return {InstallResult::kInstall, first};
+}
+
+// The Rule 6 text of a refused install (docs/standards/logging.md, Rule 6): the hook's name, the target address, the expected and the
+// actual bytes, the first byte that differs and what the player loses. The cutover seam logs it at Warning, tag NEVR.PATCH.
+inline constexpr unsigned kNibbleBits = 4;
+inline constexpr unsigned kNibbleMask = 0xf;
+inline constexpr char kHexDigits[] = "0123456789abcdef";
+
+inline std::string HexBytes(const std::uint8_t* bytes, std::size_t count) {
+  std::string out;
+  for (std::size_t i = 0; i < count; ++i) {
+    out += kHexDigits[(bytes[i] >> kNibbleBits) & kNibbleMask];
+    out += kHexDigits[bytes[i] & kNibbleMask];
+  }
+  return out;
+}
+
+inline std::string HexAddress(std::uint64_t value) {
+  std::string digits;
+  do {
+    digits.insert(digits.begin(), kHexDigits[value & kNibbleMask]);
+    value >>= kNibbleBits;
+  } while (value != 0);
+  return "0x" + digits;
+}
+
+inline std::string PrologueMismatchWarning(const std::uint8_t* live, std::size_t first_difference) {
+  return std::string("[NEVR.PATCH] hook failed name=") + kHookName + " va=" + HexAddress(kUpdateActiveHealBubbleVa) +
+         " expected=" + HexBytes(kPrologue.data(), kPrologueBytes) + " actual=" + HexBytes(live, kPrologueBytes) +
+         " first_difference=" + std::to_string(first_difference) +
+         "; the heal bubble's update is not replaced, so the game's own update runs and the combat core's radius test is not in force";
+}
+
+// The detour, installed at the cutover in place of UpdateActiveHealBubble. It is a full replacement (ADR 0038 decision 3, ADR 0051
+// rule 3): the body runs and the original is never called, so there is no trampoline. The Win64 convention gives the body's signature
+// the PC shape: RCX = this, EDX = hhealbubble, XMM2 = dt (heal_bubble_update_targets.h, kCalleeUpdateActiveHealBubble).
+inline void UpdateActiveHealBubbleDetour(NRadEngine::NRadGame::CR15NetHealBubbleCS* self, NRadEngine::SCompactPoolHandle hhealbubble,
+                                         float dt) {
+  self->UpdateActiveHealBubble(hhealbubble, dt);
+}
+
+}  // namespace binding_update_active_heal_bubble

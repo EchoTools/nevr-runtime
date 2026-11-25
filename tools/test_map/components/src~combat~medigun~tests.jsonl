@@ -13,3 +13,5 @@
 {"file":"src/combat/medigun/tests/medigun_rules_test.cpp","tests":["gtest:test_medigun_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/medigun_targets_test.cmake","tests":["gtest:test_medigun_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/medigun_targets_test.cpp","tests":["gtest:test_medigun_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/medigun/tests/update_active_heal_bubble_binding_test.cmake","tests":["gtest:test_update_active_heal_bubble_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/medigun/tests/update_active_heal_bubble_binding_test.cpp","tests":["gtest:test_update_active_heal_bubble_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
