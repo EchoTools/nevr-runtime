@@ -30,8 +30,8 @@ The server decides from its own table (`OverchargeRules`): a use opens the sende
 | `Tick()` | server | ends the windows whose time has come (`OverchargeRules::Tick`) |
 
 Admission (who may send) and the rate are the host's, before the listener: a client takes a message only from its authority peer, a server only from a peer in its
-match (`peer_message_rules.h` `Admit`). KNOWN-WRONG #2840: the per-(peer, type) bound the design gives a combat type on a server (`peer_dispatch_rules.h` `TypedLimits`)
-is NOT applied to these types yet (B008 7au). The listener adds no count of its own.
+match (`peer_message_rules.h` `Admit`). On a server the host counts each type per (peer, type) (`peer_dispatch_rules.h` `TypedLimits`), with the bound the combat
+owner's listen registers it with (`ListenRate`): 10 per 10 s for `overcharge_use`, 1280 per 10 s each for `overcharge_link` and `overcharge_unlink`. The listener adds no count of its own.
 
 `runtime/combat/combat_edge.h` `InstallOvercharge(overchargeOn)` creates the `Messages` on the process's one edge and registers the three listeners, only when
 `combat.overcharge` is on; with the switch off it registers nothing. Nothing in the runtime calls it yet: the OVERCHARGE cutover does, together with the removal of
@@ -46,7 +46,7 @@ these are the core's own:
 
 | Level | Event and fields | When |
 | --- | --- | --- |
-| Info | `overcharge_use accepted kind peer damageable dr_permille seconds rez` | a use the rule took; KNOWN-WRONG #2840: the host's bound (10 per (peer, type) in 10 s) is NOT applied yet (B008 7au), so nothing bounds this line. `dr_permille` is the sender's claim, recorded and never used for a reduction |
+| Info | `overcharge_use accepted kind peer damageable dr_permille seconds rez` | a use the rule took; at most 10 per peer in 10 s, the host's per-(peer, type) bound. `dr_permille` is the sender's claim, recorded and never used for a reduction |
 | Debug | `overcharge_link accepted kind peer damageable links` | a link the rule took; `links` is the sender's link count after it. Debug because a client may flip up to 64 targets 20 times in 10 s |
 | Debug | `overcharge_unlink accepted kind peer damageable links` | an unlink the rule took, with the count after it |
 | Warning | `message refused kind peer bytes reason suppressed` | a body the codec refused (`empty`, `oversize`, `bad_body`, `missing_field`, `wrong_type`, `out_of_range`, `unknown_field`), a request the rule refused (`not_active`, `table_full`) or a request that reached a client (`not_for_client`); at most 10 in 10 s, the rest counted in the next one's `suppressed` |

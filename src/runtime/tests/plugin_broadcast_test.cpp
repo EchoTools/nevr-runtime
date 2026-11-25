@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -26,6 +27,7 @@
 
 #include "abi/echovr.h"
 #include "abi/echovr_functions.h"
+#include "combat/combat_host_windows.h"
 #include "core/logging.h"
 #include "nevr/broadcast.h"
 #include "nevr/plugin_interface.h"
@@ -193,7 +195,9 @@ class PluginBroadcast : public ::testing::Test {
     EchoVR::BroadcasterSend = savedSend_;
     g_pGame = nullptr;
     g_isServer = FALSE;
-    for (const char* owner : {kAlpha, kBeta, kAlphaTwo, kLongId}) pm::Dispatch().RemoveOwner(owner);  // the table is the process's
+    for (const char* owner : {kAlpha, kBeta, kAlphaTwo, kLongId, nevr_combat::kCombatPluginId}) {
+      pm::Dispatch().RemoveOwner(owner);  // the table is the process's
+    }
     pm::ResetForTest();
   }
 
@@ -358,6 +362,79 @@ TEST_F(PluginBroadcast, EachListenWritesOneInfoRecordWithItsResult) {
                              TypeText(expected[i].type) + " result=" + expected[i].result;
     EXPECT_NE(g_lines[i].find(want), std::string::npos) << "call " << i << ": " << g_lines[i];
     EXPECT_EQ(g_levels[i], EchoVR::LogLevel::Info) << "call " << i;
+  }
+}
+
+// --- the rate a listen gives its type (ADR 0050 section 7, #2840) ---
+
+namespace {
+
+// ADR 0050 section 7's bounds, written here as the record states them: each is the most messages one peer may send of one type in
+// one 10 s window. The host's constants (peer_dispatch_rules.h) are held to these numbers, so a changed bound changes this test.
+constexpr std::uint64_t kAdrWindowMs = 10000;
+constexpr std::uint32_t kAdrTypePerWindow = 10;
+constexpr std::uint32_t kAdrMedigunBeamPerWindow = 20;
+constexpr std::uint32_t kAdrOverchargeLinkPerWindow = 1280;
+constexpr std::uint32_t kAdrOverchargeUnlinkPerWindow = 1280;
+constexpr std::size_t kAdrCombatTypeCount = 15;  // ADR 0050 section 4: the fifteen messages
+
+// One row of ADR 0050 section 4 with its section 7 bound: the name, the CSymbol64 the record gives for it, and its bound.
+struct AdrCombatType {
+  const char* name;
+  std::uint64_t type;
+  std::uint32_t perWindow;
+  pm::TypedRate hostRate;  // the host constant the issue names for it
+};
+
+constexpr AdrCombatType kAdrCombatTypes[] = {
+    {"nevr_combat_item_use", 0x901a325648d9e307ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_veil", 0xc20415287cb531f8ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_point", 0x287dd9a66033b320ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_teleport", 0x8d0b3b5e67c3e216ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_overcharge", 0x4dc76acdb0cd3281ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_drone_killed", 0x183e8372dfe2e8beULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_medigun_beam", 0xb18c5cafeb0d9eb9ULL, kAdrMedigunBeamPerWindow, pm::kMedigunBeamRate},
+    {"nevr_combat_medigun_state", 0xd5200f5b944bddefULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_rules_ask", 0x908a2fa7953c8a85ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_map_ask", 0x15a7a0fd4fc56f13ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_rules", 0x287dd9a47a36b827ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_map_switch", 0x17b66ee6ea9eab66ULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_overcharge_use", 0xca2d2426e40a287fULL, kAdrTypePerWindow, pm::kCombatTypeRate},
+    {"nevr_combat_overcharge_link", 0x5b85e5a2088ca66fULL, kAdrOverchargeLinkPerWindow, pm::kOverchargeLinkRate},
+    {"nevr_combat_overcharge_unlink", 0x4d8806230b155c81ULL, kAdrOverchargeUnlinkPerWindow, pm::kOverchargeUnlinkRate},
+};
+static_assert(std::size(kAdrCombatTypes) == kAdrCombatTypeCount, "ADR 0050 section 4 lists fifteen messages");
+static_assert(std::size(kAdrCombatTypes) == nevr_combat::kMessageTypeCount, "the combat edge's count is the ADR's");
+static_assert(pm::kCombatOwner == std::string_view(nevr_combat::kCombatPluginId), "the host's combat owner is the edge's id");
+static_assert(std::size(pm::kCombatTypeRates) == kAdrCombatTypeCount, "the host's table holds the fifteen");
+
+}  // namespace
+
+TEST_F(PluginBroadcast, ACombatTypeCarriesItsAdrRateOnlyWhenTheCombatOwnerListensForIt) {
+  // The combat owner (the PC edge's id) listens for each of the fifteen: each answers its own section 7 bound, per (peer, type).
+  const NevrGameContext combat = ContextOf(nevr_combat::kCombatPluginId);
+  for (const AdrCombatType& row : kAdrCombatTypes) {
+    SCOPED_TRACE(row.name);
+    ASSERT_EQ(EchoVR::CSymbol64Hash(row.name), row.type) << "the ADR's id for the name";
+    ASSERT_EQ(nevr::BroadcastListen(&combat, row.type, RecordCall, nullptr), NEVR_BROADCAST_OK);
+    const pm::TypedRate rate = pm::Dispatch().RateOf(row.type);
+    EXPECT_TRUE(rate.perType) << "a combat type is counted per (peer, type), not by the shared per-peer bound";
+    EXPECT_EQ(rate.perWindow, row.perWindow);
+    EXPECT_EQ(rate.windowMs, kAdrWindowMs);
+    EXPECT_EQ(rate.perWindow, row.hostRate.perWindow);
+    EXPECT_EQ(rate.windowMs, row.hostRate.windowMs);
+  }
+  // A type outside the fifteen has the shared bound, even for the combat owner.
+  ASSERT_EQ(nevr::BroadcastListen(&combat, kTypeA, RecordCall, nullptr), NEVR_BROADCAST_OK);
+  EXPECT_FALSE(pm::Dispatch().RateOf(kTypeA).perType) << "the combat owner's rates are for the fifteen types only";
+
+  // Any other owner that listens for a combat type gets the shared bound: the rate is the combat owner's, not the type's alone.
+  ASSERT_EQ(host::RemoveListeners(nevr_combat::kCombatPluginId), kAdrCombatTypeCount + 1);
+  const NevrGameContext alpha = ContextOf(kAlpha);
+  for (const AdrCombatType& row : kAdrCombatTypes) {
+    SCOPED_TRACE(row.name);
+    ASSERT_EQ(nevr::BroadcastListen(&alpha, row.type, RecordCall, nullptr), NEVR_BROADCAST_OK);
+    EXPECT_FALSE(pm::Dispatch().RateOf(row.type).perType) << "only the combat owner's listen carries a combat rate";
   }
 }
 

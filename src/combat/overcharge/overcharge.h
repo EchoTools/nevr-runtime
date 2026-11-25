@@ -16,13 +16,13 @@
 // plugin can take one (ADR section 1, kDuplicateType), and refuses what reaches them as `not_for_client` (ADR section 4); a server
 // sends none (a send on a server answers kNotOffered, as AuthorityPeer does).
 //
-// Rate. KNOWN-WRONG #2840: the host's per-(peer, type) bound (ADR section 7; compat/peer_dispatch_rules.h) is NOT applied to these
-// types yet (B008 7au), so nothing bounds the messages before they reach the listener until #2840 lands. The listener adds no second
-// count; it bounds only its own refusal lines.
+// Rate. The host bounds these types per (peer, type) before the listener (ADR section 7): a listen by the combat owner registers
+// each with its bound (compat/peer_dispatch_rules.h ListenRate; 10 per 10 s for the use, 1280 per 10 s for a link and for an
+// unlink). The listener adds no second count; it bounds only its own refusal lines.
 //
 // Records, under [NEVR.COMBAT] (the edge adds the tag and the role; a record never carries a body, only its validated fields; ADR
 // section 8; docs/quest/combat/overcharge.md):
-//   Info    `overcharge_use accepted`   kind peer damageable dr_permille seconds rez   (once per use; KNOWN-WRONG #2840: the host's bound is not applied yet, B008 7au)
+//   Info    `overcharge_use accepted`   kind peer damageable dr_permille seconds rez   (once per use; at most 10 per peer in 10 s, the host's bound)
 //   Debug   `overcharge_link accepted`, `overcharge_unlink accepted`   kind peer damageable links   (per target: Debug, not Info)
 //   Warning `message refused`   kind peer bytes reason suppressed   (at most kRefusalLinesPerWindow in kRefusalWindowMs)
 //   Warning `message not sent`  kind peer bytes reason suppressed   (a send the port answered with a final status)

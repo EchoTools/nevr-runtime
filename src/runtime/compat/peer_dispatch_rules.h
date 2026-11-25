@@ -23,6 +23,7 @@
 #include <string>
 #include <string_view>
 
+#include "combat/combat_messages.h"
 #include "runtime/compat/peer_message_rules.h"
 
 namespace nevr_peer_message {
@@ -67,6 +68,45 @@ inline constexpr TypedRate kCombatTypeRate{true, kCombatTypePerWindow, kCombatWi
 inline constexpr TypedRate kMedigunBeamRate{true, kMedigunBeamPerWindow, kCombatWindowMs};
 inline constexpr TypedRate kOverchargeLinkRate{true, kOverchargeLinkPerWindow, kCombatWindowMs};
 inline constexpr TypedRate kOverchargeUnlinkRate{true, kOverchargeUnlinkPerWindow, kCombatWindowMs};
+
+/// The owner the combat core registers every handler under: the PC edge's plugin id (combat/combat_host_windows.h
+/// kCombatPluginId, which this header does not include; plugin_broadcast_test.cpp ties the two).
+inline constexpr std::string_view kCombatOwner = "combat";
+
+/// One combat type and the bound it is counted by.
+struct CombatTypeRate {
+  std::uint64_t type = 0;
+  TypedRate rate;
+};
+
+/// ADR 0050 section 7, the one table: each of the fifteen combat types (combat/combat_messages.h, ADR section 4) and its bound.
+inline constexpr CombatTypeRate kCombatTypeRates[] = {
+    {nevr_combat::kItemUseType, kCombatTypeRate},
+    {nevr_combat::kVeilType, kCombatTypeRate},
+    {nevr_combat::kPointType, kCombatTypeRate},
+    {nevr_combat::kTeleportType, kCombatTypeRate},
+    {nevr_combat::kOverchargeType, kCombatTypeRate},
+    {nevr_combat::kDroneKilledType, kCombatTypeRate},
+    {nevr_combat::kMedigunBeamType, kMedigunBeamRate},
+    {nevr_combat::kMedigunStateType, kCombatTypeRate},
+    {nevr_combat::kRulesAskType, kCombatTypeRate},
+    {nevr_combat::kMapAskType, kCombatTypeRate},
+    {nevr_combat::kRulesType, kCombatTypeRate},
+    {nevr_combat::kMapSwitchType, kCombatTypeRate},
+    {nevr_combat::kOverchargeUseType, kCombatTypeRate},
+    {nevr_combat::kOverchargeLinkType, kOverchargeLinkRate},
+    {nevr_combat::kOverchargeUnlinkType, kOverchargeUnlinkRate},
+};
+
+/// The rate a listen registers `type` with, chosen by the host from who listens (#2840): the combat owner's bound for one of the
+/// fifteen combat types, else the shared per-peer bound. The plugin ABI's listen carries no rate, so no plugin gives its type one.
+inline TypedRate ListenRate(std::string_view owner, std::uint64_t type) {
+  if (owner != kCombatOwner) return TypedRate{};
+  for (const CombatTypeRate& row : kCombatTypeRates) {
+    if (row.type == type) return row.rate;
+  }
+  return TypedRate{};
+}
 
 class PeerDispatch {
  public:

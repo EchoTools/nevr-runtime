@@ -30,7 +30,9 @@ wrappers do both, and answer `NEVR_BROADCAST_NOT_OFFERED` when either fails. A p
 - **Admission.** The host admits a message to a handler only from the peers the game's roles allow: on a client, the
   server's authority peer; on a server, a peer in its match. It also bounds the rate. A plugin's type shares one per-peer bound with every other plugin type; the bound is the host's
   own and this API states no number for it. The host's combat messages are limited per (peer, type), apart from the
-  plugin types, and a client takes its authority's combat messages without a count. A message outside those rules is
+  plugin types: a listen carries no rate, and the host gives one of the fifteen combat types its bound only when the
+  listen's id is `combat`, the combat core's owner (`peer_dispatch_rules.h` `ListenRate`); every other listen shares the
+  per-peer bound. A client takes its authority's combat messages without a count. A message outside those rules is
   dropped and logged by the host.
 - **Size.** A body is at most `nevr::kBroadcastMaxBody` bytes, which is 1007. A null body with a size above 0 is refused.
   The bound comes from the wire format: an Envelope of N body bytes is N + 17 bytes, and the host's Envelope limit is

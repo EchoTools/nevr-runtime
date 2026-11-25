@@ -65,9 +65,9 @@ not measured; the cutover that calls it measures the frame cost before it adds t
 
 ## Rates
 
-Each type is meant to be bounded per (peer, type) (KNOWN-WRONG #2840: until it is, the running host counts the five types by the shared per-peer bound, below): 10 messages in 10 s (`kRatePerWindow`, `kRateWindowMs`; the host's `kCombatTypePerWindow` and `kCombatWindowMs`, tied by
-`item_use_relay_binding_test.cpp`). The use rate itself is the tac mods' cooldowns, which were not read (ADR 0050 "What is not known"). KNOWN-WRONG #2840: the plugin ABI's listen carries no rate, so
-the host registers the relay's five types with the shared per-peer bound (10 per peer in 10 s for every type together), not this per-type rate, until a listen can carry the combat rate.
+On a server each type is bounded per (peer, type): 10 messages in 10 s (`kRatePerWindow`, `kRateWindowMs`; the host's `kCombatTypePerWindow` and `kCombatWindowMs`, tied by
+`item_use_relay_binding_test.cpp`). The use rate itself is the tac mods' cooldowns, which were not read (ADR 0050 "What is not known"). The plugin ABI's listen carries no rate: the host picks it
+(`peer_dispatch_rules.h` `ListenRate`), so the combat owner's listen registers each of the five types with this per-type rate, and the shared per-peer bound does not count them. A client takes them from its server without a count (`TypedLimits::Take`).
 
 ## Records
 

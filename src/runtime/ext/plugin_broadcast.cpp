@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <exception>
+#include <string_view>
 #include <type_traits>
 
 #include "core/pch.h"
@@ -59,7 +60,8 @@ void ReportThrown(const char* pluginId, const char* call, int32_t result) {
 
 int32_t HostBroadcastListen(const char* pluginId, uint64_t type, NevrBroadcastHandlerFn handler, void* user) {
   return detail::Guarded(pluginId, "listen", kListenThrown, [&]() -> int32_t {
-    const pm::RegisterResult result = pm::Dispatch().Register(pluginId != nullptr ? pluginId : "", type, handler, user);
+    const std::string_view owner = pluginId != nullptr ? pluginId : "";
+    const pm::RegisterResult result = pm::Dispatch().Register(owner, type, handler, user, pm::ListenRate(owner, type));
     Log(EchoVR::LogLevel::Info, "[NEVR.PLUGIN] plugin=%s broadcast listen type=0x%016llx result=%s",
         nevr_plugin_log::Identity(pluginId).c_str(), static_cast<unsigned long long>(type), pm::RegisterResultName(result));
     return StatusOf(result);
