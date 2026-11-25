@@ -1,0 +1,2 @@
+{"component":"src/combat/tests/native_include/core","dir":"src/combat/tests/native_include/core"}
+{"file":"src/combat/tests/native_include/core/logging.h","tests":["go:internal/runtimebindings","pytest:test_werror_live"]}
