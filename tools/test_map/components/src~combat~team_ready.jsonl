@@ -1,0 +1,3 @@
+{"component":"src/combat/team_ready","dir":"src/combat/team_ready"}
+{"file":"src/combat/team_ready/team_ready_rules.h","tests":["build","gtest:test_team_ready_binding","gtest:test_team_ready_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/team_ready/team_ready_targets.h","tests":["build","gtest:test_team_ready_binding","gtest:test_team_ready_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
