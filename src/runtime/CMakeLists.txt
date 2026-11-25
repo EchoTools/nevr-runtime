@@ -104,7 +104,6 @@ set(PATCHES_SOURCES
     "combat/announcer_callouts.cpp"
     # #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' value sites (runtime/combat/barrier_copies.h).
     "combat/barrier_copies.cpp"
-    "combat/clock_pause.cpp"
     "combat/capture_scores.cpp"
     "combat/capture_time.cpp"
     "combat/clock_pause.cpp"

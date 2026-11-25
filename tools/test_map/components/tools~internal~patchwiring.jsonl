@@ -4,3 +4,4 @@
 {"file":"tools/internal/patchwiring/demand_registrar_wiring_test.go","tests":["go:internal/patchwiring","go:internal/questwiring"]}
 {"file":"tools/internal/patchwiring/doc.go","tests":["go:internal/patchwiring","go:internal/questwiring"]}
 {"file":"tools/internal/patchwiring/new_unlocks_clear_test.go","tests":["go:internal/patchwiring","go:internal/questwiring"]}
+{"file":"tools/internal/patchwiring/patch_sources_test.go","tests":["go:internal/patchwiring","go:internal/questwiring"]}
