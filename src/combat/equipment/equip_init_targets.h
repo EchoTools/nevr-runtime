@@ -10,8 +10,8 @@
 //
 // THE FUNCTION. EquipInit is ReVault's FUN_140cf5e60 (size 966, one raw decompilation, name not reconstructed). It takes
 // (component cs, entry, data, ref, index): it looks the player's record up through the u16 map at cs+0xC8 and the entries at
-// cs+0xF8 (kEquipCsMapOffset, kEquipCsEntriesOffset below). An earlier reading named CSortedMap::Find on cs+0x80; that locator
-// tests only whether the record is the local player (key R14PlayerNav), and is REFUTED (nevr-pm, 0x140d43f0f and 0x140c78f1d). Then fills the
+// cs+0xF8 (kEquipCsMapOffset, kEquipCsEntriesOffset below), (a) high confidence, nevr-giveyouup answer 2a.md. The
+// CSortedMap::Find on cs+0x80 keys R14PlayerNav and decides only whether the record is local. Then fills the
 // record's three slots (weapon +0x18, tac mod +0x20, ordnance +0x28) from the client profile through CJson lookups, and,
 // when the record is the local player's (the decompiled `*(int *)(param_1 + 0x130) = param_5`), writes this machine's index
 // at cs+0x130. veilnet.cpp reads that same field as this machine's player index (LocalEntry), so FACT: cs+0x130 is the
@@ -78,7 +78,7 @@ inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 inline constexpr std::uint64_t kEquipRecordTacModOffset = 0x20;
 inline constexpr int kEquipTacModSlot = 1;
 
-// The player equipment component's record locator (relayed from nevr-pm, not re-read here: the reads at 0x140d43f0f and 0x140c78f1d).
+// The player equipment component's record locator: (a) high confidence, nevr-giveyouup answer 2a.md (reads at 0x140d43f0f and 0x140c78f1d).
 // The u16 map at cs+kEquipCsMapOffset (a pointer) names a record index per player index, 4 bytes per map entry; the entries
 // (a pointer at cs+kEquipCsEntriesOffset) hold records of kEquipCsEntryStride bytes.
 inline constexpr std::uint64_t kEquipCsMapOffset = 0xC8;

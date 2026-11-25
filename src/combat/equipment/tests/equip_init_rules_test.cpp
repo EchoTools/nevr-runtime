@@ -578,6 +578,11 @@ TEST(EquipInitTacMod, ALocalRecordWithNoTacModSelectsNone) {
 }
 
 // The pins agree with the layout this file writes out: the tac mod slot's offset and the tac mod setter's slot index.
+// The seam's tac-mod offset is the release's record offset (kRecordTacModOffset, equipment_refire_rules.h); one number, two homes.
+TEST(EquipInitTacMod, TheTacModOffsetIsTheReleasesRecordOffset) {
+  EXPECT_EQ(kEquipRecordTacModOffset, kRecordTacModOffset);
+}
+
 TEST(EquipInitTacMod, ThePinsAreTheTacModSlotAndItsSetter) {
   EXPECT_EQ(kEquipRecordTacModOffset, kFakeTacModSlot);
   EXPECT_EQ(kEquipTacModSlot, 1);
