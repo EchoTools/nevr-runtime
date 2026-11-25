@@ -444,18 +444,15 @@ static INT16 CBroadcasterListenHook(INT64 arg1, INT64 arg2, INT64 arg3, INT64 ar
 typedef VOID CBroadcasterReceiveLocalEventFunc(INT64 arg1, INT64 arg2, INT64 arg3, INT64 arg4, INT64 arg5);
 static CBroadcasterReceiveLocalEventFunc* OriginalCBroadcasterReceiveLocalEvent = nullptr;
 
-// N83 (2026-07-26): re-implemented as the null-guard it was always described as.
+// N83 (2026-07-26): re-implemented as a guard on the listener-table pointer chain (see below).
 //
-// ORIGIN, corrected: 7beccee (2026-03-24) added this and stated its
-// purpose in the commit message — "Entity property dispatch null-guard
-// (fcn.140f87aa0) to prevent AV in server mode from uninitialized client-side
-// state". An earlier pass here claimed there was no recorded justification; that
-// was a bad search (git log -S scoped to a file created by a later refactor, so it
-// could not have found the originating commit). The fence had a builder and a reason.
+// ORIGIN: the original guard was written to stop an access violation in server
+// mode, where the pointer chain this function reads can be uninitialized (its own
+// comment, quoted in CBroadcasterReceiveLocalEventHook_Original below; the fault
+// chain is listed further down).
 //
-// What was actually wrong was the GAP between that intent and the code. The stated
-// intent is a null-guard. The implementation was `if (g_isServer) return;` — an
-// unconditional skip with no null check at all. Because 0xF87AA0 is
+// What was actually wrong: the implementation was `if (g_isServer) return;` — an
+// unconditional skip with no pointer check at all. Because 0xF87AA0 is
 // CBroadcaster::ReceiveLocalEvent (the listener dispatcher, not entity property
 // dispatch), that skip suppressed all message delivery on a server, including our
 // own 15 ServerLib injections which reach this VA via
@@ -492,7 +489,7 @@ static VOID CBroadcasterReceiveLocalEventHook(INT64 arg1, INT64 arg2, INT64 arg3
             "fn=CBroadcaster::ReceiveLocalEvent",
             c);
       }
-      return;  // the AV 7beccee was written to prevent
+      return;  // the AV the original guard was written to prevent
     }
   }
   OriginalCBroadcasterReceiveLocalEvent(arg1, arg2, arg3, arg4, arg5);

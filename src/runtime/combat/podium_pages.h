@@ -67,7 +67,7 @@ void Rows(nevr_script_hooks::Hook (&out)[kRowCount]);
 /// starts.
 //
 // TEAM READY grey (S3, #2242, brief 13, the owner's ruling on mechanism A): the six Cat sites of the script's TEAM READY
-// (0x25510, 0x11F20, 0x149E0, 0x193F0, 0x1B1A0, 0x1F520) are one handler template (the commit message records the read).
+// (0x25510, 0x11F20, 0x149E0, 0x193F0, 0x1B1A0, 0x1F520) are one handler template; the read that shows it is not recorded in this tree.
 // Six rows replace them with one detour (podium_pages.cpp GreyNodeHook) whose body is combat/podium_pages/team_ready_grey.cpp: the
 // same node run as the original, with the PAUSE choice that Cat's cave makes at the store. They are full replacements, so the
 // stock function is never called. Their pins are the first 105 bytes the six functions share, through the DisableButton store.

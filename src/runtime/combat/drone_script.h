@@ -17,7 +17,7 @@
 //
 // Hot path (ADR 0038): the dispatcher wrapper runs once per node the drone script executes, on the game thread. Its
 // work is seven register saves and restores, one call, an interlocked add to the node count and one store of the
-// context. No allocation, no lock, no Log(). Its rate is not measured here (no live run; see the commit message).
+// context. No allocation, no lock, no Log(). Its rate is not measured here (no live run).
 
 #include <cstddef>
 #include <cstdint>
