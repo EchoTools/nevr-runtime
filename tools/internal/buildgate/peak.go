@@ -9,8 +9,8 @@ import (
 const (
 	// NotMeasured is the peak of a run nothing measured (no scope, or the scope was gone before it was read).
 	NotMeasured = -1
-	// EndEvent is the `event` of the record a run leaves when its command ends.
-	EndEvent = "end"
+	// BuildEvent is the `event` of the one record a gated command leaves when it ends (record.go).
+	BuildEvent = "build"
 	// ScopeSuffix ends the cgroup directory name of a scope.
 	ScopeSuffix = ".scope"
 	// peakFile is the file of a cgroup that holds its high-water memory (statFile, in slice.go, holds its memory breakdown).

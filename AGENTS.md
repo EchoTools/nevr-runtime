@@ -744,10 +744,12 @@ your seat name, for example `claude-main` or `codex`.
   when that slice is loaded (no slice anywhere else), and waits until the memory allows at least 4 jobs (a running build's `-j`
   cannot be raised; after 10 minutes it starts with the jobs it has and says so). It sizes the job count from the memory there is
   when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself, and appends one line
-  to `<work root>/logs/slot-build.jsonl` (`ts`, `who`, `cwd`, `slot`, `jobs`, `mem_headroom_mib`, `waited_s`, `slot_wait_s`,
-  `cmd`) when the command starts and a second one when it ends (`event` `end`: `start_ts`, `slot`, `exit`, `duration_s`, and,
-  when its scope could be read, `peak_mib` (the scope's `memory.peak`, page cache included) and `anon_peak_mib` (the highest
-  anonymous memory a reading of the scope found); a reader that counts starts counts the lines with no `event`). A light command (`commit-evidence`, `test-map`) takes no slot. A gate started by a gated command (it is inside
+  to `<work root>/logs/slot-build.jsonl` ONE line when the command ends (`event` `build`: `ts` (the end), `start_ts`, `who`,
+  `cwd`, `slot`, `jobs`, `mem_headroom_mib`, `waited_s`, `slot_wait_s`, `cmd`, `preset`, `light`, `exit`, `duration_ms`,
+  `duration_s`, `edges_run` (the `[n/N]` lines ninja printed), `objects_compiled` (the `Building CXX/C object` lines),
+  `ccache_hits` and `ccache_misses` (read from the command's own ccache stats file, `CCACHE_STATSLOG`, removed when the command
+  ends), and, when its scope could be read, `peak_mib` (the scope's `memory.peak`, page cache included) and `anon_peak_mib`).
+  A command killed before it ends leaves no line. A light command (`commit-evidence`, `test-map`) takes no slot. A gate started by a gated command (it is inside
   `nevr-builds.slice`, or a process above it holds a slot) passes straight through, so a recipe that runs a recipe never waits
   for a fifth slot. A command that is no recipe and compiles or tests (the fold's `go -C tools test` set below, a mutant
   driver's test runs, `go -C tools test ./<package>` by hand) runs as `build/go-tools/build-gate <command>`, built by

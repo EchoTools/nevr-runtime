@@ -52,8 +52,13 @@ type fakeHost struct {
 	availErr      error
 	units         int
 	listErr       error
-	lockErr       map[string]error // paths whose lock cannot be asked for
-	files         map[string]bool  // every file made by TryLock and not removed: the slot files and the tickets
+	lockErr       map[string]error  // paths whose lock cannot be asked for
+	files         map[string]bool   // every file made by TryLock and not removed: the slot files and the tickets
+	contents      map[string][]byte // the files the fake's command wrote (the ccache stats file) and ReadFile reads
+	statsText     []byte            // what the fake command writes to the ccache stats file it is given (nil: nothing)
+	progress      Progress          // what the fake command's output counts as
+	mkdirErr      error
+	dirs          []string
 	ranUnit       []string
 	runFor        time.Duration // how long the command runs on the fake clock
 	peakMiB       int64         // what the machine measured of the run: NotMeasured for nothing
@@ -62,7 +67,7 @@ type fakeHost struct {
 
 func newFake() *fakeHost {
 	return &fakeHost{now: time.Unix(testStartUnix, 0), cpus: testCPUs, availMiB: testAvailMiB, held: map[string]bool{},
-		inodes: map[string]uint64{}, files: map[string]bool{}, sliceCurAt: map[int]int64{}, peakMiB: NotMeasured, anonMiB: NotMeasured, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
+		inodes: map[string]uint64{}, files: map[string]bool{}, contents: map[string][]byte{}, sliceCurAt: map[int]int64{}, peakMiB: NotMeasured, anonMiB: NotMeasured, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
 }
 
 type fakeLock struct {
@@ -125,7 +130,18 @@ func (f *fakeHost) ListDir(dir string) ([]string, error) {
 	return names, nil
 }
 
-func (f *fakeHost) Remove(p string) error { delete(f.files, p); return nil }
+func (f *fakeHost) Remove(p string) error { delete(f.files, p); delete(f.contents, p); return nil }
+
+// ReadFile is what the fake wrote to p, or no such file.
+func (f *fakeHost) ReadFile(p string) ([]byte, error) {
+	if d, ok := f.contents[p]; ok {
+		return d, nil
+	}
+	return nil, os.ErrNotExist
+}
+
+// MakeDir records the directory the gate made.
+func (f *fakeHost) MakeDir(p string) error { f.dirs = append(f.dirs, p); return f.mkdirErr }
 func (f *fakeHost) Sleep(d time.Duration) {
 	f.sleeps++
 	if f.sleeps > maxFakeSleeps {
@@ -161,25 +177,24 @@ func (f *fakeHost) Run(argv, env []string, unit string) RunResult {
 		f.heldDuring = append(f.heldDuring, p)
 	}
 	f.now = f.now.Add(f.runFor)
-	return RunResult{Code: f.exit, PeakMiB: f.peakMiB, AnonPeakMiB: f.anonMiB}
+	for _, kv := range env {
+		if p, ok := strings.CutPrefix(kv, StatsEnv+"="); ok && f.statsText != nil {
+			f.contents[p] = f.statsText
+		}
+	}
+	return RunResult{Code: f.exit, PeakMiB: f.peakMiB, AnonPeakMiB: f.anonMiB, Progress: f.progress}
 }
 
 const root = "/wr"
 
 func opts(stderr *bytes.Buffer) Options { return Options{WorkRoot: root, Stderr: stderr} }
 
-func records(t *testing.T, f *fakeHost) []Record {
+// records are the build records of the run log: one line for each gated command, written when it ended.
+func records(t *testing.T, f *fakeHost) []BuildRecord {
 	t.Helper()
-	var out []Record
+	var out []BuildRecord
 	for _, l := range logLines(f) {
-		var probe struct{ Event string }
-		if err := json.Unmarshal([]byte(l), &probe); err != nil {
-			t.Fatalf("record %q is not JSON: %v", l, err)
-		}
-		if probe.Event != "" {
-			continue // an end record
-		}
-		var r Record
+		var r BuildRecord
 		if err := json.Unmarshal([]byte(l), &r); err != nil {
 			t.Fatalf("record %q is not JSON: %v", l, err)
 		}
@@ -188,7 +203,7 @@ func records(t *testing.T, f *fakeHost) []Record {
 	return out
 }
 
-// logLines are the lines of the run log, start records and end records.
+// logLines are the lines of the run log, one record each.
 func logLines(f *fakeHost) []string {
 	var out []string
 	for _, l := range strings.Split(strings.TrimSpace(string(f.lines[filepath.Join(root, LogRel)])), "\n") {
@@ -199,19 +214,10 @@ func logLines(f *fakeHost) []string {
 	return out
 }
 
-func endRecords(t *testing.T, f *fakeHost) []EndRecord {
+// endRecords are the build records: a record is written when its command ends, so they are the records.
+func endRecords(t *testing.T, f *fakeHost) []BuildRecord {
 	t.Helper()
-	var out []EndRecord
-	for _, l := range logLines(f) {
-		var r EndRecord
-		if err := json.Unmarshal([]byte(l), &r); err != nil {
-			t.Fatalf("record %q is not JSON: %v", l, err)
-		}
-		if r.Event == EndEvent {
-			out = append(out, r)
-		}
-	}
-	return out
+	return records(t, f)
 }
 
 // The acceptance: a gated stub command leaves one record with every key, in the slot it held, and runs with the job count set.
@@ -935,34 +941,30 @@ func TestSamplePeakReadsTheScopeOfTheProcess(t *testing.T) {
 	}
 }
 
-// Every run leaves an end record after its start record: the exit code, how long the command ran and the peak the machine measured.
-func TestEndRecordCarriesPeakDurationAndExit(t *testing.T) {
+// Every run leaves one record: the exit code, how long the command ran and the peak the machine measured.
+// The one record a command leaves carries its exit, its wall time, its peak and the command's own start.
+func TestBuildRecordCarriesPeakDurationAndExit(t *testing.T) {
 	f := newFake()
 	f.sliceOn, f.sliceMax = true, 16<<30
 	f.exit, f.runFor, f.peakMiB, f.anonMiB = 3, 125*time.Second, 2345, 1999
 	if code := Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"}); code != 3 {
 		t.Fatalf("exit %d, want the command's 3", code)
 	}
-	lines := logLines(f)
-	if len(lines) != 2 {
-		t.Fatalf("%d lines %q, want the start record and the end record", len(lines), lines)
+	if lines := logLines(f); len(lines) != 1 {
+		t.Fatalf("%d lines %q, want the one build record", len(lines), lines)
 	}
-	start, end := records(t, f)[0], endRecords(t, f)
-	if len(end) != 1 {
-		t.Fatalf("end records %v", end)
+	e := endRecords(t, f)[0]
+	if e.Event != BuildEvent || e.Exit != 3 || e.DurationS != 125 || e.DurationMs != 125000 {
+		t.Errorf("record %+v: want event build, exit 3, duration_s 125, duration_ms 125000", e)
 	}
-	e := end[0]
-	if e.StartTs != start.Ts || e.Slot != start.Slot || e.Cmd != start.Cmd || e.Cwd != start.Cwd || e.Who != start.Who {
-		t.Errorf("end %+v does not name its start %+v", e, start)
+	if e.PeakMiB == nil || *e.PeakMiB != 2345 || e.AnonPeakMiB == nil || *e.AnonPeakMiB != 1999 {
+		t.Errorf("record %+v: want peak_mib 2345, anon_peak_mib 1999", e)
 	}
-	if e.Exit != 3 || e.DurationS != 125 || e.PeakMiB == nil || *e.PeakMiB != 2345 || e.AnonPeakMiB == nil || *e.AnonPeakMiB != 1999 {
-		t.Errorf("end %+v: want exit 3, duration_s 125, peak_mib 2345, anon_peak_mib 1999", e)
+	if e.Ts != time.Unix(testStartUnix, 0).Add(125*time.Second).UTC().Format(TimeLayout) || e.StartTs != time.Unix(testStartUnix, 0).UTC().Format(TimeLayout) {
+		t.Errorf("record %+v: ts is the time the command ended, start_ts the time it started", e)
 	}
-	if e.Ts != time.Unix(testStartUnix, 0).Add(125*time.Second).UTC().Format(TimeLayout) {
-		t.Errorf("end ts %q is not the time the command ended", e.Ts)
-	}
-	if !strings.Contains(lines[1], `"event":"end"`) || strings.Contains(lines[0], `"event"`) {
-		t.Errorf("lines %q: the end record says event end and the start record keeps its keys", lines)
+	if e.Slot == 0 || e.Cmd != "stubcmd" || e.Who == "" || e.Cwd == "" {
+		t.Errorf("record %+v: want its slot, its command, who and cwd", e)
 	}
 	if f.ranUnit[0] == "" || !strings.Contains(strings.Join(f.ran[0], " "), "--unit="+f.ranUnit[0]+" ") {
 		t.Errorf("unit %q is not the scope's unit in %v", f.ranUnit[0], f.ran[0])
@@ -970,18 +972,19 @@ func TestEndRecordCarriesPeakDurationAndExit(t *testing.T) {
 }
 
 // A run nobody measured (no slice, so no scope) says so by leaving the peak out, not by writing 0.
-func TestEndRecordWithoutAMeasurementOmitsThePeak(t *testing.T) {
+// A run nobody measured (no slice, so no scope) says so by leaving the peak out, not by writing 0.
+func TestBuildRecordWithoutAMeasurementOmitsThePeak(t *testing.T) {
 	f := newFake()
 	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
 	lines := logLines(f)
-	if len(lines) != 2 || strings.Contains(lines[1], "peak_mib") {
-		t.Errorf("lines %q: an unmeasured run has no peak_mib key", lines)
+	if len(lines) != 1 || strings.Contains(lines[0], "peak_mib") || strings.Contains(lines[0], "anon_peak_mib") {
+		t.Errorf("lines %q: an unmeasured run has one record and no peak keys", lines)
 	}
 	if f.ranUnit[0] != "" {
 		t.Errorf("unit %q with no slice", f.ranUnit[0])
 	}
 	if e := endRecords(t, f); len(e) != 1 || e[0].PeakMiB != nil || e[0].AnonPeakMiB != nil {
-		t.Errorf("end %+v", e)
+		t.Errorf("record %+v", e)
 	}
 }
 
@@ -1002,7 +1005,7 @@ func TestLightRunHasAnEndRecordAndPassThroughNone(t *testing.T) {
 }
 
 // A record that cannot be written (the start and the end alike) is a warning each, never a different exit code.
-func TestFailedEndWriteDoesNotChangeTheExit(t *testing.T) {
+func TestFailedWriteDoesNotChangeTheExit(t *testing.T) {
 	f := newFake()
 	f.exit = 5
 	f.appendErr = os.ErrPermission
@@ -1010,8 +1013,8 @@ func TestFailedEndWriteDoesNotChangeTheExit(t *testing.T) {
 	if code := Run(f, opts(&stderr), []string{"x"}); code != 5 {
 		t.Errorf("exit %d, want 5", code)
 	}
-	if n := strings.Count(stderr.String(), "WARN cannot write"); n != 2 {
-		t.Errorf("%d warnings %q, want one for the start record and one for the end record", n, stderr.String())
+	if n := strings.Count(stderr.String(), "WARN cannot write"); n != 1 {
+		t.Errorf("%d warnings %q, want one for the build record", n, stderr.String())
 	}
 }
 
@@ -1210,5 +1213,105 @@ func TestUnlistableQueueDoesNotBlock(t *testing.T) {
 	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
 	if f.sleeps != 1 || records(t, f)[0].Slot != 1 {
 		t.Errorf("slept %d times, record %+v: the first poll that finds a free slot takes it", f.sleeps, records(t, f))
+	}
+}
+
+// The build record counts what its command did: the edges ninja ran and the objects it compiled (from its output), and the
+// ccache hits and misses (from the stats file the gate gave it, which is removed when the command ends).
+func TestBuildRecordCountsTheEdgesObjectsAndCcacheOfItsCommand(t *testing.T) {
+	f := newFake()
+	f.statsText = []byte("direct_cache_hit\nlocal_storage_hit\npreprocessed_cache_hit\ncache_miss\ndirect_cache_miss\n")
+	f.progress = Progress{EdgesRun: 4, ObjectsCompiled: 3}
+	Run(f, opts(&bytes.Buffer{}), []string{"cmake", "--build", "--preset", "mingw-release"})
+	e := endRecords(t, f)
+	if len(e) != 1 {
+		t.Fatalf("records %v, want one", e)
+	}
+	r := e[0]
+	if r.EdgesRun != 4 || r.ObjectsCompiled != 3 || r.CcacheHits != 2 || r.CcacheMisses != 1 || r.Preset != "mingw-release" || r.Light {
+		t.Errorf("record %+v: want edges 4, objects 3, ccache hits 2 and misses 1, preset mingw-release, not light", r)
+	}
+	statsDir := filepath.Join(root, StatsDir)
+	if len(f.dirs) != 1 || f.dirs[0] != statsDir {
+		t.Errorf("made dirs %v, want the stats directory %s", f.dirs, statsDir)
+	}
+	named := false
+	for _, kv := range f.ranEnv[0] {
+		if p, ok := strings.CutPrefix(kv, StatsEnv+"="); ok && filepath.Dir(p) == statsDir {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("env %v: the command is not given its own stats file under %s", f.ranEnv[0], statsDir)
+	}
+	if len(f.contents) != 0 {
+		t.Errorf("stats files left behind: %v", f.contents)
+	}
+}
+
+// A stats directory the gate cannot make costs the record its ccache counts, never the record or the exit.
+func TestAStatsDirectoryThatCannotBeMadeWarnsAndRecordsWithoutCcacheCounts(t *testing.T) {
+	f := newFake()
+	f.mkdirErr = os.ErrPermission
+	f.statsText = []byte("cache_miss\n")
+	f.exit = 4
+	var stderr bytes.Buffer
+	if code := Run(f, opts(&stderr), []string{"x"}); code != 4 {
+		t.Errorf("exit %d, want 4", code)
+	}
+	if !strings.Contains(stderr.String(), "this build's ccache counts are not recorded") {
+		t.Errorf("stderr %q does not say the counts are missing", stderr.String())
+	}
+	e := endRecords(t, f)
+	if len(e) != 1 || e[0].Exit != 4 || e[0].CcacheMisses != 0 {
+		t.Errorf("records %+v: want the one record with exit 4 and no ccache counts", e)
+	}
+	for _, kv := range f.ranEnv[0] {
+		if strings.HasPrefix(kv, StatsEnv+"=") {
+			t.Errorf("env %q: the command was given a stats file that cannot exist", kv)
+		}
+	}
+}
+
+func TestProgressCountsEdgesAndCompilesAcrossWrites(t *testing.T) {
+	var p Progress
+	p.Write([]byte("[1/5] Building CXX object a.cpp.obj\n[2/5] Build"))
+	p.Write([]byte("ing C object b.c.obj\n[3/5] Linking CXX executable x.exe\n[4/5] Building CXX object c.cpp.obj"))
+	if p.EdgesRun != 3 || p.ObjectsCompiled != 2 {
+		t.Errorf("before flush: edges %d objects %d, want 3 and 2 (the last line has no newline yet)", p.EdgesRun, p.ObjectsCompiled)
+	}
+	p.Flush()
+	if p.EdgesRun != 4 || p.ObjectsCompiled != 3 {
+		t.Errorf("after flush: edges %d objects %d, want 4 and 3", p.EdgesRun, p.ObjectsCompiled)
+	}
+	var q Progress
+	q.Write([]byte("ninja: Entering directory `build/x'\nRe-running CMake...\n"))
+	q.Flush()
+	if q.EdgesRun != 0 || q.ObjectsCompiled != 0 {
+		t.Errorf("no edge lines: edges %d objects %d, want 0 and 0", q.EdgesRun, q.ObjectsCompiled)
+	}
+}
+
+func TestCcacheCountsReadHitsAndMisses(t *testing.T) {
+	h, m := CcacheCounts([]byte("# /x/a.c\ncache_miss\ndirect_cache_miss\nlocal_storage_write\n# /x/a.c\ndirect_cache_hit\nlocal_storage_hit\n"))
+	if h != 1 || m != 1 {
+		t.Errorf("hits %d misses %d, want 1 and 1", h, m)
+	}
+	if h, m := CcacheCounts(nil); h != 0 || m != 0 {
+		t.Errorf("no stats: hits %d misses %d, want 0 and 0", h, m)
+	}
+}
+
+func TestPresetOfReadsTheWordAfterPresetAndTheEqualsForm(t *testing.T) {
+	cases := map[string]string{
+		"cmake --build --preset mingw-release": "mingw-release",
+		"cmake --preset=mingw-plugin-dev":      "mingw-plugin-dev",
+		"cmake --build":                        "",
+		"--preset":                             "",
+	}
+	for cmd, want := range cases {
+		if got := PresetOf(strings.Fields(cmd)); got != want {
+			t.Errorf("PresetOf(%q) = %q, want %q", cmd, got, want)
+		}
 	}
 }

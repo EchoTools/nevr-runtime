@@ -122,6 +122,10 @@ type Host interface {
 	ListDir(path string) ([]string, error)
 	// Remove deletes the file at path; a file that is not there is no error.
 	Remove(path string) error
+	// ReadFile is the contents of the file at path.
+	ReadFile(path string) ([]byte, error)
+	// MakeDir makes the directory at path and its parents.
+	MakeDir(path string) error
 	// TryLock takes the exclusive lock of the file at path (creating it) without waiting; it returns a nil Lock and a nil error
 	// when another holder has it.
 	TryLock(path string) (Lock, error)
@@ -152,6 +156,8 @@ type RunResult struct {
 	// PeakMiB is the highest memory the command's scope held (memory.peak, page cache included) and AnonPeakMiB the highest anonymous
 	// memory any reading of it found, both NotMeasured when nothing could be read.
 	PeakMiB, AnonPeakMiB int64
+	// Progress is what the host counted in the command's output: the edges ninja ran and the objects it compiled.
+	Progress Progress
 }
 
 // SliceReading is a reading of the build slice's memory.
@@ -223,23 +229,6 @@ func (r *Record) withSlice(sl SliceReading) {
 		inactive := sl.InactiveFileBytes / BytesPerMiB
 		r.SliceInactiveFileMiB = &inactive
 	}
-}
-
-// EndRecord is the line a run leaves when its command ends, after the Record it left when the command began. It carries no `jobs`
-// or `waited_s`: a reader that counts the starts counts the lines that have no `event`. StartTs, Slot, Who, Cwd and Cmd name
-// the start record it closes. The peak figures are left out when nothing measured them, never written as 0.
-type EndRecord struct {
-	Ts          string `json:"ts"`
-	Who         string `json:"who"`
-	Cwd         string `json:"cwd"`
-	Event       string `json:"event"`
-	StartTs     string `json:"start_ts"`
-	Slot        int    `json:"slot"`
-	Exit        int    `json:"exit"`
-	DurationS   int    `json:"duration_s"`
-	PeakMiB     *int64 `json:"peak_mib,omitempty"`
-	AnonPeakMiB *int64 `json:"anon_peak_mib,omitempty"`
-	Cmd         string `json:"cmd"`
 }
 
 // Headroom is the memory a build can still use, in MiB: the smaller of the slice's room (its MemoryMax less what it holds)
@@ -414,7 +403,7 @@ func nested(h Host, workRoot string) (bool, string) {
 	return false, ""
 }
 
-// writeRecord appends one line (a Record or an EndRecord) to the run log; a failure is a warning, never a different exit code.
+// writeRecord appends one line (a Record) to the run log; a failure is a warning, never a different exit code.
 func writeRecord(h Host, opts Options, rec any) {
 	path := filepath.Join(opts.WorkRoot, LogRel)
 	line, err := json.Marshal(rec)
@@ -469,8 +458,7 @@ func Run(h Host, opts Options, argv []string) int {
 		rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
 		rec.Slot, rec.Jobs, rec.MemHeadroomMiB = LightSlot, LightJobs, read.head
 		rec.withSlice(read.slice)
-		writeRecord(h, opts, rec)
-		return runRecorded(h, opts, rec, argv, jobEnv(LightJobs, false))
+		return runRecorded(h, opts, rec, argv, jobEnv(LightJobs, false), true)
 	}
 acquire:
 	for {
@@ -505,28 +493,50 @@ acquire:
 			if jobs < need {
 				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; starting with %d job(s), under the %d it wants: the room did not come\n", Tool, read.head, waited, jobs, need)
 			}
-			writeRecord(h, opts, rec)
-			return runRecorded(h, opts, rec, argv, jobEnv(jobs, true))
+			return runRecorded(h, opts, rec, argv, jobEnv(jobs, true), false)
 		}
 		h.Sleep(SlotPoll)
 	}
 }
 
-// runRecorded runs argv (in the slice's scope when the slice is loaded) and leaves the end record that closes start.
-func runRecorded(h Host, opts Options, start Record, argv, env []string) int {
+// millisPerSecond converts a record's duration to the whole seconds of duration_s.
+const millisPerSecond = 1000
+
+// runRecorded runs argv (in the slice's scope when the slice is loaded) and leaves its one record, when the command ends. ccache
+// writes the command's stats to a file of its own (StatsEnv), which is read here and removed.
+func runRecorded(h Host, opts Options, start Record, argv, env []string, light bool) int {
 	line, unit := wrap(h, argv)
+	stats := statsPath(opts.WorkRoot, h.Pid(), h.Now())
+	if err := h.MakeDir(filepath.Dir(stats)); err != nil {
+		fmt.Fprintf(opts.Stderr, "%s: WARN cannot make %s: %v; this build's ccache counts are not recorded\n", Tool, filepath.Dir(stats), err)
+		stats = ""
+	}
+	if stats != "" {
+		env = append(append([]string(nil), env...), StatsEnv+"="+stats)
+	}
+	startTs := start.Ts
 	began := h.Now()
 	res := h.Run(line, env, unit)
 	ended := h.Now()
-	end := EndRecord{Ts: ended.UTC().Format(TimeLayout), Who: start.Who, Cwd: start.Cwd, Event: EndEvent, StartTs: start.Ts, Slot: start.Slot,
-		Exit: res.Code, DurationS: int(ended.Sub(began) / time.Second), Cmd: start.Cmd}
+	hits, misses := 0, 0
+	if stats != "" {
+		if data, err := h.ReadFile(stats); err == nil {
+			hits, misses = CcacheCounts(data)
+		}
+		_ = h.Remove(stats)
+	}
+	start.Ts = ended.UTC().Format(TimeLayout)
+	ms := ended.Sub(began).Milliseconds()
+	rec := BuildRecord{Record: start, Event: BuildEvent, StartTs: startTs, Preset: PresetOf(argv), Light: light, Exit: res.Code,
+		DurationMs: ms, DurationS: int(ms / millisPerSecond), EdgesRun: res.Progress.EdgesRun, ObjectsCompiled: res.Progress.ObjectsCompiled,
+		CcacheHits: hits, CcacheMisses: misses}
 	if res.PeakMiB != NotMeasured {
-		end.PeakMiB = &res.PeakMiB
+		rec.PeakMiB = &res.PeakMiB
 	}
 	if res.AnonPeakMiB != NotMeasured {
-		end.AnonPeakMiB = &res.AnonPeakMiB
+		rec.AnonPeakMiB = &res.AnonPeakMiB
 	}
-	writeRecord(h, opts, end)
+	writeRecord(h, opts, rec)
 	return res.Code
 }
 

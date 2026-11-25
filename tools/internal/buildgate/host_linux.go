@@ -4,6 +4,7 @@ package buildgate
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -232,7 +233,10 @@ const PeakPoll = 100 * time.Millisecond
 func (h SystemHost) Run(argv []string, extraEnv []string, unit string) RunResult {
 	unmeasured := RunResult{PeakMiB: NotMeasured, AnonPeakMiB: NotMeasured}
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Stdin, cmd.Stderr = os.Stdin, os.Stderr
+	// The output reaches the terminal as it is, and is counted on the way (Progress: the edges ninja ran, the objects it compiled).
+	progress := &Progress{}
+	cmd.Stdout = io.MultiWriter(os.Stdout, progress)
 	cmd.Env = append(os.Environ(), extraEnv...)
 	// The signals are taken before the command starts, so none that arrives while it starts is the gate's own death.
 	sigs := make(chan os.Signal, 1)
@@ -274,7 +278,8 @@ func (h SystemHost) Run(argv []string, extraEnv []string, unit string) RunResult
 	err := cmd.Wait()
 	close(done)
 	wg.Wait()
-	res := RunResult{PeakMiB: best.PeakMiB, AnonPeakMiB: best.AnonMiB}
+	progress.Flush()
+	res := RunResult{PeakMiB: best.PeakMiB, AnonPeakMiB: best.AnonMiB, Progress: *progress}
 	switch ee := err.(type) {
 	case nil:
 	case *exec.ExitError:
@@ -292,8 +297,14 @@ func (h SystemHost) Run(argv []string, extraEnv []string, unit string) RunResult
 // practices": everything in the work root has a named end), by the directory's name.
 var readmes = map[string]string{
 	PoolDir: "# compile-pool\n\nThe slot files of the memory gate (tools/cmd/build-gate): one file for each of the build slots, each held with flock by a\nrunning gated command. They hold no data. queue/ holds one ticket file for each gated command that is waiting for a slot,\nheld with flock while it waits: the oldest live ticket takes the next free slot. A ticket nobody holds is a killed gate's and is removed.\n\nOwner: build-gate\nRemoved: never, while any build runs on this machine; the files are re-made when missing.\n",
-	"logs":  "# logs\n\nslot-build.jsonl: one line for each command the memory gate started (who, where, which slot, how many jobs, how long it waited) and\none with event end when it ended (exit code, duration, the peak memory of its scope).\n\nOwner: build-gate\nRemoved: the file may be removed or rotated at any time; the gate appends to a new one.\n",
+	"logs":  "# logs\n\nslot-build.jsonl: one line for each command the memory gate ran, written when the command ended: who, where, which slot, how many\njobs, how long it waited, its exit, its wall time, the edges ninja ran, the objects it compiled, its ccache hits and misses, and\nthe peak memory of its scope.\n\nccache-stats/: one ccache stats file for each command while it runs; the gate reads it and removes it when the command ends.\n\nOwner: build-gate\nRemoved: the file may be removed or rotated at any time; the gate appends to a new one.\n",
 }
+
+// ReadFile is the contents of the file at path.
+func (SystemHost) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+
+// MakeDir makes the directory at path and its parents.
+func (SystemHost) MakeDir(path string) error { return makeDir(path) }
 
 // makeDir makes dir and, for a directory the gate keeps under the work root, its README.md when it has none.
 func makeDir(dir string) error {
