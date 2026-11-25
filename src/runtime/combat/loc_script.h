@@ -5,19 +5,23 @@
 // (9398a165c004a9c0), which the game runs unchanged; the effect is two hooks on that script's bytes, installed through the
 // script hook table (runtime/hook/script_hooks.h), which checks each row's bytes before it installs anything.
 //
-// 1. Teleport (rva 0x7040, FUN_180007040, R15TELEPORTPLAYERNODE; four arguments, read in revault). On the first run of an
-//    enabled teleport node (its state is 0 and its disabled byte at +0xDB is 0) the hook bumps the LOC use counter
-//    (0x2104D40, which VeilNet's watcher sends to the other clients as a 'T' message) and spawns the stun field's burst
-//    here with the detonator's spawn node (drone_script.h SpawnEffect). Then the original teleport runs with every argument
-//    it was given.
+// 1. Teleport (rva 0x7040, FUN_180007040, dispatch key 0x3c80a3d4; the name R15TELEPORTPLAYERNODE is Cat's and unconfirmed).
+//    The stock body (9398a165c004a9c0.dll, sha256 59aad01e3ff3ebac..., its full disassembly) reads one argument, the node context in rcx: it
+//    writes rdx, r8 and r9 before any read, so the hook forwards the four registers it was given, unchanged. The body
+//    returns -1 when the disabled byte at +0xDB is nonzero. On the first run of an enabled teleport node (its state at +0x18
+//    is 0, read by the same body) the hook bumps the LOC use counter (0x2104D40, which VeilNet's watcher sends to the other
+//    clients as a 'T' message) and spawns the stun field's burst here with the detonator's spawn node (drone_script.h
+//    SpawnEffect). Then the original teleport runs.
 // 2. Dispatch (rva 0x5910, execute_single_node, one argument). For every node the script runs, while a LOC token is held
 //    (0x2104D20: count at +00, expiry at +08 in interrupt time, shown at +10), the hook takes one token, when the effect can
 //    run (DetonatorFor), spawns the burst on that node's own puck, and restores the node's state, which the spawn clears.
 //    A token is taken once; a refused effect takes none.
 //
 // The translocator's sound (LOC_EVENT, veil_sound.py) is not here: it is the sound piece's (PLAN-v7 row 13), so neither
-// hook plays it yet. The mid-function bind rewire at 0x3725 (fix_loc_fx.py:52, :77, :103) is not ported: PLAN-v7 4.1 names
-// no mechanism for a mid-function site and this port does not transplant node classes, so nothing needs binding.
+// hook plays it yet. The mid-function bind rewire at 0x3725 is not ported: the stock setup_bindings calls 0x1800017e0 there
+// (the explosion node's Bind), and PLAN-v7 4.1 names no mechanism for a mid-function site. This port does not transplant
+// node classes: the effect calls the detonator script's own spawn node, so nothing needs binding. That call needs the
+// detonator loaded (DetonatorFor). Cat's transplant does not, which Cat claims and this port does not confirm.
 //
 // Owns FUN_180007040 (0x7040..0x7160) and execute_single_node (0x5910) of 9398a165c004a9c0. The token block and the use
 // counter are the EC page's (runtime/patch/ec_rules.h, kLocTok and kLocUse), the same cells VeilNet's watcher reads.
@@ -44,6 +48,8 @@ inline constexpr std::uint32_t kDispatchRva = 0x5910;            // execute_sing
 
 // The stock bytes the hooks are written against (fix_loc_fx.py TELEPORT_OLD and DISPATCH_OLD): `mov r11,rsp; mov [r11+8],rbx;
 // push rdi`, and `mov rax,[rcx+10h]; mov edx,0e039ee35h`. A script whose bytes differ is refused whole, with a Warning.
+// Both sets are the stock script's own bytes, read from its full disassembly (execute_single_node at 0x5910 and
+// FUN_180007040 at 0x7040, the rva of each).
 inline constexpr std::uint8_t kTeleportBytes[] = {0x4c, 0x8b, 0xdc, 0x49, 0x89, 0x5b, 0x08, 0x57};
 inline constexpr std::uint8_t kDispatchBytes[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x35, 0xee, 0x39, 0xe0};
 
