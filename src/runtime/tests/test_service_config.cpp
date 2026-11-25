@@ -29,6 +29,35 @@ using nevr::lifecycle::test::ResetAccessorInputs;
 using nevr::lifecycle::test::SetAccessorInputs;
 using nevr::lifecycle::test::ThrowAtAccessor;
 
+// network.upnp_port (#2801): a negative value is refused, never wrapped into the port range. The parent read it through a
+// 32-bit unsigned long on the PC target, where "-4294967295" is 1, so it was kept as port 1. A refused value leaves the port alone.
+TEST(UpnpPort, ANegativeValueIsRefusedAndNeverWrappedIntoThePortRange) {
+  constexpr unsigned short kUntouched = 0;
+  unsigned short port = kUntouched;
+  EXPECT_FALSE(NevrCfgParseUpnpPort("-4294967295", &port));
+  EXPECT_FALSE(NevrCfgParseUpnpPort("-1", &port));
+  EXPECT_EQ(port, kUntouched);
+}
+
+// Control, green on the parent by design: the port range's own bounds and the text that is no port are refused, and the
+// ends of the range are kept.
+TEST(UpnpPort, APortFromOneToSixtyFiveThousandFiveHundredThirtyFiveIsKeptAndTheBoundsAreRefused) {
+  constexpr unsigned short kUntouched = 0;
+  constexpr unsigned short kLowest = 1;
+  constexpr unsigned short kHighest = 65535;
+  unsigned short port = kUntouched;
+  EXPECT_TRUE(NevrCfgParseUpnpPort("1", &port));
+  EXPECT_EQ(port, kLowest);
+  EXPECT_TRUE(NevrCfgParseUpnpPort("65535", &port));
+  EXPECT_EQ(port, kHighest);
+  port = kUntouched;
+  EXPECT_FALSE(NevrCfgParseUpnpPort("0", &port));
+  EXPECT_FALSE(NevrCfgParseUpnpPort("65536", &port));
+  EXPECT_FALSE(NevrCfgParseUpnpPort("abc", &port));
+  EXPECT_FALSE(NevrCfgParseUpnpPort("", &port));
+  EXPECT_EQ(port, kUntouched);
+}
+
 constexpr const char* kConfig = R"YAML(
 version: "1"
 services:

@@ -71,6 +71,11 @@ bool NevrCfgSocialFacadeEnabled();
 /// false or perf (the result is then 0). Only readable after the CLI is parsed, as every config.yaml read.
 int NevrCfgFrameStatsMode(int* recognised);
 
+/// `network.upnp_port` (the flat key `upnp_port`, #2801): reads the port it names, 1 to 65535, into *port. Returns false and
+/// leaves *port alone when the value has no leading digit, names port 0, or is outside 1 to 65535 (a negative value is refused,
+/// never wrapped into the range). The caller keeps its default then.
+bool NevrCfgParseUpnpPort(const char* text, unsigned short* port);
+
 /// `network.join_hold_ms` as written in config.yaml (#1737, server/join_hold_rules.h ParseJoinHoldMs reads it),
 /// or null when the key is absent or empty. Interned. There is no flat key for it (the N133 map keeps its 35 entries).
 /// Only readable after the CLI is parsed, as every config.yaml read.

@@ -3,13 +3,15 @@
 #include "core/map_channel.h"
 
 #include <algorithm>
-#include <cstdlib>
+#include <cstdint>
+#include <limits>
 #include <mutex>
 #include <set>
 #include <utility>
 
 #include "core/map_groups.h"
 #include "core/map_request.h"
+#include "nevr/yaml_config.h"  // yaml_parse_decimal: the one reader of config integers (BootBudgetMs, #2801)
 
 namespace nevr_map_channel {
 
@@ -50,6 +52,18 @@ bool ReadKeys(const std::vector<std::string>& items, const char* config_key, boo
   return true;
 }
 
+// maps.boot_budget_ms: a whole number of milliseconds from 0 to UINT32's maximum. Any other value (a sign, text past the range,
+// no digit) is the default, 0: no limit. The value is read wide and range-checked before the cast, so a value out of range is
+// refused, never cut into it (#2801).
+constexpr std::uint32_t kNoBootLimit = 0;
+constexpr long long kBootBudgetMax = std::numeric_limits<std::uint32_t>::max();
+
+std::uint32_t BootBudgetMs(const std::string& text) {
+  long long value = 0;
+  if (!yaml_parse_decimal(text, value) || value < 0 || value > kBootBudgetMax) return kNoBootLimit;
+  return static_cast<std::uint32_t>(value);
+}
+
 }  // namespace
 
 const std::vector<nevr_maps::PinnedKey>& CompiledOfficialKeys() {
@@ -79,7 +93,7 @@ Settings ReadSettings(const ScalarLookup& value, const ListLookup& list, const s
   if (base.back() != '/') base += '/';
   s.base_url = base;
   s.channel = Trim(value("maps_channel"));
-  s.boot_budget_ms = static_cast<std::uint32_t>(std::strtoul(value("maps_boot_budget_ms").c_str(), nullptr, 10));
+  s.boot_budget_ms = BootBudgetMs(value("maps_boot_budget_ms"));
 
   std::vector<nevr_maps::PinnedKey> configured_official, author;
   if (!ReadKeys(list("maps_official_keys"), "maps.official_keys", true, &configured_official, &s) ||

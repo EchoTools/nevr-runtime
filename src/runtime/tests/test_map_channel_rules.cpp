@@ -6,8 +6,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
+
+#include "core/map_channel.h"
 
 namespace {
 
@@ -287,6 +290,38 @@ TEST(PreflightRefusal, AnUnsupportedGameBuildIsRefusedBeforeAMissingRoot) {
 TEST(PreflightRefusal, ASupportedBuildWithNoRootIsRefusedAndOtherwiseTheRunGoesOn) {
   EXPECT_EQ(PreflightRefusal(nevr_map_channel::Start::kRun, [] { return true; }, /*root_empty=*/true), BootRefusal::kNoRoot);
   EXPECT_EQ(PreflightRefusal(nevr_map_channel::Start::kRun, [] { return true; }, /*root_empty=*/false), BootRefusal::kNone);
+}
+
+// The maps.boot_budget_ms read (core/map_channel.cpp, #2801): a whole number of milliseconds from 0 to UINT32's maximum is the
+// budget; anything else is the default, 0 (no limit). Only the budget and the base URL that enables the read are set.
+nevr_map_channel::Settings BootBudgetSettings(const std::string& text) {
+  const nevr_map_channel::ScalarLookup scalars = [&text](const char* key) -> std::string {
+    if (std::string(key) == "maps_base_url") return "https://maps.test";
+    if (std::string(key) == "maps_boot_budget_ms") return text;
+    return "";
+  };
+  const nevr_map_channel::ListLookup lists = [](const char*) { return std::vector<std::string>(); };
+  return nevr_map_channel::ReadSettings(scalars, lists, {});
+}
+
+// #2801: a value past UINT32's range, or a negative one, was read through strtoul, which on the PC target is a 32-bit unsigned
+// long: "5000000000" and "-1" came back as ULONG_MAX, a budget, where the default is no limit.
+TEST(BootBudgetMs, ANegativeOrPastRangeValueIsNoLimitAndNeverACut) {
+  constexpr std::uint32_t kNoLimit = 0;
+  EXPECT_EQ(BootBudgetSettings("-1").boot_budget_ms, kNoLimit);
+  EXPECT_EQ(BootBudgetSettings("4294967296").boot_budget_ms, kNoLimit);
+  EXPECT_EQ(BootBudgetSettings("5000000000").boot_budget_ms, kNoLimit);
+}
+
+// Control, green on the parent by design: the budget in range is kept, and text that is no number is no limit.
+TEST(BootBudgetMs, AWholeNumberInUInt32IsTheBudgetAndTextIsNoLimit) {
+  constexpr std::uint32_t kNoLimit = 0;
+  constexpr std::uint32_t kBudget = 2500;
+  constexpr std::uint32_t kUInt32Max = std::numeric_limits<std::uint32_t>::max();
+  EXPECT_EQ(BootBudgetSettings("2500").boot_budget_ms, kBudget);
+  EXPECT_EQ(BootBudgetSettings(std::to_string(kUInt32Max)).boot_budget_ms, kUInt32Max);
+  EXPECT_EQ(BootBudgetSettings("abc").boot_budget_ms, kNoLimit);
+  EXPECT_EQ(BootBudgetSettings("").boot_budget_ms, kNoLimit);
 }
 
 }  // namespace

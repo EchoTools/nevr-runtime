@@ -443,11 +443,11 @@ UINT64 LoadLocalConfigHook(PVOID pGame) {
     Log(EchoVR::LogLevel::Info, "[NEVR.UPNP] config key upnp=%s -> enabled=%s",
         upnpVal ? upnpVal : "<absent>", g_upnpEnabled ? "true" : "false");
 
-    // upnp_port (external port override)
+    // upnp_port (external port override): a port from 1 to 65535 (NevrCfgParseUpnpPort, #2801). Any other value leaves
+    // g_upnpPort at its default.
     const CHAR* upnpPortVal = NevrCfgGetFlat("upnp_port");
     if (upnpPortVal != NULL && upnpPortVal[0] != '\0') {
-      UINT32 port = strtoul(upnpPortVal, nullptr, 10);
-      if (port > 0 && port <= 65535) g_upnpPort = (UINT16)port;
+      NevrCfgParseUpnpPort(upnpPortVal, &g_upnpPort);
     }
 
     // internal_ip override

@@ -28,6 +28,7 @@
 #include "core/logging.h"                 // Log()
 #include "core/nevr_config.h"
 #include "generated/nevr_builtin_defaults.h"  // build-tree only; values from config/public-defaults.env
+#include "nevr/yaml_config.h"  // yaml_parse_decimal: the one reader of config integers (NevrCfgParseUpnpPort, #2801)
 
 #ifdef NEVR_TEST_HOOKS
 #include "runtime/tests/service_config_test_hooks.h"
@@ -458,6 +459,20 @@ int NevrCfgFrameStatsMode(int* recognised) {
   const nevr_frame_stats::Mode mode = nevr_cfg::FrameStatsMode(NevrCfg(), &known);
   if (recognised != nullptr) *recognised = known ? 1 : 0;
   return static_cast<int>(mode);
+}
+
+// The lowest and highest port a UPnP mapping can name (network.upnp_port). Port 0 is no port.
+constexpr long long kUpnpPortMin = 1;
+constexpr long long kUpnpPortMax = 65535;
+
+// The value is read by the SDK's reader (yaml_parse_decimal, 64 bits) and range-checked before the cast, so a negative or
+// out-of-range value is refused, never wrapped into the port range (#2801).
+bool NevrCfgParseUpnpPort(const char* text, unsigned short* port) {
+  if (text == nullptr || port == nullptr) return false;
+  long long value = 0;
+  if (!yaml_parse_decimal(text, value) || value < kUpnpPortMin || value > kUpnpPortMax) return false;
+  *port = static_cast<unsigned short>(value);
+  return true;
 }
 
 const char* NevrCfgJoinHoldMs() {

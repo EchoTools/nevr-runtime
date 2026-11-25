@@ -107,13 +107,11 @@ static bool ReadableBool(const std::string& text) {
     return text == "true" || text == "yes" || text == "on" || text == "false" || text == "no" || text == "off";
 }
 
-// A value reads as an int exactly when the SDK's as_int does not fall back: at least one leading digit.
-static bool ReadableInt(const std::string& text) {
-    if (text.empty()) return false;
-    char* end = nullptr;
-    static_cast<void>(std::strtol(text.c_str(), &end, kDecimalBase));
-    return end != text.c_str();
-}
+// A value reads as an int, or as a uint32, exactly when the SDK's reader does not fall back. The SDK returns the fallback it
+// is given only when it refuses the text, so two different fallbacks give one answer exactly when the text reads. This asks
+// the SDK's own range checks, and keeps no second copy of them here (#2801).
+static bool ReadableInt(const YamlValue& v) { return v.as_int(0) == v.as_int(1); }
+static bool ReadableUint32(const YamlValue& v) { return v.as_uint32(0) == v.as_uint32(1); }
 
 // A truncate max_length reads as a positive decimal integer: std::from_chars must take the whole text (no trailing text,
 // no leading space) and the value must be above 0. `value` is written only when the text reads.
@@ -143,13 +141,13 @@ LogFilterConfig ParseYamlLogFilterConfig(const std::string& yaml_str) {
         if (!y.count(key)) return;
         const YamlValue& v = y.at(key);
         field = v.as_int(field);
-        if (!ReadableInt(v.str)) cfg.unreadable_keys.push_back(key);
+        if (!ReadableInt(v)) cfg.unreadable_keys.push_back(key);
     };
     auto read_uint32 = [&](const char* key, uint32_t& field) {
         if (!y.count(key)) return;
         const YamlValue& v = y.at(key);
         field = v.as_uint32(field);
-        if (!ReadableInt(v.str)) cfg.unreadable_keys.push_back(key);
+        if (!ReadableUint32(v)) cfg.unreadable_keys.push_back(key);
     };
 
     read_uint32("min_level", cfg.min_level);

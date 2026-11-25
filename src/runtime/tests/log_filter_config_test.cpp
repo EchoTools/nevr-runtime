@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -549,4 +550,28 @@ TEST(LogFilterConfig, DroppedRuleMessageCoversEveryNameTheParserWrites) {
     EXPECT_NE(nevr_log_filter_config::DroppedRuleMessage(name), "is not an item this filter reads; it is not applied")
         << name;
   }
+}
+
+// #2801: an integer past its field's type is refused by the SDK reader (as_int, as_uint32), so the field keeps its default,
+// and the key must be named in unreadable_keys. The readability test used strtol, which reads these values, so the key was
+// defaulted with nothing named.
+TEST(LogFilterConfig, AnIntegerPastItsFieldsTypeKeepsTheDefaultAndIsNamed) {
+  const LogFilterConfig want = MakeDefaultConfig();
+  const LogFilterConfig int_past = ParseYamlLogFilterConfig("max_line_length: 2147483648\n");
+  EXPECT_EQ(int_past.max_line_length, want.max_line_length);
+  EXPECT_EQ(int_past.unreadable_keys, (std::vector<std::string>{"max_line_length"}));
+  for (const char* text : {"-1", "4294967296"}) {
+    SCOPED_TRACE(text);
+    const LogFilterConfig cfg = ParseYamlLogFilterConfig(std::string("min_level: ") + text + "\n");
+    EXPECT_EQ(cfg.min_level, want.min_level);
+    EXPECT_EQ(cfg.unreadable_keys, (std::vector<std::string>{"min_level"}));
+  }
+}
+
+// Control, green on the parent by design: the limits of each type are read and named nowhere, so the fix does not refuse them.
+TEST(LogFilterConfig, AnIntegerAtItsFieldsLimitIsReadAndNotNamed) {
+  const LogFilterConfig cfg = ParseYamlLogFilterConfig("max_line_length: 2147483647\nmin_level: 4294967295\n");
+  EXPECT_EQ(cfg.max_line_length, std::numeric_limits<int>::max());
+  EXPECT_EQ(cfg.min_level, std::numeric_limits<uint32_t>::max());
+  EXPECT_TRUE(cfg.unreadable_keys.empty());
 }
