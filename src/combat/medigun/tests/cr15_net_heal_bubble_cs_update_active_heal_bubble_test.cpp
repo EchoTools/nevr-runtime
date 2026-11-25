@@ -1,3 +1,8 @@
+// Grade: REVIEW, not proven (masked 0.7077; nevr-pm cites 0.708; strict 0.685), ruling nevr-pm J420 (standing). B008 row 7l.
+// Unproven on J543/J608/J610 terms; the proof of the whole body is owed as v6.21.0 debt. Its PC binding is debt too: the radius
+// test at PC RVA 0xd6dcc6 is replaced by a full reconstruction only at cutover (ADR 0038 and 0051 rule 3; never a code cave).
+// The decisions the header and comments state (1: the radius; 2: the ordered lerp; 3: the balance lookup; 4: main thread or queue) map to
+// the cases named in the commit message. Decision 2's NaN case and decision 3's lock-set case are added by that commit.
 // cr15_net_heal_bubble_cs_update_active_heal_bubble_test: the REVIEW-grade body of
 // NRadEngine::NRadGame::CR15NetHealBubbleCS::UpdateActiveHealBubble (src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp),
 // run on fake objects. The body is included, not linked. Every out-of-line member the body calls and does not define is defined
@@ -11,6 +16,7 @@
 // `!= 0` is never taken; the test covers the `== 0` side only.
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -1845,4 +1851,30 @@ TEST(HealBubbleActiveUpdate, ZeroTimeToMaxWithNegativeTimerDoesNotLerp)
     RunOnce();
     ASSERT_EQ(fx::adds.size(), 1u);
     EXPECT_EQ(fx::adds[0].amount, kHealedAmountInside);
+}
+
+// Decision 2 of the source's header ("behaviour fixed on the way": the heal lerp tests !(currenttimer >= timetomaxheal), the ordered
+// form). A NaN timer is not at the maximum for that compare, so the lerp runs and the amount is NaN. The < form is false for NaN and
+// would leave the amount unlerped: this case is the one that tells the two apart.
+TEST(HealBubbleActiveUpdate, Decision2NaNTimerLerpsBecauseTheCompareIsOrdered)
+{
+    fx::Build();
+    fx::bubble_ci[0].timetomaxheal = kTimeToMaxHeal;
+    fx::bubble_ci[0].currenttimer = std::numeric_limits<float>::quiet_NaN();
+    RunOnce();
+    ASSERT_EQ(fx::adds.size(), 1u);
+    EXPECT_TRUE(std::isnan(fx::adds[0].amount)) << "the ordered compare lerps a NaN timer, so the amount is NaN";
+}
+
+// Decision 3 of the source's header comments (BalanceJson, "inlined"): with the balance lock set, every occlusion flag's lookup falls
+// back to CJsonConfigCS, keyed by the settings key; the locked table is not read.
+TEST(HealBubbleActiveUpdate, Decision3LockSetFallsBackToConfigForEveryFlag)
+{
+    fx::Build();
+    DAT_038af764.balancelock = 1;
+    RunOnce();
+    ASSERT_EQ(fx::fallback_names.size(), 4u) << "one config fallback per occlusion flag";
+    for (std::uint64_t name : fx::fallback_names) {
+        EXPECT_EQ(name, static_cast<std::uint64_t>(DAT_038af764.settingskey.value)) << "keyed by the settings key";
+    }
 }
