@@ -272,6 +272,24 @@ func TestPlantedTipWithoutEvidenceIsRefusedBeforeTheTests(t *testing.T) {
 	}
 }
 
+// The tip's author is the user: a trailer that names the author's own address is refused before the tests, and nothing
+// is pushed. The address is read back from the commit, and the amend keeps the commit's author.
+func TestTheTipsAuthorTrailerIsRefusedBeforeTheTests(t *testing.T) {
+	r := setup(t)
+	r.commit(r.wt, "e.txt", "fix: self"+evidenceBody)
+	author := strings.TrimSpace(r.git(r.wt, "log", "-1", "--format=%ae", "HEAD"))
+	r.git(r.wt, "commit", "-q", "--amend", "--no-gpg-sign", "--cleanup=whitespace", "-m",
+		"fix: self"+evidenceBody+"\n\nCo-Authored-By: nevr-runtime-engineer <agents@sprock.io>\nCo-Authored-By: Self <"+author+">")
+	before := r.originMain()
+	code, errText := r.land(r.wt, "-review", r.mergeReview(), "-test", "true")
+	if code != exitEvidenceMissing || !strings.Contains(errText, "the author is not a co-author") {
+		t.Fatalf("code %d: %s", code, errText)
+	}
+	if r.originMain() != before {
+		t.Fatal("a commit whose trailer names its author was pushed")
+	}
+}
+
 // writeReview writes a review report whose verdict line is "Verdict: <verdict> <sha>" and returns its path.
 func (r *repos) writeReview(verdict, sha string) string {
 	r.t.Helper()

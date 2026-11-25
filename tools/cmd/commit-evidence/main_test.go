@@ -103,13 +103,16 @@ func TestBadFlags(t *testing.T) {
 	}
 }
 
-// Green on the tree: a real landed commit that carries the sections.
+// Green on the tree: a real commit on origin/main that carries the sections and exactly one agent trailer, and no trailer
+// that names a model or the author. The pin is on origin/main, so the test runs in any clone of the repository. Landed
+// history is not rewritten: commits that name a model or the author in a trailer are refused by the rule and not pinned.
 func TestRealCommitOfTheTreePasses(t *testing.T) {
-	if _, err := exec.Command("git", "-C", "../../..", "rev-parse", "c60eba00").Output(); err != nil {
-		t.Skip("commit c60eba00 is not in this clone")
+	const rev = "5e2c366d6"
+	if _, err := exec.Command("git", "-C", "../../..", "rev-parse", rev).Output(); err != nil {
+		t.Skip("commit " + rev + " is not in this clone")
 	}
 	var o, e bytes.Buffer
-	if code := execute([]string{"-repo", "../../..", "-rev", "c60eba00"}, &o, &e); code != 0 {
+	if code := execute([]string{"-repo", "../../..", "-rev", rev}, &o, &e); code != 0 {
 		t.Fatalf("code %d: %s%s", code, o.String(), e.String())
 	}
 }
@@ -132,6 +135,56 @@ func TestARunIsRecordedInTheToolsLog(t *testing.T) {
 }
 
 const noIssueReason = "one-shot cleanup with no issue behind it"
+
+// A model's trailer beside the agent's is refused in the tool's own output form: a "missing:" line that quotes the line.
+func TestAModelTrailerIsRefusedAsAMissingLine(t *testing.T) {
+	const modelLine = "Co-Authored-By: Claude Haiku 5.5 <agents@sprock.io>"
+	msg := strings.Replace(good, "Co-Authored-By: A <a@example.org>", "Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>\n"+modelLine, 1)
+	code, out := runOn(t, msg)
+	if code != 1 || !strings.Contains(out, "missing: a Co-Authored-By trailer names a model") || !strings.Contains(out, "\""+modelLine+"\"") {
+		t.Fatalf("code %d: %s", code, out)
+	}
+}
+
+// commitBy makes a commit with the given author address and message in a throwaway repository and returns its directory.
+// The message is written with --cleanup=whitespace, so its "## " headings survive.
+func commitBy(t *testing.T, author, msg string) string {
+	t.Helper()
+	dir := t.TempDir()
+	mp := filepath.Join(dir, "msg")
+	if err := os.WriteFile(mp, []byte(msg), filePerm); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL="+author,
+		"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL="+author)
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"commit", "-q", "--allow-empty", "--no-gpg-sign", "--cleanup=whitespace", "-F", mp},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return dir
+}
+
+// The -rev mode reads the author from the commit: a trailer naming that author is refused there, and a commit whose only
+// other trailers are an agent and a person's credit is accepted.
+func TestRevModeReadsTheAuthorFromTheCommit(t *testing.T) {
+	self := strings.Replace(good, "Co-Authored-By: A <a@example.org>", "Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>\nCo-Authored-By: Andrew Bates <a@sprock.io>", 1)
+	var o, e bytes.Buffer
+	if code := execute([]string{"-repo", commitBy(t, "a@sprock.io", self), "-rev", "HEAD"}, &o, &e); code != 1 || !strings.Contains(o.String(), "the author is not a co-author") {
+		t.Fatalf("own address: code %d: %s%s", code, o.String(), e.String())
+	}
+	credit := strings.Replace(good, "Co-Authored-By: A <a@example.org>", "Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>\nCo-Authored-By: Jane <12345+jane@users.noreply.github.com>", 1)
+	o.Reset()
+	e.Reset()
+	if code := execute([]string{"-repo", commitBy(t, "a@sprock.io", credit), "-rev", "HEAD"}, &o, &e); code != 0 {
+		t.Fatalf("person credit: code %d: %s%s", code, o.String(), e.String())
+	}
+}
 
 func TestNoIssueTrailerPassesAndNeedsAReason(t *testing.T) {
 	for _, kind := range []string{"fix", "feat"} {

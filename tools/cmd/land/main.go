@@ -277,11 +277,12 @@ func run(ctx context.Context, args []string, env []string, stdout, stderr io.Wri
 			log.Info("land_nothing", "outcome", "nothing_to_land")
 			return 8
 		}
-		msg, err := l.git(top, "log", "-1", "--format=%B", "HEAD")
+		out, err := l.git(top, "log", "-1", "--format=%ae%n%B", "HEAD")
 		if err != nil {
 			return failed(err)
 		}
-		if missing := evidence.Missing(msg); len(missing) > 0 {
+		author, msg := evidence.SplitAuthor(out)
+		if missing := evidence.MissingAuthored(msg, author); len(missing) > 0 {
 			log.Warn("land_evidence_missing", "outcome", "evidence_missing", "missing", missing)
 			fmt.Fprintf(stderr, "land: the tip commit's message lacks its evidence; nothing was pushed (skill landed-commit-evidence):\n  %s\n",
 				strings.Join(missing, "\n  "))
