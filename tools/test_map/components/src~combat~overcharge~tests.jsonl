@@ -4,4 +4,4 @@
 {"file":"src/combat/overcharge/tests/process_damage_server_targets_test.cmake","tests":["gtest:test_process_damage_server_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/process_damage_server_targets_test.cpp","tests":["gtest:test_process_damage_server_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/process_damage_server_test.cmake","tests":["gtest:test_process_damage_server","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/overcharge/tests/process_damage_server_test.cpp","tests":["gtest:test_process_damage_server","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/overcharge/tests/process_damage_server_test.cpp","tests":["gtest:test_process_damage_server","go:internal/runtimebindings","pytest:test_naming_inventory","pytest:test_werror_live"]}

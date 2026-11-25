@@ -1,4 +1,4 @@
 {"component":"src/combat/overcharge","dir":"src/combat/overcharge"}
 {"file":"src/combat/overcharge/overcharge_rules.h","tests":["gtest:test_overcharge_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/overcharge/process_damage_server.cpp","tests":["gtest:test_process_damage_server","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/overcharge/process_damage_server.cpp","tests":["gtest:test_process_damage_server","go:internal/runtimebindings","pytest:test_naming_inventory","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/process_damage_server_targets.h","tests":["gtest:test_process_damage_server","gtest:test_process_damage_server_targets","go:internal/runtimebindings","pytest:test_werror_live"]}

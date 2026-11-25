@@ -3,6 +3,7 @@
 {"file":"src/combat/drone/drone_follow_targets.h","tests":["gtest:test_drone_follow_targets","gtest:test_follow_player_update","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_kill_targets.h","tests":["gtest:test_deferred_enable_component","gtest:test_drone_kill_targets","gtest:test_emit_on_death","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_killed_rules.h","tests":["gtest:test_drone_killed_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/drone/drone_muzzle_rules.h","tests":["gtest:test_drone_muzzle_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_muzzle_targets.h","tests":["gtest:test_drone_muzzle_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_observer_rules.h","tests":["gtest:test_drone_observer_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_observer_targets.h","tests":["gtest:test_drone_observer_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
