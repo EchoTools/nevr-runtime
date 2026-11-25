@@ -1,0 +1,3 @@
+{"component":"tools/cmd/combat-publish","dir":"tools/cmd/combat-publish"}
+{"file":"tools/cmd/combat-publish/main.go","tests":["go:cmd/combat-publish","go:cmd/guard-proof"]}
+{"file":"tools/cmd/combat-publish/main_test.go","tests":["go:cmd/combat-publish","go:cmd/guard-proof"]}
