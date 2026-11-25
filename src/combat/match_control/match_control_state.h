@@ -13,8 +13,9 @@
 // is accepted and has no effect: no announcement and no token, as in veilnet.cpp (`g_map_want`, `g_map_announce`, `g_map_leaving`).
 //
 // Platform-free: the standard library and the two codecs this header builds on (match_control_asks_rules.h, which carries the
-// announce header too). It writes no log line (S16 logs the refusals and the changes) and holds no clock: the resume countdown of
-// PAUSE is the binding's, so this state stops at RESUMING. A session's generation is handed in (ObserveSession).
+// announce header too). It writes no log line (S16 logs the refusals and the changes) and holds no clock: the binding stores the
+// end ResumeEndsAt gives when an ask leaves the state RESUMING, and calls ResumeEnded once ResumeDue says it is over. A session's
+// generation is handed in (ObserveSession).
 // The runtime's own header (src/runtime/combat/match_type.h) names a privacy the same way; this state's ClassifyGameType is the
 // combat core's copy, which the binding will use once it is on this header (see the seam's note).
 
@@ -30,6 +31,13 @@ namespace nevr_combat::match_control {
 
 // The rate every new session starts at (ADR 0050 section 5; src/runtime/combat/rules_state.h, kRateDefault: x1, 4 quarters).
 inline constexpr std::uint32_t kRateDefault = 4;
+
+// PAUSE's resume countdown (veilnet.cpp RESUME_MS, 5000 ms): from the ask that leaves the state RESUMING to the round going on.
+// The state holds no clock. The binding stores ResumeEndsAt(now) when an ask leaves the state RESUMING, and calls ResumeEnded
+// once ResumeDue(now, that end) holds (veilnet.cpp ApplyPause: `GetTickCount64() >= g_resume_at`).
+inline constexpr std::uint64_t kResumeMs = 5000;
+inline constexpr std::uint64_t ResumeEndsAt(std::uint64_t nowMs) { return nowMs + kResumeMs; }
+inline constexpr bool ResumeDue(std::uint64_t nowMs, std::uint64_t endsAtMs) { return nowMs >= endsAtMs; }
 
 // A match's privacy from its game type (veilnet.cpp's SessionPrivacy; the runtime's match_type.h names the same three values).
 // The names differ from nevr_combat::MatchPrivacy on purpose: the runtime header of that name may be in the same translation unit.
@@ -174,6 +182,34 @@ class MatchControlState {
     m.payloadSpeed = payloadSpeed_;
     m.roundTotalS = ctx.roundTotalS;
     return m;
+  }
+
+  // The countdown is over: RESUMING goes to OFF and the round goes on (veilnet.cpp ApplyPause, `g_paused = PAUSE_OFF`). The rules body
+  // is due when the state moved; from any other state nothing is due and nothing moves.
+  std::optional<RulesMessage> ResumeEnded(const AskContext& ctx) {
+    if (pause_ != PauseState::kResuming) return std::nullopt;
+    pause_ = PauseState::kOff;
+    return Snapshot(ctx);
+  }
+
+  // The payload rule's tick (veilnet.cpp ApplyPayload, its queued-pause lines). A queue is dropped when the match is not a payload map
+  // or the pause is no longer off: Cat drops it with no relay, and this state announces the change (ADR 0050 section 7: a rules body on
+  // each change of the state). A queue starts the pause at the first checkpoint the caller reports (`checkpointReached`: a checkpoint
+  // since the queue was last asked; the binding keeps Cat's g_pause_queue_base and g_checkpoint_hits for it). A started pause clears
+  // the queue. Returns the rules body when the queue or the pause moved.
+  std::optional<RulesMessage> PayloadTick(const AskContext& ctx, bool checkpointReached) {
+    bool moved = false;
+    if (pauseQueued_ && (!ctx.payloadMap || pause_ != PauseState::kOff)) {
+      pauseQueued_ = false;
+      moved = true;
+    }
+    if (pauseQueued_ && checkpointReached) {
+      pauseQueued_ = false;
+      pause_ = PauseState::kOn;
+      moved = true;
+    }
+    if (!moved) return std::nullopt;
+    return Snapshot(ctx);
   }
 
   bool On() const { return on_; }

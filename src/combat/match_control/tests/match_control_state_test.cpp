@@ -389,6 +389,110 @@ TEST(MatchControlStatePause, ResumingWithAPayloadWaitStillGoesOnAtOnce) {
   EXPECT_FALSE(s.PauseQueued());
 }
 
+// ---- PAUSE's resume countdown (veilnet.cpp RESUME_MS and ApplyPause) and the queued payload pause (veilnet.cpp ApplyPayload)
+
+// RESUME_MS of veilnet.cpp (line 577), and the tick the countdown starts at.
+constexpr std::uint64_t kStockResumeMs = 5000;
+constexpr std::uint64_t kResumeStartMs = 1000;
+
+mc::AskContext PayloadMapCtx(bool waitsForCheckpoint) {
+  mc::AskContext ctx = PrivateCtx();
+  ctx.payloadMap = true;
+  ctx.pauseWaitsForCheckpoint = waitsForCheckpoint;
+  return ctx;
+}
+
+TEST(MatchControlStatePauseClock, TheCountdownIsTheStockFiveSeconds) {
+  EXPECT_EQ(mc::kResumeMs, kStockResumeMs);
+  EXPECT_EQ(mc::ResumeEndsAt(kResumeStartMs), kResumeStartMs + kStockResumeMs);
+}
+
+TEST(MatchControlStatePauseClock, TheCountdownIsDueOnlyAtItsEnd) {
+  const std::uint64_t ends = mc::ResumeEndsAt(kResumeStartMs);
+  EXPECT_FALSE(mc::ResumeDue(ends - 1, ends));
+  EXPECT_TRUE(mc::ResumeDue(ends, ends));
+  EXPECT_TRUE(mc::ResumeDue(ends + 1, ends));
+}
+
+TEST(MatchControlStatePauseClock, TheCountdownEndsResumingInOffAndAnnouncesIt) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  s.Ask(PauseAsk(true), PrivateCtx());
+  s.Ask(PauseAsk(false), PrivateCtx());
+  ASSERT_EQ(s.Pause(), mc::PauseState::kResuming);
+  const std::optional<mc::RulesMessage> due = s.ResumeEnded(PrivateCtx());
+  ASSERT_TRUE(due.has_value());
+  EXPECT_EQ(due->pause, mc::PauseState::kOff);
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);
+  EXPECT_FALSE(s.ResumeEnded(PrivateCtx()).has_value());  // the countdown ends once
+}
+
+TEST(MatchControlStatePauseClock, NoCountdownEndsFromRunningOrPaused) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  EXPECT_FALSE(s.ResumeEnded(PrivateCtx()).has_value());  // running
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);
+  s.Ask(PauseAsk(true), PrivateCtx());
+  EXPECT_FALSE(s.ResumeEnded(PrivateCtx()).has_value());  // paused: no countdown is running
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOn);
+}
+
+TEST(MatchControlStatePayloadTick, AQueuedPauseStartsAtTheFirstCheckpointAndAnnouncesIt) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  const mc::AskContext ctx = PayloadMapCtx(/*waitsForCheckpoint=*/true);
+  s.Ask(PauseAsk(true), ctx);
+  ASSERT_TRUE(s.PauseQueued());
+  EXPECT_FALSE(s.PayloadTick(ctx, /*checkpointReached=*/false).has_value());  // no checkpoint: still queued
+  EXPECT_TRUE(s.PauseQueued());
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);
+  const std::optional<mc::RulesMessage> moved = s.PayloadTick(ctx, /*checkpointReached=*/true);
+  ASSERT_TRUE(moved.has_value());
+  EXPECT_EQ(moved->pause, mc::PauseState::kOn);
+  EXPECT_FALSE(moved->pauseQueued);
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOn);
+  EXPECT_FALSE(s.PauseQueued());
+}
+
+TEST(MatchControlStatePayloadTick, AQueueIsDroppedWhenTheMatchIsNoLongerAPayloadMap) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  s.Ask(PauseAsk(true), PayloadMapCtx(/*waitsForCheckpoint=*/true));
+  ASSERT_TRUE(s.PauseQueued());
+  const std::optional<mc::RulesMessage> dropped = s.PayloadTick(PrivateCtx(), /*checkpointReached=*/true);
+  ASSERT_TRUE(dropped.has_value());
+  EXPECT_FALSE(dropped->pauseQueued);
+  EXPECT_EQ(dropped->pause, mc::PauseState::kOff);
+  EXPECT_FALSE(s.PauseQueued());
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);  // a checkpoint starts nothing once the queue is gone
+}
+
+TEST(MatchControlStatePayloadTick, AQueueNoLongerNeededIsDroppedAndTheOnPauseStays) {
+  // A pause asked without the wait (the payload is held) turns the pause on while an earlier queue is still set (Cat's queue
+  // is not cleared by an ask). The tick drops the queue and leaves the pause on.
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  s.Ask(PauseAsk(true), PayloadMapCtx(/*waitsForCheckpoint=*/true));
+  ASSERT_TRUE(s.PauseQueued());
+  s.Ask(PauseAsk(true), PayloadMapCtx(/*waitsForCheckpoint=*/false));
+  ASSERT_EQ(s.Pause(), mc::PauseState::kOn);
+  ASSERT_TRUE(s.PauseQueued());
+  const std::optional<mc::RulesMessage> moved = s.PayloadTick(PayloadMapCtx(/*waitsForCheckpoint=*/false), /*checkpointReached=*/false);
+  ASSERT_TRUE(moved.has_value());
+  EXPECT_FALSE(s.PauseQueued());
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOn);
+}
+
+TEST(MatchControlStatePayloadTick, WithNoQueueNothingMoves) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  EXPECT_FALSE(s.PayloadTick(PayloadMapCtx(/*waitsForCheckpoint=*/true), /*checkpointReached=*/true).has_value());
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);
+  EXPECT_FALSE(s.PauseQueued());
+}
+
+TEST(MatchControlStatePayloadTick, AResetDropsTheQueueSoACheckpointStartsNothing) {
+  mc::MatchControlState s(/*matchControlOn=*/true);
+  s.Ask(PauseAsk(true), PayloadMapCtx(/*waitsForCheckpoint=*/true));
+  s.Reset();
+  EXPECT_FALSE(s.PayloadTick(PayloadMapCtx(/*waitsForCheckpoint=*/true), /*checkpointReached=*/true).has_value());
+  EXPECT_EQ(s.Pause(), mc::PauseState::kOff);
+}
+
 // ---- The round total in the announcement (ADR 0050 section 5: finite, 0 to kRoundSecondsMax, a 32-bit float)
 
 TEST(MatchControlStateRoundTotal, BoundsAreAcceptedAndAnnounced) {
