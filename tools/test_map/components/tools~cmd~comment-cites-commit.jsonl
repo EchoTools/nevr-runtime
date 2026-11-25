@@ -1,0 +1,3 @@
+{"component":"tools/cmd/comment-cites-commit","dir":"tools/cmd/comment-cites-commit"}
+{"file":"tools/cmd/comment-cites-commit/main.go","tests":["go:cmd/comment-cites-commit","go:cmd/guard-proof"]}
+{"file":"tools/cmd/comment-cites-commit/main_test.go","tests":["go:cmd/comment-cites-commit","go:cmd/guard-proof"]}

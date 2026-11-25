@@ -83,6 +83,23 @@
    ]
   },
   {
+   "name": "walk-cmd-comment-cites-commit",
+   "globs": [
+    "src/**/*.h",
+    "src/**/*.hpp",
+    "src/**/*.cpp",
+    "src/**/*.cc",
+    "src/**/*.c",
+    "src/**/*.inc",
+    "src/**/*.inl",
+    "sdk/**/*.h",
+    "sdk/**/*.hpp"
+   ],
+   "tests": [
+    "go:cmd/comment-cites-commit"
+   ]
+  },
+  {
    "name": "walk-internal-questwiring",
    "globs": [
     "**"

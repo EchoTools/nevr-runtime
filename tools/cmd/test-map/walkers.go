@@ -728,7 +728,9 @@ type goWalk struct {
 // goWalks declares each package under tools/ whose Go text walks a tree. A package with a walk call that is not here fails
 // the generator: whether the walk reads the repository, and which files, is a decision a person makes here.
 var goWalks = map[string]goWalk{
-	"cmd/one-home":         {scanner: "one-home", why: "reads every tracked Markdown file"},
+	"cmd/one-home": {scanner: "one-home", why: "reads every tracked Markdown file"},
+	"cmd/comment-cites-commit": {globs: []string{"src/**/*.h", "src/**/*.hpp", "src/**/*.cpp", "src/**/*.cc", "src/**/*.c", "src/**/*.inc", "src/**/*.inl", "sdk/**/*.h", "sdk/**/*.hpp"},
+		why: "reads the comments of every tracked C-family source file under src/ and sdk/"},
 	"internal/policy":      {scanner: "go-policy", why: "reads every tracked tools/*.py and tools/*.go"},
 	"internal/questwiring": {globs: []string{"**"}, why: "deleted_plugin_name_test reads every tracked file, and its other tests read src/quest, docs and tools/internal"},
 	"internal/testshelf": {globs: []string{"src/**/*.cpp", "src/**/*.cc", "src/**/*.h", "src/quest/host_tests/**/*.cmake", "src/quest/host_tests/**/CMakeLists.txt"},
