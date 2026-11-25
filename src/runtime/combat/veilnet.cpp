@@ -2730,7 +2730,7 @@ void Uninstall() {
     }
     DetourTransactionCommit();
     // #2876 (B1): the port's binding is EquipInit's one owner (ADR 0039); it is removed once the transaction has committed.
-    if (g_real_slot[0]) nevr_combat_equipment::equip_init::Remove();
+    nevr_combat_equipment::equip_init::Remove();
     g_real_dispatch = nullptr; g_real_dce = nullptr; g_real_dce_inner = g_real_dce_inner2 = nullptr;
     g_real_setalpha = nullptr; g_real_settext = nullptr;
     g_real_apply_item = g_real_load_apply = nullptr;

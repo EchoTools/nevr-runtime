@@ -35,7 +35,7 @@ func TestEquipInitIsInstalledOnceFromVeilnetsStart(t *testing.T) {
 // The address and its pins belong to the port's files alone: no other PC runtime or combat source names them in code.
 func TestEquipInitAddressHasNoOtherPCWriter(t *testing.T) {
 	t.Parallel()
-	pins := []string{"kEquipInitRva", "kEquipInitVa", "kEquipInitPrologue", "EQUIP_INIT_RVA", "0xcf5e60"}
+	pins := []string{"kEquipInitRva", "kEquipInitVa", "kEquipInitPrologue", "EQUIP_INIT_RVA", "0xcf5e60", "0x140cf5e60"}
 	for _, dir := range []string{"src/runtime", "src/combat"} {
 		err := filepath.WalkDir(filepath.Join(root(t), dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -83,5 +83,5 @@ func TestUninstallRemovesTheBindingAfterTheTransactionCommits(t *testing.T) {
 	ordered(t, "Uninstall", body(t, code(t, veilnet), "void Uninstall() {"),
 		"nevr_equipment_refire::SetSlotFilter(nullptr);",
 		"DetourTransactionCommit();",
-		"if (g_real_slot[0]) nevr_combat_equipment::equip_init::Remove();")
+		"\n    nevr_combat_equipment::equip_init::Remove();")
 }
