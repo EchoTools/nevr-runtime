@@ -20,6 +20,7 @@
 {"file":"docs/quest/combat/instmodel.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/item_use.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/levelname.md","tests":["go:cmd/standards-audit","go:internal/questwiring"]}
+{"file":"docs/quest/combat/match_control_messages.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/memsys.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/meshstep.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/music.md","none":"documentation: only the scanners read it"}

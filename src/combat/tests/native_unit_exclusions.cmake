@@ -6,4 +6,5 @@ set(NEVR_NATIVE_UNIT_EXCLUSIONS
   "item_use_relay_binding_test|needs the PC edge (nevr_combat, combat_host_windows.cpp, <winsock2.h>); not host-compilable"
   "loc_script_binding_test|a Windows-only binding test (runtime/combat/bindings/loc_script.cpp includes <windows.h>), not host-compilable, runs under Wine (just test-auth-unit) and passed in the quick check"
   "equip_init_test|needs the PC binding of EquipInit (equip_init.cpp, <windows.h>, MinHook and the runtime's hook manager) on a fake image; not host-compilable"
+  "match_control_messages_binding_test|includes the PC binding (match_control_messages.cpp) that calls the Windows edge (combat_host_windows.h, nevr_combat) and includes <winsock2.h> and <windows.h>, winsock2.h: No such file or directory on the host compiler, not host-compilable"
 )

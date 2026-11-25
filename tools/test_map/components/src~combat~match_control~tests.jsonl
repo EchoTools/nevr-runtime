@@ -7,6 +7,12 @@
 {"file":"src/combat/match_control/tests/match_control_announce_rules_test.cpp","tests":["gtest:test_match_control_announce_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/match_control_asks_rules_test.cmake","tests":["gtest:test_match_control_asks_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/match_control_asks_rules_test.cpp","tests":["gtest:test_match_control_asks_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_binding_test.cmake","tests":["gtest:test_match_control_messages_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_binding_test.cpp","tests":["gtest:test_match_control_messages_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_rules_test.cmake","tests":["gtest:test_match_control_messages_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_rules_test.cpp","tests":["gtest:test_match_control_messages_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_test.cmake","tests":["gtest:test_match_control_messages","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/match_control_messages_test.cpp","tests":["gtest:test_match_control_messages","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/match_control_state_test.cmake","tests":["gtest:test_match_control_state","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/match_control_state_test.cpp","tests":["gtest:test_match_control_state","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/orb_pause_binding_test.cmake","tests":["gtest:test_orb_pause_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
