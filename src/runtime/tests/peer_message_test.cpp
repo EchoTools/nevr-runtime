@@ -605,6 +605,48 @@ TEST_F(PeerMessage, TheEleventhTypedMessageFromOnePeerInAWindowIsNotDeliveredAnd
   EXPECT_EQ(Count("dropped_before=1"), 1) << "the next taken line carries the count of the one dropped";
 }
 
+// A combat type is bounded per (peer, type) (ADR 0050 section 7): a medigun beam takes twenty in a window, where the plugins' shared
+// bound would take ten.
+constexpr std::uint64_t kMedigunBeamType = EchoVR::CSymbol64Hash("nevr_combat_medigun_beam");
+static_assert(kMedigunBeamType == 0xb18c5cafeb0d9eb9ULL, "ADR 0050 section 4, row 7");
+
+TEST_F(PeerMessage, ATypedMedigunBeamIsTakenUpToItsOwnBoundAndTheOneAfterIsDroppedAndCounted) {
+  BecomeServer({kPeerA}, "S1");
+  pm::SetClockForTest(&FakeNow);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kMedigunBeamType, &RecordTyped, kTypedUser, pm::kMedigunBeamRate),
+            pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  g_typedCalls.clear();
+  g_lines.clear();
+  const std::string bytes = TypedBytes(kMedigunBeamType);
+  for (std::uint32_t i = 0; i < pm::kMedigunBeamPerWindow; ++i) Deliver(bytes, kPeerA);
+  EXPECT_EQ(g_typedCalls.size(), static_cast<std::size_t>(pm::kMedigunBeamPerWindow)) << "every beam up to the bound is delivered";
+  Deliver(bytes, kPeerA);
+  EXPECT_EQ(g_typedCalls.size(), static_cast<std::size_t>(pm::kMedigunBeamPerWindow)) << "the beam past the bound is not delivered";
+  EXPECT_EQ(Count("message refused"), 0) << "a dropped beam is counted, not refused";
+
+  g_fakeNowMs += kClockPastWindowMs;
+  g_lines.clear();
+  Deliver(bytes, kPeerA);
+  ASSERT_EQ(g_typedCalls.size(), static_cast<std::size_t>(pm::kMedigunBeamPerWindow) + 1);
+  EXPECT_EQ(Count("dropped_before=1"), 1) << "the next taken beam carries the count of the one dropped";
+}
+
+// On a client a combat message from its authority is not dropped for rate (ADR 0050 section 7): the server is the authority.
+TEST_F(PeerMessage, ATypedMedigunBeamFromTheAuthorityIsNotDroppedForRateOnAClient) {
+  InstallFakeAuthorityPeer(true);
+  ASSERT_EQ(pm::Dispatch().Register(kTypedOwner, kMedigunBeamType, &RecordTyped, kTypedUser, pm::kMedigunBeamRate),
+            pm::RegisterResult::kOk);
+  pm::Poll(kFirstPollUs);
+  g_typedCalls.clear();
+  g_lines.clear();
+  const std::string bytes = TypedBytes(kMedigunBeamType);
+  const std::size_t beams = static_cast<std::size_t>(pm::kMedigunBeamPerWindow) + 1;
+  for (std::size_t i = 0; i < beams; ++i) Deliver(bytes, kAuthority);
+  EXPECT_EQ(g_typedCalls.size(), beams) << "every beam from the authority is delivered, past the server's bound";
+  EXPECT_EQ(Count("dropped_before"), 0) << "a client counts no beam it takes";
+}
+
 TEST_F(PeerMessage, ResetForTestForgetsWhatTheTypedBoundHeldSoOneCaseDoesNotStarveTheNext) {
   BecomeServer({kPeerA}, "S1");
   pm::SetClockForTest(&FakeNow);

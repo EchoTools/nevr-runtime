@@ -315,3 +315,167 @@ TEST(PeerDispatchDeliver, HandlerRemovesItsOwnOwnerWithoutDeadlock) {
   EXPECT_EQ(r.removed, kOwnerAHandlers - 1);
   EXPECT_FALSE(table.Has(kTypeA));
 }
+
+// ---- The rate of a typed message: a combat type per (peer, type), every other type the shared per-peer bound (ADR 0050 section 7) ----
+
+namespace {
+
+// The combat ids are the ADR's: CSymbol64 of each name, held to the literal ADR 0050 section 4 records for it.
+constexpr std::uint64_t kCombatItemUseType = EchoVR::CSymbol64Hash("nevr_combat_item_use");
+constexpr std::uint64_t kMedigunBeamType = EchoVR::CSymbol64Hash("nevr_combat_medigun_beam");
+constexpr std::uint64_t kOverchargeLinkType = EchoVR::CSymbol64Hash("nevr_combat_overcharge_link");
+constexpr std::uint64_t kOverchargeUnlinkType = EchoVR::CSymbol64Hash("nevr_combat_overcharge_unlink");
+static_assert(kCombatItemUseType == 0x901a325648d9e307ULL, "ADR 0050 section 4, row 1");
+static_assert(kMedigunBeamType == 0xb18c5cafeb0d9eb9ULL, "ADR 0050 section 4, row 7");
+static_assert(kOverchargeLinkType == 0x5b85e5a2088ca66fULL, "ADR 0050 section 4, row 14");
+static_assert(kOverchargeUnlinkType == 0x4d8806230b155c81ULL, "ADR 0050 section 4, row 15");
+
+constexpr std::uint64_t kWindowStartMs = 1000;
+constexpr std::uint64_t kNextWindowMs = 11000;  // kWindowStartMs plus one window (pm::kCombatWindowMs)
+constexpr std::uint32_t kEleventh = pm::kCombatTypePerWindow + 1;
+constexpr std::uint32_t kFirstTypeCount = 6;  // of the eleven messages, this many are of the first type
+constexpr std::uint32_t kCombatTargets = 64;  // ConeTable's targets (ADR 0050 section 7)
+constexpr std::uint32_t kLinkFlipsPerTarget = 20;  // 10 s of kLinkMinMs (250 ms) steps, alternating link and unlink
+static_assert(pm::kOverchargeLinkPerWindow == kCombatTargets * kLinkFlipsPerTarget, "ADR 0050 section 7: 64 targets x 20");
+static_assert(pm::kOverchargeUnlinkPerWindow == kCombatTargets * kLinkFlipsPerTarget, "ADR 0050 section 7: 64 targets x 20");
+constexpr std::uint32_t kResendsAndEdges = 2;  // the medigun beam's 10 resends and 10 edges, each of kCombatTypePerWindow
+static_assert(pm::kMedigunBeamPerWindow == kResendsAndEdges * pm::kCombatTypePerWindow, "ADR 0050 section 7: 10 resends and 10 edges");
+constexpr bool kOnServer = true;
+constexpr bool kOnClient = false;
+constexpr std::uint64_t kCombatWindowPinnedMs = 10000;  // ADR 0050 section 7: a combat bound is per 10 s
+static_assert(pm::kCombatWindowMs == kCombatWindowPinnedMs, "ADR 0050 section 7: the combat window is 10 s");
+constexpr std::uint64_t kUnsetDropped = 99;  // a value the limiter must overwrite; a call that leaves it is a defect
+constexpr std::uint32_t kClientBeams = pm::kMedigunBeamPerWindow + 1;  // one past the server's bound, all taken on a client
+
+}  // namespace
+
+TEST(TypedLimitsCombat, ElevenCombatMessagesFromOnePeerInAWindowAreDeliveredWhenTheyAreOfTwoTypes) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kTypeA, &NoopHandler, nullptr, pm::kCombatTypeRate), pm::RegisterResult::kOk);
+  ASSERT_EQ(table.Register(kOwnerA, kTypeB, &NoopHandler, nullptr, pm::kCombatTypeRate), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = 0;
+  // Eleven combat messages from one peer: six of one type and five of the other. The host's per-peer bound (10) would drop
+  // the eleventh; the per-(peer, type) bound takes all eleven.
+  for (std::uint32_t i = 0; i < kEleventh; ++i) {
+    const std::uint64_t type = i < kFirstTypeCount ? kTypeA : kTypeB;
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, type, kOnServer, kWindowStartMs + i, &dropped)) << "message " << i;
+    EXPECT_EQ(dropped, 0u) << "message " << i;
+  }
+  // The bound still holds within one type: kTypeA has six, four more are taken, and the next is dropped.
+  const std::uint64_t later = kWindowStartMs + kEleventh;
+  for (std::uint32_t i = 0; i < pm::kCombatTypePerWindow - kFirstTypeCount; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kTypeA, kOnServer, later, &dropped)) << "type message " << i;
+  }
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kTypeA, kOnServer, later, &dropped)) << "the eleventh of one combat type is dropped";
+}
+
+TEST(TypedLimitsCombat, MedigunBeamIsBoundedAtTwentyPerPeerAndCountedPastIt) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kMedigunBeamType, &NoopHandler, nullptr, pm::kMedigunBeamRate), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = 0;
+  for (std::uint32_t i = 0; i < pm::kMedigunBeamPerWindow; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, kWindowStartMs + i, &dropped)) << "beam " << i;
+  }
+  const std::uint64_t twentyFirst = kWindowStartMs + pm::kMedigunBeamPerWindow;
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, twentyFirst, &dropped)) << "the 21st beam in the window is dropped";
+  // Another peer has its own twenty.
+  EXPECT_TRUE(limits.Take(table, kOtherSenderPeer, kMedigunBeamType, kOnServer, twentyFirst, &dropped));
+  EXPECT_EQ(dropped, 0u);
+  // The next window takes again and carries the one it dropped.
+  ASSERT_TRUE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, kNextWindowMs, &dropped));
+  EXPECT_EQ(dropped, 1u) << "dropped_before counts the 21st beam";
+}
+
+TEST(TypedLimitsCombat, OverchargeLinkAndUnlinkAreEachBoundedAtTheirOwnCount) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kOverchargeLinkType, &NoopHandler, nullptr, pm::kOverchargeLinkRate), pm::RegisterResult::kOk);
+  ASSERT_EQ(table.Register(kOwnerA, kOverchargeUnlinkType, &NoopHandler, nullptr, pm::kOverchargeUnlinkRate),
+            pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = 0;
+  for (std::uint32_t i = 0; i < pm::kOverchargeLinkPerWindow; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kOverchargeLinkType, kOnServer, kWindowStartMs + i, &dropped)) << "link " << i;
+  }
+  const std::uint64_t pastLinks = kWindowStartMs + pm::kOverchargeLinkPerWindow;
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kOverchargeLinkType, kOnServer, pastLinks, &dropped)) << "the link past 1280 is dropped";
+  // The unlink has its own count: none of the links used it.
+  for (std::uint32_t i = 0; i < pm::kOverchargeUnlinkPerWindow; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kOverchargeUnlinkType, kOnServer, kWindowStartMs + i, &dropped)) << "unlink " << i;
+  }
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kOverchargeUnlinkType, kOnServer, pastLinks, &dropped)) << "the unlink past 1280 is dropped";
+}
+
+TEST(TypedLimitsPlugin, PluginTypesShareTheHostsPerPeerBoundAndACombatTypeIsNotCountedByIt) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kTypeA, &NoopHandler, nullptr), pm::RegisterResult::kOk);
+  ASSERT_EQ(table.Register(kOwnerB, kTypeB, &NoopHandler, nullptr), pm::RegisterResult::kOk);
+  ASSERT_EQ(table.Register(kOwnerA, kTypeC, &NoopHandler, nullptr, pm::kCombatTypeRate), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = 0;
+  // Ten plugin messages from one peer, of two plugin types, are taken: the host's bound (10 per peer) holds for every plugin type.
+  for (std::uint32_t i = 0; i < pm::kAcceptPerWindow; ++i) {
+    const std::uint64_t type = i < kFirstTypeCount ? kTypeA : kTypeB;
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, type, kOnServer, kWindowStartMs + i, &dropped)) << "plugin message " << i;
+  }
+  const std::uint64_t eleventh = kWindowStartMs + pm::kAcceptPerWindow;
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kTypeB, kOnServer, eleventh, &dropped)) << "the eleventh plugin message is dropped";
+  // A combat type from the same peer is not counted by the plugins' bound, so it is taken.
+  EXPECT_TRUE(limits.Take(table, kSenderPeer, kTypeC, kOnServer, eleventh, &dropped)) << "a combat type is not bounded by the plugins' count";
+  EXPECT_EQ(dropped, 0u);
+  // The plugins' next window takes again and carries the one it dropped.
+  ASSERT_TRUE(limits.Take(table, kSenderPeer, kTypeA, kOnServer, kNextWindowMs, &dropped));
+  EXPECT_EQ(dropped, 1u);
+}
+
+TEST(PeerDispatchRate, EachRegisteredRateIsKeptAndAnUnregisteredTypeIsTheSharedBound) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kTypeA, &NoopHandler, nullptr), pm::RegisterResult::kOk);
+  ASSERT_EQ(table.Register(kOwnerA, kTypeB, &NoopHandler, nullptr, pm::kCombatTypeRate), pm::RegisterResult::kOk);
+  EXPECT_FALSE(table.RateOf(kTypeA).perType);
+  EXPECT_TRUE(table.RateOf(kTypeB).perType);
+  EXPECT_EQ(table.RateOf(kTypeB).perWindow, pm::kCombatTypePerWindow);
+  EXPECT_EQ(table.RateOf(kTypeB).windowMs, pm::kCombatWindowMs);
+  EXPECT_FALSE(table.RateOf(kTypeC).perType) << "an unregistered type is bounded by the shared bound";
+  EXPECT_EQ(table.RemoveOwner(kOwnerA), kOwnerAHandlers);
+  EXPECT_FALSE(table.RateOf(kTypeB).perType) << "a removed type falls back to the shared bound";
+}
+
+TEST(TypedLimitsCombat, AClientTakesACombatTypeFromItsAuthorityWithoutACount) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kMedigunBeamType, &NoopHandler, nullptr, pm::kMedigunBeamRate), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  for (std::uint32_t i = 0; i < kClientBeams; ++i) {
+    std::uint64_t dropped = kUnsetDropped;
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnClient, kWindowStartMs + i, &dropped)) << "beam " << i;
+    EXPECT_EQ(dropped, 0u) << "beam " << i << ": a client's taken message carries no count";
+  }
+}
+
+TEST(TypedLimitsCombat, ACombatWindowHoldsItsBoundUntilItsFullLength) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kMedigunBeamType, &NoopHandler, nullptr, pm::kMedigunBeamRate), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = kUnsetDropped;
+  for (std::uint32_t i = 0; i < pm::kMedigunBeamPerWindow; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, kWindowStartMs + i, &dropped)) << "beam " << i;
+  }
+  // One millisecond before the window's full length the bound still holds; at the full length the window starts again.
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, kWindowStartMs + kCombatWindowPinnedMs - 1, &dropped))
+      << "the beam one millisecond before the window ends is dropped";
+  EXPECT_TRUE(limits.Take(table, kSenderPeer, kMedigunBeamType, kOnServer, kWindowStartMs + kCombatWindowPinnedMs, &dropped))
+      << "the beam at the window's full length is taken";
+}
+
+TEST(TypedLimitsPlugin, AClientStillBoundsItsPluginTypesAsTheServerDoes) {
+  pm::PeerDispatch table;
+  ASSERT_EQ(table.Register(kOwnerA, kTypeA, &NoopHandler, nullptr), pm::RegisterResult::kOk);
+  pm::TypedLimits limits;
+  std::uint64_t dropped = 0;
+  for (std::uint32_t i = 0; i < pm::kAcceptPerWindow; ++i) {
+    ASSERT_TRUE(limits.Take(table, kSenderPeer, kTypeA, kOnClient, kWindowStartMs + i, &dropped)) << "plugin message " << i;
+  }
+  EXPECT_FALSE(limits.Take(table, kSenderPeer, kTypeA, kOnClient, kWindowStartMs + pm::kAcceptPerWindow, &dropped))
+      << "the eleventh plugin message from the authority is dropped on a client too";
+}

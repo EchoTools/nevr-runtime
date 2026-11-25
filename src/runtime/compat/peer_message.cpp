@@ -58,7 +58,7 @@ bool g_broadcasterCompared = false;
 std::uint64_t g_lastAuthority = kPeerInvalid;
 RefusalLimiter g_refusals;
 AcceptLimiter g_accepts;
-AcceptLimiter g_typedAccepts;  // typed messages have a bound of their own, the host kinds' bound, so neither starves the other
+TypedLimits g_typedLimits;  // typed messages: a combat type per (peer, type), every other type the host's per-peer bound (ADR 0050 section 7)
 PingBook g_pings;
 
 const char* RoleName() { return g_isServer ? "server" : "client"; }
@@ -159,11 +159,12 @@ void Refuse(std::uint64_t sender, std::uint64_t size, Refusal why, Kind kind, co
       RefusalName(why), static_cast<unsigned long long>(suppressed));
 }
 
-// A typed message from an admitted sender: counted against the peer's typed bound, then handed to the handler registered
-// for its type. A message past the bound is dropped with no line (counted for the next taken line), as the host kinds are.
+// A typed message from an admitted sender: counted against the bound its type was registered with (a combat type per
+// (peer, type), a client's taken without a count; any other type the host's per-peer typed bound), then handed to the handler
+// registered for its type. A message past the bound is dropped with no line (counted for the next taken line), as the host kinds are.
 void TakeTyped(std::uint64_t sender, std::uint64_t size, const TypedDecoded& typed) {
   std::uint64_t dropped = 0;
-  if (!g_typedAccepts.Take(sender, NowMs(), &dropped)) return;
+  if (!g_typedLimits.Take(Dispatch(), sender, typed.type, g_isServer != FALSE, NowMs(), &dropped)) return;
   const std::string owner = Dispatch().OwnerOf(typed.type);
   if (Dispatch().Deliver(typed.type, sender, typed.body.data(), typed.body.size()) == DeliverResult::kNoHandler) {
     Refuse(sender, size, Refusal::kUnknownType, Kind::kNone, &typed.type);
@@ -397,7 +398,7 @@ void ResetForTest() {
   g_lastAuthority = kPeerInvalid;
   g_refusals = RefusalLimiter();
   g_accepts = AcceptLimiter();
-  g_typedAccepts = AcceptLimiter();
+  g_typedLimits = TypedLimits();
   g_pings = PingBook();
   g_clock = nullptr;
 }

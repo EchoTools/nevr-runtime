@@ -283,3 +283,94 @@ TEST(PeerMessageRefusal, NamesAreWords) {
   EXPECT_STREQ(pm::RefusalName(pm::Refusal::kWrongSender), "wrong_sender");
   EXPECT_STREQ(pm::RefusalName(pm::Refusal::kUnexpectedArm), "unexpected_message");
 }
+
+// ---- The per-(peer, type) limiter of a combat type (ADR 0050 section 7) ----
+
+namespace {
+
+constexpr std::uint64_t kPairTypeOne = 0x1111111111111111ULL;
+constexpr std::uint64_t kPairTypeTwo = 0x2222222222222222ULL;
+constexpr std::uint64_t kPairWindowMs = 10000;
+constexpr std::uint32_t kPairBound = 2;  // messages a pair may take in its window in these tests
+constexpr std::uint64_t kPairPeerOne = 7;
+constexpr std::uint64_t kPairPeerTwo = 8;
+constexpr std::uint64_t kPairFirstPeer = 100;
+constexpr std::uint64_t kPairStartMs = 1000;
+constexpr std::uint64_t kPairNextWindowMs = 11000;
+constexpr std::uint32_t kPairOneMessage = 1;
+constexpr std::uint64_t kUnsetDropped = 99;  // a value the limiter must overwrite when it takes a message
+constexpr std::size_t kPairTableCapacity = 256;  // the pairs TypeAcceptLimiter holds; ADR 0050 section 7 gives no size, this pins it
+static_assert(pm::TypeAcceptLimiter::kMaxEntries == kPairTableCapacity, "TypeAcceptLimiter holds kPairTableCapacity pairs");
+
+}  // namespace
+
+TEST(PeerMessageTypeAccept, EachPeerAndEachTypeIsCountedApart) {
+  pm::TypeAcceptLimiter limiter;
+  std::uint64_t dropped = kUnsetDropped;
+  for (std::uint32_t i = 0; i < kPairBound; ++i) {
+    ASSERT_TRUE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairStartMs + i, kPairWindowMs, kPairBound, &dropped)) << i;
+  }
+  EXPECT_FALSE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairStartMs + kPairBound, kPairWindowMs, kPairBound, &dropped))
+      << "the pair is at its bound";
+  EXPECT_TRUE(limiter.Take(kPairPeerOne, kPairTypeTwo, kPairStartMs, kPairWindowMs, kPairBound, &dropped))
+      << "the same peer's other type has its own count";
+  EXPECT_TRUE(limiter.Take(kPairPeerTwo, kPairTypeOne, kPairStartMs, kPairWindowMs, kPairBound, &dropped))
+      << "another peer's same type has its own count";
+  EXPECT_EQ(dropped, 0u);
+}
+
+TEST(PeerMessageTypeAccept, ANewWindowTakesAgainAndCarriesTheDroppedCount) {
+  pm::TypeAcceptLimiter limiter;
+  std::uint64_t dropped = kUnsetDropped;
+  for (std::uint32_t i = 0; i < kPairBound; ++i) {
+    ASSERT_TRUE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairStartMs + i, kPairWindowMs, kPairBound, &dropped)) << i;
+  }
+  EXPECT_FALSE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairStartMs + kPairBound, kPairWindowMs, kPairBound, &dropped));
+  EXPECT_FALSE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairStartMs + kPairBound + kPairOneMessage, kPairWindowMs, kPairBound,
+                            &dropped));
+  ASSERT_TRUE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairNextWindowMs, kPairWindowMs, kPairBound, &dropped));
+  EXPECT_EQ(dropped, kPairBound);
+  ASSERT_TRUE(limiter.Take(kPairPeerOne, kPairTypeOne, kPairNextWindowMs + kPairOneMessage, kPairWindowMs, kPairBound, &dropped));
+  EXPECT_EQ(dropped, 0u);
+}
+
+TEST(PeerMessageTypeAccept, ABoundedNumberOfPairsReplacesTheLeastRecentlySeen) {
+  pm::TypeAcceptLimiter limiter;
+  std::uint64_t dropped = 0;
+  // Pair 0 uses its one message at the first time; every other pair is taken a millisecond later, so pair 0 is the least recent.
+  ASSERT_TRUE(limiter.Take(kPairFirstPeer, kPairTypeOne, kPairStartMs, kPairWindowMs, kPairOneMessage, &dropped));
+  for (std::uint64_t p = 1; p < pm::TypeAcceptLimiter::kMaxEntries; ++p) {
+    ASSERT_TRUE(limiter.Take(kPairFirstPeer + p, kPairTypeOne, kPairStartMs + kPairOneMessage, kPairWindowMs, kPairOneMessage,
+                             &dropped))
+        << p;
+  }
+  // With the table full, pair 0 is still counted: its one message is used, and it has not been replaced yet.
+  EXPECT_FALSE(limiter.Take(kPairFirstPeer, kPairTypeOne, kPairStartMs, kPairWindowMs, kPairOneMessage, &dropped))
+      << "a table of kMaxEntries pairs still holds pair 0";
+  // The table holds kMaxEntries pairs. A new one replaces pair 0, so pair 0's used count is gone.
+  ASSERT_TRUE(limiter.Take(kPairFirstPeer + pm::TypeAcceptLimiter::kMaxEntries, kPairTypeOne, kPairStartMs + kPairBound,
+                           kPairWindowMs, kPairOneMessage, &dropped));
+  EXPECT_TRUE(limiter.Take(kPairFirstPeer, kPairTypeOne, kPairStartMs + kPairBound + kPairOneMessage, kPairWindowMs, kPairOneMessage,
+                           &dropped))
+      << "a forgotten pair starts a fresh count";
+  EXPECT_EQ(dropped, 0u);
+}
+
+TEST(PeerMessageTypeAccept, APairTakenAgainLaterIsNotTheOneReplacedWhenTheTableIsFull) {
+  pm::TypeAcceptLimiter limiter;
+  std::uint64_t dropped = kUnsetDropped;
+  ASSERT_TRUE(limiter.Take(kPairFirstPeer, kPairTypeOne, kPairStartMs, kPairWindowMs, kPairOneMessage, &dropped));
+  for (std::uint64_t p = 1; p < pm::TypeAcceptLimiter::kMaxEntries; ++p) {
+    ASSERT_TRUE(limiter.Take(kPairFirstPeer + p, kPairTypeOne, kPairStartMs + p, kPairWindowMs, kPairOneMessage, &dropped)) << p;
+  }
+  // Pair 0 is seen again, later than every other pair: it is no longer the least recently seen.
+  const std::uint64_t later = kPairStartMs + pm::TypeAcceptLimiter::kMaxEntries;
+  EXPECT_FALSE(limiter.Take(kPairFirstPeer, kPairTypeOne, later, kPairWindowMs, kPairOneMessage, &dropped))
+      << "pair 0 is at its bound, and this call refreshes it";
+  // A new pair replaces the least recently seen one, which is pair 1, not pair 0.
+  ASSERT_TRUE(limiter.Take(kPairFirstPeer + pm::TypeAcceptLimiter::kMaxEntries, kPairTypeOne, later + kPairOneMessage,
+                           kPairWindowMs, kPairOneMessage, &dropped));
+  EXPECT_FALSE(limiter.Take(kPairFirstPeer, kPairTypeOne, later + kPairOneMessage + kPairOneMessage, kPairWindowMs, kPairOneMessage,
+                            &dropped))
+      << "pair 0 is still counted: the least recently seen pair was replaced";
+}

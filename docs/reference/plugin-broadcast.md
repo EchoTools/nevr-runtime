@@ -28,8 +28,10 @@ wrappers do both, and answer `NEVR_BROADCAST_NOT_OFFERED` when either fails. A p
 - **Game thread.** `BroadcastSend` and `BroadcastAuthorityPeer` must be called from the game thread: from
   `NevrPluginOnFrame`, from a broadcast handler, or from `NevrPluginOnGameStateChange`. The host does not check the thread.
 - **Admission.** The host admits a message to a handler only from the peers the game's roles allow: on a client, the
-  server's authority peer; on a server, a peer in its match. It also bounds the rate per peer: the bound is the host's own, the one it applies to every typed message it takes from a
-  peer, and this API states no number for it. A message outside those rules is dropped and logged by the host.
+  server's authority peer; on a server, a peer in its match. It also bounds the rate. A plugin's type shares one per-peer bound with every other plugin type; the bound is the host's
+  own and this API states no number for it. The host's combat messages are limited per (peer, type), apart from the
+  plugin types, and a client takes its authority's combat messages without a count. A message outside those rules is
+  dropped and logged by the host.
 - **Size.** A body is at most `nevr::kBroadcastMaxBody` bytes, which is 1007. A null body with a size above 0 is refused.
   The bound comes from the wire format: an Envelope of N body bytes is N + 17 bytes, and the host's Envelope limit is
   1024 bytes. `nevr/broadcast.h` has the arithmetic.
@@ -108,6 +110,6 @@ NEVR_PLUGIN_API void NevrPluginOnFrame(const NevrGameContext* ctx) {
 
 ## Not covered
 
-- The rate bound per peer is the host's. This API does not publish a number for it.
+- The rate bound a plugin's types share per peer is the host's. This API does not publish a number for it.
 - The host's own message types (`nevr_peer_*`) are reserved, and a plugin's type is its own name's hash.
 - Quest: the Quest host does not offer the fields in this API version.

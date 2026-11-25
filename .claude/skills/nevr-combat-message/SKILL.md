@@ -49,9 +49,12 @@ Admission is decided once, in the rules header, by role and sender, before the b
 
 ## 4. How often
 
-- The host bounds what it takes: at most 10 messages per peer per 10 s, the rest dropped and counted in the next
-  taken line's `dropped_before` (the `AcceptLimiter` in the rules header); refusals are logged at most 10 per 10 s
-  (`RefusalLimiter`).
+- The host bounds what it takes. A combat message is limited per (peer, type): its own count in its own 10 s window,
+  10 by default, with the bound a type registers with (`TypedRate` in `peer_dispatch_rules.h`; `TypeAcceptLimiter` in
+  `peer_message_rules.h`), so one type cannot drop another's. A client takes its authority's combat messages without a
+  count (`TypedLimits::Take`). Every other type (the plugin types) keeps the shared bound: at most 10 messages per
+  peer per 10 s (`AcceptLimiter`). The rest are dropped and counted in the next taken line's `dropped_before`; refusals
+  are logged at most 10 per 10 s (`RefusalLimiter`).
 - A component that sends per event states the event's rate. A message sent per frame is a design error: send on
   change, with a sequence number, and let the receiver drop an old one.
 - The receiver is idempotent: a request id or a sequence seen twice has no second effect.

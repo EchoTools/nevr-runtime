@@ -333,6 +333,63 @@ class AcceptLimiter {
   std::size_t count_ = 0;
 };
 
+/// The bound of one (peer, type) pair in its own window: a combat type is counted apart from every other type of the same
+/// peer (ADR 0050 section 7). The bound is the caller's, passed with each Take (the rate table of peer_dispatch_rules.h
+/// holds it per type). At most kMaxEntries pairs are remembered; a new one replaces the one seen least recently, as
+/// AcceptLimiter does.
+class TypeAcceptLimiter {
+ public:
+  static constexpr std::size_t kMaxEntries = 256;
+
+  /// True when this (peer, type) message is taken now; `*dropped` is then the count of its messages dropped since its last
+  /// taken one.
+  bool Take(std::uint64_t peer, std::uint64_t type, std::uint64_t nowMs, std::uint64_t windowMs, std::uint32_t perWindow,
+            std::uint64_t* dropped) {
+    Entry* e = Find(peer, type, nowMs);
+    e->lastMs = nowMs;
+    if (nowMs - e->windowStartMs >= windowMs) {
+      e->windowStartMs = nowMs;
+      e->taken = 0;
+    }
+    if (e->taken >= perWindow) {
+      ++e->dropped;
+      return false;
+    }
+    ++e->taken;
+    *dropped = e->dropped;
+    e->dropped = 0;
+    return true;
+  }
+
+ private:
+  struct Entry {
+    std::uint64_t peer;
+    std::uint64_t type;
+    std::uint64_t windowStartMs;
+    std::uint64_t lastMs;
+    std::uint32_t taken;
+    std::uint64_t dropped;
+  };
+  Entry* Find(std::uint64_t peer, std::uint64_t type, std::uint64_t nowMs) {
+    for (std::size_t i = 0; i < count_; ++i) {
+      if (entries_[i].peer == peer && entries_[i].type == type) return &entries_[i];
+    }
+    std::size_t slot = count_;
+    if (count_ < kMaxEntries) {
+      ++count_;
+    } else {
+      slot = 0;
+      for (std::size_t i = 1; i < count_; ++i) {
+        if (entries_[i].lastMs < entries_[slot].lastMs) slot = i;
+      }
+    }
+    entries_[slot] = {peer, type, nowMs, nowMs, 0, 0};
+    return &entries_[slot];
+  }
+  Entry entries_[kMaxEntries] = {};
+  std::size_t count_ = 0;
+};
+
 /// The server's greeting: each peer its match accepts gets `capabilities` (and a ping) once per session. A change of
 /// session forgets who was greeted; between sessions (an empty id) nobody is greeted.
 class GreetBook {
