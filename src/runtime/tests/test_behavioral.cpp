@@ -7837,6 +7837,16 @@ constexpr const char* kSlotHookNameTwo = "N84_slot_hook_two";
 
 void* SlotValue(std::uintptr_t v) { return reinterpret_cast<void*>(v); }
 
+// The whole text of each slot record, written out here and not read back from the code under test (#2820: a test that
+// matched `expected=` as a substring let a renamed prefix of the refusal line through).
+constexpr const char* kSlotChangedTail =
+    "; the slot does not hold the value the hook was written against (owner=none: no hook of this runtime has recorded "
+    "the slot, so it was rewritten by something else or by a hook that has stored it and not yet recorded it), so "
+    "nothing was written and the hook is not installed";
+constexpr const char* kSlotBadTail =
+    "the address is null or not aligned to a word, so nothing was written and the hook is not installed";
+constexpr const char* kSlotKeptTail = "; something else rewrote the slot, so it keeps what it holds";
+
 std::string SlotHex(const void* p) {
   std::ostringstream out;
   out << "0x" << std::hex << std::uppercase << reinterpret_cast<std::uintptr_t>(p);
@@ -7950,12 +7960,9 @@ TEST(N84_PatchSlot, AMismatchWritesNothingAndLogsTheFourFields) {
   ASSERT_EQ(lines.size(), 1u) << TestLogLinesWith("slot");
   const std::string& line = lines[0];
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook refused name="));
-  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
-  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("expected=" + SlotHex(SlotValue(kSlotOriginal)) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("actual=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("owner=none "), std::string::npos) << "no record exists, so no owner: " << line;
-  EXPECT_NE(line.find("reason=slot_changed;"), std::string::npos) << line;
+  EXPECT_EQ(line, "[NEVR.PATCH] slot hook refused name=" + std::string(kSlotHookName) + " slot=" + SlotHex(page.Slot()) +
+                      " expected=" + SlotHex(SlotValue(kSlotOriginal)) + " actual=" + SlotHex(SlotValue(kSlotOther)) +
+                      " owner=none reason=slot_changed" + kSlotChangedTail);
   EXPECT_FALSE(TestLogContains("slot hooked")) << "a refused write reported an install";
 }
 
@@ -7971,9 +7978,10 @@ TEST(N84_PatchSlot, ASecondWriteIsRefusedAndNamesTheOwner) {
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1) << "the refused write was recorded";
   const std::vector<std::string> lines = TestLogLinesContaining("slot hook refused");
   ASSERT_EQ(lines.size(), 1u);
-  EXPECT_NE(lines[0].find("name=" + std::string(kSlotHookNameTwo)), std::string::npos) << lines[0];
-  EXPECT_NE(lines[0].find("actual=" + SlotHex(SlotValue(kSlotReplacement)) + " "), std::string::npos) << lines[0];
-  EXPECT_NE(lines[0].find("owner=" + std::string(kSlotHookName)), std::string::npos) << lines[0];
+  EXPECT_EQ(lines[0], "[NEVR.PATCH] slot hook refused name=" + std::string(kSlotHookNameTwo) +
+                          " slot=" + SlotHex(page.Slot()) + " expected=" + SlotHex(SlotValue(kSlotOriginal)) +
+                          " actual=" + SlotHex(SlotValue(kSlotReplacement)) + " owner=" + kSlotHookName +
+                          " reason=slot_changed" + kSlotChangedTail);
   EXPECT_EQ(nevr_hook_guard::VerifyAll("test:second-write"), 0);
   nevr_hook_guard::ResetForTest();
 }
@@ -7986,7 +7994,10 @@ TEST(N84_PatchSlot, ANullNameIsRefusedAndNothingIsWritten) {
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal)) << "an unnamed hook was written";
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook refused name=(none)"));
-  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=no_name"), std::string::npos);
+  EXPECT_EQ(TestLogLinesWith("slot hook refused"),
+            "[NEVR.PATCH] slot hook refused name=(none) slot=" + SlotHex(page.Slot()) +
+                " reason=no_name; a hook has no name HookGuard can report it under, so nothing was written and the "
+                "hook is not installed\n");
 }
 
 TEST(N84_PatchSlot, ABadSlotAddressIsRefused) {
@@ -7994,12 +8005,16 @@ TEST(N84_PatchSlot, ABadSlotAddressIsRefused) {
   SlotPage page;
   ASSERT_NE(page.words, nullptr);
   EXPECT_FALSE(PatchSlot(nullptr, SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
-  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=bad_slot"), std::string::npos);
+  EXPECT_EQ(TestLogLinesWith("slot hook refused"),
+            "[NEVR.PATCH] slot hook refused name=" + std::string(kSlotHookName) + " slot=0x0 reason=bad_slot; " +
+                kSlotBadTail + "\n");
   ClearTestLogs();
   // One byte into the buffer: not aligned to a word.
   void** unaligned = reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(page.Slot()) + 1);
   EXPECT_FALSE(PatchSlot(unaligned, SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), kSlotHookName));
-  EXPECT_NE(TestLogLinesWith("slot hook refused").find("reason=bad_slot"), std::string::npos);
+  EXPECT_EQ(TestLogLinesWith("slot hook refused"),
+            "[NEVR.PATCH] slot hook refused name=" + std::string(kSlotHookName) + " slot=" + SlotHex(unaligned) +
+                " reason=bad_slot; " + kSlotBadTail + "\n");
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal));
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
 }
@@ -8034,6 +8049,9 @@ TEST(N84_PatchSlot, RetireWithoutANameStillLogsUnderAPlaceholder) {
   page.words[kIndexSlot] = SlotValue(kSlotOther);
   EXPECT_FALSE(PatchSlotRetire(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement), nullptr));
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot not put back name=(unnamed)"));
+  EXPECT_EQ(TestLogLinesWith("slot not put back"),
+            "[NEVR.PATCH] slot not put back name=(unnamed) slot=" + SlotHex(page.Slot()) + " found=" +
+                SlotHex(SlotValue(kSlotOther)) + " ours=" + SlotHex(SlotValue(kSlotReplacement)) + kSlotKeptTail + "\n");
   nevr_hook_guard::ResetForTest();
 }
 
@@ -8063,10 +8081,9 @@ TEST(N84_PatchSlot, RetireOverAnotherValueKeepsItAndLogsWhatWasFound) {
   const std::vector<std::string> lines = TestLogLinesContaining("slot not put back");
   ASSERT_EQ(lines.size(), 1u) << TestLogLinesWith("slot");
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot not put back name="));
-  EXPECT_NE(lines[0].find("name=" + std::string(kSlotHookName)), std::string::npos) << lines[0];
-  EXPECT_NE(lines[0].find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << lines[0];
-  EXPECT_NE(lines[0].find("found=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << lines[0];
-  EXPECT_NE(lines[0].find("ours=" + SlotHex(SlotValue(kSlotReplacement)) + ";"), std::string::npos) << lines[0];
+  EXPECT_EQ(lines[0], "[NEVR.PATCH] slot not put back name=" + std::string(kSlotHookName) + " slot=" +
+                          SlotHex(page.Slot()) + " found=" + SlotHex(SlotValue(kSlotOther)) +
+                          " ours=" + SlotHex(SlotValue(kSlotReplacement)) + kSlotKeptTail);
   EXPECT_FALSE(TestLogContains("slot retired")) << "a refused put-back reported a retirement";
   nevr_hook_guard::ResetForTest();
 }
@@ -8192,8 +8209,10 @@ TEST(N84_PatchSlot, ASlotThatChangedAfterTheCallerReadItIsNeverWritten) {
                                 fake));
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther)) << "the store overwrote what the other writer put there";
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
-  const std::string line = TestLogLinesWith("slot hook refused");
-  EXPECT_NE(line.find("actual=" + SlotHex(SlotValue(kSlotOther)) + " "), std::string::npos) << line;
+  EXPECT_EQ(TestLogLinesWith("slot hook refused"),
+            "[NEVR.PATCH] slot hook refused name=" + std::string(kSlotHookName) + " slot=" + SlotHex(page.Slot()) +
+                " expected=" + SlotHex(SlotValue(kSlotOriginal)) + " actual=" + SlotHex(SlotValue(kSlotOther)) +
+                " owner=none reason=slot_changed" + kSlotChangedTail + "\n");
   EXPECT_EQ(fake.calls, 2) << "the page was not put back after the refusal";
 }
 
@@ -8208,8 +8227,10 @@ TEST(N84_PatchSlot, ARetireAfterTheSlotChangedMidwayKeepsWhatItFound) {
   EXPECT_FALSE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
                                       kSlotHookName, fake));
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOther));
-  EXPECT_NE(TestLogLinesWith("slot not put back").find("found=" + SlotHex(SlotValue(kSlotOther)) + " "),
-            std::string::npos);
+  EXPECT_EQ(TestLogLinesWith("slot not put back"),
+            "[NEVR.PATCH] slot not put back name=" + std::string(kSlotHookName) + " slot=" + SlotHex(page.Slot()) +
+                " found=" + SlotHex(SlotValue(kSlotOther)) + " ours=" + SlotHex(SlotValue(kSlotReplacement)) +
+                kSlotKeptTail + "\n");
   EXPECT_EQ(fake.calls, 2) << "the page was not put back after the refusal";
   nevr_hook_guard::ResetForTest();
 }
@@ -8225,11 +8246,12 @@ TEST(N84_PatchSlot, AFailedLiftWritesNothingAndSaysWhy) {
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal)) << "the slot was written on a page that could not be lifted";
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
   EXPECT_EQ(fake.calls, 1) << "a restore was attempted for a lift that failed";
-  const std::string line = TestLogLinesWith("slot hook FAILED");
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot hook FAILED name=" + std::string(kSlotHookName)));
-  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
-  EXPECT_NE(line.find("reason=protect_failed"), std::string::npos) << line;
+  EXPECT_EQ(TestLogLinesWith("slot hook FAILED"),
+            "[NEVR.PATCH] slot hook FAILED name=" + std::string(kSlotHookName) + " slot=" + SlotHex(page.Slot()) +
+                " error=" + std::to_string(kFakeProtectError) +
+                " reason=protect_failed; the page could not be made writable, so nothing was written and the hook is "
+                "not installed\n");
 }
 
 TEST(N84_PatchSlot, AFailedRetireLiftKeepsTheSlotAndSaysWhy) {
@@ -8242,11 +8264,11 @@ TEST(N84_PatchSlot, AFailedRetireLiftKeepsTheSlotAndSaysWhy) {
   EXPECT_FALSE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
                                       kSlotHookName, fake));
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement));
-  const std::string line = TestLogLinesWith("slot not put back");
-  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
-  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
-  EXPECT_NE(line.find("reason=protect_failed"), std::string::npos) << line;
+  EXPECT_EQ(TestLogLinesWith("slot not put back"),
+            "[NEVR.PATCH] slot not put back name=" + std::string(kSlotHookName) + " slot=" + SlotHex(page.Slot()) +
+                " error=" + std::to_string(kFakeProtectError) +
+                " reason=protect_failed; the page could not be made writable, so the slot keeps the hook's value and "
+                "the hook is still in place, no longer guarded\n");
   nevr_hook_guard::ResetForTest();
 }
 
@@ -8261,11 +8283,11 @@ TEST(N84_PatchSlot, AFailedRestoreStillInstallsAndSaysThePageStaysWritable) {
       << "the hook is in place, so the install did succeed";
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotReplacement));
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1);
-  const std::string line = TestLogLinesWith("slot protection not restored");
   EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning, "slot protection not restored name="));
-  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
-  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
+  EXPECT_EQ(TestLogLinesWith("slot protection not restored"),
+            "[NEVR.PATCH] slot protection not restored name=" + std::string(kSlotHookName) +
+                " slot=" + SlotHex(page.Slot()) + " error=" + std::to_string(kFakeProtectError) +
+                "; the slot was written and stays hooked, its page stays writable\n");
   nevr_hook_guard::ResetForTest();
 }
 
@@ -8279,10 +8301,10 @@ TEST(N84_PatchSlot, AFailedRestoreOfARetireStillPutsTheOriginalBack) {
   EXPECT_TRUE(PatchSlotRetireWithOps(page.Slot(), SlotValue(kSlotOriginal), SlotValue(kSlotReplacement),
                                      kSlotHookName, fake));
   EXPECT_EQ(page.words[kIndexSlot], SlotValue(kSlotOriginal));
-  const std::string line = TestLogLinesWith("slot protection not restored");
-  EXPECT_NE(line.find("name=" + std::string(kSlotHookName)), std::string::npos) << line;
-  EXPECT_NE(line.find("slot=" + SlotHex(page.Slot()) + " "), std::string::npos) << line;
-  EXPECT_NE(line.find("error=" + std::to_string(kFakeProtectError)), std::string::npos) << line;
+  EXPECT_EQ(TestLogLinesWith("slot protection not restored"),
+            "[NEVR.PATCH] slot protection not restored name=" + std::string(kSlotHookName) +
+                " slot=" + SlotHex(page.Slot()) + " error=" + std::to_string(kFakeProtectError) +
+                "; its page stays writable\n");
   nevr_hook_guard::ResetForTest();
 }
 

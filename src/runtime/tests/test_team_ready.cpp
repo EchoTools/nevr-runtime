@@ -212,7 +212,7 @@ TEST_F(TeamReady, ASlotRewrittenSinceTheInstallKeepsWhatItHolds) {
   std::memcpy(base_ + tr::kAccessorSlotRva, &other, sizeof other);
   sh::OnUnloading(tr::kScript, base_);
   EXPECT_EQ(Slot(), other) << "only the replacement this table wrote is put back";
-  EXPECT_EQ(Count("slot not put back name=\"team ready: field accessor"), 1) << "and it says so";
+  EXPECT_EQ(Count("slot not put back name=team ready: field accessor"), 1) << "and the manager says so, once";
 }
 
 TEST_F(TeamReady, ADetourThatFailsRefusesTheScriptAndCountsItsSlotsToo) {

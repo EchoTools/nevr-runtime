@@ -56,17 +56,12 @@ bool InGameImage(const void* p) {
   return at >= base && at < base + nt->OptionalHeader.SizeOfImage;
 }
 
+// Puts each slot this table replaced back through the manager (ADR 0034 rule 1): PatchSlotRetire forgets HookGuard's
+// record, then restores the engine's value only over our own, and a slot something else rewrote keeps what it holds. The
+// one Warning for that case is the manager's, in PatchSlotRetire; this table writes no line of its own for it.
 void PutBack(Module& m) {
   for (const Swapped& s : m.swapped) {
-    // Only our own value is replaced: a slot the script or the engine rewrote since keeps what it holds, and says so.
-    void* const found =
-        InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(s.at), s.original, s.row->replacement);
-    if (found != s.row->replacement) {
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.SCRIPT] slot not put back name=\"%s\" va=%p found=%p ours=%p (something rewrote the slot after this "
-          "table replaced it; it keeps what it holds)",
-          s.row->name, static_cast<void*>(s.at), found, s.row->replacement);
-    }
+    PatchSlotRetire(s.at, s.original, s.row->replacement, s.row->name);
     s.row->module->store(nullptr);
   }
   m.swapped.clear();
@@ -116,6 +111,19 @@ void LogRefusedRow(std::uint64_t script, std::uint32_t rva, const char* name, co
       "ADR 0039: the first owner's row stays and this row is not installed, so this module's change to the function does "
       "not apply)",
       static_cast<unsigned long long>(script), rva, name, owner);
+}
+
+// A detour or a slot of this load was refused: take back what the load installed (the slots written so far, then the
+// detours) so the script runs stock, and keep the module as loaded with no hooks. `g_mu` is held by the caller.
+void RefuseLoad(Module& m, std::uint64_t script, void* base, std::size_t rows, const char* failed) {
+  PutBack(m);
+  Remove(m.targets, script);
+  m.targets.clear();
+  g_modules.emplace(base, m);
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.SCRIPT] script hooks refused script=%016llx base=%p rows=%zu failed=\"%s\" (the hooks and slots this load had "
+      "installed are removed; the script runs stock)",
+      static_cast<unsigned long long>(script), base, rows, failed);
 }
 
 }  // namespace
@@ -264,13 +272,7 @@ void OnLoaded(std::uint64_t script, void* base) {
     *h->original = target;
     if (!PatchDetour(h->original, h->detour, h->name)) {
       // PatchDetour logged the cause. Take back what this load installed, so the script runs stock.
-      Remove(m.targets, script);
-      m.targets.clear();
-      g_modules.emplace(base, m);
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.SCRIPT] script hooks refused script=%016llx base=%p rows=%zu failed=\"%s\" (the hooks this load had "
-          "installed are removed; the script runs stock)",
-          static_cast<unsigned long long>(script), base, rows.size() + slots.size(), h->name);
+      RefuseLoad(m, script, base, rows.size() + slots.size(), h->name);
       return;
     }
     m.targets.push_back(target);
@@ -280,7 +282,14 @@ void OnLoaded(std::uint64_t script, void* base) {
     void* engine = *at;
     *s->original = engine;
     s->module->store(base);
-    InterlockedExchangePointer(reinterpret_cast<void* volatile*>(at), s->replacement);
+    // The manager writes the slot with one compare-and-swap of the value just read (so a slot that changed since is
+    // never written), records its word with HookGuard and logs a refusal (cause and owner) itself. Every Slot row is
+    // named: PatchSlot refuses a null name, and that refusal is kept (stricter than PatchDetour's "(unnamed)", N84).
+    if (!PatchSlot(at, engine, s->replacement, s->name)) {
+      s->module->store(nullptr);
+      RefuseLoad(m, script, base, rows.size() + slots.size(), s->name);
+      return;
+    }
     m.swapped.push_back(Swapped{at, engine, s});
   }
   // The patches go last, after every detour and slot is in: a load that refuses one of them is never left with the

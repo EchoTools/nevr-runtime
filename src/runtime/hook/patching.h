@@ -155,8 +155,9 @@ inline BOOL PatchSlotWithOps(void** slot, void* expected, void* replacement, con
     const char* const owner = nevr_hook_guard::OwnerOf(slot);
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.PATCH] slot hook refused name=%s slot=0x%llX expected=0x%llX actual=0x%llX owner=%s "
-        "reason=slot_changed; the slot does not hold the value the hook was written against, so nothing was written "
-        "and the hook is not installed",
+        "reason=slot_changed; the slot does not hold the value the hook was written against (owner=none: no hook of "
+        "this runtime has recorded the slot, so it was rewritten by something else or by a hook that has stored it "
+        "and not yet recorded it), so nothing was written and the hook is not installed",
         name, Va(slot), Va(expected), Va(outcome.found), owner != nullptr ? owner : "none");
     return FALSE;
   }

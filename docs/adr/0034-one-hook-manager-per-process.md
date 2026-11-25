@@ -67,9 +67,9 @@ nowhere: the `BuildCmdLineSyntaxDefinitions` and `PreprocessCommandLine` hooks o
 (`Hooking::Attach`), the four hooks of
 `src/modules/platform-compat/src/platform_compat.cpp` and `src/runtime/patch/plugin_assets.cpp` (`MH_CreateHook`). The
 script-hook tables' Slot rows replace a function pointer in a game script's data: the slot loop of `OnLoaded` in
-`src/runtime/hook/script_hooks.cpp` stores each row's replacement with `InterlockedExchangePointer`, outside the manager,
-and records nothing with HookGuard (KNOWN-WRONG #2820). `PutBack` in the same file puts the engine's value back when the
-game frees the script, with a compare-and-swap that leaves a slot something else rewrote and logs it at Warning. A
+`src/runtime/hook/script_hooks.cpp` writes each row's replacement through `PatchSlot`, which HookGuard records, and
+`PutBack` in the same file puts the engine's value back through `PatchSlotRetire` when the game frees the script, which
+leaves a slot something else rewrote and logs it at Warning. A
 plugin that installs its own detours declares `NEVR_PLUGIN_CAP_HOOKS_ENGINE`, whose comment says "a second MinHook instance does not share the host's
 hook table" (`sdk/include/nevr/plugin_interface.h`); the SDK's `nevr/pc/hook_manager.h` is a scoped MinHook lifecycle the
 plugin supplies itself.
@@ -93,8 +93,12 @@ original through its `BYTEHOOK_CALL_PREV()` macro ([bytedance/bhook](https://git
      page that is not writable (a vtable in a read-only section) is made writable for the store and its protection is put
      back, inside the manager. A slot that does not hold `expected` is refused: nothing is written, and one Warning names
      the hook, the slot's address, the expected value and the actual value (`docs/standards/logging.md`, Rule 6), and,
-     when HookGuard holds a record at that slot, its name as the owner (rule 5). A refused or failed write returns FALSE;
-     the caller treats it as a hook that did not install.
+     when HookGuard holds a record at that slot, its name as the owner (rule 5); `owner=none` says that no hook of this
+     runtime has recorded the slot, so something else rewrote it, or a hook stored it and has not recorded it yet. A
+     refused or failed write returns FALSE; the caller treats it as a hook that did not install. A protection restore that
+     fails after a good store does not undo the store: the hook is in, `PatchSlot` returns TRUE, and one Warning says that
+     the page stays writable. `PatchSlot` takes no lock of its own: its callers serialise their writes to one page (the
+     script-hook table holds its lock across every write to a script's pages), so two lifts and restores never nest.
    - **Recorded.** A written slot is recorded with HookGuard (N84) as a slot record: the slot's address, the hook's name
      and the pointer-sized word it now holds (the replacement). A detour's record is the first 16 bytes of the function
      after the detour is in; a slot's record is the slot's own word and nothing past it, so a neighbouring slot replaced
@@ -104,8 +108,9 @@ original through its `BYTEHOOK_CALL_PREV()` macro ([bytedance/bhook](https://git
      entry.
    - **Restored only over its own value.** `PatchSlotRetire` forgets the HookGuard record first (as `PatchRetire` does),
      then puts `original` back with one compare-and-swap that succeeds only while the slot holds `replacement`. A slot
-     that holds anything else keeps it, and one Warning names the hook, the slot, the value found and ours, as `PutBack`
-     in `src/runtime/hook/script_hooks.cpp` does. It returns TRUE only when the slot was put back.
+     that holds anything else keeps it, and one Warning names the hook, the slot, the value found and ours; that line is
+     the only record of it, and `PutBack` in `src/runtime/hook/script_hooks.cpp` writes none of its own. It returns TRUE
+     only when the slot was put back.
    - **A second write is refused.** A second `PatchSlot` on a slot finds the first replacement, not its `expected`, and
      is refused with the owner named, as MinHook refuses a second `PatchDetour` at one address. A second handler on a
      slot joins it through rule 2's chain, never through a second write. The script-hook tables refuse a second row for

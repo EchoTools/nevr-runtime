@@ -14,7 +14,9 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -318,6 +320,143 @@ TEST_F(ScriptHooks, AHookThatFailsToInstallTakesBackTheOnesBeforeIt) {
   EXPECT_EQ(sh::HookedModules(), 0u);
   EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130", EchoVR::LogLevel::Warning), 1);
   EXPECT_EQ(Count("failed=\"test B\"", EchoVR::LogLevel::Warning), 1);
+}
+
+// ADR 0034 rule 1 (#2820): a Slot row is written and put back through PatchSlot and PatchSlotRetire, so HookGuard holds
+// its word. The slots are words in the fake script's page; the engine's functions are functions of this test executable,
+// which is the game image the table's check accepts. Nothing here calls a slot.
+constexpr std::uint32_t kSlotRvaA = 0x300;
+constexpr std::uint32_t kSlotRvaB = 0x308;
+constexpr int kEngineAResult = 1;
+constexpr int kEngineBResult = 2;
+constexpr int kReplacementAResult = 3;
+constexpr int kReplacementBResult = 4;
+int EngineA() { return kEngineAResult; }
+int EngineB() { return kEngineBResult; }
+int ReplacementA() { return kReplacementAResult; }
+int ReplacementB() { return kReplacementBResult; }
+void* Word(Fn f) { return reinterpret_cast<void*>(f); }
+
+std::string Hex0x(const void* p) {
+  std::ostringstream out;
+  out << "0x" << std::hex << std::uppercase << reinterpret_cast<std::uintptr_t>(p);
+  return out.str();
+}
+
+std::string PointerText(const void* p) {
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%p", p);
+  return buf;
+}
+
+// The whole line of the one record at `level` that contains `needle`: "" when there is none or more than one.
+std::string OnlyLine(const char* needle, EchoVR::LogLevel level) {
+  std::string found;
+  int n = 0;
+  for (std::size_t i = 0; i < g_logged.size(); ++i) {
+    if (g_levels[i] == level && g_logged[i].find(needle) != std::string::npos) {
+      found = g_logged[i];
+      ++n;
+    }
+  }
+  return n == 1 ? found : std::string();
+}
+
+class ScriptSlots : public ScriptHooks {
+ protected:
+  void SetUp() override {
+    ScriptHooks::SetUp();
+    original_a_ = nullptr;
+    module_a_.store(nullptr);
+    original_b_ = nullptr;
+    module_b_.store(nullptr);
+    PutWord(kSlotRvaA, Word(&EngineA));
+    PutWord(kSlotRvaB, Word(&EngineB));
+  }
+  void PutWord(std::uint32_t rva, void* value) { *reinterpret_cast<void**>(s_.base + rva) = value; }
+  void* SlotWord(std::uint32_t rva) const { return *reinterpret_cast<void**>(s_.base + rva); }
+  void** SlotAddress(std::uint32_t rva) const { return reinterpret_cast<void**>(s_.base + rva); }
+  sh::Slot RowA() { return sh::Slot{kScript, kSlotRvaA, Word(&ReplacementA), &original_a_, &module_a_, "slot A"}; }
+  sh::Slot RowB() { return sh::Slot{kScript, kSlotRvaB, Word(&ReplacementB), &original_b_, &module_b_, "slot B"}; }
+
+  void* original_a_ = nullptr;
+  void* original_b_ = nullptr;
+  std::atomic<void*> module_a_{nullptr};
+  std::atomic<void*> module_b_{nullptr};
+};
+
+TEST_F(ScriptSlots, ASlotRowIsWrittenThroughTheManagerAndPutBackThroughIt) {
+  const sh::Slot rows[] = {RowA()};
+  sh::Register(rows, 1);
+  sh::OnLoaded(kScript, s_.base);
+  EXPECT_EQ(SlotWord(kSlotRvaA), Word(&ReplacementA)) << "the replacement is in the slot";
+  EXPECT_EQ(original_a_, Word(&EngineA)) << "the engine's function is kept for the replacement to call";
+  EXPECT_EQ(module_a_.load(), s_.base);
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1) << "the manager holds the slot's word";
+  EXPECT_STREQ(nevr_hook_guard::OwnerOf(SlotAddress(kSlotRvaA)), "slot A");
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:slot-row"), 0);
+  EXPECT_EQ(Count("script hooks installed script=97d0806e6ea89130", EchoVR::LogLevel::Info), 1);
+  EXPECT_EQ(Count("hooks=0 slots=1 pins=0", EchoVR::LogLevel::Info), 1);
+
+  sh::OnUnloading(kScript, s_.base);
+  EXPECT_EQ(SlotWord(kSlotRvaA), Word(&EngineA)) << "the engine's function is back before the free";
+  EXPECT_EQ(module_a_.load(), nullptr);
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0) << "the record went with the put-back";
+  EXPECT_EQ(nevr_hook_guard::VerifyAll("test:slot-row-put-back"), 0) << "the put-back was reported as an overwrite";
+  EXPECT_EQ(Count("slot not put back", EchoVR::LogLevel::Warning), 0);
+}
+
+// The slot changes after the table read it and before the write: the injection is the row's `module` word, which the
+// table stores into between its read and its write, aimed at the slot's own word.
+TEST_F(ScriptSlots, ASlotThatChangedBeforeTheWriteRefusesTheLoadAndTakesBackEverything) {
+  sh::Slot rowB = RowB();
+  rowB.module = reinterpret_cast<std::atomic<void*>*>(SlotAddress(kSlotRvaB));
+  const sh::Hook detours[] = {Row(kRvaA, kPrologue, reinterpret_cast<void*>(&DetourA), &g_origA, "test A")};
+  const sh::Slot slots[] = {RowA(), rowB};
+  sh::Register(detours, 1);
+  sh::Register(slots, 2);
+  sh::OnLoaded(kScript, s_.base);
+
+  const std::string refusal = "[NEVR.PATCH] slot hook refused name=slot B slot=" + Hex0x(SlotAddress(kSlotRvaB)) +
+                              " expected=" + Hex0x(Word(&EngineB)) + " actual=" + Hex0x(s_.base) +
+                              " owner=none reason=slot_changed; the slot does not hold the value the hook was written "
+                              "against (owner=none: no hook of this runtime has recorded the slot, so it was rewritten "
+                              "by something else or by a hook that has stored it and not yet recorded it), so nothing "
+                              "was written and the hook is not installed";
+  EXPECT_EQ(OnlyLine("slot hook refused", EchoVR::LogLevel::Warning), refusal);
+  const std::string refused = "[NEVR.SCRIPT] script hooks refused script=97d0806e6ea89130 base=" +
+                              PointerText(s_.base) +
+                              " rows=3 failed=\"slot B\" (the hooks and slots this load had installed are removed; "
+                              "the script runs stock)";
+  EXPECT_EQ(OnlyLine("script hooks refused", EchoVR::LogLevel::Warning), refused);
+  EXPECT_EQ(s_.Call(kRvaA), 1) << "the detour installed before the slots was taken back";
+  EXPECT_EQ(SlotWord(kSlotRvaA), Word(&EngineA)) << "the slot written before the refused one was put back";
+  EXPECT_EQ(module_a_.load(), nullptr);
+  EXPECT_NE(SlotWord(kSlotRvaB), Word(&ReplacementB)) << "the refused slot was written";
+  EXPECT_EQ(SlotWord(kSlotRvaB), nullptr) << "the refused row's module word was reset (here that word is the slot)";
+  EXPECT_EQ(sh::LoadedBase(kScript), s_.base) << "the module is kept as loaded, with no hooks, until the game frees it";
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0) << "no record is left for a slot that is not hooked";
+  EXPECT_EQ(sh::HookedModules(), 0u);
+  EXPECT_EQ(Count("script hooks installed", EchoVR::LogLevel::Info), 0);
+  EXPECT_EQ(Count("slot not put back", EchoVR::LogLevel::Warning), 0) << "the put-back of the first slot was ours";
+  sh::OnUnloading(kScript, s_.base);
+  EXPECT_EQ(SlotWord(kSlotRvaA), Word(&EngineA));
+}
+
+TEST_F(ScriptSlots, ASlotRewrittenSinceTheLoadKeepsWhatItHoldsAndSaysSoOnce) {
+  const sh::Slot rows[] = {RowA()};
+  sh::Register(rows, 1);
+  sh::OnLoaded(kScript, s_.base);
+  void* const other = Word(&EngineB);
+  PutWord(kSlotRvaA, other);
+  sh::OnUnloading(kScript, s_.base);
+  EXPECT_EQ(SlotWord(kSlotRvaA), other) << "only the replacement this table wrote is put back";
+  EXPECT_EQ(module_a_.load(), nullptr);
+  EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
+  const std::string kept = "[NEVR.PATCH] slot not put back name=slot A slot=" + Hex0x(SlotAddress(kSlotRvaA)) +
+                           " found=" + Hex0x(other) + " ours=" + Hex0x(Word(&ReplacementA)) +
+                           "; something else rewrote the slot, so it keeps what it holds";
+  EXPECT_EQ(OnlyLine("slot not put back", EchoVR::LogLevel::Warning), kept) << "one line, the manager's, whole";
 }
 
 TEST_F(ScriptHooks, AnotherScriptIsNotHooked) {
