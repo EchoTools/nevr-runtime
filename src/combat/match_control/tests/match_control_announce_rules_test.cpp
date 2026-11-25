@@ -1,6 +1,6 @@
 // Tests for match_control/match_control_announce_rules.h: the `rules` (message 11) and `map_switch` (message 12) bodies of
 // docs/adr/0050-combat-message-schema.md sections 2 to 5. Every encoder output is parsed with nlohmann::json here; every refusal
-// token has a case; the packed rules word is held to the runtime's packing in src/runtime/combat/match_control_rules.h, which
+// token has a case; the packed rules word is held to the runtime's packing in src/combat/legacy_wire/rules_word_rules.h, which
 // this test may include and the codec may not (it is header-only and platform-free). The figures the codec is held to are the
 // ADR's own, written here as literals and compared, never computed through the codec.
 #include "combat/match_control/match_control_announce_rules.h"
@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "combat/combat_messages.h"
-#include "runtime/combat/match_control_rules.h"
+#include "combat/legacy_wire/rules_word_rules.h"
 
 namespace nm = nevr_combat::match_control;
 namespace nr = nevr_combat::match_control;  // the runtime's packing lives in the same namespace; nr names it for reading

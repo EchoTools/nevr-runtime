@@ -16,7 +16,7 @@
 //  +0x2E         PAUSE shown (u8: 0 off, 1 paused, 2 the 5 s resume countdown; VeilNet writes, on server and client)
 //  +0x2F         match live (u8: 1 once the spawn orbs read a set spawn_access other than pre_match; the orb hook
 //                writes, VeilNet reads for TEAM READY -> PAUSE)
-// The bytes a client takes from the server's 'G' word (runtime/combat/match_control_rules.h Apply): +0x11 LOADOUTS, +0x2C
+// The bytes a client takes from the server's 'G' word (combat/legacy_wire/rules_word_rules.h Apply): +0x11 LOADOUTS, +0x2C
 // SERIES-10 ONLY, +0x2D POINT RATE, +0x2E PAUSE, +0x30 payload map, +0x31 PAYLOAD SPEED, +0x32 checkpoint used, +0x33 driving to
 // the checkpoint, +0x34 PAUSE queued; and T at +0x08 from its 'R'. The mailbox is kMailboxSize bytes: the EC page's veil use
 // counter follows it (runtime/patch/ec_rules.h kVeilUse, page +0xF00 = mailbox +0x40).

@@ -44,7 +44,7 @@
 #include "quest/sentinel/hook_log.h"
 #include "quest/tests/combat_libr15_image.h"
 #include "quest/tests/combat_scope_world.h"
-#include "runtime/combat/veilnet_gate.h"
+#include "combat/legacy_wire/send_gate_rules.h"
 #include "runtime/compat/server_features.h"
 
 // The arena path's read count, through safe_read.h's test seam: every SafeRead after StartReadCount adds one.

@@ -21,8 +21,8 @@
 #include "quest/sentinel/ec_page.h"
 #include "quest/sentinel/hook_install.h"
 #include "quest/sentinel/hook_log.h"
-#include "runtime/combat/match_control_rules.h"  // the server's 'G' word, a client's 'G' / 'R' mailbox writes, the maps (#2242)
-#include "runtime/combat/veilnet_gate.h"  // the decisions PC and Quest share: Recent, SendAllowed, HelloTries, ServerKey, PickFromSlot (#2242)
+#include "combat/legacy_wire/rules_word_rules.h"  // the server's 'G' word, a client's 'G' / 'R' mailbox writes, the maps (#2242)
+#include "combat/legacy_wire/send_gate_rules.h"  // the decisions PC and Quest share: Recent, SendAllowed, HelloTries, ServerKey, PickFromSlot (#2242)
 #include "runtime/compat/server_features.h"
 
 namespace nevr_quest::combat::ec {
@@ -64,7 +64,7 @@ constexpr unsigned kStepUs = 5000;            // the thread's period in scope
 pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 State g_st;  // under g_mu
 
-// #2242 (EchoCombat 2.0.6): when the game last sent to each destination, the table PC's veilnet.cpp keeps too (veilnet_gate.h). The picked
+// #2242 (EchoCombat 2.0.6): when the game last sent to each destination, the table PC's veilnet.cpp keeps too (send_gate_rules.h). The picked
 // server is the server only while the game still sends to it.
 ::nevr_combat::gate::SentTo<int> g_sentTo;  // under g_mu
 std::atomic<std::uint64_t> g_sends{0}, g_passed{0}, g_consumed{0}, g_capped{0};

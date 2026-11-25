@@ -9,7 +9,7 @@
 // `movss [rax+rdx*8], xmm3` followed by `mov r9d, [r14+30h]`, 9 bytes.
 //
 // KNOWN-WRONG #2788: the Quest has none of this. Its client takes the server's 'G' into the RULES mailbox (PAYLOAD SPEED at +0x31,
-// PAUSE at +0x2E; match_control_rules.h, quest/combat/ec.cpp), but there is no payload speed hook in src/quest/combat, and a Quest
+// PAUSE at +0x2E; rules_word_rules.h, quest/combat/ec.cpp), but there is no payload speed hook in src/quest/combat, and a Quest
 // client neither shows the row nor scales the payload.
 #include <cstddef>
 #include <cstdint>

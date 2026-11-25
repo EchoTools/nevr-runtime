@@ -68,7 +68,7 @@ constexpr std::uint32_t kEquipSkips = 0xe90;
 // `movk x10, #0xfdef, lsl #16`, 0x27954 `add x9, x9, x10`) and accepts it only inside [page + 0xc00, page + 0x1000) (0x27944, 0x27960),
 // so RVA 0x2104ec0 maps to page +0xec0 and the whole mailbox lies in the window. No wave-2 lift reads [page + 0xec0, page + 0xf00) today:
 // the readers come with the script work (KNOWN-WRONG #2788). The ec client writes the fields a PC client writes from the server's 'G' and
-// 'R' (runtime/combat/match_control_rules.h). Not written on the Quest (KNOWN-WRONG #2788): the RULES page's text pointer at +0x24, and
+// 'R' (combat/legacy_wire/rules_word_rules.h). Not written on the Quest (KNOWN-WRONG #2788): the RULES page's text pointer at +0x24, and
 // PAUSE allowed at +0x35, which a PC client derives from the match-live byte +0x2F that the orb script hook writes.
 constexpr std::uint32_t kRulesMailbox = static_cast<std::uint32_t>(::nevr_combat::rules::kMailboxRva) - ::nevr_ec::kPageRva;
 static_assert(kRulesMailbox + ::nevr_combat::rules::kMailboxSize <= ::nevr_ec::kVeilUse, "the mailbox ends where the veil counter starts");

@@ -12,7 +12,7 @@
  *     states EchoCombat, #2242), writes the page's "the server states EchoCombat" word (+0x40) and, with the `hide`
  *     word, hides EC's three tac mods (smoke, buff, point: the tac-mod list's last three) from the list on a server that does not state it;
  *   - the server's match control (#2242; PC: veilnet.cpp Handle): a 'G', 'R' or 'L' from the current server (the picked one, while the game
- *     still sends to it, at its address and port) is decoded by runtime/combat/match_control_rules.h, the same functions PC calls: 'G' writes
+ *     still sends to it, at its address and port) is decoded by combat/legacy_wire/rules_word_rules.h, the same functions PC calls: 'G' writes
  *     the shown bytes of the RULES mailbox (page +0xec0, runtime/combat/rules_state.h; ec_core.h kRulesMailbox), 'R' its T (+0x08), 'L' is
  *     recorded only; on a server that does not state EchoCombat the thread puts the 'G' bytes back to zero, as PC's UpdateGearLists. A
  *     Quest headset is a client: no server half. Not on the Quest (KNOWN-WRONG #2788): the script hooks that read the mailbox, the RULES

@@ -9,7 +9,7 @@ import (
 
 // #2242 (EchoCombat 2.0.6): VeilNet picks as the server only a destination the game still sends to (the send time per
 // destination), sends only the hello to a server that has not answered, and stops the hellos after kHelloTries unanswered ones.
-// The decisions are combat/veilnet_gate.h (test_veilnet_gate.cpp drives them); this pins that veilnet.cpp takes them.
+// The decisions are combat/legacy_wire/send_gate_rules.h (test_veilnet_gate.cpp drives them); this pins that veilnet.cpp takes them.
 func TestVeilnetSendsOnlyToTheServerTheGameStillTalksTo(t *testing.T) {
 	src := code(t, veilnet)
 	sawSend := body(t, src, "void SawSend(SOCKET s, const sockaddr *to) {")
@@ -46,7 +46,7 @@ func TestVeilnetWantMaskAndDestinationTableSizeAndBound(t *testing.T) {
 	if !strings.Contains(hello, "const uint64_t key = have ? nevr_combat::gate::ServerKey(d.addr.sin_addr.s_addr, d.addr.sin_port) : 0;") {
 		t.Error("the hello tick does not key the server by gate::ServerKey (address and port)")
 	}
-	gateHeader := code(t, "src/runtime/combat/veilnet_gate.h")
+	gateHeader := code(t, "src/combat/legacy_wire/send_gate_rules.h")
 	note := body(t, gateHeader, "void Note(Sock sock, std::uint32_t addr, std::uint16_t port, std::uint64_t nowMs) {")
 	if !strings.Contains(note, "for (int i = 0; i < kSlots; ++i) {") {
 		t.Errorf("the shared sent-to table does not scan the whole destination table: %s", note)

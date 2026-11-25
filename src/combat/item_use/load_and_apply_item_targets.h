@@ -120,7 +120,7 @@
 //    src/runtime/combat/veilnet.cpp: LOAD_APPLY_RVA and kLoadApplyHead (the first 14 bytes); HookApplyItem() checks those bytes
 //    and detours the function, DetourAttach(&g_real_load_apply, HookedLoadApply). It also detours the flag callee kNetFlagRva
 //    0xCE4460 through HookedNetFlag when its bytes and call site match (g_real_net_flag, attached in the same HookApplyItem
-//    transaction). HookApplyItem is called only from Install, on a client with g_match_control. src/runtime/combat/veilnet_gate.h
+//    transaction). HookApplyItem is called only from Install, on a client with g_match_control. src/combat/legacy_wire/send_gate_rules.h
 //    (namespace nevr_combat::gate) holds kNetFlagRva 0xCE4460 and
 //    kLoadApplyFlagRetRva 0xD0D1F9. No code in this tree applies VA_EQUIP_CHASSIS_CHECK 0x140D0D1FB (git grep for the name and the
 //    address: sdk/include/nevr/pc/address_registry.h, this table and its test). A whole-function hook of 0x140d0d170 would therefore share the

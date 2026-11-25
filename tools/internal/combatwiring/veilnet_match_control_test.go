@@ -6,11 +6,11 @@ import (
 )
 
 // #2242: the server's 'G' word, a client's 'G' and 'R' writes into the RULES mailbox, the clear on a server without EchoCombat and
-// the 'L' map indices are one definition, src/runtime/combat/match_control_rules.h, which test_veilnet_rules.cpp (PC) and ec_test.cpp
+// the 'L' map indices are one definition, src/combat/legacy_wire/rules_word_rules.h, which test_veilnet_rules.cpp (PC) and ec_test.cpp
 // (Quest) drive. veilnet.cpp hooks the game and links no test binary, so these pin that both clients go through the header, behind
 // their check that the datagram is the current server's, and that neither keeps its own decode of the word.
 
-const matchControlRules = "src/runtime/combat/match_control_rules.h"
+const matchControlRules = "src/combat/legacy_wire/rules_word_rules.h"
 
 func TestVeilnetPacksTheRulesWordThroughTheHeader(t *testing.T) {
 	t.Parallel()
@@ -50,7 +50,7 @@ func TestVeilnetsClientBranchesWriteTheMailboxThroughTheHeader(t *testing.T) {
 func TestTheQuestClientWritesTheMailboxThroughTheHeaderFromTheServerOnly(t *testing.T) {
 	t.Parallel()
 	src := code(t, questEc)
-	if !strings.Contains(src, `#include "runtime/combat/match_control_rules.h"`) {
+	if !strings.Contains(src, `#include "combat/legacy_wire/rules_word_rules.h"`) {
 		t.Fatalf("%s does not include the shared match control rules", questEc)
 	}
 	recv := body(t, src, "__attribute__((noinline)) ssize_t RecvInScope(")

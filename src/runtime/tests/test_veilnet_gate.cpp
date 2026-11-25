@@ -1,5 +1,5 @@
 // #2242 (EchoCombat 2.0.6): VeilNet sends to the server the game still talks to, and only the hello goes to a server that has
-// not answered. The decisions are runtime/combat/veilnet_gate.h; the sockets and the clock are veilnet.cpp's.
+// not answered. The decisions are combat/legacy_wire/send_gate_rules.h; the sockets and the clock are veilnet.cpp's.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "runtime/combat/veilnet_gate.h"
+#include "combat/legacy_wire/send_gate_rules.h"
 
 namespace {
 

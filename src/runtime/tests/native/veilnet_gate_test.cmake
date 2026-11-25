@@ -1,4 +1,4 @@
-# #2242 (EchoCombat 2.0.6): the destination recency, the send gate and the hello tries (runtime/combat/veilnet_gate.h).
+# #2242 (EchoCombat 2.0.6): the destination recency, the send gate and the hello tries (combat/legacy_wire/send_gate_rules.h).
 # Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it compiles includes a Windows header or calls
 # Windows.
 # src/runtime/tests/native/CMakeLists.txt includes this fragment in two configures: the MinGW build (from

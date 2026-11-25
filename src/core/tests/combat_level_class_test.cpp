@@ -10,7 +10,7 @@
 #include <cstring>
 
 #include "nevr/symbol_hash.h"
-#include "runtime/combat/match_control_rules.h"
+#include "combat/legacy_wire/rules_word_rules.h"
 
 namespace {
 

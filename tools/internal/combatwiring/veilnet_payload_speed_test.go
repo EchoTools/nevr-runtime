@@ -60,7 +60,7 @@ func TestVeilnetPayloadSpeedTakesItsDecisionsFromTheHeader(t *testing.T) {
 			t.Errorf("veilnet.cpp does not use %q", want)
 		}
 	}
-	// #2242: the 'G' word's payload bits are packed and read through match_control_rules.h, which veilnet.cpp and the Quest call
+	// #2242: the 'G' word's payload bits are packed and read through rules_word_rules.h, which veilnet.cpp and the Quest call
 	shared := code(t, matchControlRules)
 	for _, want := range []string{"payload_speed::PackWord(", "payload_speed::WordMap(", "payload_speed::WordQuarters("} {
 		if !strings.Contains(shared, want) {

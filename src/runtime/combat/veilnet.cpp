@@ -71,10 +71,10 @@
 #include "runtime/combat/equip_cell.h"  // nEVR port (#600): the cell the script guards read
 #include "runtime/combat/rules_state.h"  // nEVR port (#600): the RULES mailbox fields, in one place
 #include "core/combat_level_class.h"  // nEVR port (#2242 R7a): the four combat map ids, shared with the Quest
-#include "runtime/combat/match_control_rules.h"  // nEVR port (#2242): the 'G' word, a client's 'G' / 'R' writes, the maps, shared with the Quest
+#include "combat/legacy_wire/rules_word_rules.h"  // nEVR port (#2242): the 'G' word, a client's 'G' / 'R' writes, the maps, shared with the Quest
 #include "runtime/combat/match_type.h"  // nEVR port (#2289)
 #include "runtime/combat/payload_speed_rules.h"  // nEVR port (#2242): PAYLOAD SPEED, the payload PAUSE rule, the third row's text
-#include "runtime/combat/veilnet_gate.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
+#include "combat/legacy_wire/send_gate_rules.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
 #include "combat/equipment/equip_init_rules.h"  // brief 18 (P2): the selection read from the record's tac mod slot
 #include "runtime/compat/server_features.h"  // nEVR port (#2333): what the current server states
 #include "runtime/lifecycle/arena_round_time.h"  // nEVR port (#2289): the stored session game type
@@ -742,7 +742,7 @@ void MapSwitchEvent(uint64_t event) {
 // What the server's 'G' carries: LOADOUTS in bits 0-1, SERIES-10 ONLY in bit 2, PAUSE state in
 // bits 3-4, payload map bit 5, driving to the checkpoint bit 6, POINT RATE (quarters) in bits
 // 8-15, PAYLOAD SPEED (quarters) in bits 16-23.
-// nEVR port (#2242): the word is runtime/combat/match_control_rules.h's, which the Quest's client decodes too.
+// nEVR port (#2242): the word is combat/legacy_wire/rules_word_rules.h's, which the Quest's client decodes too.
 uint32_t RulesWord() {
     nevr_combat::match_control::RulesWord r;
     r.loadout = static_cast<uint8_t>(g_classic);
@@ -916,7 +916,7 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
         }
     } else if (p.type == 'R') {
         Dest d;
-        // nEVR port (#2242): the write is match_control_rules.h's, shared with the Quest (g_rules_total is g_rules + 8)
+        // nEVR port (#2242): the write is rules_word_rules.h's, shared with the Quest (g_rules_total is g_rules + 8)
         if (g_rules_total && g_rules && ServerDest(d) && Same(d.addr, from) &&
             nevr_combat::match_control::ApplyRoundTotal(g_rules, p.id)) {
             const nevr_combat::match_control::RoundParts t = nevr_combat::match_control::Parts(p.id);
@@ -925,7 +925,7 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
     } else if (p.type == 'G') {
         Dest d;
         if (g_rules && ServerDest(d) && Same(d.addr, from)) {
-            // nEVR port (#2242): the decode and the mailbox writes are match_control_rules.h's, shared with the Quest
+            // nEVR port (#2242): the decode and the mailbox writes are rules_word_rules.h's, shared with the Quest
             namespace mc = nevr_combat::match_control;
             const mc::Applied a = mc::Apply(g_rules, p.id);
             const mc::RulesWord w = mc::Decode(p.id);
@@ -2076,7 +2076,7 @@ volatile LONG g_chassis_replay = 0;              // ApplyChassisRule's own calls
 // swap on top of that fed the two into each other until the stack ran out (EchoCombat 2.0.5, the game closed without a dump). Two
 // parts: the flag hook (HookedNetFlag) makes the one read the engine makes in LoadAndApplyItem answer 0 (its return address is
 // kLoadApplyFlagRetRva), so the engine does not swap and ours does; and a chassis call made from inside one of our own is never
-// swapped again (t_chassis_depth). The pure decision is nevr_combat::gate::SwapChassisWanted (veilnet_gate.h).
+// swapped again (t_chassis_depth). The pure decision is nevr_combat::gate::SwapChassisWanted (send_gate_rules.h).
 using netflag_fn = int(__fastcall *)(uint64_t, uint64_t);
 thread_local int t_chassis_depth = 0;            // inside one of our chassis calls (this thread)
 netflag_fn g_real_net_flag = nullptr;            // the flag's trampoline, once hooked

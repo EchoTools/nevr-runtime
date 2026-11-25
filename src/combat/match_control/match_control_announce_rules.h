@@ -7,7 +7,7 @@
 //
 // This core is platform-free: the standard library, nlohmann/json and combat/combat_messages.h, and no runtime header. The packed
 // rules word (Cat's 'G' bits, section 5) is written here from the field bounds; the test holds it to the runtime's packing in
-// src/runtime/combat/match_control_rules.h, which the test may include and this header may not.
+// src/combat/legacy_wire/rules_word_rules.h, which the test may include and this header may not.
 //
 // The codec sends nothing and takes nothing: admission (sender and direction) and the rate are the combat core's (ADR 0050
 // sections 3, 4 and 7). Log: none, the codec is pure.
@@ -35,14 +35,14 @@ inline constexpr std::size_t kMaxBodyBytes = 1007;
 inline constexpr std::uint32_t kRateMin = 1;
 inline constexpr std::uint32_t kRateMax = 10;
 
-// ADR 0050 section 5: the map is 0 to 3, below kMapCount (DYSON, COMBUSTION, FISSION, SURGE: match_control_rules.h kMapNames).
+// ADR 0050 section 5: the map is 0 to 3, below kMapCount (DYSON, COMBUSTION, FISSION, SURGE: rules_word_rules.h kMapNames).
 inline constexpr std::uint32_t kMapIndexMax = 3;
 
-// ADR 0050 section 5: round_total_s is finite, from 0 up to this many seconds (match_control_rules.h kMaxRoundSeconds), and must be
+// ADR 0050 section 5: round_total_s is finite, from 0 up to this many seconds (rules_word_rules.h kMaxRoundSeconds), and must be
 // exactly a 32-bit float.
 inline constexpr float kRoundSecondsMax = 1.0e6f;
 
-// ADR 0050 section 5: the packed 'G' word (the runtime's Pack in match_control_rules.h). LOADOUTS in bits 0-1, SERIES-10 ONLY in 2,
+// ADR 0050 section 5: the packed 'G' word (the runtime's Pack in rules_word_rules.h). LOADOUTS in bits 0-1, SERIES-10 ONLY in 2,
 // PAUSE in 3-4, the payload map in 5, driving to the checkpoint in 6, PAUSE queued in 7, POINT RATE in 8-15, PAYLOAD SPEED in
 // 16-23. Bits 24 and up are not carried: the checkpoint bits leave the wire (section 5).
 inline constexpr std::uint32_t kWordLoadoutMask = 3;

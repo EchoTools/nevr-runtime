@@ -99,7 +99,7 @@ first. The platform library's slot may hold its own WriteLogV or libr15's (which
   counted and open nothing; C L R G are taken out. These rules are `src/runtime/patch/ec_rules.h`, which PC's
   `src/runtime/combat/veilnet.cpp` follows too.
 - **Match control** (#2242): a 'G', 'R' or 'L' from the current server (the picked one, while the game still sends to it, at its address and
-  port; from any other sender it does nothing) goes through `src/runtime/combat/match_control_rules.h`, which PC's client branch calls too.
+  port; from any other sender it does nothing) goes through `src/combat/legacy_wire/rules_word_rules.h`, which PC's client branch calls too.
   'G' writes the RULES mailbox's shown bytes (page +0xec0, the layout `src/runtime/combat/rules_state.h`: LOADOUTS +0x11, SERIES-10 ONLY
   +0x2C, POINT RATE +0x2D, PAUSE +0x2E, the payload map, PAYLOAD SPEED, the checkpoint and its two progress bytes +0x30 to +0x34), 'R' writes
   T at +0x08, 'L' is recorded only. The step puts the 'G' bytes back to zero while the server does not state EchoCombat. One record per
@@ -115,7 +115,7 @@ first. The platform library's slot may hold its own WriteLogV or libr15's (which
   `echocombat` opens the gate the tac-mod hide follows; any other document, or none, keeps it closed. A session in another lobby clears it
   (`src/runtime/compat/session_router.cpp`).
 - **The thread**, on a combat map or the combat lobby every 5 ms: the use counters become 'V' / 'P' / 'T' / 'O' packets sent twice to the server
-  (the busiest sendto destination of the last second, and only while the game still sends to it: `kDestQuietMs`, `src/runtime/combat/veilnet_gate.h`), the hello 'H' every 2 s (the server relays only to clients that said hello; at most `kHelloTries` to a server that never states EchoCombat, until the game connects to another server or it states it), the page's +0x40 word (the server states EchoCombat), the summary every 10 s. A server that has not stated EchoCombat gets only the hello (`gate::SendAllowed`, EchoCombat 2.0.6).
+  (the busiest sendto destination of the last second, and only while the game still sends to it: `kDestQuietMs`, `src/combat/legacy_wire/send_gate_rules.h`), the hello 'H' every 2 s (the server relays only to clients that said hello; at most `kHelloTries` to a server that never states EchoCombat, until the game connects to another server or it states it), the page's +0x40 word (the server states EchoCombat), the summary every 10 s. A server that has not stated EchoCombat gets only the hello (`gate::SendAllowed`, EchoCombat 2.0.6).
 - **The selected tac mod**: the line `[NSUSER] sent profile update: %s` carries the profile json; its `ability` names the tac mod, and a known EC
   one is stored at +0xe80 (with `equip`; `noequip` logs only). The local player's tac mod slot gives it too (EchoCombat 2.0.8): every call
   on that slot's record, through either setter word of `equip_refire`, changed or not, calls `ec::TacModPicked`, which stores a known tac mod that

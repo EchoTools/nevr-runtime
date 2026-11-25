@@ -6,7 +6,7 @@ import (
 )
 
 // #2242 (EchoCombat 2.0.5 and 2.0.8): SERIES-10 ONLY's recursion guard and the server's standard-chassis flag. The decision is
-// nevr_combat::gate::SwapChassisWanted and FlagForcedZero (veilnet_gate.h, test_veilnet_gate.cpp). These pin that veilnet.cpp takes
+// nevr_combat::gate::SwapChassisWanted and FlagForcedZero (send_gate_rules.h, test_veilnet_gate.cpp). These pin that veilnet.cpp takes
 // them: the depth around each of our calls, the flag hook with its prologue and call-site check, and the replay, counted in the
 // depth like our other chassis calls.
 func TestVeilnetChassisRecursionGuardAndFlagHook(t *testing.T) {

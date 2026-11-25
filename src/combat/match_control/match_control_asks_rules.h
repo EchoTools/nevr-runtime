@@ -35,7 +35,7 @@ inline constexpr std::uint8_t kMinRateQuarters = 1;
 inline constexpr std::uint8_t kMaxRateQuarters = 10;
 
 // ADR 0050 section 5, the map_ask row `map`: 0 to 3, below the four maps DYSON, COMBUSTION, FISSION, SURGE
-// (src/runtime/combat/match_control_rules.h, kMapCount and kMapNames). That header is the runtime's and may not be included
+// (src/combat/legacy_wire/rules_word_rules.h, kMapCount and kMapNames). That header is the runtime's and may not be included
 // here (this codec is platform-free), so the count is named kAskMapCount; the asks test ties the two with static_asserts.
 inline constexpr std::uint8_t kAskMapCount = 4;
 inline constexpr std::uint8_t kMaxMap = kAskMapCount - 1;

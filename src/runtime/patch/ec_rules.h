@@ -5,7 +5,7 @@
 // Hooked_sendto, Handle's client branch, Tick's use watcher, PickServer, SawLog, TacModsGuarded) and quest/combat/ec.cpp on Quest (the
 // recvfrom / sendto / WriteLogV handlers, Step); each keeps its own sockets, locks, clock, reads of the game, hooks and log lines. Not here:
 // PC's server half and the match-control branches ('L', 'R', 'G': their word and a client's mailbox writes are
-// runtime/combat/match_control_rules.h, which both builds call), PC's LOADOUTS CLASSIC cap and StationView (which run between the
+// combat/legacy_wire/rules_word_rules.h, which both builds call), PC's LOADOUTS CLASSIC cap and StationView (which run between the
 // decision and the write), the Quest's gear gate, its words and its page layout past the EC rules' own words. The PC GTest
 // (runtime/tests/test_ec_rules.cpp) and the Quest host test (quest/tests/ec_test.cpp) both compile this one definition.
 //

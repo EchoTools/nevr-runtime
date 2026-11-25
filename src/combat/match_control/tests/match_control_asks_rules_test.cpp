@@ -19,7 +19,7 @@
 
 #include "combat/combat_messages.h"
 #include "nevr/broadcast.h"
-#include "runtime/combat/match_control_rules.h"
+#include "combat/legacy_wire/rules_word_rules.h"
 
 namespace mc = nevr_combat::match_control;
 
@@ -356,7 +356,7 @@ TEST(MatchControlAsks, TheLargestBodiesAreTheAdrSizes) {
   EXPECT_EQ(largestMap, kLargestMapAskBodyBytes);
 }
 
-// The three headers that meet in the PC edge (this one, the announce header, and the runtime's match_control_rules.h) compile
+// The three headers that meet in the PC edge (this one, the announce header, and the runtime's rules_word_rules.h) compile
 // in one translation unit, and name the same loadouts and map count. A second definition of any shared name fails this unit.
 TEST(MatchControlAsks, TheThreeMatchControlHeadersCompileTogetherAndAgree) {
   static_assert(mc::kAskMapCount == nevr_combat::match_control::kMapCount);

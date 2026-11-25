@@ -22,11 +22,11 @@ Builds on ADR 0039 (one owner per game behaviour) and ADR 0046 (combat is part o
 | `sdk/include/nevr/broadcast.h` | 75 | whole |
 | `docs/reference/plugin-broadcast.md` | 105 | whole |
 | `src/runtime/patch/ec_rules.h` | 385 | whole |
-| `src/runtime/combat/match_control_rules.h` | 168 | whole |
+| `git show 353a0217d750a1946b2ddbf9ac2641fe6f6ba49e:src/runtime/combat/match_control_rules.h` | 168 | whole |
 | `src/runtime/patch/powerboost_rules.h` | 207 | whole |
 | `src/runtime/combat/veilnet.cpp` | 2949 | the header comment, `Remember`, `Relay`, `VeilNet_DroneKilled`, `VeilNet_Medigun`, the RULES mailbox and its asks, `SessionPrivacy`, `MapSwitchEvent`, `RulesWord`, `ResetRules`, `Handle`, `ApplyMapSwitch`, `Tick`'s client loop |
 | `src/runtime/combat/powerboost.cpp` | 2761 | `Hooked_Heal`, `LinkState`, `ConeFilter`, `SlotDamageable`, the signatures of `AddBuff`, `EndBuff`, `AddBoost` and `AddSelfDamage`, the MEDIGUN block (`SlotOfBubble`, `SendMedigun`, `OwnerOn`, the trigger's resend, `PowerBoost_MedigunRemote`) |
-| `src/runtime/combat/rules_state.h`, `payload_speed_rules.h`, `veilnet_gate.h`, `match_type.h` | 116, 110, 138, 40 | the constants and functions cited below |
+| `src/runtime/combat/rules_state.h`, `payload_speed_rules.h`, `git show 353a0217d750a1946b2ddbf9ac2641fe6f6ba49e:src/runtime/combat/veilnet_gate.h`, `match_type.h` | 116, 110, 138, 40 | the constants and functions cited below |
 | `docs/standards/naming.md` | 273 | whole |
 | `docs/adr/0046-combat-is-part-of-the-quest-runtime.md` | 140 | whole |
 | `.claude/skills/nevr-combat-message/SKILL.md` | 93 | whole |

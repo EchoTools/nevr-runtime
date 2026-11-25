@@ -9,7 +9,7 @@
 #include <cstring>
 #include <limits>
 
-#include "runtime/combat/match_control_rules.h"
+#include "combat/legacy_wire/rules_word_rules.h"
 #include "runtime/combat/rules_state.h"
 
 namespace {
@@ -73,7 +73,7 @@ TEST(VeilnetRules, EverySessionAfterTheFirstIsNewOnce) {
   EXPECT_TRUE(rules::NewSessionSeen(seen, 3));
 }
 
-// ---- the server's 'G' word and a client's writes (#2242, runtime/combat/match_control_rules.h, shared with the Quest) ----
+// ---- the server's 'G' word and a client's writes (#2242, combat/legacy_wire/rules_word_rules.h, shared with the Quest) ----
 
 // The bytes a client writes from 'G', stated here (veilnet.cpp's 'G' branch), so a moved offset in the header fails.
 constexpr std::uint32_t kLoadoutsAt = 0x11, kChassisAt = 0x2C, kRateAt = 0x2D, kPauseAt = 0x2E, kPayloadMapAt = 0x30, kSpeedAt = 0x31,
