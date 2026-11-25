@@ -126,6 +126,19 @@ void CR15NetHealBubbleCS::DeactivateHealBubbleLocally(SCompactPoolHandle hhealbu
 
 // ---- the entry and the install gate ----------------------------------------------------------------------------------------
 
+// KNOWN-WRONG #2846: the body reads vtable slot kBodyValidSlot, which is Valid only in Quest's numbering; PC's Valid is slot
+// nevr_combat_medigun::kVtableIsComponentValidSlot. The binding stays uninstalled on PC until #2846 closes (ledger row B008 7az
+// is the footnote). The two addresses below are NOT CHECKED: their basis is an earlier read of the PC binary recorded outside
+// this tree (#2846, "Not shown"); neither was re-read in this seam.
+// The body's vtable slot (the Quest numbering, inside Valid).
+inline constexpr std::size_t kBodyValidSlot = 0x1d0;
+// NOT CHECKED (basis: an earlier read of the PC binary recorded outside this tree; #2846 "Not shown"): PC's IsComponentValid,
+// the function in slot nevr_combat_medigun::kVtableIsComponentValidSlot (0x1c8).
+inline constexpr std::uint64_t kPcIsComponentValidVa = 0x140331990;
+// NOT CHECKED (basis: an earlier read of the PC binary recorded outside this tree; #2846 "Not shown"): the function in slot
+// kBodyValidSlot. The unchecked claim is that it is a ComponentGUID-style writer, so the binding must not call it.
+inline constexpr std::uint64_t kPcSlot1d0WriterVa = 0x1402D51A0;
+
 // The facts the body relies on that the PC binary has not established. The install gate refuses while any is listed. Each
 // reason names what would establish it. Keep this table in step with the adapters above.
 struct UnestablishedCallee {
@@ -136,7 +149,7 @@ struct UnestablishedCallee {
 inline constexpr std::size_t kUnestablishedCalleeCount = 5;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slot of IsComponentValid",
-     "the body calls it at vtable offset 0x1d0 (the Quest slot, inside Valid); the PC calls it at 0x1c8 (heal_bubble_update_targets.h, kVtableIsComponentValidSlot). The body's text is not edited, and how its read reaches slot 0x1c8 is open (docs/adr/0050-combat-message-schema.md section 10)."},
+     "KNOWN-WRONG #2846 (ledger row B008 7az): the body calls it at vtable offset 0x1d0 (the Quest slot, inside Valid), which on PC is, by an unchecked earlier read, the function kPcSlot1d0WriterVa; the PC calls Valid at 0x1c8 (heal_bubble_update_targets.h, kVtableIsComponentValidSlot; kPcIsComponentValidVa). The body's text is not edited, so the binding stays uninstalled on PC until #2846 closes: a binding-side fix makes PC call slot 0x1c8, a test pins the PC slot, and this entry is removed (docs/adr/0050-combat-message-schema.md section 10)."},
     {"the callees' names and call shapes",
      "heal_bubble_update_targets.h grades the net game's authority peer (0x1401ab5c0), Broadcast (0x140c5b510), GlobalClock (0x1404f3950), UpdateActiveHealBubble (0x140d6d1d0) and DeactivateHealBubbleLocally (0x140cc0d00) INFERRED: the call sites were read, the callees were not read to their ends."},
     {"the layout of the param update the Broadcast call receives",

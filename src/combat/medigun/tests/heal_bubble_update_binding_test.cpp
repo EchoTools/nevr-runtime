@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string_view>
 #include <vector>
 
 namespace bhu = binding_heal_bubble_update;
@@ -411,6 +412,38 @@ TEST_F(BindingTest, GateRefusesWhileAnyFactIsOpen) {
   EXPECT_EQ(all.first_difference, bhu::kPrologueBytesChecked);
   const bhu::InstallCheck one = bhu::CheckInstall(live.data(), 1);
   EXPECT_EQ(one.result, bhu::InstallResult::kUnestablished);
+}
+
+// ---- KNOWN-WRONG #2846: the open vtable-slot fact (ledger row B008 7az) ----------------------------------------------------
+
+namespace {
+constexpr std::uint64_t kExpectedPcValidVa = 0x140331990;
+constexpr std::uint64_t kExpectedPcWriterVa = 0x1402D51A0;
+constexpr std::size_t kExpectedBodySlot = 0x1d0;
+constexpr std::size_t kExpectedPcValidSlot = 0x1c8;
+constexpr std::string_view kLedgerRow = "B008 7az";
+constexpr std::string_view kKnownWrongMarker = "KNOWN-WRONG #2846";
+}  // namespace
+
+TEST_F(BindingTest, PcValidAndTheSlot1d0WriterAreTwoDifferentFunctions) {
+  EXPECT_NE(bhu::kPcIsComponentValidVa, bhu::kPcSlot1d0WriterVa);
+}
+
+TEST_F(BindingTest, PcValidAndTheSlot1d0WriterAreTheAddressesOfRowB008x7az) {
+  EXPECT_EQ(bhu::kPcIsComponentValidVa, kExpectedPcValidVa);
+  EXPECT_EQ(bhu::kPcSlot1d0WriterVa, kExpectedPcWriterVa);
+}
+
+TEST_F(BindingTest, TheBodySlotIsNotThePcValidSlot) {
+  EXPECT_EQ(bhu::kBodyValidSlot, kExpectedBodySlot);
+  EXPECT_EQ(tg::kVtableIsComponentValidSlot, kExpectedPcValidSlot);
+  EXPECT_NE(bhu::kBodyValidSlot, tg::kVtableIsComponentValidSlot);
+}
+
+TEST_F(BindingTest, TheSlotEntryOfTheRefusalTableCitesRowB008x7az) {
+  const std::string_view reason = bhu::kUnestablishedCallees[0].reason;
+  EXPECT_NE(reason.find(kKnownWrongMarker), std::string_view::npos);
+  EXPECT_NE(reason.find(kLedgerRow), std::string_view::npos);
 }
 
 // ---- the detour runs the body ----------------------------------------------------------------------------------------------
