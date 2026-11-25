@@ -67,8 +67,11 @@ skill does not say for a seam.
    count itself (`CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS`, `GOFLAGS=-p=<n>`). Nobody passes a job count of their own: no `-j`, no `--parallel`, no
    `CMAKE_BUILD_PARALLEL_LEVEL`, no `-p`. The gate is a lock: while it waits for a slot a builder reads, writes code and
    prepares its message; it does not start a build outside the wrapper. Never run a bare `ninja`, `make` or `cmake --build`
-   (a bare `ninja` uses every core). Never interrupt another agent's build (AGENTS.md "Builds"). Never run `echovr.exe`
-   yourself; for `wine`, see trap 17.
+   (a bare `ninja` uses every core). A build, verify or test runs through a `just` recipe only (`just test-native-unit`,
+   `just test-changed`, or the recipe the brief names), through the wrapper. A target or a `cmake --build` line typed by the
+   builder is a hand-typed build line (AGENTS.md "Builds": "An agent MUST NOT run a hand-typed build or compile line"), and
+   its output is not evidence; a builder that did so re-runs the check through the recipe and records the re-run. Never
+   interrupt another agent's build (AGENTS.md "Builds"). Never run `echovr.exe` yourself; for `wine`, see trap 17.
 10. **NOT_READY is not NOT_OFFERED.** One home: `nevr-combat-message`, section 5 (the retry rule of plugin API v10).
 11. **Release-line commit rules.** Every commit of the seam passes `build/go-tools/commit-evidence -rev <sha>` (build it with
     `just go-tools`). The evidence is written once, after the last rebase, from measurements on that final tree, and the
