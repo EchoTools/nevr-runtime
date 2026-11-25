@@ -89,6 +89,8 @@ const (
 	wordBits     = 64
 	// unreadableHeadroomMiB is the headroom the gate reports when it cannot read the machine's memory: the room for MinUsefulJobs.
 	unreadableHeadroomMiB = ReserveMiB + MinUsefulJobs*MemPerJobMiB*JobShareDivisor
+	// UnitPrefix starts the name of every scope the gate starts.
+	UnitPrefix = "nevr-build-"
 	// LightSlot is the slot number the record of a light command carries.
 	LightSlot = 0
 )
@@ -121,6 +123,10 @@ type Host interface {
 	Sleep(d time.Duration)
 	// Now is the time.
 	Now() time.Time
+	// UnitName is a systemd unit name no other call has returned, in this process or another: the scope of a gated command is
+	// started under it. Without one, systemd names the scope from the caller's pid, and two gates started from one process
+	// tree ask for the same name (#2843).
+	UnitName() string
 	// Who is the user's name, and Cwd the working directory, for the record.
 	Who() string
 	Cwd() string
@@ -469,7 +475,7 @@ func jobEnv(jobs int, full bool) []string {
 func wrap(h Host, argv []string) []string {
 	out := []string{"nice", "-n", strconv.Itoa(Niceness)}
 	if h.SliceLoaded() {
-		out = append([]string{"systemd-run", "--user", "--scope", "--slice=" + SliceName, "-q"}, out...)
+		out = append([]string{"systemd-run", "--user", "--scope", "--unit=" + h.UnitName(), "--slice=" + SliceName, "-q"}, out...)
 	}
 	return append(out, argv...)
 }

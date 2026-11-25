@@ -213,3 +213,32 @@ func TestRealGateWithAFreeSlotWritesItsRecord(t *testing.T) {
 		t.Fatalf("record %q (%v), stderr %q", raw, err, stderr.String())
 	}
 }
+
+// The real host never repeats a unit name, from one process or in one nanosecond, and a name holds the pid.
+func TestSystemHostUnitNamesAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for i := 0; i < 1000; i++ {
+		n := SystemHost{}.UnitName()
+		if seen[n] || !strings.HasPrefix(n, UnitPrefix+strconv.Itoa(os.Getpid())+"-") {
+			t.Fatalf("name %q repeated or lacks the pid", n)
+		}
+		seen[n] = true
+	}
+}
+
+// Each part of the name alone tells two names apart: another process, a later clock, or a later call in the same nanosecond.
+func TestUnitNameDiffersByEachPart(t *testing.T) {
+	frozen := func() int64 { return 20 }
+	later := func() int64 { return 21 }
+	a := &unitNamer{pid: 10, now: frozen}
+	first, second := a.Name(), a.Name()
+	if first != "nevr-build-10-20-1" || first == second {
+		t.Errorf("same clock, same pid: %q then %q", first, second)
+	}
+	if other := (&unitNamer{pid: 11, now: frozen}).Name(); other == first {
+		t.Errorf("another pid: %q", other)
+	}
+	if other := (&unitNamer{pid: 10, now: later}).Name(); other == first {
+		t.Errorf("another clock: %q", other)
+	}
+}

@@ -47,6 +47,7 @@ type fakeHost struct {
 	heldDuring []string // slots held at the moment the command ran
 	appendErr  error
 	availErr   error
+	units      int
 }
 
 func newFake() *fakeHost {
@@ -100,9 +101,10 @@ func (f *fakeHost) Sleep(d time.Duration) {
 		f.availMiB = m
 	}
 }
-func (f *fakeHost) Now() time.Time { return f.now }
-func (f *fakeHost) Who() string    { return "tester" }
-func (f *fakeHost) Cwd() string    { return "/work/tree" }
+func (f *fakeHost) Now() time.Time   { return f.now }
+func (f *fakeHost) UnitName() string { f.units++; return UnitPrefix + "fake-" + strconv.Itoa(f.units) }
+func (f *fakeHost) Who() string      { return "tester" }
+func (f *fakeHost) Cwd() string      { return "/work/tree" }
 func (f *fakeHost) AppendLine(p string, line []byte) error {
 	if f.appendErr != nil {
 		return f.appendErr
@@ -242,7 +244,7 @@ func TestRunUsesTheSliceWhenLoaded(t *testing.T) {
 	f.sliceOn = true
 	f.sliceMax, f.sliceCur = 16<<30, 0
 	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
-	if got := strings.Join(f.ran[0], " "); got != "systemd-run --user --scope --slice=nevr-builds.slice -q nice -n 10 stubcmd" {
+	if got := strings.Join(f.ran[0], " "); got != "systemd-run --user --scope --unit=nevr-build-fake-1 --slice=nevr-builds.slice -q nice -n 10 stubcmd" {
 		t.Errorf("command line %q", got)
 	}
 }
@@ -315,7 +317,7 @@ func TestSliceIsAskedOnceAndHeldToIt(t *testing.T) {
 	if c.asked != 1 {
 		t.Errorf("SliceLoaded asked %d times, want once", c.asked)
 	}
-	if got := strings.Join(f.ran[0], " "); !strings.HasPrefix(got, "systemd-run --user --scope --slice=nevr-builds.slice") {
+	if got := strings.Join(f.ran[0], " "); !strings.HasPrefix(got, "systemd-run --user --scope --unit=nevr-build-fake-1 --slice=nevr-builds.slice") {
 		t.Errorf("command line %q: the answer must still reach the wrapper", got)
 	}
 }
@@ -642,5 +644,67 @@ func TestFailedRecordWriteWarnsAndRuns(t *testing.T) {
 func TestNoCommandIsUsage(t *testing.T) {
 	if code := Run(newFake(), opts(&bytes.Buffer{}), nil); code != ExitUsage {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// gatedChildCgroup is /proc/self/cgroup of a process the gate started through systemd-run (measured on a real gated `sh -c`):
+// a cgroup v1 net_cls line, then the v2 line whose path ends in the slice and the scope.
+const gatedChildCgroup = "1:net_cls:/\n0::/user.slice/user-1000.slice/user@1000.service/nevr.slice/nevr-builds.slice/run-p2264528-i102853371.scope\n"
+
+// the cgroup of a shell outside the slice, measured on the same machine.
+const outsideCgroup = "1:net_cls:/\n0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-tmux.slice/tmux-spawn-7eac4a61.scope\n"
+
+func TestInSliceOfARealGatedChild(t *testing.T) {
+	if !InSlice(gatedChildCgroup, SliceName) {
+		t.Errorf("a process the gate started is in the slice")
+	}
+	if InSlice(outsideCgroup, SliceName) {
+		t.Errorf("a shell outside the slice is not in it")
+	}
+}
+
+// A nested gate is decided before the wait for memory and before any systemd-run line: with no memory at all it neither
+// sleeps, nor starts a scope, nor takes a slot.
+func TestNestedGatePassesThroughBeforeMemoryAndScope(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.cgroup = true, gatedChildCgroup
+	f.sliceMax, f.sliceCur = 16<<30, 16<<30
+	f.availMiB = 1
+	var errs bytes.Buffer
+	if code := Run(f, Options{WorkRoot: root, Debug: true, Stderr: &errs}, []string{"stubcmd"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if f.sleeps != 0 || f.units != 0 || len(f.lines) != 0 || strings.Contains(errs.String(), "waiting for memory") {
+		t.Errorf("sleeps %d units %d records %d stderr %q", f.sleeps, f.units, len(f.lines), errs.String())
+	}
+	if got := strings.Join(f.ran[0], " "); got != "stubcmd" {
+		t.Errorf("command line %q: a pass-through runs the command as it is", got)
+	}
+	if !strings.Contains(errs.String(), "nested pass-through reason=in_slice") {
+		t.Errorf("debug line missing: %q", errs.String())
+	}
+}
+
+// A gate outside the slice, with the slice loaded, still takes a slot and starts its own scope.
+func TestSiblingOutsideTheSliceTakesASlot(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.cgroup = true, outsideCgroup
+	f.sliceMax = 16 << 30
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if len(records(t, f)) != 1 || !strings.HasPrefix(strings.Join(f.ran[0], " "), "systemd-run ") {
+		t.Errorf("records %d ran %v", len(records(t, f)), f.ran)
+	}
+}
+
+// Two gates started from one process ask for two scope names.
+func TestEachScopeHasItsOwnUnitName(t *testing.T) {
+	f := newFake()
+	f.sliceOn = true
+	f.sliceMax = 16 << 30
+	Run(f, opts(&bytes.Buffer{}), []string{"a"})
+	Run(f, opts(&bytes.Buffer{}), []string{"b"})
+	u := func(i int) string { return strings.Fields(strings.Join(f.ran[i], " "))[3] }
+	if !strings.HasPrefix(u(0), "--unit="+UnitPrefix) || u(0) == u(1) {
+		t.Errorf("units %q and %q", u(0), u(1))
 	}
 }

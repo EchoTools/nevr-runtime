@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -161,6 +162,23 @@ func (SystemHost) TryLock(path string) (Lock, error) {
 
 func (SystemHost) Sleep(d time.Duration) { time.Sleep(d) }
 func (SystemHost) Now() time.Time        { return time.Now() }
+
+// unitNamer makes scope names: UnitPrefix, the pid, the clock in nanoseconds and a count of its own calls. Another process has
+// another pid, a later process with a reused pid has a later clock, and one process never repeats the count.
+type unitNamer struct {
+	pid int
+	now func() int64
+	seq atomic.Uint64
+}
+
+func (u *unitNamer) Name() string {
+	return fmt.Sprintf("%s%d-%d-%d", UnitPrefix, u.pid, u.now(), u.seq.Add(1))
+}
+
+var systemUnits = &unitNamer{pid: os.Getpid(), now: func() int64 { return time.Now().UnixNano() }}
+
+// UnitName is the next scope name of this process.
+func (SystemHost) UnitName() string { return systemUnits.Name() }
 
 func (SystemHost) Who() string {
 	if u, err := user.Current(); err == nil {
