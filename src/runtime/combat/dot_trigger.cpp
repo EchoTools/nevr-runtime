@@ -69,9 +69,8 @@ void Register() {
   }
   nevr_script_hooks::Register(rows, n);
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] DOT trigger fix registered script=%016llx hooks=2 pins=%zu (the trigger's three events never start "
-      "their threads; the detonator copy's state changes go to the release-trigger node or stop; the copy's eight stock "
-      "sites are checked first, and a copy that differs runs stock; installed when the copy loads)",
+      "[NEVR.COMBAT] DOT trigger fix registered script=%016llx hooks=2 pins=%zu (the copy's eight stock sites are checked "
+      "first, and a copy that differs runs stock; installed when the copy loads)",
       static_cast<unsigned long long>(kScript), kSitePinCount);
 }
 

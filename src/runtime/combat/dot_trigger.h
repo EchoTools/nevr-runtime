@@ -10,16 +10,25 @@
 //    constants, one block each, and reads nothing else of *rdx outside a matched block. Three of the constants are the
 //    detonator's onspawnedremote, ondeposited and ontypechanged events (0x0360ce7dfc51dd43, 0x088725a83299f252,
 //    0x71b428190a37733e), the ones Cat's tool writes junk over. The hook hands the original a local copy whose event is
-//    CSymbol64("nevr_dot_trigger_no_event"), which no block matches, so those three threads never start, as with Cat's
-//    immediates. Every other event passes through unchanged.
+//    CSymbol64("nevr_dot_trigger_no_event"), which no block matches. Cat claims those three threads therefore never start
+//    (unconfirmed here; see the claims block below). Every other event passes through unchanged.
 // 2. Next node (rva 0xBD00, resolve_next_node, per node transition of the script's threads). It takes the node in rcx and
 //    the event in rdx. Six table rows (the plan's 8.1 next-node line) return the next node Cat's rewires return: -1 ends the thread
-//    (Cat's `or rax,-1; ret`), 0x5a04a5e5 is the client's "disable the trigger component" node. Three rows also match
+//    (Cat's `or rax,-1; ret`). Cat's E16 mapping names 0x5a04a5e5 as the client's "disable the trigger component" node
+//    (unconfirmed here; see the claims block below). Three rows also match
 //    event 0. Any other pair takes the game's next node.
 //
 // Owns FUN_18000B870 (0xB870..0xBD00) and resolve_next_node (0xBD00..0xCDD0) of 4e8af51fe7d6af8c; inputs: the copy's bytes
 // at those two RVAs (the stock detonator's, checked by the script hook table's prologue rows), the event at *rdx of the
 // dispatcher, the node in rcx and the event in rdx of resolve_next_node.
+//
+// Cat's claims, NOT confirmed here (none is checked against stock behaviour, Cat's built image, or a live run; each needs a
+// B008 row through nevr-pm before it is relied on):
+//   - the three event handlers never start their threads in the copy (item 1 above);
+//   - the node-to-transition mapping of script_lifts.md E16, including 0x5a04a5e5 as the client's "disable the trigger
+//     component" node (item 2 above);
+//   - the release transition to 0x5a04a5e5 frees the hand, so the gun fires again;
+//   - the field holds still with stick_to_geo off.
 //
 // Cat's eight patch sites (the three event immediates and the five rewired next nodes, fix_dot_trigger.py:94-114) are
 // pinned, not written: their stock bytes are pins of the copy, checked with the two prologues before anything is installed.
