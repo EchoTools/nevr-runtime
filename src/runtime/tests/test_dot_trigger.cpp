@@ -111,6 +111,14 @@ class DotTriggerInstalled : public ::testing::Test {
     std::vector<std::uint8_t> next(dt::kNextNodePrologue, dt::kNextNodePrologue + sizeof dt::kNextNodePrologue);
     next.insert(next.end(), {0x00, 0x00, 0x00, 0x00, 0xb8, 0x77, 0x00, 0x00, 0x00, 0xc3});
     std::memcpy(base_ + dt::kNextNodeRva, next.data(), next.size());
+
+    // Cat's eight stock sites (the pins): the stock detonator's bytes at each, as the copy holds them.
+    for (std::size_t i = 0; i < dt::kEventSiteCount; ++i) {
+      std::memcpy(base_ + dt::kEventSiteRva[i] + dt::kMovabsImmOffset, dt::kEventSiteBytes[i], sizeof dt::kEventSiteBytes[i]);
+    }
+    for (std::size_t i = 0; i < dt::kNodeSiteCount; ++i) {
+      std::memcpy(base_ + dt::kNodeSiteRva[i], dt::kNodeSiteBytes[i], sizeof dt::kNodeSiteBytes[i]);
+    }
   }
   void TearDown() override {
     MH_RemoveHook(base_ + dt::kDispatchRva);
@@ -155,6 +163,28 @@ TEST_F(DotTriggerInstalled, TheTableRowsReturnTheirNextNodeThroughTheHook) {
   EXPECT_EQ(Next(0xb61a3584, 0x71b428190a37733eULL), 0x5a04a5e5u);
   EXPECT_EQ(Next(0xb0c42820, 0), kFakeNextFromStock) << "a row's node with another event is the game's";
   EXPECT_EQ(Next(kNotARow, kOtherEvent), kFakeNextFromStock) << "another node is the game's";
+}
+
+TEST_F(DotTriggerInstalled, ACopyWhoseSiteDiffersRunsStockAsAWhole) {
+  // Cat's tool refuses the whole copy when one site's bytes differ; so does the table: one mismatched pin refuses the script.
+  constexpr std::size_t kRetByte = 5;      // the `ret` at the end of a node site
+  constexpr std::uint8_t kInt3 = 0xcc;
+  base_[dt::kNodeSiteRva[1] + kRetByte] = kInt3;  // the autorun site
+  Load();
+  EXPECT_EQ(Count("hook not installed script=4e8af51fe7d6af8c"), 1);
+  EXPECT_EQ(Count("script hooks refused script=4e8af51fe7d6af8c"), 1);
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Dispatch(dt::kOnDeposited), dt::kOnDeposited) << "the original sees the event: no hook is installed";
+  EXPECT_EQ(Next(0x75014b69, 0), kFakeNextFromStock) << "resolve_next_node is the game's";
+}
+
+TEST_F(DotTriggerInstalled, AnEventImmediateThatDiffersRefusesTheCopy) {
+  constexpr std::uint8_t kOneBit = 1;
+  base_[dt::kEventSiteRva[0] + dt::kMovabsImmOffset] ^= kOneBit;  // the delegate_onspawnedremote immediate
+  Load();
+  EXPECT_EQ(Count("script hooks refused script=4e8af51fe7d6af8c"), 1);
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Dispatch(dt::kOnSpawnedRemote), dt::kOnSpawnedRemote) << "the original still sees onspawnedremote";
 }
 
 TEST_F(DotTriggerInstalled, UnloadingRemovesBothHooks) {

@@ -21,9 +21,11 @@
 // at those two RVAs (the stock detonator's, checked by the script hook table's prologue rows), the event at *rdx of the
 // dispatcher, the node in rcx and the event in rdx of resolve_next_node.
 //
-// Cat's remaining patch sites, the detonator's own onspawnedlocal and autorun paths, are rows of the table above. The
-// node-to-site mapping is the plan's table; it is checked here only as far as the compare constants of
-// resolve_next_node (both node and event values occur in that function of 190ed14fe3da5ed1).
+// Cat's eight patch sites (the three event immediates and the five rewired next nodes, fix_dot_trigger.py:94-114) are
+// pinned, not written: their stock bytes are pins of the copy, checked with the two prologues before anything is installed.
+// A copy whose bytes differ at any one of them runs stock as a whole, as Cat's tool refuses the whole copy. The
+// node-to-site mapping (which site is which transition, and the value each returns) is in docs/quest/combat/script_lifts.md
+// (E16); the pins check the bytes, and the rows above are that mapping's behaviour.
 //
 // ADR 0038: both hooks are per-event, not per-frame. The dispatch runs once per event the script receives; resolve_next_node
 // once per node transition of a running DOT trigger, a handful per throw. Each does a constant-size compare (three, six),
@@ -50,8 +52,43 @@ inline constexpr std::uint8_t kDispatchPrologue[] = {0x40, 0x53, 0x57, 0x48, 0x8
                                                      0xb8, 0xf2, 0xc4, 0xe6, 0xb7, 0x89, 0x48, 0x0c};
 inline constexpr std::uint8_t kNextNodePrologue[] = {0xb8, 0x22, 0x1f, 0xc2, 0x80, 0x48, 0x3b, 0xc8, 0x0f, 0x8f};
 
+/// The three events the dispatcher's blocks compare and the original must never be given (the detonator's
+/// onspawnedremote, ondeposited and ontypechanged; Cat's immediates at the event sites below).
+inline constexpr std::uint64_t kOnSpawnedRemote = 0x0360ce7dfc51dd43ULL;
+inline constexpr std::uint64_t kOnDeposited = 0x088725a83299f252ULL;
+inline constexpr std::uint64_t kOnTypeChanged = 0x71b428190a37733eULL;
+
 /// The event id the original is given for a trigger event: a CSymbol64 no block of the dispatcher matches.
 inline constexpr std::uint64_t kNoEvent = EchoVR::CSymbol64Hash("nevr_dot_trigger_no_event");
+
+/// Cat's eight sites in the stock detonator script (190ed14fe3da5ed1.dll, sha256 9f2ea50b1fed927406d802308ea16de94135b8e21b20e3dca8385cdc0703c36e),
+/// as `objdump -d` reads them. Each is a pin of the copy (see the header comment): its bytes, checked before any hook.
+inline constexpr std::size_t kEventSiteCount = 3;
+inline constexpr std::size_t kNodeSiteCount = 5;
+inline constexpr std::size_t kSitePinCount = kEventSiteCount + kNodeSiteCount;
+/// The event site is a `movabs rax, imm64`: the event is the immediate, two bytes after the instruction's start.
+inline constexpr std::uint32_t kMovabsImmOffset = 2;
+/// resolve_next_node ends here (it runs from kNextNodeRva).
+inline constexpr std::uint32_t kNextNodeEndRva = 0xCDD0;
+
+/// Event sites: the movabs at each RVA, whose imm64 (the bytes at RVA + kMovabsImmOffset) is one of the three events.
+inline constexpr std::uint32_t kEventSiteRva[kEventSiteCount] = {0xBA9A, 0xBB22, 0xBBAA};
+inline constexpr std::uint8_t kEventSiteBytes[kEventSiteCount][8] = {
+    {0x43, 0xdd, 0x51, 0xfc, 0x7d, 0xce, 0x60, 0x03},  // delegate_onspawnedremote, 0x0360ce7dfc51dd43
+    {0x52, 0xf2, 0x99, 0x32, 0xa8, 0x25, 0x87, 0x08},  // delegate_ondeposited, 0x088725a83299f252
+    {0x3e, 0x73, 0x37, 0x0a, 0x19, 0x28, 0xb4, 0x71},  // delegate_ontypechanged, 0x71b428190a37733e
+};
+
+/// Node sites: each is `mov eax, <stock next node>; ret` at its RVA, the stock value Cat's rewire replaces (ret-terminated, so the
+/// 6 bytes are the whole site). The stock next node is the imm32; the header's rows are what each one becomes.
+inline constexpr std::uint32_t kNodeSiteRva[kNodeSiteCount] = {0xC3C1, 0xCD59, 0xC658, 0xC8F1, 0xC927};
+inline constexpr std::uint8_t kNodeSiteBytes[kNodeSiteCount][6] = {
+    {0xb8, 0xf5, 0x5a, 0x41, 0x70, 0xc3},  // onspawnedlocal: stock next 0x70415af5, rewired to -1
+    {0xb8, 0x9c, 0xb2, 0xd4, 0x7f, 0xc3},  // autorun: stock next 0x7fd4b29c, rewired to -1
+    {0xb8, 0xa6, 0xd5, 0x21, 0x65, 0xc3},  // server onstatechanged: stock next 0x6521d5a6, rewired to -1
+    {0xb8, 0xec, 0xf5, 0x4d, 0xac, 0xc3},  // client onstatechanged, activated: stock next 0xac4df5ec, rewired to kReleaseTriggerNode
+    {0xb8, 0x85, 0x6a, 0xbf, 0xca, 0xc3},  // client onstatechanged, Exploded: stock next 0xcabf6a85, rewired to kReleaseTriggerNode
+};
 
 /// The next node a thread's `or rax,-1; ret`: the thread ends.
 inline constexpr std::uint64_t kStop = ~std::uint64_t{0};

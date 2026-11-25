@@ -9,11 +9,6 @@
 namespace nevr_combat::dot_trigger {
 namespace {
 
-// The three events the dispatcher's blocks compare (the detonator's onspawnedremote, ondeposited, ontypechanged).
-constexpr std::uint64_t kOnSpawnedRemote = 0x0360ce7dfc51dd43ULL;
-constexpr std::uint64_t kOnDeposited = 0x088725a83299f252ULL;
-constexpr std::uint64_t kOnTypeChanged = 0x71b428190a37733eULL;
-
 using DispatchFn = std::uint64_t (*)(void* first, std::uint64_t* event);
 using NextNodeFn = std::uint64_t (*)(std::uint64_t node, std::uint64_t event);
 
@@ -53,17 +48,31 @@ std::uint64_t NextNode(std::uint64_t node, std::uint64_t event, std::uint64_t st
 
 void Register() {
   if (g_registered.exchange(true)) return;
-  const nevr_script_hooks::Hook rows[] = {
-      {kScript, kDispatchRva, kDispatchPrologue, sizeof kDispatchPrologue, reinterpret_cast<void*>(&DispatchHook),
-       reinterpret_cast<void**>(&g_dispatch), "DOT trigger: the three events the original never sees"},
-      {kScript, kNextNodeRva, kNextNodePrologue, sizeof kNextNodePrologue, reinterpret_cast<void*>(&NextNodeHook),
-       reinterpret_cast<void**>(&g_next_node), "DOT trigger: the next-node table"},
-  };
-  nevr_script_hooks::Register(rows, sizeof rows / sizeof rows[0]);
+  constexpr std::size_t kHookCount = 2;
+  nevr_script_hooks::Hook rows[kHookCount + kSitePinCount];
+  std::size_t n = 0;
+  rows[n++] = nevr_script_hooks::Hook{kScript, kDispatchRva, kDispatchPrologue, sizeof kDispatchPrologue,
+                                      reinterpret_cast<void*>(&DispatchHook), reinterpret_cast<void**>(&g_dispatch),
+                                      "DOT trigger: the three events the original never sees"};
+  rows[n++] = nevr_script_hooks::Hook{kScript, kNextNodeRva, kNextNodePrologue, sizeof kNextNodePrologue,
+                                      reinterpret_cast<void*>(&NextNodeHook), reinterpret_cast<void**>(&g_next_node),
+                                      "DOT trigger: the next-node table"};
+  // Cat's eight sites, as pins: nothing is written there. A copy whose bytes differ at any one of them is refused whole
+  // (script_hooks refuses a script on one mismatched row), as Cat's tool refuses the copy.
+  for (std::size_t i = 0; i < kEventSiteCount; ++i) {
+    rows[n++] = nevr_script_hooks::Hook{kScript, kEventSiteRva[i] + kMovabsImmOffset, kEventSiteBytes[i],
+                                        sizeof kEventSiteBytes[i], nullptr, nullptr, "DOT trigger: Cat's event immediate"};
+  }
+  for (std::size_t i = 0; i < kNodeSiteCount; ++i) {
+    rows[n++] = nevr_script_hooks::Hook{kScript, kNodeSiteRva[i], kNodeSiteBytes[i], sizeof kNodeSiteBytes[i], nullptr,
+                                        nullptr, "DOT trigger: Cat's next-node rewire"};
+  }
+  nevr_script_hooks::Register(rows, n);
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] DOT trigger fix registered script=%016llx hooks=2 (the trigger's three events never start their "
-      "threads; the detonator copy's state changes go to the release-trigger node or stop; installed when the copy loads)",
-      static_cast<unsigned long long>(kScript));
+      "[NEVR.COMBAT] DOT trigger fix registered script=%016llx hooks=2 pins=%zu (the trigger's three events never start "
+      "their threads; the detonator copy's state changes go to the release-trigger node or stop; the copy's eight stock "
+      "sites are checked first, and a copy that differs runs stock; installed when the copy loads)",
+      static_cast<unsigned long long>(kScript), kSitePinCount);
 }
 
 #ifdef NEVR_TEST_HOOKS
