@@ -2,6 +2,7 @@ package buildgate
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -218,5 +219,100 @@ func TestSliceShowAsksForTheLimitsAndTheGroup(t *testing.T) {
 		if !strings.Contains(args, want) {
 			t.Errorf("systemctl arguments %q lack %q", args, want)
 		}
+	}
+}
+
+const (
+	// The slice as measured idle: all of memory.current is page cache.
+	idleCurrentBytes  = 8740000000
+	idleInactiveBytes = 4360000000
+	anonBytes         = 502145024
+	statFileKey       = "/memory.stat"
+)
+
+func statText(inactive int64) string {
+	return "anon 0\nfile 1\ntotal_inactive_file 7\ninactive_file " + strconv.FormatInt(inactive, 10) + "\nactive_file 5\n"
+}
+
+func idleTree(current, stat string) func(string) ([]byte, error) {
+	files := map[string]string{
+		sliceDirectory + "/memory.current": current,
+		sliceDirectory + "/memory.high":    "12884901888\n",
+		sliceDirectory + "/memory.max":     "17179869184\n",
+	}
+	if stat != "" {
+		files[sliceDirectory+statFileKey] = stat
+	}
+	return treeOf(files)
+}
+
+func readIdle(current, stat string) SliceReading {
+	return sliceReadingFrom(sliceProps("12884901888", "17179869184", sliceControlGroup), idleTree(current, stat))
+}
+
+// A slice whose memory is all inactive file cache holds nothing the kernel cannot give back: its use is 0 and the headroom is the limit.
+func TestSliceOfOnlyInactiveFileCacheHasFullHeadroom(t *testing.T) {
+	got := readIdle("8740000000\n", statText(idleCurrentBytes))
+	if got.Use() != 0 || got.CurrentBytes != idleCurrentBytes || !got.InactiveKnown {
+		t.Fatalf("reading %+v use %d, want use 0 and current kept", got, got.Use())
+	}
+	if room, want := Headroom(100000, true, got.LimitBytes, got.Use(), got.Limited), int64(sliceHighBytes/BytesPerMiB); room != want {
+		t.Errorf("headroom %d MiB, want %d", room, want)
+	}
+}
+
+// Anonymous memory and active file cache count; inactive file cache does not.
+func TestSliceUseIsCurrentLessInactiveFile(t *testing.T) {
+	got := readIdle("2502145024\n", statText(2000000000))
+	if got.Use() != anonBytes || got.InactiveFileBytes != 2000000000 {
+		t.Fatalf("reading %+v use %d, want use %d", got, got.Use(), anonBytes)
+	}
+	if room, want := Headroom(100000, true, got.LimitBytes, got.Use(), got.Limited), int64((sliceHighBytes-anonBytes)/BytesPerMiB); room != want {
+		t.Errorf("headroom %d MiB, want %d", room, want)
+	}
+}
+
+// A memory.stat that cannot be read, or has no inactive_file, leaves the use at memory.current.
+func TestSliceUseFallsBackToCurrentWithoutInactiveFile(t *testing.T) {
+	for name, stat := range map[string]string{"absent": "", "no key": "anon 0\nfile 1\ntotal_inactive_file 7\n", "garbled": "inactive_file lots\n", "negative": "inactive_file -4\n"} {
+		got := readIdle("8740000000\n", stat)
+		if got.Use() != idleCurrentBytes || got.InactiveKnown || !got.Limited {
+			t.Errorf("%s: reading %+v use %d, want use %d and unknown", name, got, got.Use(), idleCurrentBytes)
+		}
+	}
+}
+
+// inactive_file above memory.current (the two are read at different moments) never makes the use negative.
+func TestSliceUseNeverBelowZero(t *testing.T) {
+	got := readIdle("1000\n", statText(5000))
+	if got.Use() != 0 {
+		t.Errorf("use %d, want 0", got.Use())
+	}
+}
+
+// The start record keeps memory.current and adds the cache not counted and the use counted.
+func TestRecordCarriesInactiveFileAndUse(t *testing.T) {
+	var r Record
+	r.withSlice(readIdle("2502145024\n", statText(2000000000)))
+	if r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != 2502145024/BytesPerMiB || r.SliceInactiveFileMiB == nil || *r.SliceInactiveFileMiB != 2000000000/BytesPerMiB || r.SliceUseMiB == nil || *r.SliceUseMiB != anonBytes/BytesPerMiB {
+		t.Errorf("record %+v, want current kept, inactive and use set", r)
+	}
+	r.withSlice(readIdle("2502145024\n", ""))
+	if r.SliceInactiveFileMiB != nil || r.SliceUseMiB == nil || *r.SliceUseMiB != 2502145024/BytesPerMiB {
+		t.Errorf("record without memory.stat %+v, want no inactive field and use = current", r)
+	}
+}
+
+// The working set is read whichever knob is the limit: with memory.high unset the limit is memory.max and the use is still the working set.
+func TestSliceUseIsTheWorkingSetUnderMemoryMax(t *testing.T) {
+	tree := treeOf(map[string]string{
+		sliceDirectory + "/memory.current": "2502145024\n",
+		sliceDirectory + "/memory.high":    "max\n",
+		sliceDirectory + "/memory.max":     "17179869184\n",
+		sliceDirectory + statFileKey:       statText(2000000000),
+	})
+	got := sliceReadingFrom(sliceProps("infinity", "17179869184", sliceControlGroup), tree)
+	if got.LimitFrom != "memory.max" || got.Use() != anonBytes {
+		t.Errorf("reading %+v use %d, want memory.max and use %d", got, got.Use(), anonBytes)
 	}
 }

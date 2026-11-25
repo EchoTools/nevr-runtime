@@ -25,31 +25,32 @@ const (
 
 // fakeHost is a machine of the test's own: a clock that only Sleep moves, slots held in memory, tables as text.
 type fakeHost struct {
-	now        time.Time
-	cpus       int
-	availMiB   int64
-	sliceOn    bool
-	sliceMax   int64
-	sliceCur   int64
-	sliceFrom  string        // the knob the fake's limit is
-	sliceCurAt map[int]int64 // sleep count -> the slice's use after that sleep
-	cgroup     string
-	locks      string
-	inodes     map[string]uint64
-	ancestors  []int
-	held       map[string]bool
-	sleeps     int
-	tries      int
-	releaseAt  map[int]string // sleep count -> slot path freed when that sleep happens
-	memFreeAt  map[int]int64  // sleep count -> availMiB after that sleep
-	ran        [][]string
-	ranEnv     [][]string
-	exit       int
-	lines      map[string][]byte
-	heldDuring []string // slots held at the moment the command ran
-	appendErr  error
-	availErr   error
-	units      int
+	now           time.Time
+	cpus          int
+	availMiB      int64
+	sliceOn       bool
+	sliceMax      int64
+	sliceCur      int64
+	sliceInactive int64
+	sliceFrom     string        // the knob the fake's limit is
+	sliceCurAt    map[int]int64 // sleep count -> the slice's use after that sleep
+	cgroup        string
+	locks         string
+	inodes        map[string]uint64
+	ancestors     []int
+	held          map[string]bool
+	sleeps        int
+	tries         int
+	releaseAt     map[int]string // sleep count -> slot path freed when that sleep happens
+	memFreeAt     map[int]int64  // sleep count -> availMiB after that sleep
+	ran           [][]string
+	ranEnv        [][]string
+	exit          int
+	lines         map[string][]byte
+	heldDuring    []string // slots held at the moment the command ran
+	appendErr     error
+	availErr      error
+	units         int
 }
 
 func newFake() *fakeHost {
@@ -72,7 +73,7 @@ func (f *fakeHost) SliceMemory() SliceReading {
 	if from == "" {
 		from = "memory.max"
 	}
-	return SliceReading{Limited: f.sliceMax > 0, LimitBytes: f.sliceMax, CurrentBytes: f.sliceCur, LimitFrom: from}
+	return SliceReading{Limited: f.sliceMax > 0, LimitBytes: f.sliceMax, CurrentBytes: f.sliceCur, LimitFrom: from, InactiveFileBytes: f.sliceInactive, InactiveKnown: f.sliceInactive > 0}
 }
 func (f *fakeHost) CgroupText() string { return f.cgroup }
 func (f *fakeHost) LocksText() string  { return f.locks }
@@ -768,5 +769,22 @@ func TestRecordWithoutASliceHasNoSliceKeys(t *testing.T) {
 	Run(g, opts(&bytes.Buffer{}), []string{"build/go-tools/commit-evidence"})
 	if r := records(t, g)[0]; r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != 1024 || r.SliceLimitMiB == nil || *r.SliceLimitMiB != 16384 || r.SliceLimitFrom != "memory.max" {
 		t.Errorf("light record %+v", r)
+	}
+}
+
+// A slice that holds only inactive file cache is idle to the gate: it starts at once with the whole limit as room, and its record
+// shows the current, the cache not counted and the use counted.
+func TestGateCountsTheSlicesWorkingSetNotItsPageCache(t *testing.T) {
+	const (
+		highBytes = 12 << 30
+		cached    = 9 << 30
+	)
+	f := newFake()
+	f.sliceOn, f.sliceMax, f.sliceFrom, f.sliceCur, f.sliceInactive = true, highBytes, "memory.high", cached, cached
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	r := records(t, f)[0]
+	if f.sleeps != 0 || r.MemHeadroomMiB != highBytes/BytesPerMiB || r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != cached/BytesPerMiB ||
+		r.SliceInactiveFileMiB == nil || *r.SliceInactiveFileMiB != cached/BytesPerMiB || r.SliceUseMiB == nil || *r.SliceUseMiB != 0 {
+		t.Errorf("slept %d times, record %+v: want no wait, headroom 12288 MiB, current and inactive 9216 MiB, use 0", f.sleeps, r)
 	}
 }

@@ -144,6 +144,22 @@ type SliceReading struct {
 	// than memory.high, long before memory.max), CurrentBytes its memory.current, and LimitFrom the knob LimitBytes came from.
 	LimitBytes, CurrentBytes int64
 	LimitFrom                string
+	// InactiveFileBytes is the inactive_file of the slice's memory.stat, and InactiveKnown says it was read. Use is what the gate
+	// counts as the slice's use.
+	InactiveFileBytes int64
+	InactiveKnown     bool
+}
+
+// Use is the slice's use as the gate counts it: its working set, memory.current less the inactive file cache (the standard
+// working-set measure of a cgroup v2, as kubelet and cAdvisor take it). The kernel reclaims inactive file cache first, so it is
+// not use: an idle slice that holds only page cache from earlier builds has all of its limit free. Active file cache (the headers
+// and ccache objects read lately) stays counted, so a busy slice is still measured conservatively. Without inactive_file the use is
+// memory.current, and it is never below 0.
+func (s SliceReading) Use() int64 {
+	if !s.InactiveKnown {
+		return s.CurrentBytes
+	}
+	return max(s.CurrentBytes-s.InactiveFileBytes, 0)
 }
 
 // Options are the parts of a run that the command line and the environment decide.
@@ -170,16 +186,25 @@ type Record struct {
 	SliceCurrentMiB *int64 `json:"slice_current_mib,omitempty"`
 	SliceLimitMiB   *int64 `json:"slice_limit_mib,omitempty"`
 	SliceLimitFrom  string `json:"slice_limit_from,omitempty"`
+	// SliceInactiveFileMiB is the inactive file cache the gate did not count (absent when memory.stat could not be read), and
+	// SliceUseMiB the use it did count: memory.current less that cache.
+	SliceInactiveFileMiB *int64 `json:"slice_inactive_file_mib,omitempty"`
+	SliceUseMiB          *int64 `json:"slice_use_mib,omitempty"`
 }
 
 // withSlice puts the slice's figures on the record.
 func (r *Record) withSlice(sl SliceReading) {
 	r.SliceCurrentMiB, r.SliceLimitMiB, r.SliceLimitFrom = nil, nil, ""
+	r.SliceInactiveFileMiB, r.SliceUseMiB = nil, nil
 	if !sl.Limited {
 		return
 	}
-	cur, limit := sl.CurrentBytes/BytesPerMiB, sl.LimitBytes/BytesPerMiB
-	r.SliceCurrentMiB, r.SliceLimitMiB, r.SliceLimitFrom = &cur, &limit, sl.LimitFrom
+	cur, limit, use := sl.CurrentBytes/BytesPerMiB, sl.LimitBytes/BytesPerMiB, sl.Use()/BytesPerMiB
+	r.SliceCurrentMiB, r.SliceLimitMiB, r.SliceLimitFrom, r.SliceUseMiB = &cur, &limit, sl.LimitFrom, &use
+	if sl.InactiveKnown {
+		inactive := sl.InactiveFileBytes / BytesPerMiB
+		r.SliceInactiveFileMiB = &inactive
+	}
 }
 
 // Headroom is the memory a build can still use, in MiB: the smaller of the slice's room (its MemoryMax less what it holds)
@@ -490,7 +515,7 @@ func headroom(h Host) reading {
 	if h.SliceLoaded() {
 		sl = h.SliceMemory()
 	}
-	return reading{head: Headroom(avail, sl.Limited, sl.LimitBytes, sl.CurrentBytes, sl.Limited), slice: sl}
+	return reading{head: Headroom(avail, sl.Limited, sl.LimitBytes, sl.Use(), sl.Limited), slice: sl}
 }
 
 // jobEnv is the job count a command gets, in every variable the build tools read; a light command gets only the two of Go.

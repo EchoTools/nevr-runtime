@@ -17,6 +17,9 @@ const (
 	currentFile = "memory.current"
 	highFile    = "memory.high"
 	maxFile     = "memory.max"
+	// memory.stat holds the split of memory.current; inactive_file is the page cache the kernel reclaims first.
+	statFile        = "memory.stat"
+	inactiveFileKey = "inactive_file"
 )
 
 // sliceShowArgs are the arguments of the one systemctl call that reads the slice's properties.
@@ -49,8 +52,20 @@ func parseLimit(text string) (int64, bool) {
 	return n, true
 }
 
+// parseStatKey is the value of one key of a memory.stat (`inactive_file 4357804032`), and whether the key is there with a number that
+// is not negative. The key is matched whole: the cgroup v1 `total_inactive_file` is another key.
+func parseStatKey(text, key string) (int64, bool) {
+	for _, line := range strings.Split(text, "\n") {
+		if name, value, ok := strings.Cut(line, " "); ok && name == key {
+			n, err := strconv.ParseInt(strings.TrimSpace(value), decimal, wordBits)
+			return n, err == nil && n >= 0
+		}
+	}
+	return 0, false
+}
+
 // sliceReadingFrom is the slice's use and limit from `systemctl --user show` output that carries MemoryHigh, MemoryMax and
-// ControlGroup, and a reader of files. The use is memory.current of the cgroup directory systemd names. The limit is the lower of
+// ControlGroup, and a reader of files. The use is memory.current of the cgroup directory systemd names, with the inactive_file of its memory.stat alongside (SliceReading.Use takes the working set from the two). The limit is the lower of
 // memory.high and memory.max that are set: the kernel throttles every task of a cgroup that holds more than memory.high (they stall
 // in reclaim) long before memory.max kills one, so builds are kept under the lower. The two files are the kernel's word; where one
 // cannot be read the systemd property stands for it. A slice with no control group is not running (no build holds it): it holds
@@ -70,7 +85,8 @@ func sliceReadingFrom(props string, read func(string) ([]byte, error)) SliceRead
 			}
 		}
 	}
-	var current int64
+	var current, inactive int64
+	var inactiveKnown bool
 	if group != "" {
 		dir, ok := sliceDir(group)
 		if !ok {
@@ -90,14 +106,17 @@ func sliceReadingFrom(props string, read func(string) ([]byte, error)) SliceRead
 		if raw, err := read(dir + "/" + maxFile); err == nil {
 			maxText = string(raw)
 		}
+		if raw, err := read(dir + "/" + statFile); err == nil {
+			inactive, inactiveKnown = parseStatKey(string(raw), inactiveFileKey)
+		}
 	}
 	high, haveHigh := parseLimit(highText)
 	max, haveMax := parseLimit(maxText)
 	switch {
 	case haveHigh && (!haveMax || high <= max):
-		return SliceReading{Limited: true, LimitBytes: high, CurrentBytes: current, LimitFrom: highFile}
+		return SliceReading{Limited: true, LimitBytes: high, CurrentBytes: current, LimitFrom: highFile, InactiveFileBytes: inactive, InactiveKnown: inactiveKnown}
 	case haveMax:
-		return SliceReading{Limited: true, LimitBytes: max, CurrentBytes: current, LimitFrom: maxFile}
+		return SliceReading{Limited: true, LimitBytes: max, CurrentBytes: current, LimitFrom: maxFile, InactiveFileBytes: inactive, InactiveKnown: inactiveKnown}
 	}
 	return SliceReading{}
 }
