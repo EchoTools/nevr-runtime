@@ -405,8 +405,8 @@ func TestADR0051S1IsTheRuleForTheTwoRulings(t *testing.T) {
 	if len(mine) != 1 || mine[0].Kind != "adr" || mine[0].Ref != "0051" || mine[0].Section != "S1" || mine[0].Statement == "" {
 		t.Errorf("the catalog's %s: %+v", s1, mine)
 	}
-	if catalogVersion != "2" {
-		t.Errorf("catalog version %q: a rule removed and another added is version 2", catalogVersion)
+	if catalogVersion != "3" {
+		t.Errorf("catalog version %q: the H1 slot rule decides differently since version 2, so this is version 3", catalogVersion)
 	}
 	files := withDocs(map[string]string{
 		"docs/adr/0051-socket.md":        adr0051,
@@ -464,11 +464,17 @@ func TestSlotVerdictDoesNotDependOnScope(t *testing.T) {
 		return Finding{}
 	}
 	for _, tc := range []struct {
-		name, writer, verdict string
+		name, writer, verdict, basis string
 	}{
-		{"writer never names HookGuard", "void Apply() { InterlockedExchangePointer(at, r); }\n", verdictViolates},
-		{"writer names HookGuard", "void Apply() { HookGuard::Record(at); InterlockedExchangePointer(at, r); }\n", verdictUnverified},
-		{"no writer at the rev", "", verdictUnverified},
+		{"writer stores through PatchSlot", "void Apply() { PatchSlot(at, e, r, n); }\n", verdictCompliant, "PatchSlot"},
+		{"writer stores with a bare InterlockedExchangePointer", "void Apply() { InterlockedExchangePointer(at, r); }\n", verdictViolates, "InterlockedExchangePointer"},
+		{"writer stores with a bare InterlockedCompareExchangePointer", "void Apply() { InterlockedCompareExchangePointer(at, r, e); }\n", verdictViolates, "InterlockedCompareExchangePointer"},
+		{"writer stores through PatchSlot and with InterlockedExchangePointer", "void Apply() { PatchSlot(at, e, r, n); InterlockedExchangePointer(at, r); }\n", verdictViolates, "InterlockedExchangePointer"},
+		{"writer stores through PatchSlot and with InterlockedCompareExchangePointer", "void Apply() { PatchSlot(at, e, r, n); InterlockedCompareExchangePointer(at, r, e); }\n", verdictViolates, "InterlockedCompareExchangePointer"},
+		{"writer stores two slots bare, the first is named", "void Apply() {\n  InterlockedExchangePointer(at, r);\n  InterlockedCompareExchangePointer(at, r, e);\n}\n", verdictViolates, "InterlockedExchangePointer at " + slotWriterPath + ":2"},
+		{"writer only puts back through PatchSlotRetire", "void Apply() { PatchSlotRetire(at, o, r, n); }\n", verdictViolates, "PatchSlotRetire"},
+		{"writer names HookGuard and stores no slot through PatchSlot", "void Apply() { HookGuard::Record(at); }\n", verdictViolates, ""},
+		{"no writer at the rev", "", verdictUnverified, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := withDocs(map[string]string{"src/runtime/combat/script.cpp": plantedScript})
@@ -480,7 +486,69 @@ func TestSlotVerdictDoesNotDependOnScope(t *testing.T) {
 			if narrow.Verdict != tc.verdict || wide.Verdict != tc.verdict || narrow.ID != wide.ID {
 				t.Fatalf("slot row: narrow %s %s, wide %s %s; want %s and one id", narrow.Verdict, narrow.ID, wide.Verdict, wide.ID, tc.verdict)
 			}
+			if tc.writer != "" && !strings.Contains(narrow.Basis, slotWriterPath) {
+				t.Errorf("slot row basis %q does not name the writer %s", narrow.Basis, slotWriterPath)
+			}
+			if tc.basis != "" && !strings.Contains(narrow.Basis, tc.basis) {
+				t.Errorf("slot row basis %q does not name %q", narrow.Basis, tc.basis)
+			}
 		})
+	}
+}
+
+// TestSlotNamesAreWholeWords holds that a call of a name that only ends in PatchSlot or PatchSlotRetire is no call of
+// the manager's: the slot row stays VIOLATES, and its basis does not claim a put-back through PatchSlotRetire.
+func TestSlotNamesAreWholeWords(t *testing.T) {
+	files := withDocs(map[string]string{"src/runtime/combat/script.cpp": plantedScript})
+	files[slotWriterPath] = "void Apply() { HookGuard::Record(at); MyPatchSlot(at, e, r, n); MyPatchSlotRetire(at, o, r, n); }\n"
+	repoDir, _ := fixture(t, files)
+	rep := runFixture(t, repoDir, "src/runtime/combat")
+	for _, f := range rep.Findings {
+		if f.Rule != rule0034H1 || f.File != "src/runtime/combat/script.cpp" {
+			continue
+		}
+		if f.Verdict != verdictViolates {
+			t.Errorf("slot row with MyPatchSlot and MyPatchSlotRetire calls is %s, want VIOLATES: %s", f.Verdict, f.Basis)
+		}
+		if strings.Contains(f.Basis, "PatchSlotRetire") {
+			t.Errorf("slot row basis claims a put-back through PatchSlotRetire for MyPatchSlotRetire: %q", f.Basis)
+		}
+	}
+}
+
+// TestRealTreeSlotRowsOfTheReleaseTipAreCompliant holds that the script-hook Slot rows of the five combat files
+// (orb_pause, point_rate, rules_button, shared_magazine, team_ready) are COMPLIANT at the rev the test runs on: their
+// writer, script_hooks.cpp, stores each slot through PatchSlot (ADR 0034 H1 rule 1; 86ae19c09, #2820 step 3).
+func TestRealTreeSlotRowsOfTheReleaseTipAreCompliant(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := repo{dir: root}
+	if _, err := r.resolve("HEAD"); err != nil {
+		t.Skipf("not run inside a checkout of the repository: %v", err)
+	}
+	scope := []string{"src/runtime/combat", "src/runtime/hook", "src/quest/combat"}
+	rep, err := audit(r, "HEAD", "HEAD", scope, agentName, modelName, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const slotBasis = "a script-hook slot row"
+	for _, file := range []string{"src/runtime/combat/orb_pause.cpp", "src/runtime/combat/point_rate.cpp",
+		"src/runtime/combat/rules_button.cpp", "src/runtime/combat/shared_magazine.cpp", "src/runtime/combat/team_ready.cpp"} {
+		rows := 0
+		for _, f := range rep.Findings {
+			if f.Rule != rule0034H1 || f.File != file || !strings.HasPrefix(f.Basis, slotBasis) {
+				continue
+			}
+			rows++
+			if f.Verdict != verdictCompliant {
+				t.Errorf("%s:%d slot row is %s, want COMPLIANT: %s", file, f.Line, f.Verdict, f.Basis)
+			}
+		}
+		if rows == 0 {
+			t.Errorf("%s: no script-hook slot row found at the rev", file)
+		}
 	}
 }
 

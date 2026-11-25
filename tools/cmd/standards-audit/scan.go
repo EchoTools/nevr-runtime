@@ -69,7 +69,9 @@ var (
 	reMeasurement  = regexp.MustCompile(`(?i)calls per frame|calls_per_frame|added time per frame|µs per frame|us per frame|wrapper cost`)
 	reADR0038      = regexp.MustCompile(`(?i)adr 0038`)
 	rePrologueChk  = regexp.MustCompile(`\bmemcmp\s*\(|BytesMatch\s*\(|\bValidatePrologue\s*\(|\bCheck\s*\(`)
-	reHookRecord   = regexp.MustCompile(`\bnevr_hook_guard::Record\s*\(|\bHookGuard\b`) // the slot writer's file-level test
+	reSlotPatch    = regexp.MustCompile(`\bPatchSlot\s*\(`)                                // the slot writer's manager store (ADR 0034 H1)
+	reSlotBare     = regexp.MustCompile(`\b(Interlocked(?:Compare)?ExchangePointer)\s*\(`) // a bare store into a slot
+	reSlotRetire   = regexp.MustCompile(`\bPatchSlotRetire\s*\(`)                          // the slot writer's put-back
 	reGateDecl     = regexp.MustCompile(`\bconstexpr\s+bool\s+(k\w+)\s*=\s*false\b`)
 	reIfdef        = regexp.MustCompile(`^\s*#\s*(ifdef|ifndef)\s+(\w+)`)
 	reIfDefined    = regexp.MustCompile(`^\s*#\s*if\s+(!?)\s*defined\s*\(?\s*(\w+)\s*\)?\s*$`)
@@ -119,7 +121,9 @@ type tree struct {
 	undefined  map[string]bool // own macros no build file or source defines
 	shim       string          // the file that maps DetourAttach to PatchDetour, or ""
 	slotWriter string          // the file that writes script slots, or "" when the rev has none
-	slotHook   bool            // whether the slot writer records with HookGuard
+	slotPatch  bool            // whether the slot writer stores a slot through PatchSlot (ADR 0034 H1)
+	slotBare   string          // the slot writer's first bare store ("<name> at <file>:<line>"), or ""
+	slotRetire bool            // whether the slot writer puts a slot back through PatchSlotRetire
 	facts      map[string]fileFacts
 }
 
@@ -169,8 +173,16 @@ func buildTree(files map[string]source, order []string, undefined map[string]boo
 		}
 	}
 	if writer != nil {
-		t.slotHook = reHookRecord.MatchString(codeText(lex(slotWriterPath, writer)))
+		w := lex(slotWriterPath, writer)
 		t.slotWriter = slotWriterPath
+		t.slotPatch = reSlotPatch.MatchString(codeText(w))
+		t.slotRetire = reSlotRetire.MatchString(codeText(w))
+		for i, c := range w.code {
+			if m := reSlotBare.FindStringSubmatch(c); m != nil {
+				t.slotBare = fmt.Sprintf("%s at %s:%d", m[1], slotWriterPath, i+1)
+				break
+			}
+		}
 	}
 	return t
 }
@@ -524,10 +536,16 @@ func (t *tree) scanFile(p string) []site {
 			switch {
 			case t.slotWriter == "":
 				add(rule0034H1, i, verdictUnverified, basis+"; "+slotWriterPath+" is not in the tree at this rev, so the code that writes the slot was not read")
-			case t.slotHook:
-				add(rule0034H1, i, verdictUnverified, basis+"; "+t.slotWriter+" records with HookGuard, whether it records this slot is not decided from text")
+			case t.slotBare != "":
+				add(rule0034H1, i, verdictViolates, basis+": "+t.slotWriter+" stores a slot bare with "+t.slotBare+", a store outside the hook manager (ADR 0034 H1)")
+			case !t.slotPatch:
+				how := "stores no slot through PatchSlot"
+				if t.slotRetire {
+					how += ", and only puts a slot back through PatchSlotRetire"
+				}
+				add(rule0034H1, i, verdictViolates, basis+": a store into a function-pointer slot of a game script, made by "+t.slotWriter+", which "+how+", so the store is not the hook manager's (ADR 0034 H1)")
 			default:
-				add(rule0034H1, i, verdictViolates, basis+": a store into a function-pointer slot of a game script, made by "+t.slotWriter+", which never records with HookGuard")
+				add(rule0034H1, i, verdictCompliant, basis+": "+t.slotWriter+" stores the slot through PatchSlot, which records the slot's word with HookGuard (ADR 0034 H1 rule 1); that file has no bare Interlocked store (a plain assignment through the slot pointer is not read by text)")
 			}
 		case "Patch":
 			add(rulePrologue, i, verdictCompliant, basis+": it carries its expected bytes; nevr_checked_patch::Apply compares them before it writes")

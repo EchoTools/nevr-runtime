@@ -2,7 +2,7 @@ package main
 
 // catalogVersion names this rule catalog. It changes whenever a rule is added, removed, or decides differently, so a
 // comparison of two reports can tell a changed tree from a changed catalog.
-const catalogVersion = "2"
+const catalogVersion = "3"
 
 // Verdicts and liveness values a finding carries.
 const (
@@ -56,7 +56,7 @@ var catalog = []rule{
 	{rule0051S1, kindADR, "0051", "S1",
 		"No hook on the game's socket send or receive: no detour, GOT, JUMP_SLOT or import hook on sendto, recvfrom or their siblings (send, recv, sendmsg, recvmsg, WSASendTo, WSARecvFrom, WSASend, WSARecv), on PC or Quest, and no saved pointer to the real function taken for such a hook. No message between game peers travels outside the game's protocol: no datagram of our own on the game's socket or on a socket of our own, no side channel, and no reading of another module's log text as a message."},
 	{rule0034H1, kindADR, "0034", "H1",
-		"No page-protection call (VirtualProtect, mprotect, mmap, mremap) and no store into a code-pointer slot of a game library outside the hook manager."},
+		"No page-protection call (VirtualProtect, mprotect, mmap, mremap) and no store into a code-pointer slot of a game library outside the hook manager. On PC a store into such a slot made through PatchSlot is the manager's; any other store into it, InterlockedExchangePointer or a plain assignment included, is not."},
 	{rule0034H2, kindADR, "0034", "H2",
 		"Every install path registers with the hook manager: on PC PatchDetour, or a direct MinHook or Hooking::Attach install whose function records that same target with HookGuard (a nevr_hook_guard::Record whose first argument ends in the same name, with its qualifiers, as the install's target: two different expressions that end in one name compare equal); on Quest the sentinel's GOT backend. InstallImportHook, InstallChainedImportHook, SwapWord and got_swap never do."},
 	{rule0038D1, kindADR, "0038", "decision-1",
