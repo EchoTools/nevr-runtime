@@ -3,6 +3,7 @@
 package buildgate
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"os"
@@ -240,5 +241,56 @@ func TestUnitNameDiffersByEachPart(t *testing.T) {
 	}
 	if other := (&unitNamer{pid: 10, now: later}).Name(); other == first {
 		t.Errorf("another clock: %q", other)
+	}
+}
+
+const (
+	// holdMiB is what the slice's probe command holds.
+	holdMiB = 300
+	// probeReady is the line the probe prints once it holds the memory.
+	probeReady = "ready"
+	// probeDeadline bounds the wait for the probe.
+	probeDeadline = 20 * time.Second
+)
+
+// On this machine, a command running in a scope of the slice shows in the slice's use: what the slice reports while it runs is at
+// least what the command holds. The old code read a directory that does not exist and reported nothing in use whatever ran.
+func TestRealSliceReadingCountsARunningScope(t *testing.T) {
+	if !(SystemHost{}).SliceLoaded() {
+		t.Skip("systemd has no " + SliceName + " loaded here: no slice to read")
+	}
+	script := "import sys, time; b = bytearray(" + strconv.Itoa(holdMiB) + "*1024*1024); b[::4096] = b'x' * len(b[::4096]); print('" + probeReady + "', flush=True); time.sleep(30)"
+	unit := (SystemHost{}).UnitName()
+	cmd := exec.Command("systemd-run", "--user", "--scope", "--unit="+unit, "--slice="+SliceName, "-q", "python3", "-c", script)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	told := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(out).ReadString('\n')
+		told <- strings.TrimSpace(line)
+	}()
+	select {
+	case line := <-told:
+		if line != probeReady {
+			t.Fatalf("the probe said %q", line)
+		}
+	case <-time.After(probeDeadline):
+		t.Fatalf("the probe never held its memory")
+	}
+	got := (SystemHost{}).SliceMemory()
+	if !got.Limited || got.CurrentBytes < holdMiB*BytesPerMiB {
+		t.Errorf("reading %+v while a command in the slice held %d MiB: want it in the slice's use", got, holdMiB)
+	}
+	if got.LimitFrom != "memory.high" && got.LimitFrom != "memory.max" {
+		t.Errorf("limit from %q", got.LimitFrom)
+	}
+	if got.LimitBytes <= 0 || got.CurrentBytes <= 0 {
+		t.Errorf("reading %+v", got)
 	}
 }

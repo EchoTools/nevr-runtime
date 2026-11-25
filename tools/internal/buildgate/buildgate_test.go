@@ -31,6 +31,8 @@ type fakeHost struct {
 	sliceOn    bool
 	sliceMax   int64
 	sliceCur   int64
+	sliceFrom  string        // the knob the fake's limit is
+	sliceCurAt map[int]int64 // sleep count -> the slice's use after that sleep
 	cgroup     string
 	locks      string
 	inodes     map[string]uint64
@@ -52,7 +54,7 @@ type fakeHost struct {
 
 func newFake() *fakeHost {
 	return &fakeHost{now: time.Unix(testStartUnix, 0), cpus: testCPUs, availMiB: testAvailMiB, held: map[string]bool{},
-		inodes: map[string]uint64{}, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
+		inodes: map[string]uint64{}, sliceCurAt: map[int]int64{}, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
 }
 
 type fakeLock struct {
@@ -65,8 +67,12 @@ func (l fakeLock) Release() { delete(l.h.held, l.path) }
 func (f *fakeHost) OnlineCPUs() int                 { return f.cpus }
 func (f *fakeHost) MemAvailableMiB() (int64, error) { return f.availMiB, f.availErr }
 func (f *fakeHost) SliceLoaded() bool               { return f.sliceOn }
-func (f *fakeHost) SliceMemory() (int64, int64, bool) {
-	return f.sliceMax, f.sliceCur, f.sliceMax > 0
+func (f *fakeHost) SliceMemory() SliceReading {
+	from := f.sliceFrom
+	if from == "" {
+		from = "memory.max"
+	}
+	return SliceReading{Limited: f.sliceMax > 0, LimitBytes: f.sliceMax, CurrentBytes: f.sliceCur, LimitFrom: from}
 }
 func (f *fakeHost) CgroupText() string { return f.cgroup }
 func (f *fakeHost) LocksText() string  { return f.locks }
@@ -99,6 +105,9 @@ func (f *fakeHost) Sleep(d time.Duration) {
 	}
 	if m, ok := f.memFreeAt[f.sleeps]; ok {
 		f.availMiB = m
+	}
+	if c, ok := f.sliceCurAt[f.sleeps]; ok {
+		f.sliceCur = c
 	}
 }
 func (f *fakeHost) Now() time.Time   { return f.now }
@@ -706,5 +715,58 @@ func TestEachScopeHasItsOwnUnitName(t *testing.T) {
 	u := func(i int) string { return strings.Fields(strings.Join(f.ran[i], " "))[3] }
 	if !strings.HasPrefix(u(0), "--unit="+UnitPrefix) || u(0) == u(1) {
 		t.Errorf("units %q and %q", u(0), u(1))
+	}
+}
+
+// A slice at its memory.high has no room: a gate whose machine has memory to spare still waits, and starts only when the slice's use
+// has dropped, sized to the room that is left under the high. Its start record says what it read.
+func TestGateWaitsWhileTheSliceIsAtItsHighAndRecordsWhatItRead(t *testing.T) {
+	const (
+		highBytes   = 12 << 30
+		usedAfter   = 4 << 30
+		dropsAtPoll = 3
+	)
+	f := newFake() // MemAvailable 20000 MiB: the machine's term alone would give 15904 MiB of headroom
+	f.sliceOn, f.sliceMax, f.sliceFrom, f.sliceCur = true, highBytes, "memory.high", highBytes
+	f.sliceCurAt[dropsAtPoll] = usedAfter
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	r := records(t, f)[0]
+	wantHead := int64(highBytes-usedAfter) / BytesPerMiB
+	if f.sleeps != dropsAtPoll || r.WaitedS != dropsAtPoll*MemPollSeconds || r.MemHeadroomMiB != wantHead || r.Jobs != JobsFor(wantHead, JobCap(testCPUs)) {
+		t.Errorf("slept %d times, record %+v: want %d polls, headroom %d MiB under the high", f.sleeps, r, dropsAtPoll, wantHead)
+	}
+	if r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != usedAfter/BytesPerMiB || r.SliceLimitMiB == nil || *r.SliceLimitMiB != highBytes/BytesPerMiB || r.SliceLimitFrom != "memory.high" {
+		t.Errorf("record %+v: want slice_current_mib 4096, slice_limit_mib 12288, slice_limit_from memory.high", r)
+	}
+}
+
+// A slice over its memory.high (its use past the limit, as it was measured while stalled) is no room at all and no job starts.
+func TestGateDoesNotStartWhileTheSliceIsOverItsHigh(t *testing.T) {
+	const (
+		highBytes = 12 << 30
+		overBytes = highBytes + 1<<30
+	)
+	f := newFake()
+	f.sliceOn, f.sliceMax, f.sliceFrom, f.sliceCur = true, highBytes, "memory.high", overBytes
+	f.sliceCurAt[2] = 2 << 30
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if r := records(t, f)[0]; f.sleeps < 2 || r.MemHeadroomMiB <= 0 {
+		t.Errorf("slept %d times, record %+v: a slice over its high must hold the build until its use drops", f.sleeps, r)
+	}
+}
+
+// A run with no slice reading leaves the slice keys out of its record.
+func TestRecordWithoutASliceHasNoSliceKeys(t *testing.T) {
+	f := newFake()
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if raw := string(f.lines[filepath.Join(root, LogRel)]); strings.Contains(raw, "slice_") {
+		t.Errorf("record %q has slice keys with no slice", raw)
+	}
+	// a light command's record carries them too
+	g := newFake()
+	g.sliceOn, g.sliceMax, g.sliceCur = true, 16<<30, 1<<30
+	Run(g, opts(&bytes.Buffer{}), []string{"build/go-tools/commit-evidence"})
+	if r := records(t, g)[0]; r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != 1024 || r.SliceLimitMiB == nil || *r.SliceLimitMiB != 16384 || r.SliceLimitFrom != "memory.max" {
+		t.Errorf("light record %+v", r)
 	}
 }

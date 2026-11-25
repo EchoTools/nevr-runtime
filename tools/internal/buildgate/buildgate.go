@@ -106,8 +106,8 @@ type Host interface {
 	MemAvailableMiB() (int64, error)
 	// SliceLoaded says whether systemd has SliceName loaded for the user.
 	SliceLoaded() bool
-	// SliceMemory is the slice's MemoryMax and memory.current in bytes; limited is false when it has no MemoryMax.
-	SliceMemory() (max, current int64, limited bool)
+	// SliceMemory is what the slice limits builds to and what it holds now.
+	SliceMemory() SliceReading
 	// CgroupText is /proc/self/cgroup.
 	CgroupText() string
 	// LocksText is /proc/locks.
@@ -136,6 +136,16 @@ type Host interface {
 	Run(argv []string, extraEnv []string) int
 }
 
+// SliceReading is a reading of the build slice's memory.
+type SliceReading struct {
+	// Limited is false when the slice has no limit the gate can use, or its use could not be read: the machine's memory alone decides.
+	Limited bool
+	// LimitBytes is the lower of the slice's memory.high and memory.max that are set (the kernel throttles a cgroup that holds more
+	// than memory.high, long before memory.max), CurrentBytes its memory.current, and LimitFrom the knob LimitBytes came from.
+	LimitBytes, CurrentBytes int64
+	LimitFrom                string
+}
+
 // Options are the parts of a run that the command line and the environment decide.
 type Options struct {
 	WorkRoot string
@@ -155,6 +165,21 @@ type Record struct {
 	WaitedS        int    `json:"waited_s"`
 	SlotWaitS      int    `json:"slot_wait_s"`
 	Cmd            string `json:"cmd"`
+	// The slice's figures behind MemHeadroomMiB, when the slice was read: its use, its limit and the knob the limit is. A run with
+	// no slice (or one the gate could not read) has none of the three.
+	SliceCurrentMiB *int64 `json:"slice_current_mib,omitempty"`
+	SliceLimitMiB   *int64 `json:"slice_limit_mib,omitempty"`
+	SliceLimitFrom  string `json:"slice_limit_from,omitempty"`
+}
+
+// withSlice puts the slice's figures on the record.
+func (r *Record) withSlice(sl SliceReading) {
+	r.SliceCurrentMiB, r.SliceLimitMiB, r.SliceLimitFrom = nil, nil, ""
+	if !sl.Limited {
+		return
+	}
+	cur, limit := sl.CurrentBytes/BytesPerMiB, sl.LimitBytes/BytesPerMiB
+	r.SliceCurrentMiB, r.SliceLimitMiB, r.SliceLimitFrom = &cur, &limit, sl.LimitFrom
 }
 
 // Headroom is the memory a build can still use, in MiB: the smaller of the slice's room (its MemoryMax less what it holds)
@@ -368,13 +393,14 @@ func Run(h Host, opts Options, argv []string) int {
 		need, bound = 1, WaitMaxSeconds
 	}
 	waited := 0
-	head := waitForMemory(h, opts, jobCap, need, bound, &waited, light)
+	read := waitForMemory(h, opts, jobCap, need, bound, &waited, light)
 
 	t0, waitedBefore := h.Now(), waited
 	rec := Record{Who: h.Who(), Cwd: h.Cwd(), Cmd: strings.Join(argv, " ")}
 	if light {
 		rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
-		rec.Slot, rec.Jobs, rec.MemHeadroomMiB = LightSlot, LightJobs, head
+		rec.Slot, rec.Jobs, rec.MemHeadroomMiB = LightSlot, LightJobs, read.head
+		rec.withSlice(read.slice)
 		writeRecord(h, opts, rec)
 		return h.Run(wrap(h, argv), jobEnv(LightJobs, false))
 	}
@@ -391,19 +417,20 @@ acquire:
 			}
 			// The jobs are fixed when the slot is taken, from the memory then: a build that waited for a slot may find the
 			// room gone. Short of the minimum, with wait left, it gives the slot back and waits for the room again.
-			head = headroom(h)
-			jobs := JobsFor(head, jobCap)
+			read = headroom(h)
+			jobs := JobsFor(read.head, jobCap)
 			if jobs < need && waited < bound {
 				lock.Release()
-				head = waitForMemory(h, opts, jobCap, need, bound, &waited, false)
+				read = waitForMemory(h, opts, jobCap, need, bound, &waited, false)
 				continue acquire // the wait took time: try the slots from the first again, with no poll first
 			}
 			defer lock.Release()
 			rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
-			rec.Slot, rec.Jobs, rec.MemHeadroomMiB = i, jobs, head
+			rec.Slot, rec.Jobs, rec.MemHeadroomMiB = i, jobs, read.head
+			rec.withSlice(read.slice)
 			rec.SlotWaitS = int(h.Now().Sub(t0)/time.Second) - (waited - waitedBefore)
 			if jobs < need {
-				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; starting with %d job(s), under the %d it wants: the room did not come\n", Tool, head, waited, jobs, need)
+				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; starting with %d job(s), under the %d it wants: the room did not come\n", Tool, read.head, waited, jobs, need)
 			}
 			writeRecord(h, opts, rec)
 			return h.Run(wrap(h, argv), jobEnv(jobs, true))
@@ -421,22 +448,23 @@ func minJobs(jobCap int) int {
 }
 
 // waitForMemory sleeps until the headroom gives the command need jobs (a light command: room for one), or until *waited reaches
-// bound seconds; it adds each wait to *waited and returns the headroom it last read.
-func waitForMemory(h Host, opts Options, jobCap, need, bound int, waited *int, light bool) int64 {
+// bound seconds; it adds each wait to *waited and returns the reading it last took.
+func waitForMemory(h Host, opts Options, jobCap, need, bound int, waited *int, light bool) reading {
 	for {
-		head := headroom(h)
+		read := headroom(h)
+		head := read.head
 		enough := JobsFor(head, jobCap) >= need
 		if light {
 			enough = (head-ReserveMiB)/MemPerJobMiB >= 1
 		}
 		if enough {
-			return head
+			return read
 		}
 		if *waited >= bound {
 			if light {
 				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; running with 1 job\n", Tool, head, *waited)
 			}
-			return head
+			return read
 		}
 		if *waited%WaitLogEverySeconds == 0 {
 			fmt.Fprintf(opts.Stderr, "%s: waiting for memory: headroom %d MiB, need %d for %d job(s)\n", Tool, head, ReserveMiB+need*MemPerJobMiB*JobShareDivisor, need)
@@ -446,19 +474,23 @@ func waitForMemory(h Host, opts Options, jobCap, need, bound int, waited *int, l
 	}
 }
 
-func headroom(h Host) int64 {
+// reading is the headroom the gate computed and the slice reading it came from.
+type reading struct {
+	head  int64
+	slice SliceReading
+}
+
+func headroom(h Host) reading {
 	avail, err := h.MemAvailableMiB()
 	if err != nil {
 		// No reading of the machine: report the room for a heavy command's minimum, so the gate never blocks on a missing /proc.
-		return unreadableHeadroomMiB
+		return reading{head: unreadableHeadroomMiB}
 	}
-	loaded := h.SliceLoaded()
-	var max, cur int64
-	var limited bool
-	if loaded {
-		max, cur, limited = h.SliceMemory()
+	var sl SliceReading
+	if h.SliceLoaded() {
+		sl = h.SliceMemory()
 	}
-	return Headroom(avail, loaded, max, cur, limited)
+	return reading{head: Headroom(avail, sl.Limited, sl.LimitBytes, sl.CurrentBytes, sl.Limited), slice: sl}
 }
 
 // jobEnv is the job count a command gets, in every variable the build tools read; a light command gets only the two of Go.

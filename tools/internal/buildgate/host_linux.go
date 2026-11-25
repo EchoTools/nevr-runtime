@@ -87,21 +87,13 @@ func (SystemHost) SliceLoaded() bool {
 	return err == nil && strings.TrimSpace(string(out)) == "loaded"
 }
 
-func (SystemHost) SliceMemory() (max, current int64, limited bool) {
-	out, err := exec.Command("systemctl", "--user", "show", SliceName, "-p", "MemoryMax", "--value").Output()
-	value := strings.TrimSpace(string(out))
-	if err != nil || value == "" || value == "infinity" {
-		return 0, 0, false
-	}
-	max, err = strconv.ParseInt(value, decimal, wordBits)
+// SliceMemory is the slice's limit and what it holds now (memory.current of the cgroup directory systemd names for it).
+func (SystemHost) SliceMemory() SliceReading {
+	out, err := exec.Command("systemctl", sliceShowArgs()...).Output()
 	if err != nil {
-		return 0, 0, false
+		return SliceReading{}
 	}
-	dir := fmt.Sprintf("/sys/fs/cgroup/user.slice/user-%d.slice/user@%d.service/%s", os.Getuid(), os.Getuid(), SliceName)
-	if data, err := os.ReadFile(filepath.Join(dir, "memory.current")); err == nil {
-		current, _ = strconv.ParseInt(strings.TrimSpace(string(data)), decimal, wordBits)
-	}
-	return max, current, true
+	return sliceReadingFrom(string(out), os.ReadFile)
 }
 
 func (SystemHost) CgroupText() string { d, _ := os.ReadFile("/proc/self/cgroup"); return string(d) }
