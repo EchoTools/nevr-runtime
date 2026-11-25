@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: needs the PC binding of the UMBRAL VEIL wall script nodes on a fake image, and script_hooks.cpp include of winsock2.h, fatal error winsock2.h No such file
 // test_wall_script_nodes_binding: the PC binding of the UMBRAL VEIL wall's two stock node bodies (src/runtime/combat/bindings/
 // wall_script_nodes.cpp, which includes runtime/combat/wall_script_nodes.h). The bodies are unproven (#2760) and inert: no
 // script row names their RVAs, so loading the wall script installs nothing. This test checks the exposure and the absence.
