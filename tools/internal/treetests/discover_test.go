@@ -55,3 +55,42 @@ func TestDiscoverFindsANewPytestFileWithNoIndexEdit(t *testing.T) {
 		t.Errorf("tools/tests/test_fixture.py is covered by %v, want pytest:test_fixture", got)
 	}
 }
+
+// A source the directory's CMakeLists globs is covered by the build, with no edit to any index: a file added later is
+// found, and a file the directory's REMOVE_ITEM line excludes is not. Red first: the discovery does not read CMake yet.
+func TestDiscoverFindsAGlobbedRuntimeSourceWithNoEdit(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dir := filepath.Join(root, "src", "runtime", "fixture")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "tools"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmake := "file(GLOB NEVR_RUNTIME_FIXTURE_SOURCES CONFIGURE_DEPENDS \"${CMAKE_CURRENT_SOURCE_DIR}/*.cpp\")\n" +
+		"list(REMOVE_ITEM NEVR_RUNTIME_FIXTURE_SOURCES \"${CMAKE_CURRENT_SOURCE_DIR}/dropped.cpp\")\n" +
+		"target_sources(nevr_runtime PRIVATE ${NEVR_RUNTIME_FIXTURE_SOURCES})\n"
+	files := map[string]string{"CMakeLists.txt": cmake, "kept.cpp": "", "dropped.cpp": ""}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// added after the CMake was written, with no edit to it
+	if err := os.WriteFile(filepath.Join(dir, "added.cpp"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/runtime/fixture/kept.cpp", "src/runtime/fixture/added.cpp"} {
+		if !slices.Contains(cov[file], "build") {
+			t.Errorf("%s is covered by %v, want build", file, cov[file])
+		}
+	}
+	if got := cov["src/runtime/fixture/dropped.cpp"]; slices.Contains(got, "build") {
+		t.Errorf("dropped.cpp is excluded by REMOVE_ITEM but is covered by %v", got)
+	}
+}

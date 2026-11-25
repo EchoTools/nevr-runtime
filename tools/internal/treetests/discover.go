@@ -50,7 +50,10 @@ func Discover(root string) (Coverage, error) {
 		}
 		return cover(cov, root, path, "go:"+filepath.ToSlash(pkg))
 	})
-	return cov, err
+	if err != nil {
+		return cov, err
+	}
+	return cov, coverRuntimeGlobs(root, cov)
 }
 
 // pytestID returns the id of a pytest file: test_<stem>.py directly under tools/tests.
