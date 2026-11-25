@@ -2,7 +2,7 @@
 // 0x140cc10b0, 96 bytes, RVA 0xCC10B0; the image base is 0x140000000). Its only call out is the chained chunk at 0x140cc1110,
 // which this body does not reconstruct: the body hands the state on to it, and the chunk is a fake here.
 //
-// Unproven on J543/J608/J610 terms (B008 7l); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte for byte
+// Unproven on J543/J608/J610 terms (B008 7l); the faked callees (the two chunks) are B008 7ae; reconstruction from nevr-giveyouup, body unchanged. The body is kept byte for byte
 // (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
 // Source: the nevr-giveyouup pm-small3 ApplyDamageAndNotify source, sha256 a8bf711b9a72267f22b574c139f1e46662199700fe7c26971d8156d4fa2acdba
 // (sha256sum of the file). Its sha256.txt records the echovr.exe hash, not the body's; see the commit's Decisions.

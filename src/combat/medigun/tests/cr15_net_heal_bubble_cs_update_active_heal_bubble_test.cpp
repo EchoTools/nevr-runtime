@@ -1,5 +1,5 @@
-// Grade: REVIEW, not proven (masked 0.7077; nevr-pm cites 0.708; strict 0.685), ruling nevr-pm J420 (standing). B008 row 7l.
-// Unproven on J543/J608/J610 terms; the proof of the whole body is owed as v6.21.0 debt. Its PC binding is debt too: the radius
+// Grade: REVIEW, not proven (masked 0.7077; nevr-pm cites 0.708; strict 0.685), ruling nevr-pm J420 (standing). B008 row 7z.
+// Unproven on J543/J608/J610 terms; the proof of the whole body is owed as nevr-pm B008 row 7z (v6.21.0). Its PC binding is debt too: the radius
 // test at PC RVA 0xd6dcc6 is replaced by a full reconstruction only at cutover (ADR 0038 and 0051 rule 3; never a code cave).
 // The decisions the header and comments state (1: the radius; 2: the ordered lerp; 3: the balance lookup; 4: main thread or queue) map to
 // the cases named in the commit message. Decision 2's NaN case and decision 3's lock-set case are added by that commit.

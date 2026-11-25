@@ -3,6 +3,8 @@
 //
 // Unproven on J543/J608/J610 terms (B008 7l); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
 // for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
+// The body's function-style casts (heal_server.cpp:44, 45 and 54) stay as they are: B008 row 7al. The proven replacement lands
+// in v6.21.0 (nevr-pm B008 row 7z (v6.21.0)).
 // Source: the nevr-giveyouup pm-small2 Heal source, sha256 d9b06a6a9a0d50437d1d9dd20dd29221cc7eea65905dca5282756a8ea47dbeca
 // (sha256sum of the file). Its sha256.txt records the echovr.exe hash, not the body's; see the commit's Decisions.
 // Grade: unproven. The body's name in revault (ProcessEquipmentChange) does not match its code; this file keeps the body's
