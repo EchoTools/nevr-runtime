@@ -1,0 +1,475 @@
+// Package buildgate is the memory gate every build and test of this repository goes through (AGENTS.md "Builds"; cmd/build-gate
+// is its command line, and every compiling or testing line of the justfile runs through that command).
+//
+// A gated command holds one of Slots slot files under <work root>/compile-pool for as long as it runs, runs niced in the
+// slice nevr-builds.slice when systemd has that slice loaded (no slice anywhere else), and gets its job count from the memory
+// there is when it takes its slot. One record per run goes to <work root>/logs/slot-build.jsonl, so every build is attributable.
+//
+// Nothing in the package reads the machine directly: everything it asks of the machine goes through Host, so a test supplies a
+// machine of its own (memory, slots, a clock, the cgroup and lock tables) and the decisions are checked with no real slice, no
+// real sleep and no real build.
+package buildgate
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// Slots is how many builds run at once. The limit that matters is memory, and a build tree is the unit of it: with 4,
+	// small commands (go, test-map) stop queueing behind long compiles (the queue measured 19 commands for 2 slots while the
+	// CPU was 80% idle).
+	Slots = 4
+	// MemPerJobMiB is what one compile job is sized at: the measured cc1plus resident set, average 444 MiB and maximum 766
+	// MiB over a build, rounded to a figure that keeps the average build inside it.
+	MemPerJobMiB = 512
+	// ReserveMiB is kept out of the headroom before it is divided into jobs.
+	ReserveMiB = 512
+	// FamilyFloorMiB is the memory of the machine that a build never takes: MemAvailable minus this is what the machine can
+	// give (the agents that share the machine run in what is left).
+	FamilyFloorMiB = 4096
+	// WaitMaxSeconds is how long a light command waits for the memory for one job before it runs anyway: nothing blocks.
+	WaitMaxSeconds = 1800
+	// MinUsefulJobs is the fewest jobs a heavy command is started with. A ninja's -j cannot be raised once it runs, so a
+	// build that took its slot in a memory shortage and got 1 job held the slot for 51 minutes at `ninja -j 1` while 14
+	// commands queued behind it (measured, a full build of a quick check). The gate waits for the room instead.
+	MinUsefulJobs = 4
+	// MemWaitMaxSeconds is how long a heavy command waits for the room for MinUsefulJobs before it starts with the jobs it
+	// has, and says so: nothing blocks for ever.
+	MemWaitMaxSeconds = 600
+	// MemPollSeconds is the step of the wait for memory.
+	MemPollSeconds = 5
+	// WaitLogEverySeconds is how often the wait for memory says it is waiting.
+	WaitLogEverySeconds = 60
+	// SlotPoll is how long a build waits before it tries the slots again.
+	SlotPoll = 5 * time.Second
+	// SliceName is the systemd slice a build runs in when systemd has it loaded: its MemoryMax and zero swap make an
+	// out-of-memory kill take a build, never an agent.
+	SliceName = "nevr-builds.slice"
+	// Niceness is the nice(1) value of every gated command, so a build never starves the agents' own work.
+	Niceness = 10
+	// LightJobs is the job count of a light command, which compiles nothing heavy.
+	LightJobs = 2
+	// JobShareDivisor takes half of the headroom a build sees when it gets its slot, so the next build still fits (the slice
+	// and MemAvailable already count the builds running).
+	JobShareDivisor = 2
+	// BytesPerMiB turns a cgroup's bytes into MiB.
+	BytesPerMiB = 1 << 20
+	// KiBPerMiB turns /proc/meminfo's kB into MiB.
+	KiBPerMiB = 1 << 10
+	// MaxAncestors bounds the walk up the process tree; a real chain is a handful deep.
+	MaxAncestors = 64
+	// ExitUsage is the exit code of a bad command line (EX_USAGE).
+	ExitUsage = 64
+	// ExitNoWorkRoot is the exit code of a gate that cannot name the work root (EX_CONFIG).
+	ExitNoWorkRoot = 78
+	// ExitNotStarted is the exit code of a command that could not be started.
+	ExitNotStarted = 127
+	// ExitSignalBase is added to a signal's number for the exit code of a command a signal ended.
+	ExitSignalBase = 128
+
+	// PoolDir is the slot files' directory, under the work root.
+	PoolDir = "compile-pool"
+	// LogRel is the record file, under the work root.
+	LogRel = "logs/slot-build.jsonl"
+	// SlotFilePrefix is the name of a slot file before its number.
+	SlotFilePrefix = "slot."
+	// TimeLayout is the record's timestamp: UTC, to the second.
+	TimeLayout = "2006-01-02T15:04:05Z"
+	// Tool is the program's name: the prefix of its lines.
+	Tool = "build-gate"
+	// cgroupFields is the field count of a /proc/<pid>/cgroup line: hierarchy id, controllers, path.
+	cgroupFields = 3
+	decimal      = 10
+	wordBits     = 64
+	// unreadableHeadroomMiB is the headroom the gate reports when it cannot read the machine's memory: the room for MinUsefulJobs.
+	unreadableHeadroomMiB = ReserveMiB + MinUsefulJobs*MemPerJobMiB*JobShareDivisor
+	// LightSlot is the slot number the record of a light command carries.
+	LightSlot = 0
+)
+
+// Lock is a held slot; Release lets it go.
+type Lock interface{ Release() }
+
+// Host is what the gate asks of the machine. The real one is in host_linux.go; a test writes its own.
+type Host interface {
+	// OnlineCPUs is the number of cores online (not nproc, which a seat's cpuset can lower to a fraction of the machine).
+	OnlineCPUs() int
+	// MemAvailableMiB is MemAvailable of /proc/meminfo, in MiB.
+	MemAvailableMiB() (int64, error)
+	// SliceLoaded says whether systemd has SliceName loaded for the user.
+	SliceLoaded() bool
+	// SliceMemory is the slice's MemoryMax and memory.current in bytes; limited is false when it has no MemoryMax.
+	SliceMemory() (max, current int64, limited bool)
+	// CgroupText is /proc/self/cgroup.
+	CgroupText() string
+	// LocksText is /proc/locks.
+	LocksText() string
+	// FileInode is the inode of the file at path.
+	FileInode(path string) (uint64, error)
+	// Ancestors is this process's parent, its parent's parent, and so on up to the first process.
+	Ancestors() []int
+	// TryLock takes the exclusive lock of the file at path (creating it) without waiting; it returns a nil Lock and a nil error
+	// when another holder has it.
+	TryLock(path string) (Lock, error)
+	// Sleep waits for d.
+	Sleep(d time.Duration)
+	// Now is the time.
+	Now() time.Time
+	// Who is the user's name, and Cwd the working directory, for the record.
+	Who() string
+	Cwd() string
+	// AppendLine appends line to the file at path, making its directory.
+	AppendLine(path string, line []byte) error
+	// Run starts argv with the process's own environment and the extra variables KEY=VALUE, waits, and returns its exit code.
+	Run(argv []string, extraEnv []string) int
+}
+
+// Options are the parts of a run that the command line and the environment decide.
+type Options struct {
+	WorkRoot string
+	// Debug writes the one line a nested pass-through writes.
+	Debug  bool
+	Stderr io.Writer
+}
+
+// Record is one line of the run log. The keys and their order are the ones of the script this tool replaced.
+type Record struct {
+	Ts             string `json:"ts"`
+	Who            string `json:"who"`
+	Cwd            string `json:"cwd"`
+	Slot           int    `json:"slot"`
+	Jobs           int    `json:"jobs"`
+	MemHeadroomMiB int64  `json:"mem_headroom_mib"`
+	WaitedS        int    `json:"waited_s"`
+	SlotWaitS      int    `json:"slot_wait_s"`
+	Cmd            string `json:"cmd"`
+}
+
+// Headroom is the memory a build can still use, in MiB: the smaller of the slice's room (its MemoryMax less what it holds)
+// and the machine's MemAvailable less the floor kept for everything else. sliceLoaded false (no slice) leaves only the second.
+func Headroom(memAvailableMiB int64, sliceLoaded bool, sliceMax, sliceCurrent int64, sliceLimited bool) int64 {
+	room := memAvailableMiB - FamilyFloorMiB
+	if sliceLoaded && sliceLimited {
+		if s := (sliceMax - sliceCurrent) / BytesPerMiB; s < room {
+			room = s
+		}
+	}
+	return room
+}
+
+// JobsFor is the job count of a build that holds a slot: half the headroom's jobs (the next build still fits), at least 1 and
+// at most cap, the build's share of the cores.
+func JobsFor(headroomMiB int64, jobCap int) int {
+	j := int((headroomMiB - ReserveMiB) / MemPerJobMiB / JobShareDivisor)
+	if j > jobCap {
+		j = jobCap
+	}
+	if j < 1 {
+		j = 1
+	}
+	return j
+}
+
+// JobCap is a build's share of the cores: all of them twice over, split between the slots (a build is not CPU-bound all the
+// time), at least 1.
+func JobCap(cpus int) int {
+	c := cpus * JobShareDivisor / Slots
+	if c < 1 {
+		c = 1
+	}
+	return c
+}
+
+// IsLight says whether argv is a light command: one that compiles nothing heavy and so takes no slot. They are the commit
+// check and the test map's writer, which waited up to 213 s behind full builds. Only the leading words of the command count:
+// the program itself (`build/go-tools/commit-evidence`, `build/go-tools/test-map`), `just test-map`, or `go [-C dir] run
+// ./cmd/commit-evidence` (or ./cmd/test-map). A name further along (`go test ./cmd/test-map`, which compiles) is a heavy command.
+func IsLight(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	light := map[string]bool{"commit-evidence": true, "test-map": true}
+	words := argv[1:]
+	switch filepath.Base(argv[0]) {
+	case "just":
+		for _, a := range words {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			return light[a]
+		}
+		return false
+	case "go":
+		for len(words) > 0 && strings.HasPrefix(words[0], "-") {
+			skip := 1
+			if words[0] == "-C" {
+				skip = 2 // the directory is the flag's value
+			}
+			if len(words) < skip {
+				return false
+			}
+			words = words[skip:]
+		}
+		const goRunWords = 2 // `run` and the package
+		if len(words) < goRunWords || words[0] != "run" {
+			return false
+		}
+		pkg := words[1]
+		return strings.HasPrefix(strings.TrimPrefix(pkg, "./"), "cmd/") && light[filepath.Base(pkg)]
+	}
+	return light[filepath.Base(argv[0])]
+}
+
+// InSlice says whether the cgroup file (/proc/self/cgroup) puts the process inside the slice: a command the gate started is
+// in a scope under it, so a gate that finds itself there was started by a gated command and must not take a slot of its own.
+func InSlice(cgroupText, slice string) bool {
+	for _, line := range strings.Split(cgroupText, "\n") {
+		// hierarchy-ID:controller-list:path; the path is after the second colon and may hold colons.
+		parts := strings.SplitN(line, ":", cgroupFields)
+		if len(parts) < cgroupFields {
+			continue
+		}
+		for _, element := range strings.Split(parts[cgroupFields-1], "/") {
+			if element == slice {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// LockHolders returns the pid of every flock in the lock table (/proc/locks) held on a file whose inode is in inodes. A line is
+// `<n>: FLOCK  ADVISORY  WRITE <pid> <major>:<minor>:<inode> <start> <end>`; the device is not compared, because a btrfs
+// subvolume reports another device in stat than the superblock's in the table.
+func LockHolders(locksText string, inodes map[uint64]bool) []int {
+	var pids []int
+	for _, line := range strings.Split(locksText, "\n") {
+		f := strings.Fields(line)
+		const (
+			kindField  = 1
+			pidField   = 4
+			inodeField = 5
+			fieldCount = 6
+		)
+		if len(f) < fieldCount || f[kindField] != "FLOCK" {
+			continue
+		}
+		pid, err := strconv.Atoi(f[pidField])
+		if err != nil {
+			continue
+		}
+		id := strings.Split(f[inodeField], ":")
+		ino, err := strconv.ParseUint(id[len(id)-1], decimal, wordBits)
+		if err != nil || !inodes[ino] {
+			continue
+		}
+		pids = append(pids, pid)
+	}
+	return pids
+}
+
+// HeldByAncestor says whether any holder is in the chain of ancestors: a gated command's own children are inside its slot, and a
+// sibling that holds another slot is not an ancestor, so its lock does not count.
+func HeldByAncestor(holders, ancestors []int) bool {
+	for _, h := range holders {
+		for _, a := range ancestors {
+			if h == a {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sliceMemo asks systemd whether the slice is loaded once per run: every use of the answer (the nesting check, the memory
+// headroom, the command's wrapper) would otherwise start systemctl again.
+type sliceMemo struct {
+	Host
+	asked, loaded bool
+}
+
+func (m *sliceMemo) SliceLoaded() bool {
+	if !m.asked {
+		m.asked, m.loaded = true, m.Host.SliceLoaded()
+	}
+	return m.loaded
+}
+
+func slotPath(workRoot string, n int) string {
+	return filepath.Join(workRoot, PoolDir, SlotFilePrefix+strconv.Itoa(n))
+}
+
+// nested says whether this gate was started by a gated command, and why: the process is inside the slice, or an ancestor holds
+// one of the slot locks. No marker in the environment is read: both facts are what the process tree already is.
+func nested(h Host, workRoot string) (bool, string) {
+	if h.SliceLoaded() && InSlice(h.CgroupText(), SliceName) {
+		return true, "in_slice"
+	}
+	inodes := map[uint64]bool{}
+	for i := 1; i <= Slots; i++ {
+		if ino, err := h.FileInode(slotPath(workRoot, i)); err == nil {
+			inodes[ino] = true
+		}
+	}
+	if len(inodes) > 0 && HeldByAncestor(LockHolders(h.LocksText(), inodes), h.Ancestors()) {
+		return true, "ancestor_holds_slot"
+	}
+	return false, ""
+}
+
+func writeRecord(h Host, opts Options, rec Record) {
+	path := filepath.Join(opts.WorkRoot, LogRel)
+	line, err := json.Marshal(rec)
+	if err == nil {
+		err = h.AppendLine(path, append(line, '\n'))
+	}
+	if err != nil {
+		fmt.Fprintf(opts.Stderr, "%s: WARN cannot write %s: %v\n", Tool, path, err)
+	}
+}
+
+// Run gates argv: it returns the command's exit code, or a code of its own when the command cannot be started.
+func Run(h Host, opts Options, argv []string) int {
+	if len(argv) == 0 {
+		fmt.Fprintf(opts.Stderr, "%s: usage: %s [-debug] [-work-root <dir>] [--] <command> [args...]\n", Tool, Tool)
+		return ExitUsage
+	}
+	h = &sliceMemo{Host: h}
+	if is, why := nested(h, opts.WorkRoot); is {
+		if opts.Debug {
+			fmt.Fprintf(opts.Stderr, "%s: debug; nested pass-through reason=%s cmd=%q\n", Tool, why, strings.Join(argv, " "))
+		}
+		return h.Run(argv, nil)
+	}
+	cpus := h.OnlineCPUs()
+	if cpus < 1 {
+		cpus = 1
+	}
+	jobCap := JobCap(cpus)
+	light := IsLight(argv)
+
+	// The wait for memory: a command starts when the resources are there. A light command needs the room for one job; a
+	// heavy one the room for MinUsefulJobs (or for all the jobs its core share allows, when that is fewer). After the bound
+	// it starts with what it has: nothing blocks.
+	need, bound := minJobs(jobCap), MemWaitMaxSeconds
+	if light {
+		need, bound = 1, WaitMaxSeconds
+	}
+	waited := 0
+	head := waitForMemory(h, opts, jobCap, need, bound, &waited, light)
+
+	t0, waitedBefore := h.Now(), waited
+	rec := Record{Who: h.Who(), Cwd: h.Cwd(), Cmd: strings.Join(argv, " ")}
+	if light {
+		rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
+		rec.Slot, rec.Jobs, rec.MemHeadroomMiB = LightSlot, LightJobs, head
+		writeRecord(h, opts, rec)
+		return h.Run(wrap(h, argv), jobEnv(LightJobs, false))
+	}
+acquire:
+	for {
+		for i := 1; i <= Slots; i++ {
+			lock, err := h.TryLock(slotPath(opts.WorkRoot, i))
+			if err != nil {
+				fmt.Fprintf(opts.Stderr, "%s: FAIL slot file %s: %v\n", Tool, slotPath(opts.WorkRoot, i), err)
+				return ExitNotStarted
+			}
+			if lock == nil {
+				continue
+			}
+			// The jobs are fixed when the slot is taken, from the memory then: a build that waited for a slot may find the
+			// room gone. Short of the minimum, with wait left, it gives the slot back and waits for the room again.
+			head = headroom(h)
+			jobs := JobsFor(head, jobCap)
+			if jobs < need && waited < bound {
+				lock.Release()
+				head = waitForMemory(h, opts, jobCap, need, bound, &waited, false)
+				continue acquire // the wait took time: try the slots from the first again, with no poll first
+			}
+			defer lock.Release()
+			rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
+			rec.Slot, rec.Jobs, rec.MemHeadroomMiB = i, jobs, head
+			rec.SlotWaitS = int(h.Now().Sub(t0)/time.Second) - (waited - waitedBefore)
+			if jobs < need {
+				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; starting with %d job(s), under the %d it wants: the room did not come\n", Tool, head, waited, jobs, need)
+			}
+			writeRecord(h, opts, rec)
+			return h.Run(wrap(h, argv), jobEnv(jobs, true))
+		}
+		h.Sleep(SlotPoll)
+	}
+}
+
+// minJobs is the fewest jobs a heavy command waits for: MinUsefulJobs, or the core share when that is less.
+func minJobs(jobCap int) int {
+	if jobCap < MinUsefulJobs {
+		return jobCap
+	}
+	return MinUsefulJobs
+}
+
+// waitForMemory sleeps until the headroom gives the command need jobs (a light command: room for one), or until *waited reaches
+// bound seconds; it adds each wait to *waited and returns the headroom it last read.
+func waitForMemory(h Host, opts Options, jobCap, need, bound int, waited *int, light bool) int64 {
+	for {
+		head := headroom(h)
+		enough := JobsFor(head, jobCap) >= need
+		if light {
+			enough = (head-ReserveMiB)/MemPerJobMiB >= 1
+		}
+		if enough {
+			return head
+		}
+		if *waited >= bound {
+			if light {
+				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; running with 1 job\n", Tool, head, *waited)
+			}
+			return head
+		}
+		if *waited%WaitLogEverySeconds == 0 {
+			fmt.Fprintf(opts.Stderr, "%s: waiting for memory: headroom %d MiB, need %d for %d job(s)\n", Tool, head, ReserveMiB+need*MemPerJobMiB*JobShareDivisor, need)
+		}
+		h.Sleep(MemPollSeconds * time.Second)
+		*waited += MemPollSeconds
+	}
+}
+
+func headroom(h Host) int64 {
+	avail, err := h.MemAvailableMiB()
+	if err != nil {
+		// No reading of the machine: report the room for a heavy command's minimum, so the gate never blocks on a missing /proc.
+		return unreadableHeadroomMiB
+	}
+	loaded := h.SliceLoaded()
+	var max, cur int64
+	var limited bool
+	if loaded {
+		max, cur, limited = h.SliceMemory()
+	}
+	return Headroom(avail, loaded, max, cur, limited)
+}
+
+// jobEnv is the job count a command gets, in every variable the build tools read; a light command gets only the two of Go.
+func jobEnv(jobs int, full bool) []string {
+	n := strconv.Itoa(jobs)
+	env := []string{"GOMAXPROCS=" + n, "GOFLAGS=-p=" + n}
+	if full {
+		env = append(env, "CMAKE_BUILD_PARALLEL_LEVEL="+n, "VCPKG_MAX_CONCURRENCY="+n)
+	}
+	return env
+}
+
+// wrap is the command line that runs argv niced, in the slice when systemd has it loaded.
+func wrap(h Host, argv []string) []string {
+	out := []string{"nice", "-n", strconv.Itoa(Niceness)}
+	if h.SliceLoaded() {
+		out = append([]string{"systemd-run", "--user", "--scope", "--slice=" + SliceName, "-q"}, out...)
+	}
+	return append(out, argv...)
+}

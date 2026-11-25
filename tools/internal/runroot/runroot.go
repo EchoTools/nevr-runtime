@@ -71,6 +71,22 @@ var (
 // NEVR_WORK_ROOT alone is refused with the rename, and outside a checkout with no override it is an error: a tool does
 // not guess a home directory. The default is read from the current directory's checkout.
 func WorkRoot(getenv func(string) string) (string, error) {
+	return WorkRootIn("", getenv)
+}
+
+// ErrNotCheckout is what WorkRootIn's error is (errors.Is) when there is no override and dir is not inside a git checkout.
+var ErrNotCheckout = errors.New("not a git checkout")
+
+// notCheckoutError carries WorkRoot's message for that case and answers errors.Is(err, ErrNotCheckout).
+type notCheckoutError struct{ msg string }
+
+func (e notCheckoutError) Error() string        { return e.msg }
+func (e notCheckoutError) Is(target error) bool { return target == ErrNotCheckout }
+
+// WorkRootIn is WorkRoot with the default read from the checkout that holds dir (the current directory's when dir is empty): a
+// tool that is started from a directory outside any checkout, and knows a checkout of its own (the one it was built in), asks
+// again with that directory.
+func WorkRootIn(dir string, getenv func(string) string) (string, error) {
 	if v := getenv(envWorkRoot); v != "" {
 		return v, nil
 	}
@@ -78,10 +94,12 @@ func WorkRoot(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("%s is set and %s is not: the variable was renamed to %s; set %s and unset %s",
 			envOldWorkRoot, envWorkRoot, envWorkRoot, envWorkRoot, envOldWorkRoot)
 	}
-	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	cmd.Dir = dir
+	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("%s is not set and this is not a git checkout, so there is no default work root: set %s",
-			envWorkRoot, envWorkRoot)
+		return "", notCheckoutError{fmt.Sprintf("%s is not set and this is not a git checkout, so there is no default work root: set %s",
+			envWorkRoot, envWorkRoot)}
 	}
 	common := strings.TrimSpace(string(out))
 	return filepath.Join(filepath.Dir(filepath.Dir(common)), checkoutRoot), nil

@@ -1,0 +1,215 @@
+//go:build linux
+
+package buildgate
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	helperEnv         = "BUILDGATE_TEST_HELPER_ROOT"
+	exitSignalKill    = 9
+	exitThree         = 3
+	signalledExitCode = ExitSignalBase + exitSignalKill
+)
+
+// noSlice is the real machine with no slice: the slice case of nesting is the fakes' to test, and a test run inside
+// nevr-builds.slice would otherwise pass every gate it starts straight through.
+type noSlice struct{ SystemHost }
+
+func (noSlice) SliceLoaded() bool  { return false }
+func (noSlice) CgroupText() string { return "" }
+
+// plentyMiB is the memory the helper's machine reports: the test is about the slots, not about how much memory the machine
+// running it happens to have (a heavy command waits for the room for four jobs).
+const plentyMiB = 1 << 20
+
+func (noSlice) MemAvailableMiB() (int64, error) { return plentyMiB, nil }
+
+// A process is its own helper: with helperEnv set it runs the gate of the real machine and exits with the gate's code.
+func TestMain(m *testing.M) {
+	if root := os.Getenv(helperEnv); root != "" {
+		code := Run(noSlice{}, Options{WorkRoot: root, Debug: true, Stderr: os.Stderr}, os.Args[1:])
+		os.Exit(code)
+	}
+	os.Exit(m.Run())
+}
+
+// helperDeadline bounds a helper process: a gate that wrongly waits for a slot (every slot is held by the test) fails the case
+// at once instead of waiting for Go's ten-minute test timeout.
+const helperDeadline = 10 * time.Second
+
+// helper is this test binary started as a gate over `sh -c "exit 0"` in the work root, killed at helperDeadline.
+func helper(root string) (*exec.Cmd, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), helperDeadline)
+	cmd := exec.CommandContext(ctx, os.Args[0], "sh", "-c", "exit 0")
+	cmd.Env = append(os.Environ(), helperEnv+"="+root)
+	return cmd, cancel
+}
+
+func TestTryLockExcludesAndReleases(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pool", "slot.1")
+	first, err := SystemHost{}.TryLock(path)
+	if err != nil || first == nil {
+		t.Fatalf("first lock: %v %v", first, err)
+	}
+	second, err := SystemHost{}.TryLock(path)
+	if err != nil || second != nil {
+		t.Fatalf("a held slot must answer nil, nil: %v %v", second, err)
+	}
+	first.Release()
+	third, err := SystemHost{}.TryLock(path)
+	if err != nil || third == nil {
+		t.Fatalf("a released slot must lock again: %v %v", third, err)
+	}
+	third.Release()
+}
+
+// The lock table of this machine, read for a slot this process holds, names this process: the format LockHolders parses is the
+// kernel's own.
+func TestLockHoldersReadsTheRealLockTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "slot.1")
+	lock, err := SystemHost{}.TryLock(path)
+	if err != nil || lock == nil {
+		t.Fatalf("lock: %v %v", lock, err)
+	}
+	defer lock.Release()
+	ino, err := SystemHost{}.FileInode(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holders := LockHolders(SystemHost{}.LocksText(), map[uint64]bool{ino: true})
+	if !HeldByAncestor(holders, []int{os.Getpid()}) {
+		t.Fatalf("holders %v of inode %d do not include this process %d", holders, ino, os.Getpid())
+	}
+}
+
+func TestAncestorsStartAtTheParent(t *testing.T) {
+	a := SystemHost{}.Ancestors()
+	if len(a) == 0 || a[0] != os.Getppid() {
+		t.Fatalf("ancestors %v, want the parent %d first", a, os.Getppid())
+	}
+}
+
+const (
+	listedCores = 4 // the cores of the list "0-3"
+	listMode    = 0o644
+)
+
+func TestOnlineCPUsFallsBackToTheRuntimeWhenTheListIsUnreadable(t *testing.T) {
+	if got := onlineCPUsFrom(filepath.Join(t.TempDir(), "absent")); got != runtime.NumCPU() {
+		t.Errorf("unreadable list: %d cores, want the runtime's %d", got, runtime.NumCPU())
+	}
+	list := filepath.Join(t.TempDir(), "online")
+	if err := os.WriteFile(list, []byte("0-3\n"), listMode); err != nil {
+		t.Fatal(err)
+	}
+	if got := onlineCPUsFrom(list); got != listedCores {
+		t.Errorf("list 0-3: %d cores, want %d", got, listedCores)
+	}
+}
+
+func TestCountCPUs(t *testing.T) {
+	for list, want := range map[string]int{"0-31": 32, "0": 1, "0-3,8,10-11": 7, "": 0, "x": 0} {
+		if got := countCPUs(list); got != want {
+			t.Errorf("countCPUs(%q)=%d want %d", list, got, want)
+		}
+	}
+}
+
+func TestRunReturnsTheExitCodeAndTheSignal(t *testing.T) {
+	if got := (SystemHost{}).Run([]string{"sh", "-c", "exit " + strconv.Itoa(exitThree)}, nil); got != exitThree {
+		t.Errorf("exit %d want %d", got, exitThree)
+	}
+	if got := (SystemHost{}).Run([]string{"sh", "-c", "kill -" + strconv.Itoa(exitSignalKill) + " $$"}, nil); got != signalledExitCode {
+		t.Errorf("signalled exit %d want %d", got, signalledExitCode)
+	}
+	if got := (SystemHost{}).Run([]string{"/no/such/program"}, nil); got != ExitNotStarted {
+		t.Errorf("not started: %d want %d", got, ExitNotStarted)
+	}
+	// The extra variables reach the command.
+	if got := (SystemHost{}).Run([]string{"sh", "-c", "exit $BUILDGATE_TEST_CODE"}, []string{"BUILDGATE_TEST_CODE=" + strconv.Itoa(exitThree)}); got != exitThree {
+		t.Errorf("a variable the gate sets did not reach the command: exit %d want %d", got, exitThree)
+	}
+}
+
+func TestMemAvailableIsReadFromTheMachine(t *testing.T) {
+	mib, err := (SystemHost{}).MemAvailableMiB()
+	if err != nil || mib <= 0 {
+		t.Fatalf("MemAvailable %d MiB, %v", mib, err)
+	}
+	// MemAvailable is in kB in /proc/meminfo: the MiB figure is a 1024th of it, to within what changes between the two reads.
+	raw, _ := os.ReadFile("/proc/meminfo")
+	for _, line := range strings.Split(string(raw), "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "MemAvailable:" {
+			kb, _ := strconv.ParseInt(f[1], 10, 64)
+			const toleranceMiB = 1024
+			if diff := mib - kb/KiBPerMiB; diff > toleranceMiB || diff < -toleranceMiB {
+				t.Errorf("%d MiB for %d kB", mib, kb)
+			}
+		}
+	}
+}
+
+// End to end on the real machine with no marker in the environment but the helper's own: a gate started under a process that
+// holds a slot passes through (no record, no waiting even with every slot held), and one started by a process that holds
+// nothing takes a slot and writes its record.
+func TestRealGateNestedUnderAHolderPassesThrough(t *testing.T) {
+	root := t.TempDir()
+	var held []Lock
+	for i := 1; i <= Slots; i++ {
+		l, err := SystemHost{}.TryLock(slotPath(root, i))
+		if err != nil || l == nil {
+			t.Fatalf("slot %d: %v %v", i, l, err)
+		}
+		held = append(held, l)
+	}
+	defer func() {
+		for _, l := range held {
+			l.Release()
+		}
+	}()
+	// The helper's parent is this process, which holds all four slots: the gate passes through.
+	cmd, cancel := helper(root)
+	defer cancel()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("nested gate (a helper that does not pass through waits for a slot until the deadline): %v: %s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "reason=ancestor_holds_slot") {
+		t.Errorf("not passed through by the lock of its ancestor: %q", stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, LogRel)); err == nil {
+		t.Errorf("a nested gate wrote a record")
+	}
+}
+
+func TestRealGateWithAFreeSlotWritesItsRecord(t *testing.T) {
+	root := t.TempDir()
+	cmd, cancel := helper(root)
+	defer cancel()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("gate: %v: %s", err, stderr.String())
+	}
+	for _, dir := range []string{PoolDir, "logs"} {
+		if raw, err := os.ReadFile(filepath.Join(root, dir, "README.md")); err != nil || !strings.Contains(string(raw), "Owner: build-gate") {
+			t.Errorf("%s/README.md: %q (%v): a directory the gate makes under the work root says what it is for and who owns it", dir, raw, err)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(root, LogRel))
+	if err != nil || !strings.Contains(string(raw), `"slot":1`) || !strings.Contains(string(raw), `"cmd":"sh -c exit 0"`) {
+		t.Fatalf("record %q (%v), stderr %q", raw, err, stderr.String())
+	}
+}
