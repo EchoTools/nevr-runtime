@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -400,6 +401,37 @@ func TestARekeyIsListedWithTheSha256OfItsStockScriptAndCarriesNoByte(t *testing.
 	}
 	if _, err := os.Stat(filepath.Join(out, "scripts")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("scripts folder written: %v", err)
+	}
+}
+
+// TestTheRekeysOfAPackAreInNameOrderWhateverTheOrderOfTheirSteps: the pack's own record of its copies (Pack.rekeys) is in name
+// order for every order the steps named them in, so the tie order of unrelated steps changes no list
+// (TestTheTieOrderOfUnrelatedStepsChangesNoByte compares those lists).
+func TestTheRekeysOfAPackAreInNameOrderWhateverTheOrderOfTheirSteps(t *testing.T) {
+	f := newFixture(t)
+	const (
+		copyLow  = "00000000000000c1"
+		copyMid  = "00000000000000c2"
+		copyHigh = "00000000000000c3"
+	)
+	listed := func(order ...string) []string {
+		p := &Pack{gameDir: f.game, changes: map[string]map[radpack.Key][]byte{}, scripts: map[string][]byte{}}
+		for _, name := range order {
+			if err := p.Rekey(name, rekeySource); err != nil {
+				t.Fatal(err)
+			}
+		}
+		names := make([]string, 0, len(p.rekeys))
+		for _, r := range p.rekeys {
+			names = append(names, r.Name)
+		}
+		return names
+	}
+	want := []string{copyLow, copyMid, copyHigh}
+	for _, order := range [][]string{{copyHigh, copyLow, copyMid}, {copyLow, copyMid, copyHigh}, {copyMid, copyHigh, copyLow}} {
+		if got := listed(order...); !slices.Equal(got, want) {
+			t.Errorf("rekeyed in the order %v: the pack lists %v, want %v", order, got, want)
+		}
 	}
 }
 

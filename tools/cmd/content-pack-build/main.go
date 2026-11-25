@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -178,7 +179,11 @@ func (p *Pack) Rekey(name, stockSource string) error {
 	if len(stock) == 0 {
 		return fmt.Errorf("rekey %s: stock script %s has no bytes", name, stockSource)
 	}
-	p.rekeys = append(p.rekeys, RekeyEntry{Name: name, Platform: RekeyPlatform, StockSource: stockSource, StockSha256: digest(stock)})
+	// Kept in name order, the order content.json lists them in (cj.Rekeys), so the pack's record does not depend on the order
+	// its steps ran in: an append here made the list follow the tie order of unrelated steps (the defect this line fixes).
+	entry := RekeyEntry{Name: name, Platform: RekeyPlatform, StockSource: stockSource, StockSha256: digest(stock)}
+	at := sort.Search(len(p.rekeys), func(i int) bool { return p.rekeys[i].Name > name })
+	p.rekeys = slices.Insert(p.rekeys, at, entry)
 	return nil
 }
 
