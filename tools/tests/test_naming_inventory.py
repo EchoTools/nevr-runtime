@@ -179,6 +179,55 @@ class ReconstructionFilesTest(unittest.TestCase):
         self.assertIn(self.MEDIGUN_BODY, module.RECONSTRUCTION_FILES)
         self.assertTrue((REPO / self.MEDIGUN_BODY).is_file(), self.MEDIGUN_BODY)
 
+    # src/combat/overcharge/process_damage_server.cpp: a proven ACCEPT body (its header records the equivalence check).
+    OVERCHARGE_BODY = "src/combat/overcharge/process_damage_server.cpp"
+
+    def test_the_overcharge_body_is_a_reconstruction_file_and_is_in_the_tree(self):
+        spec = importlib.util.spec_from_file_location("naming_inventory", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIn(self.OVERCHARGE_BODY, module.RECONSTRUCTION_FILES)
+        self.assertTrue((REPO / self.OVERCHARGE_BODY).is_file(), self.OVERCHARGE_BODY)
+
+
+class PinnedBodyExemptionTest(unittest.TestCase):
+    # docs/standards/naming.md: a test that pins a listed body (includes it by its src-relative path) may spell that body's
+    # game namespaces as the game does. The include line is the marker; only the game-namespace findings are exempt.
+    OWN_TEST = "src/combat/overcharge/tests/process_damage_server_test.cpp"
+
+    def scan(self, path, text):
+        spec = importlib.util.spec_from_file_location("naming_inventory", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return list(module.pascal_namespaces([(path, text)]))
+
+    def test_a_listed_bodys_own_test_passes_its_game_namespace_spellings(self):
+        text = (REPO / self.OWN_TEST).read_text(encoding="utf-8")
+        self.assertEqual(self.scan(self.OWN_TEST, text), [])
+
+    def test_an_unrelated_test_with_a_game_namespace_still_fails(self):
+        path = "src/combat/other/tests/unrelated_test.cpp"
+        findings = self.scan(path, "namespace NRadGame {\n}\n")
+        self.assertEqual([(p, n, name) for p, n, name, _ in findings], [(path, 1, "NRadGame")])
+
+    def test_the_exemption_covers_only_the_game_namespaces_of_the_pinning_test(self):
+        path = "src/combat/overcharge/tests/fixture_test.cpp"
+        text = ('#include "combat/overcharge/process_damage_server.cpp"\n'
+                "namespace NRadGame {\n}\n"
+                "namespace NevrFixture {\n}\n")
+        findings = self.scan(path, text)
+        self.assertEqual([(n, name) for _, n, name, _ in findings], [(4, "NevrFixture")])
+
+    def test_a_file_that_is_not_a_test_gets_no_exemption(self):
+        path = "src/combat/overcharge/caller.cpp"
+        findings = self.scan(path, '#include "combat/overcharge/process_damage_server.cpp"\nnamespace NRadGame {\n}\n')
+        self.assertEqual([(p, n, name) for p, n, name, _ in findings], [(path, 2, "NRadGame")])
+
+    def test_a_test_that_includes_no_listed_body_gets_no_exemption(self):
+        path = "src/combat/other/tests/other_test.cpp"
+        findings = self.scan(path, '#include "combat/medigun/cr15_net_heal_bubble_cs_update.cpp"\nnamespace NRadGame {\n}\n')
+        self.assertEqual([(p, n, name) for p, n, name, _ in findings], [(path, 2, "NRadGame")])
+
 
 if __name__ == "__main__":
     unittest.main()

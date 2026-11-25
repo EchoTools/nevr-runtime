@@ -86,6 +86,7 @@ RECONSTRUCTION_FILES = frozenset({
     "src/combat/drone/fire_bullet_local.cpp",
     "src/combat/medigun/cr15_net_heal_bubble_cs_activate_heal_bubble_locally.cpp",
     "src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp",
+    "src/combat/overcharge/process_damage_server.cpp",
 })
 ANY_NAMESPACE_OPEN = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z0-9_]+)*)\s*\{")
 NEVR_COMPONENT = re.compile(r"^nevr(?:_[a-z][a-z0-9_]*)?$")
@@ -101,17 +102,37 @@ def reconstruction_namespace_is_allowed(name):
     return game_prefix and (game_last or bool(NEVR_COMPONENT.match(last)))
 
 
+# A test that pins a listed body names it by its src-relative include, as process_damage_server_test.cpp includes
+# "combat/overcharge/process_damage_server.cpp". Such a test may spell that body's game namespaces as the game does (the
+# exemption is the include line, not a directory); only the game-namespace findings of the test are exempt.
+TEST_INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
+
+
+def pinned_bodies(path, text):
+    if "/tests/" not in path:
+        return set()
+    pinned = set()
+    for _, line in lines_of(text):
+        m = TEST_INCLUDE.match(line)
+        if m and "src/" + m.group(1) in RECONSTRUCTION_FILES:
+            pinned.add("src/" + m.group(1))
+    return pinned
+
+
 def pascal_namespaces(files):
     for path, text in files:
         if not path.endswith(CODE_EXT) or path.startswith("plugins/"):
             continue
         reconstruction = path in RECONSTRUCTION_FILES
+        pins = bool(pinned_bodies(path, text))
         pattern = ANY_NAMESPACE_OPEN if reconstruction else PASCAL_NAMESPACE
         for n, line in lines_of(text):
             m = pattern.match(line)
             if not m or LIFECYCLE_NAMESPACE.search(line) or m.group(1) in {"EchoVR", "NRadEngine"}:
                 continue
             if reconstruction and reconstruction_namespace_is_allowed(m.group(1)):
+                continue
+            if pins and reconstruction_namespace_is_allowed(m.group(1)):
                 continue
             yield path, n, m.group(1), "namespace is nevr or nevr_<area> (EchoVR:: and NRadEngine:: are the game's)"
 
