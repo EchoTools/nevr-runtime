@@ -2,8 +2,9 @@
 // 1806 bytes, RVA 0xCAF9B0; the image base is 0x140000000). A drone's per-frame attack: it leads the target and fires along
 // the drone's forward, once its timer reaches the interval. drone_observer_targets.h and dronefix.cpp name the same address.
 //
-// Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup. The body is the source plus its comment lines
-// only (the B008 7af marks; no code). ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it.
+// Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
+// for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it), so the B008 7af
+// marks for the decisions not tested are in this file: the retry mark beside decision 6, the decision 15 mark among the cases.
 // Source: the nevr-giveyouup pm-attack2 AttackTarget source, sha256 441e90be7ccb04bc9a9a596ef635e11b8e97e570ff3466eef0ef0e49cfb068da
 // (sha256sum of the file). The committed body's sha256 is recorded in the commit message; its sha256.txt records the echovr.exe hash, not the body's.
 // The decision numbers in the test names are the numbers of the source's NOTES.md (its host test list, 31 decisions).
@@ -586,9 +587,13 @@ TEST_F(AttackFixture, Decision05FreeLockIsTakenWithoutSpinning) {
 // lock from the holder. A holder thread stores the lock; the Find stub hands the ref to it and waits for that store, so the
 // body's first read of the lock sees the lock held. The holder releases the lock after a bounded number of yields, and the
 // body takes it only after the release: the lock word at the actor lookup is the value the body's compare-exchange stores.
+//
+// Retry not tested (B008 7af): a race residual: the retry runs only when another thread stores the lock between the spin's
+// last read and the compare-exchange at 0x140cafb9e, and the host model has no point between those two where a holder can
+// store, so no fake can interleave it.
 TEST_F(AttackFixture, Decision06CompareExchangeWaitsForAnotherThreadsLock) {
   constexpr std::uint32_t kHeldLockWord = 1u;       // what the holder stores
-  constexpr std::uint32_t kTakenLockWord = 0xffffffffu;  // what the body's compare-exchange stores (line 173)
+  constexpr std::uint32_t kTakenLockWord = 0xffffffffu;  // what the body's compare-exchange stores (0x140cafb9e)
   constexpr std::size_t kHoldYields = 1000;         // yields the holder makes before the release
   std::promise<NodeRef*> ref_ready;
   std::future<NodeRef*> ref_future = ref_ready.get_future();
