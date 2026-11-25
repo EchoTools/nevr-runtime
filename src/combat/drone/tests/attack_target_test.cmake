@@ -7,6 +7,11 @@ set_target_properties(test_attack_target PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 # pointers (the game's own layout reads, kept byte for byte); under strict aliasing GCC refuses them as -Werror=strict-aliasing.
 target_compile_options(test_attack_target PRIVATE -fno-strict-aliasing -Werror)
 target_include_directories(test_attack_target PRIVATE "${CMAKE_SOURCE_DIR}/src")
+# The body includes MSVC's <intrin.h>, which the host compiler lacks (the body's bytes are proven and not edited). The host build
+# (NEVR_HOST_UNIT_TESTS, just test-native-unit) puts the test-only stand-in first on this target's include path; MinGW keeps its own.
+if(NEVR_HOST_UNIT_TESTS)
+  target_include_directories(test_attack_target BEFORE PRIVATE "${CMAKE_SOURCE_DIR}/src/combat/tests/native_include")
+endif()
 target_link_libraries(test_attack_target PRIVATE GTest::gtest GTest::gtest_main)
 gtest_discover_tests(test_attack_target DISCOVERY_MODE PRE_TEST)
 set_property(GLOBAL APPEND PROPERTY NEVR_COMBAT_TESTS test_attack_target)

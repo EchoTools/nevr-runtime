@@ -8,4 +8,6 @@
 {"file":"src/combat/tests/combat_host_windows_test.cpp","tests":["gtest:test_combat_host_windows","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_messages_test.cmake","tests":["gtest:test_combat_messages","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_messages_test.cpp","tests":["gtest:test_combat_messages","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/intrin_shim_test.cmake","tests":["gtest:test_intrin_shim","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/intrin_shim_test.cpp","tests":["gtest:test_intrin_shim","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/native_unit_exclusions.cmake","tests":["go:internal/runtimebindings","pytest:test_werror_live"]}
