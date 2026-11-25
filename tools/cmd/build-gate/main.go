@@ -5,7 +5,8 @@
 // The command holds one of 4 slots under <work root>/compile-pool while it runs (a freed slot goes to the command that began
 // waiting first), runs niced (in nevr-builds.slice when systemd
 // has that slice loaded), gets a job count sized from the memory there is (CMAKE_BUILD_PARALLEL_LEVEL, VCPKG_MAX_CONCURRENCY,
-// GOMAXPROCS, GOFLAGS=-p=<n>) and leaves one line in <work root>/logs/slot-build.jsonl. A light command (commit-evidence,
+// GOMAXPROCS, GOFLAGS=-p=<n>) and leaves one line in <work root>/logs/slot-build.jsonl when it starts and one (event end: exit,
+// duration, peak_mib, anon_peak_mib) when it ends. SIGINT, SIGTERM and SIGHUP go to the command. A light command (commit-evidence,
 // test-map) takes no slot. The work root is -work-root, else $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main
 // checkout of the directory the gate runs in, else beside the main checkout of the checkout this binary was built in (it sits at
 // <checkout>/build/go-tools/build-gate, so a wrapper started from any directory still finds the pool), else it fails naming

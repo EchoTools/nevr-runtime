@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -26,8 +27,14 @@ const (
 	meminfoValueField = 1
 )
 
-// SystemHost is the machine the process runs on.
-type SystemHost struct{}
+// SystemHost is the machine the process runs on. The zero value is the real machine; the fields exist for a test that must control
+// what a run's scope reads and how often.
+type SystemHost struct {
+	// sample reads the memory of the scope of the command with this pid; nil reads the real cgroup files.
+	sample func(pid int, unit string) Sample
+	// poll is how often it is read; 0 is PeakPoll.
+	poll time.Duration
+}
 
 type flock struct{ f *os.File }
 
@@ -217,22 +224,48 @@ func (SystemHost) AppendLine(path string, line []byte) error {
 	return err
 }
 
-func (SystemHost) Run(argv []string, extraEnv []string) int {
+// PeakPoll is how often the host reads the scope's memory while the command runs. memory.peak is a high-water mark, so a reading
+// is only low by what the command held at its peak between the last reading and its end; a scope that systemd has removed cannot
+// be read at all, which is why the host reads while the command runs.
+const PeakPoll = 100 * time.Millisecond
+
+func (h SystemHost) Run(argv []string, extraEnv []string, unit string) RunResult {
+	unmeasured := RunResult{PeakMiB: NotMeasured, AnonPeakMiB: NotMeasured}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = append(os.Environ(), extraEnv...)
-	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s: cannot start %s: %v\n", Tool, argv[0], err)
-		return ExitNotStarted
-	}
+	// The signals are taken before the command starts, so none that arrives while it starts is the gate's own death.
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigs)
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: cannot start %s: %v\n", Tool, argv[0], err)
+		unmeasured.Code = ExitNotStarted
+		return unmeasured
+	}
 	done := make(chan struct{})
+	var wg sync.WaitGroup
+	best := Sample{PeakMiB: NotMeasured, AnonMiB: NotMeasured}
+	read, poll := h.sample, h.poll
+	if read == nil {
+		read = func(pid int, unit string) Sample { return samplePeak(os.ReadFile, CgroupRoot, pid, unit) }
+	}
+	if poll == 0 {
+		poll = PeakPoll
+	}
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
+		tick := time.NewTicker(poll)
+		defer tick.Stop()
 		for {
+			if unit != "" {
+				best = best.Max(read(cmd.Process.Pid, unit))
+			}
 			select {
 			case s := <-sigs:
 				_ = cmd.Process.Signal(s)
+			case <-tick.C:
 			case <-done:
 				return
 			}
@@ -240,24 +273,26 @@ func (SystemHost) Run(argv []string, extraEnv []string) int {
 	}()
 	err := cmd.Wait()
 	close(done)
-	signal.Stop(sigs)
-	if err == nil {
-		return 0
-	}
-	if ee, ok := err.(*exec.ExitError); ok {
+	wg.Wait()
+	res := RunResult{PeakMiB: best.PeakMiB, AnonPeakMiB: best.AnonMiB}
+	switch ee := err.(type) {
+	case nil:
+	case *exec.ExitError:
+		res.Code = ee.ExitCode()
 		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return ExitSignalBase + int(ws.Signal())
+			res.Code = ExitSignalBase + int(ws.Signal())
 		}
-		return ee.ExitCode()
+	default:
+		res.Code = ExitNotStarted
 	}
-	return ExitNotStarted
+	return res
 }
 
 // readmes are the texts of the README.md every directory the gate makes directly under the work root carries (AGENTS.md "Working
 // practices": everything in the work root has a named end), by the directory's name.
 var readmes = map[string]string{
 	PoolDir: "# compile-pool\n\nThe slot files of the memory gate (tools/cmd/build-gate): one file for each of the build slots, each held with flock by a\nrunning gated command. They hold no data. queue/ holds one ticket file for each gated command that is waiting for a slot,\nheld with flock while it waits: the oldest live ticket takes the next free slot. A ticket nobody holds is a killed gate's and is removed.\n\nOwner: build-gate\nRemoved: never, while any build runs on this machine; the files are re-made when missing.\n",
-	"logs":  "# logs\n\nslot-build.jsonl: one line for each command the memory gate ran (who, where, which slot, how many jobs, how long it waited).\n\nOwner: build-gate\nRemoved: the file may be removed or rotated at any time; the gate appends to a new one.\n",
+	"logs":  "# logs\n\nslot-build.jsonl: one line for each command the memory gate started (who, where, which slot, how many jobs, how long it waited) and\none with event end when it ended (exit code, duration, the peak memory of its scope).\n\nOwner: build-gate\nRemoved: the file may be removed or rotated at any time; the gate appends to a new one.\n",
 }
 
 // makeDir makes dir and, for a directory the gate keeps under the work root, its README.md when it has none.

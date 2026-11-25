@@ -54,11 +54,15 @@ type fakeHost struct {
 	listErr       error
 	lockErr       map[string]error // paths whose lock cannot be asked for
 	files         map[string]bool  // every file made by TryLock and not removed: the slot files and the tickets
+	ranUnit       []string
+	runFor        time.Duration // how long the command runs on the fake clock
+	peakMiB       int64         // what the machine measured of the run: NotMeasured for nothing
+	anonMiB       int64
 }
 
 func newFake() *fakeHost {
 	return &fakeHost{now: time.Unix(testStartUnix, 0), cpus: testCPUs, availMiB: testAvailMiB, held: map[string]bool{},
-		inodes: map[string]uint64{}, sliceCurAt: map[int]int64{}, files: map[string]bool{}, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
+		inodes: map[string]uint64{}, files: map[string]bool{}, sliceCurAt: map[int]int64{}, peakMiB: NotMeasured, anonMiB: NotMeasured, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
 }
 
 type fakeLock struct {
@@ -149,13 +153,15 @@ func (f *fakeHost) AppendLine(p string, line []byte) error {
 	f.lines[p] = append(f.lines[p], line...)
 	return nil
 }
-func (f *fakeHost) Run(argv, env []string) int {
+func (f *fakeHost) Run(argv, env []string, unit string) RunResult {
 	f.ran = append(f.ran, argv)
 	f.ranEnv = append(f.ranEnv, env)
+	f.ranUnit = append(f.ranUnit, unit)
 	for p := range f.held {
 		f.heldDuring = append(f.heldDuring, p)
 	}
-	return f.exit
+	f.now = f.now.Add(f.runFor)
+	return RunResult{Code: f.exit, PeakMiB: f.peakMiB, AnonPeakMiB: f.anonMiB}
 }
 
 const root = "/wr"
@@ -165,15 +171,45 @@ func opts(stderr *bytes.Buffer) Options { return Options{WorkRoot: root, Stderr:
 func records(t *testing.T, f *fakeHost) []Record {
 	t.Helper()
 	var out []Record
-	for _, l := range strings.Split(strings.TrimSpace(string(f.lines[filepath.Join(root, LogRel)])), "\n") {
-		if l == "" {
-			continue
+	for _, l := range logLines(f) {
+		var probe struct{ Event string }
+		if err := json.Unmarshal([]byte(l), &probe); err != nil {
+			t.Fatalf("record %q is not JSON: %v", l, err)
+		}
+		if probe.Event != "" {
+			continue // an end record
 		}
 		var r Record
 		if err := json.Unmarshal([]byte(l), &r); err != nil {
 			t.Fatalf("record %q is not JSON: %v", l, err)
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// logLines are the lines of the run log, start records and end records.
+func logLines(f *fakeHost) []string {
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(string(f.lines[filepath.Join(root, LogRel)])), "\n") {
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func endRecords(t *testing.T, f *fakeHost) []EndRecord {
+	t.Helper()
+	var out []EndRecord
+	for _, l := range logLines(f) {
+		var r EndRecord
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			t.Fatalf("record %q is not JSON: %v", l, err)
+		}
+		if r.Event == EndEvent {
+			out = append(out, r)
+		}
 	}
 	return out
 }
@@ -813,6 +849,178 @@ func TestGateCountsTheSlicesWorkingSetNotItsPageCache(t *testing.T) {
 	if f.sleeps != 0 || r.MemHeadroomMiB != highBytes/BytesPerMiB || r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != cached/BytesPerMiB ||
 		r.SliceInactiveFileMiB == nil || *r.SliceInactiveFileMiB != cached/BytesPerMiB || r.SliceUseMiB == nil || *r.SliceUseMiB != 0 {
 		t.Errorf("slept %d times, record %+v: want no wait, headroom 12288 MiB, current and inactive 9216 MiB, use 0", f.sleeps, r)
+	}
+}
+
+// The cgroup file of a process the gate started through systemd-run, measured on this machine: the v2 line's path ends in the scope.
+const scopeUnit = "nevr-build-4000-1700000000000000000-1"
+const scopeCgroup = "1:net_cls:/\n0::/user.slice/user-1000.slice/user@1000.service/nevr.slice/nevr-builds.slice/" + scopeUnit + ".scope\n"
+
+func TestScopeDirIsTheScopeOfTheUnit(t *testing.T) {
+	dir, ok := ScopeDir(scopeCgroup, scopeUnit)
+	if !ok || dir != "/user.slice/user-1000.slice/user@1000.service/nevr.slice/nevr-builds.slice/"+scopeUnit+".scope" {
+		t.Errorf("ScopeDir = %q, %v", dir, ok)
+	}
+	// the process has not entered the scope yet, or is in another one: no scope, so no reading
+	for name, text := range map[string]string{
+		"outside":    outsideCgroup,
+		"other unit": strings.Replace(scopeCgroup, scopeUnit, "nevr-build-1-2-3", 1),
+		"v1 only":    "1:net_cls:/" + scopeUnit + ".scope\n",
+		"prefix":     strings.Replace(scopeCgroup, scopeUnit+".scope", "x"+scopeUnit+".scope", 1),
+		"empty":      "",
+	} {
+		if dir, ok := ScopeDir(text, scopeUnit); ok {
+			t.Errorf("%s: ScopeDir = %q, want none", name, dir)
+		}
+	}
+	if _, ok := ScopeDir(scopeCgroup, ""); ok {
+		t.Errorf("no unit: a scope was found")
+	}
+}
+
+func TestParseMiBRoundsUpAndRefusesText(t *testing.T) {
+	for text, want := range map[string]int64{"0\n": 0, "1\n": 1, "1048576\n": 1, "1048577\n": 2, "320745472\n": 306, "  2097152 ": 2} {
+		if got, ok := ParseMiB(text); !ok || got != want {
+			t.Errorf("ParseMiB(%q) = %d, %v, want %d", text, got, ok, want)
+		}
+	}
+	for _, text := range []string{"", "max\n", "x", "-5", "1.5"} {
+		if got, ok := ParseMiB(text); ok {
+			t.Errorf("ParseMiB(%q) = %d, want none", text, got)
+		}
+	}
+}
+
+func TestAnonBytesIsTheAnonLineOfMemoryStat(t *testing.T) {
+	stat := "anon 104857600\nfile 52428800\nkernel_stack 16384\nanon_thp 0\nfile_mapped 1\n"
+	if got, ok := AnonText(stat); !ok || got != "104857600" {
+		t.Errorf("AnonText = %q, %v", got, ok)
+	}
+	for _, text := range []string{"", "file 5\nanon_thp 7\n", "anon\n"} {
+		if got, ok := AnonText(text); ok {
+			t.Errorf("AnonText(%q) = %q, want none", text, got)
+		}
+	}
+}
+
+// samplePeak finds the scope through the process's cgroup and reads the two files of the scope's directory.
+func TestSamplePeakReadsTheScopeOfTheProcess(t *testing.T) {
+	const pid = 77
+	dir := "/user.slice/user-1000.slice/user@1000.service/nevr.slice/nevr-builds.slice/" + scopeUnit + ".scope"
+	files := map[string]string{
+		"/proc/77/cgroup":                       scopeCgroup,
+		"/sys/fs/cgroup" + dir + "/memory.peak": "3221225472\n",
+		"/sys/fs/cgroup" + dir + "/memory.stat": "anon 1073741824\nfile 1\n",
+	}
+	read := func(p string) ([]byte, error) {
+		if v, ok := files[p]; ok {
+			return []byte(v), nil
+		}
+		return nil, os.ErrNotExist
+	}
+	got := samplePeak(read, "/sys/fs/cgroup", pid, scopeUnit)
+	if got.PeakMiB != 3072 || got.AnonMiB != 1024 {
+		t.Errorf("sample %+v, want peak 3072 and anon 1024", got)
+	}
+	// the scope is gone (the files do not read): nothing measured
+	delete(files, "/sys/fs/cgroup"+dir+"/memory.peak")
+	delete(files, "/sys/fs/cgroup"+dir+"/memory.stat")
+	if got := samplePeak(read, "/sys/fs/cgroup", pid, scopeUnit); got.PeakMiB != NotMeasured || got.AnonMiB != NotMeasured {
+		t.Errorf("sample %+v, want nothing measured", got)
+	}
+	// the process is not in its scope yet
+	files["/proc/77/cgroup"] = outsideCgroup
+	if got := samplePeak(read, "/sys/fs/cgroup", pid, scopeUnit); got.PeakMiB != NotMeasured {
+		t.Errorf("sample %+v for a process outside the scope", got)
+	}
+}
+
+// Every run leaves an end record after its start record: the exit code, how long the command ran and the peak the machine measured.
+func TestEndRecordCarriesPeakDurationAndExit(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.sliceMax = true, 16<<30
+	f.exit, f.runFor, f.peakMiB, f.anonMiB = 3, 125*time.Second, 2345, 1999
+	if code := Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"}); code != 3 {
+		t.Fatalf("exit %d, want the command's 3", code)
+	}
+	lines := logLines(f)
+	if len(lines) != 2 {
+		t.Fatalf("%d lines %q, want the start record and the end record", len(lines), lines)
+	}
+	start, end := records(t, f)[0], endRecords(t, f)
+	if len(end) != 1 {
+		t.Fatalf("end records %v", end)
+	}
+	e := end[0]
+	if e.StartTs != start.Ts || e.Slot != start.Slot || e.Cmd != start.Cmd || e.Cwd != start.Cwd || e.Who != start.Who {
+		t.Errorf("end %+v does not name its start %+v", e, start)
+	}
+	if e.Exit != 3 || e.DurationS != 125 || e.PeakMiB == nil || *e.PeakMiB != 2345 || e.AnonPeakMiB == nil || *e.AnonPeakMiB != 1999 {
+		t.Errorf("end %+v: want exit 3, duration_s 125, peak_mib 2345, anon_peak_mib 1999", e)
+	}
+	if e.Ts != time.Unix(testStartUnix, 0).Add(125*time.Second).UTC().Format(TimeLayout) {
+		t.Errorf("end ts %q is not the time the command ended", e.Ts)
+	}
+	if !strings.Contains(lines[1], `"event":"end"`) || strings.Contains(lines[0], `"event"`) {
+		t.Errorf("lines %q: the end record says event end and the start record keeps its keys", lines)
+	}
+	if f.ranUnit[0] == "" || !strings.Contains(strings.Join(f.ran[0], " "), "--unit="+f.ranUnit[0]+" ") {
+		t.Errorf("unit %q is not the scope's unit in %v", f.ranUnit[0], f.ran[0])
+	}
+}
+
+// A run nobody measured (no slice, so no scope) says so by leaving the peak out, not by writing 0.
+func TestEndRecordWithoutAMeasurementOmitsThePeak(t *testing.T) {
+	f := newFake()
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	lines := logLines(f)
+	if len(lines) != 2 || strings.Contains(lines[1], "peak_mib") {
+		t.Errorf("lines %q: an unmeasured run has no peak_mib key", lines)
+	}
+	if f.ranUnit[0] != "" {
+		t.Errorf("unit %q with no slice", f.ranUnit[0])
+	}
+	if e := endRecords(t, f); len(e) != 1 || e[0].PeakMiB != nil || e[0].AnonPeakMiB != nil {
+		t.Errorf("end %+v", e)
+	}
+}
+
+// A light command is measured too, and a pass-through writes nothing.
+func TestLightRunHasAnEndRecordAndPassThroughNone(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.sliceMax, f.peakMiB, f.anonMiB = true, 16<<30, 77, 70
+	Run(f, opts(&bytes.Buffer{}), []string{"build/go-tools/commit-evidence"})
+	if e := endRecords(t, f); len(e) != 1 || e[0].Slot != LightSlot || e[0].PeakMiB == nil || *e[0].PeakMiB != 77 {
+		t.Errorf("end %+v", e)
+	}
+	g := newFake()
+	g.sliceOn, g.cgroup = true, gatedChildCgroup
+	Run(g, opts(&bytes.Buffer{}), []string{"x"})
+	if len(g.lines) != 0 {
+		t.Errorf("a pass-through wrote %v", g.lines)
+	}
+}
+
+// A record that cannot be written (the start and the end alike) is a warning each, never a different exit code.
+func TestFailedEndWriteDoesNotChangeTheExit(t *testing.T) {
+	f := newFake()
+	f.exit = 5
+	f.appendErr = os.ErrPermission
+	var stderr bytes.Buffer
+	if code := Run(f, opts(&stderr), []string{"x"}); code != 5 {
+		t.Errorf("exit %d, want 5", code)
+	}
+	if n := strings.Count(stderr.String(), "WARN cannot write"); n != 2 {
+		t.Errorf("%d warnings %q, want one for the start record and one for the end record", n, stderr.String())
+	}
+}
+
+// A pass-through returns the command's own exit code.
+func TestNestedPassThroughReturnsTheCommandsExit(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.cgroup, f.exit = true, gatedChildCgroup, 9
+	if code := Run(f, opts(&bytes.Buffer{}), []string{"x"}); code != 9 {
+		t.Errorf("exit %d, want the command's 9", code)
 	}
 }
 

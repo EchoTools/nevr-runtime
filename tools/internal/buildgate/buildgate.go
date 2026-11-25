@@ -138,8 +138,20 @@ type Host interface {
 	Cwd() string
 	// AppendLine appends line to the file at path, making its directory.
 	AppendLine(path string, line []byte) error
-	// Run starts argv with the process's own environment and the extra variables KEY=VALUE, waits, and returns its exit code.
-	Run(argv []string, extraEnv []string) int
+	// Run starts argv with the process's own environment and the extra variables KEY=VALUE, passes SIGINT, SIGTERM and SIGHUP to
+	// it, waits, and returns its exit code (128 plus the signal that ended it) and what was measured of it. unit is the systemd
+	// scope argv starts the command in ("" for none): while the command runs, the host reads the scope's memory, which it cannot
+	// do once the command has ended and systemd has removed the scope.
+	Run(argv []string, extraEnv []string, unit string) RunResult
+}
+
+// RunResult is how a command ended.
+type RunResult struct {
+	// Code is the command's exit code.
+	Code int
+	// PeakMiB is the highest memory the command's scope held (memory.peak, page cache included) and AnonPeakMiB the highest anonymous
+	// memory any reading of it found, both NotMeasured when nothing could be read.
+	PeakMiB, AnonPeakMiB int64
 }
 
 // SliceReading is a reading of the build slice's memory.
@@ -211,6 +223,23 @@ func (r *Record) withSlice(sl SliceReading) {
 		inactive := sl.InactiveFileBytes / BytesPerMiB
 		r.SliceInactiveFileMiB = &inactive
 	}
+}
+
+// EndRecord is the line a run leaves when its command ends, after the Record it left when the command began. It carries no `jobs`
+// or `waited_s`: a reader that counts the starts counts the lines that have no `event`. StartTs, Slot, Who, Cwd and Cmd name
+// the start record it closes. The peak figures are left out when nothing measured them, never written as 0.
+type EndRecord struct {
+	Ts          string `json:"ts"`
+	Who         string `json:"who"`
+	Cwd         string `json:"cwd"`
+	Event       string `json:"event"`
+	StartTs     string `json:"start_ts"`
+	Slot        int    `json:"slot"`
+	Exit        int    `json:"exit"`
+	DurationS   int    `json:"duration_s"`
+	PeakMiB     *int64 `json:"peak_mib,omitempty"`
+	AnonPeakMiB *int64 `json:"anon_peak_mib,omitempty"`
+	Cmd         string `json:"cmd"`
 }
 
 // Headroom is the memory a build can still use, in MiB: the smaller of the slice's room (its MemoryMax less what it holds)
@@ -385,7 +414,8 @@ func nested(h Host, workRoot string) (bool, string) {
 	return false, ""
 }
 
-func writeRecord(h Host, opts Options, rec Record) {
+// writeRecord appends one line (a Record or an EndRecord) to the run log; a failure is a warning, never a different exit code.
+func writeRecord(h Host, opts Options, rec any) {
 	path := filepath.Join(opts.WorkRoot, LogRel)
 	line, err := json.Marshal(rec)
 	if err == nil {
@@ -407,7 +437,7 @@ func Run(h Host, opts Options, argv []string) int {
 		if opts.Debug {
 			fmt.Fprintf(opts.Stderr, "%s: debug; nested pass-through reason=%s cmd=%q\n", Tool, why, strings.Join(argv, " "))
 		}
-		return h.Run(argv, nil)
+		return h.Run(argv, nil, "").Code
 	}
 	cpus := h.OnlineCPUs()
 	if cpus < 1 {
@@ -440,7 +470,7 @@ func Run(h Host, opts Options, argv []string) int {
 		rec.Slot, rec.Jobs, rec.MemHeadroomMiB = LightSlot, LightJobs, read.head
 		rec.withSlice(read.slice)
 		writeRecord(h, opts, rec)
-		return h.Run(wrap(h, argv), jobEnv(LightJobs, false))
+		return runRecorded(h, opts, rec, argv, jobEnv(LightJobs, false))
 	}
 acquire:
 	for {
@@ -476,10 +506,28 @@ acquire:
 				fmt.Fprintf(opts.Stderr, "%s: WARN memory headroom %d MiB after %ds; starting with %d job(s), under the %d it wants: the room did not come\n", Tool, read.head, waited, jobs, need)
 			}
 			writeRecord(h, opts, rec)
-			return h.Run(wrap(h, argv), jobEnv(jobs, true))
+			return runRecorded(h, opts, rec, argv, jobEnv(jobs, true))
 		}
 		h.Sleep(SlotPoll)
 	}
+}
+
+// runRecorded runs argv (in the slice's scope when the slice is loaded) and leaves the end record that closes start.
+func runRecorded(h Host, opts Options, start Record, argv, env []string) int {
+	line, unit := wrap(h, argv)
+	began := h.Now()
+	res := h.Run(line, env, unit)
+	ended := h.Now()
+	end := EndRecord{Ts: ended.UTC().Format(TimeLayout), Who: start.Who, Cwd: start.Cwd, Event: EndEvent, StartTs: start.Ts, Slot: start.Slot,
+		Exit: res.Code, DurationS: int(ended.Sub(began) / time.Second), Cmd: start.Cmd}
+	if res.PeakMiB != NotMeasured {
+		end.PeakMiB = &res.PeakMiB
+	}
+	if res.AnonPeakMiB != NotMeasured {
+		end.AnonPeakMiB = &res.AnonPeakMiB
+	}
+	writeRecord(h, opts, end)
+	return res.Code
 }
 
 // minJobs is the fewest jobs a heavy command waits for: MinUsefulJobs, or the core share when that is less.
@@ -546,11 +594,14 @@ func jobEnv(jobs int, full bool) []string {
 	return env
 }
 
-// wrap is the command line that runs argv niced, in the slice when systemd has it loaded.
-func wrap(h Host, argv []string) []string {
+// wrap is the command line that runs argv niced, in the slice when systemd has it loaded, and the unit name of the scope it starts
+// ("" when there is none).
+func wrap(h Host, argv []string) ([]string, string) {
 	out := []string{"nice", "-n", strconv.Itoa(Niceness)}
+	unit := ""
 	if h.SliceLoaded() {
-		out = append([]string{"systemd-run", "--user", "--scope", "--unit=" + h.UnitName(), "--slice=" + SliceName, "-q"}, out...)
+		unit = h.UnitName()
+		out = append([]string{"systemd-run", "--user", "--scope", "--unit=" + unit, "--slice=" + SliceName, "-q"}, out...)
 	}
-	return append(out, argv...)
+	return append(out, argv...), unit
 }

@@ -744,7 +744,9 @@ your seat name, for example `claude-main` or `codex`.
   cannot be raised; after 10 minutes it starts with the jobs it has and says so). It sizes the job count from the memory there is
   when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself, and appends one line
   to `<work root>/logs/slot-build.jsonl` (`ts`, `who`, `cwd`, `slot`, `jobs`, `mem_headroom_mib`, `waited_s`, `slot_wait_s`,
-  `cmd`). A light command (`commit-evidence`, `test-map`) takes no slot. A gate started by a gated command (it is inside
+  `cmd`) when the command starts and a second one when it ends (`event` `end`: `start_ts`, `slot`, `exit`, `duration_s`, and,
+  when its scope could be read, `peak_mib` (the scope's `memory.peak`, page cache included) and `anon_peak_mib` (the highest
+  anonymous memory a reading of the scope found); a reader that counts starts counts the lines with no `event`). A light command (`commit-evidence`, `test-map`) takes no slot. A gate started by a gated command (it is inside
   `nevr-builds.slice`, or a process above it holds a slot) passes straight through, so a recipe that runs a recipe never waits
   for a fifth slot. A command that is no recipe and compiles or tests (the fold's `go -C tools test` set below, a mutant
   driver's test runs, `go -C tools test ./<package>` by hand) runs as `build/go-tools/build-gate <command>`, built by
