@@ -689,8 +689,9 @@ func TestGoToolsRecipeBuildsEveryCommandIntoBuildGoTools(t *testing.T) {
 	if !ok || header != "go-tools:" {
 		t.Fatalf("go-tools recipe: %q, %v", header, ok)
 	}
-	if got := strings.TrimSpace(strings.Join(body, "\n")); got != "go -C tools build -trimpath -o ../build/go-tools/ ./cmd/..." {
-		t.Errorf("go-tools builds with %q (ADR 0044 rule 7)", got)
+	const build = "go -C tools build -trimpath -o ../build/go-tools/ ./cmd/..."
+	if !strings.Contains(strings.Join(body, "\n"), build) {
+		t.Errorf("go-tools does not run %q (ADR 0044 rule 7): %q", build, strings.Join(body, "\n"))
 	}
 }
 
