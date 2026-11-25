@@ -12,8 +12,10 @@
 // section 3): empty, oversize, bad_body, unknown_field, missing_field, wrong_type, out_of_range, wrong_sender,
 // not_for_server. Nothing in this file logs; the edge writes the records (ADR 0050 section 8).
 //
-// Pure C++, header only: the standard library, nlohmann/json and the SDK's nevr/broadcast.h. The combat core takes no runtime or
-// platform header (docs/quest/combat/combat_host.md), so this file builds for PC and Quest from the same source.
+// Pure C++, header only: the standard library, nlohmann/json, the SDK's nevr/broadcast.h and the combat core's own
+// combat/combat_host.h and combat/combat_messages.h. The combat core takes no runtime or platform header
+// (docs/quest/combat/combat_host.md), so this file builds for PC and Quest from the same source. Its send takes the edge as a
+// parameter (the CombatHost concept), so it writes no log and touches no game memory.
 #pragma once
 
 #include <array>
@@ -25,6 +27,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "combat/combat_host.h"
+#include "combat/combat_messages.h"
 #include "nevr/broadcast.h"
 
 namespace nevr_drone_killed {
@@ -108,6 +112,22 @@ inline Refusal ReadField(const nlohmann::json& object, const char* key, std::uin
 inline std::string EncodeDroneKilled(std::uint32_t kill, std::uint32_t drone) {
   if (kill > kMaxValue || drone > kMaxValue) return {};
   return nlohmann::json{{kKillKey, kill}, {kDroneKey, drone}}.dump();
+}
+
+/// Sends one drone_killed message to `peer` through the combat core's edge (combat/combat_host.h). `kill` is the server's kill
+/// count, its low 16 bits (the caller masks it), and `drone` the drone's damageable index (index & 0xffff); both must be 0 to
+/// kMaxValue. A value outside that range is refused with kBadArgument and nothing is sent: never clamped. Otherwise the answer
+/// is the edge's. Nothing in the tree calls this yet: the death path that does is the step that wires the drone's death
+/// (ADR 0050 section 7: once per drone death, on the server only).
+template <class Host>
+  requires nevr_combat::CombatHost<Host>
+nevr_combat::HostStatus SendDroneKilled(Host& host, std::uint64_t peer, std::int64_t kill, std::int64_t drone) {
+  if (kill < 0 || kill > static_cast<std::int64_t>(kMaxValue) || drone < 0 || drone > static_cast<std::int64_t>(kMaxValue)) {
+    return nevr_combat::HostStatus::kBadArgument;
+  }
+  const std::string body = EncodeDroneKilled(static_cast<std::uint32_t>(kill), static_cast<std::uint32_t>(drone));
+  const nevr_combat::Bytes bytes(reinterpret_cast<const std::uint8_t*>(body.data()), body.size());
+  return host.Send(peer, nevr_combat::kDroneKilledType, bytes);
 }
 
 /// Reads one drone_killed body. Checks run in this order and the first failure is the refusal: empty, oversize, not a JSON

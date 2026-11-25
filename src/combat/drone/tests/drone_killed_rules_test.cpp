@@ -4,6 +4,7 @@
 // refused outcomes, the 16-bit wrap of the kill number, and the bounded ring. The literals below are the ADR's values, written
 // here once more; the SDK's bound is compared with its literal, not with itself.
 #include "combat/drone/drone_killed_rules.h"
+#include "combat/tests/combat_host_fake.h"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -301,4 +302,92 @@ TEST(DroneKilledRule, AKillNumberThatLeftTheRingIsAppliedAgain) {
                           dk::DroneKilled{static_cast<std::uint32_t>(kAdrRememberedKills), 0})
                 .outcome,
             dk::Decision::Outcome::kDuplicate);
+}
+
+// ---- the send -------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// ADR 0050 section 4, row 6: the message's id as the ADR records it (combat_messages_test holds the same literal).
+constexpr std::uint64_t kAdrDroneKilledId = 0x183e8372dfe2e8beULL;
+// The send's peer and values. Kill and drone differ, so a swap of the two shows.
+constexpr std::uint64_t kSendPeer = 0x7e11;
+constexpr std::int64_t kSendKill = 3;
+constexpr std::int64_t kSendDrone = 5;
+
+// A send whose value is outside the range. Each is refused, never clamped.
+struct SendRefusal {
+  const char* name;
+  std::int64_t kill;
+  std::int64_t drone;
+};
+constexpr std::array<SendRefusal, 4> kSendRefusals{{
+    {"kill above the range", 65536, kSendDrone},
+    {"drone minus one", kSendKill, -1},
+    {"kill minus one", -1, kSendDrone},
+    {"drone above the range", kSendKill, 65536},
+}};
+
+// The body of a sent message, as text.
+std::string SentBody(const nevr_combat::SentMessage& sent) {
+  return std::string(reinterpret_cast<const char*>(sent.body.data()), sent.body.size());
+}
+
+}  // namespace
+
+TEST(DroneKilledSend, OneMessageOfTheDroneKilledTypeGoesToThePeer) {
+  nevr_combat::FakeHost host;
+  EXPECT_EQ(dk::SendDroneKilled(host, kSendPeer, kSendKill, kSendDrone), nevr_combat::HostStatus::kOk);
+  ASSERT_EQ(host.sent.size(), 1u);
+  EXPECT_EQ(host.sent[0].peer, kSendPeer);
+  EXPECT_EQ(host.sent[0].type, kAdrDroneKilledId);
+}
+
+TEST(DroneKilledSend, TheBodyParsesAsJsonAndCarriesTheTwoValues) {
+  nevr_combat::FakeHost host;
+  ASSERT_EQ(dk::SendDroneKilled(host, kSendPeer, kSendKill, kSendDrone), nevr_combat::HostStatus::kOk);
+  ASSERT_EQ(host.sent.size(), 1u);
+  const std::string body = SentBody(host.sent[0]);
+  const nlohmann::json json = nlohmann::json::parse(body, nullptr, /*allow_exceptions=*/false);
+  ASSERT_TRUE(json.is_object()) << body;
+  EXPECT_EQ(json.size(), kAdrBodyFields) << body;
+  EXPECT_EQ(json.at("kill").get<std::int64_t>(), kSendKill) << body;
+  EXPECT_EQ(json.at("drone").get<std::int64_t>(), kSendDrone) << body;
+}
+
+TEST(DroneKilledSend, TheSentBodyDecodesToTheSameValues) {
+  nevr_combat::FakeHost host;
+  ASSERT_EQ(dk::SendDroneKilled(host, kSendPeer, kSendKill, kSendDrone), nevr_combat::HostStatus::kOk);
+  ASSERT_EQ(host.sent.size(), 1u);
+  const dk::DroneKilledDecoded got = dk::DecodeDroneKilled(SentBody(host.sent[0]));
+  EXPECT_EQ(got.refusal, dk::Refusal::kNone);
+  EXPECT_EQ(got.message.kill, static_cast<std::uint32_t>(kSendKill));
+  EXPECT_EQ(got.message.drone, static_cast<std::uint32_t>(kSendDrone));
+}
+
+// The two sends in the bounds test: the smallest pair of values and the largest pair.
+constexpr std::size_t kBoundsSends = 2;
+
+TEST(DroneKilledSend, TheBoundsAreSentWhole) {
+  nevr_combat::FakeHost host;
+  EXPECT_EQ(dk::SendDroneKilled(host, kSendPeer, 0, 0), nevr_combat::HostStatus::kOk);
+  EXPECT_EQ(dk::SendDroneKilled(host, kSendPeer, kAdrMaxValue, kAdrMaxValue), nevr_combat::HostStatus::kOk);
+  ASSERT_EQ(host.sent.size(), kBoundsSends);
+  EXPECT_EQ(host.sent[1].body.size(), kAdrLargestBodyBytes);
+}
+
+TEST(DroneKilledSend, AValueOutsideItsRangeIsRefusedAndNothingIsSent) {
+  for (const SendRefusal& c : kSendRefusals) {
+    SCOPED_TRACE(c.name);
+    nevr_combat::FakeHost host;
+    EXPECT_EQ(dk::SendDroneKilled(host, kSendPeer, c.kill, c.drone), nevr_combat::HostStatus::kBadArgument);
+    EXPECT_TRUE(host.sent.empty());
+  }
+}
+
+TEST(DroneKilledSend, TheHostsAnswerIsReturnedAndAFailedSendLeavesNoMessage) {
+  nevr_combat::FakeHost host;
+  host.sendStatus = nevr_combat::HostStatus::kSendFailed;
+  EXPECT_EQ(dk::SendDroneKilled(host, kSendPeer, kSendKill, kSendDrone), nevr_combat::HostStatus::kSendFailed);
+  EXPECT_TRUE(host.sent.empty());
 }
