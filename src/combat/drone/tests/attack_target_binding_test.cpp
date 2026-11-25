@@ -564,4 +564,78 @@ TEST_F(AttackTargetBinding, GateRefusesOnAnySingleOpenSite) {
   EXPECT_TRUE(bat::InstallAllowed(all_closed));
 }
 
+// ---- the confirmed call sites: each pinned by the bytes read from the PC binary ----------------------------------------------------
+// echovr.exe sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, image base 0x140000000. Each site is
+// `CALL qword ptr [RAX + disp32]`: FF 90 and the slot as a little-endian dword. The site is confirmed; the function behind the slot is not.
+constexpr std::size_t kCallBytes = 6;
+constexpr std::array<std::uint8_t, kCallBytes> kBytesCall1e0 = {0xFF, 0x90, 0xE0, 0x01, 0x00, 0x00};  // 0x140CAFAC1
+constexpr std::array<std::uint8_t, kCallBytes> kBytesCall1a8 = {0xFF, 0x90, 0xA8, 0x01, 0x00, 0x00};  // 0x140CAFD62
+constexpr std::array<std::uint8_t, kCallBytes> kBytesCall1c8 = {0xFF, 0x90, 0xC8, 0x01, 0x00, 0x00};  // 0x140CAFD7F
+constexpr std::uint64_t kVaSite1e0 = 0x140CAFAC1ULL;
+constexpr std::uint64_t kVaSite1a8 = 0x140CAFD62ULL;
+constexpr std::uint64_t kVaSite1c8 = 0x140CAFD7FULL;
+constexpr std::uint32_t kSlotCall1e0 = 0x1E0u;
+constexpr std::uint32_t kSlotCall1a8 = 0x1A8u;
+constexpr std::uint32_t kSlotCall1c8 = 0x1C8u;
+constexpr std::size_t kDispOffset = 2;
+constexpr std::uint8_t kFlipBit = 0x01u;
+constexpr std::uint64_t kVaDataLoad = 0x140CAFDC4ULL;
+
+// One pin, checked three ways: the table holds the read address, the read bytes and the slot; the bytes decode to that slot; and the
+// matcher accepts them in an image buffer and refuses each single-byte change (every byte, so a mask or an index cannot hide).
+void ExpectPin(const bat::CallSitePin& pin, std::uint64_t va, const std::array<std::uint8_t, kCallBytes>& bytes,
+               std::uint32_t slot, const char* site) {
+  SCOPED_TRACE(site);
+  EXPECT_NE(std::string_view(pin.site).find(site), std::string_view::npos);
+  EXPECT_EQ(pin.va, va);
+  EXPECT_EQ(pin.slot, slot);
+  EXPECT_EQ(pin.bytes, bytes);
+  std::uint32_t disp = 0;
+  std::memcpy(&disp, bytes.data() + kDispOffset, sizeof disp);
+  EXPECT_EQ(disp, slot);
+  std::array<std::uint8_t, kCallBytes> image = bytes;
+  EXPECT_TRUE(bat::CallSiteMatches(pin, image.data()));
+  for (std::size_t i = 0; i < kCallBytes; ++i) {
+    SCOPED_TRACE(i);
+    std::array<std::uint8_t, kCallBytes> changed = bytes;
+    changed[i] = static_cast<std::uint8_t>(changed[i] ^ kFlipBit);
+    EXPECT_FALSE(bat::CallSiteMatches(pin, changed.data()));
+  }
+}
+
+TEST_F(AttackTargetBinding, CallSitePinAt140CAFAC1IsCallSlot1E0) {
+  ExpectPin(bat::kCallSitePins[0], kVaSite1e0, kBytesCall1e0, kSlotCall1e0, "attack_target.cpp:132");
+}
+
+TEST_F(AttackTargetBinding, CallSitePinAt140CAFD62IsCallSlot1A8) {
+  ExpectPin(bat::kCallSitePins[1], kVaSite1a8, kBytesCall1a8, kSlotCall1a8, "attack_target.cpp:235");
+}
+
+TEST_F(AttackTargetBinding, CallSitePinAt140CAFD7FIsCallSlot1C8) {
+  ExpectPin(bat::kCallSitePins[2], kVaSite1c8, kBytesCall1c8, kSlotCall1c8, "attack_target.cpp:241");
+}
+
+TEST_F(AttackTargetBinding, NoPinForTheBodyLine284BecauseThePcMakesNoCallThere) {
+  // The other 0x1C8 hit in the PC function, 0x140CAFDC4, is `MOV RBX,[RAX+0x1C8]`, a data load. No pin may name it.
+  for (const bat::CallSitePin& pin : bat::kCallSitePins) {
+    SCOPED_TRACE(pin.site);
+    EXPECT_NE(pin.va, kVaDataLoad);
+    EXPECT_EQ(std::string_view(pin.site).find("attack_target.cpp:284"), std::string_view::npos);
+  }
+}
+
+// ---- the open entries keep their reasons (the PM's ruling on the vtable sites) -------------------------------------------------------
+TEST_F(AttackTargetBinding, OpenEntriesCarryTheirReasons) {
+  constexpr std::array<const char*, bat::kOpenVtableSiteCount> kReasons = {{
+      "function at slot 0x1E0 open: receiver class not established",
+      "receiver class and function at slot 0x1A8 open",
+      "identity as IsComponentValid inferred, receiver class open",
+      "no PC call site: the body's virtual call has no PC counterpart; divergence recorded under #2849 and #2859; open until "
+      "v6.21.0's proof decides it"}};
+  for (std::size_t i = 0; i < kReasons.size(); ++i) {
+    SCOPED_TRACE(bat::kOpenVtableSites[i].site);
+    EXPECT_STREQ(bat::kOpenVtableSites[i].reason, kReasons[i]);
+  }
+}
+
 }  // namespace

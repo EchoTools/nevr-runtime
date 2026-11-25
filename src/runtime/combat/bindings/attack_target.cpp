@@ -13,9 +13,10 @@
 //   2. Fn_140467be0 is an empty stub where the game writes three floats and a dirty bit (see the thunks below). Owner #2859.
 //      Ends with a later change that forwards the callback to the game's function through the module base, or a decision under
 //      #2859 that makes the stub correct, landed before the binding is installed.
-//   3. Four vtable sites of the body have no PC slot read yet or are unconfirmed (attack_target.cpp:132, :235, :241, :284).
-//      Owner #2859. Each stays open until its PC slot is read from the PC binary and pinned in attack_target_binding_test.cpp,
-//      and its gate entry is removed; the install gate below refuses while any is open.
+//   3. Four vtable sites of the body stay open (attack_target.cpp:132, :235, :241, :284). Owner #2859. The PC binary confirms the
+//      call sites for :132, :235 and :241 (pinned by bytes below); the function or class behind each slot is not established, and
+//      :284 has no PC call site (the body makes a call the PC does not make). Each entry stays open until its identity is proven;
+//      the install gate below refuses while any is open.
 //
 // The contract for the change that installs it: that change calls ResolveCallees(module base) once, and RefreshGameVec(module base)
 // before each call of AttackTarget. Until then every callee answers as its stand-in does.
@@ -277,8 +278,8 @@ void FireProjectile_140ce2550(void* self, uint32_t index, const Vec3* vel, uint3
 }  // extern "C"
 
 // ---- the install gate ----------------------------------------------------------------------------------------------------------
-// The vtable sites of the body that no read of the PC binary has settled. Each is open until its PC slot is read from the PC
-// binary and pinned in attack_target_binding_test.cpp, and its entry here is removed (debt 3, #2859). Keep this table in step
+// The vtable sites of the body whose identity no read of the PC binary has settled. Each is open until its identity is proven and
+// its entry here is removed (debt 3, #2859); a confirmed call site alone does not close it. Keep this table in step
 // with the body's sites (src/combat/drone/attack_target.cpp). KNOWN-WRONG #2859: while any site is open, the binding must not be installed.
 struct OpenVtableSite {
   const char* site;
@@ -287,14 +288,39 @@ struct OpenVtableSite {
 inline constexpr std::size_t kOpenVtableSiteCount = 4;
 inline constexpr std::array<OpenVtableSite, kOpenVtableSiteCount> kOpenVtableSites = {{
     {"attack_target.cpp:132 vfn<VGetRef_1e0>(sys, 0x1e0)",
-     "no PC slot read yet: which PC function sits at vtable offset 0x1e0 of sys. Open until its PC slot is read and pinned in the binding test."},
+     "function at slot 0x1E0 open: receiver class not established"},
     {"attack_target.cpp:235 vfn<VSlot_1a8>(comp, 0x1a8)",
-     "no PC slot read yet: the receiver and the function behind vtable offset 0x1a8. Open until its PC slot is read and pinned in the binding test."},
+     "receiver class and function at slot 0x1A8 open"},
     {"attack_target.cpp:241 vfn<VIsValid_1c8>(comp, 0x1c8)",
-     "to confirm: vtable offset 0x1c8 at this site is not confirmed on PC. Open until its PC slot is read and pinned in the binding test."},
+     "identity as IsComponentValid inferred, receiver class open"},
     {"attack_target.cpp:284 vfn<VIsValid_1c8>(comp, 0x1c8)",
-     "to confirm: vtable offset 0x1c8 at this site is not confirmed on PC. Open until its PC slot is read and pinned in the binding test."},
+     "no PC call site: the body's virtual call has no PC counterpart; divergence recorded under #2849 and #2859; open until "
+     "v6.21.0's proof decides it"},
 }};
+
+// ---- the confirmed call sites, pinned by their bytes ------------------------------------------------------------------------------
+// The three vtable call sites of AttackTarget that the PC binary shows (echovr.exe, sha256
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, image base 0x140000000). Each is `CALL qword ptr [RAX + disp32]`,
+// the six bytes FF 90 <disp32 little endian>. A pin says the SITE is confirmed in the binary; it does not say which function sits
+// behind the slot, which stays open in kOpenVtableSites.
+inline constexpr std::size_t kCallSiteBytes = 6;
+struct CallSitePin {
+  const char* site;
+  std::uint64_t va;
+  std::uint32_t slot;
+  std::array<std::uint8_t, kCallSiteBytes> bytes;
+};
+inline constexpr std::size_t kCallSitePinCount = 3;
+inline constexpr std::array<CallSitePin, kCallSitePinCount> kCallSitePins = {{
+    {"attack_target.cpp:132 vtable slot 0x1e0", 0x140CAFAC1, 0x1E0, {{0xFF, 0x90, 0xE0, 0x01, 0x00, 0x00}}},
+    {"attack_target.cpp:235 vtable slot 0x1a8", 0x140CAFD62, 0x1A8, {{0xFF, 0x90, 0xA8, 0x01, 0x00, 0x00}}},
+    {"attack_target.cpp:241 vtable slot 0x1c8", 0x140CAFD7F, 0x1C8, {{0xFF, 0x90, 0xC8, 0x01, 0x00, 0x00}}},
+}};
+
+// True when the bytes at `at` (the first kCallSiteBytes of them) are the pinned call instruction.
+inline bool CallSiteMatches(const CallSitePin& pin, const std::uint8_t* at) {
+  return std::memcmp(at, pin.bytes.data(), kCallSiteBytes) == 0;
+}
 
 // A site is closed (true) only when its answer is in. Today all four are open.
 inline constexpr std::array<bool, kOpenVtableSiteCount> kVtableSiteClosed = {{false, false, false, false}};
