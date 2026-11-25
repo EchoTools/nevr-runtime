@@ -1,4 +1,8 @@
 {"component":"src/combat/match_control/tests","dir":"src/combat/match_control/tests"}
+{"file":"src/combat/match_control/tests/ceasefire_filter_rules_test.cmake","tests":["gtest:test_ceasefire_filter_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/ceasefire_filter_rules_test.cpp","tests":["gtest:test_ceasefire_filter_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/ceasefire_filter_test.cmake","tests":["gtest:test_ceasefire_filter","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/match_control/tests/ceasefire_filter_test.cpp","tests":["gtest:test_ceasefire_filter","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/clock_pause_binding_test.cmake","tests":["gtest:test_clock_pause_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/clock_pause_binding_test.cpp","tests":["gtest:test_clock_pause_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/match_control/tests/clock_pause_rules_test.cmake","tests":["gtest:test_clock_pause_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
