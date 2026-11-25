@@ -3,5 +3,6 @@
 {"file":"src/combat/overcharge/heal_server.cpp","tests":["gtest:test_heal_server","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/overcharge.h","tests":["build","gtest:test_behavioral","gtest:test_combat_edge","gtest:test_overcharge","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/overcharge_rules.h","tests":["build","gtest:test_behavioral","gtest:test_combat_edge","gtest:test_overcharge","gtest:test_overcharge_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/overcharge/heal_server_targets.h","tests":["gtest:test_heal_server_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/process_damage_server.cpp","tests":["gtest:test_process_damage_server","gtest:test_process_damage_server_binding","go:internal/runtimebindings","pytest:test_naming_inventory","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/process_damage_server_targets.h","tests":["gtest:test_apply_damage_and_notify_binding","gtest:test_process_damage_server","gtest:test_process_damage_server_binding","gtest:test_process_damage_server_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
