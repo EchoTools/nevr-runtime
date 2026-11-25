@@ -5,8 +5,9 @@
 // reconstruction is not kept in this repository); its debt is recorded as ADR 0051 rule 5 requires. KNOWN-WRONG #2845: the body's grade
 // is tracked there; the row ends when an x86 checker grades the body ACCEPT.
 // Nothing installs or calls this binding: the later seam that installs it sits behind combat.drone.
-// The install gate (CheckInstall, at the end of this file) refuses while kUnestablishedItems has an open entry: the PC deferred queue
-// at *(this+0x80)+0x170 and the 24-byte record CDeferredMethodQueue::Add takes are not read on PC, so the binding stays uninstalled.
+// The install gate (CheckInstall, at the end of this file) refuses while kUnestablishedItems has an open entry: the thunk's receiver class
+// and the consumer 0x140198b20 with the record layout it takes are not read, so the binding stays uninstalled. The queue offset
+// *(this+0x80)+0x170, the 24-byte method pointer copy and its uninitialised high dword at +0x14 are read; the test file pins them.
 //
 // ADR 0050 section 10: the binding includes the prelude first, then the body inside a namespace of its own.
 //
@@ -60,12 +61,11 @@ struct UnestablishedItem {
   const char* what;
   const char* reason;
 };
-inline constexpr std::size_t kUnestablishedItemCount = 1;
+inline constexpr std::size_t kUnestablishedItemCount = 2;
 inline constexpr std::array<UnestablishedItem, kUnestablishedItemCount> kUnestablishedItems = {{
-    {"the deferred queue at *(this+0x80)+0x170 and the 24-byte record CDeferredMethodQueue::Add takes (SFunctor3 on PC)",
-     "not read on PC. The body carries the Quest layout; its note at src/combat/drone/deferred_disable_component.cpp:5 names the "
-     "uninitialised high dword at +0x14. The PM's note overcharge-uahb.md #9 says the PC queue and SFunctor3 layouts differ; that "
-     "read is not re-checked here and no PC layout value is assigned. Tracked by #2845."},
+    {"the receiver class of the thunk at 0x1402B1E0C", "receiver class open: the thunk does not name it; callers not traced"},
+    {"the consumer 0x140198B20 (CDeferredMethodQueue::Add) and the record layout it takes",
+     "consumer 0x140198B20 and the record layout open: not read; the high dword's consumer is open"},
 }};
 
 enum class InstallResult : std::uint8_t { kInstall, kUnestablished };

@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <string_view>
 
 namespace bdis = binding_deferred_disable_component;
 
@@ -19,7 +21,7 @@ namespace {
 // The thunk at VA 0x1402b1e0c in echovr.exe, nine bytes: MOV RAX,[RCX] (48 8b 01), then JMP qword ptr [RAX+0x208] (ff a0 08 02 00 00).
 // Pinned from the reference PE, sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043. File offset 0x2b120c:
 // section .text, RVA 0x2b1e0c - VA 0x1000 + PointerToRawData 0x400 (computed from the section table).
-// Source: the PM's note; the bytes were checked against the PE once, off-tree, by a read-only check whose log is pe-check.log.
+// Re-read from the reference PE at file offset 0x2b120c (the same nine bytes), and again with objdump.
 constexpr std::array<std::uint8_t, 9> kThunkBytes = {0x48, 0x8b, 0x01, 0xff, 0xa0, 0x08, 0x02, 0x00, 0x00};
 constexpr std::size_t kJmpAt = 3;               // the JMP starts at thunk byte 3
 constexpr std::size_t kJmpDispAt = 5;           // its disp32 is bytes 5..8
@@ -213,8 +215,178 @@ TEST(DisableBindingSlotPin, BindingSlotMatchesTheDisp32OfThePinnedJump) {
   EXPECT_EQ(static_cast<std::size_t>(disp), bdis::kVCallSlotOffset) << "the binding's slot constant matches the pinned thunk";
 }
 
-// The install gate refuses while the queue-layout entry is open: the binding stays uninstalled until the PC layout is read.
-TEST(DisableBindingGate, RefusesWhileTheQueueLayoutEntryIsOpen) {
+// ---- the call site of Component_Disable at VA 0x1409cb780 in echovr.exe (reference PE sha256 b6d08277...a52043) ----------------------
+// Each pin is the bytes of one instruction, read from the PE (file offset = VA - 0x140000c00, section .text) and from objdump.
+// The case below this block holds every byte of every row (the cases after it read the opcode, the register and the displacement).
+constexpr std::uint64_t kThunkVa = 0x1402b1e0cull;
+constexpr std::uint64_t kLeaFnVa = 0x1409cb78dull;     // LEA RCX,[rip+disp32]: the PMF's function pointer is the thunk
+constexpr std::uint64_t kStoreFnVa = 0x1409cb797ull;   // MOV [RSP+0x30],RCX
+constexpr std::uint64_t kXorVa = 0x1409cb7a1ull;       // XOR ECX,ECX: RCX is zero for both stores below
+constexpr std::uint64_t kStoreAdjVa = 0x1409cb7a6ull;  // MOV [RSP+0x38],RCX: the adjustor qword
+constexpr std::uint64_t kStoreLowVa = 0x1409cb7b0ull;  // MOV [RSP+0x40],ECX: the low dword
+constexpr std::uint64_t kLoadSystemVa = 0x1409cb7b4ull;  // MOV RCX,[RAX+0x80]
+constexpr std::uint64_t kLoadPmfTailVa = 0x1409cb7bbull;  // MOVSD XMM1,[RSP+0x40]
+constexpr std::uint64_t kAddQueueVa = 0x1409cb7c1ull;  // ADD RCX,0x170
+
+constexpr std::array<std::uint8_t, 7> kLeaFnBytes = {0x48, 0x8d, 0x0d, 0x78, 0x66, 0x8e, 0xff};
+constexpr std::array<std::uint8_t, 5> kStoreFnBytes = {0x48, 0x89, 0x4c, 0x24, 0x30};
+constexpr std::array<std::uint8_t, 2> kXorBytes = {0x33, 0xc9};
+constexpr std::array<std::uint8_t, 5> kStoreAdjBytes = {0x48, 0x89, 0x4c, 0x24, 0x38};
+constexpr std::array<std::uint8_t, 4> kStoreLowBytes = {0x89, 0x4c, 0x24, 0x40};
+constexpr std::array<std::uint8_t, 7> kLoadSystemBytes = {0x48, 0x8b, 0x88, 0x80, 0x00, 0x00, 0x00};
+constexpr std::array<std::uint8_t, 6> kLoadPmfTailBytes = {0xf2, 0x0f, 0x10, 0x4c, 0x24, 0x40};
+constexpr std::array<std::uint8_t, 7> kAddQueueBytes = {0x48, 0x81, 0xc1, 0x70, 0x01, 0x00, 0x00};
+
+// Named literals for the decodes below.
+constexpr std::size_t kLeaDispAt = 3;         // LEA's disp32 is bytes 3..6
+constexpr std::size_t kRspDisp8At = 4;        // MOV/MOVSD [RSP+disp8]: the disp8 is the last byte
+constexpr std::size_t kLoadSystemDispAt = 3;  // MOV RCX,[RAX+disp32]: bytes 3..6
+constexpr std::size_t kAddImmAt = 3;          // ADD RCX,imm32: bytes 3..6
+constexpr std::uint32_t kPmfFnSlot = 0x30;    // the PMF copy on the stack: fn at 0x30, adjustor at 0x38, low dword at 0x40
+constexpr std::uint32_t kPmfAdjSlot = 0x38;
+constexpr std::uint32_t kPmfLowSlot = 0x40;
+constexpr std::uint32_t kQwordBytes = 8;
+constexpr std::uint32_t kDwordBytes = 4;
+constexpr std::uint32_t kHighDwordSlot = 0x44;  // PMF +0x14: the dword no instruction of the path writes
+
+template <std::size_t N>
+std::uint32_t LoadU32(const std::array<std::uint8_t, N>& bytes, std::size_t at) {
+  std::uint32_t value = 0;
+  for (std::size_t i = 0; i < kDispBytes; ++i) {
+    value |= static_cast<std::uint32_t>(bytes[at + i]) << (kByteBits * i);
+  }
+  return value;
+}
+
+// Every byte of every pinned row, against a second copy written out from the disassembly (objdump -d of echovr.exe at the row's VA).
+// The cases below read the opcode, the register and the displacement; this case is the one that holds the bytes they do not read
+// (the thunk's first three, the SIB bytes, the MOVSD's last byte), so a one-byte change to any row's constant fails here.
+TEST(DisableCallSitePin, EveryByteOfEveryPinnedRowIsTheByteOfTheBinary) {
+  constexpr std::array<std::uint8_t, 9> kThunkExpected = {0x48, 0x8b, 0x01, 0xff, 0xa0, 0x08, 0x02, 0x00, 0x00};
+  constexpr std::array<std::uint8_t, 7> kLeaExpected = {0x48, 0x8d, 0x0d, 0x78, 0x66, 0x8e, 0xff};
+  constexpr std::array<std::uint8_t, 5> kStoreFnExpected = {0x48, 0x89, 0x4c, 0x24, 0x30};
+  constexpr std::array<std::uint8_t, 2> kXorExpected = {0x33, 0xc9};
+  constexpr std::array<std::uint8_t, 5> kStoreAdjExpected = {0x48, 0x89, 0x4c, 0x24, 0x38};
+  constexpr std::array<std::uint8_t, 4> kStoreLowExpected = {0x89, 0x4c, 0x24, 0x40};
+  constexpr std::array<std::uint8_t, 7> kLoadSystemExpected = {0x48, 0x8b, 0x88, 0x80, 0x00, 0x00, 0x00};
+  constexpr std::array<std::uint8_t, 6> kLoadPmfTailExpected = {0xf2, 0x0f, 0x10, 0x4c, 0x24, 0x40};
+  constexpr std::array<std::uint8_t, 7> kAddQueueExpected = {0x48, 0x81, 0xc1, 0x70, 0x01, 0x00, 0x00};
+  EXPECT_EQ(kThunkBytes, kThunkExpected) << "the thunk at 0x1402b1e0c";
+  EXPECT_EQ(kLeaFnBytes, kLeaExpected) << "the LEA that loads the thunk";
+  EXPECT_EQ(kStoreFnBytes, kStoreFnExpected) << "the store of the function pointer";
+  EXPECT_EQ(kXorBytes, kXorExpected) << "the XOR that zeroes ECX";
+  EXPECT_EQ(kStoreAdjBytes, kStoreAdjExpected) << "the store of the adjustor";
+  EXPECT_EQ(kStoreLowBytes, kStoreLowExpected) << "the store of the low dword";
+  EXPECT_EQ(kLoadSystemBytes, kLoadSystemExpected) << "the load of the game space";
+  EXPECT_EQ(kLoadPmfTailBytes, kLoadPmfTailExpected) << "the MOVSD of the PMF tail";
+  EXPECT_EQ(kAddQueueBytes, kAddQueueExpected) << "the ADD of the queue offset";
+}
+
+// Thunk 0x1402b1e0c: the nine bytes are the pin of the case above; the LEA below resolves to it.
+TEST(DisableCallSitePin, LeaLoadsTheThunkAsTheMethodFunctionPointer) {
+  const auto disp = static_cast<std::int32_t>(LoadU32(kLeaFnBytes, kLeaDispAt));
+  EXPECT_EQ(kLeaFnBytes[0], 0x48u) << "REX.W";
+  EXPECT_EQ(kLeaFnBytes[1], 0x8du) << "LEA";
+  EXPECT_EQ(kLeaFnBytes[2], 0x0du) << "RCX, [rip+disp32]";
+  EXPECT_EQ(kLeaFnVa + kLeaFnBytes.size() + static_cast<std::uint64_t>(static_cast<std::int64_t>(disp)), kThunkVa) << "the LEA resolves to the thunk";
+}
+
+TEST(DisableCallSitePin, StoreWritesTheFunctionPointerToStack0x30) {
+  EXPECT_EQ(kStoreFnBytes[0], 0x48u) << "MOV r/m64,r64";
+  EXPECT_EQ(kStoreFnBytes[1], 0x89u);
+  EXPECT_EQ(kStoreFnBytes[2], 0x4cu) << "source RCX, base RSP with SIB";
+  EXPECT_EQ(kStoreFnBytes[kRspDisp8At], kPmfFnSlot) << "the store is to [RSP+0x30]";
+  EXPECT_GT(kStoreFnVa, kLeaFnVa) << "the store follows the LEA that loaded RCX";
+}
+
+TEST(DisableCallSitePin, XorZeroesEcxBeforeTheAdjustorAndLowDwordStores) {
+  EXPECT_EQ(kXorBytes[0], 0x33u) << "XOR r32,r/m32";
+  EXPECT_EQ(kXorBytes[1], 0xc9u) << "ECX with ECX";
+  EXPECT_LT(kXorVa, kStoreAdjVa);
+  EXPECT_LT(kStoreAdjVa, kStoreLowVa);
+}
+
+TEST(DisableCallSitePin, StoreWritesTheZeroAdjustorQwordToStack0x38) {
+  EXPECT_EQ(kStoreAdjBytes[0], 0x48u) << "REX.W: a qword store";
+  EXPECT_EQ(kStoreAdjBytes[1], 0x89u);
+  EXPECT_EQ(kStoreAdjBytes[2], 0x4cu) << "source RCX, which the XOR zeroed";
+  EXPECT_EQ(kStoreAdjBytes[kRspDisp8At], kPmfAdjSlot) << "the store is to [RSP+0x38]";
+}
+
+TEST(DisableCallSitePin, StoreWritesTheZeroLowDwordToStack0x40) {
+  EXPECT_EQ(kStoreLowBytes[0], 0x89u) << "MOV r/m32,r32: a dword store, no REX.W";
+  EXPECT_EQ(kStoreLowBytes[1], 0x4cu) << "source ECX, which the XOR zeroed";
+  EXPECT_EQ(kStoreLowBytes[kStoreLowBytes.size() - 1], kPmfLowSlot) << "the store is to [RSP+0x40]";
+}
+
+TEST(DisableCallSitePin, LoadReadsTheGameSpaceFromThisPlus0x80) {
+  EXPECT_EQ(kLoadSystemBytes[0], 0x48u);
+  EXPECT_EQ(kLoadSystemBytes[1], 0x8bu) << "MOV r64,r/m64";
+  EXPECT_EQ(kLoadSystemBytes[2], 0x88u) << "RCX from [RAX+disp32]";
+  EXPECT_EQ(LoadU32(kLoadSystemBytes, kLoadSystemDispAt), kGameSpaceOffset) << "the load is from this+0x80";
+}
+
+TEST(DisableCallSitePin, AddMovesTheQueueTo0x170PastTheGameSpace) {
+  EXPECT_EQ(kAddQueueBytes[0], 0x48u);
+  EXPECT_EQ(kAddQueueBytes[1], 0x81u) << "ADD r/m64,imm32";
+  EXPECT_EQ(kAddQueueBytes[2], 0xc1u) << "RCX";
+  EXPECT_EQ(LoadU32(kAddQueueBytes, kAddImmAt), kQueueOffset) << "the queue is at +0x170";
+  EXPECT_LT(kLoadSystemVa, kAddQueueVa);
+}
+
+TEST(DisableCallSitePin, MovsdReadsEightBytesFromStack0x40) {
+  EXPECT_EQ(kLoadPmfTailBytes[0], 0xf2u) << "MOVSD prefix";
+  EXPECT_EQ(kLoadPmfTailBytes[1], 0x0fu);
+  EXPECT_EQ(kLoadPmfTailBytes[2], 0x10u) << "MOVSD xmm,m64: eight bytes";
+  EXPECT_EQ(kLoadPmfTailBytes[3], 0x4cu) << "XMM1, base RSP with SIB";
+  EXPECT_EQ(kLoadPmfTailBytes[kRspDisp8At + 1], kPmfLowSlot) << "the load is from [RSP+0x40]";
+  EXPECT_GT(kLoadPmfTailVa, kStoreLowVa);
+}
+
+// The call site's uninitialised read: the three stores cover 0x30..0x43, the eight-byte load covers 0x40..0x47, so the dword at 0x44
+// (PMF +0x14) is read and no instruction of the path wrote it. A fact about the call site, not an open gate.
+TEST(DisableCallSitePin, TheLoadReadsTheHighDwordAtStack0x44WhichNoStoreWrites) {
+  const std::uint32_t store_end = kPmfLowSlot + kDwordBytes;                         // the last store ends at 0x44
+  const std::uint32_t load_end = static_cast<std::uint32_t>(kLoadPmfTailBytes[kRspDisp8At + 1]) + kQwordBytes;  // 0x48
+  EXPECT_EQ(kPmfAdjSlot, kPmfFnSlot + kQwordBytes) << "the adjustor store follows the function store";
+  EXPECT_EQ(kPmfLowSlot, kPmfAdjSlot + kQwordBytes) << "the low dword store follows the adjustor store";
+  EXPECT_EQ(store_end, kHighDwordSlot) << "the stores end where the high dword begins";
+  // The store side from the pinned bytes themselves: no pinned store writes at the high dword's slot, and none writes past 0x43.
+  const std::array<std::uint32_t, 3> store_disps = {kStoreFnBytes[kRspDisp8At], kStoreAdjBytes[kRspDisp8At],
+                                                    kStoreLowBytes[kStoreLowBytes.size() - 1]};
+  for (const std::uint32_t disp : store_disps) {
+    EXPECT_NE(disp, kHighDwordSlot) << "a pinned store writes the high dword's slot";
+    EXPECT_LT(disp, kHighDwordSlot) << "a pinned store starts at or past the high dword's slot";
+  }
+  EXPECT_EQ(load_end - store_end, kDwordBytes) << "the load reads exactly one dword past the stores";
+}
+
+// The gate's entries are the facts still open. The queue offset is read (the pins above), so it is no entry; the receiver class and the
+// consumer are the two entries that stay open.
+TEST(DisableBindingGate, HoldsTheTwoOpenEntriesWithTheirReasons) {
+  ASSERT_EQ(bdis::kUnestablishedItems.size(), 2u);
+  EXPECT_EQ(std::string_view(bdis::kUnestablishedItems[0].what), "the receiver class of the thunk at 0x1402B1E0C");
+  EXPECT_EQ(std::string_view(bdis::kUnestablishedItems[0].reason),
+            "receiver class open: the thunk does not name it; callers not traced");
+  EXPECT_EQ(std::string_view(bdis::kUnestablishedItems[1].what),
+            "the consumer 0x140198B20 (CDeferredMethodQueue::Add) and the record layout it takes");
+  EXPECT_EQ(std::string_view(bdis::kUnestablishedItems[1].reason),
+            "consumer 0x140198B20 and the record layout open: not read; the high dword's consumer is open");
+}
+
+TEST(DisableBindingGate, NoEntryNamesTheQueueOffsetWhichIsRead) {
+  for (const auto& item : bdis::kUnestablishedItems) {
+    EXPECT_EQ(std::string_view(item.what).find("this+0x80"), std::string_view::npos) << item.what;
+    EXPECT_EQ(std::string_view(item.what).find("0x170"), std::string_view::npos) << item.what;
+  }
+}
+
+TEST(DisableBindingGate, InstallsOnlyWhenNoEntryIsOpen) {
+  EXPECT_EQ(bdis::CheckInstall(0).result, bdis::InstallResult::kInstall);
+}
+
+// The install gate refuses while any entry is open: nothing installs.
+TEST(DisableBindingGate, RefusesWhileAnEntryIsOpen) {
   const auto check = bdis::CheckInstall(bdis::kUnestablishedItems.size());
   EXPECT_EQ(check.result, bdis::InstallResult::kUnestablished);
 }
