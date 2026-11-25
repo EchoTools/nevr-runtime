@@ -7,6 +7,8 @@
 {"file":"src/combat/medigun/tests/cr15_net_heal_bubble_cs_update_test.cpp","tests":["gtest:test_heal_bubble_update","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/cr15_net_player_equipment_cs_get_weapon_slot_test.cmake","tests":["gtest:test_get_weapon_slot","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/cr15_net_player_equipment_cs_get_weapon_slot_test.cpp","tests":["gtest:test_get_weapon_slot","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/medigun/tests/heal_bubble_update_binding_test.cmake","tests":["gtest:test_heal_bubble_update_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/medigun/tests/heal_bubble_update_binding_test.cpp","tests":["gtest:test_heal_bubble_update_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/heal_bubble_update_targets_test.cmake","tests":["gtest:test_heal_bubble_update_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/heal_bubble_update_targets_test.cpp","tests":["gtest:test_heal_bubble_update_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/medigun/tests/medigun_rules_test.cmake","tests":["gtest:test_medigun_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
