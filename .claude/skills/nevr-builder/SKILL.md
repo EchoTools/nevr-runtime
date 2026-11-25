@@ -32,7 +32,10 @@ skill does not say for a seam.
 5. Run the quick check the seat was given, once, on the tip. Never a whole suite. Before that, the map rows of your
    own files: `just test-map -check -paths <your tracked files, comma-separated>` (`nevr-test-row`, section 4); quote its
    output. It runs with the trees you have; an id only an absent tree gives is named `skipped`, and the batch judges it.
-6. Commit (below) and report the branch, the tip sha and the quick-check output. You do not land unless the brief says so.
+6. Commit (below), then run the pre-gate on the tip: `just go-tools` once, then `build/go-tools/commit-evidence -rev HEAD`.
+   It must exit 0 before you send the ready note: it is the same check the merge-handler runs at a fold, so a fold is never
+   the first time it sees the message. Report the branch, the tip sha, the pre-gate's exit code and the quick-check output.
+   You do not land unless the brief says so.
 
 ## The traps (each has bitten a builder in this tree)
 
@@ -205,7 +208,7 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.
-- [ ] Commit identity verified; evidence check exits 0; the tree line is the literal `git rev-parse HEAD^{tree}`; message
-      read back after any rebase.
+- [ ] Commit identity verified; the pre-gate `build/go-tools/commit-evidence -rev HEAD` exits 0 on the tip before the ready
+      note (step 6); the tree line is the literal `git rev-parse HEAD^{tree}`; message read back after any rebase.
 - [ ] Scratch removed by literal path; the report names what could not be measured and any drift (trap 19).
 - [ ] Branch and tip sha reported; nothing pushed unless the brief says so.
