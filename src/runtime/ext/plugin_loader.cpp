@@ -83,6 +83,18 @@ static const char* InternPluginId(const std::string& name) {
   return g_pluginIds.back().c_str();
 }
 
+// #2857: a plugin's id is the owner of what it registers (its broadcast listeners, RemoveListeners; its resource sets). The
+// runtime's own code registers under two owners: the combat core under kCombatPluginId (combat_host_windows.h), and each map's
+// file set under "map:<id>" (resource_set_registry.h IsMapOwner, which DropMap and the map refusals key on). A plugin named as
+// one would share that owner: its unload would remove the combat core's listeners, its sets would be dropped as a map's. The
+// short name of the owner such a name takes, or nullptr. Owners compare byte for byte (peer_dispatch_rules.h RemoveOwner), so
+// only the exact id is reserved and every other name keeps its meaning.
+static const char* ReservedOwnerOf(const std::string& name) {
+  if (name == nevr_combat::kCombatPluginId) return "combat";
+  if (nevr_resource_sets::IsMapOwner(name)) return "map";
+  return nullptr;
+}
+
 // N135: ctx->log. The line goes through Log(), which is boot-aware: while the runtime boots under the
 // loader lock it reaches the boot tee, afterwards the game's log. The message is plain text and is
 // passed as an argument, never as the format.
@@ -966,6 +978,7 @@ class PluginLoadRun {
           item.name.c_str(), filename);
       return;
     }
+    if (SkipReservedName(item, itemReport)) return;
     if (SkipRefusedByName(item, itemReport)) return;
     if (SkipDuplicateEntry(planIndex)) return;
     if (pluginDir.empty()) {
@@ -1124,6 +1137,22 @@ class PluginLoadRun {
     RecordRefusal(failed);
     FailPluginLoad(item, reason, itemReport);
     return false;
+  }
+
+  // #2857: true when the entry is refused because its name is an owner id the runtime's own code registers under
+  // (ReservedOwnerOf). Before LoadLibrary, so the DLL is never mapped and no init runs under that id. A required entry fails
+  // as any required plugin that cannot load does (FailPluginLoad: ServerFatal on a dedicated server).
+  bool SkipReservedName(const PluginLoadItem& item, PluginManifestEntry& itemReport) {
+    const char* owner = ReservedOwnerOf(item.name);
+    if (owner == nullptr) return false;
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PLUGIN] plugin_load entry=%s file=%s outcome=refused reason=reserved_name owner=%s required=%s - not "
+        "loaded: a plugin's name is the owner of the listeners and resource sets it registers, and this name is the "
+        "runtime's own %s owner, so the plugin would share and remove what the runtime registered; rename the entry in "
+        "config.yaml",
+        item.name.c_str(), item.file.c_str(), owner, item.required ? "true" : "false", owner);
+    FailPluginLoad(item, "reserved_name", itemReport);
+    return true;
   }
 
   // True when the entry is skipped. The plugins in builtin_plugin_table.h are refused before LoadLibrary. N89: a

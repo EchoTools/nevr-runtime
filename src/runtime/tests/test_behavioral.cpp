@@ -65,6 +65,7 @@
 #include "runtime/compat/login_profile.h"
 #include "runtime/tests/test_log_cap.h"
 #include "runtime/ext/plugin_load_plan.h"  // PluginLoadItem / NevrCfgPluginLoadPlan (N134 S6)
+#include "combat/combat_host_windows.h"    // #2857: kCombatPluginId, the owner id a plugin's name may not take
 #include "core/cli_option_value.h"
 #include "core/host_environment_line.h"
 #include "core/system_info.h"
@@ -2875,6 +2876,52 @@ TEST_F(PluginLoaderDiagnosticTest, FailedInitWithoutShutdownAlsoRemovesTheListen
 
   EXPECT_EQ(GetLoadedPluginCount(), 0);
   const std::vector<std::string> expected = {"remove:flaky"};
+  EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
+}
+
+// #2857: a plugin's id is its config entry's name, and the id is the owner of what it registers (broadcast listeners, resource
+// sets). An entry named as an owner the runtime's own code registers under (the combat core's kCombatPluginId, a map's
+// "map:<id>") is refused before LoadLibrary, with one Warning that names the entry and the owner, so its unload cannot remove
+// that owner's listeners; the plugin never loads, so no listener of that id is removed on its behalf.
+class ReservedPluginName : public PluginLoaderDiagnosticTest {
+ protected:
+  void ExpectRefused(const char* name, const char* owner, bool required) {
+    plugin_broadcast_stub::Reset();
+    g_testPluginLoadPlan.push_back({name, "test_plugin_onframe.dll", required, "", "{}"});
+
+    LoadPlugins();
+
+    EXPECT_EQ(GetLoadedPluginCount(), 0);
+    EXPECT_EQ(GetModuleHandleA("test_plugin_onframe.dll"), nullptr) << "a refused entry's file was mapped";
+    EXPECT_TRUE(TestLogContainsAtLevel(EchoVR::LogLevel::Warning,
+                                       std::string("plugin_load entry=") + name +
+                                           " file=test_plugin_onframe.dll outcome=refused reason=reserved_name owner=" +
+                                           owner + " required=" + (required ? "true" : "false")));
+    const nlohmann::json manifest = nlohmann::json::parse(BuildPluginManifestJson());
+    ASSERT_EQ(manifest.size(), 1u) << manifest.dump();
+    EXPECT_EQ(manifest[0].at("loaded"), false);
+    EXPECT_EQ(manifest[0].value("error", std::string()), "reserved_name");
+
+    UnloadPlugins();
+    EXPECT_TRUE(plugin_broadcast_stub::Events().empty())
+        << "listeners were removed under a reserved owner id: " << plugin_broadcast_stub::Events().front();
+  }
+};
+TEST_F(ReservedPluginName, TheCombatCoresOwnerIdIsRefused) { ExpectRefused(nevr_combat::kCombatPluginId, "combat", false); }
+TEST_F(ReservedPluginName, AMapsOwnerIdIsRefusedEvenWhenRequired) { ExpectRefused("map:alpha", "map", true); }
+
+// #2857: the refusal does not change a valid name: one that only starts with a reserved id loads, under its own name, and its
+// own listeners are removed by that name at unload.
+TEST_F(PluginLoaderDiagnosticTest, APluginNamedNearAReservedIdLoadsUnderItsOwnName) {
+  plugin_broadcast_stub::Reset();
+  g_testPluginLoadPlan.push_back({"combat-stats", "test_plugin_onframe.dll", false, "", "{}"});
+
+  LoadPlugins();
+
+  ASSERT_EQ(GetLoadedPluginCount(), 1);
+  EXPECT_FALSE(TestLogContains("reserved_name"));
+  UnloadPlugins();
+  const std::vector<std::string> expected = {"remove:combat-stats"};
   EXPECT_EQ(plugin_broadcast_stub::Events(), expected);
 }
 

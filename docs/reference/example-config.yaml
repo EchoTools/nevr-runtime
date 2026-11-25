@@ -920,7 +920,11 @@ arena:
 # directory as the list says, and ends "failed" in the log when the file is not there. The load order is the packaged
 # plugins in the order they were packaged, then the entries that name no packaged plugin, in list order.
 # Each plugin entry has these keys:
-#   name      — the plugin's name (required); also the default file name
+#   name      — the plugin's name (required); also the default file name, and
+#               the plugin's id, the owner of what it registers. On PC a name
+#               that is an owner id of the runtime's own code (`combat`, or
+#               `map:` followed by anything) is refused before the DLL loads
+#               (reason=reserved_name)
 #   file      — DLL file name inside the root's plugins\ (default: name + ".dll")
 #   enabled   — if false, the plugin is not loaded (it is still reported at login)
 #   required  — if true and the plugin fails to load or initialise, a dedicated

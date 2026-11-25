@@ -37,7 +37,9 @@ wrappers do both, and answer `NEVR_BROADCAST_NOT_OFFERED` when either fails. A p
 - **Size.** A body is at most `nevr::kBroadcastMaxBody` bytes, which is 1007. A null body with a size above 0 is refused.
   The bound comes from the wire format: an Envelope of N body bytes is N + 17 bytes, and the host's Envelope limit is
   1024 bytes. `nevr/broadcast.h` has the arithmetic.
-- **Ownership.** `plugin_id` is the host's name for the plugin, the `name` of its `config.yaml` entry. The host removes a
+- **Ownership.** `plugin_id` is the host's name for the plugin, the `name` of its `config.yaml` entry. An entry named as an
+  owner id the runtime's own code registers under (the combat core's `combat`, a map's `map:<id>`) is refused before its DLL
+  loads (`reason=reserved_name`), so a plugin never shares the combat core's listeners. The host removes a
   plugin's listeners when it shuts that plugin down (before the plugin's shutdown export runs) and when its init fails, so a
   handler never outlives the plugin's code. It logs each registration and each removal (`[NEVR.PLUGIN]`,
   `docs/reference/logs/nevr-plugin.md`).
