@@ -3,17 +3,26 @@
 // The DOT FIELD's own script, mp_combat_grenade_dot (97d0806e6ea89130) (#600, EchoCombat slice 7 PR 5; he_is_the_cat's
 // fix_dot_script.py, read as text, reconstructed here as two hooks):
 //
-// 1. Sound. Its two PlaySound nodes build the node on the stack and call the class's Execute (RVA 0x3D10,
-//    Execute(node, ctx)) with the Wwise event a dword at node+0x28 (`mov dword [rbp-0x11], imm32` with the node at
-//    rbp-0x39: field activates at 0xAA54, magazine deposited at 0xDDC4). The events, 0xF7C92B80
-//    play_grenade_stun_active and 0xC9CD3996 stop_grenade_stun_active, are in no sound bank, so the field is silent; the
-//    stun grenade's play_grenade_stun_activate (0x5B47A1CD) and stop_grenade_stun (0xBDE3209D) are. Execute is wrapped:
-//    a node carrying one of the two is given the stun's before the original runs. Both ids occur only at those two
-//    sites in the script.
-// 2. Scene sets. The setup chain runs three EnableModelSceneSet nodes (9507dc91, cd089ec5, 878f54cb) on a model
-//    component the DOT does not have, logging "Scriptnode can't find actor/component" three times a spawn. next_node
-//    (RVA 0x10F30, next_node(node, port) -> the next node id) returns 0x9507DC91 after node 0x393F4ADA (ports `out` and
-//    0, at 0x116AF); the wrap returns 0x013166C6 there instead, the node after the three.
+// 1. Sound. Its two PlaySound builders store the Wwise event as a dword at node+0x28 (`movl $imm32,-0x11(%rbp)`, the node
+//    at rbp-0x39: field activates at 0xAA54, magazine deposited at 0xDDC4), and each then calls RVA 0x3D10 at once (`call`
+//    at 0xAA5B and 0xDDCB). The shipped DLL's export table has one export, setup_bindings (RVA 0x65E0, read with objdump
+//    -p), so 0x3D10 has no export name here; Cat's name for it, read_context_variables, is unconfirmed. The DLL's only
+//    direct calls to 0x3D10 are the two above (read with objdump -d). The stores and calls are read from the shipped DLL
+//    (objdump -d); they are pinned (kFieldSoundSite, kMagazineSoundSite). The events 0xF7C92B80 play_grenade_stun_active
+//    and 0xC9CD3996 stop_grenade_stun_active are, by Cat's computation, the FNV-1 hashes of their names (unconfirmed: not
+//    recomputed here). Each dword occurs once in the DLL, and neither occurs in any other script DLL (read: a byte search,
+//    567 of 567). The stun script 190ed14ff6dc4ad8 contains the bytes of 0x5B47A1CD (play_grenade_stun_activate) and of
+//    0xBDE3209D (stop_grenade_stun); the store form is not read here (unconfirmed).
+//    The rows rewrite the event at 0x3D10's entry: no code runs between a builder's store and its call, so the value
+//    rewritten is the one the store wrote. Cat claims the DOT's two names are in no sound bank, so the field is silent
+//    (unconfirmed: no sound bank was read). A node carrying one of the two is given the stun's before the original runs.
+// 2. Scene sets. The setup chain runs three scene-set nodes (9507dc91, cd089ec5, 878f54cb) on a model component the DOT
+//    does not have. Cat claims they log "Scriptnode can't find actor/component" three times a spawn (unconfirmed: no log
+//    was read). next_node (RVA 0x10F30, next_node(node, port) -> the next node id) returns 0x9507DC91 for node 0x393F4ADA
+//    and ports `out` and 0 only, through the immediate at 0x116AF (read: the listing's arm at 0x180011697 and the shipped
+//    DLL's bytes; that no other arm returns the same value is not checked). The wrap returns 0x013166C6 for that result instead: node
+//    0x878F54CB's stock output for the same ports is 0x013166C6 (0x180011EC7), so the skip goes past the three nodes. How
+//    cd089ec5 links into the chain is not established by this listing. The immediate is pinned (kSetupNextImmediate).
 // 3. The hide node (69412c20, ARC_SCENE off) goes on to the field sound's stop (5fefe254) instead of 0x169412C20
 //    (fix_dot_field.py LINKS[2]; next_node arm at VA 0x180011b5a of 97d0806e6ea89130.dll).
 // 4. The field's scene sets (fix_dot_field.py, the port of its .rdata write and flag stores). The three scene-set nodes
@@ -43,7 +52,7 @@
 namespace nevr_combat::dot_script {
 
 inline constexpr std::uint64_t kScript = 0x97d0806e6ea89130ULL;
-inline constexpr std::uint32_t kPlaySoundExecuteRva = 0x3D10;
+inline constexpr std::uint32_t kPlaySoundExecuteRva = 0x3D10;  // the call target of both PlaySound builders (item 1)
 inline constexpr std::uint32_t kNextNodeRva = 0x10F30;
 inline constexpr std::uintptr_t kEventOffset = 0x28;  // a dword in the PlaySound node
 
@@ -67,6 +76,20 @@ inline constexpr std::uint8_t kPlaySoundPrologue[] = {0x48, 0x89, 0x5c, 0x24, 0x
                                                       0xec, 0x20, 0x48, 0x83, 0x7a, 0x18, 0x00};
 // `mov eax, 0x8354b4cb; cmp rcx, rax; jg ...`
 inline constexpr std::uint8_t kNextNodePrologue[] = {0xb8, 0xcb, 0xb4, 0x54, 0x83, 0x48, 0x3b, 0xc8, 0x0f, 0x8f};
+
+// The stock bytes the two rewrites depend on: pin rows (checked, nothing installed), so a build that differs refuses the
+// script rather than being rewritten blind. Each builder site is the store and the call to 0x3D10 that follows it, 12
+// bytes: the store is 7, the call 5 (at site+7, ending at site+12), and its rel32 reaches 0x3D10. The immediate is the
+// `mov eax, 0x9507dc91` that resolve_next_node returns for node 0x393F4ADA's out (listing, the arm at
+// 0x180011663 .. 0x1800116B4). Read from the shipped DLL with objdump -d.
+inline constexpr std::uint32_t kFieldSoundSiteRva = 0xAA54;      // movl $0xf7c92b80,-0x11(%rbp); call 0x180003d10
+inline constexpr std::uint8_t kFieldSoundSite[] = {0xc7, 0x45, 0xef, 0x80, 0x2b, 0xc9, 0xf7,
+                                                   0xe8, 0xb0, 0x92, 0xff, 0xff};
+inline constexpr std::uint32_t kMagazineSoundSiteRva = 0xDDC4;  // movl $0xc9cd3996,-0x11(%rbp); call 0x180003d10
+inline constexpr std::uint8_t kMagazineSoundSite[] = {0xc7, 0x45, 0xef, 0x96, 0x39, 0xcd, 0xc9,
+                                                      0xe8, 0x40, 0x5f, 0xff, 0xff};
+inline constexpr std::uint32_t kSetupNextImmediateRva = 0x116AF;  // mov eax, 0x9507dc91 (resolve_next_node)
+inline constexpr std::uint8_t kSetupNextImmediate[] = {0xb8, 0x91, 0xdc, 0x07, 0x95};
 
 // The field's scene sets (item 4). FIELD and ARC_SCENE are the CSymbol64 hashes of the model component and scene set
 // fix_dot_field.py names (ARC_SCENE: the arc mine's arming-bubble scene set, which the field shows with its bubble).

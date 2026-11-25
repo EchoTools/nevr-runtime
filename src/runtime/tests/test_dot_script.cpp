@@ -130,6 +130,16 @@ std::uint64_t FakeHelper(void* block, void* node) {
   return kHelperResult;
 }
 
+// The stock bytes of the two PlaySound builder sites (store, then the call of 0x3D10) and of resolve_next_node's immediate,
+// from the shipped DLL (objdump at 0x18000AA54, 0x18000DDC4 and 0x1800116AF). Literals here, not dot_script.h's copies, so
+// a changed copy in the header fails the installs below.
+constexpr std::size_t kFieldSiteRva = 0xAA54;
+constexpr std::size_t kMagazineSiteRva = 0xDDC4;
+constexpr std::size_t kSetupNextRva = 0x116AF;
+constexpr std::uint8_t kFieldSiteStock[] = {0xc7, 0x45, 0xef, 0x80, 0x2b, 0xc9, 0xf7, 0xe8, 0xb0, 0x92, 0xff, 0xff};
+constexpr std::uint8_t kMagazineSiteStock[] = {0xc7, 0x45, 0xef, 0x96, 0x39, 0xcd, 0xc9, 0xe8, 0x40, 0x5f, 0xff, 0xff};
+constexpr std::uint8_t kSetupNextStock[] = {0xb8, 0x91, 0xdc, 0x07, 0x95};
+
 class DotScriptInstalled : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -141,6 +151,9 @@ class DotScriptInstalled : public ::testing::Test {
     SetBootLogSink(&CaptureLog);
     base_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x12000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     ASSERT_NE(base_, nullptr);
+    std::memcpy(base_ + kFieldSiteRva, kFieldSiteStock, sizeof kFieldSiteStock);
+    std::memcpy(base_ + kMagazineSiteRva, kMagazineSiteStock, sizeof kMagazineSiteStock);
+    std::memcpy(base_ + kSetupNextRva, kSetupNextStock, sizeof kSetupNextStock);
     std::vector<std::uint8_t> exec(ds::kPlaySoundPrologue, ds::kPlaySoundPrologue + sizeof ds::kPlaySoundPrologue);
     exec.insert(exec.end(), {0x8b, 0x41, 0x28,               // mov eax, dword [rcx+0x28]
                              0xc6, 0x42, 0x1f, 0x01,         // mov byte [rdx+0x1f], 1: the game's Execute ran
@@ -244,15 +257,15 @@ TEST_F(DotScriptInstalled, RegisteringTwiceAddsTheRowsOnce) {
   ds::Register();
   sh::OnLoaded(ds::kScript, base_);
   EXPECT_EQ(Count("DOT FIELD fix registered"), 1);
-  EXPECT_EQ(Count("hooks=5 slots=0 pins=1"), 1);
-  EXPECT_EQ(Count("DOT FIELD fix registered script=97d0806e6ea89130 hooks=5 pins=1 "), 1)
-      << "the DOT line's counts are computed from the row table: five detours, one pin";
+  EXPECT_EQ(Count("hooks=5 slots=0 pins=4"), 1);
+  EXPECT_EQ(Count("DOT FIELD fix registered script=97d0806e6ea89130 hooks=5 pins=4 "), 1)
+      << "the DOT line's counts are computed from the row table: five detours, four pins";
 }
 
 TEST_F(DotScriptInstalled, TheSceneSetNodesLoadTheBubbleScene) {
   ds::Register();
   sh::OnLoaded(ds::kScript, base_);
-  EXPECT_EQ(Count("hooks=5 slots=0 pins=1"), 1) << "the three nodes and the two stock rows are installed, the helper pinned";
+  EXPECT_EQ(Count("hooks=5 slots=0 pins=4"), 1) << "the three nodes and the two stock rows are installed; the helper and the three stock sites are pinned";
 
   EXPECT_EQ(RunNode(ds::kShowSceneSetRva), kHelperResult) << "show returns the helper's result, as the stock node does";
   EXPECT_EQ(g_helper.calls, 1);
@@ -300,6 +313,56 @@ TEST_F(DotScriptInstalled, AChangedHelperRefusesTheWholeScript) {
   EXPECT_EQ(Count("script hooks installed"), 0);
   EXPECT_EQ(g_helper.calls, 0) << "the script runs stock: no rebuilt node is installed";
   EXPECT_EQ(std::memcmp(base_ + ds::kShowSceneSetRva, ds::kShowSceneSetPrologue, sizeof ds::kShowSceneSetPrologue), 0);
+}
+
+// The three stock sites the rewrites rest on are pinned: a build whose bytes differ refuses the whole script (the
+// rewrites would otherwise apply to code they were not read from). Each case flips one byte of one site and expects the
+// refusal and no install; before the pins existed, these scripts installed.
+TEST_F(DotScriptInstalled, AChangedFieldSoundSiteRefusesTheWholeScript) {
+  base_[kFieldSiteRva + 3] ^= 0xff;  // the event's low byte
+  ds::Register();
+  sh::OnLoaded(ds::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130"), 1) << "a field sound site that differs refuses the script";
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Next(ds::kSetupNode, 0), ds::kFirstSceneSetNode) << "the script runs stock: no next-node rewrite";
+}
+
+TEST_F(DotScriptInstalled, AChangedFieldCallRefusesTheWholeScript) {
+  base_[kFieldSiteRva + 11] ^= 0xff;  // the last byte of the call of 0x3D10 after the store
+  ds::Register();
+  sh::OnLoaded(ds::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130"), 1) << "the call after the store is pinned too";
+  EXPECT_EQ(Count("script hooks installed"), 0);
+}
+
+TEST_F(DotScriptInstalled, AChangedMagazineSoundSiteRefusesTheWholeScript) {
+  base_[kMagazineSiteRva + 3] ^= 0xff;  // the event's low byte
+  ds::Register();
+  sh::OnLoaded(ds::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130"), 1)
+      << "a magazine sound site that differs refuses the script";
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Next(ds::kSetupNode, 0), ds::kFirstSceneSetNode) << "the script runs stock: no next-node rewrite";
+}
+
+TEST_F(DotScriptInstalled, AChangedSetupImmediateRefusesTheWholeScript) {
+  base_[kSetupNextRva + 1] ^= 0xff;  // the low byte of 0x9507dc91
+  ds::Register();
+  sh::OnLoaded(ds::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130"), 1)
+      << "a next-node immediate that differs refuses the script";
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Next(ds::kSetupNode, 0), ds::kFirstSceneSetNode) << "the script runs stock: no next-node rewrite";
+}
+
+TEST_F(DotScriptInstalled, AChangedSetupImmediateTopByteRefusesTheWholeScript) {
+  base_[kSetupNextRva + 4] ^= 0xff;  // the high byte of 0x9507dc91: every byte of the immediate is pinned
+  ds::Register();
+  sh::OnLoaded(ds::kScript, base_);
+  EXPECT_EQ(Count("script hooks refused script=97d0806e6ea89130"), 1)
+      << "a next-node immediate whose high byte differs refuses the script";
+  EXPECT_EQ(Count("script hooks installed"), 0);
+  EXPECT_EQ(Next(ds::kSetupNode, 0), ds::kFirstSceneSetNode) << "the script runs stock: no next-node rewrite";
 }
 
 }  // namespace
