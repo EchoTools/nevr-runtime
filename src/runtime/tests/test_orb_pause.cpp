@@ -117,6 +117,18 @@ TEST(OrbPauseField, OnlyTheSpawnAccessFieldInsideTheNodeIsActedOn) {
   EXPECT_EQ(box[rules::kMatchLive], 7);
 }
 
+// The node's id and its first bytes, as the stock listing of e57332952e1cd478 has them. The id is the dword the script's id
+// dispatch compares (18000e773: `mov edx, 0xee90948d`; 18000e778: `cmp rdx, rax`; 18000e77d: `je 18000e7a4`; 18000e7a4:
+// `jmp 1800104c0`). The node's name is not pinned: the listing does not tie a name to it (orb_pause.h).
+TEST(OrbPauseNode, TheIdIsTheListingsDispatchKeyAndTheFirstBytesAreTheNodes) {
+  EXPECT_EQ(op::kNodeId, 0xee90948du) << "the dword compared at 18000e778 of the stock listing";
+  EXPECT_EQ(op::kNodeRva, 0x104c0u) << "the target of the jmp at 18000e7a4";
+  // 1800104c0: `sub rsp, 0x378` then `movabs rax, 0x9de606e496cee8a3` (1800104c7), read as bytes.
+  const std::uint8_t stock[] = {0x48, 0x81, 0xec, 0x78, 0x03, 0x00, 0x00, 0x48, 0xb8, 0xa3, 0xe8, 0xce, 0x96, 0xe4, 0x06, 0xe6, 0x9d};
+  ASSERT_EQ(sizeof stock, sizeof op::kNodePrologue);
+  EXPECT_EQ(std::memcmp(stock, op::kNodePrologue, sizeof stock), 0);
+}
+
 class OrbPauseInstalled : public ::testing::Test {
  protected:
   void SetUp() override {

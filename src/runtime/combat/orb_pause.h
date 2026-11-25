@@ -3,14 +3,19 @@
 // Combat's spawn orbs and PAUSE (#600, EchoCombat slice 7 PR 7; he_is_the_cat's fix_orb_pause.py, read as text,
 // reconstructed here as hooks on the spawn point script, tst_dsn_josh_cbt_utility_player_spawn_point e57332952e1cd478).
 //
-// The orb decides what it does in node ee90948d (handlespawnaccess, RVA 0x104C0, `u64 (thread)`): it reads the
-// replicated symbol spawn_access through the engine's field accessor the script calls at slot RVA 0x411A0, for the
-// field id at 0x40B64, loaded as a dword (`mov edx, dword [rip]`, 8b 15, at 0x1050E), into a qword (`mov r8, [rsp+0x28]`
-// at 0x10524, then `cmp r8, -1`), and returns it when it is pre_match, team_room, 541c3aa06a228bee or main_loop, else
-// exec_default. His patch acts right after that read: the match is live (RULES mailbox +0x2F) when the value is set
-// (not -1) and is not pre_match, which VeilNet uses for the podium's TEAM READY -> PAUSE; and while PAUSE (+0x2E) is 1,
-// the value is taken as pre_match, so the orbs give the players the pre-match orbs (2, the resume countdown, leaves the
-// round's orbs so players can spawn back in).
+// The orb decides what it does in node id 0xEE90948D (RVA 0x104C0, `u64 (thread)`). The id is the dword the script's id
+// dispatch compares at 18000e778 of the stock listing (e57332952e1cd478: `movl $0xee90948d` at 18000e773, `je 18000e7a4`,
+// `jmp 1800104c0`). The node reads the replicated symbol spawn_access through the engine's field accessor the script calls
+// at slot RVA 0x411A0, for the field id at 0x40B64, loaded as a dword (`mov edx, dword [rip]`, 8b 15, at 0x1050E), into a
+// qword (`mov r8, [rsp+0x28]` at 0x10524, then `cmp r8, -1` at 180010529), and returns the table's value for it when it is
+// pre_match, team_room, 541c3aa06a228bee or main_loop (the table at 0x18003D7F0, read by the loop at 180010580), else
+// exec_default (180010594).
+// Cat calls the node handlespawnaccess. The listing does not settle that name: its hash, 0xd33efbad19754b45 (symcache), is
+// a symbol key in the listing (180008d6e, a name -> object offset table), never the node's id. UNSETTLED: B008-w5b.
+// His patch acts right after that read. The match is live (RULES mailbox +0x2F) when the value is set (not -1) and is
+// not pre_match, which VeilNet uses for the podium's TEAM READY -> PAUSE; and while PAUSE (+0x2E) is 1, the value is
+// taken as pre_match, so the orbs give the players the pre-match orbs (2, the resume countdown, leaves the round's orbs
+// so players can spawn back in). The stock node reads no mailbox byte: these rules are Cat's, not stock facts (B008-w5a).
 //
 // Here the node is wrapped to mark the thread, and the slot is replaced by one that calls the engine and, inside the
 // node and for that field only, does the same two things to the qword the engine wrote. The accessor's other callers
@@ -24,6 +29,9 @@ namespace nevr_combat::orb_pause {
 
 inline constexpr std::uint64_t kScript = 0xe57332952e1cd478ULL;
 inline constexpr std::uint32_t kNodeRva = 0x104C0;
+// The node's id: the dword the script's id dispatch compares (stock listing e57332952e1cd478, 18000e778 `cmp rdx, rax` with
+// 18000e773 `movl $0xee90948d, %edx`). It is a 32-bit id, not the 64-bit hash of the node's name (see above).
+inline constexpr std::uint32_t kNodeId = 0xEE90948D;
 inline constexpr std::uint32_t kAccessorSlotRva = 0x411A0;
 inline constexpr std::uint32_t kSpawnAccessFieldIdRva = 0x40B64;
 
