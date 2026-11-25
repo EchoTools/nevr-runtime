@@ -723,6 +723,19 @@ TEST(EquipInitRecordLocator, TheNoPlayerIndexIsNoRecordAndNothingIsRead) {
   EXPECT_TRUE(fake.addresses.empty());
 }
 
+// The index is its low word (the 16-bit mask): each of the high bits, set alone with the local index, names the same record.
+constexpr std::size_t kLocHighBitFirst = 16;
+constexpr std::size_t kLocIndexBits = 32;
+TEST(EquipInitRecordLocator, TheIndexIsItsLowWordForEveryHighBit) {
+  FakeComponent fake = MakeComponent();
+  const std::uint64_t expected = kLocEntriesPtr + kLocRecordA * kLocStride;
+  for (std::size_t bit = kLocHighBitFirst; bit < kLocIndexBits; ++bit) {
+    SCOPED_TRACE("high bit " + std::to_string(bit));
+    const std::uint32_t index = kLocIndexA | (static_cast<std::uint32_t>(1) << bit);
+    EXPECT_EQ(RecordAddressOf(kLocCs, index, Read64Of(fake), Read16Of(fake)), expected);
+  }
+}
+
 // The header's locator pins are the offsets and strides this file writes out.
 TEST(EquipInitRecordLocator, ThePinsAreTheLocatorsOffsetsAndStrides) {
   EXPECT_EQ(kEquipCsMapOffset, kLocMapOffset);
