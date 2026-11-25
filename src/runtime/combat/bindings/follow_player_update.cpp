@@ -19,7 +19,18 @@
 // The offsets live at file scope (::nevr_combat_drone), as the body's host test includes them; the body's own include of this
 // header inside the namespace is then a no-op (#pragma once).
 #include "combat/drone/drone_follow_targets.h"
+#include "combat/drone/drone_fx_drain_rules.h"
 
 namespace binding_follow_player_update {
 #include "combat/drone/follow_player_update.cpp"
+
+// The per-frame driver's FX drive, inert until #2867 installs it. The drivers run first, in the order of dronefix.cpp's
+// Hooked_FollowUpdate (the explosion replay, then the NEUTRON drain); the body follows, as the original detour called the original
+// update last. The drivers are a seam: the install supplies the PC implementation that calls dronefix's DeathFxDue and WallFxDue.
+// The install also owes what Hooked_FollowUpdate does around them and this adapter does not: the drivers run only with combat.drone
+// on, and the body is skipped while the follow system's TARGET_BODY_SYSTEM is 0 (#2867).
+void FollowPlayerUpdateWithFx(void* self, NRadEngine::nevr_drone::FollowUpdateOps& ops, ::nevr_drone_fx_drain::FollowFxDrivers& fx) {
+  ::nevr_drone_fx_drain::RunFollowFx(fx);
+  NRadEngine::nevr_drone::FollowPlayerUpdate(self, ops);
+}
 }  // namespace binding_follow_player_update
