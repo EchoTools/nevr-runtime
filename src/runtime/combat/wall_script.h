@@ -14,32 +14,35 @@
 // named debt above is open and tracked by #2760.
 //
 // Sites (veil_fx.py, the line numbers are his tool's). Each site says what the script's stock disassembly shows there (the
-// PC script ac4e9374a146d3a4, read as data from its stock export). A site the export does not cover is UNCONFIRMED: Cat's
-// bytes and names there are his claim, and no byte of them is written from the stock listing until the export has the body.
+// PC script ac4e9374a146d3a4, read as data from its llvm-objdump listing). A site the listing does not show is UNCONFIRMED:
+// Cat's bytes and names there are his claim.
 //   0x5CC0  global data length, `mov eax,158h; ret` -> `mov eax,160h; ret` (:140, :195). PORTED here as PatchGlobalLen,
-//           a checked patch. Stock: UNCONFIRMED (Cat claims the six bytes; the export has no function at VA 0x180005CC0).
+//           a checked patch. Stock: CONFIRMED by the full listing of the script image (llvm-objdump -d): VA 0x180005CC0 is
+//           `movl $0x158, %eax` then `retq`. The listing shows mnemonics, not raw bytes, so the encoding is by mnemonic and size.
 //           Not applied at load: its consumer is the show site below, which is not installed, so the
 //           patch alone would only grow every wall's global block. Deleted when the side table lands (PLAN-v7 section 8).
 //   0x6D78  ShowModel node, `mov byte [rsp+48h],1` -> call the decision (:141, :196). NOT DONE: a mid-function write of a
 //           stack local in FUN_180006D30 (0x6D30..0x6E00). A function-entry hook cannot change it; it needs the body
 //           reconstructed, or a cave (no pattern in the tree). The point build's show dispatch (show_dispatch, :625) is at
-//           the same site and is NOT DONE for the same reason. Stock: UNCONFIRMED (the export lists FUN_180006D30 with no
-//           disassembly).
+//           the same site and is NOT DONE for the same reason. Stock: CONFIRMED: VA 0x180006D78 is `movb $0x1, 0x48(%rsp)`
+//           inside the function at 0x180006D30, and the byte is then passed to an accessor (0x180006DD6) as the show field.
 //   0x6D30  ShowModel node entry (`40 53 48 83 ec 50`, :785) -> the renew stub (:1097). NOT DONE: a cave. RenewOnEntry is its
-//           logic; a hook on the entry (a detour row) would carry it once the show site exists. Stock: UNCONFIRMED (as 0x6D78).
+//           logic; a hook on the entry (a detour row) would carry it once the show site exists. Stock: the instructions
+//           `pushq %rbx; subq $0x50, %rsp` are CONFIRMED; the leading REX byte of Cat's pattern is not visible in the listing.
 //   0x7190  EnablePhysics node entry (`4c 8b dc 53 48 83 ec 50`) -> the renew stub with RENEW_AFTER_PHYS (:1098). NOT DONE: a
-//           cave. Stock: UNCONFIRMED (the export lists FUN_180007190 with no disassembly).
+//           cave. Stock: CONFIRMED by mnemonic: `movq %rsp, %r11; pushq %rbx; subq $0x50, %rsp` at VA 0x180007190.
 //   0x71E9  EnablePhysics's `mov byte [rsp+48h],1` -> call the physics decision (:1101). NOT DONE: mid-function, as 0x6D78.
-//           Stock: UNCONFIRMED.
+//           Stock: CONFIRMED: VA 0x1800071E9 is `movb $0x1, 0x48(%rsp)`; the byte at 0x1800071D1 is `movb $0x0, 0x48(%rsp)`.
 //   0x3DE0  setup_bindings' call, `e8 0b da ff ff` (:1095, checked at :937), rewired to a bind stub. Stock: CONFIRMED that the
 //           call is there and that its target is 0x1800017F0, which the export names register_context (Cat's name, "Bind", is
 //           his; the stock name is register_context). NOT DONE: a cave, and the bind stub binds the wall's own sub-node, whose
 //           identity is UNCONFIRMED.
 //   0x27D0  the wall's PLAYSOUNDNODE exec (:145, :614 mute_stub, :1105). Stock: the entry bytes `48 89 5c 24 08` are CONFIRMED
-//           (the export's function at VA 0x1800027D0 starts `48 89 5c 24 08 57`); that the function is the PLAYSOUNDNODE exec is
-//           UNCONFIRMED (the export names it read_context_variables: it copies the context's fields into the node and calls no
-//           sound routine by name). NOT DONE: the mute stub runs from a cave. MutesSound is its decision, and the stub is written
-//           only in point builds (veil_fx.py:1002-1003, :1105).
+//           (the listing's VA 0x1800027D0 starts `movq %rbx, 0x8(%rsp); pushq %rdi`). The function reads the node's inputs
+//           through accessors into node+08h..+68h and tail-jumps to the base Execute stored at 0x180012290. Whether it is the
+//           PLAYSOUNDNODE exec is UNCONFIRMED: no sound call is named there, and the node constructor at 0x180002720 writes a
+//           class hash (0x38ee950426ea8a62) that this file does not resolve to a name. NOT DONE: the mute stub runs from a cave.
+//           MutesSound is its decision, and the stub is written only in point builds (veil_fx.py:1002-1003, :1105).
 // Cat claims, unconfirmed: the decision rules in this file (TakeToken, Decide, DecideWithPoint, the renew clock, MutesSound),
 // the token blocks' layout and the adopt window. They are his design. The stock listing has no code for them, so nothing
 // here confirms them against the game.
