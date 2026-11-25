@@ -4,7 +4,8 @@
 // The fake script is one RWX allocation with the real first bytes of the count (0x16710) and newposition (0x1D130) at
 // their RVAs and short bodies written here: the count returns 3 (the stock min), newposition writes (1.0, 2.0) to its
 // first argument and returns it. The context is laid out as the script's: ctx[0] -> +0x68 -> the script data with
-// max_icons at +0xB0, and ctx[0x19] -> the thread data { gear type, cell }.
+// max_icons at +0xB0, and ctx[0x19] -> the thread data { gear type (+0), cell (+4: Cat's claim, unconfirmed by the
+// stock disassembly) }.
 //
 // NOT shown by these tests: the shipped script's bytes in a run, and the station redrawn in a match after LOADOUTS.
 
