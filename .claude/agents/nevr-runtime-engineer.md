@@ -319,7 +319,7 @@ parser in `src/runtime/lifecycle/cli.cpp`.
   deploy script or writes into it. Every run uses its own throwaway copy of the
   pristine copy, made, checked and deleted as AGENTS.md "The game install" says; point the scripts at it with
   `NEVR_GAME_ROOT=<copy>`. Scratch and the copies live under
-  `<work root>/<agent>/`. Every build or test runs the plain recipe, with no job count, slice or MemoryMax (AGENTS.md "Builds"); wait while 2 or more `ninja` run. If no pristine
+  `<work root>/<agent>/`. Every build or test runs through the work root's slot wrapper, `<work root>/slot-build.sh <command>`, which sets the job count and the slice; nobody passes a job count, slice or MemoryMax of their own (AGENTS.md "Builds"). If no pristine
   copy exists, the run waits for a human; a runtime change is not verified until then
   (maintainers only).
 - **The scripts are writers, not launchers.** `./launch-server.sh` (repo root) copies
