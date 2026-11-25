@@ -3,8 +3,9 @@
 //
 // Each fake function is the row's pinned bytes (the stock function from its start through its timer read, so the game's
 // own frame-time load, its divide by 1e6 and its globals read run as shipped), then a tail this test writes for the
-// function's shape, the stock instructions of that tail: subtract, max with 0, and for a node the +0xDB check and the
-// write back. The fake lays out what those bytes reach at the stock RVAs: a name string at 0x2FA09 and 1e6 at 0x30344.
+// function's shape, the stock instructions of that tail (checked against the disassembly of the shipped script,
+// 6fa8cc9cd721a563, which is not in this tree): subtract, max with 0, and for a node the +0xDB check and the write back.
+// The fake lays out what those bytes reach at the stock RVAs: a name string at 0x2FA09 and 1e6 at 0x30344.
 // The game_timer expression's tail asks a stand-in engine for its answer through a slot at 0x33CC0 (the stock function
 // makes two engine calls first to build what it asks; the fake makes only the one that answers), with the field id at
 // 0x33794, and returns the timer unchanged when the answer is set.
@@ -47,7 +48,8 @@ constexpr std::uint32_t kAnswerFieldRva = 0x33794;
 constexpr std::uint32_t kAnswerSlotRva = 0x33CC0;
 constexpr std::size_t kImage = 0x34000;
 
-// What each function is, read from the stock script, independent of the header's table.
+// What each function is, as the header's table gives it (the shapes are read from the disassembly of the shipped script,
+// as the header says).
 enum class Shape { kNodeA, kNodeB, kExprA, kExprB, kGameTimer };
 struct Expect {
   std::uint32_t rva;

@@ -27,6 +27,23 @@
 // Combat does not count with it, and it is left alone, as his patch leaves it.
 //
 // Each row pins the function's bytes from its start through the timer read, the code the paused path is written from.
+//
+// Provenance. The stock code is read from the disassembly of the shipped script 6fa8cc9cd721a563 (llvm-objdump; not in
+// this tree). Each pin below was compared with the bytes the shipped DLL holds at its start, and each function body with
+// its instructions:
+//  - The 15 frame-time loads (Cat's sites, RVA: 0x28CC3, 0xFAC5, 0x23315, 0xE5F8, 0xF258, 0x12B85, 0x134C5, 0x137E5,
+//    0x145F5, 0x220D8, 0x22A78, 0x26515, 0x26D85, 0x26F15, 0x28045) are each a `cvtsi2ss` of `qword [context+0x50]`.
+//  - The divisor is the float 1e6 at 0x30344 (0x49742400).
+//  - game_timer expression, RVA 0x28CA0 (53 instructions). The timer is `movss xmm7, [globals+0xA8]` at 0x28CF5. max(x, 0)
+//    is `comiss xmm6, xmm0; jnc` (CF clear for x >= 0; NaN sets CF, so NaN gives 0). Two engine calls through the slots at
+//    0x33720 and 0x33CC0 (the answer's field id at 0x33794) return the timer unchanged when the byte at [rsp+0x28] is
+//    nonzero, and max(timer - dt, 0) when it is 0. The name table is at 0x2FA09.
+//  - The 7 node rows (0xFAB0 at +0xB0; 0xE5C0, 0xF220, 0x12B70, 0x134B0, 0x137D0, 0x145E0 at +0xB4): each writes
+//    max(timer - dt, 0) to the timer and returns 0, or returns -1 without the write when the byte at node+0xDB is nonzero.
+//  - The 7 expression rows (0x23300 at +0xB0; 0x220A0, 0x22A40, 0x26500, 0x26D70, 0x26F00, 0x28030 at +0xB4): each returns
+//    max(timer - dt, 0) and has no other effect (a stack-local copy of a name, no call, no store).
+//  - Not confirmed here: the RULES PAUSE byte at mailbox +0x2E is Cat's claim. Its layout is rules_state.h's, and none of
+//    the 15 functions reads it (the byte is read by Cat's dt-load caves, not by the stock code).
 
 #include <cstddef>
 #include <cstdint>
