@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/radpack"
+	"github.com/EchoTools/nevr-runtime/tools/internal/scriptgate"
 )
 
 // The DRONE's bullet, particle and script rows (#600, EchoCombat slice 5). he_is_the_cat's pack starts from a
@@ -15,9 +16,10 @@ import (
 //     takes the assault bullet's two particle-effect ids at +0x58 and +0x60, so a drone shot shows the assault's effects.
 //  2. Particle effects (21a09c2016d8f3e6): rows are keyed by bullet id at +8. Each row of the assault bullet is copied
 //     to the end of the table with +8 set to the drone bullet.
-//  3. Scripts (d99f6bbd8009c92c): rows name a script at +0 and an actor at +8. Before the first row of the drone actor,
-//     a copy of the first row of script 190ed14fe6c74dd3 is inserted with +8 set to the drone actor, so the drone's
-//     actor runs that script too.
+//  3. Scripts (d99f6bbd8009c92c): rows run a script at scriptgate.ScriptOffset (+32) and name an actor at +8 (the name
+//     at +0 is the script's own, as fix_point.py and fix_drone_script.py read the rows). Before the first row of the drone
+//     actor, a copy of the first row of script 190ed14fe6c74dd3 (its name and its script both that script) is inserted with
+//     +8 set to the drone actor, so the drone's actor runs that script too.
 const (
 	bulletTableType   = 0x4fd65c8d2b63d470
 	particleTableType = 0x21a09c2016d8f3e6
@@ -91,12 +93,12 @@ func readScriptRowsOfDrone(b []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if t.Size < keyOff+8 {
-		return nil, fmt.Errorf("script rows of %d bytes end before the actor id at +%#x", t.Size, keyOff)
+	if t.Size < scriptgate.ScriptOffset+8 {
+		return nil, fmt.Errorf("script rows of %d bytes end before the script id at +%#x", t.Size, scriptgate.ScriptOffset)
 	}
 	var out []byte
 	for _, r := range t.Rows {
-		if radpack.U64(r, 0) == sharedScript && radpack.U64(r, keyOff) == droneActor {
+		if radpack.U64(r, scriptgate.ScriptOffset) == sharedScript && radpack.U64(r, keyOff) == droneActor {
 			out = append(out, r...)
 		}
 	}
@@ -157,16 +159,28 @@ func droneParticleRows(t *radpack.RowTable) error {
 	return nil
 }
 
+// sharedDonor is the first row of script 190ed14fe6c74dd3 to copy: its name (+0, scriptNameOff) and the script it runs
+// (scriptgate.ScriptOffset) are both that script, as fix_drone_script.py's donors are and steps_dott.go's donor is. A row
+// that names the shared script but runs another one is not a donor. -1 when there is none.
+func sharedDonor(t *radpack.RowTable) int {
+	for i, r := range t.Rows {
+		if radpack.U64(r, scriptNameOff) == sharedScript && radpack.U64(r, scriptgate.ScriptOffset) == sharedScript {
+			return i
+		}
+	}
+	return -1
+}
+
 func droneScriptRow(t *radpack.RowTable) error {
-	if t.Size < keyOff+8 {
-		return fmt.Errorf("script rows of %d bytes end before the actor id at +%#x", t.Size, keyOff)
+	if t.Size < scriptgate.ScriptOffset+8 {
+		return fmt.Errorf("script rows of %d bytes end before the script id at +%#x", t.Size, scriptgate.ScriptOffset)
 	}
 	for _, r := range t.Rows {
-		if radpack.U64(r, 0) == sharedScript && radpack.U64(r, keyOff) == droneActor {
+		if radpack.U64(r, scriptgate.ScriptOffset) == sharedScript && radpack.U64(r, keyOff) == droneActor {
 			return fmt.Errorf("the table already has the drone actor's row of script 190ed14fe6c74dd3")
 		}
 	}
-	at, src := t.Find(keyOff, droneActor), t.Find(0, sharedScript)
+	at, src := t.Find(keyOff, droneActor), sharedDonor(t)
 	if at < 0 || src < 0 {
 		return fmt.Errorf("no drone actor row (%d) or script 190ed14fe6c74dd3 row (%d)", at, src)
 	}

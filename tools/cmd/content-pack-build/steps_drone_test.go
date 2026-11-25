@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/radpack"
+	"github.com/EchoTools/nevr-runtime/tools/internal/scriptgate"
 )
 
 func table(size int, tail []byte, rows ...[]byte) []byte {
@@ -105,8 +106,9 @@ func TestTheDroneBulletGetsCopiesOfTheAssaultBulletsParticleRows(t *testing.T) {
 func TestTheDroneActorGetsTheSharedScriptRowBeforeItsOwn(t *testing.T) {
 	b := table(720, []byte("tail data"),
 		row(720, map[int]uint64{0: 0x1111, keyOff: 0xa1}),
-		row(720, map[int]uint64{0: sharedScript, keyOff: 0xa2, 0x100: 42}), // the first row of the script
-		row(720, map[int]uint64{0: sharedScript, keyOff: 0xa3, 0x100: 43}),
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: strayScript, keyOff: 0xa9, 0x100: 99}),  // names the shared script, runs another
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript, keyOff: 0xa2, 0x100: 42}), // the first row of the script
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript, keyOff: 0xa3, 0x100: 43}),
 		row(720, map[int]uint64{0: 0x2222, keyOff: droneActor}), // the drone's own row
 		row(720, map[int]uint64{0: 0x3333, keyOff: droneActor}))
 	tb := parse(t, b)
@@ -114,22 +116,68 @@ func TestTheDroneActorGetsTheSharedScriptRowBeforeItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := parse(t, tb.Bytes())
-	if len(out.Rows) != 6 {
+	if len(out.Rows) != 7 {
 		t.Fatalf("%d rows", len(out.Rows))
 	}
-	ins := out.Rows[3]
-	if radpack.U64(ins, 0) != sharedScript || radpack.U64(ins, keyOff) != droneActor || radpack.U64(ins, 0x100) != 42 {
+	ins := out.Rows[4]
+	if radpack.U64(ins, 0) != sharedScript || radpack.U64(ins, scriptgate.ScriptOffset) != sharedScript ||
+		radpack.U64(ins, keyOff) != droneActor || radpack.U64(ins, 0x100) != 42 {
 		t.Errorf("inserted row %x", ins[:16])
 	}
-	if radpack.U64(out.Rows[4], 0) != 0x2222 || !bytes.Equal(out.Tail, []byte("tail data")) {
+	if radpack.U64(out.Rows[5], 0) != 0x2222 || !bytes.Equal(out.Tail, []byte("tail data")) {
 		t.Error("the drone's own row is not right after the inserted one, or the tail changed")
 	}
 	// Once is enough: a table that already has the drone's row of the script is refused.
 	if err := droneScriptRow(out); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Errorf("a second run was not refused: %v", err)
 	}
-	if err := droneScriptRow(parse(t, table(720, nil, row(720, map[int]uint64{0: sharedScript})))); err == nil {
+	if err := droneScriptRow(parse(t, table(720, nil, row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript})))); err == nil {
 		t.Error("a table with no drone actor row was changed")
+	}
+}
+
+// strayScript is a script that is not the shared one: a row names it at scriptgate.ScriptOffset (+32), as every CScriptCR
+// step reads it. A row whose +0 (the script's name) is the shared script but whose +32 is another script is not the drone's.
+const strayScript = 0x4444
+
+// A drone row that runs another script is not the drone's row of the shared one: the step does not refuse for it, and the
+// reader returns only the row the step inserted.
+func TestADroneRowOfAnotherScriptIsNotTheSharedOne(t *testing.T) {
+	b := table(720, nil,
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript, keyOff: 0xa2, 0x100: 42}),
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: strayScript, keyOff: droneActor}))
+	tb := parse(t, b)
+	if err := droneScriptRow(tb); err != nil {
+		t.Fatalf("a drone row of another script refused the step: %v", err)
+	}
+	out := parse(t, tb.Bytes())
+	if len(out.Rows) != 3 || radpack.U64(out.Rows[1], scriptgate.ScriptOffset) != sharedScript || radpack.U64(out.Rows[1], keyOff) != droneActor {
+		t.Fatalf("%d rows; the shared script's row is not before the other script's drone row", len(out.Rows))
+	}
+	got, err := readScriptRowsOfDrone(out.Bytes())
+	if err != nil || !bytes.Equal(got, out.Rows[1]) {
+		t.Errorf("readScriptRowsOfDrone %x, %v; want only the inserted row %x", got, err, out.Rows[1])
+	}
+}
+
+// The donor names the shared script (+0) and runs it (+32): a row that runs it under another name is not copied, and the
+// first row that does both is.
+func TestTheDonorNamesTheSharedScriptAndRunsIt(t *testing.T) {
+	b := table(720, nil,
+		row(720, map[int]uint64{0: 0x5555, scriptgate.ScriptOffset: sharedScript, keyOff: 0xa8, 0x100: 7}),
+		row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript, keyOff: 0xa2, 0x100: 42}),
+		row(720, map[int]uint64{keyOff: droneActor}))
+	tb := parse(t, b)
+	if err := droneScriptRow(tb); err != nil {
+		t.Fatal(err)
+	}
+	out := parse(t, tb.Bytes())
+	if len(out.Rows) != 4 {
+		t.Fatalf("%d rows", len(out.Rows))
+	}
+	ins := out.Rows[2]
+	if radpack.U64(ins, 0) != sharedScript || radpack.U64(ins, scriptgate.ScriptOffset) != sharedScript || radpack.U64(ins, 0x100) != 42 {
+		t.Errorf("inserted row %x: a copy of a row that is not the shared script's", ins[:16])
 	}
 }
 
@@ -162,7 +210,7 @@ func TestTheDroneStepsChangeTheFiveCombatLevelsAndNoOther(t *testing.T) {
 			row(136, map[int]uint64{keyOff: assaultBullet, 0x58: lvl}), row(136, map[int]uint64{keyOff: droneBullet}))
 		res[radpack.Key{Type: int64(particleTableType), Name: int64(lvl)}] = table(152, nil, row(152, map[int]uint64{keyOff: assaultBullet}))
 		res[radpack.Key{Type: int64(scriptType), Name: int64(lvl)}] = table(720, nil,
-			row(720, map[int]uint64{0: sharedScript}), row(720, map[int]uint64{keyOff: droneActor}))
+			row(720, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript}), row(720, map[int]uint64{keyOff: droneActor}))
 	}
 	data := t.TempDir()
 	if err := radpack.WriteStockSet(data, Sets[0], []map[radpack.Key][]byte{res}); err != nil {
@@ -215,7 +263,7 @@ func TestFindSkipsAnOffsetPastTheRow(t *testing.T) {
 }
 
 func TestTablesWithRowsTooShortForTheKeyAreRefused(t *testing.T) {
-	for _, size := range []int{0, 8} {
+	for _, size := range []int{0, 8, 16, 32} {
 		var rows [][]byte
 		if size > 0 {
 			rows = append(rows, row(size, nil))
@@ -230,6 +278,9 @@ func TestTablesWithRowsTooShortForTheKeyAreRefused(t *testing.T) {
 		}
 		if err := droneScriptRow(parse(t, b)); err == nil {
 			t.Errorf("script step: rows of %d bytes were read", size)
+		}
+		if _, err := readScriptRowsOfDrone(b); err == nil {
+			t.Errorf("script reader: rows of %d bytes were read", size)
 		}
 	}
 }

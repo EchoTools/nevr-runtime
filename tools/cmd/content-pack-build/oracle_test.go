@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/radpack"
+	"github.com/EchoTools/nevr-runtime/tools/internal/scriptgate"
 )
 
 const (
@@ -263,12 +264,12 @@ func TestTheDroneFieldsReadWhatTheirStepsWrite(t *testing.T) {
 	}
 
 	scripts := parse(t, table(size, nil,
-		row(size, map[int]uint64{0: sharedScript, keyOff: 0x77}), row(size, map[int]uint64{0: 5, keyOff: droneActor})))
+		row(size, map[int]uint64{0: sharedScript, scriptgate.ScriptOffset: sharedScript, keyOff: 0x77}), row(size, map[int]uint64{0: 5, keyOff: droneActor})))
 	if err := droneScriptRow(scripts); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = readScriptRowsOfDrone(scripts.Bytes())
-	if want := scripts.Rows[1]; err != nil || !bytes.Equal(rows, want) || radpack.U64(rows, 0) != sharedScript {
+	if want := scripts.Rows[1]; err != nil || !bytes.Equal(rows, want) || radpack.U64(rows, scriptgate.ScriptOffset) != sharedScript {
 		t.Errorf("script rows %x, want %x (%v)", rows, want, err)
 	}
 	// A table with no such row reads as no bytes for the particle and script fields, and is refused for the bullet one.
