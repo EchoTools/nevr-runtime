@@ -1,6 +1,7 @@
 """tools/naming_inventory.py against a small git repository with one finding in each category."""
 from __future__ import annotations
 
+import importlib.util
 import os
 import pathlib
 import re
@@ -164,6 +165,19 @@ class NamedPathsTest(unittest.TestCase):
         self.assertTrue(named, "the check found no path in the inventory to read")
         self.assertEqual([p for p in named if p not in tree], [],
                          "tools/naming_inventory.py names a path that is not in the tree")
+
+
+class ReconstructionFilesTest(unittest.TestCase):
+    # docs/standards/naming.md: the proven reconstruction bodies are the files in RECONSTRUCTION_FILES. The medigun body is one
+    # of them; the entry must name a file the tree has, so a body that is renamed or dropped from the list fails here.
+    MEDIGUN_BODY = "src/combat/medigun/cr15_net_heal_bubble_cs_activate_heal_bubble_locally.cpp"
+
+    def test_the_medigun_body_is_a_reconstruction_file_and_is_in_the_tree(self):
+        spec = importlib.util.spec_from_file_location("naming_inventory", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIn(self.MEDIGUN_BODY, module.RECONSTRUCTION_FILES)
+        self.assertTrue((REPO / self.MEDIGUN_BODY).is_file(), self.MEDIGUN_BODY)
 
 
 if __name__ == "__main__":

@@ -84,6 +84,7 @@ def lifecycle_namespaces(files):
 # are the files below; everywhere else the general rule holds: a namespace is nevr or nevr_<area>, or EchoVR or NRadEngine.
 RECONSTRUCTION_FILES = frozenset({
     "src/combat/drone/fire_bullet_local.cpp",
+    "src/combat/medigun/cr15_net_heal_bubble_cs_activate_heal_bubble_locally.cpp",
     "src/combat/medigun/cr15_net_player_equipment_cs_get_weapon_slot.cpp",
 })
 ANY_NAMESPACE_OPEN = re.compile(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z0-9_]+)*)\s*\{")
