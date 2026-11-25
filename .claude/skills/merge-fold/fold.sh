@@ -82,8 +82,21 @@ for k in "${!ORIG[@]}"; do
   fi
 done
 
-# 4. gate, in the batch worktree
-just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc"
+# 4. gate, in the batch worktree. The change class comes from the paths the batch changes (CH):
+#    DOCS: only *.md, docs/** and .claude/skills/** (a *.sh script under the skills folder is code, so it is CODE).
+#    TOOLS: only Go files under tools/, tools/go.mod, tools/go.sum and the justfile.
+#    CODE: anything else. CODE gets the whole gate; DOCS and TOOLS get the gates their class needs and record the skips.
+CH=$(git diff --name-only "$PREV" HEAD)
+CLASS=CODE
+if [ -n "$CH" ] && ! echo "$CH" | grep -qvE '(\.md$|^docs/|^\.claude/skills/)' && ! echo "$CH" | grep -qE '\.sh$'; then
+  CLASS=DOCS
+elif [ -n "$CH" ] && ! echo "$CH" | grep -qvE '(^tools/([^/]+/)*[^/]+\.go$|^tools/go\.(mod|sum)$|^justfile$)'; then
+  CLASS=TOOLS
+fi
+say "change class: $CLASS ($(echo "$CH" | grep -c .) changed paths)"
+
+# One go build of the tools per fold: the recipe builds them here, and every later step uses those binaries.
+just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc (the fold's one go build of the tools)"
 [ $rc = 0 ] || red "go-tools exit $rc"
 build/go-tools/commit-evidence -rev HEAD > "$D/commit-evidence.txt" 2>&1; rc=$?
 say "commit-evidence=$rc $(tail -1 "$D/commit-evidence.txt")"
@@ -92,15 +105,64 @@ build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/te
 say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"
 [ $rc = 0 ] || red "gate b exit $rc"
 grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (gate b)"
-env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit > "$D/smoke-native-unit.txt" 2>&1; rc=$?
-NATIVE_RC=$rc
-S0=$(grep -cE '^test-native-unit: [^ ]+ exit=0$' "$D/smoke-native-unit.txt")
-SN=$(grep -cE '^test-native-unit: [^ ]+ exit=[1-9][0-9]*$' "$D/smoke-native-unit.txt")
-say "native-unit=$rc binaries exit0=$S0 nonzero=$SN"
-[ $rc = 0 ] || red "native-unit exit $rc"
-[ "$SN" = 0 ] || red "native-unit: $SN binaries non-zero"
 
-CH=$(git diff --name-only "$PREV" HEAD)
+# TOOLS: the changed Go packages are built and tested (go help test: a package's tests run once per invocation).
+if [ "$CLASS" = TOOLS ]; then
+  mapfile -t PKGS < <(echo "$CH" | grep '\.go$' | sed 's#^tools/##' | xargs -r -n1 dirname | sort -u | sed 's#^#./#')
+  if [ "${#PKGS[@]}" -gt 0 ]; then
+    build/go-tools/build-gate go -C tools test -count=1 "${PKGS[@]}" > "$D/changed-packages.txt" 2>&1; rc=$?
+    say "changed Go packages (${PKGS[*]}): exit $rc"
+    [ $rc = 0 ] || red "changed Go packages exit $rc"
+  fi
+fi
+
+# The plan. test-changed -n is a dry run: it runs nothing, so it is recorded as NOT RUN, never as a pass.
+build/go-tools/test-changed -n > "$D/test-changed-plan.txt" 2>&1; prc=$?
+PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
+SEL=${PL#*in this order: }
+say "plan: NOT RUN (a dry run, exit $prc); selected: ${SEL:-<no in-this-order line>}"
+[ -n "$PL" ] || red "the plan lists no ids (test-changed -n exit $prc)"
+for id in $SEL; do
+  case "$id" in
+    build)
+      if [ "$CLASS" = CODE ]; then say "plan id build: run in step e (forced at every fold)"
+      else say "plan id build: skipped ($CLASS change: no mingw compile)"; fi ;;
+    gtest:*)
+      say "plan id $id: NOT RUN in the fold (a Wine GTest; the branch's own quick check runs it)" ;;
+    doc-paths)
+      python3 tools/verify_doc_paths.py > "$D/doc-paths.txt" 2>&1; rc=$?
+      say "plan id doc-paths: exit $rc"; [ $rc = 0 ] || red "doc-paths exit $rc" ;;
+    go:cmd/one-home)
+      say "plan id go:cmd/one-home: covered by gate b" ;;
+    go:*)
+      if [ "$CLASS" = DOCS ]; then say "plan id $id: skipped (DOCS: only the doc scanners run)"
+      else
+        build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" > "$D/plan-$(echo "${id#go:}" | tr '/' '~').txt" 2>&1; rc=$?
+        say "plan id $id: exit $rc"; [ $rc = 0 ] || red "plan id $id exit $rc"
+      fi ;;
+    pytest:*)
+      if [ "$CLASS" = CODE ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
+        python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
+        say "plan id $id: exit $rc"; [ $rc = 0 ] || red "plan id $id exit $rc"
+      elif [ "$CLASS" = CODE ]; then red "plan id $id has no runner in the fold (no tools/tests/${id#pytest:}.py)"
+      else say "plan id $id: skipped ($CLASS change: not a doc scanner or a Go package)"; fi ;;
+    *) red "plan id $id has no runner in the fold" ;;
+  esac
+done
+
+if [ "$CLASS" = CODE ]; then
+  env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit > "$D/smoke-native-unit.txt" 2>&1; rc=$?
+  NATIVE_RC=$rc
+  S0=$(grep -cE '^test-native-unit: [^ ]+ exit=0$' "$D/smoke-native-unit.txt")
+  SN=$(grep -cE '^test-native-unit: [^ ]+ exit=[1-9][0-9]*$' "$D/smoke-native-unit.txt")
+  say "native-unit=$rc binaries exit0=$S0 nonzero=$SN"
+  [ $rc = 0 ] || red "native-unit exit $rc"
+  [ "$SN" = 0 ] || red "native-unit: $SN binaries non-zero"
+else
+  NATIVE_RC=skipped; S0=0; SN=0
+  say "native-unit: skipped ($CLASS change: no native code is compiled)"
+fi
+
 if echo "$CH" | grep -qE '(^|/)patch/|^src/runtime/CMakeLists\.txt$'; then
   python3 tools/verify_patch_source_inventory.py > "$D/patch-inventory.txt" 2>&1; rc=$?
   say "patch-inventory=$rc"
@@ -108,16 +170,14 @@ if echo "$CH" | grep -qE '(^|/)patch/|^src/runtime/CMakeLists\.txt$'; then
 else
   say "patch-inventory: not applicable (no patch/ or runtime CMakeLists change)"
 fi
-env -u DISPLAY -u WAYLAND_DISPLAY just test-changed -n > "$D/test-changed-plan.txt" 2>&1; prc=$?
-PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
-say "plan=$prc: ${PL:-<no in-this-order line>}"
-if [ "${FOLD_FORCE_BUILD:-1}" = 1 ] || [ $prc -ne 0 ] || [ -z "$PL" ] || echo "$PL" | tr ' ' '\n' | grep -qx build; then
-  say "build: runs (forced at every fold; plan exit $prc)"
-  just build > "$D/build.txt" 2>&1; rc=$?; say "build=$rc"
+
+if [ "$CLASS" = CODE ]; then
+  just build > "$D/build.txt" 2>&1; rc=$?; say "build=$rc (forced at every CODE fold)"
   [ $rc = 0 ] || red "build exit $rc"
 else
-  say "build: skipped (plan exit 0, build not listed)"
+  say "build: skipped ($CLASS change: no mingw compile)"
 fi
+
 # 5. fold: backup lifecycle (one backup before the tip moves, the previous one deleted after the fast-forward is proven)
 PREV_BKS=$(git -C "$REL" for-each-ref --format='%(refname:short)' 'refs/heads/backup/release-v6.20.0/')
 say "backups before this fold: ${PREV_BKS:-none}"

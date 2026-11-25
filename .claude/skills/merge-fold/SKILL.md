@@ -78,13 +78,31 @@ optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <messag
 ## 4. Gate, in the batch worktree
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
-six Go packages, the host smoke and the mingw build of step e, always run. The six packages include the coverage
+six Go packages, the host smoke and the mingw build of step e (for a CODE change; the change class below sets the rest). The six packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
 periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` regardless of it (step e), and its other
 ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
+
+**The change class.** The paths the batch changes (`git diff --name-only PREV HEAD`) set the class. DOCS: every path is a
+`*.md`, under `docs/`, or under `.claude/skills/` and not a `*.sh` script. TOOLS: every path is a Go file under `tools/`,
+`tools/go.mod`, `tools/go.sum` or the `justfile`. CODE: anything else. CODE gets the whole gate (c, d, e). DOCS runs a, b and
+the doc scanners the plan selects (`doc-paths`, `go:cmd/one-home`). TOOLS runs a, b and the build and test of the changed Go
+packages. Each skip (c and e for DOCS and TOOLS) goes into the batch record with its reason, never silently. Practice: the
+path filters of GitHub Actions (`on.<event>.paths`: a job runs only when a matching file changes), and AGENTS.md "Builds"
+(a branch runs the tests its map picks for the changed paths). Departure: the fold's classes are coarser than the map.
+
+**The plan is a dry run.** `build/go-tools/test-changed -n` runs nothing, as `make -n` and `ninja -n` print commands without
+running them. Its selected ids are recorded as NOT RUN, never as a pass, and the fold runs the ids its class selects:
+`doc-paths`, the `go:` ids (for CODE and TOOLS), and the `pytest:` ids of CODE where the file exists. A `gtest:` id is NOT RUN
+in the fold (a Wine GTest; the branch's own quick check runs it), and the record says so. Departure: as before, the fold does
+not run GTests.
+
+**One go build per fold.** `just go-tools` builds the tools once; the later steps run those binaries, and no other recipe
+rebuilds them for a dry run. Practice: the Go build cache (`go help build`) makes an unchanged package cheap to rebuild, but
+each call still re-runs its own steps, so the fold makes one call.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
@@ -97,16 +115,12 @@ b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./interna
    nor none` names a tracked file the piece adds or moves without its rows: the piece is RED and goes back to its
    foreman, which commits the rows from `just test-map` on its own branch (AGENTS.md "Builds"). The fold never runs
    `just test-map` to repair it (section 5). A red line here is the batch's evidence; it is recorded with the exit code.
-c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`.
+c. Host smoke (CODE only; a DOCS or TOOLS batch records the skip), in the batch worktree, before the fast-forward: `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`.
    Exit 0 is required. Record three numbers: the native test binaries that exit 0, the ones that exit non-zero (required:
    0), and the test count the piece's own binary reports, read from that binary's output header before its
    `test-native-unit: <name> exit=` line. A total is never taken from one binary's header. If the piece has no native
    binary of its own, record `none` for that number.
-e. The mingw build, always, gated by its recipe (`tools/cmd/build-gate`). In the batch worktree, `just test-changed -n`
-   (the plan only, it runs nothing) is run first and its `N test(s), in this order:` line is recorded; the plan decides
-   nothing. Then `just build` runs in the batch worktree (the recipe runs its compile through the memory gate), and its
-   exit 0 is required, so a red names its piece. A Windows-only translation unit, a PC binding, is compiled before it folds,
-   on every fold: a PC binding is never folded uncompiled.
+e. The mingw build, CODE only, gated by its recipe (`tools/cmd/build-gate`): `just build` in the batch worktree, always, whatever the plan selects, because a PC binding is never folded uncompiled. Its exit 0 is required, so a red names its piece. A DOCS or TOOLS batch records `build: skipped (<class> change: no mingw compile)`.
 
 Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
 stop. Do not fold. A non-zero exit of the `-n` command is not RED: it is recorded, and the build runs anyway. The coverage and
