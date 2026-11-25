@@ -43,7 +43,7 @@
 // ADR 0038: the teleport hook runs once per teleport node start (per event). The dispatch hook runs once per node the
 // translocator script executes (per node transition, a handful per throw, never per frame). Its work when no token is held
 // is one interrupt-time read and one compare; the detonator guard and the spawn run only when a token is held. No
-// measurement is taken here (no live run; see the commit message).
+// measurement is taken here (no live run), so the frequencies above are not measured.
 //
 // Registration is a pure entry point (Register, called from combat.cpp under veil, #2805). Nothing is logged per
 // event; Register logs once with its consequence.
