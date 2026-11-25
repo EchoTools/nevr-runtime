@@ -106,6 +106,10 @@ func cmdDiff(args []string, stdout, stderr io.Writer) int {
 	if older.Catalog.Version != newer.Catalog.Version {
 		fmt.Fprintln(stdout, "note: the catalog versions differ, so a change may be the catalog's and not the tree's")
 	}
+	if older.Schema != newer.Schema {
+		fmt.Fprintf(stdout, "note: the schema versions differ (%s, %s): a v1 report has no reviewed_by_hand and no item totals\n",
+			older.Schema, newer.Schema)
+	}
 	counts := map[string]int{}
 	for _, c := range compare(older, newer) {
 		counts[c.kind]++

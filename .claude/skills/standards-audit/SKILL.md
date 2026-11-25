@@ -40,7 +40,9 @@ line under "Not checked" in your answer.
    lines added after its first commit, T1 reads the measurement in that commit's message, and a Quest copy's platform
    reason is read there too; the basis names the commit. `rule_sources` lists every ADR with its `Status:` line, its
    "Finding a violation" items (and `unlabelled_items`, bullets with no id), and which items the catalog checks: an item
-   not in `checked_items` was not audited, and your answer says so.
+   not in `checked_items` was not audited. `reviewed_by_hand` lists those items, the violation items no catalog rule
+   decides in their order, and your answer lists them as not checked; the summary's `items_checked` and
+   `items_by_hand` total them over every source.
 5. **Answer from the report:** its path, the counts, the VIOLATES rows that matter to the question, and "Not checked":
    the ADR items outside `checked_items` that bear on the scope, each with why no rule decides it.
 6. **Check `validate`** when a report came from elsewhere: `go -C tools run ./cmd/standards-audit validate <report>`.
@@ -66,16 +68,17 @@ A violation the catalog misses is fixed in the catalog, in the same branch as th
 
 ## Artifact and consumer
 
-The report (`report.schema.json`, version `nevr-standards-audit/v1`). Consumer: `tools/cmd/standards-audit` itself
-(`validate` and `diff` refuse a report that breaks the schema or its invariants), registered in
+The report (`report.schema.json`, version `nevr-standards-audit/v2`). Consumer: `tools/cmd/standards-audit` itself
+(`validate` and `diff` refuse a report that breaks the schema or its invariants; they still read a v1 report by the
+rules of v1, which has no `reviewed_by_hand` and no item totals), registered in
 `docs/standards/guards.txt` and proven by `just test-tools`. The run log is
 `$XDG_STATE_HOME/nevr-runtime/standards-audit.jsonl` (`invoked`, `audited` with the report's path and counts,
 `finished`).
 
 ## Done when
 
-The report's path is quoted, its counts and the VIOLATES rows asked about are stated, and every ADR item that bears on
-the question and is not in `checked_items` is named as not checked.
+The report's path is quoted, its counts and the VIOLATES rows asked about are stated, and every item in a source's
+`reviewed_by_hand` that bears on the question is named as not checked.
 
 ## Proof of the check
 

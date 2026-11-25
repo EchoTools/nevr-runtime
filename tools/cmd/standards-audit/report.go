@@ -11,9 +11,13 @@ import (
 	"time"
 )
 
-// schemaID is the report format this command writes and reads. A change to the report's fields is a new version,
-// with its own schema file; a reader refuses a version it does not know.
-const schemaID = "nevr-standards-audit/v1"
+// schemaID is the report format this command writes. schemaV1 is the format before it, which validate and diff still
+// read with the rules of that version (no reviewed_by_hand, no item totals). A change to the report's fields is a new
+// version, with its own schema file; a reader refuses a version it does not know.
+const (
+	schemaID = "nevr-standards-audit/v2"
+	schemaV1 = "nevr-standards-audit/v1"
+)
 
 // reportSchema is the JSON Schema of the report, checked into the repository beside the command.
 //
@@ -53,6 +57,9 @@ type RuleSource struct {
 	ViolationItems  []string `json:"violation_items"`
 	UnlabelledItems int      `json:"unlabelled_items"`
 	CheckedItems    []string `json:"checked_items"`
+	// ReviewedByHand is the violation items no catalog rule decides, in the order of violation_items: the items the
+	// answer must name as not checked. Absent in a v1 report; in a v2 report an empty list, never absent.
+	ReviewedByHand []string `json:"reviewed_by_hand"`
 }
 
 // Finding is one rule decided at one site.
@@ -77,6 +84,10 @@ type Summary struct {
 	Live       int                  `json:"live"`
 	Dead       int                  `json:"dead"`
 	ByRule     map[string]RuleCount `json:"by_rule"`
+	// ItemsChecked and ItemsByHand total, over every rule source, the items a catalog rule checks and the items left to a
+	// reviewer. They are set in a v2 report and absent (nil) in a v1 report.
+	ItemsChecked *int `json:"items_checked,omitempty"`
+	ItemsByHand  *int `json:"items_by_hand,omitempty"`
 }
 
 // RuleCount is one rule's verdict counts.
@@ -128,12 +139,13 @@ func parseReport(data []byte) (Report, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&r); err != nil {
-		return r, fmt.Errorf("not a report of schema %s: %v", schemaID, err)
+		return r, fmt.Errorf("not a report of schema %s or %s: %v", schemaV1, schemaID, err)
 	}
 	var problems []string
 	bad := func(format string, a ...any) { problems = append(problems, fmt.Sprintf(format, a...)) }
-	if r.Schema != schemaID {
-		bad("schema is %q, not %q", r.Schema, schemaID)
+	v1 := r.Schema == schemaV1
+	if !v1 && r.Schema != schemaID {
+		bad("schema is %q, not %q or %q", r.Schema, schemaV1, schemaID)
 	}
 	if !reFullSHA.MatchString(r.Rev) {
 		bad("rev %q is not a full commit id", r.Rev)
@@ -165,6 +177,23 @@ func parseReport(data []byte) (Report, error) {
 		if src.Kind == kindADR && src.Status == "" {
 			bad("ADR %s has no status", src.Ref)
 		}
+		label := src.Kind + ":" + src.Ref
+		switch {
+		case v1 && src.ReviewedByHand != nil:
+			bad("%s: reviewed_by_hand is not a v1 field", label)
+		case !v1 && src.ReviewedByHand == nil:
+			bad("%s: reviewed_by_hand is absent", label)
+		case !v1:
+			for _, p := range partitionProblems(src) {
+				bad("%s", p)
+			}
+		}
+	}
+	if v1 && (r.Summary.ItemsChecked != nil || r.Summary.ItemsByHand != nil) {
+		bad("summary items_checked and items_by_hand are not v1 fields")
+	}
+	if !v1 && (r.Summary.ItemsChecked == nil || r.Summary.ItemsByHand == nil) {
+		bad("summary items_checked or items_by_hand is absent")
 	}
 	ids := map[string]bool{}
 	for i, f := range r.Findings {
@@ -191,7 +220,7 @@ func parseReport(data []byte) (Report, error) {
 			bad("finding %s: %s is outside the scope", f.ID, f.File)
 		}
 	}
-	want := summarize(r.Findings, r.Catalog.Rules)
+	want := summaryOf(r.Findings, r.Catalog.Rules, r.RuleSources, !v1)
 	got, _ := json.Marshal(r.Summary)
 	exp, _ := json.Marshal(want)
 	if !bytes.Equal(got, exp) {
@@ -201,6 +230,78 @@ func parseReport(data []byte) (Report, error) {
 		return r, fmt.Errorf("invalid report:\n  %s", strings.Join(problems, "\n  "))
 	}
 	return r, nil
+}
+
+// summaryOf counts a report's findings and, when items is set (a v2 report), its item totals over every rule source.
+func summaryOf(findings []Finding, rules []rule, sources []RuleSource, items bool) Summary {
+	s := summarize(findings, rules)
+	if items {
+		checked, byHand := itemTotals(sources)
+		s.ItemsChecked, s.ItemsByHand = &checked, &byHand
+	}
+	return s
+}
+
+// itemTotals counts, over every rule source, the items a catalog rule checks and the items left to a reviewer.
+func itemTotals(sources []RuleSource) (checked, byHand int) {
+	for _, s := range sources {
+		checked += len(s.CheckedItems)
+		byHand += len(s.ReviewedByHand)
+	}
+	return checked, byHand
+}
+
+// reviewedFor returns the violation items no catalog rule decides, in the order of violation_items.
+func reviewedFor(violation, checked []string) []string {
+	decided := map[string]bool{}
+	for _, c := range checked {
+		decided[c] = true
+	}
+	out := []string{}
+	for _, v := range violation {
+		if !decided[v] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// partitionProblems names each way a v2 source's checked_items and reviewed_by_hand fail to split its
+// violation_items: an item in both, in neither, or named but not a violation item, and a reviewed_by_hand that is not
+// the violation items minus the checked ones in order.
+func partitionProblems(src RuleSource) []string {
+	label := src.Kind + ":" + src.Ref
+	var out []string
+	inViolation := map[string]bool{}
+	for _, v := range src.ViolationItems {
+		inViolation[v] = true
+	}
+	checked := map[string]bool{}
+	for _, c := range src.CheckedItems {
+		checked[c] = true
+		if !inViolation[c] {
+			out = append(out, fmt.Sprintf("%s: checked_items item %s is not a violation item", label, c))
+		}
+	}
+	byHand := map[string]bool{}
+	for _, h := range src.ReviewedByHand {
+		byHand[h] = true
+		switch {
+		case !inViolation[h]:
+			out = append(out, fmt.Sprintf("%s: reviewed_by_hand item %s is not a violation item", label, h))
+		case checked[h]:
+			out = append(out, fmt.Sprintf("%s: %s is in both checked_items and reviewed_by_hand", label, h))
+		}
+	}
+	for _, v := range src.ViolationItems {
+		if !checked[v] && !byHand[v] {
+			out = append(out, fmt.Sprintf("%s: %s is in neither checked_items nor reviewed_by_hand", label, v))
+		}
+	}
+	if want := reviewedFor(src.ViolationItems, src.CheckedItems); strings.Join(want, ",") != strings.Join(src.ReviewedByHand, ",") {
+		out = append(out, fmt.Sprintf("%s: reviewed_by_hand is not violation_items minus checked_items, in order", label))
+	}
+	return out
 }
 
 // inScope reports whether p is one of the scope's paths or below one.

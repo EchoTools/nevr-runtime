@@ -1017,6 +1017,245 @@ func TestSchemaMatchesTheReportType(t *testing.T) {
 	}
 }
 
+// schemaV2Literal is the report version the tests below expect the command to write.
+const schemaV2Literal = "nevr-standards-audit/v2"
+
+// reportFields decodes a report as generic JSON: the tests below read the fields each schema version carries, with no
+// Go field a base build does not have.
+func reportFields(t *testing.T, data []byte) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("report is not JSON: %v", err)
+	}
+	return m
+}
+
+// sourcesOf returns the rule_sources entries of a decoded report.
+func sourcesOf(t *testing.T, m map[string]any) []map[string]any {
+	t.Helper()
+	list, ok := m["rule_sources"].([]any)
+	if !ok {
+		t.Fatalf("rule_sources is not a list: %v", m["rule_sources"])
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, v := range list {
+		out = append(out, v.(map[string]any))
+	}
+	return out
+}
+
+// sourceNamed returns the rule source of kind and ref, failing the test when the report has none.
+func sourceNamed(t *testing.T, m map[string]any, kind, ref string) map[string]any {
+	t.Helper()
+	for _, s := range sourcesOf(t, m) {
+		if s["kind"] == kind && s["ref"] == ref {
+			return s
+		}
+	}
+	t.Fatalf("no %s:%s rule source", kind, ref)
+	return nil
+}
+
+// listOf returns a JSON list of strings; a value that is absent, null or not a list of strings fails the test.
+func listOf(t *testing.T, where string, v any) []string {
+	t.Helper()
+	list, ok := v.([]any)
+	if !ok {
+		t.Fatalf("%s is not a list: %v", where, v)
+	}
+	out := []string{}
+	for _, x := range list {
+		s, ok := x.(string)
+		if !ok {
+			t.Fatalf("%s holds %v, not a string", where, x)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// numberOf returns an integer field of a decoded JSON object.
+func numberOf(t *testing.T, where string, m map[string]any, key string) int {
+	t.Helper()
+	f, ok := m[key].(float64)
+	if !ok {
+		t.Fatalf("%s.%s is absent or not a number: %v", where, key, m[key])
+	}
+	return int(f)
+}
+
+// editReport decodes data, applies edit to its generic form and encodes the result.
+func editReport(t *testing.T, data []byte, edit func(m map[string]any)) []byte {
+	t.Helper()
+	m := reportFields(t, data)
+	edit(m)
+	out, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestRuleSourcesRecordTheItemsNoRuleDecides holds a source's reviewed_by_hand to its violation items minus its checked
+// items, in order, on every source, and the summary's totals to the counts over all sources.
+func TestRuleSourcesRecordTheItemsNoRuleDecides(t *testing.T) {
+	repoDir, _ := fixture(t, withDocs(map[string]string{"src/runtime/combat/a.cpp": "int x;\n"}))
+	rep := runFixture(t, repoDir, "src/runtime/combat")
+	data, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := reportFields(t, data)
+	if m["schema"] != schemaV2Literal {
+		t.Fatalf("schema %v, want %s", m["schema"], schemaV2Literal)
+	}
+	for _, s := range sourcesOf(t, m) {
+		if _, ok := s["reviewed_by_hand"].([]any); !ok {
+			t.Errorf("%v:%v: reviewed_by_hand is absent or not a list", s["kind"], s["ref"])
+		}
+	}
+	adr := sourceNamed(t, m, "adr", "0034")
+	if got := listOf(t, "adr:0034 reviewed_by_hand", adr["reviewed_by_hand"]); strings.Join(got, ",") != "H3" {
+		t.Errorf("adr:0034 reviewed_by_hand = %v, want [H3] (violation H1,H2,H3; checked H1,H2)", got)
+	}
+	sum, ok := m["summary"].(map[string]any)
+	if !ok {
+		t.Fatalf("summary is not an object: %v", m["summary"])
+	}
+	if n := numberOf(t, "summary", sum, "items_checked"); n != 2 {
+		t.Errorf("summary.items_checked = %d, want 2 (ADR 0034 H1 and H2)", n)
+	}
+	if n := numberOf(t, "summary", sum, "items_by_hand"); n != 1 {
+		t.Errorf("summary.items_by_hand = %d, want 1 (ADR 0034 H3)", n)
+	}
+}
+
+// TestRealTreeRecordsTheItemsLeftToAReviewer holds the real tree at the base to the lists the issue names: ADR 0034's
+// H3 and H4, and ADR 0051's S2 to S5, are reviewed by hand.
+func TestRealTreeRecordsTheItemsLeftToAReviewer(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := repo{dir: root}
+	if _, err := r.resolve("HEAD"); err != nil {
+		t.Skipf("not run inside a checkout of the repository: %v", err)
+	}
+	rep, err := audit(r, "HEAD", "HEAD", []string{"src/runtime/combat"}, agentName, modelName, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := reportFields(t, data)
+	for ref, want := range map[string]string{"0034": "H3,H4", "0051": "S2,S3,S4,S5"} {
+		got := listOf(t, "adr:"+ref+" reviewed_by_hand", sourceNamed(t, m, "adr", ref)["reviewed_by_hand"])
+		if strings.Join(got, ",") != want {
+			t.Errorf("adr:%s reviewed_by_hand = %v, want %s", ref, got, want)
+		}
+	}
+}
+
+// TestValidateRefusesABrokenPartition refuses a v2 report whose checked_items and reviewed_by_hand do not partition
+// violation_items, or whose totals do not count them, and names the item at fault.
+func TestValidateRefusesABrokenPartition(t *testing.T) {
+	repoDir, _ := fixture(t, withDocs(map[string]string{"src/runtime/combat/a.cpp": "int x;\n"}))
+	rep := runFixture(t, repoDir, "src/runtime/combat")
+	good, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseReport(good); err != nil {
+		t.Fatalf("a built v2 report fails: %v", err)
+	}
+	setReviewed := func(items []any) func(m map[string]any) {
+		return func(m map[string]any) { sourceNamed(t, m, "adr", "0034")["reviewed_by_hand"] = items }
+	}
+	cases := map[string]struct {
+		data []byte
+		want string
+	}{
+		"item in both":         {editReport(t, good, setReviewed([]any{"H1", "H3"})), "H1 is in both"},
+		"item in neither":      {editReport(t, good, setReviewed([]any{})), "H3 is in neither"},
+		"unknown item":         {editReport(t, good, setReviewed([]any{"H3", "H9"})), "H9 is not a violation item"},
+		"wrong totals":         {editReport(t, good, func(m map[string]any) { m["summary"].(map[string]any)["items_by_hand"] = 2.0 }), "summary does not count"},
+		"reviewed absent":      {editReport(t, good, func(m map[string]any) { delete(sourceNamed(t, m, "adr", "0034"), "reviewed_by_hand") }), "adr:0034: reviewed_by_hand is absent"},
+		"items_checked absent": {editReport(t, good, func(m map[string]any) { delete(m["summary"].(map[string]any), "items_checked") }), "items_checked or items_by_hand is absent"},
+		"unknown checked item": {editReport(t, good, func(m map[string]any) { sourceNamed(t, m, "adr", "0034")["checked_items"] = []any{"H1", "H2", "H9"} }), "checked_items item H9 is not a violation item"},
+		"items_by_hand absent": {editReport(t, good, func(m map[string]any) { delete(m["summary"].(map[string]any), "items_by_hand") }), "items_checked or items_by_hand is absent"},
+	}
+	for name, c := range cases {
+		_, err := parseReport(c.data)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want one naming %q", name, err, c.want)
+		}
+	}
+}
+
+// TestV1ReportsAreReadByTheirOwnRules keeps the v1 baseline valid and diffable, refuses a v1 report that carries a v2
+// field, and says in a diff across versions that the schema versions differ.
+func TestV1ReportsAreReadByTheirOwnRules(t *testing.T) {
+	const baseline = "testdata/v1-baseline.json"
+	data, err := os.ReadFile(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseReport(data); err != nil {
+		t.Fatalf("the v1 baseline fails validation: %v", err)
+	}
+	var out, errb bytes.Buffer
+	if code := cmdValidate([]string{baseline}, &out, &errb); code != 0 {
+		t.Fatalf("validate of the v1 baseline: exit %d: %s", code, errb.String())
+	}
+	out.Reset()
+	if code := cmdDiff([]string{baseline, baseline}, &out, &errb); code != 0 || !strings.Contains(out.String(), "new=0 resolved=0 changed=0") {
+		t.Fatalf("diff of the v1 baseline with itself: exit %d: %s", code, out.String())
+	}
+	repoDir, _ := fixture(t, withDocs(map[string]string{"src/runtime/combat/a.cpp": "int x;\n"}))
+	v2data, err := json.Marshal(runFixture(t, repoDir, "src/runtime/combat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	v2path := filepath.Join(dir, "v2.json")
+	if err := os.WriteFile(v2path, v2data, fixtureFilePerm); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := cmdDiff([]string{baseline, v2path}, &out, &errb); code != 0 || !strings.Contains(out.String(), "the schema versions differ") {
+		t.Fatalf("diff of v1 against v2: exit %d, want 0 and a note that the schema versions differ: %s", code, out.String())
+	}
+	v1WithReviewed := editReport(t, data, func(m map[string]any) { sourcesOf(t, m)[0]["reviewed_by_hand"] = []any{} })
+	if _, err := parseReport(v1WithReviewed); err == nil || !strings.Contains(err.Error(), "reviewed_by_hand") {
+		t.Errorf("a v1 report with reviewed_by_hand: error %v, want one naming it", err)
+	}
+	v1WithItems := editReport(t, data, func(m map[string]any) { m["summary"].(map[string]any)["items_checked"] = 0.0 })
+	if _, err := parseReport(v1WithItems); err == nil || !strings.Contains(err.Error(), "summary items_checked and items_by_hand are not v1 fields") {
+		t.Errorf("a v1 report with items_checked: error %v, want one naming it", err)
+	}
+	v1WithByHand := editReport(t, data, func(m map[string]any) { m["summary"].(map[string]any)["items_by_hand"] = 0.0 })
+	if _, err := parseReport(v1WithByHand); err == nil || !strings.Contains(err.Error(), "summary items_checked and items_by_hand are not v1 fields") {
+		t.Errorf("a v1 report with items_by_hand alone: error %v, want one naming it", err)
+	}
+}
+
+// TestSchemaIsVersionTwo holds the checked-in schema to the version this command writes.
+func TestSchemaIsVersionTwo(t *testing.T) {
+	var schema map[string]any
+	if err := json.Unmarshal(reportSchema, &schema); err != nil {
+		t.Fatalf("report.schema.json is not JSON: %v", err)
+	}
+	if schema["$id"] != schemaV2Literal {
+		t.Errorf("schema $id %v, want %s", schema["$id"], schemaV2Literal)
+	}
+	if !strings.Contains(string(reportSchema), `"const": "`+schemaV2Literal+`"`) {
+		t.Errorf("the schema's schema field is not the const %s", schemaV2Literal)
+	}
+}
+
 // TestADR0038CoversOnlyLinesAddedAfterIt holds decision 1 and T1 to their scope: a hook or patch whose line was added
 // before ADR 0038's first commit gets no finding of either; one added after it does.
 func TestADR0038CoversOnlyLinesAddedAfterIt(t *testing.T) {

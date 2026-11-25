@@ -1,0 +1,2 @@
+{"component":"tools/cmd/standards-audit/testdata","dir":"tools/cmd/standards-audit/testdata"}
+{"file":"tools/cmd/standards-audit/testdata/v1-baseline.json","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}

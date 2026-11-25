@@ -8,7 +8,7 @@
 // run reads only git objects (nothing is checked out), applies the rule catalog (catalog.go) to every C and C++ file of
 // the scope that is not a test, and writes the report to its one place, $XDG_STATE_HOME/nevr-runtime/standards-audit/
 // (with $XDG_STATE_HOME at ~/.local/state when unset), named <rev 12>-<scope key>-<UTC time>.json, and prints the
-// path. The report's form is report.schema.json (version nevr-standards-audit/v1). A finding's id is a hash of its rule,
+// path. The report's form is report.schema.json (version nevr-standards-audit/v2). A finding's id is a hash of its rule,
 // its file, its site's code text and that text's ordinal in the file, so the same violation has the same id in every
 // run, and two runs on one rev and scope give the same ids and verdicts. Rule sources are read at -rules-rev (default:
 // -rev) and recorded with their blob ids and, for each ADR, its Status line and the "Finding a violation" items the
@@ -216,7 +216,7 @@ func audit(r repo, rev, rulesRev string, scope []string, agent, model string, no
 	return Report{
 		Schema: schemaID, Rev: full, RulesRev: fullRules, Scope: scope, GeneratedAt: now.Format(time.RFC3339),
 		Agent: agent, Model: model, Catalog: CatalogInfo{Version: catalogVersion, Rules: rules},
-		RuleSources: sources, FilesScanned: order, Findings: findings, Summary: summarize(findings, rules),
+		RuleSources: sources, FilesScanned: order, Findings: findings, Summary: summaryOf(findings, rules, sources, true),
 	}, nil
 }
 
@@ -386,11 +386,12 @@ func ruleSources(r repo, rev string) ([]RuleSource, error) {
 		default:
 			continue
 		}
+		src.ReviewedByHand = reviewedFor(src.ViolationItems, src.CheckedItems)
 		out = append(out, src)
 	}
 	for _, ru := range catalog {
 		if ru.Kind == kindRuling {
-			out = append(out, RuleSource{Kind: kindRuling, Ref: ru.Ref, Status: ru.Section, ViolationItems: []string{}, CheckedItems: []string{}})
+			out = append(out, RuleSource{Kind: kindRuling, Ref: ru.Ref, Status: ru.Section, ViolationItems: []string{}, CheckedItems: []string{}, ReviewedByHand: []string{}})
 		}
 	}
 	return out, nil

@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "nevr-standards-audit/v1",
-  "title": "standards-audit report, version 1",
+  "$id": "nevr-standards-audit/v2",
+  "title": "standards-audit report, version 2",
   "description": "One run of tools/cmd/standards-audit over a scope at a rev. The command writes it and its validate subcommand reads it; TestSchemaMatchesTheReportType holds this file to the Go types field for field.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "rev", "rules_rev", "scope", "generated_at", "agent", "model", "catalog", "rule_sources", "files_scanned", "findings", "summary"],
   "properties": {
-    "schema": {"const": "nevr-standards-audit/v1"},
+    "schema": {"const": "nevr-standards-audit/v2"},
     "rev": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit audited."},
     "rules_rev": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the rule sources were read at."},
     "scope": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Repository-relative paths, sorted."},
@@ -43,7 +43,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "ref", "path", "blob", "status", "status_line", "violation_items", "unlabelled_items", "checked_items"],
+        "required": ["kind", "ref", "path", "blob", "status", "status_line", "violation_items", "unlabelled_items", "checked_items", "reviewed_by_hand"],
         "properties": {
           "kind": {"enum": ["adr", "agents", "standard", "n-rule", "ruling"]},
           "ref": {"type": "string"},
@@ -53,7 +53,8 @@
           "status_line": {"type": "string", "description": "An ADR's Status line as written."},
           "violation_items": {"type": "array", "items": {"type": "string"}, "description": "An ADR's 'Finding a violation' item ids."},
           "unlabelled_items": {"type": "integer", "minimum": 0, "description": "Bullets of that section with no item id: not checked, and no id to name them by."},
-          "checked_items": {"type": "array", "items": {"type": "string"}, "description": "Those items a catalog rule decides; the rest are not checked."}
+          "checked_items": {"type": "array", "items": {"type": "string"}, "description": "Those items a catalog rule decides; the rest are not checked."},
+          "reviewed_by_hand": {"type": "array", "items": {"type": "string"}, "description": "The violation items no catalog rule decides, in the order of violation_items: violation_items minus checked_items. An empty array when every item is checked or the source has none; the answer lists these as not checked."}
         }
       }
     },
@@ -80,7 +81,7 @@
     "summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["findings", "violates", "compliant", "unverified", "live", "dead", "by_rule"],
+      "required": ["findings", "violates", "compliant", "unverified", "live", "dead", "by_rule", "items_checked", "items_by_hand"],
       "properties": {
         "findings": {"type": "integer"},
         "violates": {"type": "integer"},
@@ -88,6 +89,8 @@
         "unverified": {"type": "integer"},
         "live": {"type": "integer"},
         "dead": {"type": "integer"},
+        "items_checked": {"type": "integer", "minimum": 0, "description": "Over every rule source, the items a catalog rule checks (the sum of checked_items lengths)."},
+        "items_by_hand": {"type": "integer", "minimum": 0, "description": "Over every rule source, the items left to a reviewer (the sum of reviewed_by_hand lengths)."},
         "by_rule": {
           "type": "object",
           "additionalProperties": {
