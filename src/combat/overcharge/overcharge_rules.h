@@ -438,4 +438,114 @@ class OverchargeRules {
   std::array<Player, kMaxPeers> players_{};
 };
 
+// ---- POWER BOOST's cheat death, the boosted shooter's bonus, the self-damage cost and the client's outgoing bonus
+//
+// The pure rules of src/runtime/combat/powerboost.cpp (its header comment, and Hooked_Damage, WouldKill, Survivable,
+// SelfDamageTick and Hooked_Send). A rule takes values: a damageable's Vitals, the times, and the window and amounts a binding
+// loaded. The constants below are the shipped stock tuning; each names its source at its declaration.
+
+// ability_properties.buff in src/core/combat_balance/balance_values.h, the values shipped_settings.h maps to PowerBoost.ini
+// [buff] and [rez].
+inline constexpr std::uint64_t kCheatDeathSeconds = 5;     // cheat_death_seconds (balance_values.h:68)
+inline constexpr std::uint64_t kCheatDeathWindowMs = kCheatDeathSeconds * kMsPerSecond;
+inline constexpr float kBodyBonusDamage = 1.0f;            // damage_bonus_body (balance_values.h:65)
+inline constexpr float kHeadBonusDamage = 2.0f;            // damage_bonus_head (balance_values.h:66)
+inline constexpr int kHeadBodyPart = 5;                    // head_body_part (balance_values.h:67)
+inline constexpr float kSelfDamagePerTick = 5.0f;          // self_damage_per_tick (balance_values.h:72)
+inline constexpr std::uint64_t kSelfDamageTickSeconds = 1; // self_damage_tick_seconds (balance_values.h:73, 1.0)
+inline constexpr std::uint64_t kSelfDamageTickMs = kSelfDamageTickSeconds * kMsPerSecond;
+inline constexpr bool kSelfDamageLethal = false;           // self_damage_lethal (balance_values.h:74)
+// A survivable hit leaves at least this much health (powerboost.cpp Survivable: "the largest damage that leaves at least 1 health").
+inline constexpr float kHealthFloor = 1.0f;
+
+// A damageable's health state as the rule reads it: the shield and health it holds, and whether it is dead or its shield is down.
+// The binding reads them from the damageable's record (powerboost.cpp WouldKill: the record's flag byte, its shield and health).
+struct Vitals {
+  float shield = 0;
+  float health = 0;
+  bool dead = false;
+  bool shieldDown = false;
+};
+
+// Would `damage` kill? The shield takes the hit first; health sees the rest once the shield is down or the hit is at least twice
+// the shield (powerboost.cpp WouldKill).
+inline bool WouldKill(const Vitals& v, float damage) {
+  if (v.dead || v.health <= 0) return false;
+  const bool big = damage >= v.shield + v.shield;
+  float toHealth = 0;
+  bool reaches = false;
+  if (v.shield > 0) {
+    toHealth = big ? damage - v.shield : 0;
+    reaches = v.shieldDown || big;
+  } else {
+    toHealth = damage;
+    reaches = v.shieldDown;
+  }
+  return reaches && v.health - toHealth <= 0;
+}
+
+// The largest damage that leaves at least kHealthFloor health (powerboost.cpp Survivable).
+inline float Survivable(const Vitals& v, float damage) {
+  const float keep = v.health - kHealthFloor > 0 ? v.health - kHealthFloor : 0;
+  const float most = (v.shield > 0 ? v.shield : 0) + keep;
+  return damage < most ? damage : most;
+}
+
+// Cheat death holds for a linked teammate whose buff carries the rez, from the first link of the use, until firstLinkMs + windowMs
+// (powerboost.cpp AddBuff's rez_until and Hooked_Damage's grace check). A link that broke has lost its rez buff, so it does not hold.
+inline bool CheatDeathHolds(bool rezBuff, std::uint64_t nowMs, std::uint64_t firstLinkMs, std::uint64_t windowMs) {
+  return rezBuff && nowMs < firstLinkMs + windowMs;
+}
+
+// The damage a hit deals while cheat death holds: a hit that would kill leaves the target at kHealthFloor health (Survivable); any
+// other hit is unchanged (powerboost.cpp Hooked_Damage).
+inline float CheatDeathDamage(const Vitals& v, float damage, bool cheatDeathHolds) {
+  if (!cheatDeathHolds || !WouldKill(v, damage)) return damage;
+  return Survivable(v, damage);
+}
+
+// The boosted shooter's bonus: a gun hit by a boosted shooter adds the body amount, or the head amount on the head part, before
+// the target's own reduction and cheat death. Nothing is added to a hit of no damage, to a hit that is not from a gun, or from a
+// shooter that is not boosted (powerboost.cpp Hooked_Damage).
+inline float ShooterBonusDamage(float damage, bool boosted, bool gun, int bodyPart) {
+  if (damage <= 0 || !boosted || !gun) return damage;
+  return damage + (bodyPart == kHeadBodyPart ? kHeadBonusDamage : kBodyBonusDamage);
+}
+
+// The damage one self-cost tick takes from the user: the tick's amount, but never the last point of health unless the cost is lethal
+// (then the tick is clamped by Survivable). A dead user takes none, so the cost ends with the use (powerboost.cpp SelfDamageTick).
+inline float SelfCostDamage(const Vitals& v, float cost, bool lethal) {
+  if (v.dead) return 0;
+  if (!lethal && WouldKill(v, cost)) return Survivable(v, cost);
+  return cost;
+}
+
+// A tick is due at nowMs while the cost runs: from nextMs, and before untilMs (powerboost.cpp SelfDamageTick).
+inline bool SelfCostTickDue(std::uint64_t nowMs, std::uint64_t nextMs, std::uint64_t untilMs) {
+  return nowMs >= nextMs && nowMs < untilMs;
+}
+
+// The tick after one taken at nowMs: tickMs after the last due time, and never a burst after a hitch (powerboost.cpp SelfDamageTick).
+inline std::uint64_t NextSelfCostTickMs(std::uint64_t nowMs, std::uint64_t nextMs, std::uint64_t tickMs) {
+  std::uint64_t next = nextMs + tickMs;
+  if (next <= nowMs) next = nowMs + tickMs;
+  return next;
+}
+
+// The bonus a boosted client's own outgoing hit gets. The port has none, and its starting value is the port's decision: 0 by
+// construction, with no settings value that a later read could overwrite. powerboost.cpp starts g_damage_bonus at 0.25 (line 145)
+// and only ReadIni zeroes it; when the cone's prologue checks fail ReadIni never runs, so a boosted hit is multiplied by 1.25
+// (#2834). The rule takes no settings argument, so no read can set the bonus.
+inline constexpr float kClientDamageBonus = 0.0f;
+
+struct ClientBonus {
+  float bonus = kClientDamageBonus;
+};
+
+// A boosted client's outgoing amount: multiplied by (1 + bonus) when boosted, and unchanged otherwise.
+inline float ClientBoostedAmount(float amount, bool boosted, const ClientBonus& client) {
+  if (!boosted) return amount;
+  return amount * (1.0f + client.bonus);
+}
+
 }  // namespace nevr_combat::overcharge

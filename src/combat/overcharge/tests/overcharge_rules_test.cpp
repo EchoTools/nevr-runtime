@@ -624,4 +624,219 @@ TEST(OverchargeRule, AClaimedSlotGivesTheEvictedPeersLinksNothing) {
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kNoWindowMs), 0U);
 }
 
+// ---- POWER BOOST's cheat death, bonus, self-cost and client bonus (overcharge_rules.h, from powerboost.cpp)
+
+constexpr float kNoShield = 0.0f;
+constexpr float kShield = 30.0f;
+constexpr float kFullHealth = 100.0f;
+constexpr float kShieldedHealth = 50.0f;
+constexpr float kLethalHit = 150.0f;      // kills a shield-down target at full health
+constexpr float kSmallHit = 10.0f;
+constexpr float kBreakingHit = 100.0f;    // at least twice the shield, and kills 50 health behind 30 shield
+constexpr float kShieldOnlyHit = 40.0f;   // below twice the shield: the shield takes all of it
+constexpr float kLowHealth = 3.0f;        // a self-cost tick of kSelfDamagePerTick kills this
+constexpr float kExactHealth = 5.0f;      // equal to one self-cost tick, so the tick kills
+constexpr float kHitDamage = 20.0f;       // a gun hit before the bonus
+constexpr float kBodyAmount = 1.0f;       // the body amount the test expects (the shipped damage_bonus_body)
+constexpr float kHeadAmount = 2.0f;       // the head amount the test expects (the shipped damage_bonus_head)
+constexpr int kBodyPart = 1;              // any part that is not the head part
+constexpr float kNoDamage = 0.0f;
+constexpr float kNegativeDamage = -5.0f;
+constexpr std::uint64_t kOneMs = 1;
+constexpr std::uint64_t kHitchMs = 5000;
+constexpr std::uint64_t kMidTickMs = 500;   // half a self-cost tick past the start
+// The shipped values the rules' constants name, pinned here so a changed constant fails by name.
+constexpr std::uint64_t kShippedCheatDeathSeconds = 5;
+constexpr float kShippedBodyBonus = 1.0f;
+constexpr float kShippedHeadBonus = 2.0f;
+constexpr int kShippedHeadPart = 5;
+constexpr float kShippedSelfDamagePerTick = 5.0f;
+constexpr std::uint64_t kShippedSelfTickSeconds = 1;
+// The three flags of a bonus case, one bit each, and every combination of them.
+constexpr int kBoostedBit = 1;
+constexpr int kGunBit = 2;
+constexpr int kHeadBit = 4;
+constexpr int kAllBits = 7;
+constexpr float kClientAmount = 10.0f;
+// The bonus a settings table names in the fake: the g_damage_bonus start value of powerboost.cpp:145.
+constexpr float kNamedSettingsBonus = 0.25f;
+constexpr float kSurvivingHealth = 80.0f;   // a breaking hit of kBreakingHit leaves this much health standing
+constexpr float kNegativeShield = -5.0f;
+constexpr float kTestBonus = 0.5f;          // a nonzero bonus handed to the rule, to show its own arithmetic
+
+// A damageable's state for a case: the shield and health it holds, its dead flag and its shield-down flag.
+oc::Vitals MakeVitals(float shield, float health, bool dead, bool shieldDown) {
+  oc::Vitals v;
+  v.shield = shield;
+  v.health = health;
+  v.dead = dead;
+  v.shieldDown = shieldDown;
+  return v;
+}
+
+TEST(OverchargePowerBoostPins, TheShippedBuffValuesAreTheBalanceValues) {
+  EXPECT_EQ(oc::kCheatDeathSeconds, kShippedCheatDeathSeconds);
+  EXPECT_FLOAT_EQ(oc::kBodyBonusDamage, kShippedBodyBonus);
+  EXPECT_FLOAT_EQ(oc::kHeadBonusDamage, kShippedHeadBonus);
+  EXPECT_EQ(oc::kHeadBodyPart, kShippedHeadPart);
+  EXPECT_FLOAT_EQ(oc::kSelfDamagePerTick, kShippedSelfDamagePerTick);
+  EXPECT_EQ(oc::kSelfDamageTickSeconds, kShippedSelfTickSeconds);
+  EXPECT_FALSE(oc::kSelfDamageLethal);
+  EXPECT_FLOAT_EQ(oc::kHealthFloor, 1.0f);
+}
+
+TEST(OverchargeCheatDeath, TheWindowHoldsFromTheFirstLinkForTheShippedSeconds) {
+  EXPECT_TRUE(oc::CheatDeathHolds(true, kStartMs, kStartMs, oc::kCheatDeathWindowMs));
+  EXPECT_TRUE(oc::CheatDeathHolds(true, kStartMs + oc::kCheatDeathWindowMs - kOneMs, kStartMs, oc::kCheatDeathWindowMs));
+  EXPECT_FALSE(oc::CheatDeathHolds(true, kStartMs + oc::kCheatDeathWindowMs, kStartMs, oc::kCheatDeathWindowMs));
+  EXPECT_FALSE(oc::CheatDeathHolds(false, kStartMs, kStartMs, oc::kCheatDeathWindowMs));
+}
+
+TEST(OverchargeCheatDeath, ALethalHitLeavesOneHealthInsideTheWindowAndKillsAfterIt) {
+  const oc::Vitals target = MakeVitals(kNoShield, kFullHealth, false, true);
+  ASSERT_TRUE(oc::WouldKill(target, kLethalHit));
+  const bool inside = oc::CheatDeathHolds(true, kStartMs, kStartMs, oc::kCheatDeathWindowMs);
+  const float left = oc::CheatDeathDamage(target, kLethalHit, inside);
+  EXPECT_FLOAT_EQ(kFullHealth - left, oc::kHealthFloor);
+  const bool after = oc::CheatDeathHolds(true, kStartMs + oc::kCheatDeathWindowMs, kStartMs, oc::kCheatDeathWindowMs);
+  EXPECT_FALSE(after);
+  const float killed = oc::CheatDeathDamage(target, kLethalHit, after);
+  EXPECT_FLOAT_EQ(killed, kLethalHit);
+  EXPECT_TRUE(oc::WouldKill(target, killed));
+}
+
+TEST(OverchargeCheatDeath, ANonLethalHitIsUnchangedInsideTheWindow) {
+  const oc::Vitals target = MakeVitals(kNoShield, kFullHealth, false, true);
+  EXPECT_FLOAT_EQ(oc::CheatDeathDamage(target, kSmallHit, true), kSmallHit);
+  // A hit that does not reach health is unchanged even when it is above the survivable amount.
+  const oc::Vitals standing = MakeVitals(kNoShield, kFullHealth, false, false);
+  EXPECT_FLOAT_EQ(oc::CheatDeathDamage(standing, kLethalHit, true), kLethalHit);
+}
+
+TEST(OverchargeCheatDeath, ATargetAtNoHealthIsNotKilledAgain) {
+  const oc::Vitals spent = MakeVitals(kNoShield, kNoDamage, false, true);
+  EXPECT_FALSE(oc::WouldKill(spent, kNoDamage));
+}
+
+TEST(OverchargeCheatDeath, AHitOfExactlyTwiceTheShieldReachesHealth) {
+  const oc::Vitals target = MakeVitals(kShield, kLowHealth, false, false);
+  EXPECT_TRUE(oc::WouldKill(target, kShield + kShield));
+}
+
+TEST(OverchargeCheatDeath, ABreakingHitThatLeavesHealthStandingDoesNotKill) {
+  const oc::Vitals target = MakeVitals(kShield, kSurvivingHealth, false, false);
+  EXPECT_FALSE(oc::WouldKill(target, kBreakingHit));
+}
+
+TEST(OverchargeCheatDeath, ASurvivableAmountNeverCountsANegativeShield) {
+  const oc::Vitals target = MakeVitals(kNegativeShield, kShieldedHealth, false, true);
+  EXPECT_FLOAT_EQ(oc::Survivable(target, kLethalHit), kShieldedHealth - oc::kHealthFloor);
+}
+
+TEST(OverchargeCheatDeath, ABreakingHitLeavesTheShieldAndOneHealth) {
+  const oc::Vitals target = MakeVitals(kShield, kShieldedHealth, false, false);
+  ASSERT_TRUE(oc::WouldKill(target, kBreakingHit));
+  const float left = oc::CheatDeathDamage(target, kBreakingHit, true);
+  EXPECT_FLOAT_EQ(left, kShield + kShieldedHealth - oc::kHealthFloor);
+  EXPECT_FLOAT_EQ((kShieldedHealth) - (left - kShield), oc::kHealthFloor);
+}
+
+TEST(OverchargeCheatDeath, AHitTheShieldTakesWholeNeverReachesHealthAndIsUnchanged) {
+  const oc::Vitals target = MakeVitals(kShield, kShieldedHealth, false, false);
+  EXPECT_FALSE(oc::WouldKill(target, kShieldOnlyHit));
+  EXPECT_FLOAT_EQ(oc::CheatDeathDamage(target, kShieldOnlyHit, true), kShieldOnlyHit);
+}
+
+TEST(OverchargeCheatDeath, ADeadTargetIsNotKilledByTheWindowsRule) {
+  const oc::Vitals dead = MakeVitals(kNoShield, kFullHealth, true, true);
+  EXPECT_FLOAT_EQ(oc::CheatDeathDamage(dead, kLethalHit, true), kLethalHit);
+}
+
+TEST(OverchargeBonus, ABoostedGunHitAddsTheBodyOrHeadAmountAndNothingElse) {
+  for (int mask = 0; mask <= kAllBits; ++mask) {
+    SCOPED_TRACE(testing::Message() << "flags mask " << mask);
+    const bool boosted = (mask & kBoostedBit) != 0;
+    const bool gun = (mask & kGunBit) != 0;
+    const bool head = (mask & kHeadBit) != 0;
+    const int part = head ? oc::kHeadBodyPart : kBodyPart;
+    const float want = boosted && gun ? kHitDamage + (head ? kHeadAmount : kBodyAmount) : kHitDamage;
+    EXPECT_FLOAT_EQ(oc::ShooterBonusDamage(kHitDamage, boosted, gun, part), want);
+  }
+}
+
+TEST(OverchargeBonus, NoDamageOrANegativeHitGetsNoBonus) {
+  EXPECT_FLOAT_EQ(oc::ShooterBonusDamage(kNoDamage, true, true, oc::kHeadBodyPart), kNoDamage);
+  EXPECT_FLOAT_EQ(oc::ShooterBonusDamage(kNegativeDamage, true, true, oc::kHeadBodyPart), kNegativeDamage);
+}
+
+TEST(OverchargeSelfCost, TheTickTakesTheTickAmountWhileTheUserIsWell) {
+  const oc::Vitals user = MakeVitals(kNoShield, kFullHealth, false, true);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(user, oc::kSelfDamagePerTick, oc::kSelfDamageLethal), oc::kSelfDamagePerTick);
+}
+
+TEST(OverchargeSelfCost, TheTickNeverTakesTheLastPointUnlessLethal) {
+  const oc::Vitals user = MakeVitals(kNoShield, kLowHealth, false, true);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(user, oc::kSelfDamagePerTick, false), kLowHealth - oc::kHealthFloor);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(user, oc::kSelfDamagePerTick, true), oc::kSelfDamagePerTick);
+}
+
+TEST(OverchargeSelfCost, ATickThatExactlyKillsIsClampedUnlessLethal) {
+  const oc::Vitals user = MakeVitals(kNoShield, kExactHealth, false, true);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(user, oc::kSelfDamagePerTick, false), kExactHealth - oc::kHealthFloor);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(user, oc::kSelfDamagePerTick, true), oc::kSelfDamagePerTick);
+}
+
+TEST(OverchargeSelfCost, ADeadUserTakesNoTick) {
+  const oc::Vitals dead = MakeVitals(kNoShield, kFullHealth, true, true);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(dead, oc::kSelfDamagePerTick, false), kNoDamage);
+  EXPECT_FLOAT_EQ(oc::SelfCostDamage(dead, oc::kSelfDamagePerTick, true), kNoDamage);
+}
+
+TEST(OverchargeSelfCost, TicksAreDueFromTheirTimeUntilTheCostEnds) {
+  EXPECT_TRUE(oc::SelfCostTickDue(kStartMs, kStartMs, kStartMs + oc::kSelfDamageTickMs));
+  EXPECT_FALSE(oc::SelfCostTickDue(kStartMs - kOneMs, kStartMs, kStartMs + oc::kSelfDamageTickMs));
+  EXPECT_FALSE(oc::SelfCostTickDue(kStartMs + oc::kSelfDamageTickMs, kStartMs, kStartMs + oc::kSelfDamageTickMs));
+}
+
+TEST(OverchargeSelfCost, TheNextTickIsOneTickLaterAndNeverABurstAfterAHitch) {
+  EXPECT_EQ(oc::NextSelfCostTickMs(kStartMs, kStartMs, oc::kSelfDamageTickMs), kStartMs + oc::kSelfDamageTickMs);
+  EXPECT_EQ(oc::NextSelfCostTickMs(kStartMs + kHitchMs, kStartMs, oc::kSelfDamageTickMs),
+            kStartMs + kHitchMs + oc::kSelfDamageTickMs);
+  // A tick due a little before now, with the next due time still ahead of now: the next is the due time plus one tick.
+  EXPECT_EQ(oc::NextSelfCostTickMs(kStartMs + kMidTickMs, kStartMs, oc::kSelfDamageTickMs), kStartMs + oc::kSelfDamageTickMs);
+  // A tick due exactly now is taken, and the next one is a tick after now.
+  EXPECT_EQ(oc::NextSelfCostTickMs(kStartMs + oc::kSelfDamageTickMs, kStartMs, oc::kSelfDamageTickMs),
+            kStartMs + oc::kSelfDamageTickMs + oc::kSelfDamageTickMs);
+}
+
+TEST(OverchargeClient, TheClientBonusStartsAtZeroByConstruction) {
+  const oc::ClientBonus client;
+  EXPECT_FLOAT_EQ(client.bonus, 0.0f);
+  EXPECT_FLOAT_EQ(oc::kClientDamageBonus, 0.0f);
+}
+
+TEST(OverchargeClient, ABoostedHitIsMultipliedByTheBonusItIsHandedAndNoOther) {
+  const oc::ClientBonus client{kTestBonus};
+  EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kClientAmount, true, client), kClientAmount + kClientAmount * kTestBonus);
+  EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kClientAmount, false, client), kClientAmount);
+}
+
+TEST(OverchargeClient, NoSettingsReadLeavesABoostedHitUnchanged) {
+  const oc::ClientBonus client;
+  EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kClientAmount, true, client), kClientAmount);
+  EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kNoDamage, true, client), kNoDamage);
+}
+
+TEST(OverchargeClient, ASettingsReadNamingABonusStillLeavesTheHitUnchanged) {
+  // A fake settings table names a bonus of 0.25 (the value g_damage_bonus starts at); the port's rule takes no settings argument,
+  // so the bonus the rule applies stays the port's own zero.
+  struct FakeSettings {
+    float damageBonus = kNamedSettingsBonus;
+  };
+  const FakeSettings named;
+  const oc::ClientBonus client;
+  EXPECT_FLOAT_EQ(named.damageBonus, kNamedSettingsBonus);
+  EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kClientAmount, true, client), kClientAmount);
+}
+
 }  // namespace
