@@ -12,7 +12,9 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "runtime/combat/drone_script.h"
@@ -293,4 +295,28 @@ TEST(DroneScript, DispatchWrapperRecordsAndHandsTheStockDispatcherItsRegisters) 
     EXPECT_EQ(ctx_value, static_cast<std::uint64_t>(U64(token + drone::kTokenLastCtx)));
     EXPECT_EQ(kFirstCount, U32(token + drone::kTokenNodesRun));
     drone::SetTokenForTest(nullptr);
+}
+
+// The four detonator functions the port calls are the shipped detonator's bytes at their RVAs. The shipped script is
+// mapped read-only (LoadLibraryEx with DONT_RESOLVE_DLL_REFERENCES: no DllMain, no import resolved, nothing run), and each
+// pin is compared with the mapped bytes at base + RVA. The pins hold position-independent code, so the mapping's base does
+// not matter. NEVR_SHIPPED_SCRIPTS_DIR names the directory holding 190ed14fe3da5ed1.dll (bin/win10/scripts of an install);
+// unset, the test is skipped.
+TEST(DroneScript, DetonatorPinsAreTheShippedBytes) {
+  const char* dir = std::getenv("NEVR_SHIPPED_SCRIPTS_DIR");
+  if (dir == nullptr || *dir == '\0') GTEST_SKIP() << "NEVR_SHIPPED_SCRIPTS_DIR is not set";
+  const std::string path = std::string(dir) + "/190ed14fe3da5ed1.dll";
+  HMODULE mod = LoadLibraryExA(path.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+  ASSERT_NE(nullptr, mod) << "cannot map " << path << " (error " << GetLastError() << ")";
+  const auto* base = reinterpret_cast<const std::uint8_t*>(mod);
+  EXPECT_TRUE(drone::PinnedBytesMatch(base + drone::kSpawnCtorRva, pins::kSpawnCtorPin, pins::kSpawnCtorPinLen))
+      << "SPAWNPARTICLEEFFECTNODE constructor at RVA " << drone::kSpawnCtorRva;
+  EXPECT_TRUE(drone::PinnedBytesMatch(base + drone::kSpawnExecRva, pins::kSpawnExecPin, pins::kSpawnExecPinLen))
+      << "SPAWNPARTICLEEFFECTNODE Execute at RVA " << drone::kSpawnExecRva;
+  EXPECT_TRUE(drone::PinnedBytesMatch(base + drone::kSoundCtorRva, pins::kSoundCtorPin, pins::kSoundCtorPinLen))
+      << "PLAYSOUNDNODE constructor at RVA " << drone::kSoundCtorRva;
+  EXPECT_TRUE(drone::PinnedBytesMatch(base + drone::kSoundExecRva, pins::kSoundExecPin, pins::kSoundExecPinLen))
+      << "PLAYSOUNDNODE Execute at RVA " << drone::kSoundExecRva;
+  EXPECT_TRUE(drone::DetonatorPinned(base));
+  FreeLibrary(mod);
 }
