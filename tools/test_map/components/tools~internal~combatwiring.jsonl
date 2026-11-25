@@ -6,6 +6,7 @@
 {"file":"tools/internal/combatwiring/dronemuzzle_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/ec_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/ecfx_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
+{"file":"tools/internal/combatwiring/equip_init_owner_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/match_type_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/powerboost_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}
 {"file":"tools/internal/combatwiring/server_features_test.go","tests":["go:internal/combatwiring","go:internal/questwiring"]}

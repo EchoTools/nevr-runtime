@@ -15,7 +15,7 @@
 namespace nevr_combat_equipment::equip_init {
 namespace {
 
-// The game's signature, as veilnet.cpp's equipinit_fn and the decompilation of FUN_140cf5e60 give it.
+// The game's signature, as the decompilation of FUN_140cf5e60 gives it.
 using EquipInitFn = std::uint64_t(__fastcall*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t*, std::uint32_t);
 
 SRWLOCK g_lock = SRWLOCK_INIT;  // guards g_target and the install / removal

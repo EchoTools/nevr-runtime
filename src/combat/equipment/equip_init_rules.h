@@ -1,7 +1,7 @@
 // equip_init_rules.h: the decisions of the EquipInit observer (seam S52), with no game memory and no hook manager.
 // The pins are equip_init_targets.h; the platform half that installs the detour and reads game memory is equip_init.h.
 // Ported from he_is_the_cat's plugin/veilnet.cpp (heisthecat31/EchoCombat, branch nevr-pack, c3ff4b54), as the runtime
-// carries it in src/runtime/combat/veilnet.cpp: HookedEquipInit, LocalEntry and the local test of FilterSlot, re-expressed
+// carries it in src/runtime/combat/veilnet.cpp: OnEquipInit (the observer's sink), LocalEntry and the local test of FilterSlot, re-expressed
 // from a read, not copied.
 //
 // Two decisions:
@@ -173,8 +173,8 @@ bool IsLocalSlotSet(const LocalEquipment& state, std::uint64_t component, std::u
 // The selected tac mod the local player's record holds after EquipInit ran (ADR 0051 rule 1: equipment state, not a log line).
 // It reads the record through the release's reader (nevr_equipment_refire::RecordValue, which bounds-checks the handle); a call that
 // did not fill this machine's own player names no selection. nullopt: no selection from this call; a value is the selection, and 0
-// a selection of none. Inert until the cutover: at the cutover it replaces SelectionAfterInit (defined below, live since the release
-// commit c434b9dcc) and its call in veilnet.cpp's HookedEquipInit, and from then ADR 0039 has one owner (nevr-pm ruling, S-EQUIP).
+// a selection of none. Not called: the B1 cutover (#2876) keeps SelectionAfterInit (defined below) as the live rule, and this read waits on the question
+// below.
 // NOT ESTABLISHED: that `fact.index` is a full handle whose high word is the table's generation. The live rule masks to the low
 // word (veilnet.cpp LocalEntry). A cutover that keeps this read must first establish the fifth argument's value (see
 // equip_init_targets.h, THE FUNCTION).
@@ -190,7 +190,7 @@ std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, Read&& read)
 
 // The selection a later slot setter makes on this machine's own player: the tac mod setter on the kept system, with the local
 // player's handle, sets `item`. nullopt: not this machine's own tac mod pick (another slot, another system, another player, or no
-// system kept yet); a value is the pick, and 0 is a clear. Inert until the cutover, as above.
+// system kept yet); a value is the pick, and 0 is a clear. Not called (see above).
 template <typename ReadRecordIndex>
 std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state, nevr_equipment_refire::Slot slot,
                                                     std::uint64_t component, std::uint32_t handle, std::uint64_t item,

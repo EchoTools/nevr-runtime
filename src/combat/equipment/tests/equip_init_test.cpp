@@ -275,7 +275,7 @@ TEST_F(EquipInitBinding, AChangedPrologueInstallsNothingAndSaysWhy) {
   EXPECT_TRUE(g_facts.empty()) << "no detour ran";
 }
 
-// Overlap: the runtime already hooked these bytes (VeilNet's detour, today). The write gate refuses, nothing is written.
+// Overlap: another owner already hooked these bytes. The write gate refuses, nothing is written.
 TEST_F(EquipInitBinding, ARangeTheRuntimeAlreadyOwnsInstallsNothing) {
   nevr_hook_guard::Record(Target(), "VeilNetEquipInit");
   EXPECT_FALSE(ei::Install(Base(), &Sink));

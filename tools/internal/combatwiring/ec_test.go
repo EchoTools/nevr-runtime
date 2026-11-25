@@ -127,9 +127,10 @@ func TestTheUseWatcherGoesThroughTheHeader(t *testing.T) {
 func TestTheSelectionIsReadFromTheRecordNotTheLog(t *testing.T) {
 	t.Parallel()
 	src := code(t, veilnet)
-	ordered(t, "HookedEquipInit", body(t, src, "uint64_t __fastcall HookedEquipInit(uint64_t cs, uint64_t entry, uint64_t data, uint64_t *ref, uint32_t index) {"),
-		"if (LocalEntry(cs, &idx, &e) && idx == (index & 0xffff)) {",
-		"const nevr_combat_equipment::equip_init::Fact own{cs, index, r, true};",
+	ordered(t, "OnEquipInit", body(t, src, "void OnEquipInit(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {"),
+		"if (LocalEntry(fact.cs, &idx, &e) && idx == (fact.index & 0xffff)) {",
+		"g_equip_cs = fact.cs;",
+		"const nevr_combat_equipment::equip_init::Fact own{fact.cs, fact.index, fact.result, true};",
 		"PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(",
 		"own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));")
 	for _, gone := range []string{"SawLog", "HookSelectionLogs", "FindProfileLogger", "kLogModules", "HookedLog"} {

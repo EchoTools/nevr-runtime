@@ -2,7 +2,7 @@
 // Each value says where it was read and its grade:
 //   FACT: read in the ReVault raw disassembly of echovr.exe (project echovr, binary echovr.exe), instruction by
 //     instruction, with revault_function (reconstruction_packet) on 2026-11-23. The same 24 bytes are the check the
-//     existing owner of this VA makes (src/runtime/combat/veilnet.cpp, kEquipInitHead, EQUIP_INIT_RVA).
+//     binding makes before it installs (src/combat/equipment/equip_init.cpp).
 //   INFERRED: reasoned from reads; the basis is named beside the value.
 //   NOT ESTABLISHED: not read. Nothing may use it until it is. The PE file itself was not read (no game install in this
 //     tree), so the bytes are FACT from ReVault's copy of the binary, not from the PE file on disk.
@@ -39,7 +39,7 @@ namespace nevr_combat_equipment {
 // The image base of echovr.exe (AGENTS.md "Reverse engineering": ImageBase 0x140000000). FACT.
 inline constexpr std::uint64_t kImageBase = 0x140000000;
 
-// EquipInit's RVA. FACT: ReVault VA 0x140cf5e60 = base + 0xcf5e60; the same constant is veilnet.cpp's EQUIP_INIT_RVA.
+// EquipInit's RVA. FACT: ReVault VA 0x140cf5e60 = base + 0xcf5e60; the same constant is the RVA the binding installs at.
 inline constexpr std::uint64_t kEquipInitRva = 0xCF5E60;
 inline constexpr std::uint64_t kEquipInitVa = kImageBase + kEquipInitRva;
 

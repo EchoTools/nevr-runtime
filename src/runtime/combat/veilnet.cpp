@@ -76,6 +76,7 @@
 #include "runtime/combat/payload_speed_rules.h"  // nEVR port (#2242): PAYLOAD SPEED, the payload PAUSE rule, the third row's text
 #include "combat/legacy_wire/send_gate_rules.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
 #include "combat/equipment/equip_init_rules.h"  // brief 18 (P2): the selection read from the record's tac mod slot
+#include "combat/equipment/equip_init.h"  // #2876 (B1): the one owner of EquipInit's address (ADR 0039)
 #include "runtime/compat/server_features.h"  // nEVR port (#2333): what the current server states
 #include "runtime/lifecycle/arena_round_time.h"  // nEVR port (#2289): the stored session game type
 #include "runtime/hook/process_memory.h"  // nEVR port: byte patches recorded
@@ -1910,12 +1911,7 @@ constexpr uintptr_t kSetSlotRva[3] = {0xD498E0, 0xD43F00, 0xD45990};   // weapon
 constexpr uint32_t kSlotOffset[3] = {0x18, 0x20, 0x28};
 const uint8_t kSetSlotHead[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83,
                                 0xec, 0x20, 0x48, 0x8b, 0x81, 0xc8, 0x00, 0x00, 0x00};
-using equipinit_fn = uint64_t(__fastcall *)(uint64_t, uint64_t, uint64_t, uint64_t *, uint32_t);
-constexpr uintptr_t EQUIP_INIT_RVA = 0xCF5E60;
-const uint8_t kEquipInitHead[] = {0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55,
-                                  0x41, 0x56, 0x41, 0x57, 0x48, 0x8b, 0xec, 0x48, 0x83, 0xec, 0x58};
 setslot_fn g_real_slot[3];
-equipinit_fn g_real_equip_init;
 volatile uint64_t g_equip_cs;                   // the system the local player's entry is in
 uint64_t g_asked[3];                            // a newer item swapped out per slot (given back when off)
 volatile LONG g_classic_applied = -1;           // the rule the local player's gun was last set for (-1: none yet)
@@ -1972,23 +1968,23 @@ uint64_t FilterSlot(int I, void *component, uint32_t idx, uint64_t item) {
     return swap ? swap : item;
 }
 
-uint64_t __fastcall HookedEquipInit(uint64_t cs, uint64_t entry, uint64_t data, uint64_t *ref, uint32_t index) {
-    uint64_t r = g_real_equip_init(cs, entry, data, ref, index);
+// EquipInit's observer (the port's binding, equip_init.h): the binding calls the game's EquipInit, then hands the call's fact here.
+// This is what the detour did after the original returned. The original's result is fact.result; nothing here calls it.
+void OnEquipInit(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {
     uint32_t idx;
     uint8_t *e;
-    if (LocalEntry(cs, &idx, &e) && idx == (index & 0xffff)) {     // this machine's own player
-        g_equip_cs = cs;
+    if (LocalEntry(fact.cs, &idx, &e) && idx == (fact.index & 0xffff)) {     // this machine's own player
+        g_equip_cs = fact.cs;
         g_asked[0] = g_asked[1] = g_asked[2] = 0;
         Log("LOADOUTS: own equipment (component %u): %016llx %016llx %016llx", idx,
             *(uint64_t *)(e + 0x18), *(uint64_t *)(e + 0x20), *(uint64_t *)(e + 0x28));
         // The selection EquipInit loaded is this record's tac mod slot (brief 18, P2; ADR 0051 rule 1): read here, not from the
         // profile's log line. This branch is the local player's record, so the fact's localPlayer is true.
-        const nevr_combat_equipment::equip_init::Fact own{cs, index, r, true};
+        const nevr_combat_equipment::equip_init::Fact own{fact.cs, fact.index, fact.result, true};
         PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(
             own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));
         g_classic_applied = -1;                  // the next recvfrom (after the init) applies the rule
     }
-    return r;
 }
 
 // On the game's thread (the recvfrom hook): the local player's slots when the rule changed.
@@ -2214,18 +2210,19 @@ bool HookApplyItem() {
 bool HookClassicSlots() {
     // nEVR port: the setters are the runtime's detours, which checked their whole bodies (equipment_refire.cpp); their
     // first bytes are its jump now, so kSetSlotHead is not compared here. LOADOUTS rides them as a filter.
-    if (memcmp(g_base + EQUIP_INIT_RVA, kEquipInitHead, sizeof(kEquipInitHead))) return false;
     for (int i = 0; i < 3; ++i) {
         g_real_slot[i] = (setslot_fn)nevr_equipment_refire::OriginalSetter(i);
         if (!g_real_slot[i]) { for (auto &f : g_real_slot) f = nullptr; return false; }
     }
-    g_real_equip_init = (equipinit_fn)(g_base + EQUIP_INIT_RVA);
-    DetourTransactionBegin();
-    DetourUpdateThread(GetCurrentThread());
-    DetourAttach(&(PVOID &)g_real_equip_init, (PVOID)HookedEquipInit);
-    if (DetourTransactionCommit() != NO_ERROR || !nevr_equipment_refire::SetSlotFilter(&FilterSlot)) {
+    // #2876 (B1): the port's binding is the one owner of EquipInit's address (ADR 0039). It checks the pinned prologue, refuses
+    // an overlap, and hands each call's fact to OnEquipInit.
+    if (!nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)) {
         for (auto &f : g_real_slot) f = nullptr;
-        g_real_equip_init = nullptr;
+        return false;
+    }
+    if (!nevr_equipment_refire::SetSlotFilter(&FilterSlot)) {
+        nevr_combat_equipment::equip_init::Remove();
+        for (auto &f : g_real_slot) f = nullptr;
         return false;
     }
     return true;
@@ -2265,11 +2262,11 @@ void TacModsFor(bool server_has_it) {
 
 // Watches this machine's veil uses (client), says hello (client), shows / hides the new
 // tac mods (client) and logs what the barrier walls decided (both).
-// A tac mod picked (FilterSlot, HookedEquipInit) hands the selected tac mod to Tick here, so the hook itself never logs;
+// A tac mod picked (FilterSlot, OnEquipInit) hands the selected tac mod to Tick here, so the hook itself never logs;
 // Tick writes the "selected:" line. One producer, one consumer.
 volatile LONG64 g_selected_pending = 0;
 
-// A tac mod put in the local player's slot (FilterSlot) or read from the local record's tac mod slot (HookedEquipInit): the selection the tac mod guard reads.
+// A tac mod put in the local player's slot (FilterSlot) or read from the local record's tac mod slot (OnEquipInit): the selection the tac mod guard reads.
 void PickTacMod(uint64_t sym) {
     if (!nevr_combat::gate::PickFromSlot(sym, ecr::Load64(g_page + ecr::kEquipSel))) return;
     ecr::StoreSelected(g_page, sym);                                  // a new selection: re-runs allowed, then the symbol
@@ -2730,14 +2727,14 @@ void Uninstall() {
     if (g_real_load_apply) DetourDetach(&(PVOID &)g_real_load_apply, (PVOID)HookedLoadApply);
     if (g_real_slot[0]) {
         nevr_equipment_refire::SetSlotFilter(nullptr);   // nEVR port
-        if (g_real_equip_init) DetourDetach(&(PVOID &)g_real_equip_init, (PVOID)HookedEquipInit);
     }
     DetourTransactionCommit();
+    // #2876 (B1): the port's binding is EquipInit's one owner (ADR 0039); it is removed once the transaction has committed.
+    if (g_real_slot[0]) nevr_combat_equipment::equip_init::Remove();
     g_real_dispatch = nullptr; g_real_dce = nullptr; g_real_dce_inner = g_real_dce_inner2 = nullptr;
     g_real_setalpha = nullptr; g_real_settext = nullptr;
     g_real_apply_item = g_real_load_apply = nullptr;
     for (auto &f : g_real_slot) f = nullptr;
-    g_real_equip_init = nullptr;
     struct { uint8_t **site; const uint8_t *orig; size_t n; } patches[] = {
         { &g_capture_patched, kCaptureDt, sizeof(kCaptureDt) },
         { &g_payload_patched, kPayloadSpeedSite, sizeof(kPayloadSpeedSite) },
