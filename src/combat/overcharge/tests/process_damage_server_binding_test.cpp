@@ -9,6 +9,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -86,6 +87,9 @@ constexpr unsigned int kErrorLevel = 4;
 constexpr std::size_t kRowCount = 1;
 constexpr std::uint64_t kNoChannel = 0;
 constexpr std::uint8_t kDeadFlag = 4;
+// Exit codes of the null-guard tests' child processes: the guard refused (no call, empty name), or the adapter called through.
+constexpr int kRefusedExit = 0;
+constexpr int kCalledExit = 1;
 
 // ---- fake PC functions: each records its arguments, in the order the PC ABI passes them -----------------------------------
 struct SendRecord {
@@ -277,11 +281,18 @@ TEST_F(BindingTest, SendEventGlobalPassesThePcArgumentsInOrder) {
   EXPECT_EQ(g_sends[0].flags, kSendFlags);
 }
 
-TEST_F(BindingTest, SendEventGlobalWithNoPcFunctionDoesNothing) {
+// The three null-guard tests run the adapter in a child process (ASSERT_EXIT, as test_config_yaml_choice.cpp does). With the guard
+// in place the child returns from the adapter and exits kRefusedExit. With the guard removed, the child calls through a null
+// pointer and dies, so the parent's assertion fails and names this test. In process, that crash would end the whole binary.
+[[noreturn]] void SendEventGlobalWithNoPcFunctionAndExit() {
   ne::CncaGameSpace space;
   nrg::SR15NetPlayerDamagedEvent damaged{};
   space.SendEventGlobal(ne::CSymbol64{0}, &damaged, sizeof(damaged), ne::CSymbol64{0}, 1);
-  EXPECT_TRUE(g_sends.empty());
+  std::_Exit(g_sends.empty() ? kRefusedExit : kCalledExit);
+}
+
+TEST_F(BindingTest, SendEventGlobalWithNoPcFunctionDoesNothing) {
+  ASSERT_EXIT(SendEventGlobalWithNoPcFunctionAndExit(), ::testing::ExitedWithCode(kRefusedExit), "");
 }
 
 TEST_F(BindingTest, WriteLogDeathShapeReachesThePcCallInTheBodysOrder) {
@@ -311,9 +322,14 @@ TEST_F(BindingTest, WriteLogMaxTypesShapeCarriesNoArguments) {
   EXPECT_EQ(g_log.format, bpds::DAT_032c99c8);
 }
 
-TEST_F(BindingTest, WriteLogWithNoPcFunctionDoesNothing) {
+// The table-full line, with no PC function set, in a child process (see SendEventGlobalWithNoPcFunctionAndExit).
+[[noreturn]] void WriteLogWithNoPcFunctionAndExit() {
   ne::NWriteLog::WriteLog(ne::NWriteLog::kWarning, kNoChannel, bpds::DAT_032c99c8);
-  EXPECT_EQ(g_log.calls, 0);
+  std::_Exit(g_log.calls == 0 ? kRefusedExit : kCalledExit);
+}
+
+TEST_F(BindingTest, WriteLogWithNoPcFunctionDoesNothing) {
+  ASSERT_EXIT(WriteLogWithNoPcFunctionAndExit(), ::testing::ExitedWithCode(kRefusedExit), "");
 }
 
 TEST_F(BindingTest, WriteLogWithAnotherFormatIsRefused) {
@@ -333,9 +349,15 @@ TEST_F(BindingTest, UserNameAdapterPassesThisAndTheIdAndReturnsTheName) {
   EXPECT_EQ(g_user_id, kUserId);
 }
 
-TEST_F(BindingTest, UserNameWithNoPcFunctionIsEmpty) {
+// The name lookup with no PC function set, in a child process (see SendEventGlobalWithNoPcFunctionAndExit).
+[[noreturn]] void UserNameWithNoPcFunctionAndExit() {
   auto net = std::make_unique<nrg::CR15NetGame>();
-  EXPECT_STREQ(net->UserName(nrg::SR15NetUserId{kUserId}), "");
+  const bool refused = std::strcmp(net->UserName(nrg::SR15NetUserId{kUserId}), "") == 0;
+  std::_Exit(refused ? kRefusedExit : kCalledExit);
+}
+
+TEST_F(BindingTest, UserNameWithNoPcFunctionIsEmpty) {
+  ASSERT_EXIT(UserNameWithNoPcFunctionAndExit(), ::testing::ExitedWithCode(kRefusedExit), "");
 }
 
 // ---- the install gate --------------------------------------------------------------------------------------------------------
@@ -364,7 +386,7 @@ TEST_F(BindingTest, GateRefusesWhileAnyCalleeIsUnestablished) {
   auto live = ExpectedPrologue();
   auto check = bpds::CheckInstall(live.data(), bpds::kUnestablishedCallees.size());
   EXPECT_EQ(check.result, bpds::InstallResult::kUnestablished);
-  EXPECT_EQ(bpds::kUnestablishedCallees.size(), 13u);
+  EXPECT_EQ(bpds::kUnestablishedCallees.size(), bpds::kUnestablishedCalleeCount);
 }
 
 // ---- the detour: a full replacement, so the body runs and nothing else does -----------------------------------------------
