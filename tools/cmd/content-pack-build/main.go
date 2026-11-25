@@ -127,6 +127,19 @@ func (p *Pack) Put(set string, typ, name int64, body []byte) error {
 	return nil
 }
 
+// PutEmpty makes the pack serve a resource of `set` with no bytes: a record of 0 bytes, which the set's own empty list holds
+// (the stock set and the live label both hold such records, B008 7x). Put refuses an empty body; this is the one path for it.
+func (p *Pack) PutEmpty(set string, typ, name int64) error {
+	if _, ok := p.sets[set]; !ok {
+		return fmt.Errorf("set %s is not one of the client's sets", set)
+	}
+	if p.changes[set] == nil {
+		p.changes[set] = map[radpack.Key][]byte{}
+	}
+	p.changes[set][radpack.Key{Type: typ, Name: name}] = []byte{}
+	return nil
+}
+
 // ReadScript is the pack's current bytes for a script DLL: its own when a step changed it, else the stock one.
 func (p *Pack) ReadScript(name string) ([]byte, error) {
 	if b, ok := p.scripts[name]; ok {

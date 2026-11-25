@@ -283,15 +283,31 @@ func Build(stock *Manifest, changes map[Key][]byte) ([]byte, []byte, error) {
 	}
 	defer enc.Close()
 	var pkg bytes.Buffer
+	// The chunk a record of 0 bytes names: this build's first own chunk when it writes one, so the pack lists the record (a
+	// record of 0 bytes is in no frame, and cargo-pack reads only the records of the packages a pack lists; B008 7x).
+	firstOwn, hasOwn := uint32(len(data)), false
+	for _, k := range keys {
+		if len(changes[k]) > 0 {
+			hasOwn = true
+		}
+	}
 	for _, k := range keys {
 		body := changes[k]
+		// A record of 0 bytes is no frame: it names a chunk with offset 0 and size 0 (firstOwn above), which reads back as no bytes.
+		ci := uint32(0)
 		if len(body) == 0 {
-			return nil, nil, fmt.Errorf("resource %016x.%016x has no bytes", uint64(k.Type), uint64(k.Name))
+			if len(data) == 0 {
+				return nil, nil, errors.New("the stock set has no chunk to name a record of 0 bytes")
+			}
+			if hasOwn {
+				ci = firstOwn
+			}
+		} else {
+			packed := enc.EncodeAll(body, nil)
+			ci = uint32(len(data))
+			data = append(data, Chunk{Package: pkgs, Offset: uint32(pkg.Len()), Compressed: uint32(len(packed)), Decompressed: uint32(len(body))})
+			pkg.Write(packed)
 		}
-		packed := enc.EncodeAll(body, nil)
-		ci := uint32(len(data))
-		data = append(data, Chunk{Package: pkgs, Offset: uint32(pkg.Len()), Compressed: uint32(len(packed)), Decompressed: uint32(len(body))})
-		pkg.Write(packed)
 		if i := m.Find(k.Type, k.Name); i >= 0 {
 			m.Resources[i].Chunk, m.Resources[i].Offset, m.Resources[i].Size = ci, 0, uint32(len(body))
 			continue

@@ -24,12 +24,12 @@ const (
 	modelRedName       = "fx_dot_field_bubble" // RED_MODEL's CSymbol64 name, fix_dot_field.py:79
 )
 
-// modelFileTypes are the seven model files of the arc bubble's model that the step writes. His tool lists eight
-// (fix_dot_field.py:75-76); 0x7b9a4c9fd03f37eb is left out because the shipped arc model's file of that type is zero bytes
-// (635 records, all zero-size, in stock set 48037dc70b0ecab2) and Pack.Put refuses an empty body. The B008 run over the
-// shipped data is TestTheDotFieldRedModelFilesBuildOverTheShippedData (stock_steps_test.go).
+// modelFileTypes are the eight model files of the arc bubble's model that the step writes (fix_dot_field.py:75-76). The
+// eighth, 0x7b9a4c9fd03f37eb, is zero bytes in the shipped arc model (635 zero-size records in stock set 48037dc70b0ecab2),
+// so its red model file is a zero-size record (the empty list), not a body. The shipped-data run is
+// TestTheDotFieldRedModelFilesBuildOverTheShippedData (stock_steps_test.go); the B008 row for the zero-size path is 7x.
 var modelFileTypes = []uint64{
-	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824,
+	0x230554bc3beca38c, 0x4e426f88c1b5d7ac, 0x73d312a620da3824, 0x7b9a4c9fd03f37eb,
 	0xa388ea69e5108f4c, 0xb7d338793fa37832, 0xc2434c5a99e139ce, 0xe642bfb1abcf76df,
 }
 

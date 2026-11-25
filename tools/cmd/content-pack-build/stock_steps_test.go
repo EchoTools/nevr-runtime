@@ -164,6 +164,12 @@ func TestTheDotFieldRedModelFilesBuildOverTheShippedData(t *testing.T) {
 			t.Errorf("red model file %016x was not written over the shipped data", typ)
 		}
 	}
+	// The zero-size path (B008 7x): the eighth file is a record of 0 bytes, which the step records as an empty record
+	// (the label's empty list), not as a body that Pack.Put refuses.
+	const zeroSizeType uint64 = 0x7b9a4c9fd03f37eb
+	if b, ok := got[redKey(zeroSizeType, redModel)]; !ok || len(b) != 0 {
+		t.Errorf("red model file %016x must be an empty record over the shipped data: present %v, bytes %d", zeroSizeType, ok, len(b))
+	}
 }
 
 // declaredResources is the records the steps say they change: every (type, record) of every declared field. required are

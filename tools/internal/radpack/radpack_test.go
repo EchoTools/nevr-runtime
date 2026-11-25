@@ -148,8 +148,41 @@ func TestBuildRefusesNothingAndEmptyBytes(t *testing.T) {
 	if _, _, err := Build(s.Manifest, nil); err == nil {
 		t.Error("an empty change set was built")
 	}
-	if _, _, err := Build(s.Manifest, map[Key][]byte{{Type: 1, Name: 1}: nil}); err == nil {
-		t.Error("a resource with no bytes was built")
+}
+
+func TestBuildWritesAZeroSizeResource(t *testing.T) {
+	data, s := stock(t)
+	// A record of 0 bytes is a resource of Size 0 (B008 7x): Build writes it with no bytes, and the set reads it back as found,
+	// with no bytes. It is not refused.
+	manifest, pkg, err := Build(s.Manifest, map[Key][]byte{{Type: 1, Name: 1}: {}, {Type: 1, Name: 10}: nil, {Type: 3, Name: 3}: []byte("added")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "manifests", set), manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "packages", set+"_2"), pkg, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := OpenSet(data, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := out.Read(1, 1)
+	if err != nil || !found || len(got) != 0 {
+		t.Errorf("zero-size record: found %v, %d bytes, err %v; want found with no bytes", found, len(got), err)
+	}
+	// The replacement path too: a stock key rewritten with no bytes reads back the same way.
+	if got, found, err := out.Read(1, 10); err != nil || !found || len(got) != 0 {
+		t.Errorf("zero-size replacement: found %v, %d bytes, err %v; want found with no bytes", found, len(got), err)
+	}
+	// The zero-size records name a chunk of this build's own package when it has one, so the pack lists them (cargo-pack reads
+	// only the packages a pack lists; B008 7x).
+	for _, k := range []Key{{Type: 1, Name: 1}, {Type: 1, Name: 10}} {
+		i := out.Manifest.Find(k.Type, k.Name)
+		if i < 0 || out.Manifest.Chunks[out.Manifest.Resources[i].Chunk].Package != s.Manifest.PackageCount() {
+			t.Errorf("zero-size record %016x.%016x is not in the pack's own package", uint64(k.Type), uint64(k.Name))
+		}
 	}
 }
 
