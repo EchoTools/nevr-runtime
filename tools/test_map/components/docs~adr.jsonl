@@ -43,10 +43,10 @@
 {"file":"docs/adr/0042-quest-store-variant-built-from-store-apk-and-obb.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers","pytest:test_quest_store_wiring"]}
 {"file":"docs/adr/0043-nevr-is-the-plugin-abi-prefix.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0044-tools-and-tests-are-go.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
-{"file":"docs/adr/0045-cdn-texture-delivery.md","tests":["go:cmd/cargo-extract","go:cmd/cargo-merge","go:cmd/cargo-pack","go:cmd/cargo-publish","go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","go:internal/scriptgate","pytest:test_adr_numbers","pytest:test_quest_resource_request_wiring"]}
+{"file":"docs/adr/0045-cdn-texture-delivery.md","tests":["go:cmd/cargo-extract","go:cmd/cargo-merge","go:cmd/cargo-pack","go:cmd/cargo-publish","go:cmd/combat-publish","go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","go:internal/scriptgate","pytest:test_adr_numbers","pytest:test_quest_resource_request_wiring"]}
 {"file":"docs/adr/0046-combat-is-part-of-the-quest-runtime.md","tests":["go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0047-arena-is-the-default-build-and-combat-is-opted-into.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0048-custom-maps-channel.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
-{"file":"docs/adr/0049-release-load-check.md","tests":["go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
+{"file":"docs/adr/0049-release-load-check.md","tests":["go:cmd/combat-publish","go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0050-combat-message-schema.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
