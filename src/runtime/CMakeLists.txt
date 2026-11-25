@@ -459,6 +459,11 @@ set(PATCHES_HEADERS
 )
 
 add_library(nevr_runtime SHARED ${PATCHES_SOURCES} ${PATCHES_HEADERS})
+# The PC bindings of the combat core's imported bodies (ADR 0050 section 10) are not listed here. A binding is
+# combat/bindings/<stem>.cpp with <stem>.cmake beside it, and cmake/NevrRuntimeBindings.cmake adds it to nevr_runtime with its
+# own per-source flags; a source with no fragment, or a fragment that registers nothing, stops the configure.
+include("${CMAKE_SOURCE_DIR}/cmake/NevrRuntimeBindings.cmake")
+nevr_runtime_collect_bindings("${CMAKE_CURRENT_SOURCE_DIR}/combat/bindings")
 # he_is_the_cat's three EchoCombat files (runtime/combat/combat.h), ported nearly as he wrote them. Their MSVC
 # __try/__except blocks are EC_TRY/EC_EXCEPT (cat_compat.h): a setjmp, so GCC warns (-Wclobbered) for every local that
 # is live across it. A local is stale after a fault only if the block wrote it before the fault and code after the

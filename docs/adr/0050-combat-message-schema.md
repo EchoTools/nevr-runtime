@@ -375,8 +375,12 @@ namespace gives a body's types, functions, vtables and weak symbols distinct man
 define no symbol in common. The namespace name is unique per body across the whole runtime.
 
 No other target includes a body. `nevr_combat` stays free of bodies, a body is in no library, and a binding translation unit is
-the only file that includes one. A binding is listed in `PATCHES_SOURCES` in `src/runtime/CMakeLists.txt` with its own
-per-source flags, with `SKIP_PRECOMPILE_HEADERS`, and with no runtime header that brings `windows.h` into the body's scope.
+the only file that includes one. A binding is `src/runtime/combat/bindings/<stem>.cpp` with a fragment `<stem>.cmake` beside it, and is
+listed nowhere else: the fragment calls `nevr_runtime_binding("${CMAKE_CURRENT_LIST_DIR}/<stem>.cpp" [COMPILE_OPTIONS <opt>...])`
+(`cmake/NevrRuntimeBindings.cmake`), which adds the source to `nevr_runtime` and sets, on that source only, `SKIP_PRECOMPILE_HEADERS`,
+`src/combat` on its include path and the fragment's own flags, with no runtime header that brings `windows.h` into the body's scope.
+`src/runtime/CMakeLists.txt` picks the directory up (`CONFIGURE_DEPENDS`) and stops the configure when a fragment registers nothing or a
+source outside the directory, or a `.cpp` there has no fragment, so a new binding touches no shared CMake file.
 
 This paragraph calls both bodies imported. The bullet above keeps the word "proven" for a body graded ACCEPT; the heal bubble
 body carries the grade REVIEW in its own header (`src/combat/medigun/cr15_net_heal_bubble_cs_update.cpp`), and is not called proven.
