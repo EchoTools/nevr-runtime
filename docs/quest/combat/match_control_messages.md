@@ -21,7 +21,7 @@ against the port of `combat_host.md`), `src/runtime/combat/bindings/match_contro
   ADR's PAUSE rules) and, when the state moved, writes its own mailbox and sends one `rules` to every peer. It also sends one `rules` when
   the resume countdown (`kResumeMs`, 5 s) ends, when a new session resets the rules, and to one peer when the host greets it
   (`Greet`; the host's own greeting trigger is not wired here).
-- **A client** takes a `rules` from its authority peer and applies it to its mailbox as VeilNet applies a 'G' and an 'R' (`match_control_rules.h`
+- **A client** takes a `rules` from its authority peer and applies it to its mailbox as VeilNet applies a 'G' and an 'R' (`src/combat/legacy_wire/rules_word_rules.h`
   `Apply` and `ApplyRoundTotal`). A message it takes again is applied again (the mailbox may have been cleared meanwhile) and logged at Debug. It applies a message whether or not `combat.match_control` is on there, as VeilNet's 'G' branch does.
 
 Both roles register both types, so a message of the wrong direction is refused by name (`not_for_server`, `not_for_client`) and not as an
@@ -36,7 +36,7 @@ from the host's greeting) in the change that removes VeilNet's PAUSE path. Until
 
 | Seam | Core | PC binding |
 | --- | --- | --- |
-| `RulesSink`: where a rules message lands | the interface | `MailboxSink`: `match_control_rules.h Apply`, `ApplyRoundTotal` (client only) and `rules_state.h ApplyDefaults` (a new session) |
+| `RulesSink`: where a rules message lands | the interface | `MailboxSink`: `src/combat/legacy_wire/rules_word_rules.h Apply`, `ApplyRoundTotal` (client only) and `rules_state.h ApplyDefaults` (a new session) |
 | `ServerInputs`: what only the server reads | the interface | `PcInputs`: the peers, the game type, the payload's facts and the session count come from the caller's `Sources`; T is read from the mailbox |
 | The five calls of the port | `MatchControl<H>` over `CombatHost` | `Register(WindowsHost&, Setup)`, `OnFrame()`, `Greet(peer)` |
 

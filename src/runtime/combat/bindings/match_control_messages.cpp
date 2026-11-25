@@ -2,7 +2,7 @@
 // src/combat/match_control/match_control_messages.h, its records docs/quest/combat/match_control_messages.md).
 //
 // The core decides and sends; this file is the PC half of its three seams: where a rules message lands (the RULES mailbox, through the
-// runtime's own writers in runtime/combat/match_control_rules.h and rules_state.h), what only the server reads (its match's peers, the
+// runtime's own writers in combat/legacy_wire/rules_word_rules.h and rules_state.h), what only the server reads (its match's peers, the
 // match type, the payload's facts, the session count) and the one registration of both types on the combat edge.
 //
 // Inert: nothing in the tree calls Register until the cutover seam that removes VeilNet's PAUSE path does (brief 19 step B2), so no
@@ -11,7 +11,7 @@
 // Each cell this file writes, with its writers (docs/adr/0039: one owner per game behaviour). Today VeilNet is each cell's writer and
 // this file writes none, since nothing calls it; B2 makes this file the writer in the same change that removes VeilNet's:
 //   +0x11 LOADOUTS, +0x2C SERIES-10 ONLY, +0x2D POINT RATE, +0x2E PAUSE, +0x30 payload map, +0x31 PAYLOAD SPEED, +0x32 checkpoint,
-//   +0x33 driving, +0x34 PAUSE queued: written by ApplyShown (match_control_rules.h Apply), as VeilNet's 'G' branch writes them.
+//   +0x33 driving, +0x34 PAUSE queued: written by ApplyShown (rules_word_rules.h Apply), as VeilNet's 'G' branch writes them.
 //   +0x08 T: written on a client by ApplyRoundTotal (VeilNet's 'R' branch). On a server the time page hooks write it.
 //   a new session's defaults (the scores, T, the capture time and the shown bytes): written by NewSession (rules_state.h ApplyDefaults),
 //   as VeilNet's ResetRules writes them.
@@ -31,7 +31,7 @@
 
 #include "combat/combat_host_windows.h"
 #include "combat/match_control/match_control_messages.h"
-#include "runtime/combat/match_control_rules.h"
+#include "combat/legacy_wire/rules_word_rules.h"
 #include "runtime/combat/rules_state.h"
 
 namespace binding_match_control_messages {

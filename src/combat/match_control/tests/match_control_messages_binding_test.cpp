@@ -75,7 +75,7 @@ struct Mailbox {
   void SetFloat(std::size_t at, float value) { std::memcpy(bytes.data() + at, &value, sizeof value); }
 };
 
-// The nine bytes a rules message lands in (match_control_rules.h Apply).
+// The nine bytes a rules message lands in (rules_word_rules.h Apply).
 const std::array<std::size_t, 9> kShownBytes{rules::kClassicShown, rules::kChassisShown, rules::kPointRate,    rules::kPausedShown, rules::kPayloadMap,
                                              rules::kPspeedShown,  rules::kCheckpointShown, rules::kSkipShown, rules::kPauseQueuedShown};
 
