@@ -1,4 +1,6 @@
 {"component":"src/combat/drone/tests","dir":"src/combat/drone/tests"}
+{"file":"src/combat/drone/tests/attack_target_binding_test.cmake","tests":["gtest:test_attack_target_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/drone/tests/attack_target_binding_test.cpp","tests":["build","gtest:test_attack_target_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/attack_target_test.cmake","tests":["gtest:test_attack_target","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/attack_target_test.cpp","tests":["gtest:test_attack_target","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/deferred_disable_component_binding_test.cmake","tests":["gtest:test_deferred_disable_component_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
