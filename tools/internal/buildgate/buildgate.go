@@ -116,6 +116,12 @@ type Host interface {
 	FileInode(path string) (uint64, error)
 	// Ancestors is this process's parent, its parent's parent, and so on up to the first process.
 	Ancestors() []int
+	// Pid is this process's id.
+	Pid() int
+	// ListDir is the names of the entries of the directory at path; a directory that does not exist has none.
+	ListDir(path string) ([]string, error)
+	// Remove deletes the file at path; a file that is not there is no error.
+	Remove(path string) error
 	// TryLock takes the exclusive lock of the file at path (creating it) without waiting; it returns a nil Lock and a nil error
 	// when another holder has it.
 	TryLock(path string) (Lock, error)
@@ -418,6 +424,13 @@ func Run(h Host, opts Options, argv []string) int {
 		need, bound = 1, WaitMaxSeconds
 	}
 	waited := 0
+	// A heavy command takes its place in the queue when it begins to wait, and takes a freed slot only when no live waiter arrived
+	// before it. The place is kept through the memory wait too: the wait for memory is waiting.
+	var ticket *queue
+	if !light {
+		ticket = joinQueue(h, opts.WorkRoot, opts.Stderr)
+		defer ticket.Leave()
+	}
 	read := waitForMemory(h, opts, jobCap, need, bound, &waited, light)
 
 	t0, waitedBefore := h.Now(), waited
@@ -431,6 +444,10 @@ func Run(h Host, opts Options, argv []string) int {
 	}
 acquire:
 	for {
+		if !ticket.First() {
+			h.Sleep(SlotPoll)
+			continue
+		}
 		for i := 1; i <= Slots; i++ {
 			lock, err := h.TryLock(slotPath(opts.WorkRoot, i))
 			if err != nil {
@@ -450,6 +467,7 @@ acquire:
 				continue acquire // the wait took time: try the slots from the first again, with no poll first
 			}
 			defer lock.Release()
+			ticket.Leave() // the slot is the place now
 			rec.Ts, rec.WaitedS = h.Now().UTC().Format(TimeLayout), waited
 			rec.Slot, rec.Jobs, rec.MemHeadroomMiB = i, jobs, read.head
 			rec.withSlice(read.slice)

@@ -738,7 +738,8 @@ your seat name, for example `claude-main` or `codex`.
 - **Every build, verify or test a seat runs, and every builder it dispatched, goes through the memory gate,** which the
   recipes call themselves (`tools/cmd/build-gate`, `tools/internal/buildgate`; `tools/internal/buildgate/justfile_test.go`
   fails on a justfile line that compiles or tests outside it), so the usage window and memory both hold. The gate holds one of
-  4 slots (`<work root>/compile-pool/slot.N`) with `flock` while the command runs, runs the command in `nevr-builds.slice`
+  4 slots (`<work root>/compile-pool/slot.N`) with `flock` while the command runs, hands a freed slot to the waiter that began
+  waiting first (a ticket file under `compile-pool/queue/` held with `flock`; a killed gate's ticket is dead and is removed), runs the command in `nevr-builds.slice`
   when that slice is loaded (no slice anywhere else), and waits until the memory allows at least 4 jobs (a running build's `-j`
   cannot be raised; after 10 minutes it starts with the jobs it has and says so). It sizes the job count from the memory there is
   when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself, and appends one line

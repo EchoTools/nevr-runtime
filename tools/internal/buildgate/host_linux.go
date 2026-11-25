@@ -152,6 +152,27 @@ func (SystemHost) TryLock(path string) (Lock, error) {
 	return flock{f}, nil
 }
 
+func (SystemHost) Pid() int { return os.Getpid() }
+
+func (SystemHost) ListDir(path string) ([]string, error) {
+	entries, err := os.ReadDir(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names, err
+}
+
+func (SystemHost) Remove(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 func (SystemHost) Sleep(d time.Duration) { time.Sleep(d) }
 func (SystemHost) Now() time.Time        { return time.Now() }
 
@@ -235,7 +256,7 @@ func (SystemHost) Run(argv []string, extraEnv []string) int {
 // readmes are the texts of the README.md every directory the gate makes directly under the work root carries (AGENTS.md "Working
 // practices": everything in the work root has a named end), by the directory's name.
 var readmes = map[string]string{
-	PoolDir: "# compile-pool\n\nThe slot files of the memory gate (tools/cmd/build-gate): one file for each of the build slots, each held with flock by a\nrunning gated command. They hold no data.\n\nOwner: build-gate\nRemoved: never, while any build runs on this machine; the files are re-made when missing.\n",
+	PoolDir: "# compile-pool\n\nThe slot files of the memory gate (tools/cmd/build-gate): one file for each of the build slots, each held with flock by a\nrunning gated command. They hold no data. queue/ holds one ticket file for each gated command that is waiting for a slot,\nheld with flock while it waits: the oldest live ticket takes the next free slot. A ticket nobody holds is a killed gate's and is removed.\n\nOwner: build-gate\nRemoved: never, while any build runs on this machine; the files are re-made when missing.\n",
 	"logs":  "# logs\n\nslot-build.jsonl: one line for each command the memory gate ran (who, where, which slot, how many jobs, how long it waited).\n\nOwner: build-gate\nRemoved: the file may be removed or rotated at any time; the gate appends to a new one.\n",
 }
 

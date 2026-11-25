@@ -51,11 +51,14 @@ type fakeHost struct {
 	appendErr     error
 	availErr      error
 	units         int
+	listErr       error
+	lockErr       map[string]error // paths whose lock cannot be asked for
+	files         map[string]bool  // every file made by TryLock and not removed: the slot files and the tickets
 }
 
 func newFake() *fakeHost {
 	return &fakeHost{now: time.Unix(testStartUnix, 0), cpus: testCPUs, availMiB: testAvailMiB, held: map[string]bool{},
-		inodes: map[string]uint64{}, sliceCurAt: map[int]int64{}, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
+		inodes: map[string]uint64{}, sliceCurAt: map[int]int64{}, files: map[string]bool{}, releaseAt: map[int]string{}, memFreeAt: map[int]int64{}, lines: map[string][]byte{}}
 }
 
 type fakeLock struct {
@@ -89,12 +92,36 @@ func (f *fakeHost) TryLock(p string) (Lock, error) {
 	if f.tries > maxFakeTries {
 		panic("the gate spins for ever: it tries the slots with no wait between")
 	}
+	if err := f.lockErr[p]; err != nil {
+		return nil, err
+	}
 	if f.held[p] {
 		return nil, nil
 	}
 	f.held[p] = true
+	f.files[p] = true
 	return fakeLock{f, p}, nil
 }
+
+// testPid is the pid the fake machine reports.
+const testPid = 4000
+
+func (f *fakeHost) Pid() int { return testPid }
+
+func (f *fakeHost) ListDir(dir string) ([]string, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	var names []string
+	for p := range f.files {
+		if filepath.Dir(p) == dir {
+			names = append(names, filepath.Base(p))
+		}
+	}
+	return names, nil
+}
+
+func (f *fakeHost) Remove(p string) error { delete(f.files, p); return nil }
 func (f *fakeHost) Sleep(d time.Duration) {
 	f.sleeps++
 	if f.sleeps > maxFakeSleeps {
@@ -786,5 +813,194 @@ func TestGateCountsTheSlicesWorkingSetNotItsPageCache(t *testing.T) {
 	if f.sleeps != 0 || r.MemHeadroomMiB != highBytes/BytesPerMiB || r.SliceCurrentMiB == nil || *r.SliceCurrentMiB != cached/BytesPerMiB ||
 		r.SliceInactiveFileMiB == nil || *r.SliceInactiveFileMiB != cached/BytesPerMiB || r.SliceUseMiB == nil || *r.SliceUseMiB != 0 {
 		t.Errorf("slept %d times, record %+v: want no wait, headroom 12288 MiB, current and inactive 9216 MiB, use 0", f.sleeps, r)
+	}
+}
+
+// ticketPath is where the waiter with this pid and arrival time keeps its place in the queue.
+func ticketPath(at time.Time, pid int) string {
+	return filepath.Join(root, PoolDir, QueueDir, TicketName(at, pid))
+}
+
+// seedTicket puts another gate's ticket in the queue: live when its owner still holds the lock, dead (a gate that was killed)
+// when it does not.
+func seedTicket(f *fakeHost, at time.Time, pid int, live bool) string {
+	p := ticketPath(at, pid)
+	f.files[p] = true
+	f.held[p] = live
+	if !live {
+		delete(f.held, p)
+	}
+	return p
+}
+
+func holdAllSlots(f *fakeHost) {
+	for i := 1; i <= Slots; i++ {
+		f.held[filepath.Join(root, PoolDir, "slot."+strconv.Itoa(i))] = true
+	}
+}
+
+// The acceptance of #2844: three gates are waiting, the newest being this one, and a slot is freed while the two older ones are
+// still waiting: the newest does not take it. It takes a slot only once both older waiters are gone.
+func TestWaiterTakesFreedSlotsInArrivalOrder(t *testing.T) {
+	f := newFake()
+	holdAllSlots(f)
+	older := seedTicket(f, f.now.Add(-2*time.Second), 101, true)
+	oldest := seedTicket(f, f.now.Add(-3*time.Second), 100, true)
+	f.releaseAt[1] = filepath.Join(root, PoolDir, "slot.2") // a slot is free from the first poll on
+	f.releaseAt[2] = oldest                                 // the oldest waiter takes its slot and leaves
+	f.releaseAt[3] = older                                  // then the next one
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	r := records(t, f)[0]
+	if f.sleeps != 3 || r.Slot != 2 {
+		t.Fatalf("slept %d times, slot %d: want 3 polls (a free slot was left to the two older waiters) and slot 2", f.sleeps, r.Slot)
+	}
+	if want := int(3 * SlotPoll / time.Second); r.SlotWaitS != want {
+		t.Errorf("slot_wait_s %d, want %d", r.SlotWaitS, want)
+	}
+}
+
+// A waiter whose gate was killed leaves its ticket file behind with no lock on it: it does not hold the line, and is removed.
+func TestDeadWaiterLeavesTheQueue(t *testing.T) {
+	f := newFake()
+	dead := seedTicket(f, f.now.Add(-time.Minute), 100, false)
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if f.sleeps != 0 || records(t, f)[0].Slot != 1 {
+		t.Errorf("slept %d times, record %+v: a dead waiter must not hold the line", f.sleeps, records(t, f))
+	}
+	if f.files[dead] {
+		t.Errorf("the dead waiter's ticket %s is still in the queue", dead)
+	}
+}
+
+// A waiter that came later does not hold up an earlier one.
+func TestLaterWaiterDoesNotBlockAnEarlierOne(t *testing.T) {
+	f := newFake()
+	later := seedTicket(f, f.now.Add(time.Minute), 200, true)
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if f.sleeps != 0 || records(t, f)[0].Slot != 1 {
+		t.Errorf("slept %d times: a later waiter must not hold the line", f.sleeps)
+	}
+	if !f.files[later] {
+		t.Errorf("the later waiter's ticket was removed")
+	}
+}
+
+// The ticket is given up when the slot is taken, and is not held while the command runs (a command that outlives its gate's
+// queue place would block nobody, but a held ticket would keep the file).
+func TestTicketIsGivenUpWithTheSlot(t *testing.T) {
+	f := newFake()
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	mine := ticketPath(time.Unix(testStartUnix, 0), testPid)
+	for _, p := range f.heldDuring {
+		if p == mine {
+			t.Errorf("the ticket %s is held while the command runs", p)
+		}
+	}
+	for p := range f.files {
+		if filepath.Dir(p) == filepath.Join(root, PoolDir, QueueDir) {
+			t.Errorf("ticket %s left behind", p)
+		}
+	}
+}
+
+// A light command skips the queue: it makes no ticket and does not wait behind one.
+func TestLightCommandSkipsTheQueue(t *testing.T) {
+	f := newFake()
+	holdAllSlots(f)
+	seedTicket(f, f.now.Add(-time.Minute), 100, true)
+	Run(f, opts(&bytes.Buffer{}), []string{"build/go-tools/commit-evidence", "-rev", "HEAD"})
+	if f.sleeps != 0 || len(records(t, f)) != 1 {
+		t.Fatalf("slept %d times: a light command waits for nobody", f.sleeps)
+	}
+	mine := ticketPath(time.Unix(testStartUnix, 0), testPid)
+	for _, p := range f.heldDuring {
+		if p == mine {
+			t.Errorf("a light command held a ticket (%s) while it ran", p)
+		}
+	}
+}
+
+// A nested gate passes through before it queues.
+func TestNestedGateMakesNoTicket(t *testing.T) {
+	f := newFake()
+	f.sliceOn, f.cgroup = true, gatedChildCgroup
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if len(f.files) != 0 {
+		t.Errorf("a pass-through made files: %v", f.files)
+	}
+}
+
+// Tickets sort by arrival whatever the pid, and only tickets count.
+func TestAheadOfIsTheEarlierTicketsInOrder(t *testing.T) {
+	at := time.Unix(testStartUnix, 0)
+	mine := TicketName(at, 50)
+	names := []string{TicketName(at.Add(time.Second), 1), TicketName(at.Add(-2*time.Second), 900), "README.md", TicketName(at.Add(-time.Second), 7), mine}
+	got := AheadOf(names, mine)
+	want := []string{TicketName(at.Add(-2*time.Second), 900), TicketName(at.Add(-time.Second), 7)}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("AheadOf %v, want %v", got, want)
+	}
+	// the same instant: exactly one of the two is first, so two gates never both think they are first, and never neither
+	a, b := TicketName(at, 9), TicketName(at, 10)
+	if first := len(AheadOf([]string{a, b}, a)) + len(AheadOf([]string{a, b}, b)); first != 1 {
+		t.Errorf("same instant: %q %q: %d of them wait for the other, want exactly 1", a, b, first)
+	}
+	// arrival times of different digit counts still sort by time
+	if early, late := TicketName(time.Unix(2, 0), 1), TicketName(time.Unix(testStartUnix, 0), 1); early >= late {
+		t.Errorf("%q does not sort before %q", early, late)
+	}
+}
+
+// A waiter whose own ticket was taken away (a racing check that found the file before its lock) puts it back under the same name,
+// so it keeps its place.
+func TestWaiterRestoresItsOwnTicket(t *testing.T) {
+	f := newFake()
+	q := joinQueue(f, root, &bytes.Buffer{})
+	mine := ticketPath(f.now, testPid)
+	if q == nil || !f.files[mine] {
+		t.Fatalf("no ticket at %s: %v", mine, f.files)
+	}
+	delete(f.files, mine)
+	delete(f.held, mine)
+	if !q.First() || !f.files[mine] || !f.held[mine] {
+		t.Errorf("ticket not restored: files %v held %v", f.files, f.held)
+	}
+	q.Leave()
+	if f.files[mine] || f.held[mine] {
+		t.Errorf("ticket not given up: files %v held %v", f.files, f.held)
+	}
+}
+
+// A ticket whose lock cannot be asked for (an error, not a holder) never holds the line: nothing blocks on a broken queue.
+func TestUnreadableTicketDoesNotBlock(t *testing.T) {
+	f := newFake()
+	broken := seedTicket(f, f.now.Add(-time.Minute), 100, true)
+	f.lockErr = map[string]error{broken: os.ErrPermission}
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if f.sleeps != 0 || len(records(t, f)) != 1 {
+		t.Errorf("slept %d times: a ticket that cannot be checked must not hold the line", f.sleeps)
+	}
+}
+
+// A queue that cannot be kept does not stop the build: it starts, first in an empty line, and says so.
+func TestBrokenQueueDoesNotBlock(t *testing.T) {
+	f := newFake()
+	f.lockErr = map[string]error{ticketPath(f.now, testPid): os.ErrPermission}
+	var stderr bytes.Buffer
+	Run(f, opts(&stderr), []string{"stubcmd"})
+	if f.sleeps != 0 || len(records(t, f)) != 1 || !strings.Contains(stderr.String(), "WARN cannot keep a place in the queue") {
+		t.Errorf("slept %d times, stderr %q", f.sleeps, stderr.String())
+	}
+}
+
+// A queue that cannot be listed holds nobody back.
+func TestUnlistableQueueDoesNotBlock(t *testing.T) {
+	f := newFake()
+	holdAllSlots(f)
+	f.releaseAt[1] = filepath.Join(root, PoolDir, "slot.1")
+	f.listErr = os.ErrPermission
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	if f.sleeps != 1 || records(t, f)[0].Slot != 1 {
+		t.Errorf("slept %d times, record %+v: the first poll that finds a free slot takes it", f.sleeps, records(t, f))
 	}
 }

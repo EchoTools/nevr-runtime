@@ -294,3 +294,43 @@ func TestRealSliceReadingCountsARunningScope(t *testing.T) {
 		t.Errorf("reading %+v", got)
 	}
 }
+
+// The real machine's queue: a ticket whose owner holds its lock is live, one nobody holds is dead, and ListDir and Remove see
+// the directory as it is.
+func TestRealTicketsAreLiveWhileTheirOwnerHoldsThem(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), PoolDir, QueueDir)
+	if names, err := (SystemHost{}).ListDir(dir); err != nil || len(names) != 0 {
+		t.Fatalf("a missing queue directory lists %v, %v: want nothing and no error", names, err)
+	}
+	gone := filepath.Join(dir, TicketName(time.Unix(testStartUnix, 0), 1))
+	alive := filepath.Join(dir, TicketName(time.Unix(testStartUnix+1, 0), 2))
+	held, err := SystemHost{}.TryLock(alive)
+	if err != nil || held == nil {
+		t.Fatalf("ticket: %v %v", held, err)
+	}
+	defer held.Release()
+	if l, err := (SystemHost{}).TryLock(gone); err != nil || l == nil {
+		t.Fatalf("ticket: %v %v", l, err)
+	} else {
+		l.Release() // its owner died: the file stays, the lock goes
+	}
+	names, err := SystemHost{}.ListDir(dir)
+	if err != nil || len(names) != 2 {
+		t.Fatalf("ListDir %v, %v", names, err)
+	}
+	h := SystemHost{}
+	q := &queue{h: h, dir: dir, name: TicketName(time.Unix(testStartUnix+2, 0), 3)}
+	defer q.Leave()
+	if q.First() {
+		t.Errorf("a live older ticket was passed")
+	}
+	if _, err := os.Stat(gone); err == nil {
+		t.Errorf("the dead ticket %s was not removed", gone)
+	}
+	if err := h.Remove(alive); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Remove(alive); err != nil {
+		t.Errorf("removing a missing file must not fail: %v", err)
+	}
+}
