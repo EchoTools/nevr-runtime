@@ -167,6 +167,7 @@ void AttackTarget(void* self, uint32_t index)
     // 0x140cafb8b..0x140cafba3: take the ref's spinlock
     ref.lockPtr = nullptr;
     ref.lockPtr = &ref.lock;
+    // Retry not tested (B008 7af): a race residual: the retry runs only when another thread stores the lock between the spin's last read and this compare-exchange, and the host model has no point between those two where a holder can store, so no fake can interleave it.
     do {
         while (ref.lock != 0) { }                                              // 0x140cafb97..0x140cafb9c
     } while (_InterlockedCompareExchange(reinterpret_cast<volatile long*>(&ref.lock),
