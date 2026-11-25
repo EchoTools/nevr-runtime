@@ -28,7 +28,10 @@ skill does not say for a seam.
    finding to report, not an edit to make.
 3. Add the log record the seam names, with the tag, event, level and fields it names, and a test case that asserts
    the record (the test reads the line the code wrote, not a copy of the format string).
-4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 to 23).
+4. Prove each changed line of behaviour with a mutant (`mutant-proof`; traps 21 to 23). One mutant batch runs at a time
+   per seat, and none starts while another mutant batch of your seat is still running: check first with `pgrep -af` for the
+   batch's script or its scratch path. A stop mid-run leaves the tree mutated, so a batch is never cut short to make room.
+   Runs that gate a ready note go ahead of a mutant batch.
 5. Run the quick check the seat was given, once, on the tip. Never a whole suite. Before that, the map rows of your
    own files: `just test-map -check -paths <your tracked files, comma-separated>` (`nevr-test-row`, section 4); quote its
    output. It runs with the trees you have; an id only an absent tree gives is named `skipped`, and the batch judges it.
@@ -163,13 +166,30 @@ skill does not say for a seam.
     separate, scoped, dispatched seam, never smuggled into a feature piece. Reason: a build-cost-audit run measured
     a build-file touch forcing every build tree's CMake configure to rebuild, plus a second map-check — roughly
     257s of irrelevant tree builds, against roughly 155s for a piece that stays on the cheap mapped-tree path.
+26. **Before filing about an unproven body, find its debt record in the tree.** A body the reconstruction marks UNGRADED
+    or unproven is owed a debt row, which ADR 0051 rule 5 writes in a `## Decisions` section of the commit message that
+    carries the departure (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`).
+    Look in two places: the commits that touched the body (`git log --format='%h %s' -- <the body's file>`, then the
+    `## Decisions` section of each), and the ADRs that name the body (`git grep -n -F '<body name>' -- docs/adr`). If you
+    find the row, the issue names its commit by sha, and the issue's work follows the row: a record that keeps the body
+    in use unproven is not overruled by a removal item in the issue. If you find no row, file the issue, quote the
+    body's grade as the tree states it (the status line in its header, such as `Status: unproven`), and say that no row
+    was found. Do not put a ledger id, or any id that exists only outside the tree, in a tracked file or commit message;
+    the issue number and the commit sha are the references in the tree. Reason: an issue filed without the row can ask
+    for work that the record does not allow.
+27. **A signal to a list of pids is sent from a file or literal pids, and is read back before it is reported.** In zsh an
+    unquoted string that holds several pids is one word, so `kill -KILL $pids` sends one illegal-pid argument; with
+    `2>/dev/null` on the line the failure is silent and every process keeps running. Write the pids to a file, one per
+    line, and run `xargs -r kill -TERM < <file>`, or pass literal pids. Then read each pid back with `[ -d /proc/<pid> ]`.
+    A process in uninterruptible sleep (state `D`) may not exit until it leaves that sleep, so a read-back that still shows
+    it is not a kill; say so in the report, with the state, and do not call the signal sent until the read-back is clean.
 
 ## The commit
 
 - Conventional subject, one logical change (AGENTS.md "Commits, versions and requirement words").
-- Author from the repo's git config, unsigned, and one `Co-Authored-By` trailer that names the agent that did the work, in
-  the form the release's AGENTS.md "Commit identity" bullet gives (`Co-Authored-By: <agent or skill name> <email>`): for a
-  builder, `Co-Authored-By: nevr-runtime-engineer <agents@sprock.io>`. Read the bullet in the release's own AGENTS.md, not
+- Author from the repo's git config, unsigned, and one `Co-Authored-By` trailer that names the agent or skill that did the work, in
+  the form the release's AGENTS.md "Commit identity" bullet gives (`Co-Authored-By: <agent or skill name> <email>`), for
+  example `Co-Authored-By: nevr-builder <agents@sprock.io>`. Read the bullet in the release's own AGENTS.md, not
   in the main checkout's: that file writes a house trailer that names a person, which is wrong on this line. A seam that re-expresses
   someone's work adds that person's credit trailer too (copy it from the file's history:
   `git log --format=%B -- <file>`).
@@ -213,7 +233,7 @@ Read the area's entry in the seam list for its own checks. A stack review writes
       adds no FAIL line.
 - [ ] Log record present and asserted by a test.
 - [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
-- [ ] No trap of the twenty-five in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
+- [ ] No trap of the 27 in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type, and for any touched `justfile`, `CMakeLists.txt` or `*.cmake` path outside a dispatched build-config seam and outside the two combat fragments ADR 0050 section 10 names).
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
