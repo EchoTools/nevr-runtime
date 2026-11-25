@@ -14,11 +14,13 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
 #include "core/logging.h"
 #include "runtime/combat/wall_script.h"
+#include "runtime/combat/wall_script_nodes.h"
 #include "runtime/patch/ecfx_rules.h"
 
 namespace wall = nevr_combat::wall_script;
@@ -662,4 +664,494 @@ TEST(WallScriptRegister, RegisterInstallsNothingAndWritesOneWarningThatSaysSo) {
   EXPECT_NE(g_logged[0].find("consequence="), std::string::npos) << g_logged[0];
   ASSERT_EQ(g_levels.size(), 1u);
   EXPECT_EQ(g_levels[0], EchoVR::LogLevel::Warning);
+}
+
+// --- the stock wall node bodies (runtime/combat/wall_script_nodes.h), host-tested on fakes -------------------------------
+//
+// Each fake keeps its own record in its own variables: the arguments it was given and the pin block, pin id and out
+// pointer of each call (a shared variable would hide a mutant, trap 23c). The order of calls is one shared log, because
+// the order is the claim. Nothing here reads the game's slots: every call target is a fake this file writes.
+
+namespace nodes = nevr_combat::wall_script_nodes;
+
+namespace {
+
+constexpr std::int64_t kPendingOne = 1;                                        // D1 taken: a pending node
+constexpr std::int64_t kPendingZero = 0;                                       // D1 boundary: not taken
+constexpr std::int64_t kPendingMostNegative = std::numeric_limits<std::int64_t>::min();  // signed compare
+constexpr std::int64_t kPullZero = 0;                                          // D2 boundary: not negative
+constexpr std::int64_t kPullPositive = 5;                                      // D2 not taken
+constexpr std::int64_t kPullNegative = -1;                                     // D2 taken
+constexpr std::int64_t kPullFirst = 42;                                        // the Pull that ends a pending run
+constexpr std::int64_t kPullSecond = 7;                                        // the second Pull of a read path
+constexpr std::int64_t kPullSecondMostNegative = std::numeric_limits<std::int64_t>::min();
+constexpr std::uint32_t kTestPinActor = 0xA1A10001u;                           // pin ids: distinct, so a swap shows
+constexpr std::uint32_t kTestPinModel = 0xB2B20002u;
+constexpr std::uint32_t kTestPinShow = 0xC3C30003u;
+constexpr std::uint32_t kTestPinGamespace = 0xD4D40004u;
+constexpr std::uint32_t kTestPinType = 0xE5E50005u;
+constexpr std::uint32_t kTestPinComponent = 0xF6F60006u;
+constexpr std::uint32_t kTestPinEnable = 0x17170007u;
+constexpr std::uint64_t kTestSelfActor = 0x1122334455667788ULL;               // the actor's id, read through the chain
+constexpr std::uint64_t kStockShowModelDefault = 0x38EE951A26FB816AULL;      // the stock store (listing 0x180006D62)
+constexpr std::uint64_t kStockEnableTypeDefault = 0x5B8CC538E22AD937ULL;     // the stock store (listing 0x1800071CD)
+constexpr std::int64_t kStockUnset = -1;                                       // the stock -1 stores
+constexpr std::uint32_t kStockUnsetDword = 0xFFFFFFFFu;                        // the stock actor.index default
+constexpr std::uint32_t kStockGenerationDefault = 0xFFFFu;                     // the stock actor.generation default
+constexpr std::uint8_t kStockShowOn = 1;                                       // the stock show byte (listing 0x180006D78)
+constexpr std::uint8_t kEnableOn = 1;
+constexpr std::size_t kTwoPullCalls = 2;                                       // a read path calls Pull twice                                          // the stock enable byte (listing 0x1800071E9)
+
+struct ReadRecord {
+  std::size_t calls = 0;
+  const void* pinBlock = nullptr;
+  std::uint32_t pinId = 0;
+  const void* out = nullptr;
+  std::vector<std::uint8_t> bytesAtCall;  // the out buffer as the fake found it when called
+  void Record(void* block, std::uint32_t id, void* dest, std::size_t size) {
+    ++calls;
+    pinBlock = block;
+    pinId = id;
+    out = dest;
+    const auto* bytes = static_cast<const std::uint8_t*>(dest);
+    bytesAtCall.assign(bytes, bytes + size);
+  }
+};
+
+struct PullRecord {
+  std::vector<std::int64_t> returns;  // one value per call, in order; the last one repeats
+  std::size_t calls = 0;
+  const void* ctx = nullptr;
+  std::int32_t edx = -1;
+  std::vector<const void*> ctxSeen;   // every call, in order (a mutant on the first call shows here)
+  std::vector<std::int32_t> edxSeen;  // every call, in order
+  std::int64_t Answer(const void* context, std::int32_t zero) {
+    ctx = context;
+    edx = zero;
+    ctxSeen.push_back(context);
+    edxSeen.push_back(zero);
+    const std::size_t i = calls < returns.size() ? calls : returns.size() - 1;
+    ++calls;
+    return returns[i];
+  }
+};
+
+std::vector<std::string> g_wallOrder;
+PullRecord g_showPull;
+ReadRecord g_showReadActor;
+ReadRecord g_showReadModel;
+ReadRecord g_showReadShow;
+PullRecord g_enablePull;
+ReadRecord g_enableReadActor;
+ReadRecord g_enableReadGamespace;
+ReadRecord g_enableReadType;
+ReadRecord g_enableReadComponent;
+ReadRecord g_enableReadEnable;
+
+std::int64_t ShowPullThunk(nodes::ShowNodeContext* ctx, std::int32_t edx) {
+  g_wallOrder.push_back("showPull");
+  return g_showPull.Answer(ctx, edx);
+}
+void ShowReadActorThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("showReadActor");
+  g_showReadActor.Record(block, id, out, sizeof(nodes::ActorPin));
+}
+void ShowReadModelThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("showReadModel");
+  g_showReadModel.Record(block, id, out, sizeof(std::uint64_t));
+}
+void ShowReadShowThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("showReadShow");
+  g_showReadShow.Record(block, id, out, sizeof(std::uint8_t));
+}
+
+std::int64_t EnablePullThunk(nodes::EnableNodeContext* ctx, std::int32_t edx) {
+  g_wallOrder.push_back("enablePull");
+  return g_enablePull.Answer(ctx, edx);
+}
+void EnableReadActorThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("enableReadActor");
+  g_enableReadActor.Record(block, id, out, sizeof(std::uint64_t));
+}
+void EnableReadGamespaceThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("enableReadGamespace");
+  g_enableReadGamespace.Record(block, id, out, sizeof(std::uint64_t));
+}
+void EnableReadTypeThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("enableReadType");
+  g_enableReadType.Record(block, id, out, sizeof(std::uint64_t));
+}
+void EnableReadComponentThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("enableReadComponent");
+  g_enableReadComponent.Record(block, id, out, sizeof(std::uint64_t));
+}
+void EnableReadEnableThunk(void* block, std::uint32_t id, void* out) {
+  g_wallOrder.push_back("enableReadEnable");
+  g_enableReadEnable.Record(block, id, out, sizeof(std::uint8_t));
+}
+
+void ResetWallNodeFakes() {
+  g_wallOrder.clear();
+  g_showPull = PullRecord{};
+  g_showReadActor = ReadRecord{};
+  g_showReadModel = ReadRecord{};
+  g_showReadShow = ReadRecord{};
+  g_enablePull = PullRecord{};
+  g_enableReadActor = ReadRecord{};
+  g_enableReadGamespace = ReadRecord{};
+  g_enableReadType = ReadRecord{};
+  g_enableReadComponent = ReadRecord{};
+  g_enableReadEnable = ReadRecord{};
+}
+
+nodes::ShowNodeSlots ShowSlots() {
+  nodes::ShowNodeSlots slots{};
+  slots.pull = &ShowPullThunk;
+  slots.readActor = &ShowReadActorThunk;
+  slots.readModel = &ShowReadModelThunk;
+  slots.readShow = &ShowReadShowThunk;
+  slots.pinActor = kTestPinActor;
+  slots.pinModel = kTestPinModel;
+  slots.pinShow = kTestPinShow;
+  return slots;
+}
+
+nodes::EnableNodeSlots EnableSlots() {
+  nodes::EnableNodeSlots slots{};
+  slots.pull = &EnablePullThunk;
+  slots.readActor = &EnableReadActorThunk;
+  slots.readGamespace = &EnableReadGamespaceThunk;
+  slots.readType = &EnableReadTypeThunk;
+  slots.readComponent = &EnableReadComponentThunk;
+  slots.readEnable = &EnableReadEnableThunk;
+  slots.pinActor = kTestPinActor;
+  slots.pinGamespace = kTestPinGamespace;
+  slots.pinType = kTestPinType;
+  slots.pinComponent = kTestPinComponent;
+  slots.pinEnable = kTestPinEnable;
+  return slots;
+}
+
+const std::vector<std::string> kShowReadsThenPull = {"showReadActor", "showReadModel", "showReadShow", "showPull"};
+const std::vector<std::string> kEnableReadsThenPull = {"enableReadActor", "enableReadGamespace", "enableReadType",
+                                                       "enableReadComponent", "enableReadEnable", "enablePull"};
+
+}  // namespace
+
+// --- the show node (FUN_180006D30): decisions D1 (pendingCount <= 0) and D2 (Pull >= 0) ---------------------------------
+
+TEST(WallScriptNodes, ShowNodePendingPositiveSkipsTheFirstPullAndReadsThenPulls) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  char block = 0;
+  ctx.pendingCount = kPendingOne;
+  ctx.pinBlock = &block;
+  g_showPull.returns = {kPullFirst};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), kPullFirst);
+  EXPECT_EQ(g_wallOrder, kShowReadsThenPull);
+  EXPECT_EQ(g_showPull.calls, 1u);
+  EXPECT_EQ(g_showPull.edxSeen, std::vector<std::int32_t>{0});
+  EXPECT_EQ(g_showPull.ctx, static_cast<const void*>(&ctx));
+  EXPECT_EQ(g_showPull.edx, 0);
+}
+
+TEST(WallScriptNodes, ShowNodePendingMostNegativeTakesThePullPathAndReadsNothing) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  ctx.pendingCount = kPendingMostNegative;
+  g_showPull.returns = {kPullZero};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"showPull"});
+  EXPECT_EQ(g_showReadActor.calls + g_showReadModel.calls + g_showReadShow.calls, 0u);
+}
+
+TEST(WallScriptNodes, ShowNodePendingZeroTakesThePullPathAndReturnsZeroAtTheBoundary) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  ctx.pendingCount = kPendingZero;
+  g_showPull.returns = {kPullZero};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"showPull"});
+  EXPECT_EQ(g_showPull.calls, 1u);
+}
+
+TEST(WallScriptNodes, ShowNodePullNotNegativeReturnsZeroNotThePullValueAndReadsNothing) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  ctx.pendingCount = kPendingZero;
+  g_showPull.returns = {kPullPositive};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"showPull"});
+}
+
+TEST(WallScriptNodes, ShowNodePullNegativeReadsThenReturnsTheSecondPull) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  char block = 0;
+  ctx.pendingCount = kPendingZero;
+  ctx.pinBlock = &block;
+  g_showPull.returns = {kPullNegative, kPullSecond};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), kPullSecond);
+  std::vector<std::string> expected = {"showPull"};
+  expected.insert(expected.end(), kShowReadsThenPull.begin(), kShowReadsThenPull.end());
+  EXPECT_EQ(g_wallOrder, expected);
+  EXPECT_EQ(g_showPull.calls, kTwoPullCalls);
+  EXPECT_EQ(g_showPull.edx, 0);
+  EXPECT_EQ(g_showPull.edxSeen, (std::vector<std::int32_t>{0, 0}));
+}
+
+TEST(WallScriptNodes, ShowNodeSecondPullIsReturnedUnchanged) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  ctx.pendingCount = kPendingZero;
+  g_showPull.returns = {kPullNegative, kPullSecondMostNegative};
+  EXPECT_EQ(nodes::ShowModelNodeEvaluate(&ctx, ShowSlots()), kPullSecondMostNegative);
+}
+
+TEST(WallScriptNodes, ShowNodeReadersGetThePinBlockAndTheirOwnPinId) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  char block = 0;
+  ctx.pendingCount = kPendingOne;
+  ctx.pinBlock = &block;
+  g_showPull.returns = {kPullFirst};
+  (void)nodes::ShowModelNodeEvaluate(&ctx, ShowSlots());
+  EXPECT_EQ(g_showReadActor.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_showReadActor.pinId, kTestPinActor);
+  EXPECT_EQ(g_showReadModel.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_showReadModel.pinId, kTestPinModel);
+  EXPECT_EQ(g_showReadShow.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_showReadShow.pinId, kTestPinShow);
+}
+
+TEST(WallScriptNodes, ShowNodeReadersSeeTheStockDefaultsWhenTheyAreCalled) {
+  ResetWallNodeFakes();
+  nodes::ShowNodeContext ctx{};
+  char block = 0;
+  ctx.pendingCount = kPendingOne;
+  ctx.pinBlock = &block;
+  g_showPull.returns = {kPullFirst};
+  (void)nodes::ShowModelNodeEvaluate(&ctx, ShowSlots());
+  ASSERT_EQ(g_showReadActor.bytesAtCall.size(), sizeof(nodes::ActorPin));
+  nodes::ActorPin actor{};
+  std::memcpy(&actor, g_showReadActor.bytesAtCall.data(), sizeof actor);
+  EXPECT_EQ(actor.id, kStockUnset);
+  EXPECT_EQ(actor.index, kStockUnsetDword);
+  EXPECT_EQ(actor.generation, kStockGenerationDefault);
+  EXPECT_EQ(actor.extra, kStockUnset);
+  ASSERT_EQ(g_showReadModel.bytesAtCall.size(), sizeof(std::uint64_t));
+  std::uint64_t model = 0;
+  std::memcpy(&model, g_showReadModel.bytesAtCall.data(), sizeof model);
+  EXPECT_EQ(model, kStockShowModelDefault);
+  ASSERT_EQ(g_showReadShow.bytesAtCall.size(), sizeof(std::uint8_t));
+  EXPECT_EQ(g_showReadShow.bytesAtCall[0], kStockShowOn);
+}
+
+// --- the physics node (FUN_180007190): the actor chain, then decisions D1 and D2 -----------------------------------------
+
+TEST(WallScriptNodes, EnableNodePendingPositiveSkipsTheFirstPullAndReadsThenPulls) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  actorCtx.actorId = kTestSelfActor;
+  ctx.owner = &owner;
+  char block = 0;
+  ctx.pendingCount = kPendingOne;
+  ctx.pinBlock = &block;
+  g_enablePull.returns = {kPullFirst};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), kPullFirst);
+  EXPECT_EQ(g_wallOrder, kEnableReadsThenPull);
+  EXPECT_EQ(g_enablePull.calls, 1u);
+  EXPECT_EQ(g_enablePull.edxSeen, std::vector<std::int32_t>{0});
+  EXPECT_EQ(g_enablePull.ctx, static_cast<const void*>(&ctx));
+  EXPECT_EQ(g_enablePull.edx, 0);
+}
+
+TEST(WallScriptNodes, EnableNodePendingMostNegativeTakesThePullPathAndReadsNothing) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingMostNegative;
+  g_enablePull.returns = {kPullZero};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"enablePull"});
+}
+
+TEST(WallScriptNodes, EnableNodePendingZeroTakesThePullPathAndReturnsZeroAtTheBoundary) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullZero};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"enablePull"});
+  EXPECT_EQ(g_enablePull.calls, 1u);
+}
+
+TEST(WallScriptNodes, EnableNodePullNotNegativeReturnsZeroNotThePullValueAndReadsNothing) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullPositive};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), 0);
+  EXPECT_EQ(g_wallOrder, std::vector<std::string>{"enablePull"});
+}
+
+TEST(WallScriptNodes, EnableNodePullNegativeReadsThenReturnsTheSecondPull) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullNegative, kPullSecond};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), kPullSecond);
+  std::vector<std::string> expected = {"enablePull"};
+  expected.insert(expected.end(), kEnableReadsThenPull.begin(), kEnableReadsThenPull.end());
+  EXPECT_EQ(g_wallOrder, expected);
+  EXPECT_EQ(g_enablePull.calls, kTwoPullCalls);
+  EXPECT_EQ(g_enablePull.edxSeen, (std::vector<std::int32_t>{0, 0}));
+}
+
+TEST(WallScriptNodes, EnableNodeSecondPullIsReturnedUnchanged) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullNegative, kPullSecondMostNegative};
+  EXPECT_EQ(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), kPullSecondMostNegative);
+}
+
+TEST(WallScriptNodes, EnableNodeReadersSeeTheSelfActorAndTheStockDefaults) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  actorCtx.actorId = kTestSelfActor;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingOne;
+  g_enablePull.returns = {kPullFirst};
+  (void)nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots());
+  ASSERT_EQ(g_enableReadActor.bytesAtCall.size(), sizeof(std::uint64_t));
+  std::uint64_t actor = 0;
+  std::memcpy(&actor, g_enableReadActor.bytesAtCall.data(), sizeof actor);
+  EXPECT_EQ(actor, kTestSelfActor);
+  std::uint64_t gamespace = 0;
+  ASSERT_EQ(g_enableReadGamespace.bytesAtCall.size(), sizeof gamespace);
+  std::memcpy(&gamespace, g_enableReadGamespace.bytesAtCall.data(), sizeof gamespace);
+  EXPECT_EQ(gamespace, static_cast<std::uint64_t>(kStockUnset));
+  std::uint64_t type = 0;
+  ASSERT_EQ(g_enableReadType.bytesAtCall.size(), sizeof type);
+  std::memcpy(&type, g_enableReadType.bytesAtCall.data(), sizeof type);
+  EXPECT_EQ(type, kStockEnableTypeDefault);
+  std::uint64_t component = 0;
+  ASSERT_EQ(g_enableReadComponent.bytesAtCall.size(), sizeof component);
+  std::memcpy(&component, g_enableReadComponent.bytesAtCall.data(), sizeof component);
+  EXPECT_EQ(component, kStockEnableTypeDefault);
+  ASSERT_EQ(g_enableReadEnable.bytesAtCall.size(), sizeof(std::uint8_t));
+  EXPECT_EQ(g_enableReadEnable.bytesAtCall[0], kEnableOn);
+}
+
+TEST(WallScriptNodes, EnableNodeReadersGetThePinBlockAndTheirOwnPinId) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::ActorContext actorCtx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = &actorCtx;
+  ctx.owner = &owner;
+  char block = 0;
+  ctx.pendingCount = kPendingOne;
+  ctx.pinBlock = &block;
+  g_enablePull.returns = {kPullFirst};
+  (void)nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots());
+  EXPECT_EQ(g_enableReadActor.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_enableReadActor.pinId, kTestPinActor);
+  EXPECT_EQ(g_enableReadGamespace.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_enableReadGamespace.pinId, kTestPinGamespace);
+  EXPECT_EQ(g_enableReadType.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_enableReadType.pinId, kTestPinType);
+  EXPECT_EQ(g_enableReadComponent.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_enableReadComponent.pinId, kTestPinComponent);
+  EXPECT_EQ(g_enableReadEnable.pinBlock, static_cast<const void*>(&block));
+  EXPECT_EQ(g_enableReadEnable.pinId, kTestPinEnable);
+}
+
+// The stock node loads ctx->owner->actorCtx->actorId before its branch, so a null link faults on every path, the early
+// return included (listing 0x1800071D6..0x1800071DA, before the jg at 0x1800071EE). Death tests: the fault is the claim.
+
+TEST(WallScriptNodesDeathTest, EnableNodeNullOwnerFaultsEvenWhenTheEarlyReturnWouldBeTaken) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  ctx.owner = nullptr;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullPositive};
+  EXPECT_DEATH(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), "");
+}
+
+TEST(WallScriptNodesDeathTest, EnableNodeNullActorCtxFaultsEvenWhenTheEarlyReturnWouldBeTaken) {
+  ResetWallNodeFakes();
+  nodes::EnableNodeContext ctx{};
+  nodes::NodeOwner owner{};
+  owner.actorCtx = nullptr;
+  ctx.owner = &owner;
+  ctx.pendingCount = kPendingZero;
+  g_enablePull.returns = {kPullPositive};
+  EXPECT_DEATH(nodes::EnableComponentNodeEvaluate(&ctx, EnableSlots()), "");
+}
+
+// The node bodies' offsets and defaults are pinned to the stock listing's values here. The static_asserts in the header
+// check the struct layout against the constants, and the constants build the structs, so they agree with each other
+// whatever the constants say; only these comparisons tie them to the game (each value is read in wall_script_nodes.h).
+TEST(WallScriptNodes, PinsMatchTheStockOffsetsAndDefaults) {
+  constexpr std::size_t kStockPendingCount = 0x18;
+  constexpr std::size_t kStockPinBlock = 0xB0;
+  constexpr std::size_t kStockOwnerActorCtx = 0x68;
+  constexpr std::size_t kStockActorId = 0x150;
+  constexpr std::size_t kStockShowActor = 0x08;
+  constexpr std::size_t kStockShowModel = 0x20;
+  constexpr std::size_t kStockShowShow = 0x28;
+  constexpr std::size_t kStockEnableActor = 0x08;
+  constexpr std::size_t kStockEnableGamespace = 0x10;
+  constexpr std::size_t kStockEnableType = 0x18;
+  constexpr std::size_t kStockEnableComponent = 0x20;
+  constexpr std::size_t kStockEnableEnable = 0x28;
+  constexpr std::size_t kStockActorPinBytes = 0x18;
+  EXPECT_EQ(nodes::kPendingCountOffset, kStockPendingCount);
+  EXPECT_EQ(nodes::kPinBlockOffset, kStockPinBlock);
+  EXPECT_EQ(nodes::kOwnerActorCtxOffset, kStockOwnerActorCtx);
+  EXPECT_EQ(nodes::kActorIdOffset, kStockActorId);
+  EXPECT_EQ(nodes::kShowActorOffset, kStockShowActor);
+  EXPECT_EQ(nodes::kShowModelOffset, kStockShowModel);
+  EXPECT_EQ(nodes::kShowShowOffset, kStockShowShow);
+  EXPECT_EQ(nodes::kEnableActorOffset, kStockEnableActor);
+  EXPECT_EQ(nodes::kEnableGamespaceOffset, kStockEnableGamespace);
+  EXPECT_EQ(nodes::kEnableTypeOffset, kStockEnableType);
+  EXPECT_EQ(nodes::kEnableComponentOffset, kStockEnableComponent);
+  EXPECT_EQ(nodes::kEnableEnableOffset, kStockEnableEnable);
+  EXPECT_EQ(nodes::kActorPinBytes, kStockActorPinBytes);
+  EXPECT_EQ(nodes::kShowModelDefault, kStockShowModelDefault);
+  EXPECT_EQ(nodes::kEnableTypeDefault, kStockEnableTypeDefault);
+  EXPECT_EQ(nodes::kUnsetQword, kStockUnset);
+  EXPECT_EQ(nodes::kUnsetDword, kStockUnsetDword);
+  EXPECT_EQ(nodes::kActorGenerationDefault, kStockGenerationDefault);
+  EXPECT_EQ(nodes::kShowOn, kStockShowOn);
+  EXPECT_EQ(nodes::kEnableOn, kEnableOn);
+  EXPECT_EQ(nodes::kEnableOff, 0);
 }
