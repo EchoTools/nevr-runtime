@@ -21,6 +21,8 @@
 #include <vector>
 
 #include "combat/combat_host.h"
+#include "combat/combat_messages.h"
+#include "combat/overcharge/overcharge_rules.h"
 #include "core/logging.h"
 #include "nevr/plugin_interface.h"
 #include "runtime/ext/plugin_broadcast.h"
@@ -52,6 +54,12 @@ struct LoggedLine {
   std::string text;
 };
 
+struct ListenCall {
+  std::uint64_t type = 0;
+  NevrBroadcastHandlerFn handler = nullptr;
+  void* user = nullptr;
+};
+
 // Everything the test doubles saw. One variable per fact: no two fakes write the same one (trap 23c).
 struct Recorded {
   int offers = 0;
@@ -59,9 +67,12 @@ struct Recorded {
   std::uint32_t offerFlags = 0;
   std::size_t offerCtxSize = 0;
   int listenCalls = 0;
+  std::vector<ListenCall> listens;  // every listen the host's broadcast call took, with the handler and the user pointer it was given
   std::string listenPluginId;
   std::uint64_t listenType = 0;
   std::int32_t listenAnswer = NEVR_BROADCAST_OK;
+  std::uint64_t refuseType = 0;                      // the one type whose listen answers refuseAnswer instead (0: none)
+  std::int32_t refuseAnswer = NEVR_BROADCAST_OK;
   int removeCalls = 0;
   std::string removedId;
   bool hostAliveAtRemove = false;  // whether the edge still existed when RemoveListeners ran (the host must outlive its listeners)
@@ -69,10 +80,12 @@ struct Recorded {
 };
 Recorded g;
 
-std::int32_t FakeListen(const char* pluginId, std::uint64_t type, NevrBroadcastHandlerFn, void*) {
+std::int32_t FakeListen(const char* pluginId, std::uint64_t type, NevrBroadcastHandlerFn handler, void* user) {
   ++g.listenCalls;
+  g.listens.push_back(ListenCall{type, handler, user});
   g.listenPluginId = pluginId != nullptr ? pluginId : "<null>";
   g.listenType = type;
+  if (type == g.refuseType) return g.refuseAnswer;
   return g.listenAnswer;
 }
 
@@ -306,4 +319,128 @@ TEST_F(CombatEdge, ShutdownTwiceRemovesOnce) {
   nevr_combat_edge::Shutdown();
   nevr_combat_edge::Shutdown();
   EXPECT_EQ(g.removeCalls, static_cast<int>(kOnce)) << "a second Shutdown removed the listeners again";
+}
+
+// ---- the OVERCHARGE messages' registration (combat/overcharge/overcharge.h; nothing in the runtime calls InstallOvercharge yet)
+
+namespace {
+
+constexpr std::size_t kOverchargeTypes = 3;
+constexpr std::uint64_t kUsingPeer = 5;
+constexpr std::uint32_t kUsingHandle = 1234;
+constexpr std::uint32_t kUsingPermille = 90;
+constexpr std::uint32_t kUsingSeconds = 12;
+constexpr char kNotForClientNeedle[] = "reason=not_for_client";
+constexpr char kRefusedNeedle[] = "message refused";
+
+bool HasListenFor(std::uint64_t type) {
+  for (const ListenCall& call : g.listens) {
+    if (call.type == type) return true;
+  }
+  return false;
+}
+
+// Delivers `body` to the handler the edge registered for `type`, as the host's broadcaster would.
+void DeliverToEdge(std::uint64_t type, std::uint64_t sender, const std::string& body) {
+  for (const ListenCall& call : g.listens) {
+    if (call.type != type) continue;
+    call.handler(call.user, sender, type, body.data(), body.size());
+    return;
+  }
+  FAIL() << "no listener was registered for the type";
+}
+
+std::string AUseBody() {
+  return nevr_combat::overcharge::EncodeOverchargeUse(
+      nevr_combat::overcharge::OverchargeUse{kUsingHandle, kUsingPermille, kUsingSeconds, false});
+}
+
+}  // namespace
+
+TEST_F(CombatEdge, OverchargeInstallBeforeTheFirstFrameRegistersNothing) {
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kNoEdge);
+  EXPECT_EQ(g.listenCalls, 0);
+  EXPECT_EQ(nevr_combat_edge::Overcharge(), nullptr);
+}
+
+TEST_F(CombatEdge, OverchargeInstallWithNoEdgeIsNoEdgeWhateverTheSwitchSays) {
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(false), nevr_combat_edge::OverchargeInstall::kNoEdge);
+  nevr_combat_edge::detail::EdgeOwner owner;
+  EXPECT_EQ(owner.InstallOvercharge(), nevr_combat_edge::OverchargeInstall::kNoEdge);
+  EXPECT_EQ(owner.Overcharge(), nullptr);
+}
+
+TEST_F(CombatEdge, OverchargeInstallWithTheSwitchOffRegistersNothingAndLeavesTheTypesFree) {
+  nevr_combat_edge::OnFrame(true, false);
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(false), nevr_combat_edge::OverchargeInstall::kSwitchOff);
+  EXPECT_EQ(g.listenCalls, 0) << "the switch is off: no type may be registered";
+  EXPECT_EQ(nevr_combat_edge::Overcharge(), nullptr);
+}
+
+TEST_F(CombatEdge, OverchargeInstallRegistersTheThreeTypesUnderTheCombatOwnerOnce) {
+  nevr_combat_edge::OnFrame(true, false);
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  EXPECT_EQ(g.listens.size(), kOverchargeTypes);
+  EXPECT_TRUE(HasListenFor(nevr_combat::kOverchargeUseType));
+  EXPECT_TRUE(HasListenFor(nevr_combat::kOverchargeLinkType));
+  EXPECT_TRUE(HasListenFor(nevr_combat::kOverchargeUnlinkType));
+  EXPECT_EQ(g.listenPluginId, kOwnerId);
+  EXPECT_NE(nevr_combat_edge::Overcharge(), nullptr);
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kAlreadyInstalled);
+  EXPECT_EQ(g.listens.size(), kOverchargeTypes) << "a second install asked the host again";
+}
+
+TEST_F(CombatEdge, OverchargeInstallWaitsForABroadcasterThatIsNotUpAndRefusesAFinalAnswer) {
+  nevr_combat_edge::OnFrame(true, false);
+  g.listenAnswer = NEVR_BROADCAST_NOT_READY;
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered)
+      << "a type waiting for the broadcaster is registered, not refused";
+  nevr_combat_edge::detail::ForgetForTest();
+
+  g = Recorded{};
+  nevr_combat_edge::OnFrame(true, false);
+  g.listenAnswer = NEVR_BROADCAST_NOT_OFFERED;
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRefused);
+}
+
+TEST_F(CombatEdge, OverchargeInstallIsRefusedWhenAnyOneOfTheThreeTypesIsRefusedForGood) {
+  for (const std::uint64_t type : {nevr_combat::kOverchargeUseType, nevr_combat::kOverchargeLinkType, nevr_combat::kOverchargeUnlinkType}) {
+    SCOPED_TRACE(type);
+    g = Recorded{};
+    nevr_combat_edge::detail::ForgetForTest();
+    nevr_combat_edge::OnFrame(true, false);
+    g.refuseType = type;
+    g.refuseAnswer = NEVR_BROADCAST_DUPLICATE_TYPE;
+    EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRefused);
+  }
+}
+
+TEST_F(CombatEdge, OverchargeListenersOfAServerEdgeOpenTheSendersWindow) {
+  nevr_combat_edge::OnFrame(true, false);
+  ASSERT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  DeliverToEdge(nevr_combat::kOverchargeUseType, kUsingPeer, AUseBody());
+  ASSERT_NE(nevr_combat_edge::Overcharge(), nullptr);
+  EXPECT_TRUE(nevr_combat_edge::Overcharge()->Rules().WindowOpen(kUsingPeer, GetTickCount64()));
+  EXPECT_EQ(CountLines(kNotForClientNeedle), kNone);
+}
+
+TEST_F(CombatEdge, OverchargeListenersOfAClientEdgeRefuseTheRequestsAsNotForClient) {
+  nevr_combat_edge::OnFrame(false, false);
+  ASSERT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  DeliverToEdge(nevr_combat::kOverchargeUseType, kUsingPeer, AUseBody());
+  ASSERT_NE(nevr_combat_edge::Overcharge(), nullptr);
+  EXPECT_FALSE(nevr_combat_edge::Overcharge()->Rules().WindowOpen(kUsingPeer, GetTickCount64()));
+  const LoggedLine* refused = FindLine(kRefusedNeedle);
+  ASSERT_NE(refused, nullptr);
+  EXPECT_NE(refused->text.find(kNotForClientNeedle), std::string::npos) << refused->text;
+  EXPECT_NE(refused->text.find("role=client"), std::string::npos) << refused->text;
+}
+
+TEST_F(CombatEdge, ShutdownDropsTheOverchargeMessagesAfterTheirListeners) {
+  nevr_combat_edge::OnFrame(true, false);
+  ASSERT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  nevr_combat_edge::Shutdown();
+  EXPECT_EQ(g.removeCalls, 1);
+  EXPECT_EQ(nevr_combat_edge::Overcharge(), nullptr);
+  EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kNoEdge);
 }

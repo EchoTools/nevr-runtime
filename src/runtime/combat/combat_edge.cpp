@@ -7,6 +7,8 @@
 
 namespace nevr_combat_edge {
 
+static_assert(nevr_combat::CombatHost<nevr_combat::WindowsHost>, "the PC edge is a combat host");
+
 namespace {
 
 constexpr char kRoleServer[] = "server";
@@ -21,7 +23,26 @@ namespace detail {
 
 void EdgeOwner::Create(const NevrGameContext* ctx, const char* role) {
   host_ = std::make_unique<nevr_combat::WindowsHost>(ctx, role);
+  server_ = ctx != nullptr && (ctx->flags & NEVR_HOST_IS_SERVER) != 0;
 }
+
+OverchargeInstall EdgeOwner::InstallOvercharge() {
+  if (host_ == nullptr) return OverchargeInstall::kNoEdge;
+  if (overcharge_ != nullptr) return OverchargeInstall::kAlreadyInstalled;
+  overcharge_ = std::make_unique<nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>>(
+      *host_, server_ ? nevr_combat::overcharge::Role::kServer : nevr_combat::overcharge::Role::kClient);
+  const nevr_combat::overcharge::Installed installed = overcharge_->Install();
+  // A type the broadcaster cannot take yet is kNotReady: the edge keeps the registration and asks again each frame. Any other
+  // status but kOk is final, and the host's edge has written the Warning that names the type.
+  const auto taken = [](nevr_combat::HostStatus status) {
+    return status == nevr_combat::HostStatus::kOk || status == nevr_combat::HostStatus::kNotReady;
+  };
+  return taken(installed.use) && taken(installed.link) && taken(installed.unlink) ? OverchargeInstall::kRegistered
+                                                                                     : OverchargeInstall::kRefused;
+}
+
+nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* EdgeOwner::Overcharge() const { return overcharge_.get(); }
+
 
 nevr_combat::WindowsHost* EdgeOwner::Host() const { return host_.get(); }
 
@@ -29,10 +50,14 @@ void EdgeOwner::Release() {
   if (host_ == nullptr) return;
   // The listeners go first: a listener's registration points at the host, and no message may reach it once the host is gone.
   nevr_plugin_broadcast::RemoveListeners(nevr_combat::kCombatPluginId);
+  overcharge_.reset();
   host_.reset();
 }
 
-void EdgeOwner::Forget() { host_.reset(); }
+void EdgeOwner::Forget() {
+  overcharge_.reset();
+  host_.reset();
+}
 
 }  // namespace detail
 
@@ -79,6 +104,15 @@ void OnFrame(bool isServer, bool isHeadless) {
   }
   if (nevr_combat::WindowsHost* host = owner.Host(); host != nullptr) host->Tick();
 }
+
+OverchargeInstall InstallOvercharge(bool overchargeOn) {
+  detail::EdgeOwner& owner = Owner();
+  if (owner.Host() == nullptr) return OverchargeInstall::kNoEdge;
+  if (!overchargeOn) return OverchargeInstall::kSwitchOff;
+  return owner.InstallOvercharge();
+}
+
+nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* Overcharge() { return Owner().Overcharge(); }
 
 void Shutdown() {
   g_stopped = true;

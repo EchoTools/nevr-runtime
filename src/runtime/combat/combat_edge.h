@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "combat/combat_host_windows.h"
+#include "combat/overcharge/overcharge.h"
 
 namespace nevr_combat_edge {
 
@@ -32,6 +33,24 @@ void Shutdown();
 
 /// The edge, or null before the first OnFrame and after Shutdown.
 nevr_combat::WindowsHost* Host();
+
+/// What InstallOvercharge did.
+enum class OverchargeInstall {
+  kNoEdge,            // no edge yet (before the first OnFrame) or none after Shutdown: nothing was registered
+  kSwitchOff,         // combat.overcharge is off: nothing was registered, so the three types stay free for a plugin
+  kAlreadyInstalled,  // the listeners are registered: nothing was asked of the host again
+  kRegistered,        // each type is bound or waiting for the broadcaster (the edge's Tick asks again each frame)
+  kRefused,           // the host refused at least one type for good (the edge wrote the Warning that names it)
+};
+
+/// Registers the listeners of the three OVERCHARGE messages (combat/overcharge/overcharge.h) on the edge, when `overchargeOn` (the
+/// `combat.overcharge` switch) is true. With the switch off it does nothing. Nothing in the runtime calls it yet: the OVERCHARGE cutover
+/// does, so until then the three types are unregistered and the game is unchanged. Game-loop thread only, like OnFrame.
+OverchargeInstall InstallOvercharge(bool overchargeOn);
+
+/// The OVERCHARGE sender and listener the edge holds, or null before InstallOvercharge registered them (or after Shutdown). The cutover
+/// seam sends through it, and calls its Tick once per frame on a server.
+nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* Overcharge();
 
 namespace detail {
 
@@ -49,13 +68,21 @@ class EdgeOwner {
   void Create(const NevrGameContext* ctx, const char* role);
   /// The host, or null when none was created or it was released.
   nevr_combat::WindowsHost* Host() const;
-  /// Removes the combat listeners, then destroys the host. Does nothing when there is no host, so it is idempotent.
+  /// Removes the combat listeners, then destroys the OVERCHARGE messages and the host, in that order. Does nothing when there is no
+  /// host, so it is idempotent.
   void Release();
+  /// Creates the OVERCHARGE messages on the host and registers their three listeners. Call once, with a host.
+  OverchargeInstall InstallOvercharge();
+  /// The OVERCHARGE messages, or null before InstallOvercharge and after Release.
+  nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* Overcharge() const;
   /// Tests only: drops the host without the broadcast call.
   void Forget();
 
  private:
+  // Declared after host_, so it is destroyed before it: its listeners point at the host.
   std::unique_ptr<nevr_combat::WindowsHost> host_;
+  bool server_ = false;
+  std::unique_ptr<nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>> overcharge_;
 };
 
 /// Tests only: forgets the edge and the shutdown without the broadcast calls, so one test binary can run each case from a clean
