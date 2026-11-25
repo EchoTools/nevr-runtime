@@ -306,4 +306,13 @@ TEST_F(DotScriptBinding, EachSceneSetHookCallsTheHelperWithItsOwnFlagAndTheNode)
   EXPECT_EQ(g_helper_block, expected_block(0)) << "the bubble node stores the scene with flag 0";
 }
 
+// The once-guard of Register: the rows reach the script hook table once, and a later call is refused.
+TEST_F(DotScriptBinding, RegisterInstallsTheRowsOnceAndALaterCallIsRefused) {
+  bds::ResetForTest();
+  bds::Register();
+  bds::Register();
+  EXPECT_EQ(g_register_calls, 1u) << "a second Register is refused by the once-guard";
+  EXPECT_EQ(g_logged.size(), 1u) << "and logs nothing";
+}
+
 }  // namespace

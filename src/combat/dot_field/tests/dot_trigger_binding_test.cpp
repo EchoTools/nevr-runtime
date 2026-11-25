@@ -43,6 +43,7 @@ std::vector<std::string> g_logged;
 // The stand-ins for the stock original: the event each was given, read from its argument, in its own variables.
 std::size_t g_dispatch_calls = 0;
 std::uint64_t g_dispatch_event_seen = 0;
+std::uint64_t* g_dispatch_event_ptr = nullptr;  // the object the original was given, to tell a copy from the caller's own
 std::size_t g_next_calls = 0;
 std::uint64_t g_next_node_seen = 0;
 
@@ -75,6 +76,7 @@ std::uint64_t FakeDispatch(void* first, std::uint64_t* event) {
   (void)first;
   ++g_dispatch_calls;
   g_dispatch_event_seen = *event;
+  g_dispatch_event_ptr = event;
   return kReturnedByOriginal;
 }
 
@@ -93,6 +95,7 @@ class DotTriggerBinding : public ::testing::Test {
     g_logged.clear();
     g_dispatch_calls = 0;
     g_dispatch_event_seen = 0;
+    g_dispatch_event_ptr = nullptr;
     g_next_calls = 0;
     g_next_node_seen = 0;
     nevr_combat::dot_trigger::ResetForTest();
@@ -218,6 +221,23 @@ TEST_F(DotTriggerBinding, DispatchPassesAnotherEventAsItIs) {
   std::uint64_t event = kUnrelatedEvent;
   bdt::DispatchHook(nullptr, &event);
   EXPECT_EQ(g_dispatch_event_seen, kUnrelatedEvent);
+}
+
+// The pass-through: an event that is not a trigger reaches the original as the caller's own object, not a copy.
+TEST_F(DotTriggerBinding, DispatchHandsAnotherEventsOwnPointerThrough) {
+  bdt::g_dispatch = &FakeDispatch;
+  std::uint64_t event = kUnrelatedEvent;
+  bdt::DispatchHook(nullptr, &event);
+  EXPECT_EQ(g_dispatch_event_ptr, &event) << "the original is given the caller's event object";
+}
+
+// The once-guard of Register: the rows reach the script hook table once, and a later call is refused.
+TEST_F(DotTriggerBinding, RegisterInstallsTheRowsOnceAndALaterCallIsRefused) {
+  bdt::ResetForTest();
+  bdt::Register();
+  bdt::Register();
+  EXPECT_EQ(g_register_calls, 1u) << "a second Register is refused by the once-guard";
+  EXPECT_EQ(g_logged.size(), 1u) << "and logs nothing";
 }
 
 TEST_F(DotTriggerBinding, NextNodeHookAppliesTheTableOverTheGamesResult) {
