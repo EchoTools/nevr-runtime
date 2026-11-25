@@ -1,9 +1,13 @@
 // Package treetests derives the test map from the tree, with no committed rows (issue #2881): a file's tests are read from
-// the declarations the tree already carries, so adding a test file needs no edit to any index.
+// the declarations the tree already carries, so adding a test file needs no edit to any index. The files are the tracked
+// files of the repository (git ls-files), as the map has always been made from.
 package treetests
 
 import (
-	"io/fs"
+	"bytes"
+	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +15,13 @@ import (
 
 // Coverage maps a repository-relative file (slash-separated) to the ids of the tests that cover it.
 type Coverage map[string][]string
+
+// add records that file is covered by id, once.
+func (c Coverage) add(file, id string) {
+	if !slices.Contains(c[file], id) {
+		c[file] = append(c[file], id)
+	}
+}
 
 // The tree the discovery reads, its Go packages, and its pytest directory, all relative to the repository root.
 const (
@@ -20,64 +31,71 @@ const (
 	pytestEnd   = ".py"
 	goEnd       = ".go"
 	testdataDir = "testdata"
+	gitBinary   = "git"
+	nulByte     = "\x00"
 )
 
-// Discover reads the tree under root. A Go package is a directory under tools/ that holds .go files; its id is go:<path
-// under tools/>, and every .go file in it, test files included, is covered by that id. A pytest file is a test_*.py file
-// under tools/tests; its id is pytest:<stem>, and it covers itself. Directories named testdata are not packages.
+// Discover reads the tracked files under root (git ls-files) and returns what each file is covered by. A Go package is a
+// directory under tools/ that holds tracked .go files; its id is go:<path under tools/>, and every .go file in it, test files
+// included, is covered by that id. A pytest file is a test_*.py file directly under tools/tests; its id is pytest:<stem>, and
+// it covers itself. Directories named testdata are not packages.
 func Discover(root string) (Coverage, error) {
-	cov := Coverage{}
-	tools := filepath.Join(root, toolsTree)
-	err := filepath.WalkDir(tools, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == testdataDir {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if id, ok := pytestID(root, path); ok {
-			return cover(cov, root, path, id)
-		}
-		if !strings.HasSuffix(path, goEnd) {
-			return nil
-		}
-		pkg, err := filepath.Rel(tools, filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		return cover(cov, root, path, "go:"+filepath.ToSlash(pkg))
-	})
+	tracked, err := trackedFiles(root)
 	if err != nil {
-		return cov, err
+		return nil, err
 	}
-	return cov, coverRuntimeGlobs(root, cov)
+	cov := Coverage{}
+	for _, file := range tracked {
+		if id, ok := pytestID(file); ok {
+			cov.add(file, id)
+			continue
+		}
+		if goPackageFile(file) {
+			cov.add(file, "go:"+path.Dir(strings.TrimPrefix(file, toolsTree+"/")))
+		}
+	}
+	if err := coverRuntimeGlobs(root, tracked, cov); err != nil {
+		return nil, err
+	}
+	return cov, nil
+}
+
+// trackedFiles lists the files git tracks under root, repository-relative and slash-separated.
+func trackedFiles(root string) ([]string, error) {
+	cmd := exec.Command(gitBinary, "-C", root, "ls-files", "-z")
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, f := range strings.Split(out.String(), nulByte) {
+		if f != "" {
+			files = append(files, filepath.ToSlash(f))
+		}
+	}
+	return files, nil
+}
+
+// goPackageFile reports whether file is a Go source under tools/ outside any testdata directory.
+func goPackageFile(file string) bool {
+	if !strings.HasPrefix(file, toolsTree+"/") || !strings.HasSuffix(file, goEnd) {
+		return false
+	}
+	return !slices.Contains(strings.Split(file, "/"), testdataDir)
 }
 
 // pytestID returns the id of a pytest file: test_<stem>.py directly under tools/tests.
-func pytestID(root, path string) (string, bool) {
-	name := filepath.Base(path)
-	if !strings.HasPrefix(name, pytestStart) || !strings.HasSuffix(name, pytestEnd) {
-		return "", false
-	}
-	dir, err := filepath.Rel(root, filepath.Dir(path))
-	if err != nil || filepath.ToSlash(dir) != pytestTree {
+func pytestID(file string) (string, bool) {
+	name := path.Base(file)
+	if !strings.HasPrefix(name, pytestStart) || !strings.HasSuffix(name, pytestEnd) || path.Dir(file) != pytestTree {
 		return "", false
 	}
 	return "pytest:" + strings.TrimSuffix(name, pytestEnd), true
 }
 
-// cover records that the file at path is covered by id, once.
-func cover(cov Coverage, root, path, id string) error {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return err
-	}
-	file := filepath.ToSlash(rel)
-	if !slices.Contains(cov[file], id) {
-		cov[file] = append(cov[file], id)
-	}
-	return nil
+// readFile reads a tracked file under root.
+func readFile(root, file string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+	return string(b), err
 }

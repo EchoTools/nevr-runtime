@@ -1,8 +1,7 @@
 package treetests
 
 import (
-	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -23,36 +22,29 @@ const (
 	sourceEnd   = ".cpp"
 )
 
-// coverRuntimeGlobs covers each compiled source that a runtime directory's CMakeLists globs, minus its excluded files.
-func coverRuntimeGlobs(root string, cov Coverage) error {
-	entries, err := os.ReadDir(filepath.Join(root, runtimeTree))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
+// coverRuntimeGlobs covers each compiled source that a runtime directory's CMakeLists globs, minus its excluded files. The
+// sources are the tracked files of that directory, so an untracked file is not a source.
+func coverRuntimeGlobs(root string, tracked []string, cov Coverage) error {
+	for _, file := range tracked {
+		if path.Base(file) != directoryCM {
 			continue
 		}
-		dir := filepath.Join(root, runtimeTree, e.Name())
-		text, err := os.ReadFile(filepath.Join(dir, directoryCM))
-		if os.IsNotExist(err) {
+		dir := path.Dir(file)
+		// only a directory directly under src/runtime has the one file this reads
+		if !strings.HasPrefix(dir, runtimeTree+"/") || strings.Contains(strings.TrimPrefix(dir, runtimeTree+"/"), "/") {
 			continue
 		}
+		text, err := readFile(root, file)
 		if err != nil {
 			return err
 		}
-		if err := coverDirectory(root, dir, string(text), cov); err != nil {
-			return err
-		}
+		coverDirectory(dir, text, tracked, cov)
 	}
 	return nil
 }
 
-// coverDirectory covers the sources one directory's CMakeLists text globs.
-func coverDirectory(root, dir, text string, cov Coverage) error {
+// coverDirectory covers the tracked sources one directory's CMakeLists text globs.
+func coverDirectory(dir, text string, tracked []string, cov Coverage) {
 	excluded := map[string]map[string]bool{}
 	for _, m := range removeLine.FindAllStringSubmatch(text, -1) {
 		if excluded[m[1]] == nil {
@@ -65,18 +57,15 @@ func coverDirectory(root, dir, text string, cov Coverage) error {
 		if !strings.HasSuffix(pattern, sourceEnd) {
 			continue // headers in a directory's list are for the IDE; no compile reads them through it
 		}
-		matches, err := filepath.Glob(filepath.Join(dir, pattern))
-		if err != nil {
-			return err
-		}
-		for _, path := range matches {
-			if excluded[variable][filepath.Base(path)] {
+		for _, file := range tracked {
+			if path.Dir(file) != dir {
 				continue
 			}
-			if err := cover(cov, root, path, buildID); err != nil {
-				return err
+			name := path.Base(file)
+			if ok, _ := path.Match(pattern, name); !ok || excluded[variable][name] {
+				continue
 			}
+			cov.add(file, buildID)
 		}
 	}
-	return nil
 }
