@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: needs the Windows edge (combat_host_windows.cpp, <windows.h> and the plugin ABI's broadcast calls), so the host compile stops at the missing Windows header
 // Tests for combat/combat_host_windows.cpp, the PC edge of the combat core's port (docs/quest/combat/combat_host.md, "The PC edge").
 // The edge is driven through a fake plugin context whose three broadcast calls are test doubles, so no host, broadcaster or game is
 // needed. Log() is defined here, as the runtime's tests do, so each case reads the line the edge wrote.

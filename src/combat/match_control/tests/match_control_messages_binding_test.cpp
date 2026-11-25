@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: includes the PC binding (match_control_messages.cpp) that calls the Windows edge (combat_host_windows.h, nevr_combat) and <winsock2.h> and <windows.h>, so the host compile stops at winsock2.h: No such file or directory
 // Tests for the PC binding of the match-control messages (src/runtime/combat/bindings/match_control_messages.cpp): the mailbox bytes a
 // rules message lands in (and the ones it leaves alone), what the server reads, the one registration on the fake edge and on the PC
 // edge, and the rate each type registers with. The binding is included whole and, like its siblings, must not bring in windows.h.

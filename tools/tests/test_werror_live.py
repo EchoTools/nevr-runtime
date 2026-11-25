@@ -12,6 +12,7 @@ import pathlib
 import re
 import shlex
 import subprocess
+import tempfile
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -122,14 +123,99 @@ class WerrorBuildTest(unittest.TestCase):
 
 
 NATIVE_LIST = REPO / "build" / "linux-native-debug" / "native_unit_tests.list"
-NATIVE_EXCLUSIONS = REPO / "src" / "combat" / "tests" / "native_unit_exclusions.cmake"
 NATIVE_RUNTIME_FRAGMENTS = REPO / "src" / "runtime" / "tests" / "native"
+
+
+NATIVE_MARK = "NEVR-NATIVE-UNIT-EXCLUDED"
+NATIVE_MARK_LINE = re.compile(r"^// " + NATIVE_MARK + r":(.*)$")
+NATIVE_MARK_SUFFIXES = (".cpp", ".h", ".hpp", ".cc")
+COMBAT_TEST_PATH = re.compile(r"(^|/)src/combat/(?:[^/]+/)*tests/[^/]+_test\.cpp$")
+
+
+def native_marks(root: pathlib.Path):
+    """Every line under root/src that names the exclusion mark, as (relative path, line number, text)."""
+    found = []
+    for path in sorted((root / "src").rglob("*")):
+        if path.suffix not in NATIVE_MARK_SUFFIXES or not path.is_file():
+            continue
+        for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            if NATIVE_MARK in line:
+                found.append((path.relative_to(root).as_posix(), number, line))
+    return found
+
+
+def native_mark_problems(root: pathlib.Path):
+    """What is wrong with the marks under root: a line that is not the mark's form, an empty reason, a ';' or '|' in the
+    reason (the configure's summary and the list syntax would read it wrongly), and a mark outside a combat *_test.cpp
+    (the host build reads only those, so such a mark excludes nothing)."""
+    problems = []
+    for rel, number, line in native_marks(root):
+        where = f"{rel}:{number}"
+        matched = NATIVE_MARK_LINE.match(line)
+        if not matched:
+            problems.append(f"{where}: the line names {NATIVE_MARK} but is not '// {NATIVE_MARK}: <reason>'")
+            continue
+        reason = matched.group(1)
+        if not reason.strip():
+            problems.append(f"{where}: the mark has no reason")
+        if ";" in reason or "|" in reason:
+            problems.append(f"{where}: the reason holds ';' or '|'")
+        if not COMBAT_TEST_PATH.search(rel):
+            problems.append(f"{where}: a mark outside a combat tests/*_test.cpp excludes nothing")
+    return problems
+
+
+def marked_stems(root: pathlib.Path):
+    return {pathlib.PurePosixPath(rel).stem for rel, _, line in native_marks(root) if NATIVE_MARK_LINE.match(line)}
+
+
+class NativeMarkCheckTest(unittest.TestCase):
+    """The check that every NEVR-NATIVE-UNIT-EXCLUDED mark is well formed, on planted trees and on this one."""
+
+    def plant(self, files):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        for rel, text in files.items():
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        return root
+
+    def test_a_well_formed_mark_passes(self):
+        root = self.plant({"src/combat/x/tests/a_test.cpp": f"// {NATIVE_MARK}: needs <windows.h>, so the host compile stops\n"})
+        self.assertEqual(native_mark_problems(root), [])
+        self.assertEqual(marked_stems(root), {"a_test"})
+
+    def test_an_empty_reason_fails(self):
+        for text in (f"// {NATIVE_MARK}:\n", f"// {NATIVE_MARK}:   \n"):
+            root = self.plant({"src/combat/tests/a_test.cpp": text})
+            self.assertIn("no reason", " ".join(native_mark_problems(root)), text)
+
+    def test_a_semicolon_or_pipe_in_the_reason_fails(self):
+        for reason in ("needs windows; not host-compilable", "needs windows | not host-compilable"):
+            root = self.plant({"src/combat/tests/a_test.cpp": f"// {NATIVE_MARK}: {reason}\n"})
+            self.assertIn("';' or '|'", " ".join(native_mark_problems(root)), reason)
+
+    def test_a_mark_outside_a_combat_test_source_fails(self):
+        for rel in ("src/combat/tests/a_rules.h", "src/runtime/tests/a_test.cpp", "src/combat/loc/a_test.cpp", "src/combat/tests/a.cpp"):
+            root = self.plant({rel: f"// {NATIVE_MARK}: a reason\n"})
+            self.assertIn("excludes nothing", " ".join(native_mark_problems(root)), rel)
+
+    def test_a_malformed_mark_line_fails(self):
+        for line in (f"//{NATIVE_MARK}: a reason", f"/* {NATIVE_MARK}: a reason */", f"// {NATIVE_MARK} a reason"):
+            root = self.plant({"src/combat/tests/a_test.cpp": line + "\n"})
+            self.assertIn("is not '//", " ".join(native_mark_problems(root)), line)
+
+    def test_this_tree_has_only_well_formed_marks(self):
+        self.assertTrue(marked_stems(REPO), "no mark found in this tree: the form or the search moved")
+        self.assertEqual(native_mark_problems(REPO), [])
 
 
 @unittest.skipUnless(NATIVE_LIST.exists(), "no native_unit_tests.list in build/linux-native-debug")
 class NativeUnitGlobTest(unittest.TestCase):
-    """The host build (`just test-native-unit`) builds every src/combat/**/tests/*_test.cpp that its exclusion list does not
-    name, one binary each: a fragment's target or the glob's; and the target of each runtime fragment in
+    """The host build (`just test-native-unit`) builds every src/combat/**/tests/*_test.cpp that carries no
+    NEVR-NATIVE-UNIT-EXCLUDED mark, one binary each: a fragment's target or the glob's; and the target of each runtime fragment in
     src/runtime/tests/native. It reads the list the configure wrote; it builds nothing."""
 
     def sources(self):
@@ -144,11 +230,8 @@ class NativeUnitGlobTest(unittest.TestCase):
             targets.append(found.group(1))
         return targets
 
-    def exclusions(self):
-        return re.findall(r'"([A-Za-z0-9_]+)\|([^"]*)"', NATIVE_EXCLUSIONS.read_text())
-
     def test_every_combat_test_source_is_listed_or_excluded(self):
-        excluded = {stem for stem, _ in self.exclusions()}
+        excluded = marked_stems(REPO)
         expected = [p for p in self.sources() if p.stem not in excluded]
         listed = [line for line in NATIVE_LIST.read_text().splitlines() if line.strip()]
         # The runtime's native fragments each build one target (the SDK's yaml test, test_yaml_config, among them).
@@ -158,11 +241,3 @@ class NativeUnitGlobTest(unittest.TestCase):
         for name in host_only:
             self.assertIn(name, names, f"{name} is not in the list")
         self.assertEqual(len(set(listed)), len(listed), "the list names one binary twice")
-
-    def test_every_exclusion_names_a_source_and_a_reason(self):
-        stems = {p.stem for p in self.sources()}
-        entries = self.exclusions()
-        self.assertTrue(entries, "the exclusion list parsed no entries: the pattern or the file moved")
-        for stem, reason in entries:
-            self.assertIn(stem, stems, f"exclusion {stem} names no combat test source")
-            self.assertTrue(reason.strip(), f"exclusion {stem} has no reason")

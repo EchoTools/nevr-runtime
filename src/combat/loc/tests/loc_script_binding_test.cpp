@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: a Windows-only binding test (runtime/combat/bindings/loc_script.cpp includes <windows.h>) that runs under Wine (just test-auth-unit), so the host compile stops at the missing windows.h
 // Tests for the PC binding of the translocator (src/runtime/combat/bindings/loc_script.cpp, #2242 H-LOC). The binding includes the
 // pure rules (src/combat/loc/loc_script_rules.h) and the game-facing edge. The test checks the binding's two rows against the old
 // file (runtime/combat/loc_script.h) byte for byte, and runs the token claim on buffers with a stand-in detonator. The stand-ins

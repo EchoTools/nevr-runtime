@@ -186,6 +186,13 @@ skill does not say for a seam.
     line, and run `xargs -r kill -TERM < <file>`, or pass literal pids. Then read each pid back with `[ -d /proc/<pid> ]`.
     A process in uninterruptible sleep (state `D`) may not exit until it leaves that sleep, so a read-back that still shows
     it is not a kill; say so in the report, with the state, and do not call the signal sent until the read-back is clean.
+28. **A binding test that includes a Windows header or links `nevr_combat` carries a mark in its own source.** The host
+    build (`just test-native-unit`) builds every `src/combat/**/tests/*_test.cpp`; one that needs `<windows.h>`,
+    `<winsock2.h>`, MinHook or `nevr_combat` cannot compile there. Put one line in that test's own `.cpp`, first line of the
+    file: `// NEVR-NATIVE-UNIT-EXCLUDED: <reason>`. The reason names the first compile error's key words and holds no `;` and
+    no `|`. The configure reads the marks (`file(STRINGS ...)` in the root `CMakeLists.txt`) and skips a marked source, and
+    `NativeMarkCheckTest` in `tools/tests/test_werror_live.py` refuses a mark with no reason, a `;` or `|`, or one outside a
+    combat `*_test.cpp`. There is no shared list to add a line to: a piece edits no file another piece edits.
 
 ## The commit
 

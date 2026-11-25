@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: needs the PC edge (nevr_combat, combat_host_windows.cpp, <winsock2.h>), so the host compile stops at the missing winsock2.h
 // Tests for the PC binding of the item-use relay (src/runtime/combat/bindings/item_use_relay.cpp; docs/adr/0050-combat-message-schema.md
 // section 4 rows 1 to 5, section 7). The binding is included here, as the other bindings' tests do, so a case reaches PageGame (the
 // cells), InstallWith (the install on a PC edge) and the process's one relay.

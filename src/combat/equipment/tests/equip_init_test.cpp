@@ -1,3 +1,4 @@
+// NEVR-NATIVE-UNIT-EXCLUDED: needs the PC binding of EquipInit (equip_init.cpp, <windows.h>, MinHook and the runtime's hook manager) on a fake image, so the host compile stops at the missing windows.h
 // equip_init_test.cpp: the EquipInit observer's binding (src/combat/equipment/equip_init.cpp), installed through the runtime's
 // hook manager (PatchDetour, the write gate, HookGuard) under MinHook into a fake game image, the model
 // src/runtime/tests/test_combat_bullet_spawn.cpp: EquipInit sits at its real RVA with its real 24 prologue bytes, followed by
