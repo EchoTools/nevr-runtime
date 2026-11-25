@@ -809,19 +809,17 @@ your seat name, for example `claude-main` or `codex`.
     test the shelf names, and an entry for a test that does not exist fails `go -C tools test ./internal/testshelf`.
 - **The local release line folds on a fixed cheap set, the one named exception to "an agent never picks tests" above.**
   A piece folds onto the local release line by a fast-forward, never a push, when its patch-id equals the reviewed
-  piece's and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
+  piece's (or, where the full ids differ, its code-only patch-id, excluding `tools/test_map`, equals the reviewed piece's,
+  per commit) and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
   `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`; then
   `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`, which includes the map's
   coverage check (every tracked file in a component's files or none), so a piece that adds a tracked file without its own
   rows is red at the fold; then
   `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`; and `python3 tools/verify_patch_source_inventory.py` when
-  `patch/` or `src/runtime/CMakeLists.txt` changes. Then the build condition: `just test-changed -n` on the piece (the plan
-  only; it runs nothing) decides whether the fold also runs `just build` (gated by its recipe) in the batch worktree, so a
-  Windows-only translation unit, a PC binding, is compiled before it folds. If `-n` exits 0 and its `N test(s), in this order:`
-  line lists the id `build`, the build runs and its non-zero exit is a red fold. If `-n` exits 0 and that line does not list
-  `build`, the build is skipped. If `-n` exits non-zero (the plan is unknown, for example a changed path with no map row), the
-  build runs and its non-zero exit is a red fold. The fold runs fixed packages, not the map's other picks: the plan's `build` id
-  is the only pick it reads, because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
+  `patch/` or `src/runtime/CMakeLists.txt` changes. Then `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a Windows-only
+  translation unit, a PC binding, is compiled before it folds, and its non-zero exit is a red fold; `just test-changed -n`
+  on the piece records the plan and decides nothing. The fold runs fixed packages, not the map's other picks: it reads no pick from the plan,
+  because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
   leaves to the branch's own quick check. A branch that lands on `main` still runs `just test-changed`, once, as above.
   On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
   run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC

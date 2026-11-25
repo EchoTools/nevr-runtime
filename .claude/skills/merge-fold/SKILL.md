@@ -1,6 +1,6 @@
 ---
 name: merge-fold
-description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build that step e calls for), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
+description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build of step e, always run), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
 ---
 
 # merge-fold
@@ -56,20 +56,27 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 
 ## 3. Replay the piece
 
-- `git -C "$B" -c rerere.enabled=false -c core.commentChar=';' cherry-pick -x <piece>`. On a conflict that invariant 5
+- `git -C "$B" -c rerere.enabled=false -c core.commentChar=';' cherry-pick -x <the piece's commits>`, where the commits are `git rev-list --reverse PREV..<piece>`, oldest first (one
+  commit, or a stack of several). On a conflict that invariant 5
   does not allow: `git -C "$B" cherry-pick --abort`, then stop.
-- `git show <piece> | git patch-id --stable` and `git -C "$B" show HEAD | git -C "$B" patch-id --stable` print the same
-  id. Record both.
+- For each piece commit, oldest first: `git show <piece commit> | git patch-id --stable`, and the batch commit at the same
+  position (`git -C "$B" rev-list --reverse PREV..HEAD`) through the same command, print the same id. Record both.
+- Where the full ids differ, the check is the code-only id: `git show --format= <commit> -- . ':(exclude)tools/test_map' | git patch-id --stable`,
+  for the piece's commit and for the batch's commit, one pair per commit, oldest first, and each pair must be equal. The
+  full ids differ whenever a row file was unioned (invariant 5), and also when an auto-merged row file's context moved
+  (batch 191 had no union and differing full ids). An empty code-only id on both sides (a rows-only commit) is equal. A
+  code difference is RED. A difference only in `tools/test_map` is recorded in the batch, not RED. Full-id equality is
+  checked first, and a replay whose full ids match needs no code-only check.
 
 ## 4. Gate, in the batch worktree
 
-The gate is the cheap set: patch-id equal, commit-evidence, the
-four Go packages, the host smoke and the mingw build that step e calls for (step e). The four packages include the coverage
+The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
+four Go packages, the host smoke and the mingw build of step e, always run. The four packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
-periodically (section 5). `just test-changed` is not the fold gate either: the fold reads only the plan's `build` id from it (step e), and its other
+periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` regardless of it (step e), and its other
 ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
@@ -90,17 +97,14 @@ c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -
    binary of its own, record `none` for that number.
 d. A batch that changes `patch/` or `src/runtime/CMakeLists.txt` also runs `python3 tools/verify_patch_source_inventory.py`
    (exit 0).
-e. The mingw build, gated by its recipe (`tools/cmd/build-gate`), when step e calls for it. In the batch worktree,
-   `just test-changed -n` (the plan only, it runs nothing) decides:
-   - exit 0, and its `N test(s), in this order:` line lists the id `build`: run `just build` (the recipe runs its compile through
-     the memory gate) in the batch worktree; its exit 0 is required.
-   - exit 0, and that line does not list `build`: skip the build.
-   - non-zero (the plan is unknown, for example a changed path with no map row: `tools/cmd/test-changed` exits 3): run the
-     build the same way.
-   A piece that changes a Windows-only translation unit, a PC binding, is otherwise never compiled before it folds.
+e. The mingw build, always, gated by its recipe (`tools/cmd/build-gate`). In the batch worktree, `just test-changed -n`
+   (the plan only, it runs nothing) is run first and its `N test(s), in this order:` line is recorded; the plan decides
+   nothing. Then `just build` runs in the batch worktree (the recipe runs its compile through the memory gate), and its
+   exit 0 is required, so a red names its piece. A Windows-only translation unit, a PC binding, is compiled before it folds,
+   on every fold: a PC binding is never folded uncompiled.
 
 Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
-stop. Do not fold. A non-zero exit of the `-n` command is not RED: it only decides that the build runs. The coverage and
+stop. Do not fold. A non-zero exit of the `-n` command is not RED: it is recorded, and the build runs anyway. The coverage and
 names checks are part of gate b, so a red there is RED like any other gate exit.
 
 ## 5. Map rows
@@ -110,11 +114,14 @@ the build host, from the build trees (the reason is in section 4). A piece that 
 review reads them. A row the coverage or names checks of step 4b find wrong (an uncovered tracked file, a stale name) is a
 red at step 4b: the piece's own rows fix it, and the fold does not. Rows that drift without tripping those checks are
 accepted until the next regeneration: the host smoke proves the code. A red `just test-map -check` is a row finding for
-that regeneration, not a fold stop, and the batch record names it.
+that regeneration, not a fold stop, and the batch record names it. A row gap is a row the piece changes, whose release row the union kept and whose piece version it did not write (by the
+union's rule). A resolver line that is the piece's base context, the same line in the piece's parent, is not a piece
+change and is not a gap: it is checked against the base and recorded in the batch. Each row gap a fold keeps is listed
+as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regeneration.
 
 ## 6. Review, when the content is new
 
-- A piece folds on its MERGE verdict. The cherry-pick is the reviewed commit, its patch-id equal (step 3).
+- A piece folds on its MERGE verdict. The cherry-pick is the reviewed commit, its patch-id equal, or code-only equal (step 3).
 - Map rows are not reviewed by hand (section 5).
 - A skill, a document or a rule that this seat writes is new content. It gets a fresh review before it folds
   (AGENTS.md "Review, verification and landing"): a reviewer that did not write it, given the diff, the claims and the
@@ -157,8 +164,8 @@ that regeneration, not a fold stop, and the batch record names it.
 
 - [ ] Verdict line read in the file; its sha equals the piece.
 - [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run.
-- [ ] Patch-id equal (or the fold is a fast-forward at the piece).
-- [ ] commit-evidence, the four Go packages, the host smoke and the mingw build that step 4e calls for: exit 0, each printed, with the binary counts of step 4c.
+- [ ] Patch-id equal, or code-only equal where the full ids differ (step 3); or the fold is a fast-forward at the piece.
+- [ ] commit-evidence, the four Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.
 - [ ] `verify_patch_source_inventory.py` exit 0 when `patch/` or the runtime CMake list changed.
 - [ ] The fold writes no map rows (section 5).
