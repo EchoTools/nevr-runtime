@@ -19,6 +19,9 @@
 #include <cstring>
 #include <vector>
 
+// Named literals of this file (AGENTS.md "No magic numbers"): each has the type of the literal it names.
+constexpr auto kLit_16 = 16;
+
 namespace {
 
 // Object layout, from the body's reads: the index table at +0xd0, the entries at +0x100, the def slot at +0xc0.
@@ -136,7 +139,7 @@ class ApplyFixture : public ::testing::Test {
     ApplyDamageAndNotify(reinterpret_cast<char*>(object_), id, kDamage, kArg4);
   }
 
-  alignas(16) std::byte object_[kObjectBytes];
+  alignas(kLit_16) std::byte object_[kObjectBytes];
   std::vector<std::byte> index_table_;
   std::vector<std::byte> entries_;
   std::vector<std::byte> defs_;

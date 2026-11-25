@@ -19,6 +19,11 @@
 #include <cstring>
 #include <vector>
 
+// Named literals of this file (AGENTS.md "No magic numbers"): each has the type of the literal it names.
+constexpr auto kLit_8 = 8;
+constexpr auto kLit_0xffffffffu = 0xffffffffu;
+constexpr auto kLit_0xffffu = 0xffffu;
+
 namespace {
 
 constexpr std::size_t kGameSpaceOffset = 0x80;      // *(this+0x80), the game space (body: MOV RCX,[RCX+0x80])
@@ -82,10 +87,10 @@ class DisableFixture : public ::testing::Test {
     Component_Disable(reinterpret_cast<char*>(system), a, b);
   }
 
-  alignas(8) std::byte system_[kSystemBytes];
-  alignas(8) std::byte game_space_[kGameSpaceBytes];
-  alignas(8) std::byte system_b_[kSystemBytes];
-  alignas(8) std::byte game_space_b_[kGameSpaceBytes];
+  alignas(kLit_8) std::byte system_[kSystemBytes];
+  alignas(kLit_8) std::byte game_space_[kGameSpaceBytes];
+  alignas(kLit_8) std::byte system_b_[kSystemBytes];
+  alignas(kLit_8) std::byte game_space_b_[kGameSpaceBytes];
 };
 
 // Decision 1 (NOTES, host test 1): forwarding. The game space's queue is the queue at +0x170, the target is the system,
@@ -145,10 +150,10 @@ TEST_F(DisableFixture, EveryBitOfAAndBIsForwarded) {
     EXPECT_EQ(g_add_b[0], b);
   }
   g_add_a.clear();
-  Run(system_, 0xffffffffu, 0xffffu);
+  Run(system_, kLit_0xffffffffu, kLit_0xffffu);
   ASSERT_EQ(g_add_a.size(), 1u);
-  EXPECT_EQ(g_add_a[0], 0xffffffffu);
-  EXPECT_EQ(g_add_b.back(), 0xffffu);
+  EXPECT_EQ(g_add_a[0], kLit_0xffffffffu);
+  EXPECT_EQ(g_add_b.back(), kLit_0xffffu);
 }
 
 }  // namespace

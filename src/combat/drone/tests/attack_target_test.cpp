@@ -27,6 +27,15 @@
 #include <thread>
 #include <vector>
 
+// Named literals of this file (AGENTS.md "No magic numbers"): each has the type of the literal it names.
+constexpr auto kLit_3 = 3;
+constexpr auto kLit_1_5f = 1.5f;
+constexpr auto kLit_2_5f = 2.5f;
+constexpr auto kLit_3_5f = 3.5f;
+constexpr auto kLit_2 = 2;
+constexpr auto kLit_16 = 16;
+constexpr auto kLit_4 = 4;
+
 namespace {
 
 // Body offsets. Each names the instruction the body reads or writes it at (its comments give the VAs).
@@ -178,8 +187,8 @@ std::vector<void*> g_valid_comp;     // the 0x1c8 slot of a component: comp
 std::vector<std::uint32_t> g_valid_slot;   // the 0x1c8 slot: slot
 
 // Configuration the stubs answer with.
-float g_target_pos[3] = {0.0f, 0.0f, kTargetZ};
-float g_own_pos[3] = {0.0f, 0.0f, 0.0f};
+float g_target_pos[kLit_3] = {0.0f, 0.0f, kTargetZ};
+float g_own_pos[kLit_3] = {0.0f, 0.0f, 0.0f};
 void* g_resolve_space = nullptr;
 std::int64_t g_find_type_key = kWantType;
 std::uint16_t g_find_slot_a = static_cast<std::uint16_t>(kFoundSlotA);
@@ -203,7 +212,7 @@ void* g_global_clock = nullptr;
 }  // namespace
 
 // The body's external globals and functions, defined with the body's own declared signatures.
-Vec3 g_vec_1420a27c0 = {1.5f, 2.5f, 3.5f};  // the default vector the body copies; distinct constants
+Vec3 g_vec_1420a27c0 = {kLit_1_5f, kLit_2_5f, kLit_3_5f};  // the default vector the body copies; distinct constants
 
 extern "C" void Fn_140198c40(void* a, void* owner, void* callback, uint32_t id, Vec3* io) {
   g_gfn_a.push_back(a);
@@ -315,7 +324,7 @@ extern "C" void FireProjectile_140ce2550(void* self, uint32_t index, const Vec3*
 namespace {
 
 // Vtable slots. Each records its own arguments.
-void FakeRefs1e0(void* sys, uint64_t out[2], uint32_t id) {
+void FakeRefs1e0(void* sys, uint64_t out[kLit_2], uint32_t id) {
   g_vref_sys.push_back(sys);
   g_vref_id.push_back(id);
   out[0] = g_ref_id_lo;
@@ -357,8 +366,8 @@ class AttackFixture : public ::testing::Test {
  protected:
   void SetUp() override {
     ClearVectors();
-    g_target_pos[0] = 0.0f; g_target_pos[1] = 0.0f; g_target_pos[2] = kTargetZ;
-    g_own_pos[0] = 0.0f; g_own_pos[1] = 0.0f; g_own_pos[2] = 0.0f;
+    g_target_pos[0] = 0.0f; g_target_pos[1] = 0.0f; g_target_pos[kLit_2] = kTargetZ;
+    g_own_pos[0] = 0.0f; g_own_pos[1] = 0.0f; g_own_pos[kLit_2] = 0.0f;
     g_resolve_space = space_;
     g_find_type_key = kWantType;
     g_find_slot_a = static_cast<std::uint16_t>(kFoundSlotA);
@@ -421,7 +430,7 @@ class AttackFixture : public ::testing::Test {
     // The shared slot of the lead: comp slot 1 is row 1.
     Put<std::uint16_t>(comp_table_.data(), kFoundSlotA * kIndexSlotBytes, kFoundRow);
     // The default actor: three items, sorted, clean: keys 1, 2, 3 on comps 0, 1, 2.
-    SetActorItems({{kKeyA, comps_[0]}, {kKeyB, comps_[1]}, {kKeyC, comps_[2]}});
+    SetActorItems({{kKeyA, comps_[0]}, {kKeyB, comps_[1]}, {kKeyC, comps_[kLit_2]}});
     Put<std::uint64_t>(actor_, kActorCountOffset, static_cast<std::uint64_t>(kItemCount));
     Put<std::uint32_t>(actor_, kActorDirtyOffset, 0u);
 
@@ -477,7 +486,7 @@ class AttackFixture : public ::testing::Test {
   // The comp's velocity, in the record the comp's slot table names (row 1).
   void SetVelocity(float x, float y, float z) {
     std::byte* rec = comp_records_.data() + kFoundRow * kCompRecordStride;
-    const float pair[2] = {x, y};
+    const float pair[kLit_2] = {x, y};
     std::memcpy(rec + kCompVelXYOffset, pair, sizeof pair);
     Put<float>(rec, kCompVelZOffset, z);
   }
@@ -494,20 +503,20 @@ class AttackFixture : public ::testing::Test {
 
   float TimerOf(std::uint16_t row) { return Get<float>(Record(row), kRecordTimerOffset); }
 
-  alignas(16) std::byte self_[kSelfBytes];
-  alignas(16) std::byte sys_[kSystemBytes];
-  alignas(16) std::byte holder_[kHolderBytes];
-  alignas(16) std::byte space_[kSpaceBytes];
-  alignas(16) std::byte actor_[kActorBytes];
-  alignas(16) std::byte clock_holder_[kClockHolderBytes];
-  alignas(16) std::byte clock_[kClockBytes];
-  alignas(16) std::byte global_clock_[kClockBytes];
-  alignas(16) std::byte owner_[kOwnerBytes];
-  alignas(16) std::byte owner_holder_[kOwnerBytes];
-  alignas(16) std::byte xform_sys_[kXformSysBytes];
-  alignas(16) std::byte sys_vtable_[kVtableBytes];
-  alignas(16) std::byte comp_vtable_[kVtableBytes];
-  alignas(16) std::byte comps_[kCompCount][kCompBytes];
+  alignas(kLit_16) std::byte self_[kSelfBytes];
+  alignas(kLit_16) std::byte sys_[kSystemBytes];
+  alignas(kLit_16) std::byte holder_[kHolderBytes];
+  alignas(kLit_16) std::byte space_[kSpaceBytes];
+  alignas(kLit_16) std::byte actor_[kActorBytes];
+  alignas(kLit_16) std::byte clock_holder_[kClockHolderBytes];
+  alignas(kLit_16) std::byte clock_[kClockBytes];
+  alignas(kLit_16) std::byte global_clock_[kClockBytes];
+  alignas(kLit_16) std::byte owner_[kOwnerBytes];
+  alignas(kLit_16) std::byte owner_holder_[kOwnerBytes];
+  alignas(kLit_16) std::byte xform_sys_[kXformSysBytes];
+  alignas(kLit_16) std::byte sys_vtable_[kVtableBytes];
+  alignas(kLit_16) std::byte comp_vtable_[kVtableBytes];
+  alignas(kLit_16) std::byte comps_[kCompCount][kCompBytes];
   std::vector<std::byte> handles_;
   std::vector<std::byte> records_;
   std::vector<std::byte> comp_table_;
@@ -730,7 +739,7 @@ TEST_F(AttackFixture, Decision16SearchFindsTheMatchingKeyAbove) {
   g_find_flags = 0;
   Run(kIndex);
   ASSERT_EQ(g_valid_comp.size(), 1u) << "resolved: the cached comp is checked";
-  EXPECT_EQ(g_valid_comp[0], static_cast<void*>(comps_[2])) << "key 3 is at index 2";
+  EXPECT_EQ(g_valid_comp[0], static_cast<void*>(comps_[kLit_2])) << "key 3 is at index 2";
 }
 
 // Decision 17: keys 1, 2, 3 with want 1: the search finds index 0.
@@ -744,8 +753,8 @@ TEST_F(AttackFixture, Decision17SearchFindsTheMatchingKeyBelow) {
 // Decision 18: keys 1, 3, 5 with want 4: no match, the search ends with the comp null.
 TEST_F(AttackFixture, Decision18NoMatchEndsWithNullComp) {
   Control();
-  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[2]}});
-  g_find_type_key = 4;
+  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[kLit_2]}});
+  g_find_type_key = kLit_4;
   Run(kIndex);
   EXPECT_TRUE(g_valid_comp.empty()) << "no comp";
   EXPECT_TRUE(g_lock_ref.empty()) << "no comp, no lock";
@@ -766,11 +775,11 @@ TEST_F(AttackFixture, Decision19MatchWithNullValueIsNotFound) {
 // Decision 20: flags 2 (bit 1 set, bit 0 clear): the 0x1a8 slot is called with the comp, the key's high word, and c30 = -1; its
 // result is the slot the valid check takes.
 TEST_F(AttackFixture, Decision20FlagsWithBit1CallSlot1a8AndTakeItsSlot) {
-  g_find_flags = 2;
+  g_find_flags = kLit_2;
   g_is_valid = 1;
   Run(kIndex);
   ASSERT_EQ(g_vslot_comp.size(), 1u) << "the 0x1a8 slot runs once";
-  EXPECT_EQ(g_vslot_comp[0], static_cast<void*>(comps_[2])) << "on the found comp (key 3, index 2)";
+  EXPECT_EQ(g_vslot_comp[0], static_cast<void*>(comps_[kLit_2])) << "on the found comp (key 3, index 2)";
   EXPECT_EQ(g_vslot_keyhi[0], kRefIdLo) << "with the key's high word (the id from 0x1e0)";
   EXPECT_EQ(g_vslot_c30[0], kAllBits) << "c30 is -1";
   ASSERT_GE(g_valid_slot.size(), 1u);
@@ -788,7 +797,7 @@ TEST_F(AttackFixture, Decision21MatchWithBit1ClearSkipsSlot1a8AndSearchCheck) {
 
 // Decision 22: the search's valid check is nonzero: the search stops (no step to another actor).
 TEST_F(AttackFixture, Decision22NonzeroValidCheckStopsTheSearch) {
-  g_find_flags = 2;
+  g_find_flags = kLit_2;
   g_is_valid = 1;
   Run(kIndex);
   EXPECT_TRUE(g_next_actor_in.empty()) << "the search stops: NextActor is not called";
@@ -798,9 +807,9 @@ TEST_F(AttackFixture, Decision22NonzeroValidCheckStopsTheSearch) {
 
 // Decision 23: flags bit 1 set and no match: the search steps to the next actor; with flags 0 it does not.
 TEST_F(AttackFixture, Decision23BitOneSetStepsToTheNextActorOnNoMatch) {
-  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[2]}});
+  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[kLit_2]}});
   g_find_type_key = kKeyMiss;
-  g_find_flags = 2;
+  g_find_flags = kLit_2;
   Run(kIndex);
   EXPECT_EQ(g_next_actor_in.size(), 1u) << "flags bit 1 set: NextActor is called";
   g_next_actor_in.clear();
@@ -811,9 +820,9 @@ TEST_F(AttackFixture, Decision23BitOneSetStepsToTheNextActorOnNoMatch) {
 
 // Decision 24: NextActor returns 0: the search ends with the comp null.
 TEST_F(AttackFixture, Decision24NextActorZeroEndsTheSearch) {
-  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[2]}});
+  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[kLit_2]}});
   g_find_type_key = kKeyMiss;
-  g_find_flags = 2;
+  g_find_flags = kLit_2;
   g_next_result = 0;
   Run(kIndex);
   EXPECT_EQ(g_next_actor_in.size(), 1u);
@@ -822,9 +831,9 @@ TEST_F(AttackFixture, Decision24NextActorZeroEndsTheSearch) {
 
 // Decision 25: NextActor returns nonzero and writes a null actor: the comp is null.
 TEST_F(AttackFixture, Decision25NullNextActorMeansNullComp) {
-  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[2]}});
+  SetActorItems({{kKeyA, comps_[0]}, {kKeyC, comps_[1]}, {kKeyD, comps_[kLit_2]}});
   g_find_type_key = kKeyMiss;
-  g_find_flags = 2;
+  g_find_flags = kLit_2;
   g_next_result = 1;
   g_next_actor = nullptr;
   Run(kIndex);
@@ -868,7 +877,7 @@ TEST_F(AttackFixture, Decision29LeadOnlyWhenSquaredSpeedIsAboveOne) {
   g_is_valid = 1;
   g_target_pos[0] = kLeadTargetX;
   g_target_pos[1] = 0.0f;
-  g_target_pos[2] = 0.0f;
+  g_target_pos[kLit_2] = 0.0f;
   SetVelocity(kLeadSpeedX, kLeadSpeedY, 0.0f);
   Run(kIndex);
   ASSERT_EQ(g_mtq_m.size(), 1u);

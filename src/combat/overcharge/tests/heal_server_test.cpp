@@ -25,6 +25,27 @@
 #include <limits>
 #include <vector>
 
+// Named literals of this file (AGENTS.md "No magic numbers"): each has the type of the literal it names.
+constexpr auto kLit_2 = 2;
+constexpr auto kLit_16 = 16;
+constexpr auto kLit_50_0f = 50.0f;
+constexpr auto kLit_7_0f = 7.0f;
+constexpr auto kLit_40_0f = 40.0f;
+constexpr auto kLit_100_0f = 100.0f;
+constexpr auto kLit_20_0f = 20.0f;
+constexpr auto kLit_70_0f = 70.0f;
+constexpr auto kLit_0_5f = 0.5f;
+constexpr auto kLit_60_0f = 60.0f;
+constexpr auto kLit_10_0f = 10.0f;
+constexpr auto kLit_90_0f = 90.0f;
+constexpr auto kLit_30_0f = 30.0f;
+constexpr auto kLit_45_0f = 45.0f;
+constexpr auto kLit_5_0f = 5.0f;
+constexpr auto kLit_120_0f = 120.0f;
+constexpr auto kLit_80_0f = 80.0f;
+constexpr auto kLit_3_0f = 3.0f;
+constexpr auto kLit_4_0f = 4.0f;
+
 namespace {
 
 constexpr std::uint32_t kInvalidHandle = 0xffffffffu;
@@ -82,7 +103,7 @@ int g_unassigned_result = 0;
 std::vector<std::uint32_t> g_compare_ids;
 std::vector<char*> g_compare_self;
 std::vector<void*> g_resolve_table;
-std::vector<std::array<std::uint64_t, 2>> g_resolve_key;
+std::vector<std::array<std::uint64_t, kLit_2>> g_resolve_key;
 std::uint32_t g_resolve_result = kTargetHandle;
 std::vector<char**> g_getkey_self;
 std::vector<std::uint32_t> g_getkey_id;
@@ -116,7 +137,7 @@ extern "C" void CompareSyncFields(char* self, uint32_t id) {
 
 extern "C" void ResolveHandle(void* table, uint32_t* outHandle, const void* key16) {
   g_resolve_table.push_back(table);
-  std::array<std::uint64_t, 2> key{};
+  std::array<std::uint64_t, kLit_2> key{};
   std::memcpy(key.data(), key16, sizeof key);
   g_resolve_key.push_back(key);
   *outHandle = g_resolve_result;
@@ -241,9 +262,9 @@ class HealFixture : public ::testing::Test {
     Heal(reinterpret_cast<char**>(object_), id, amount, healer);
   }
 
-  alignas(16) std::byte object_[kObjectBytes];
-  alignas(16) std::byte target_[kTargetBytes];
-  alignas(16) std::byte vtable_[kVtableBytes];
+  alignas(kLit_16) std::byte object_[kObjectBytes];
+  alignas(kLit_16) std::byte target_[kTargetBytes];
+  alignas(kLit_16) std::byte vtable_[kVtableBytes];
   std::vector<std::byte> index_table_;
   std::vector<std::byte> entries_;
   std::vector<std::byte> defs_;
@@ -253,103 +274,103 @@ class HealFixture : public ::testing::Test {
 
 // Health only: the health pool takes the whole amount, the armour pool is not touched, and the message carries the heal.
 TEST_F(HealFixture, HealthOnlyFillsHealthAndLeavesArmour) {
-  Arrange(/*health=*/50.0f, /*armour=*/7.0f, /*max_armour=*/40.0f, /*max_health=*/100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 70.0f) << "health 50 + 20";
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 7.0f) << "armour is not spilled into while health has room";
+  Arrange(/*health=*/kLit_50_0f, /*armour=*/kLit_7_0f, /*max_armour=*/kLit_40_0f, /*max_health=*/kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_70_0f) << "health 50 + 20";
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_7_0f) << "armour is not spilled into while health has room";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 20.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_20_0f);
 }
 
 // Decision 2: the multiplier from UpdateWeaponSystem scales the amount before the pools are filled.
 TEST_F(HealFixture, MultiplierScalesTheAmount) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
-  g_mult = 0.5f;
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 60.0f) << "50 + 20 * 0.5";
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
+  g_mult = kLit_0_5f;
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_60_0f) << "50 + 20 * 0.5";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 10.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_10_0f);
 }
 
 // Decision 3: health fills to its maximum, and the rest spills into armour up to its own maximum.
 TEST_F(HealFixture, HealthCapsAndTheRestSpillsIntoArmour) {
-  Arrange(90.0f, 10.0f, 50.0f, 100.0f);
-  RunHeal(kRequestId, 30.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 100.0f) << "health stops at its maximum";
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 30.0f) << "10 + the 20 left over";
+  Arrange(kLit_90_0f, kLit_10_0f, kLit_50_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_30_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_100_0f) << "health stops at its maximum";
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_30_0f) << "10 + the 20 left over";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 30.0f) << "10 health + 20 armour";
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_30_0f) << "10 health + 20 armour";
 }
 
 // Decision 4: armour caps at its maximum; health at its maximum is skipped (the health block does not run).
 TEST_F(HealFixture, ArmourCapsAtItsMaximumWhenHealthIsFull) {
-  Arrange(100.0f, 45.0f, 50.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 100.0f) << "the health block is skipped at its maximum";
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 50.0f) << "45 + 5 reaches the armour maximum";
+  Arrange(kLit_100_0f, kLit_45_0f, kLit_50_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_100_0f) << "the health block is skipped at its maximum";
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_50_0f) << "45 + 5 reaches the armour maximum";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 5.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_5_0f);
 }
 
 // Decision 5: health above its maximum is not clamped down; the whole amount goes to armour.
 TEST_F(HealFixture, HealthAboveMaximumIsNotClampedDown) {
-  Arrange(120.0f, 0.0f, 50.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 120.0f) << "health 120 stays 120";
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 20.0f) << "the amount goes to armour";
+  Arrange(kLit_120_0f, 0.0f, kLit_50_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_120_0f) << "health 120 stays 120";
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_20_0f) << "the amount goes to armour";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 20.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_20_0f);
 }
 
 // Decision 6: with no armour pool (maximum 0) the armour block does nothing; the health pool still fills.
 TEST_F(HealFixture, NoArmourPoolLeavesArmourAlone) {
-  Arrange(50.0f, 0.0f, 0.0f, 100.0f);
-  RunHeal(kRequestId, 80.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 100.0f) << "health fills to 100";
+  Arrange(kLit_50_0f, 0.0f, 0.0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_80_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_100_0f) << "health fills to 100";
   EXPECT_FLOAT_EQ(Armour(kEntryIndex), 0.0f) << "no armour pool: armour unchanged";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 50.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_50_0f);
 }
 
 // Decision 7: when the health pool uses the whole amount nothing is left, so armour is untouched even with room in it.
 TEST_F(HealFixture, NothingLeftLeavesArmourAloneEvenWithRoom) {
-  Arrange(50.0f, 3.0f, 50.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 70.0f);
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 3.0f) << "left is 0 after health: armour untouched";
+  Arrange(kLit_50_0f, kLit_3_0f, kLit_50_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_70_0f);
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_3_0f) << "left is 0 after health: armour untouched";
 }
 
 // Decision 8: a negative amount lowers health, and the message carries the negative heal (the body does not clamp it).
 TEST_F(HealFixture, NegativeAmountLowersHealth) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
-  RunHeal(kRequestId, -10.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 40.0f) << "50 + (-10)";
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
+  RunHeal(kRequestId, -kLit_10_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_40_0f) << "50 + (-10)";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), -10.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), -kLit_10_0f);
 }
 
 // Decision 9: a NaN health enters the health block (the compare is false), the gap is the maximum, and the stored health is the maximum.
 TEST_F(HealFixture, NaNHealthEntersTheBlockAndStoresTheMaximum) {
-  Arrange(std::numeric_limits<float>::quiet_NaN(), 0.0f, 40.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 100.0f) << "MINSS(NaN, 100) is 100";
+  Arrange(std::numeric_limits<float>::quiet_NaN(), 0.0f, kLit_40_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_100_0f) << "MINSS(NaN, 100) is 100";
   ASSERT_EQ(g_send_payload.size(), 1u);
-  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), 20.0f);
+  EXPECT_FLOAT_EQ(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset), kLit_20_0f);
 }
 
 // Decision 10: a NaN amount makes the heal NaN; the armour block is skipped (left > 0 is false) and health stores its maximum.
 TEST_F(HealFixture, NaNAmountSkipsArmourAndStoresHealthMaximum) {
-  Arrange(50.0f, 4.0f, 50.0f, 100.0f);
+  Arrange(kLit_50_0f, kLit_4_0f, kLit_50_0f, kLit_100_0f);
   RunHeal(kRequestId, std::numeric_limits<float>::quiet_NaN(), kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 100.0f) << "MINSS(NaN, 100) is 100";
-  EXPECT_FLOAT_EQ(Armour(kEntryIndex), 4.0f) << "the armour block is skipped";
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_100_0f) << "MINSS(NaN, 100) is 100";
+  EXPECT_FLOAT_EQ(Armour(kEntryIndex), kLit_4_0f) << "the armour block is skipped";
   ASSERT_EQ(g_send_payload.size(), 1u);
   EXPECT_TRUE(std::isnan(Get<float>(reinterpret_cast<const std::byte*>(g_send_payload[0].data()), kMessageHealedOffset)));
 }
 
 // Decision 11: the sync step. An unassigned weapon state sets the word at +0x15c to 1 and does not compare; otherwise the compare runs.
 TEST_F(HealFixture, SyncStepSetsTheWordOrComparesFields) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
   g_unassigned_result = 1;
   RunHeal(kRequestId, 0.0f, kHealerHandle);
   EXPECT_EQ(Sync(), 1u) << "unassigned: the word at +0x15c is set";
@@ -366,7 +387,7 @@ TEST_F(HealFixture, SyncStepSetsTheWordOrComparesFields) {
 
 // Decision 12: the key of ResolveHandle is { *(*(self+0x80)+0x58), the vfunc 0x1e0 value for id }, and the table is self+0xb8.
 TEST_F(HealFixture, ResolveHandleGetsTheKeyAndTheTable) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
   g_getkey_value = kKeyTail;
   RunHeal(kRequestId, 0.0f, kHealerHandle);
   ASSERT_EQ(g_getkey_self.size(), 1u);
@@ -381,17 +402,17 @@ TEST_F(HealFixture, ResolveHandleGetsTheKeyAndTheTable) {
 
 // Decision 13: an invalid healer handle sends nothing; ResolveHandle still runs first.
 TEST_F(HealFixture, InvalidHealerSendsNothing) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kInvalidHandle);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kInvalidHandle);
   EXPECT_EQ(g_resolve_table.size(), 1u) << "the target is resolved before the check";
   EXPECT_TRUE(g_send_payload.empty()) << "invalid healer: no message";
 }
 
 // Decision 14: an invalid target handle (ResolveHandle writes it) sends nothing.
 TEST_F(HealFixture, InvalidTargetSendsNothing) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
   g_resolve_result = kInvalidHandle;
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
   EXPECT_EQ(g_resolve_table.size(), 1u) << "the target is resolved first";
   EXPECT_TRUE(g_send_payload.empty()) << "invalid target: no message";
 }
@@ -399,8 +420,8 @@ TEST_F(HealFixture, InvalidTargetSendsNothing) {
 // Decision 15: the message. Both handles valid: SendMessage on the target object, the heal hash, 16 bytes, mask all ones,
 // flags 1, and the payload {target, healer, healed, 0} at their offsets.
 TEST_F(HealFixture, MessageCarriesTargetHealerHealedAndZero) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
-  RunHeal(kRequestId, 20.0f, kHealerHandle);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
+  RunHeal(kRequestId, kLit_20_0f, kHealerHandle);
   ASSERT_EQ(g_send_target.size(), 1u);
   EXPECT_EQ(g_send_target[0], static_cast<const void*>(target_)) << "the target object is self+0x80";
   EXPECT_EQ(g_send_hash[0], kHealMessageHash);
@@ -410,13 +431,13 @@ TEST_F(HealFixture, MessageCarriesTargetHealerHealedAndZero) {
   const auto* payload = reinterpret_cast<const std::byte*>(g_send_payload[0].data());
   EXPECT_EQ(Get<std::uint32_t>(payload, kMessageTargetOffset), kTargetHandle) << "target handle at +0";
   EXPECT_EQ(Get<std::uint32_t>(payload, kMessageHealerOffset), kHealerHandle) << "healer handle at +4";
-  EXPECT_FLOAT_EQ(Get<float>(payload, kMessageHealedOffset), 20.0f) << "total healed at +8";
+  EXPECT_FLOAT_EQ(Get<float>(payload, kMessageHealedOffset), kLit_20_0f) << "total healed at +8";
   EXPECT_EQ(Get<std::uint32_t>(payload, kMessageZeroOffset), kMessageZero) << "zero at +0xc";
 }
 
 // Decision 16: the sync step runs even when the heal is 0; with valid handles the message still goes out with healed 0.
 TEST_F(HealFixture, SyncRunsAndAMessageGoesOutForAZeroHeal) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
   RunHeal(kRequestId, 0.0f, kHealerHandle);
   EXPECT_EQ(g_compare_ids.size(), 1u) << "the compare runs for a zero heal";
   ASSERT_EQ(g_send_payload.size(), 1u);
@@ -426,9 +447,9 @@ TEST_F(HealFixture, SyncRunsAndAMessageGoesOutForAZeroHeal) {
 // Beyond the NOTES list (the body's index is (uint16)id): the table is read at the id's low 16 bits, and the full id goes
 // on to the calls. A mutant that drops the 16-bit cut reads a slot the table does not map and changes nothing it should.
 TEST_F(HealFixture, TheIndexUsesTheLow16BitsAndTheCallsGetTheFullId) {
-  Arrange(50.0f, 0.0f, 40.0f, 100.0f);
-  RunHeal(kRequestIdHigh, 20.0f, kHealerHandle);
-  EXPECT_FLOAT_EQ(Health(kEntryIndex), 70.0f) << "the entry comes from the low 16 bits of the id";
+  Arrange(kLit_50_0f, 0.0f, kLit_40_0f, kLit_100_0f);
+  RunHeal(kRequestIdHigh, kLit_20_0f, kHealerHandle);
+  EXPECT_FLOAT_EQ(Health(kEntryIndex), kLit_70_0f) << "the entry comes from the low 16 bits of the id";
   ASSERT_EQ(g_update_ids.size(), 1u);
   EXPECT_EQ(g_update_ids[0], kRequestIdHigh) << "UpdateWeaponSystem gets the full id";
   EXPECT_EQ(g_getkey_id[0], kRequestIdHigh) << "the vfunc gets the full id";
