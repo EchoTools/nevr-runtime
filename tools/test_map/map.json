@@ -465,7 +465,9 @@
   {
    "name": "walk-test_werror_live",
    "globs": [
-    "**/*CMakeLists.txt"
+    "**/*CMakeLists.txt",
+    "src/combat/**/*_test.cpp",
+    "src/runtime/tests/native/*.cmake"
    ],
    "tests": [
     "pytest:test_werror_live"

@@ -69,7 +69,7 @@
 {"file":"tools/remove_worktree.py","tests":["pytest:test_reap_merged","pytest:test_remove_worktree"]}
 {"file":"tools/render_credits.py","tests":["build","gtest:test_crash_recovery","just:test-android","pytest:test_credits","pytest:test_credits_text_wiring"]}
 {"file":"tools/rollback_beta.py","tests":["pytest:test_rollback_beta"]}
-{"file":"tools/run_tool_tests.py","tests":["go:cmd/test-changed","go:cmd/test-go-tools","go:internal/policy","go:internal/testmap","pytest:test_run_tool_tests","pytest:test_run_tool_tests_memory","pytest:test_test_shelf"]}
+{"file":"tools/run_tool_tests.py","tests":["go:cmd/test-changed","go:cmd/test-go-tools","go:internal/policy","go:internal/testkit","go:internal/testmap","pytest:test_run_tool_tests","pytest:test_run_tool_tests_memory","pytest:test_test_shelf"]}
 {"file":"tools/seed_build_tree.py","tests":["go:cmd/test-map","pytest:test_seed_build_tree","pytest:test_worktree_setup"]}
 {"file":"tools/shelf_reader.py","tests":["go:internal/testshelf","pytest:test_test_shelf"]}
 {"file":"tools/symbol_candidates.txt","tests":["go:cmd/test-map"]}
@@ -92,5 +92,5 @@
 {"file":"tools/verify_scenario_control_absent.py","tests":["pytest:test_verify_scenario_control_absent"]}
 {"file":"tools/verify_self_check_wiring.py","tests":["pytest:test_verify_self_check_wiring"]}
 {"file":"tools/verify_symbols.py","tests":["pytest:test_installer_name","pytest:test_signing_workflow","pytest:test_verify_symbols"]}
-{"file":"tools/work_root.py","tests":["go:internal/policy","go:internal/runroot","pytest:test_build_distribution","pytest:test_credits","pytest:test_plugin_sdk_package","pytest:test_quest_apk_version","pytest:test_quest_autopilot_run","pytest:test_quest_diagnose","pytest:test_reap_merged","pytest:test_remove_worktree","pytest:test_run_scenario","pytest:test_score_log_markers","pytest:test_verify_hook_invariants","pytest:test_verify_patch_source_inventory","pytest:test_work_root_runs"]}
+{"file":"tools/work_root.py","tests":["go:internal/policy","go:internal/runroot","pytest:test_build_distribution","pytest:test_credits","pytest:test_plugin_sdk_package","pytest:test_quest_apk_version","pytest:test_quest_autopilot_run","pytest:test_quest_diagnose","pytest:test_reap_merged","pytest:test_remove_worktree","pytest:test_run_scenario","pytest:test_run_tool_tests","pytest:test_score_log_markers","pytest:test_verify_hook_invariants","pytest:test_verify_patch_source_inventory","pytest:test_work_root_runs"]}
 {"file":"tools/worktree-setup.sh","tests":["pytest:test_remove_worktree","pytest:test_worktree_setup"]}

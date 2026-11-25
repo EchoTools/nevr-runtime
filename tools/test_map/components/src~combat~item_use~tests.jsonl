@@ -1,9 +1,9 @@
 {"component":"src/combat/item_use/tests","dir":"src/combat/item_use/tests"}
-{"file":"src/combat/item_use/tests/ability_activate_targets_test.cmake","tests":["gtest:test_ability_activate_targets","pytest:test_werror_live"]}
-{"file":"src/combat/item_use/tests/ability_activate_targets_test.cpp","tests":["build","gtest:test_ability_activate_targets","pytest:test_werror_live"]}
-{"file":"src/combat/item_use/tests/cr15_net_customization_cs_load_and_apply_item_test.cmake","tests":["gtest:test_load_and_apply_item"]}
-{"file":"src/combat/item_use/tests/cr15_net_customization_cs_load_and_apply_item_test.cpp","tests":["build","gtest:test_load_and_apply_item"]}
-{"file":"src/combat/item_use/tests/item_use_rules_test.cmake","tests":["gtest:test_item_use_rules","pytest:test_werror_live"]}
-{"file":"src/combat/item_use/tests/item_use_rules_test.cpp","tests":["build","gtest:test_item_use_rules","pytest:test_werror_live"]}
-{"file":"src/combat/item_use/tests/load_and_apply_item_targets_test.cmake","tests":["gtest:test_load_and_apply_item_targets"]}
-{"file":"src/combat/item_use/tests/load_and_apply_item_targets_test.cpp","tests":["build","gtest:test_load_and_apply_item_targets"]}
+{"file":"src/combat/item_use/tests/ability_activate_targets_test.cmake","tests":["gtest:test_ability_activate_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/ability_activate_targets_test.cpp","tests":["gtest:test_ability_activate_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/cr15_net_customization_cs_load_and_apply_item_test.cmake","tests":["gtest:test_load_and_apply_item","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/cr15_net_customization_cs_load_and_apply_item_test.cpp","tests":["gtest:test_load_and_apply_item","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/item_use_rules_test.cmake","tests":["gtest:test_item_use_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/item_use_rules_test.cpp","tests":["gtest:test_item_use_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/load_and_apply_item_targets_test.cmake","tests":["gtest:test_load_and_apply_item_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/tests/load_and_apply_item_targets_test.cpp","tests":["gtest:test_load_and_apply_item_targets","go:internal/runtimebindings","pytest:test_werror_live"]}

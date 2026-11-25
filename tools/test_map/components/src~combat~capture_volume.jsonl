@@ -1,3 +1,3 @@
 {"component":"src/combat/capture_volume","dir":"src/combat/capture_volume"}
-{"file":"src/combat/capture_volume/cr15_net_capture_volume_cs_set_possession.cpp","tests":["build","gtest:test_capture_volume_set_possession"]}
-{"file":"src/combat/capture_volume/cr15_net_capture_volume_cs_update.cpp","tests":["build","gtest:test_capture_volume_update"]}
+{"file":"src/combat/capture_volume/cr15_net_capture_volume_cs_set_possession.cpp","tests":["gtest:test_capture_volume_set_possession","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/capture_volume/cr15_net_capture_volume_cs_update.cpp","tests":["gtest:test_capture_volume_update","go:internal/runtimebindings","pytest:test_werror_live"]}

@@ -1,3 +1,3 @@
 {"component":"src/combat/station/tests","dir":"src/combat/station/tests"}
-{"file":"src/combat/station/tests/setalpha_targets_test.cmake","tests":["gtest:test_setalpha_targets"]}
-{"file":"src/combat/station/tests/setalpha_targets_test.cpp","tests":["build","gtest:test_setalpha_targets"]}
+{"file":"src/combat/station/tests/setalpha_targets_test.cmake","tests":["gtest:test_setalpha_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/tests/setalpha_targets_test.cpp","tests":["gtest:test_setalpha_targets","go:internal/runtimebindings","pytest:test_werror_live"]}

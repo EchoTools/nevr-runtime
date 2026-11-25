@@ -1,2 +1,2 @@
 {"component":"src/combat/payload","dir":"src/combat/payload"}
-{"file":"src/combat/payload/cr15_net_payload_cs_update_pre_track_mover.cpp","tests":["build","gtest:test_payload_pre_track_mover"]}
+{"file":"src/combat/payload/cr15_net_payload_cs_update_pre_track_mover.cpp","tests":["gtest:test_payload_pre_track_mover","go:internal/runtimebindings","pytest:test_werror_live"]}
