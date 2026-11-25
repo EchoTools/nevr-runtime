@@ -148,9 +148,10 @@ skill does not say for a seam.
     brief says the loop may use, with the number that authorizes it); a file with no such import is "unproven, not
     evidence". The commit message names the source commit and the grade.
 25. **A feature or test piece changes source files and test-map rows only — never a build file.** It does not touch
-    `justfile`, any `CMakeLists.txt`, any `*.cmake` fragment, a toolchain file, or any other build-orchestration file.
+    `justfile`, any `CMakeLists.txt`, any `*.cmake` fragment, a toolchain file, or any other build-orchestration file,
+    except the two combat fragments ADR 0050 section 10 names (see the build-file rule below).
     Adding a test is adding a `*_test.cpp` (or the kind's equivalent) plus its generated map row — never a new
-    `.cmake` fragment and never a new `justfile` recipe line; validation or check logic that a piece needs belongs in a
+    `.cmake` fragment outside those two, and never a new `justfile` recipe line; validation or check logic that a piece needs belongs in a
     Go tool or a Go/pytest test, not in a recipe body. If, partway through a piece, your diff would need to touch a
     build file, STOP before hand-in and escalate to the foreman instead of making the edit: it is either (a) a
     mistake, and the logic belongs in source/Go/test instead, or (b) a genuine build-config change, which is its own
@@ -187,8 +188,12 @@ piece; the stack review looks only for what lies between pieces:
   seam.
 - **No build-file touch outside a dispatched build-config seam (trap 25).** A feature or test piece whose diff touches
   `justfile`, a `CMakeLists.txt`, a `*.cmake` fragment or a toolchain file is a FIX, not a MERGE — unless the piece
-  was explicitly dispatched AS a build-config seam (the brief says so). Quote the touched build file and its path in
-  the verdict line's surrounding text.
+  was explicitly dispatched AS a build-config seam (the brief says so), or the fragment is one ADR 0050 section 10
+  names: a test's `<stem>_test.cmake` beside its `<stem>_test.cpp` in a `tests/` directory under `src/combat/`
+  (`src/combat/<dir>/tests/` or `src/combat/tests/`, which `src/combat/CMakeLists.txt` globs as `*/tests/*.cmake` and
+  `tests/*.cmake`), and a binding's `<stem>.cmake` beside its `src/runtime/combat/bindings/<stem>.cpp`. ADR 0050 governs over this skill; a skill that disagrees with an ADR is a
+  defect. Any other touch of a build file is still a FIX. Quote the touched build file and its path in the verdict
+  line's surrounding text.
 
 Read the area's entry in the seam list for its own checks. A stack review writes one `Verdict: MERGE|FIX <full sha>` line per piece, in stack order.
 
@@ -204,7 +209,7 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] Log record present and asserted by a test.
 - [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
 - [ ] No trap of the twenty-five in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
-      move-only type, and for any touched `justfile`, `CMakeLists.txt` or `*.cmake` path outside a dispatched build-config seam).
+      move-only type, and for any touched `justfile`, `CMakeLists.txt` or `*.cmake` path outside a dispatched build-config seam and outside the two combat fragments ADR 0050 section 10 names).
 - [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.

@@ -489,7 +489,9 @@ no primer at all, because it launders a stale fact into a confident report.
 A feature or test piece's diff changes source files and test-map rows only. If it also touches `justfile`, any
 `CMakeLists.txt`, a `*.cmake` fragment, a toolchain file, or any other build-orchestration file, that is a FIX —
 unless the dispatch explicitly named this piece as a build-config seam (its brief says so in those terms, not
-merely "it needed a new test"). Quote the touched build file's path in your findings before the verdict line.
+merely "it needed a new test"). The two fragments ADR 0050 section 10 names are not a touch: a combat test's
+`<stem>_test.cmake` beside its `<stem>_test.cpp` in a `tests/` directory under `src/combat/` (`src/combat/<dir>/tests/` or `src/combat/tests/`), and a binding's `<stem>.cmake` beside its
+`src/runtime/combat/bindings/<stem>.cpp`. Quote the touched build file's path in your findings before the verdict line.
 Reason: a build-cost-audit run measured a build-file touch forcing every build tree's CMake configure to rebuild,
 plus a second map-check, costing roughly 257s of irrelevant tree builds against roughly 155s for a piece that
 stays source-only — a cost this guardrail exists to keep off every ordinary feature/test piece.
