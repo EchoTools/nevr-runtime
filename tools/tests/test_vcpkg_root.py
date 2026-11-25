@@ -117,8 +117,8 @@ class VcpkgRootTest(unittest.TestCase):
         # #1408: vcpkg takes flock(2) on <root>/.vcpkg-root for a whole install, and a child it started can hold
         # that lock after it exits. The quest-host install must not share the mingw install's root.
         justfile = (REPO / "justfile").read_text()
-        mingw = re.search(r"^_vcpkg-mingw:\n((?:[ \t]+.*\n|\n)*)", justfile, re.M)
-        quest = re.search(r"^_vcpkg-quest-host:\n((?:[ \t]+.*\n|\n)*)", justfile, re.M)
+        mingw = re.search(r"^_vcpkg-mingw: go-tools\n((?:[ \t]+.*\n|\n)*)", justfile, re.M)
+        quest = re.search(r"^_vcpkg-quest-host: go-tools\n((?:[ \t]+.*\n|\n)*)", justfile, re.M)
         self.assertIsNotNone(mingw, "justfile no longer has a _vcpkg-mingw recipe")
         self.assertIsNotNone(quest, "justfile no longer has a _vcpkg-quest-host recipe")
         self.assertRegex(mingw.group(1), r'vcpkg_root\.sh"\)', "_vcpkg-mingw is the default root (no argument)")

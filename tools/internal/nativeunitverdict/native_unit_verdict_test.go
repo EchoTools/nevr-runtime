@@ -18,12 +18,12 @@ import (
 
 const (
 	// The recipe starts at this line of the justfile and ends at the line that is exactly this last body line.
-	recipeStart = "test-native-unit: _vcpkg-quest-host\n    #!/usr/bin/env bash\n"
+	recipeStart = "test-native-unit: _vcpkg-quest-host go-tools\n    #!/usr/bin/env bash\n"
 	recipeEnd   = `echo "test-native-unit: OK"`
 	// The two configure/build lines this test replaces with no-ops: this package proves the loop and the verdict, not
 	// a cmake build.
-	configureLine = "cmake --preset linux-native-debug"
-	buildLine     = "cmake --build --preset linux-native-debug"
+	configureLine = "{{ gate }} cmake --preset linux-native-debug"
+	buildLine     = "{{ gate }} cmake --build --preset linux-native-debug"
 	// The recipe's own ceiling placeholder, filled in with a small value so a runaway fake binary cannot stall the test.
 	ceilingToken  = "{{ test_ceiling_s }}"
 	ceilingSecond = "5"

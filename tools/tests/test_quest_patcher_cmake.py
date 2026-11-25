@@ -74,7 +74,7 @@ class QuestPatcherRecipe(unittest.TestCase):
         self.assertRegex(self.recipe, r"cmake --build --preset quest-patcher --target " + TARGET + r"\b")
 
     def test_the_recipe_keeps_its_argument_output_path_and_checks_the_output(self):
-        self.assertRegex(self.recipe.split("\n", 1)[0], r'^quest-patcher json_include="": _vcpkg-quest-host$')
+        self.assertRegex(self.recipe.split("\n", 1)[0], r'^quest-patcher json_include="": _vcpkg-quest-host go-tools$')
         self.assertIn('out="build/quest-patcher"', self.recipe)
         self.assertIn('[ -x "$out/quest_patch_libr15" ]', self.recipe)
 

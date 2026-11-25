@@ -48,7 +48,8 @@ def run_test_function(body):
     match = re.search(r"^    run_test\(\) \{\n.*?^    \}\n", body, re.M | re.S)
     if match is None:
         raise AssertionError("test-auth-unit no longer defines run_test")
-    return match.group(0)
+    # The run is a test of the loop, not of the gate: the justfile's {{ gate }} is not a command here.
+    return match.group(0).replace("{{ gate }} ", "")
 
 
 def failure_summary(body):

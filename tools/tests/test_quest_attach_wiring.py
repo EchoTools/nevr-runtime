@@ -170,13 +170,13 @@ class PatcherHeaderComesFromTheHostManifest(unittest.TestCase):
 
     def test_quest_patcher_depends_on_the_host_install_and_defaults_to_its_include_tree(self):
         recipe = self.recipe("quest-patcher")
-        self.assertRegex(recipe.split("\n", 1)[0], r'^quest-patcher json_include="": _vcpkg-quest-host$')
+        self.assertRegex(recipe.split("\n", 1)[0], r'^quest-patcher json_include="": _vcpkg-quest-host go-tools$')
         self.assertIn('inc="build/quest-host-vcpkg/x64-linux/include"', recipe)
         self.assertIn('inc="{{ json_include }}"', recipe)  # the override stays
 
     def test_the_hooks_recipe_and_the_repack_recipe_use_the_same_tree(self):
         hooks = self.recipe("test-quest-hooks")
-        self.assertRegex(hooks.split("\n", 1)[0], r'^test-quest-hooks json_include="": _vcpkg-quest-host$')
+        self.assertRegex(hooks.split("\n", 1)[0], r'^test-quest-hooks json_include="": _vcpkg-quest-host go-tools$')
         self.assertIn('attach_json="build/quest-host-vcpkg/x64-linux/include"', hooks)
         # android-repack-apk looks for a header tree in a list; the host manifest's is the last entry.
         repack = self.recipe("android-repack-apk")

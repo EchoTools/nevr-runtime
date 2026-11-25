@@ -622,7 +622,8 @@ func TestJustTestToolsRunsTheGoHalfWhenThePythonHalfFailsAndNamesBoth(t *testing
 	// The recipe as written, beside a go-tools that does nothing (the binary is already there), run by just itself.
 	// The recipe refers to the justfile's stock_data variable (#2242), declared as the justfile declares it, before the
 	// recipe's attributes (an attribute belongs to the item after it).
-	jf := `stock_data := env("NEVR_STOCK_DATA", "")` + "\n" + strings.Join(attrs, "\n") + "\n" + header + "\n    " + strings.Join(body, "\n    ") + "\ngo-tools:\n    @true\n"
+	// The memory gate is no command in this run (it would take a slot of the machine): the variable is empty.
+	jf := `stock_data := env("NEVR_STOCK_DATA", "")` + "\n" + `gate := ""` + "\n" + strings.Join(attrs, "\n") + "\n" + header + "\n    " + strings.Join(body, "\n    ") + "\ngo-tools:\n    @true\n"
 	if err := os.WriteFile(filepath.Join(h.dir, "justfile"), []byte(jf), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +654,8 @@ func TestJustVerifyRunsTheGoHalfWhenThePythonHalfFailsAndNamesBoth(t *testing.T)
 			built = true
 		}
 		// The Go half may be started behind the stock-data pass-through (#2242): `env NEVR_STOCK_DATA="{{ stock_data }}" `.
-		if strings.HasPrefix(strings.TrimPrefix(l, `env NEVR_STOCK_DATA="{{ stock_data }}" `), "build/go-tools/test-go-tools -C tools -- ") {
+		// The memory gate runs it (AGENTS.md "Builds"): `{{ gate }} build/go-tools/test-go-tools ...`.
+		if strings.HasPrefix(strings.TrimPrefix(strings.TrimPrefix(l, `env NEVR_STOCK_DATA="{{ stock_data }}" `), "{{ gate }} "), "build/go-tools/test-go-tools -C tools -- ") {
 			if line != "" {
 				t.Fatalf("two test-go-tools lines in verify: %q and %q", line, l)
 			}
@@ -670,7 +672,8 @@ func TestJustVerifyRunsTheGoHalfWhenThePythonHalfFailsAndNamesBoth(t *testing.T)
 		t.Errorf("the line does not run the Python suite: %q", line)
 	}
 	h := newHalves(t)
-	cmd := exec.CommandContext(t.Context(), "bash", "-c", "set -euo pipefail\n"+line)
+	// The memory gate is no command in this run (it would take a slot of the machine).
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", "set -euo pipefail\n"+strings.ReplaceAll(line, "{{ gate }} ", ""))
 	cmd.Dir, cmd.Env = h.dir, h.env
 	out, err := cmd.CombinedOutput()
 	h.check(t, string(out), err)

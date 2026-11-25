@@ -21,7 +21,9 @@ const (
 	runTestEnd   = "\n    }\n"
 	// The recipe's own preset placeholder, replaced by a preset name of this test.
 	presetToken = "{{ preset }}"
-	testPreset  = "mingw-test"
+	// The recipe's memory gate: this test proves the verdict of run_test, so the gate is no command here (it runs the fake).
+	gateToken  = "{{ gate }} "
+	testPreset = "mingw-test"
 	// The ceiling the recipe holds every test to (tools/test_shelf.json); the timeout case names it.
 	ceilingSeconds = "900"
 	// The exit codes run_test maps to a named failure (gtest-deadline's "over the ceiling" and the memory cap).
@@ -106,7 +108,7 @@ func runTestText(t *testing.T) string {
 		t.Fatalf("run_test in the justfile has no closing brace line")
 	}
 	block := string(text[start : start+end+len(runTestEnd)-1])
-	return strings.ReplaceAll(block, presetToken, testPreset)
+	return strings.ReplaceAll(strings.ReplaceAll(block, gateToken, ""), presetToken, testPreset)
 }
 
 // repoRoot is the checkout this file is in (tools/internal/runtestverdict/ is three levels below it).

@@ -113,6 +113,15 @@ class VcpkgQuestHostGuardTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = pathlib.Path(self._tmp.name)
         shutil.copy(REPO / "justfile", self.root / "justfile")
+        # The recipe runs vcpkg through the memory gate (the justfile's `gate`, build/go-tools/build-gate) and reads the work root
+        # from tools/lib/work_root.sh: this test is about the install lock, so the gate is a stand-in that runs its command.
+        (self.root / "tools/lib").mkdir(parents=True)
+        shutil.copy(REPO / "tools/lib/work_root.sh", self.root / "tools/lib/work_root.sh")
+        (self.root / "build/go-tools").mkdir(parents=True)
+        fake_gate = self.root / "build/go-tools/build-gate"
+        fake_gate.write_text('#!/bin/sh\nif [ "$1" = -work-root ]; then shift 2; fi\nexec "$@"\n')
+        fake_gate.chmod(0o755)
+        self.env = dict(os.environ, NEVR_RUNTIME_WORK_ROOT=str(self.root / "work"))
         (self.root / "tools/quest-host-deps").mkdir(parents=True)
         self.manifest = self.root / "tools/quest-host-deps/vcpkg.json"
         self.manifest.write_text("{}")
@@ -129,8 +138,8 @@ class VcpkgQuestHostGuardTest(unittest.TestCase):
         (self.root / "tools/vcpkg_root.sh").chmod(0o755)
 
     def run_recipe(self):
-        return subprocess.run(["just", "--justfile", str(self.root / "justfile"), "_vcpkg-quest-host"],
-                              cwd=self.root, capture_output=True, text=True, timeout=60)
+        return subprocess.run(["just", "--justfile", str(self.root / "justfile"), "--no-deps", "_vcpkg-quest-host"],
+                              cwd=self.root, capture_output=True, text=True, timeout=60, env=self.env)
 
     def calls_made(self):
         return len(self.calls.read_text().splitlines()) if self.calls.exists() else 0
@@ -169,8 +178,8 @@ class VcpkgQuestHostGuardTest(unittest.TestCase):
         (self.root / "build").mkdir(exist_ok=True)
         with open(self.root / "build/quest-host-vcpkg.install.lock", "w") as held:
             fcntl.flock(held, fcntl.LOCK_EX)
-            proc = subprocess.Popen(["just", "--justfile", str(self.root / "justfile"), "_vcpkg-quest-host"],
-                                    cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            proc = subprocess.Popen(["just", "--justfile", str(self.root / "justfile"), "--no-deps", "_vcpkg-quest-host"],
+                                    cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
             time.sleep(1.0)
             self.assertIsNone(proc.poll(), "the recipe ran while another install held the lock")
             self.assertEqual(self.calls_made(), 0)

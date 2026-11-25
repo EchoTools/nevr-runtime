@@ -58,7 +58,7 @@ class VcpkgPinTest(unittest.TestCase):
     def justfile_pin():
         text = (REPO / "justfile").read_text()
         body = text[text.index("_vcpkg-mingw:"):]
-        match = re.search(r"env PATH=(\S+) \./vcpkg install --triplet=x64-mingw-static", body)
+        match = re.search(r"env PATH=(\S+) (?:\{\{ gate \}\} -work-root \"\$NEVR_RUNTIME_WORK_ROOT\" )?\./vcpkg install --triplet=x64-mingw-static", body)
         assert match, "justfile _vcpkg-mingw no longer pins PATH for vcpkg install"
         return match.group(1)
 

@@ -38,14 +38,14 @@ def preset(kind: str, name: str) -> dict:
 
 class RecipesTest(unittest.TestCase):
     def test_the_recipes_exist_with_the_dependencies_the_adr_names(self):
-        self.assertRegex(recipe("quest-stock-data"), r'(?m)^quest-stock-data: \(_quest-store-require "obb"\) _vcpkg-quest-host$')
+        self.assertRegex(recipe("quest-stock-data"), r'(?m)^quest-stock-data: \(_quest-store-require "obb"\) _vcpkg-quest-host go-tools$')
         self.assertRegex(recipe("quest-store-build"),
                          r'(?m)^quest-store-build: \(_quest-store-require "apk" "obb" "keystore"\) quest-stock-data build-android quest-patcher$')
         self.assertRegex(recipe("_quest-store-require"), r"quest_store_build\.py require")
 
     def test_the_stock_data_recipe_builds_through_the_preset_and_runs_the_tool_with_the_pins(self):
         text = recipe("quest-stock-data")
-        self.assertIn("cmake --preset quest-obb-extract && cmake --build --preset quest-obb-extract", text)
+        self.assertIn("{{ gate }} cmake --preset quest-obb-extract && {{ gate }} cmake --build --preset quest-obb-extract", text)
         self.assertIn('build/quest-obb-extract/quest_obb_extract --obb "$NEVR_STORE_OBB" --pins tools/quest_stock_data.pin --cache-root build/quest-stock-data', text)
 
     def test_the_store_build_recipe_chains_the_repack_on_the_store_apk_into_build_quest_store(self):

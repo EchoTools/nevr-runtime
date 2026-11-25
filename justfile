@@ -19,6 +19,14 @@ stock_data := env("NEVR_STOCK_DATA", "")
 # writes the checkout's build directory (repackfixture.ToolsSetup).
 go_tools := "build/go-tools"
 
+# The memory gate (AGENTS.md "Builds"; tools/cmd/build-gate, built by go-tools): every line of this file that compiles, links or
+# runs a test runs through it, so a recipe called on its own is gated and no seat can bypass it. It holds one of 4 slots for the
+# command's life, sets the job count from the memory there is, and writes <work root>/logs/slot-build.jsonl. A gate started by a
+# gated command passes straight through, so a recipe that runs another recipe never waits for a fifth slot. It is an absolute
+# path: some lines run in another directory. The one line outside it is go-tools, which builds the gate. A line that compiles
+# or tests and does not use it fails tools/internal/buildgate/justfile_test.go, naming the recipe and the line.
+gate := (if go_tools =~ '^/' { go_tools } else { justfile_directory() / go_tools }) / "build-gate"
+
 # The longest any test may run, in seconds: the ceiling of tools/test_shelf.json (AGENTS.md, "Builds"), which tools/tests/test_test_shelf.py
 # holds equal to this value (a recipe that reads the file would fail every test that runs a copy of this justfile on its own). Every
 # recipe that runs a test passes it on. A test over it is shelved in that file, never given a longer limit.
@@ -52,20 +60,20 @@ default:
 # echo_vr-pc subset (tools/symbols.pin). Runs automatically as a dependency of
 # configure; an unchanged pin skips the fetch, so an offline build uses the
 # committed symcache_data.cpp. The input is fetched at exactly the pinned sha.
-generate-symcache:
+generate-symcache: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     repo_root="{{ justfile_directory() }}"
     cd "$repo_root/tools/symcache"
-    go run . regenerate \
+    {{ gate }} go run . regenerate \
         --pin-file "$repo_root/tools/symbols.pin" \
         --out "$repo_root/src/runtime/log/symcache_data.cpp" \
         --previous-from "$repo_root/src/runtime/log/symcache_data.cpp" \
         --if-pin-changed
 
 # Configure CMake (fails early with the fix when a fresh worktree lacks its build inputs)
-configure: _build-guard generate-symcache _vcpkg-mingw _proto-current _build-inputs
-    @unset VCPKG_ROOT && cmake --preset {{ preset }} > /dev/null 2>&1 || (unset VCPKG_ROOT && cmake --preset {{ preset }})
+configure: _build-guard generate-symcache _vcpkg-mingw _proto-current _build-inputs go-tools
+    @unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }} > /dev/null 2>&1 || (unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }})
 
 # Regenerate gen/ when it is not the output for the pinned BSR commit (after vcpkg, whose protoc does the work)
 _proto-current:
@@ -128,24 +136,24 @@ ccache-stats:
     ccache -s
 
 # Build all components
-build: configure
-    @cmake --build --preset {{ preset }}
+build: configure go-tools
+    @{{ gate }} cmake --build --preset {{ preset }}
 
 # Build only the echovr_server.exe launcher
-launcher: configure
-    cmake --build --preset {{ preset }} --target echovr_server
+launcher: configure go-tools
+    {{ gate }} cmake --build --preset {{ preset }} --target echovr_server
 
 # Build with full compiler output
-verbose-build: configure
-    cmake --build --preset {{ preset }}
+verbose-build: configure go-tools
+    {{ gate }} cmake --build --preset {{ preset }}
 
 # Create the stripped server distribution package (nevr-runtime-v<ver>-windows-server) and its symbol files in dist/symbols/
-dist: build
-    @cmake --build --preset {{ preset }} --target dist
+dist: build go-tools
+    @{{ gate }} cmake --build --preset {{ preset }} --target dist
 
 # Create distribution with full output
-verbose-dist: build
-    cmake --build --preset {{ preset }} --target dist
+verbose-dist: build go-tools
+    {{ gate }} cmake --build --preset {{ preset }} --target dist
 
 # Regenerate C++ protobuf from BSR at proto_pin (buf.build/echotools/nevr-api) and stamp gen/ (tools/proto_stamp.py).
 # Uses vcpkg's host protoc to match the runtime version; the protoc must be installed (`just configure` does that).
@@ -172,20 +180,20 @@ _require-ndk:
     @[ -n "${ANDROID_NDK_HOME:-}" ] || { echo "ANDROID_NDK_HOME is not set: set it to the Android NDK r30 directory (the one that holds toolchains/llvm; run: just toolchain-ndk, which installs it)" >&2; exit 1; }
 
 # Configure the Android arm64-v8a build (NDK r30, API 26, static libc++)
-configure-android: _build-guard _require-ndk
+configure-android: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
-    cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" cmake --preset android-arm64
+    cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64
 
 # Build the Android arm64-v8a crash-reporter .so
 # Job count: CMAKE_BUILD_PARALLEL_LEVEL, else $(nproc) (a bare -j would override the variable).
-build-android: configure-android
-    cmake --build build/android-arm64 -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+build-android: configure-android go-tools
+    {{ gate }} cmake --build build/android-arm64 -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
 
 # Build with full compiler output
-verbose-build-android: configure-android
-    cmake --build build/android-arm64 -v
+verbose-build-android: configure-android go-tools
+    {{ gate }} cmake --build build/android-arm64 -v
 
 # The Quest runtime library (libnevr-runtime.so, src/quest/sentinel/CMakeLists.txt, target nevr_quest_runtime) has no load-time
 # initializer beyond the two compiler-rt entries the --plugin check allows (docs/adr/0019-quest-plugin-loader.md, section 1),
@@ -193,7 +201,7 @@ verbose-build-android: configure-android
 # error (-Wl,-z,defs in that file), so each one resolves against a library the link names. Its dynamic exports are checked by
 # TestRuntimeExportAllowlist (tests/quest/elf_groundtruth_test.go), the one list. Takes the build tree: build/android-arm64 or
 # build/android-dev.
-_check-quest-runtime-library build_dir:
+_check-quest-runtime-library build_dir: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     llvm_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -210,7 +218,7 @@ _check-quest-runtime-library build_dir:
     # The export list is the Go test's, read from the path given here: it fails on any export but NEVR_GetRuntimeApi and
     # re33_ec_page, and on a library without NEVR_GetRuntimeApi.
     so_abs=$(realpath "$so")
-    (cd tests/quest && NEVR_QUEST_RUNTIME_SO="$so_abs" go test -timeout {{ test_ceiling_s }}s -count=1 -run '^TestRuntimeExportAllowlist$' ./...)
+    (cd tests/quest && NEVR_QUEST_RUNTIME_SO="$so_abs" {{ gate }} go test -timeout {{ test_ceiling_s }}s -count=1 -run '^TestRuntimeExportAllowlist$' ./...)
     echo "check-quest-runtime-library: OK ($so: no initializer beyond compiler-rt, no TEXTREL, exports as TestRuntimeExportAllowlist requires)"
 
 # Fail when the Quest sentinel gains a load-time initializer beyond its one ELF constructor
@@ -225,7 +233,7 @@ check-android-static-init: build-android
     just _check-quest-runtime-library build/android-arm64
 
 # Run the Quest .so ground-truth (ELF-shape) tests
-test-android: check-android-static-init
+test-android: check-android-static-init go-tools
     # The runtime library embeds exactly the public defaults file (the build reads no other source). The defaults are read by
     # activation, which runs in libnevr-runtime.so's initialize; the shim (libovrplatformloader.so) maps that library and holds
     # none, as on PC, where nevr-runtime.dll carries them and BugSplat64.dll does not.
@@ -234,17 +242,17 @@ test-android: check-android-static-init
     # The vectors are static_asserts, so compiling the file is the check: the target nevr_quest_symbol_hash_check
     # (src/quest/CMakeLists.txt) is that compile. The NDK's static bionic binary does not start under qemu-user
     # (TLS segment alignment), so nothing is run here.
-    cd src/quest && cmake --build --preset android-arm64 --target nevr_quest_symbol_hash_check
-    cd tests/quest && go test -timeout {{ test_ceiling_s }}s -count=1 -v ./...
+    cd src/quest && {{ gate }} cmake --build --preset android-arm64 --target nevr_quest_symbol_hash_check
+    cd tests/quest && {{ gate }} go test -timeout {{ test_ceiling_s }}s -count=1 -v ./...
 
 # Black-box crash-ingest contract gate. Requires a non-production staging sink;
 # see docs/adr/0002-crash-report-ingest.md.
-test-crash-ingest-contract:
-    cd tests/crash-ingest && go test -timeout {{ test_ceiling_s }}s -v ./...
+test-crash-ingest-contract: go-tools
+    cd tests/crash-ingest && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v ./...
 
 # Wire contracts with the game service and sites that have no runtime code yet (docs/reference/service-contracts.md).
-test-service-contracts:
-    cd tests/contracts && go test -timeout {{ test_ceiling_s }}s -count=1 -v ./...
+test-service-contracts: go-tools
+    cd tests/contracts && {{ gate }} go test -timeout {{ test_ceiling_s }}s -count=1 -v ./...
 
 # Repack: rename the real libovrplatformloader.so -> _orig.so (fixes soname).
 # Operates on a COPY under build/; never mutates the source-of-truth extract.
@@ -596,7 +604,7 @@ release-check:
 # embedded endpoints and keys alone (config.yaml only overrides).
 # The Quest APK is a repack of the store game: it is for testers and is published outside GitHub, never attached to a release.
 # This never tags, uploads or publishes.
-package-dev store_apk=env("NEVR_STORE_APK"):
+package-dev store_apk=env("NEVR_STORE_APK"): go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # First: a package is built only from a pristine clone that is origin's main (tools/release_preflight.py).
@@ -611,11 +619,11 @@ package-dev store_apk=env("NEVR_STORE_APK"):
     (
         unset VCPKG_ROOT
         just preset=mingw-dev _vcpkg-mingw
-        cmake --preset mingw-dev
-        cmake --build --preset mingw-dev
+        {{ gate }} cmake --preset mingw-dev
+        {{ gate }} cmake --build --preset mingw-dev
     )
     # The core installer install.ps1 runs (installer/, ADR 0023), for Windows, locked and stripped.
-    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --locked --release --target x86_64-pc-windows-gnu \
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc {{ gate }} cargo build --locked --release --target x86_64-pc-windows-gnu \
         --manifest-path installer/Cargo.toml --bin install-nevr-runtime --target-dir build/installer
     installer=build/installer/x86_64-pc-windows-gnu/release/install-nevr-runtime.exe
     x86_64-w64-mingw32-strip "$installer"
@@ -635,12 +643,12 @@ package-dev store_apk=env("NEVR_STORE_APK"):
 
 # The Quest half of a development package: the sentinel built in build/android-dev, checked, and repacked from the store
 # APK. Private: package-dev only (a release packages CI's loader, release-quest-apk).
-_quest-apk store_apk: _build-guard _require-ndk
+_quest-apk store_apk: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
-    (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" cmake --preset android-arm64-dev)
-    cmake --build build/android-dev -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+    (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-dev)
+    {{ gate }} cmake --build build/android-dev -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
     objects=$(python3 tools/quest_link_objects.py build/android-dev sentinel/libovrplatformloader.so)
     tools/check_quest_static_init.sh "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-dev/sentinel/libovrplatformloader.so $objects
     just _check-quest-runtime-library build/android-dev
@@ -678,7 +686,7 @@ toolchain-ndk:
 # the build is build/quest-combat-libs/build.log. The rows that link libr15 take the stock file from the store APK NEVR_STORE_APK names.
 
 # Build the combat script libraries (NEVR_COMBAT_LIBSRC, NEVR_STORE_APK) on the game's NDK r21b into build/quest-combat-libs
-build-quest-combat-libs libsrc=env("NEVR_COMBAT_LIBSRC", "") store_apk=env("NEVR_STORE_APK", ""):
+build-quest-combat-libs libsrc=env("NEVR_COMBAT_LIBSRC", "") store_apk=env("NEVR_STORE_APK", ""): go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n "{{ libsrc }}" ] || { echo "build-quest-combat-libs: NEVR_COMBAT_LIBSRC names no libsrc directory" >&2; exit 1; }
@@ -689,8 +697,8 @@ build-quest-combat-libs libsrc=env("NEVR_COMBAT_LIBSRC", "") store_apk=env("NEVR
     NEVR_GAME_NDK=$(python3 -I tools/install_game_ndk.py --print-dir)
     export NEVR_GAME_NDK
     out="$PWD/build/quest-combat-libs"
-    (cd src/quest/combat_libs && cmake --preset quest-combat-libs -DNEVR_COMBAT_LIBSRC="$libsrc" -DNEVR_STORE_APK="$store_apk")
-    if ! (cd src/quest/combat_libs && cmake --build --preset quest-combat-libs) > "$out/build.log" 2>&1; then
+    (cd src/quest/combat_libs && {{ gate }} cmake --preset quest-combat-libs -DNEVR_COMBAT_LIBSRC="$libsrc" -DNEVR_STORE_APK="$store_apk")
+    if ! (cd src/quest/combat_libs && {{ gate }} cmake --build --preset quest-combat-libs) > "$out/build.log" 2>&1; then
         cat "$out/build.log" >&2
         echo "build-quest-combat-libs: the build failed; its output is in build/quest-combat-libs/build.log" >&2
         exit 1
@@ -875,8 +883,8 @@ publish-quest-apk tag:
 
 # Build the core installer CLI (installer/, ADR 0023) for this machine: installer/target/release/install-nevr-runtime.
 # Locked to the committed Cargo.lock; set CARGO_TARGET_DIR to keep the regenerable build tree out of the checkout.
-build-installer:
-    cargo build --locked --release --manifest-path installer/Cargo.toml --bin install-nevr-runtime
+build-installer: go-tools
+    {{ gate }} cargo build --locked --release --manifest-path installer/Cargo.toml --bin install-nevr-runtime
 
 # Install the NEVR Quest APK + game data onto the connected headset (sideload) through the core installer
 # (tools/quest-install.sh calls `install-nevr-runtime quest install`). The core fetches the signed release manifest, takes the
@@ -921,7 +929,7 @@ test-tools *ARGS: go-tools
     if [[ $whole -eq 1 && "${NEVR_SUITE_RECIPE:-}" != test-tools ]]; then
         exec build/go-tools/suite-run -recipe test-tools -- just test-tools "$@"
     fi
-    exec env NEVR_STOCK_DATA="{{ stock_data }}" build/go-tools/test-go-tools -C tools -- python3 tools/run_tool_tests.py "$@"
+    exec env NEVR_STOCK_DATA="{{ stock_data }}" {{ gate }} build/go-tools/test-go-tools -C tools -- python3 tools/run_tool_tests.py "$@"
 
 # The tests that cover this branch's change, and nothing else: every path `git diff --name-only --no-renames
 # $(git merge-base <base> HEAD)` names is looked up in the map (<base> is the nearest of origin/main and the local release/*
@@ -932,7 +940,7 @@ test-tools *ARGS: go-tools
 # prints the plan and runs nothing.
 [positional-arguments]
 test-changed *ARGS: go-tools
-    env NEVR_STOCK_DATA="{{ stock_data }}" build/go-tools/test-changed "$@"
+    env NEVR_STOCK_DATA="{{ stock_data }}" {{ gate }} build/go-tools/test-changed "$@"
 
 # Writes tools/test_map/, schema 2, the map test-changed reads: a header and one file for each component (tools/cmd/test-map). It reads the build trees
 # (default $NEVR_BUILD_CHECKOUT/build, else <work root>/build-checkout/nevr-runtime/build): ninja's inputs and deps of
@@ -970,33 +978,33 @@ go-tools:
 
 # The core installer (installer/, ADR 0023): library, CLI and C ABI tests. The build is locked to the committed
 # Cargo.lock; set CARGO_TARGET_DIR to keep the regenerable build tree out of the checkout.
-test-installer *ARGS:
-    cargo test --locked --manifest-path installer/Cargo.toml --no-run {{ ARGS }}
+test-installer *ARGS: go-tools
+    {{ gate }} cargo test --locked --manifest-path installer/Cargo.toml --no-run {{ ARGS }}
     # libtest has no per-test timeout on stable Rust, so the ceiling bounds the run of all the built test programs together.
-    timeout -k 10 {{ test_ceiling_s }} cargo test --locked --manifest-path installer/Cargo.toml {{ ARGS }}
+    {{ gate }} timeout -k 10 {{ test_ceiling_s }} cargo test --locked --manifest-path installer/Cargo.toml {{ ARGS }}
 
 # Run all system tests
-test-system:
-    cd tests/system && go test -timeout {{ test_ceiling_s }}s -v ./...
+test-system: go-tools
+    cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v ./...
 
 # Run quick system tests only
-test-system-short:
-    cd tests/system && go test -timeout {{ test_ceiling_s }}s -v -short ./...
+test-system-short: go-tools
+    cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -short ./...
 
 # Run DLL loading tests only
-test-system-dll:
-    cd tests/system && go test -timeout {{ test_ceiling_s }}s -v -short -run ".*DLL.*" ./...
+test-system-dll: go-tools
+    cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -short -run ".*DLL.*" ./...
 
 # Run system tests with verbose output, no cache
-test-system-verbose:
-    cd tests/system && go test -timeout {{ test_ceiling_s }}s -v -count=1 ./...
+test-system-verbose: go-tools
+    cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -count=1 ./...
 
 # Run the built runtime on a native Windows VM (libvirt) and judge the boot.
 # Needs WINVM_USER/WINVM_PASS and `just build` first; see
 # tools/winvm/README.md. Exit 1 = runtime failed a check,
 # exit 2 = the VM/environment is unusable.
-test-winvm *ARGS:
-    cmake --build --preset {{ preset }} --target gai_probe
+test-winvm *ARGS: go-tools
+    {{ gate }} cmake --build --preset {{ preset }} --target gai_probe
     tools/winvm/systest.py --gai-probe "build/{{ preset }}/bin/winvm/gai_probe.exe" {{ARGS}}
 
 # One social scenario, end to end, unattended (docs/design/2026-10-01-social-scenario-harness.md):
@@ -1027,28 +1035,28 @@ scenario-all *ARGS:
 # shipped), the windows installer tool and nevr-probes-<date>.zip, made under build/mingw-map-probes/package.
 probe-package: go-tools
     just preset=mingw-map-probes build
-    GOOS=windows GOARCH=amd64 go -C tools build -trimpath -o ../build/go-tools-windows/maps-probe.exe ./cmd/maps-probe
+    GOOS=windows GOARCH=amd64 {{ gate }} go -C tools build -trimpath -o ../build/go-tools-windows/maps-probe.exe ./cmd/maps-probe
     build/go-tools/maps-probe package -build-dir build/mingw-map-probes -tool build/go-tools-windows/maps-probe.exe -out build/mingw-map-probes/package
 
 # Run plugin ground truth tests (no game binary needed)
-test-plugins-groundtruth:
-    cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v -run "TestGroundTruth" ./...
+test-plugins-groundtruth: go-tools
+    cd tests/plugins && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -run "TestGroundTruth" ./...
 
 # Run all plugin tests (needs game binary + MCP harness)
-test-plugins:
-    cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v ./...
+test-plugins: go-tools
+    cd tests/plugins && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v ./...
 
 # Run plugin tests in short mode (skips integration, runs ground truth only)
-test-plugins-short:
-    cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v -short ./...
+test-plugins-short: go-tools
+    cd tests/plugins && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -short ./...
 
 # Run plugin tests with verbose output, no cache
-test-plugins-verbose:
-    cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v -count=1 ./...
+test-plugins-verbose: go-tools
+    cd tests/plugins && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -count=1 ./...
 
 # Run auth ground truth tests (no game binary, no network)
-test-auth-groundtruth:
-    cd tests/plugins && go test -timeout {{ test_ceiling_s }}s -v -run "TestGroundTruth_No|TestGroundTruth_Auth" ./...
+test-auth-groundtruth: go-tools
+    cd tests/plugins && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -run "TestGroundTruth_No|TestGroundTruth_Auth" ./...
 
 # The logic-only GTest binaries, built with the host compiler and run natively: no MinGW, no Wine (the linux-native-debug
 # preset; the NEVR_HOST_UNIT_TESTS block of the root CMakeLists.txt). It builds the native-unit-tests target, which depends on
@@ -1056,11 +1064,11 @@ test-auth-groundtruth:
 # build/linux-native-debug/native_unit_tests.list names, held to the test ceiling, and prints each with its exit code. gtest
 # and nlohmann-json come from the tools/quest-host-deps tree. Fail-close: a configure or build failure, an empty list or any
 # failed or timed-out binary exits nonzero. The same tests still build for MinGW and run under Wine in `just test-auth-unit`.
-test-native-unit: _vcpkg-quest-host
+test-native-unit: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
-    cmake --preset linux-native-debug
-    cmake --build --preset linux-native-debug
+    {{ gate }} cmake --preset linux-native-debug
+    {{ gate }} cmake --build --preset linux-native-debug
     list=build/linux-native-debug/native_unit_tests.list
     [[ -s "$list" ]] || { echo "test-native-unit: FAIL — $list is missing or empty" >&2; exit 1; }
     failed=0
@@ -1123,10 +1131,10 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
         log="build/{{ preset }}/gtest-logs/$name.log"
         mkdir -p "$(dirname "$log")"
         if command -v systemd-run >/dev/null && systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- true 2>/dev/null; then
-            systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
+            {{ gate }} systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
         else
             echo "test-auth-unit: systemd-run unavailable or cannot start a user scope: running $1 with the time limit only (no memory cap)" >&2
-            "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
+            {{ gate }} "$gtest_deadline" -binary "$(basename "$1" .exe)" -- wine "$1" | tee "$log" || rc=$?
         fi
         if [[ "$rc" -eq 124 ]]; then
             echo "test-auth-unit: FAIL — a test in $1 ran longer than ${ceiling_s}s (named above); shelve it in tools/test_shelf.json or make it fast" >&2
@@ -1158,27 +1166,27 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
         fi
         last_rc="$rc"
     }
-    cmake --preset {{ preset }} -DBUILD_TESTING=ON > /dev/null 2>&1 \
-        || cmake --preset {{ preset }} -DBUILD_TESTING=ON
+    {{ gate }} cmake --preset {{ preset }} -DBUILD_TESTING=ON > /dev/null 2>&1 \
+        || {{ gate }} cmake --preset {{ preset }} -DBUILD_TESTING=ON
     if [[ ${#names[@]} -gt 0 ]]; then
         named_targets=()
         for name in "${names[@]}"; do named_targets+=(--target "$name"); done
         # The named binaries, and the inputs of the signature fixtures made below (gen_plugin_signature_fixtures.py's
         # --dll-dir and --plugin-dll files), which the full run builds as part of its list.
-        cmake --build --preset {{ preset }} "${named_targets[@]}" --target test_plugin_onframe \
+        {{ gate }} cmake --build --preset {{ preset }} "${named_targets[@]}" --target test_plugin_onframe \
             --target test_rendezvous_runtime_good --target test_rendezvous_runtime_reenter
     else
-    cmake --build --preset {{ preset }} --target test_xpid_patch --target test_behavioral --target test_token_auth --target test_messages --target test_crash_recovery --target test_nevr_config --target test_service_map --target test_service_config --target test_social_facade --target test_scenario_early_quit --target test_early_quit_lockout --target test_early_quit_feature_flags --target test_lobby_full_backoff --target test_queued_join_log --target test_server_features --target test_peer_message_rules --target test_peer_dispatch_rules --target test_plugin_broadcast --target test_lobby_settings_hook --target test_lobby_failure_message --target test_party_follow_dedup --target test_follow_record --target test_server_team_size --target test_server_frame_wait --target test_menu_version_label --target test_splash_skip --target test_equipment_refire --target test_new_unlocks_clear --target test_dronemuzzle_rules --target test_powerboost_rules --target test_dronekill_rules --target test_ec_rules --target test_ecfx_rules --target test_ui_texture_mips --target test_cmdline_strip --target test_schannel_cred_guard --target test_hooking --target test_dll_load_hook --target test_boot_log_routing --target test_plugin_load_plan --target test_system_module_loader --target test_login_redirect_override --target test_websocket_frame --target test_protobuf_transport --target test_websocket_client_auth --target test_url_diagnostics --target test_serverdb_uri --target test_self_check --target test_crash_send --target test_log_send --target test_party_share_check --target test_party_leave_check --target test_quit_check --target test_friend_request_check --target test_credential_cache_check --target test_status_redirect_check --target test_callback_unregistration --target test_upnp_announce --target test_serverdb_token_wait --target test_server_context --target test_session_unregister --target test_mic_lifecycle --target test_telemetry_snapshot_store --target test_telemetry_game_properties --target test_coop_ai_trace --target test_frame_stats --target test_evr_codec --target test_legacy_codec --target test_legacy_session --target test_symbol_hash --target test_socket_role --target test_login_refusal --target test_invite_wizard --target test_invite_worker --target test_invite_service --target test_invite_answer_text --target test_invite_transport --target test_ui_text --target test_invite_choices --target test_invite_join --target test_asset_cache --target test_session_router --target test_plugin_signature --target test_plugin_tree --target test_plugin_trust --target test_asset_registry --target test_resource_sets --target test_installed_levels --target test_telemetry_game_type --target test_arena_round_time --target test_nevr_root --target test_render_config --target test_render_config_hook --target test_script_hooks --target test_script_guard --target test_team_ready --target test_station_cells --target test_dot_script --target test_shared_magazine --target test_server_bots --target test_join_hold --target test_deadlock_monitor --target test_arena_rules_hook --target test_cmdline_waiver --target test_broadcaster_allow_incoming --target test_loading_tips --target test_combat_write_gate --target test_combat_bullet_spawn --target test_input_filter --target test_input_filter_hook --target test_combat_settings --target test_content_pack --target test_combat_match_type --target test_combat_shipped_settings --target test_orb_pause --target test_rules_button --target test_clock_pause --target test_point_rate --target test_capture_scores --target test_capture_time --target test_unlock_time --target test_load_timing_rules --target test_config_alias --target test_script_image_rules --target test_map_manifest --target test_map_index --target test_map_derive --target test_map_run --target test_windows_map_fs --target test_stock_source --target test_map_scripts --target test_map_script_check --target test_config_alias_hook --target test_map_session_pin --target test_map_session_pin_core --target test_sdk_pc_headers --target test_symcache --target test_server_session_envelopes --target test_combat_cat_compat --target test_registration_metadata --target test_cxx_standard --target test_combat_edge
-    cmake --build --preset {{ preset }} --target test_mic_dsp
-    cmake --build --preset {{ preset }} --target test_game_image_guard
-    cmake --build --preset {{ preset }} --target test_runtime_abi
-    cmake --build --preset {{ preset }} --target test_runtime_export_guard
-    cmake --build --preset {{ preset }} --target test_bootstrap_attach
-    cmake --build --preset {{ preset }} --target test_host_json --target test_host_stop_line --target test_bootstrap_diagnostics --target test_host_crash_capture --target test_host_crash_send --target test_host_crash_report --target test_host_runtime_load --target test_host_minidump --target test_host_rendezvous --target test_host_exports --target test_host_crash --target test_rendezvous --target test_host_runtime_verify --target test_host_update_swap
+    {{ gate }} cmake --build --preset {{ preset }} --target test_xpid_patch --target test_behavioral --target test_token_auth --target test_messages --target test_crash_recovery --target test_nevr_config --target test_service_map --target test_service_config --target test_social_facade --target test_scenario_early_quit --target test_early_quit_lockout --target test_early_quit_feature_flags --target test_lobby_full_backoff --target test_queued_join_log --target test_server_features --target test_peer_message_rules --target test_peer_dispatch_rules --target test_plugin_broadcast --target test_lobby_settings_hook --target test_lobby_failure_message --target test_party_follow_dedup --target test_follow_record --target test_server_team_size --target test_server_frame_wait --target test_menu_version_label --target test_splash_skip --target test_equipment_refire --target test_new_unlocks_clear --target test_dronemuzzle_rules --target test_powerboost_rules --target test_dronekill_rules --target test_ec_rules --target test_ecfx_rules --target test_ui_texture_mips --target test_cmdline_strip --target test_schannel_cred_guard --target test_hooking --target test_dll_load_hook --target test_boot_log_routing --target test_plugin_load_plan --target test_system_module_loader --target test_login_redirect_override --target test_websocket_frame --target test_protobuf_transport --target test_websocket_client_auth --target test_url_diagnostics --target test_serverdb_uri --target test_self_check --target test_crash_send --target test_log_send --target test_party_share_check --target test_party_leave_check --target test_quit_check --target test_friend_request_check --target test_credential_cache_check --target test_status_redirect_check --target test_callback_unregistration --target test_upnp_announce --target test_serverdb_token_wait --target test_server_context --target test_session_unregister --target test_mic_lifecycle --target test_telemetry_snapshot_store --target test_telemetry_game_properties --target test_coop_ai_trace --target test_frame_stats --target test_evr_codec --target test_legacy_codec --target test_legacy_session --target test_symbol_hash --target test_socket_role --target test_login_refusal --target test_invite_wizard --target test_invite_worker --target test_invite_service --target test_invite_answer_text --target test_invite_transport --target test_ui_text --target test_invite_choices --target test_invite_join --target test_asset_cache --target test_session_router --target test_plugin_signature --target test_plugin_tree --target test_plugin_trust --target test_asset_registry --target test_resource_sets --target test_installed_levels --target test_telemetry_game_type --target test_arena_round_time --target test_nevr_root --target test_render_config --target test_render_config_hook --target test_script_hooks --target test_script_guard --target test_team_ready --target test_station_cells --target test_dot_script --target test_shared_magazine --target test_server_bots --target test_join_hold --target test_deadlock_monitor --target test_arena_rules_hook --target test_cmdline_waiver --target test_broadcaster_allow_incoming --target test_loading_tips --target test_combat_write_gate --target test_combat_bullet_spawn --target test_input_filter --target test_input_filter_hook --target test_combat_settings --target test_content_pack --target test_combat_match_type --target test_combat_shipped_settings --target test_orb_pause --target test_rules_button --target test_clock_pause --target test_point_rate --target test_capture_scores --target test_capture_time --target test_unlock_time --target test_load_timing_rules --target test_config_alias --target test_script_image_rules --target test_map_manifest --target test_map_index --target test_map_derive --target test_map_run --target test_windows_map_fs --target test_stock_source --target test_map_scripts --target test_map_script_check --target test_config_alias_hook --target test_map_session_pin --target test_map_session_pin_core --target test_sdk_pc_headers --target test_symcache --target test_server_session_envelopes --target test_combat_cat_compat --target test_registration_metadata --target test_cxx_standard --target test_combat_edge
+    {{ gate }} cmake --build --preset {{ preset }} --target test_mic_dsp
+    {{ gate }} cmake --build --preset {{ preset }} --target test_game_image_guard
+    {{ gate }} cmake --build --preset {{ preset }} --target test_runtime_abi
+    {{ gate }} cmake --build --preset {{ preset }} --target test_runtime_export_guard
+    {{ gate }} cmake --build --preset {{ preset }} --target test_bootstrap_attach
+    {{ gate }} cmake --build --preset {{ preset }} --target test_host_json --target test_host_stop_line --target test_bootstrap_diagnostics --target test_host_crash_capture --target test_host_crash_send --target test_host_crash_report --target test_host_runtime_load --target test_host_minidump --target test_host_rendezvous --target test_host_exports --target test_host_crash --target test_rendezvous --target test_host_runtime_verify --target test_host_update_swap
     # The host units carry no test seam when NEVR_HOST_TESTING is not defined: each is compiled again
     # without it with the build's own flags and its object is read with nm (docs/adr/0008). Fail-close.
     python3 tools/verify_host_seams.py "build/{{ preset }}"
-    cmake --build --preset {{ preset }} --target test_export_trace
+    {{ gate }} cmake --build --preset {{ preset }} --target test_export_trace
     fi
     # Signed fixtures for the plugin signature gate (ADR 0010, #741), made once for test_plugin_signature and the
     # gate tests in test_behavioral: a throwaway PKI and osslsigncode, offline, over the real test plugin. A
@@ -1196,7 +1204,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     # test_nevr_config writes its fixture files here (a Linux path; Wine reaches it as Z:); removed with sigfix.
     export NEVR_CONFIG_TEST_DIR="$sigfix/nevr-config-tests"
     # The unsigned DLLs the fixtures are made from are CMake targets (src/runtime/tests/sigfix, ADR 0041); the script signs and damages them.
-    cmake --build --preset {{ preset }} --target sigfix_dlls
+    {{ gate }} cmake --build --preset {{ preset }} --target sigfix_dlls
     python3 tools/gen_plugin_signature_fixtures.py "$sigfix" --dll-dir "build/{{ preset }}/bin/sigfix" --plugin-dll "build/{{ preset }}/bin/plugins/test_plugin_onframe.dll" --plugin-dll "build/{{ preset }}/bin/rendezvous/fixtures/good/nevr-runtime.dll" --plugin-dll "nevr-runtime-b=build/{{ preset }}/bin/rendezvous/fixtures/reenter-init/nevr-runtime.dll"
     export NEVR_SIGFIX_DIR="$sigfix"
     # The real signed v5.4.3 BugSplat64.dll (#745), fetched by digest once and kept under build/: test_plugin_trust
@@ -1232,7 +1240,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
             if [[ "$dir" != "build/{{ preset }}/bin" ]]; then
                 harness="test_$(basename "$dir" | tr - _)"
                 if [[ "$name" != "$harness" ]]; then
-                    cmake --build --preset {{ preset }} --target "$harness"
+                    {{ gate }} cmake --build --preset {{ preset }} --target "$harness"
                     if [[ ! -f "$dir/$harness.exe" ]]; then
                         echo "ERROR: $name runs as a child of $harness, which was not built: $dir/$harness.exe" >&2
                         exit 1
@@ -1257,7 +1265,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     fi
     # #1414: the invite service's host tests (patch/invite_service.cpp against a loopback server). Built and run here
     # because no other line of this recipe names them.
-    cmake --build --preset {{ preset }} --target test_invite_service
+    {{ gate }} cmake --build --preset {{ preset }} --target test_invite_service
     bin="build/{{ preset }}/bin/test_invite_service.exe"
     if [[ ! -f "$bin" ]]; then
         echo "ERROR: GTest binary not found: $bin" >&2
@@ -1265,7 +1273,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     fi
     run_test "$bin"
     # The CDN's PC edge (src/cdn/env_windows.cpp): a temp directory, no network. Named here because no other line of this recipe does.
-    cmake --build --preset {{ preset }} --target test_env_windows
+    {{ gate }} cmake --build --preset {{ preset }} --target test_env_windows
     bin="build/{{ preset }}/bin/test_env_windows.exe"
     if [[ ! -f "$bin" ]]; then
         echo "ERROR: GTest binary not found: $bin" >&2
@@ -1373,7 +1381,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     done
     # The runtime's half of PC self-update (ADR 0024, sections 3 and 6): the decisions, the check, the confirmation and the worker's
     # threads against a fake core, and the Rust core linked into a MinGW binary and called from a worker thread.
-    cmake --build --preset {{ preset }} --target test_update_worker --target test_update_fs_win32 --target test_update_core_link --target engine_pending_test
+    {{ gate }} cmake --build --preset {{ preset }} --target test_update_worker --target test_update_fs_win32 --target test_update_core_link --target engine_pending_test
     for name in test_update_worker test_update_fs_win32 test_update_core_link engine_pending_test; do
         bin="build/{{ preset }}/bin/$name.exe"
         if [[ ! -f "$bin" ]]; then
@@ -1646,7 +1654,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     run_test "$bin"
     # #1415 (docs/adr/0017): the invite worker and the per-frame applier, built and run here. No recipe named them before, so
     # they never ran in test-auth-unit; the applier's test drives the real invite service on a loopback server.
-    cmake --build --preset {{ preset }} --target test_invite_worker --target test_invite_answer_apply
+    {{ gate }} cmake --build --preset {{ preset }} --target test_invite_worker --target test_invite_answer_apply
     for bin in "build/{{ preset }}/bin/test_invite_worker.exe" "build/{{ preset }}/bin/test_invite_answer_apply.exe"; do
         if [[ ! -f "$bin" ]]; then
             echo "ERROR: GTest binary not found: $bin" >&2
@@ -1663,7 +1671,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     fi
     while IFS= read -r combat_test <&3 || [[ -n "$combat_test" ]]; do
         if [[ -z "$combat_test" ]]; then continue; fi
-        cmake --build --preset {{ preset }} --target "$combat_test"
+        {{ gate }} cmake --build --preset {{ preset }} --target "$combat_test"
         bin="build/{{ preset }}/bin/$combat_test.exe"
         if [[ ! -f "$bin" ]]; then
             echo "ERROR: GTest binary not found: $bin" >&2
@@ -1683,8 +1691,8 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _vcpkg-mingw _pro
     fi
 
 # Run auth integration tests (needs game binary + MCP harness)
-test-auth-integration:
-    cd tests/system && go test -timeout {{ test_ceiling_s }}s -v -run "TestAuth" ./...
+test-auth-integration: go-tools
+    cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -run "TestAuth" ./...
 
 # Run all auth tests
 test-auth: test-auth-groundtruth test-auth-unit
@@ -1694,7 +1702,7 @@ test-auth: test-auth-groundtruth test-auth-unit
 # build/vcpkg-root: vcpkg holds flock(2) on <root>/.vcpkg-root for a whole install, and a child it started can keep
 # that lock after it exits, which can make this install fail with EBUSY on the mingw install's root (#1408). The sentinel parses
 # config.yaml with the PC's nevr_config, so the host tests that compile quest_config.cpp link it.
-_vcpkg-quest-host:
+_vcpkg-quest-host: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     jd="{{ justfile_directory() }}"
@@ -1720,16 +1728,17 @@ _vcpkg-quest-host:
         exit 0
     fi
     root="$("$jd/tools/vcpkg_root.sh" vcpkg-root-quest-host)"
+    source "$jd/tools/lib/work_root.sh"
     cd "$root"
     unset VCPKG_ROOT
-    ./vcpkg install --triplet=x64-linux --host-triplet=x64-linux \
+    {{ gate }} -work-root "$NEVR_RUNTIME_WORK_ROOT" ./vcpkg install --triplet=x64-linux --host-triplet=x64-linux \
         --x-manifest-root="$jd/tools/quest-host-deps" \
         --x-install-root="$jd/build/quest-host-vcpkg"
 
 # Host tests for the Quest first-run data step's core (src/quest/data: sha256, the zip extractor, the pins and decision, the
 # staging swap; docs/adr/0011-quest-game-data-first-run.md). zlib comes from the tools/quest-host-deps manifest for the
 # x64-linux triplet, never a system package. Fail-close: a compile error, a missing library or any failed check exits nonzero.
-test-quest-data: _vcpkg-quest-host _run-root-tool
+test-quest-data: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # One run root per run (ORDER.md item 2). The EXIT trap removes it once, whatever ends the recipe: a failed step, a failed check, or a
@@ -1755,20 +1764,20 @@ test-quest-data: _vcpkg-quest-host _run-root-tool
     [ -d "$root" ] || { echo "test-quest-data: run-root make named no directory" >&2; exit 1; }
     # The steps are chained with && (a set -e inside a subshell that is the left side of || does not stop it): a failed configure or
     # build keeps its exit and ctest never runs on old binaries.
-    ( export NEVR_TEST_TMP="$root"; cd src/quest && cmake --preset quest-host-data && cmake --build --preset quest-host-data && ctest --preset quest-host-data )
+    ( export NEVR_TEST_TMP="$root"; cd src/quest && {{ gate }} cmake --preset quest-host-data && {{ gate }} cmake --build --preset quest-host-data && {{ gate }} ctest --preset quest-host-data )
 
 # The run-root tool (ADR 0044, P0b): build/go-tools/run-root makes one run root per test run and removes it once.
-_run-root-tool:
+_run-root-tool: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p build/go-tools
-    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/run-root
+    {{ gate }} go -C tools build -trimpath -o ../build/go-tools/ ./cmd/run-root
 
 # The data fetch over real HTTP (src/quest/data/curl_transport.cpp and fetch.cpp against src/quest/tests/range_server.py):
 # explicit Range, a server that ignores it, a dropped connection, an error page, a refusal with no trust anchors or over
 # plain http, and a whole fetch that resumes. Needs system libcurl, openssl, python3 and zlib development files, as
 # test-quest-tls does for libcurl; zlib comes from the host vcpkg install.
-test-quest-data-net: _vcpkg-quest-host _run-root-tool
+test-quest-data-net: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     for tool in openssl python3 pkg-config; do
@@ -1779,8 +1788,8 @@ test-quest-data-net: _vcpkg-quest-host _run-root-tool
     host="$root/build/quest-host-vcpkg/x64-linux"
     [[ -f "$host/lib/libz.a" ]] || { echo "test-quest-data-net: FAIL — $host/lib/libz.a not found (just _vcpkg-quest-host installs it)" >&2; exit 1; }
     rm -f -- build/quest-host-data-net/data-net/curl_transport_test build/quest-host-data-net/data-net/data_wiring_test
-    (cd src/quest && cmake --preset quest-host-data-net && cmake --build --preset quest-host-data-net)
-    ninja -C build/quest-host-data-net -t targets all > build/quest-host-data-net/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-data-net && {{ gate }} cmake --build --preset quest-host-data-net)
+    {{ gate }} ninja -C build/quest-host-data-net -t targets all > build/quest-host-data-net/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-data-net --targets build/quest-host-data-net/test-programs-targets.txt data-net/curl_transport_test data-net/data_wiring_test
     bin="$root/build/quest-host-data-net/data-net"
     # One run root per run (ORDER.md item 2): the EXIT trap stops the servers and removes the root once, whatever ends the recipe.
@@ -1856,14 +1865,14 @@ test-quest-data-net: _vcpkg-quest-host _run-root-tool
 # The shared invite service for the Quest, on the host (docs/adr/0017, #966, S1): src/runtime/patch/invite_service.cpp and its libcurl
 # transport, built by the quest-host-invite preset against the system libcurl (pkg-config, as test-quest-tls does) and nlohmann-json
 # from the quest-host install, then run: the link and the off path (src/quest/tests/invite_service_link_test.cpp). Fail-close.
-test-quest-invite: _vcpkg-quest-host
+test-quest-invite: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     pkg-config --exists libcurl || { echo "test-quest-invite: libcurl development files not found (pkg-config libcurl)" >&2; exit 1; }
     cd src/quest
-    cmake --preset quest-host-invite
-    cmake --build --preset quest-host-invite
-    ctest --preset quest-host-invite
+    {{ gate }} cmake --preset quest-host-invite
+    {{ gate }} cmake --build --preset quest-host-invite
+    {{ gate }} ctest --preset quest-host-invite
     echo "test-quest-invite: invite service link and off path pass on the host"
 
 # Run the Quest redirect test on the host. src/quest/tests/service_redirect_test.cpp is
@@ -1872,7 +1881,7 @@ test-quest-invite: _vcpkg-quest-host
 # shared source (src/runtime/lifecycle/service_redirect.cpp) with the host compiler,
 # through the quest-host-shared preset (src/quest/host_tests), and runs it with ctest.
 # No NDK. Fail-close: a compile error or any vector mismatch exits nonzero.
-test-quest-shared: _vcpkg-quest-host _run-root-tool
+test-quest-shared: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # One run root per run (ORDER.md item 2): the EXIT trap removes it once, whatever ends the recipe. A failed removal fails the recipe.
@@ -1897,9 +1906,9 @@ test-quest-shared: _vcpkg-quest-host _run-root-tool
     [ -d "$runroot" ] || { echo "test-quest-shared: run-root make named no directory" >&2; exit 1; }
     export NEVR_TEST_TMP="$runroot"
     cd src/quest
-    cmake --preset quest-host-shared
-    cmake --build --preset quest-host-shared
-    ctest --preset quest-host-shared
+    {{ gate }} cmake --preset quest-host-shared
+    {{ gate }} cmake --build --preset quest-host-shared
+    {{ gate }} ctest --preset quest-host-shared
     echo "test-quest-shared: token-auth core and Quest session tests pass on the host"
     echo "test-quest-shared: CurlHttpClient TLS trust tests pass on the host"
     echo "test-quest-shared: all redirect and EVR codec vectors pass on the host"
@@ -1912,13 +1921,13 @@ test-quest-shared: _vcpkg-quest-host _run-root-tool
 #   loopback_game_server_test  the real loopback server + router + a raw TCP "game" client
 #   remote_ws_test             the remote transport policy (wss only, one attempt, no downgrade) and
 #                              worker through a fake connector and the real router
-test-quest-router: _vcpkg-quest-host
+test-quest-router: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     cd src/quest
-    cmake --preset quest-host-router
-    cmake --build --preset quest-host-router
-    ctest --preset quest-host-router
+    {{ gate }} cmake --preset quest-host-router
+    {{ gate }} cmake --build --preset quest-host-router
+    {{ gate }} ctest --preset quest-host-router
     echo "test-quest-router: router, WebSocket wire, loopback server (incl. ThreadSanitizer) and remote transport tests pass on the host"
 
 # The Quest remote WebSocket connector (libcurl over TLS) against real TLS servers on the host:
@@ -1933,7 +1942,7 @@ test-quest-router: _vcpkg-quest-host
 # Quest transport, and the run's switch (the network.invite_codes feature). The link test of the shared service is test-quest-invite
 # above. Needs libcurl development files (pkg-config libcurl) and the nlohmann header of the quest-host install.
 # Fail-close: a missing tool or header exits nonzero.
-test-quest-invite-transport: _vcpkg-quest-host _run-root-tool
+test-quest-invite-transport: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     pkg-config --exists libcurl || { echo "test-quest-invite-transport: libcurl development files not found (pkg-config libcurl)" >&2; exit 1; }
@@ -1959,12 +1968,12 @@ test-quest-invite-transport: _vcpkg-quest-host _run-root-tool
     [ -d "$runroot" ] || { echo "test-quest-invite-transport: run-root make named no directory" >&2; exit 1; }
     export NEVR_TEST_TMP="$runroot"
     cd src/quest
-    cmake --preset quest-host-invite-transport
-    cmake --build --preset quest-host-invite-transport
-    ctest --preset quest-host-invite-transport
+    {{ gate }} cmake --preset quest-host-invite-transport
+    {{ gate }} cmake --build --preset quest-host-invite-transport
+    {{ gate }} ctest --preset quest-host-invite-transport
     echo "test-quest-invite-transport: Quest invite transport and service seam tests pass on the host"
 
-test-quest-tls: _vcpkg-quest-host _run-root-tool
+test-quest-tls: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     for tool in openssl python3 pkg-config; do
@@ -1973,8 +1982,8 @@ test-quest-tls: _vcpkg-quest-host _run-root-tool
     pkg-config --exists libcurl || { echo "test-quest-tls: libcurl development files not found (pkg-config libcurl)" >&2; exit 1; }
     root="{{ justfile_directory() }}"
     rm -f -- build/quest-host-tls/tls/curl_ws_tls_test
-    (cd src/quest && cmake --preset quest-host-tls && cmake --build --preset quest-host-tls)
-    ninja -C build/quest-host-tls -t targets all > build/quest-host-tls/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-tls && {{ gate }} cmake --build --preset quest-host-tls)
+    {{ gate }} ninja -C build/quest-host-tls -t targets all > build/quest-host-tls/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-tls --targets build/quest-host-tls/test-programs-targets.txt tls/curl_ws_tls_test
     bin="$root/build/quest-host-tls/tls"
     # One run root per run (ORDER.md item 2): the EXIT trap stops the servers and removes the root once, whatever ends the recipe.
@@ -2041,7 +2050,7 @@ test-quest-tls: _vcpkg-quest-host _run-root-tool
 # RELRO, BIND_NOW without RELRO, lazy) and runs src/quest/tests/got_hook_test.cpp,
 # which drives the production GotHook, CallbackThunk and core/hook_lifecycle.h
 # against them and against images built in memory. No NDK, no Android. Fail-close.
-test-quest-hooks json_include="": _vcpkg-quest-host
+test-quest-hooks json_include="": _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # nlohmann::json comes from the tools/quest-host-deps manifest (as in quest-patcher); pass json_include to use another header tree.
@@ -2051,7 +2060,7 @@ test-quest-hooks json_include="": _vcpkg-quest-host
     json_dir="$(cd "$attach_json" && pwd)"
     # One run root per run (ORDER.md item 2): the EXIT trap removes it once, whatever ends the recipe. A failed removal fails the recipe.
     # Built every run, as the _run-root-tool recipe does (the header stays as tools/tests/test_quest_attach_wiring.py pins it).
-    mkdir -p build/go-tools && go -C tools build -trimpath -o ../build/go-tools/ ./cmd/run-root
+    mkdir -p build/go-tools && {{ gate }} go -C tools build -trimpath -o ../build/go-tools/ ./cmd/run-root
     tool="$PWD/build/go-tools/run-root"
     runroot=""
     removed=""
@@ -2072,8 +2081,8 @@ test-quest-hooks json_include="": _vcpkg-quest-host
     runroot="$("$tool" make quest-hooks)"
     [ -d "$runroot" ] || { echo "test-quest-hooks: run-root make named no directory" >&2; exit 1; }
     export NEVR_TEST_TMP="$runroot"
-    (cd src/quest && cmake --preset quest-host-hooks -DNEVR_HOST_JSON_INCLUDE="$json_dir")
-    (cd src/quest && cmake --build --preset quest-host-hooks && ctest --preset quest-host-hooks)
+    (cd src/quest && {{ gate }} cmake --preset quest-host-hooks -DNEVR_HOST_JSON_INCLUDE="$json_dir")
+    (cd src/quest && {{ gate }} cmake --build --preset quest-host-hooks && {{ gate }} ctest --preset quest-host-hooks)
     # The checks that are not a test program: the generator and the configure step of the variant build's rows file
     # (docs/adr/0021 section 11). A file the patcher would refuse stops the Quest build at configure. The configure step is
     # cmake/libr15_extra_rows.cmake's nevr_libr15_extra_rows, run here in a project of its own under its own preset (the Android
@@ -2083,7 +2092,7 @@ test-quest-hooks json_include="": _vcpkg-quest-host
     configure_extra() { # file expected-substring (empty: must succeed)
         # The generated source is the check of a configure: its old copy goes first (a literal file, not a folder).
         rm -f -- build/quest-host-extra-rows-configure/generated.cpp
-        if (cd src/quest/tests/extra_rows_configure && cmake --preset quest-host-extra-rows-configure -DNEVR_LIBR15_EXTRA_ROWS="$1" \
+        if (cd src/quest/tests/extra_rows_configure && {{ gate }} cmake --preset quest-host-extra-rows-configure -DNEVR_LIBR15_EXTRA_ROWS="$1" \
                 -DNEVR_JSON_INCLUDE="$json_dir") > "$extra/configure.log" 2>&1; then
             [ -z "$2" ] || { echo "test-quest-hooks: configure accepted $1, but must refuse it with '$2'" >&2; cat "$extra/configure.log" >&2; exit 1; }
         else
@@ -2110,26 +2119,26 @@ test-quest-hooks json_include="": _vcpkg-quest-host
     # it is absent.
     jni="${ANDROID_NDK_HOME:?test-quest-hooks: ANDROID_NDK_HOME is not set (the toast test needs jni.h from the NDK)}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
     [ -f "$jni" ] || { echo "test-quest-hooks: FAIL: $jni not found (the toast test needs jni.h from the NDK)" >&2; exit 1; }
-    (cd src/quest && cmake --build --preset quest-host-hooks-jni && ctest --preset quest-host-hooks-jni)
+    (cd src/quest && {{ gate }} cmake --build --preset quest-host-hooks-jni && {{ gate }} ctest --preset quest-host-hooks-jni)
 
 # Quest config-string redirect on the host. Builds two fixture shared objects that import
 # CJson::TString by its mangled name through a PLT slot (src/quest/redirect/tests), then runs
 # redirect_test, which drives the production ServiceRedirector, the typed thunks and GotHook
 # against them with a fake game config. No NDK, no Android. Fail-close.
-test-quest-redirect: _vcpkg-quest-host
+test-quest-redirect: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     cd src/quest
-    cmake --preset quest-host-redirect
-    cmake --build --preset quest-host-redirect
-    ctest --preset quest-host-redirect
+    {{ gate }} cmake --preset quest-host-redirect
+    {{ gate }} cmake --build --preset quest-host-redirect
+    {{ gate }} ctest --preset quest-host-redirect
 
 # Resolve the pinned Quest targets in the real libr15.so / libpnsradmatchmaking.so /
 # libpnsovr.so (docs/adr/0003). Extracts the three from the pinned APK, checks their SHA-256, and runs
 # src/quest/tests/got_pinned_test.cpp. Fail-close, including when the APK is absent:
 # it is a 58 MB artifact that is not in the repository, so this is not part of
 # `just verify`.
-test-quest-hooks-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host _run-root-tool
+test-quest-hooks-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     apk="{{ apk }}"; store_apk="{{ store_apk }}"
@@ -2166,8 +2175,8 @@ test-quest-hooks-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed
     echo "80c36268dbefd9f20ccae0aa35d3efe6f6480a8179f9f46709e71e33e0f110e4  $out/lib/lib/arm64-v8a/lib7f2363b8976491aa.so" | sha256sum -c -
     echo "d9995c877a6623d8e48879f80c5749f313a0eba8a00b35a936c0df60e6d23aa8  $out/lib/lib/arm64-v8a/libpnsrad.so" | sha256sum -c -
     rm -f -- build/quest-host-hooks-pinned/hooks-pinned/got_pinned_test
-    (cd src/quest && cmake --preset quest-host-hooks-pinned && cmake --build --preset quest-host-hooks-pinned)
-    ninja -C build/quest-host-hooks-pinned -t targets all > build/quest-host-hooks-pinned/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-hooks-pinned && {{ gate }} cmake --build --preset quest-host-hooks-pinned)
+    {{ gate }} ninja -C build/quest-host-hooks-pinned -t targets all > build/quest-host-hooks-pinned/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-hooks-pinned --targets build/quest-host-hooks-pinned/test-programs-targets.txt hooks-pinned/got_pinned_test
     build/quest-host-hooks-pinned/hooks-pinned/got_pinned_test "$out/lib/lib/arm64-v8a/libr15.so" "$out/lib/lib/arm64-v8a/libpnsradmatchmaking.so" \
         "$out/lib/lib/arm64-v8a/libpnsovr.so" "$out/lib/lib/arm64-v8a/lib7f2363b8976491aa.so" "$out/lib/lib/arm64-v8a/libpnsrad.so"
@@ -2210,10 +2219,10 @@ _quest-store-require *kinds:
 # A second run with the same OBB hashes it, finds the tree and writes nothing.
 
 # Extract $NEVR_STORE_OBB into build/quest-stock-data/<obb sha256>/ and check it against tools/quest_stock_data.pin
-quest-stock-data: (_quest-store-require "obb") _vcpkg-quest-host
+quest-stock-data: (_quest-store-require "obb") _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
-    (cd src/quest && cmake --preset quest-obb-extract && cmake --build --preset quest-obb-extract)
+    (cd src/quest && {{ gate }} cmake --preset quest-obb-extract && {{ gate }} cmake --build --preset quest-obb-extract)
     build/quest-obb-extract/quest_obb_extract --obb "$NEVR_STORE_OBB" --pins tools/quest_stock_data.pin --cache-root build/quest-stock-data
 
 # The store variant from the two inputs: quest-stock-data, build-android and android-repack-apk on $NEVR_STORE_APK, into build/quest-store/
@@ -2243,7 +2252,7 @@ quest-store-install *args:
 # The store OBB extractor's units on the host (src/quest/obb, docs/adr/0042): the footer, the key, the Twofish-CBC plain-IV cipher, the
 # FAT16 reader and the pins, over images built in the test, and the whole stock-data step over a synthetic OBB (extraction, cache hit,
 # every refusal). No game file, no device. Fail-close.
-test-quest-obb: _vcpkg-quest-host _run-root-tool
+test-quest-obb: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # One run root per run (ORDER.md item 2). The EXIT trap removes it once, whatever ends the recipe: a failed step, a failed check, or a
@@ -2269,12 +2278,12 @@ test-quest-obb: _vcpkg-quest-host _run-root-tool
     [ -d "$root" ] || { echo "test-quest-obb: run-root make named no directory" >&2; exit 1; }
     # The steps are chained with && (a set -e inside a subshell that is the left side of || does not stop it): a failed configure or
     # build keeps its exit and ctest never runs on old binaries.
-    ( export NEVR_TEST_TMP="$root"; cd src/quest && cmake --preset quest-host-obb && cmake --build --preset quest-host-obb && ctest --preset quest-host-obb )
+    ( export NEVR_TEST_TMP="$root"; cd src/quest && {{ gate }} cmake --preset quest-host-obb && {{ gate }} cmake --build --preset quest-host-obb && {{ gate }} ctest --preset quest-host-obb )
 
 # The extractor on the real store OBB (`obb`, default $NEVR_STORE_OBB): the footer, the extraction to a scratch cache and the
 # digests of the four files, written out in src/quest/tests/obb_pinned_test.cpp from the measurements in #2081. Stops, naming the
 # variable, when no OBB is given.
-test-quest-obb-pinned obb=env("NEVR_STORE_OBB", ""): _vcpkg-quest-host _run-root-tool
+test-quest-obb-pinned obb=env("NEVR_STORE_OBB", ""): _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     obb="{{ obb }}"
@@ -2301,8 +2310,8 @@ test-quest-obb-pinned obb=env("NEVR_STORE_OBB", ""): _vcpkg-quest-host _run-root
     runroot="$("$tool" make quest-obb-pinned)"
     [ -d "$runroot" ] || { echo "test-quest-obb-pinned: run-root make named no directory" >&2; exit 1; }
     rm -f -- build/quest-host-obb-pinned/obb-pinned/obb_pinned_test
-    (cd src/quest && cmake --preset quest-host-obb-pinned && cmake --build --preset quest-host-obb-pinned)
-    ninja -C build/quest-host-obb-pinned -t targets all > build/quest-host-obb-pinned/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-obb-pinned && {{ gate }} cmake --build --preset quest-host-obb-pinned)
+    {{ gate }} ninja -C build/quest-host-obb-pinned -t targets all > build/quest-host-obb-pinned/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-obb-pinned --targets build/quest-host-obb-pinned/test-programs-targets.txt obb-pinned/obb_pinned_test
     scratch="$runroot/obb-pinned-scratch"
     build/quest-host-obb-pinned/obb-pinned/obb_pinned_test "$obb" tools/quest_stock_data.pin "$scratch" | tee "build/quest-host-obb-pinned/run.log"
@@ -2315,7 +2324,7 @@ test-quest-obb-pinned obb=env("NEVR_STORE_OBB", ""): _vcpkg-quest-host _run-root
 # triplet (never a system package), so a clean clone builds it with no other build first; pass the include directory
 # that holds nlohmann/json.hpp as json_include to use another tree. build/quest-patcher/json_inc is the directory the
 # preset is given.
-quest-patcher json_include="": _vcpkg-quest-host
+quest-patcher json_include="": _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     out="build/quest-patcher"
@@ -2328,8 +2337,8 @@ quest-patcher json_include="": _vcpkg-quest-host
     mkdir -p "$out/json_inc"
     ln -sfn "$(cd "$inc" && pwd)/nlohmann" "$out/json_inc/nlohmann"
     json_inc="$(cd "$out/json_inc" && pwd)"
-    (cd src/quest && cmake --preset quest-patcher -DNEVR_HOST_JSON_INCLUDE="$json_inc")
-    (cd src/quest && cmake --build --preset quest-patcher --target nevr_quest_patch_libr15)
+    (cd src/quest && {{ gate }} cmake --preset quest-patcher -DNEVR_HOST_JSON_INCLUDE="$json_inc")
+    (cd src/quest && {{ gate }} cmake --build --preset quest-patcher --target nevr_quest_patch_libr15)
     [ -x "$out/quest_patch_libr15" ] || { echo "quest-patcher: FAIL - $out/quest_patch_libr15 was not produced" >&2; exit 1; }
     echo "quest-patcher: built $out/quest_patch_libr15"
 
@@ -2338,7 +2347,7 @@ quest-patcher json_include="": _vcpkg-quest-host
 # ELF built in memory (the byte diff, every refusal with its row id, the extra-rows file, the command line).
 # The relocator window cases run in test-quest-hooks (arm64_reloc_test). No NDK, no device,
 # no real libr15. Fail-close.
-test-quest-patcher json_include="": _vcpkg-quest-host _run-root-tool
+test-quest-patcher json_include="": _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     # One run root per run (ORDER.md item 2): the EXIT trap removes it once, whatever ends the recipe. A failed removal fails the recipe.
@@ -2366,8 +2375,8 @@ test-quest-patcher json_include="": _vcpkg-quest-host _run-root-tool
     # The tool the test runs is the nevr_quest_patch_libr15 target of the preset's own tree.
     json_arg=()
     if [ -n "{{ json_include }}" ]; then json_arg=(-DNEVR_HOST_JSON_INCLUDE="$(cd "{{ json_include }}" && pwd)"); fi
-    (cd src/quest && cmake --preset quest-host-patcher ${json_arg[@]+"${json_arg[@]}"})
-    (cd src/quest && cmake --build --preset quest-host-patcher && ctest --preset quest-host-patcher)
+    (cd src/quest && {{ gate }} cmake --preset quest-host-patcher ${json_arg[@]+"${json_arg[@]}"})
+    (cd src/quest && {{ gate }} cmake --build --preset quest-host-patcher && {{ gate }} ctest --preset quest-host-patcher)
     echo "test-quest-patcher: stub codec, patch table and patcher tests pass on the host"
 
 # The shipped patcher on the real store libr15.so (docs/adr/0021 test 2, pinned): checks the file's SHA-256,
@@ -2382,7 +2391,7 @@ test-quest-patcher json_include="": _vcpkg-quest-host _run-root-tool
 # ReferenceLibr15sArePatchedWithTheirStateWordsClearOfTheSlots patches each and requires its state words to stay clear of the
 # slot area. Without them that test is not run and the run says so by name.
 # Fail-close, including when the file is absent.
-test-quest-patcher-pinned libr15 json_include="" signed_libr15="" reference_libr15s="": (quest-patcher json_include) _run-root-tool
+test-quest-patcher-pinned libr15 json_include="" signed_libr15="" reference_libr15s="": (quest-patcher json_include) _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     libr15="{{ libr15 }}"; signed_libr15="{{ signed_libr15 }}"
@@ -2420,8 +2429,8 @@ test-quest-patcher-pinned libr15 json_include="" signed_libr15="" reference_libr
     scratch="$runroot/pinned-scratch"
     mkdir -p "$scratch"
     rm -f -- build/quest-host-patcher-pinned/patcher-pinned/libr15_patcher_pinned_test
-    (cd src/quest && cmake --preset quest-host-patcher-pinned && cmake --build --preset quest-host-patcher-pinned)
-    ninja -C build/quest-host-patcher-pinned -t targets all > build/quest-host-patcher-pinned/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-patcher-pinned && {{ gate }} cmake --build --preset quest-host-patcher-pinned)
+    {{ gate }} ninja -C build/quest-host-patcher-pinned -t targets all > build/quest-host-patcher-pinned/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-patcher-pinned --targets build/quest-host-patcher-pinned/test-programs-targets.txt patcher-pinned/libr15_patcher_pinned_test
     timeout {{ test_ceiling_s }} build/quest-host-patcher-pinned/patcher-pinned/libr15_patcher_pinned_test "$out/quest_patch_libr15" "$libr15" "$scratch" ${signed_arg[@]+"${signed_arg[@]}"} ${ref_arg[@]+"${ref_arg[@]}"} | tee "$scratch/run.log"
     # With a signed file the test must have run and passed: a run that dropped it (SKIP) is not a pass of test 5.
@@ -2440,20 +2449,20 @@ test-quest-patcher-pinned libr15 json_include="" signed_libr15="" reference_libr
 # with -fno-exceptions, and tools/check_quest_social_frames.sh pins that their objects carry no
 # personality and no LSDA (with a negative control on the object that does). No NDK, no Android, no
 # APK. Fail-close.
-test-quest-social: _vcpkg-quest-host
+test-quest-social: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     cd src/quest
-    cmake --preset quest-host-social
-    cmake --build --preset quest-host-social
-    ctest --preset quest-host-social
+    {{ gate }} cmake --preset quest-host-social
+    {{ gate }} cmake --build --preset quest-host-social
+    {{ gate }} ctest --preset quest-host-social
 
 # The social pins against the real libr15.so and libpnsovr.so (docs/adr/0003). Extracts both from
 # the store APK, checks their SHA-256, runs src/quest/tests/social_pinned_test.cpp, and checks that
 # the recorded vtable (src/quest/tests/fixtures/cnsovrsocial_vtable.txt) is what the library holds.
 # Fail-close, including when the APK is absent (58 MB, not in the repository), so it is not part of
 # `just verify`.
-test-quest-social-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host _run-root-tool
+test-quest-social-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     apk="{{ apk }}"; store_apk="{{ store_apk }}"
@@ -2488,8 +2497,8 @@ test-quest-social-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signe
     echo "8dd9a961b9dca8566069a4f65b3ddee9c65682c4e9c91a6d41e3c5727b1d8b20  $lib/libr15.so" | sha256sum -c -
     echo "26e9a216a710d42a303346a4ca5b84037ff38250ea725dc7112b055fcacada79  $lib/libpnsovr.so" | sha256sum -c -
     rm -f -- build/quest-host-social-pinned/social-pinned/social_pinned_test
-    (cd src/quest && cmake --preset quest-host-social-pinned && cmake --build --preset quest-host-social-pinned)
-    ninja -C build/quest-host-social-pinned -t targets all > build/quest-host-social-pinned/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-social-pinned && {{ gate }} cmake --build --preset quest-host-social-pinned)
+    {{ gate }} ninja -C build/quest-host-social-pinned -t targets all > build/quest-host-social-pinned/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-social-pinned --targets build/quest-host-social-pinned/test-programs-targets.txt social-pinned/social_pinned_test
     social_pinned_test="build/quest-host-social-pinned/social-pinned/social_pinned_test"
     "$social_pinned_test" "$lib/libr15.so" "$lib/libpnsovr.so"
@@ -2502,14 +2511,14 @@ test-quest-social-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signe
 # source, the social switch, the frame tap, the counter budget over the real hook libraries, and the
 # bridge end to end through the real loopback server and router with a fake connector. The hook
 # translation units are built -fno-exceptions as on the device. No NDK, no Android. Fail-close.
-test-quest-integration: _vcpkg-quest-host
+test-quest-integration: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     pkg-config --exists libcurl || { echo "test-quest-integration: libcurl development files not found (pkg-config libcurl)" >&2; exit 1; }
     cd src/quest
-    cmake --preset quest-host-integration
-    cmake --build --preset quest-host-integration
-    ctest --preset quest-host-integration
+    {{ gate }} cmake --preset quest-host-integration
+    {{ gate }} cmake --build --preset quest-host-integration
+    {{ gate }} ctest --preset quest-host-integration
     echo "test-quest-integration: all integration tests pass on the host"
 
 # The Quest plugin loader on the host (docs/adr/0019-quest-plugin-loader.md, slice 1): the plan, the ELF and build-ID
@@ -2517,13 +2526,13 @@ test-quest-integration: _vcpkg-quest-host
 # right or wrong, each with a GNU build ID), the record log, the platform, and the sentinel's binding of it (the counts the
 # constructor sequence acts on, once-only planning, the finish that never waits on a running pass). x86-64 fixtures, so the
 # loader's machine check is told AArch64 or x86-64 explicitly. No NDK, no Android. Fail-close.
-test-quest-plugins: _vcpkg-quest-host
+test-quest-plugins: _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     cd src/quest
-    cmake --preset quest-host-plugins
-    cmake --build --preset quest-host-plugins
-    ctest --preset quest-host-plugins
+    {{ gate }} cmake --preset quest-host-plugins
+    {{ gate }} cmake --build --preset quest-host-plugins
+    {{ gate }} ctest --preset quest-host-plugins
     echo "test-quest-plugins: all plugin loader tests pass on the host"
 
 # The combat area's host tests (src/quest/combat, docs/adr/0046-combat-is-part-of-the-quest-runtime.md): the gate, the two install
@@ -2532,7 +2541,7 @@ test-quest-plugins: _vcpkg-quest-host
 # checks are the scripts src/quest/combat/check/<module>.sh (the NDK, and qemu where a thunk is run); each stops with its own message
 # when what it needs is missing, except a check whose library is not built and whose source is not named: it prints NOT RUN and exits 0,
 # and the recipe names it in its last lines (#2665). The recipe runs every script there is when no module is named. No headset. Fail-close.
-test-quest-combat module="": _vcpkg-quest-host _run-root-tool
+test-quest-combat module="": _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     module="{{ module }}"
@@ -2557,11 +2566,11 @@ test-quest-combat module="": _vcpkg-quest-host _run-root-tool
     runroot="$("$tool" make quest-combat)"
     [ -d "$runroot" ] || { echo "test-quest-combat: run-root make named no directory" >&2; exit 1; }
     export NEVR_TEST_TMP="$runroot"
-    (cd src/quest && cmake --preset quest-host-combat && cmake --build --preset quest-host-combat)
+    (cd src/quest && {{ gate }} cmake --preset quest-host-combat && {{ gate }} cmake --build --preset quest-host-combat)
     if [ -n "$module" ]; then
-      (cd src/quest && ctest --preset quest-host-combat -R "$module")
+      (cd src/quest && {{ gate }} ctest --preset quest-host-combat -R "$module")
     else
-      (cd src/quest && ctest --preset quest-host-combat)
+      (cd src/quest && {{ gate }} ctest --preset quest-host-combat)
     fi
     ran=0
     notrun=0
@@ -2589,7 +2598,7 @@ test-quest-combat module="": _vcpkg-quest-host _run-root-tool
 # exports against a fake host with a real route file and its real reporter thread; and every shipped route file
 # (tools/quest_autopilot_routes/) parses. The start-file case and the two stopped-run cases each run in their own process
 # (the plugin keeps one run per process). Built as the device builds it, without exceptions. Fail-close.
-test-quest-autopilot: _vcpkg-quest-host _run-root-tool
+test-quest-autopilot: _vcpkg-quest-host _run-root-tool go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     routes=(tools/quest_autopilot_routes/*.txt)
@@ -2616,16 +2625,16 @@ test-quest-autopilot: _vcpkg-quest-host _run-root-tool
     [ -d "$runroot" ] || { echo "test-quest-autopilot: run-root make named no directory" >&2; exit 1; }
     export NEVR_TEST_TMP="$runroot"
     cd src/quest
-    cmake --preset quest-host-autopilot
-    cmake --build --preset quest-host-autopilot
-    ctest --preset quest-host-autopilot
+    {{ gate }} cmake --preset quest-host-autopilot
+    {{ gate }} cmake --build --preset quest-host-autopilot
+    {{ gate }} ctest --preset quest-host-autopilot
     echo "test-quest-autopilot: all autopilot tests pass on the host"
 
 # The integration's pinned dlopen target against the real libr15.so (docs/adr/0003). Extracts it from the
 # store APK, checks its SHA-256 and resolves LibR15Dlopen() the way the loader would lay the image out.
 # Fail-close, including when the APK is absent (58 MB, not in the repository), so it is not part of
 # `just verify`.
-test-quest-integration-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host
+test-quest-integration-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_signed.apk" store_apk=env("NEVR_STORE_APK"): _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     apk="{{ apk }}"; store_apk="{{ store_apk }}"
@@ -2638,8 +2647,8 @@ test-quest-integration-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_
     lib="$out/lib/lib/arm64-v8a"
     echo "8dd9a961b9dca8566069a4f65b3ddee9c65682c4e9c91a6d41e3c5727b1d8b20  $lib/libr15.so" | sha256sum -c -
     rm -f -- build/quest-host-integration-pinned/integration-pinned/integration_pinned_test
-    (cd src/quest && cmake --preset quest-host-integration-pinned && cmake --build --preset quest-host-integration-pinned)
-    ninja -C build/quest-host-integration-pinned -t targets all > build/quest-host-integration-pinned/test-programs-targets.txt
+    (cd src/quest && {{ gate }} cmake --preset quest-host-integration-pinned && {{ gate }} cmake --build --preset quest-host-integration-pinned)
+    {{ gate }} ninja -C build/quest-host-integration-pinned -t targets all > build/quest-host-integration-pinned/test-programs-targets.txt
     python3 tools/check_fresh_test_programs.py --build-dir build/quest-host-integration-pinned --targets build/quest-host-integration-pinned/test-programs-targets.txt integration-pinned/integration_pinned_test
     build/quest-host-integration-pinned/integration-pinned/integration_pinned_test "$lib/libr15.so"
 
@@ -2651,7 +2660,7 @@ test-quest-integration-pinned apk="build/android-arm64/repack/r15_nevr-sentinel_
 # (preset script-check, which also builds the host copy of the stubs generator).
 # Every program the recipe runs is removed before its build and must then be declared by that build and on disk
 # (tools/check_fresh_test_programs.py, #2069): a reused build tree keeps the programs of earlier builds.
-test-scripting:
+test-scripting: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     unset VCPKG_ROOT
@@ -2674,7 +2683,7 @@ test-scripting:
     # the floor, so a test that silently stops being registered fails the gate.
     run_suite() { # $1 executable, $2 minimum number of tests
         local log rc=0 summary n failed
-        log=$(WINEDEBUG=-all timeout -k 10 {{ test_ceiling_s }} wine "$1" 2>&1) || rc=$?
+        log=$(WINEDEBUG=-all {{ gate }} timeout -k 10 {{ test_ceiling_s }} wine "$1" 2>&1) || rc=$?
         log=${log//$'\r'/}  # wine's console writes CRLF
         if ! summary=$(grep -E '^[0-9]+ tests, [0-9]+ failed checks$' <<<"$log"); then
             printf '%s\n' "$log" >&2
@@ -2692,7 +2701,7 @@ test-scripting:
     # The programs on disk must be the ones the build declares and just made (#2069). The listing is the output of
     # `ninja -t targets all`; the checker judges each program named after the build that ran.
     check_fresh() { # $1 build directory, then the programs, relative to it
-        ninja -C "$1" -t targets all > "$1/test-scripting-targets.txt"
+        {{ gate }} ninja -C "$1" -t targets all > "$1/test-scripting-targets.txt"
         python3 tools/check_fresh_test_programs.py --build-dir "$1" --targets "$1/test-scripting-targets.txt" "${@:2}"
     }
     # Both modes of the Luau binding: the shared state (the default) and one state per script (for
@@ -2706,7 +2715,7 @@ test-scripting:
             programs+=(nevr_luau_shared_test.exe)
         fi
         for p in "${programs[@]}"; do rm -f -- "$out/$p"; done
-        (cd src/scripting && cmake --preset "scripting-mingw-$mode" -DNEVR_JSON_INCLUDE_DIR="$json" > /dev/null && cmake --build --preset "scripting-mingw-$mode")
+        (cd src/scripting && {{ gate }} cmake --preset "scripting-mingw-$mode" -DNEVR_JSON_INCLUDE_DIR="$json" > /dev/null && {{ gate }} cmake --build --preset "scripting-mingw-$mode")
         check_fresh "$out" "${programs[@]}"
         run_suite "$out/nevr_script_registry_test.exe" 20
         run_suite "$out/nevr_script_host_test.exe" 12
@@ -2717,14 +2726,14 @@ test-scripting:
             run_suite "$out/nevr_luau_shared_test.exe" 10
         fi
         # The two runaway probes report instead of asserting; each must end with the script stopped.
-        dos=$(WINEDEBUG=-all timeout -k 10 {{ test_ceiling_s }} wine "$out/nevr_script_conformance.exe" --pattern-dos 2>&1)
+        dos=$(WINEDEBUG=-all {{ gate }} timeout -k 10 {{ test_ceiling_s }} wine "$out/nevr_script_conformance.exe" --pattern-dos 2>&1)
         dos=${dos//$'\r'/}
         if ! grep -qE '^T5d pattern_dos: returned after .* owner disabled$' <<<"$dos"; then
             printf '%s\n' "$dos" >&2
             echo "test-scripting: FAIL — [$mode] a runaway inside string.find was not stopped" >&2
             exit 1
         fi
-        dos=$(WINEDEBUG=-all timeout -k 10 {{ test_ceiling_s }} wine "$out/nevr_script_conformance.exe" --gc-dos 2>&1)
+        dos=$(WINEDEBUG=-all {{ gate }} timeout -k 10 {{ test_ceiling_s }} wine "$out/nevr_script_conformance.exe" --gc-dos 2>&1)
         dos=${dos//$'\r'/}
         if ! grep -qE '^T5e gc_dos: returned after ' <<<"$dos"; then
             printf '%s\n' "$dos" >&2
@@ -2736,7 +2745,7 @@ test-scripting:
     # The author-side checker: the definitions come from a host build of the stubs generator.
     check="$PWD/build/script-check"
     for p in nevr_script_stubs_host_test nevr_script_check; do rm -f -- "$check/$p"; done
-    (cd src/scripting/check && cmake --preset script-check -DNEVR_JSON_INCLUDE_DIR="$json" > /dev/null && cmake --build --preset script-check)
+    (cd src/scripting/check && {{ gate }} cmake --preset script-check -DNEVR_JSON_INCLUDE_DIR="$json" > /dev/null && {{ gate }} cmake --build --preset script-check)
     check_fresh "$check" nevr_script_stubs_host_test nevr_script_check
     src/scripting/check/check_test.sh "$check/nevr_script_stubs_host_test" "$check/nevr_script_check" "$check/check"
 
@@ -3845,7 +3854,7 @@ verify: go-tools
     # no user git configuration or signing key, a fixed identity, no display.
     # Both halves run, the Go one whatever the Python one did, and the last line names each half that failed.
     just go-tools
-    env NEVR_STOCK_DATA="{{ stock_data }}" build/go-tools/test-go-tools -C tools -- timeout -k 10 1500 env -u DISPLAY -u WAYLAND_DISPLAY -u GNUPGHOME -u GIT_CONFIG_PARAMETERS -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=nevr-test GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=test@example.invalid GIT_CONFIG_KEY_2=commit.gpgsign GIT_CONFIG_VALUE_2=false GIT_CONFIG_KEY_3=tag.gpgsign GIT_CONFIG_VALUE_3=false GIT_CONFIG_KEY_4=init.defaultBranch GIT_CONFIG_VALUE_4=main python3 tools/unittest_ceiling.py discover -s tools/tests -p 'test_*.py'
+    env NEVR_STOCK_DATA="{{ stock_data }}" {{ gate }} build/go-tools/test-go-tools -C tools -- timeout -k 10 1500 env -u DISPLAY -u WAYLAND_DISPLAY -u GNUPGHOME -u GIT_CONFIG_PARAMETERS -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=nevr-test GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=test@example.invalid GIT_CONFIG_KEY_2=commit.gpgsign GIT_CONFIG_VALUE_2=false GIT_CONFIG_KEY_3=tag.gpgsign GIT_CONFIG_VALUE_3=false GIT_CONFIG_KEY_4=init.defaultBranch GIT_CONFIG_VALUE_4=main python3 tools/unittest_ceiling.py discover -s tools/tests -p 'test_*.py'
     python3 tools/verify_hook_invariants.py
     # The scenario-test control endpoint can inject messages into a live session; it exists only in
     # the mingw-scenario preset. The DLL this gate just built must not carry it.
@@ -4643,7 +4652,7 @@ renew-certs:
     ./certs/generate-ca.sh --renew
 
 # Build the stripped archives with required local Authenticode signing.
-sign:
+sign: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     cert_dir="{{ justfile_directory() }}/certs"
@@ -4657,10 +4666,10 @@ sign:
     export CODESIGN_SIGNER_SHA256="$(openssl x509 -in "$cert_dir/chain.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')"
     export CODESIGN_ROOT_SHA256="$(openssl x509 -in "$cert_dir/root-ca.crt" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')"
     export CODESIGN_TSURL="http://timestamp.digicert.com"
-    cmake --preset {{ preset }} -DNEVR_CODESIGN_REQUIRED=ON
+    {{ gate }} cmake --preset {{ preset }} -DNEVR_CODESIGN_REQUIRED=ON
     build_status=0
-    cmake --build --preset {{ preset }} --target dist || build_status=$?
-    cmake --preset {{ preset }} -DNEVR_CODESIGN_REQUIRED=OFF > /dev/null
+    {{ gate }} cmake --build --preset {{ preset }} --target dist || build_status=$?
+    {{ gate }} cmake --preset {{ preset }} -DNEVR_CODESIGN_REQUIRED=OFF > /dev/null
     exit "$build_status"
 
 # Verify Authenticode signature on a file
@@ -4694,7 +4703,7 @@ vcpkg-pin-check:
 
 # Install vcpkg dependencies for MinGW cross-compilation (runs only for mingw presets)
 [private]
-_vcpkg-mingw:
+_vcpkg-mingw: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ "{{ preset }}" == mingw-* ]]; then
@@ -4702,11 +4711,12 @@ _vcpkg-mingw:
         # This checkout's own vcpkg root (tools/vcpkg_root.sh), so concurrent builds in other
         # worktrees do not wait on a shared root's lock; the binary cache is still shared.
         root="$("{{ justfile_directory() }}/tools/vcpkg_root.sh")"
+        source "{{ justfile_directory() }}/tools/lib/work_root.sh"
         cd "$root"
         unset VCPKG_ROOT
         # Fixed PATH: the triplet passes PATH through (VCPKG_ENV_PASSTHROUGH), so the caller's PATH
         # would be hashed into every package ABI and miss the shared binary cache.
-        env PATH=/usr/local/bin:/usr/bin ./vcpkg install --triplet=x64-mingw-static --host-triplet=x64-linux \
+        env PATH=/usr/local/bin:/usr/bin {{ gate }} -work-root "$NEVR_RUNTIME_WORK_ROOT" ./vcpkg install --triplet=x64-mingw-static --host-triplet=x64-linux \
             --x-manifest-root="{{ justfile_directory() }}" \
             --x-install-root="{{ justfile_directory() }}/build/{{ preset }}/vcpkg_installed"
     fi
