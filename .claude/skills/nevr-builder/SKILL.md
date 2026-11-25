@@ -20,6 +20,14 @@ skill does not say for a seam.
 4. Look each file up in `docs/standards/n-rules.md` (AGENTS.md "The N-rules index") and keep every rule it names.
 5. Your worktree is the path the seat's brief gives (the seat makes it with `just new-worktree`); do not make another.
 6. Size check: a seam marked L, or one whose files you cannot hold at once, is not built. Report it for a split.
+7. Documented practice first (AGENTS.md rule 1: a change that writes maps to a documented pattern). Every change starts from
+   the documented pattern of the tool or field it touches: the tool's own manual, or its upstream best-practice guide. The
+   plan cites each passage (file and heading, or the `--help-command` / `--help-manual` name) and names every place the
+   tree departs from it, with the reason. What the tree already does and the builder's own habit are not sources. A build-system
+   change (a CMake file, a target's sources, a generated file, a build identity, ninja or ccache settings) also measures
+   before it changes: cmake-buildsystem(7) and `cmake --help-command <name>`, the ninja manual (the `.ninja_log` command
+   rule, the dirty rule), the ccache manual (`man ccache`: `base_dir`, `hash_dir`). Worktree and
+   branch removal follows git-worktree(1).
 
 ## Order of work
 
@@ -237,6 +245,8 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] Seam entry read whole; every "needs" is an ancestor of the base.
 - [ ] Kind's skill loaded; n-rules rows read for each file.
 - [ ] Worktree is the one the seat's brief names.
+- [ ] A build-system change cites the documented passage it follows (step 7), names each departure with its reason, and
+      shows its before numbers measured before the change.
 - [ ] Each new test red on the parent for the stated reason, failing case names quoted (trap 20); green on the tip.
 - [ ] Only the listed files changed (`git diff --name-only <base>..HEAD`).
 - [ ] A path the piece deletes or renames is named in no doc: after `just worktree-setup`, `python3 tools/verify_doc_paths.py`
