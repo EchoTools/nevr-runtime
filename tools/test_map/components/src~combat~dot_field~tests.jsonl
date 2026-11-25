@@ -1,0 +1,9 @@
+{"component":"src/combat/dot_field/tests","dir":"src/combat/dot_field/tests"}
+{"file":"src/combat/dot_field/tests/dot_script_binding_test.cmake","tests":["gtest:test_dot_script_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_script_binding_test.cpp","tests":["build","gtest:test_dot_script_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_script_rules_test.cmake","tests":["gtest:test_dot_script_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_script_rules_test.cpp","tests":["build","gtest:test_dot_script_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_trigger_binding_test.cmake","tests":["gtest:test_dot_trigger_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_trigger_binding_test.cpp","tests":["build","gtest:test_dot_trigger_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_trigger_rules_test.cmake","tests":["gtest:test_dot_trigger_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/dot_field/tests/dot_trigger_rules_test.cpp","tests":["build","gtest:test_dot_trigger_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
