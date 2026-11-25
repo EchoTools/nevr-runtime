@@ -378,7 +378,7 @@ No other target includes a body. `nevr_combat` stays free of bodies, a body is i
 the only file that includes one. A binding is `src/runtime/combat/bindings/<stem>.cpp` with a fragment `<stem>.cmake` beside it, and is
 listed nowhere else: the fragment calls `nevr_runtime_binding("${CMAKE_CURRENT_LIST_DIR}/<stem>.cpp" [COMPILE_OPTIONS <opt>...])`
 (`cmake/NevrRuntimeBindings.cmake`), which adds the source to `nevr_runtime` and sets, on that source only, `SKIP_PRECOMPILE_HEADERS`,
-`src/combat` on its include path and the fragment's own flags, with no runtime header that brings `windows.h` into the body's scope.
+`src/combat` on its include path and the fragment's own flags, with no runtime header that brings the Windows SDK header windows.h into the body's scope.
 `src/runtime/CMakeLists.txt` picks the directory up (`CONFIGURE_DEPENDS`) and stops the configure when a fragment registers nothing or a
 source outside the directory, or a `.cpp` there has no fragment, so a new binding touches no shared CMake file.
 
