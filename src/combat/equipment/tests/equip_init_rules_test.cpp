@@ -506,4 +506,146 @@ TEST(EquipInitSelection, TheTacModSlotIsTheRecordsPlus0x20) {
   EXPECT_EQ(kRecordTacModOffset, kPinnedTacModOffset);
 }
 
+// The tac mod the local player selected, from equipment state (ADR 0051 rule 1), not from a log line. The fake record holds
+// one symbol per slot, each distinct, so a read of a neighbouring slot returns a symbol the case does not expect.
+constexpr std::uint64_t kFakeRecordAddr = 0x5A0000000;
+constexpr std::uint64_t kFakeWeaponSlot = 0x18;    // the weapon slot (veilnet.cpp kSlotOffset[0])
+constexpr std::uint64_t kFakeTacModSlot = 0x20;    // the tac mod slot (veilnet.cpp kSlotOffset[1])
+constexpr std::uint64_t kFakeOrdnanceSlot = 0x28;  // the ordnance slot (veilnet.cpp kSlotOffset[2])
+constexpr std::uint64_t kFakeWeaponSym = 0x1111111111111111;
+constexpr std::uint64_t kFakeTacModSym = 0x0123456789ABCDEF;
+constexpr std::uint64_t kFakeOrdnanceSym = 0x2222222222222222;
+constexpr std::uint64_t kUnmappedWord = 0xBADBADBADBADBAD;
+constexpr std::uint64_t kNoneSym = 0;   // the symbol of "no tac mod": a slot set to 0
+constexpr int kSlotWeapon = 0;
+constexpr int kSlotOrdnance = 2;
+
+// A fake record: its lookup and its words, counted, so a case says what was read and from which address.
+struct FakeRecord {
+  std::uint64_t record = kFakeRecordAddr;
+  std::uint64_t tacMod = kFakeTacModSym;
+  std::uint64_t weapon = kFakeWeaponSym;
+  std::uint64_t ordnance = kFakeOrdnanceSym;
+  std::size_t lookups = 0;
+  std::size_t reads = 0;
+  std::uint64_t lastRead = 0;
+  std::uint64_t seenCs = 0;
+  std::uint32_t seenIndex = 0;
+
+  std::uint64_t Lookup(std::uint64_t cs, std::uint32_t index) {
+    ++lookups;
+    seenCs = cs;
+    seenIndex = index;
+    return record;
+  }
+  std::uint64_t Read(std::uint64_t address) {
+    ++reads;
+    lastRead = address;
+    if (address == record + kFakeWeaponSlot) return weapon;
+    if (address == record + kFakeTacModSlot) return tacMod;
+    if (address == record + kFakeOrdnanceSlot) return ordnance;
+    return kUnmappedWord;
+  }
+};
+
+auto LookupIn(FakeRecord& fake) {
+  return [&fake](std::uint64_t cs, std::uint32_t index) { return fake.Lookup(cs, index); };
+}
+auto ReadIn(FakeRecord& fake) {
+  return [&fake](std::uint64_t address) { return fake.Read(address); };
+}
+
+// After EquipInit the local player's tac mod slot is the selection: the one read is that slot of the record the lookup gives.
+TEST(EquipInitTacMod, TheLocalRecordsTacModSlotIsTheSelection) {
+  FakeRecord fake;
+  const std::optional<std::uint64_t> picked = LocalTacModAfterInit(LocalFact(kCsArg, true), LookupIn(fake), ReadIn(fake));
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kFakeTacModSym);
+  EXPECT_EQ(fake.reads, kOneCall);
+  EXPECT_EQ(fake.lastRead, kFakeRecordAddr + kFakeTacModSlot) << "the read is the tac mod slot, not a neighbour";
+  EXPECT_EQ(fake.seenCs, kCsArg);
+  EXPECT_EQ(fake.seenIndex, kIndexArg);
+}
+
+// Another player's call names no selection: nothing is looked up and nothing is read.
+TEST(EquipInitTacMod, AnotherPlayersCallIsNoSelectionAndNothingIsRead) {
+  FakeRecord fake;
+  EXPECT_FALSE(LocalTacModAfterInit(LocalFact(kCsArg, false), LookupIn(fake), ReadIn(fake)).has_value());
+  EXPECT_EQ(fake.lookups, kNoCall);
+  EXPECT_EQ(fake.reads, kNoCall);
+}
+
+// A local call whose lookup gives no record is no selection, and nothing is read through the null record.
+TEST(EquipInitTacMod, ANullRecordIsNoSelectionAndNothingIsRead) {
+  FakeRecord fake;
+  fake.record = 0;
+  EXPECT_FALSE(LocalTacModAfterInit(LocalFact(kCsArg, true), LookupIn(fake), ReadIn(fake)).has_value());
+  EXPECT_EQ(fake.lookups, kOneCall);
+  EXPECT_EQ(fake.reads, kNoCall);
+}
+
+// A local record whose tac mod slot is 0 selects none: the value is present and 0, not absent.
+TEST(EquipInitTacMod, ALocalRecordWithNoTacModSelectsNone) {
+  FakeRecord fake;
+  fake.tacMod = kNoneSym;
+  const std::optional<std::uint64_t> picked = LocalTacModAfterInit(LocalFact(kCsArg, true), LookupIn(fake), ReadIn(fake));
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kNoneSym);
+}
+
+// The pins agree with the layout this file writes out: the tac mod slot's offset and the tac mod setter's slot index.
+TEST(EquipInitTacMod, ThePinsAreTheTacModSlotAndItsSetter) {
+  EXPECT_EQ(kEquipRecordTacModOffset, kFakeTacModSlot);
+  EXPECT_EQ(kEquipTacModSlot, 1);
+}
+
+// A tac mod slot setter on the kept system, with the local player's handle, is this machine's pick after a change.
+TEST(EquipInitTacMod, ALocalTacModSetterIsThePick) {
+  const LocalEquipment kept = AfterInit(LocalEquipment{}, LocalFact(kCsArg, true));
+  FakeReader reader;
+  reader.value = kIndexArg;
+  const std::optional<std::uint64_t> picked =
+      LocalTacModFromSlotSet(kept, kEquipTacModSlot, kCsArg, kIndexArg, kFakeTacModSym, reader);
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kFakeTacModSym);
+}
+
+// The weapon and ordnance setters are never the tac mod pick, even on the local player.
+TEST(EquipInitTacMod, ASetterOfAnotherSlotIsNoTacModPick) {
+  const LocalEquipment kept = AfterInit(LocalEquipment{}, LocalFact(kCsArg, true));
+  FakeReader reader;
+  reader.value = kIndexArg;
+  EXPECT_FALSE(LocalTacModFromSlotSet(kept, kSlotWeapon, kCsArg, kIndexArg, kFakeWeaponSym, reader).has_value());
+  EXPECT_FALSE(LocalTacModFromSlotSet(kept, kSlotOrdnance, kCsArg, kIndexArg, kFakeOrdnanceSym, reader).has_value());
+}
+
+// A tac mod setter on another system, or for another player, is not this machine's pick.
+TEST(EquipInitTacMod, ASetterOnAnotherSystemOrForAnotherPlayerIsNoPick) {
+  const LocalEquipment kept = AfterInit(LocalEquipment{}, LocalFact(kCsArg, true));
+  FakeReader reader;
+  reader.value = kIndexArg;
+  EXPECT_FALSE(LocalTacModFromSlotSet(kept, kEquipTacModSlot, kOtherCs, kIndexArg, kFakeTacModSym, reader).has_value());
+  EXPECT_EQ(reader.calls, kNoCall) << "a setter on another system is not read";
+  EXPECT_FALSE(LocalTacModFromSlotSet(kept, kEquipTacModSlot, kCsArg, kOtherPlayerIndex, kFakeTacModSym, reader).has_value());
+}
+
+// A setter to 0 on the local player clears the selection: a present value of none, not an absent pick.
+TEST(EquipInitTacMod, ANoneSetterOnTheLocalPlayerIsASelectionOfNone) {
+  const LocalEquipment kept = AfterInit(LocalEquipment{}, LocalFact(kCsArg, true));
+  FakeReader reader;
+  reader.value = kIndexArg;
+  const std::optional<std::uint64_t> picked = LocalTacModFromSlotSet(kept, kEquipTacModSlot, kCsArg, kIndexArg, kNoneSym, reader);
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kNoneSym);
+}
+
+// With no system kept (no local EquipInit fact seen yet), no setter is the local pick, and nothing is read.
+TEST(EquipInitTacMod, NoKeptSystemMeansNoSetterIsThePick) {
+  FakeReader reader;
+  reader.value = kIndexArg;
+  EXPECT_FALSE(
+      LocalTacModFromSlotSet(LocalEquipment{}, kEquipTacModSlot, kCsArg, kIndexArg, kFakeTacModSym, reader).has_value());
+  EXPECT_EQ(reader.calls, kNoCall);
+}
+
 }  // namespace

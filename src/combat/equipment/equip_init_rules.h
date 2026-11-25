@@ -178,4 +178,27 @@ inline std::uint64_t SelectionAfterInit(const Fact& fact, std::uint64_t recordTa
   return fact.localPlayer ? recordTacMod : 0;
 }
 
+// The selected tac mod the local player's record holds after EquipInit ran (the selection input of ADR 0051 rule 1: equipment
+// state, not a log line). `recordOf(cs, index)` is the caller's lookup of the record (the binding's job); `readWord(address)`
+// reads the 64-bit slot. Nothing is looked up for a call that did not fill this machine's own player, and nothing is read through
+// a null record. nullopt: no selection from this call; a value is the selection, and 0 is a selection of none.
+template <typename RecordOf, typename ReadWord>
+std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, RecordOf&& recordOf, ReadWord&& readWord) {
+  if (!fact.localPlayer) return std::nullopt;
+  const std::uint64_t record = recordOf(fact.cs, fact.index);
+  if (record == 0) return std::nullopt;
+  return readWord(record + kEquipRecordTacModOffset);
+}
+
+// The selection a later slot setter makes on this machine's own player: the tac mod setter (slot kEquipTacModSlot) on the kept
+// system, with the local player's handle, sets `item`. nullopt: not this machine's own tac mod pick (another slot, another system,
+// another player, or no system kept yet); a value is the pick, and 0 is a clear.
+template <typename ReadRecordIndex>
+std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state, int slot, std::uint64_t component,
+                                                    std::uint32_t handle, std::uint64_t item, ReadRecordIndex&& read) {
+  if (slot != kEquipTacModSlot) return std::nullopt;
+  if (!IsLocalSlotSet(state, component, handle, read)) return std::nullopt;
+  return item;
+}
+
 }  // namespace nevr_combat_equipment::equip_init

@@ -69,4 +69,10 @@ inline constexpr std::uint64_t kEquipInitLocalIndexOffset = 0x130;
 // (the game's own reads of cs+0x130 are not in this file; the 0xffff of the decompilation's `local_58` is a different local).
 inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 
+// The tac mod symbol's offset in the player's record, and the tac mod's index among the three slot setters (weapon 0, tac mod 1,
+// ordnance 2). FACT as the tree reads them: veilnet.cpp's kSlotOffset[1] = 0x20 and kSetSlotRva's order, and this header's note
+// above (EquipInit fills the tac mod at +0x20). The record's lookup is NOT established here: see the debt row in the commit.
+inline constexpr std::uint64_t kEquipRecordTacModOffset = 0x20;
+inline constexpr int kEquipTacModSlot = 1;
+
 }  // namespace nevr_combat_equipment
