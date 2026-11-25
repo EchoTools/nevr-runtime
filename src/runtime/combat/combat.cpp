@@ -13,6 +13,7 @@
 #include "core/logging.h"
 #include "core/combat_balance/balance_values_gunpatch.h"
 #include "core/combat_balance/balance_values.h"
+#include "runtime/combat/barrier_copies.h"
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/cat_compat.h"
@@ -186,6 +187,9 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // The translocator fix (loc_script.h) writes the LOC token and counter, which VeilNet fills (veilnet.cpp). Both sit in the cells
     // region GateWrite checked above, and veil implies cells (veilWanted), so the fix is installed only where that check passed (#2805).
     if (veil) loc_script::Register();
+    // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
+    // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as loc_script is.
+    if (veil) barrier_copies::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),
              !at(Group::kVeil).on ? "needs_combat.veil"
