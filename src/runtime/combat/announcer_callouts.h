@@ -7,8 +7,8 @@
 // has a listener for twenty of those events. Each starts the PULSAR thread (node 0x72657a17), which plays the line's
 // Wwise event from its own play node. Six lines have no listener of their own: translocator, dot field, drone, umbral
 // veil, overcharge and point. The seventh, blazar, is the stock chain listener (its event is listed by the game, its node
-// 0x9b7c22fb, busy count at +0x20, and it plays Wwise 0x5e486409, the id of vo_hra_gun_equip_blazar). This module routes
-// blazar to PULSAR instead, as fix_vo.py does: its handler returns before the stock listeners, "so chain's own listener
+// 0x9b7c22fb, busy count at +0x20, and the script writes Wwise 0x5e486409, the id of vo_hra_gun_equip_blazar, at
+// 0x1800040db (that write is not traced to the chain node). This module routes blazar to PULSAR instead, as fix_vo.py does: its handler returns before the stock listeners, "so chain's own listener
 // does not also run" (fix_vo.py, the handler's comment). The stock chain path is therefore not taken for a blazar event. A dedicated server's content sets are never fed to this module (PLAN-v5 R6-a-2b; cdn_start.cpp PublishServerSet).
 //
 // Pieces of the stock script these hooks use:
@@ -19,23 +19,31 @@
 //    listener writes; when PULSAR is busy the event is taken and nothing starts. Any other event goes to the stock handler.
 //  * The event-list query at 0x3230 (a leaf, no .pdata). The game's key (0x41d2c22b1f2d130d) gets its 20-entry name
 //    table; this module returns that table followed by six names of ours (blazar's name is in the game's list already).
-//  * read_sound_cc_context, 0x17E0 (.pdata 0x17e0..0x196f): every node's sound is read through it, with the node's Wwise
-//    event in the output state at +0x28. The PULSAR node's event is 0x18A0F124. When the override is set, that event
+//  * read_sound_cc_context, 0x17E0 (.pdata 0x17e0..0x196f): the script calls it from twenty sites, one after each of
+//    its twenty Wwise event writes (the PULSAR node's is at 0x180003b32; which node each site belongs to is not traced),
+//    with the node's Wwise event in the output state at +0x28. The PULSAR node's event is 0x18A0F124. When the override is set, that event
 //    becomes the override and the override is cleared, as fix_vo.py does at PULSAR's play node. The nineteen other node
 //    events, and PULSAR's with no override, reach the stock read unchanged.
 //
 // The stock release of a node thread (release_node_entry, 0x5fd0) decrements the busy counter at node+0x70, which the
 // handler points at PULSAR's counter, so a thread that ends releases the counter whatever it played.
 //
-// What ends a node thread (7c10e713aec2f12b.dll): execute_node_block (0x2bf0) runs the node function (0x32a0) for each of
+// What ends a node thread (7c10e713aec2f12b.dll): execute_node_block (0x2bf0) runs the node dispatcher (0x32a0) for each of
 // the script's twenty thread slots and releases the slot (release_node_entry, 0x5fd0: the counter at node+0x70 goes down)
-// unless the node function returned -1. The PULSAR node (0x3a70) sets the Wwise event in its output state and tail-calls
-// read_sound_cc_context; that returns the engine callback's result (the call through [0xA0E8] with (node, 0)). The script
+// unless the node function returned -1. The PULSAR node (0x3a70, its dispatch from 0x32a0 not traced) writes the Wwise
+// event at rbp-0x11, the output state's +0x28, and calls read_sound_cc_context; that returns the engine callback's result (the call through [0xA0E8] with (node, 0)). The script
 // never looks the Wwise id up, so whether a thread playing an id with no sound object returns -1 is the engine
 // callback's, not the script's: the disassembly of the script does not show that an unknown id completes the thread.
 // The hooks therefore install only where the id's record is mounted (below), and the stock chain listener for blazar
 // (0x4dd7: its own node 0x9b7c22fb and counter +0x20, Wwise 0x5e486409 = vo_hra_gun_equip_blazar) is replaced by PULSAR's
 // path only then; with the records absent the stock chain path runs as before.
+//
+// Sources of the stock facts above: the full disassembly of the shipped script (llvm-objdump -d -M intel of
+// bin/win10/scripts/7c10e713aec2f12b.dll, read only, sha256 952fa974...318fe), cited for every function body. The
+// per-function export of the script is mostly empty (the handler, the query and the PULSAR node have none), so the
+// bodies come from the full disassembly. The three pins are that disassembly's bytes. The node dispatcher (0x32a0)
+// does not show here which function runs for node 0x72657a17 or 0x9b7c22fb, so the PULSAR node's dispatch and the
+// chain node's write (0x1800040db) are not traced to those node ids.
 //
 // KNOWN-WRONG #2789: the Quest has no announcer callouts. The Quest sentinel has no script-hook table for the announcer
 // script (src/quest/combat holds the other EchoCombat pieces), so the six lines stay silent there until the Quest twin lands.
