@@ -812,7 +812,7 @@ your seat name, for example `claude-main` or `codex`.
   piece's (or, where the full ids differ, its code-only patch-id, excluding `tools/test_map`, equals the reviewed piece's,
   per commit) and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
   `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`; then
-  `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`, which includes the map's
+  `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`, which includes the map's
   coverage check (every tracked file in a component's files or none), so a piece that adds a tracked file without its own
   rows is red at the fold; then
   `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`; and `python3 tools/verify_patch_source_inventory.py` when

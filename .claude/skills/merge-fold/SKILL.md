@@ -71,7 +71,7 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 ## 4. Gate, in the batch worktree
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
-four Go packages, the host smoke and the mingw build of step e, always run. The four packages include the coverage
+six Go packages, the host smoke and the mingw build of step e, always run. The six packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
@@ -81,7 +81,7 @@ ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch'
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
-b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`
+b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`
    (not a recipe, so it is gated by hand; the gate is `build/go-tools/build-gate`, built by `just go-tools`).
    Every package prints `ok`, with no test skipped by name. The set includes `TestTheRepositoryMapCoversEveryTrackedFile`
    (every tracked file is in a component's files or none) and `TestTheRepositoryMapNamesRealTests` (stale rows, component
@@ -165,7 +165,7 @@ as owed in `<work root>/batches/RESUME.md`, with its batch number, for the regen
 - [ ] Verdict line read in the file; its sha equals the piece.
 - [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run.
 - [ ] Patch-id equal, or code-only equal where the full ids differ (step 3); or the fold is a fast-forward at the piece.
-- [ ] commit-evidence, the four Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
+- [ ] commit-evidence, the six Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.
 - [ ] `verify_patch_source_inventory.py` exit 0 when `patch/` or the runtime CMake list changed.
 - [ ] The fold writes no map rows (section 5).
