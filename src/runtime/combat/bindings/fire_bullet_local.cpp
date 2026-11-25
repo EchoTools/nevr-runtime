@@ -321,7 +321,10 @@ inline constexpr PcSlot kPcSlots[] = {
     // One open entry for the two calls. Its offsets are the ComponentID pair; the name says both calls.
     {"the body's calls at fire_bullet_local.cpp:454-455 and :468 (ComponentID, ComponentOwner)", kQuestSlotComponentId,
      kPcSlotComponentId, SlotGrade::kOpen,
-     "the body dispatches through the Quest offsets, and the PC slots are read but not yet reached"},
+     "the two calls reach the PC slots only through the shim PcVtableSlot(const void* const* pc_vtable, std::size_t pc_offset), which "
+     "reads the PC slot at pc_offset: 0x1d8 for ComponentID (kPcSlotComponentId), 0x1e0 for ComponentOwner (kPcSlotComponentOwner). "
+     "The body still dispatches both calls through the Quest offsets (0x1e0 and 0x1e8), and nothing routes them to the shim here; "
+     "the cutover installs a shim vtable on the auto-target object and routes both calls to it, and until then this entry stays open"},
 };
 
 inline InstallCheck CheckInstall(const std::uint8_t* live, std::size_t unestablished_open, const PcSlot* slots = kPcSlots,

@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -658,6 +659,16 @@ TEST_F(FireBulletLocalBindingTest, GateRefusesWhileACalleeIsOpen) {
     EXPECT_EQ(check.result, bfire::InstallResult::kUnestablished);
 }
 
+// The open-callee count alone refuses, even when every slot is established: the slot loop is not what refuses here.
+TEST_F(FireBulletLocalBindingTest, GateRefusesAnOpenCalleeWhenEverySlotIsEstablished) {
+    const auto live = LivePrologue();
+    const bfire::PcSlot established[] = {
+        {"CComponentSystem::ComponentID", bfire::kQuestSlotComponentId, bfire::kPcSlotComponentId, bfire::SlotGrade::kEstablished, "test"},
+    };
+    const bfire::InstallCheck check = bfire::CheckInstall(live.data(), 1, established, std::size(established));
+    EXPECT_EQ(check.result, bfire::InstallResult::kUnestablished);
+}
+
 // ---- the vtable slots of ComponentID and ComponentOwner (KNOWN-WRONG #2861 for the body's calls) ------------------------------------
 
 TEST_F(FireBulletLocalBindingTest, PcComponentIdSlotIsTheReadValue) {
@@ -691,6 +702,24 @@ TEST_F(FireBulletLocalBindingTest, PcShimReadsThePcSlotNotTheQuestSlot) {
               bfire::PcVtableSlot(pc_vtable.data(), bfire::kQuestSlotComponentId));
 }
 
+// The open entry for the two calls names the shim and the two PC slot values the shim will read, and the table holds the same values.
+TEST_F(FireBulletLocalBindingTest, GateEntryNamesTheShimSlotValues) {
+    const bfire::PcSlot& calls = bfire::kPcSlots[2];
+    const std::string reason = calls.reason;
+    EXPECT_NE(reason.find("PcVtableSlot(const void* const* pc_vtable, std::size_t pc_offset)"), std::string::npos);
+    EXPECT_NE(reason.find("0x1d8 for ComponentID (kPcSlotComponentId)"), std::string::npos);
+    EXPECT_NE(reason.find("0x1e0 for ComponentOwner (kPcSlotComponentOwner)"), std::string::npos);
+    EXPECT_EQ(calls.pc_offset, bfire::kPcSlotComponentId);
+    EXPECT_EQ(bfire::kPcSlots[1].pc_offset, bfire::kPcSlotComponentOwner);
+    std::array<int, kFakeVtableEntries> markers{};
+    std::array<const void*, kFakeVtableEntries> pc_vtable{};
+    for (std::size_t i = 0; i < pc_vtable.size(); ++i) {
+        pc_vtable[i] = &markers[i];
+    }
+    EXPECT_EQ(bfire::PcVtableSlot(pc_vtable.data(), calls.pc_offset), &markers[kReadPcComponentIdOffset / sizeof(void*)]);
+    EXPECT_EQ(bfire::PcVtableSlot(pc_vtable.data(), bfire::kPcSlots[1].pc_offset), &markers[kReadPcComponentOwnerOffset / sizeof(void*)]);
+}
+
 TEST_F(FireBulletLocalBindingTest, GateRefusesAnOpenSlot) {
     const auto live = LivePrologue();
     const bfire::PcSlot open[] = {bfire::kPcSlots[0],
@@ -721,12 +750,22 @@ TEST_F(FireBulletLocalBindingTest, UnestablishedTableListsEveryRoutedCallee) {
 
 // ---- inert: every route null ---------------------------------------------------------------------------------------------------
 
+// With the guard gone, GetST calls a null pointer and the process dies; a death test turns that into a named failure.
+TEST_F(FireBulletLocalBindingTest, NullGetStReturnsNullWithoutACall) {
+    EXPECT_EXIT(
+        {
+            bfire::g_pc = bfire::PcCallees{};
+            CncaGameSpace space{};
+            std::_Exit(space.GetST() == nullptr ? 0 : EXIT_FAILURE);
+        },
+        ::testing::ExitedWithCode(0), "");
+}
+
 TEST_F(FireBulletLocalBindingTest, NullRoutesDoNothingAndReturnZero) {
     bfire::g_pc = bfire::PcCallees{};
     CncaGameSpace space{};
     EXPECT_EQ(space.GameMT(), nullptr);
     EXPECT_EQ(space.AvailablePooledActors(CSymbol64{kNoSymbolValue}), nullptr);
-    EXPECT_EQ(space.GetST(), nullptr);
     CTransformCS transform{};
     const CTransfQ moved = transform.ComputeLocalToWorldTransfQ(SCompactPoolHandle{});
     EXPECT_EQ(moved.p.x, 0.0f);
