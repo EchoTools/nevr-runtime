@@ -122,14 +122,21 @@ func TestTheUseWatcherGoesThroughTheHeader(t *testing.T) {
 	}
 }
 
-func TestTheSelectionIsParsedAndStoredThroughTheHeader(t *testing.T) {
+// The selection is read from equipment state, not from another module's log text (brief 18, P2; ADR 0051 rule 1): EquipInit's
+// hook reads the local record's tac mod slot through the rule, and veilnet.cpp reads no log line of the platform modules.
+func TestTheSelectionIsReadFromTheRecordNotTheLog(t *testing.T) {
 	t.Parallel()
-	ordered(t, "SawLog", body(t, code(t, veilnet), "void SawLog(const char *fmt, va_list args) {"),
-		"if (!ecr::IsProfileFmt(fmt)) return;",
-		"const uint64_t sym = ecr::SelectedFromJson(json);",
-		"if (!sym) return;",
-		"ecr::StoreSelected(g_page, sym);",
-		"InterlockedExchange64(&g_selected_pending, (LONG64)sym);")
+	src := code(t, veilnet)
+	ordered(t, "HookedEquipInit", body(t, src, "uint64_t __fastcall HookedEquipInit(uint64_t cs, uint64_t entry, uint64_t data, uint64_t *ref, uint32_t index) {"),
+		"if (LocalEntry(cs, &idx, &e) && idx == (index & 0xffff)) {",
+		"const nevr_combat_equipment::equip_init::Fact own{cs, index, r, true};",
+		"PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(",
+		"own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));")
+	for _, gone := range []string{"SawLog", "HookSelectionLogs", "FindProfileLogger", "kLogModules", "HookedLog"} {
+		if strings.Contains(src, gone) {
+			t.Errorf("veilnet.cpp still reads another module's log text (%s is back)", gone)
+		}
+	}
 }
 
 // TacModsGuarded: the decision (with the selection kept whole and the settle) through the header, then LOADOUTS CLASSIC and StationView

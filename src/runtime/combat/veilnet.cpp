@@ -75,6 +75,7 @@
 #include "runtime/combat/match_type.h"  // nEVR port (#2289)
 #include "runtime/combat/payload_speed_rules.h"  // nEVR port (#2242): PAYLOAD SPEED, the payload PAUSE rule, the third row's text
 #include "runtime/combat/veilnet_gate.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
+#include "combat/equipment/equip_init_rules.h"  // brief 18 (P2): the selection read from the record's tac mod slot
 #include "runtime/compat/server_features.h"  // nEVR port (#2333): what the current server states
 #include "runtime/lifecycle/arena_round_time.h"  // nEVR port (#2289): the stored session game type
 #include "runtime/hook/process_memory.h"  // nEVR port: byte patches recorded
@@ -1965,8 +1966,7 @@ uint64_t FilterSlot(int I, void *component, uint32_t idx, uint64_t item) {
     uint64_t swap = ClassicSwap(I, item, &what);
     const bool local = sys == g_equip_cs && (idx & 0xffff) == (*(volatile uint32_t *)(sys + 0x130) & 0xffff);
     if (local) g_asked[I] = swap ? item : 0;     // the local player's own pick
-    // nEVR (#2242, EchoCombat 2.0.8): the platform module's profile log line is no longer the only source of the tac mod pick, so the
-    // local tac mod slot's setter gives it too; the profile line is still read (SawLog).
+    // nEVR (#2242, EchoCombat 2.0.8): the local tac mod slot's setter gives the pick. The profile's log line is not read (brief 18, P2).
     if (I == 1 && local) PickTacMod(item);
     if (swap) Log("slot %d of component %u set to %016llx: %s", I, idx & 0xffff, item, what);
     return swap ? swap : item;
@@ -1981,6 +1981,11 @@ uint64_t __fastcall HookedEquipInit(uint64_t cs, uint64_t entry, uint64_t data, 
         g_asked[0] = g_asked[1] = g_asked[2] = 0;
         Log("LOADOUTS: own equipment (component %u): %016llx %016llx %016llx", idx,
             *(uint64_t *)(e + 0x18), *(uint64_t *)(e + 0x20), *(uint64_t *)(e + 0x28));
+        // The selection EquipInit loaded is this record's tac mod slot (brief 18, P2; ADR 0051 rule 1): read here, not from the
+        // profile's log line. This branch is the local player's record, so the fact's localPlayer is true.
+        const nevr_combat_equipment::equip_init::Fact own{cs, index, r, true};
+        PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(
+            own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));
         g_classic_applied = -1;                  // the next recvfrom (after the init) applies the rule
     }
     return r;
@@ -2260,13 +2265,11 @@ void TacModsFor(bool server_has_it) {
 
 // Watches this machine's veil uses (client), says hello (client), shows / hides the new
 // tac mods (client) and logs what the barrier walls decided (both).
-void HookSelectionLogs();
-
-// SawLog (in the platform module's logger hook) hands the selected tac mod to Tick here,
-// so the hook itself never logs; Tick writes the "selected:" line. One producer, one consumer.
+// A tac mod picked (FilterSlot, HookedEquipInit) hands the selected tac mod to Tick here, so the hook itself never logs;
+// Tick writes the "selected:" line. One producer, one consumer.
 volatile LONG64 g_selected_pending = 0;
 
-// A tac mod put in the local player's slot (FilterSlot), or read from the profile log (SawLog): the selection the tac mod guard reads.
+// A tac mod put in the local player's slot (FilterSlot) or read from the local record's tac mod slot (HookedEquipInit): the selection the tac mod guard reads.
 void PickTacMod(uint64_t sym) {
     if (!nevr_combat::gate::PickFromSlot(sym, ecr::Load64(g_page + ecr::kEquipSel))) return;
     ecr::StoreSelected(g_page, sym);                                  // a new selection: re-runs allowed, then the symbol
@@ -2306,9 +2309,8 @@ DWORD WINAPI Tick(LPVOID) {
         if (g_server) TraceCapture();
 #endif
         InstantCapture();                                // server: RULES CAPTURE TIME 0
-        if (GetTickCount64() >= next_hook) {             // client: tac mod selections; server: session type
+        if (GetTickCount64() >= next_hook) {             // once a second
             next_hook = GetTickCount64() + 1000;
-            HookSelectionLogs();
             FlushCapped();                                   // nEVR port (#2358): the past-cap count, once none came for 10 s
         }
         if (!g_server) {
@@ -2409,101 +2411,6 @@ DWORD WINAPI Tick(LPVOID) {
         if (oc != seen_ocs) { seen_ocs = oc; Log("a heal bubble took an overcharge token: shown purple (%ld so far)", oc); }
     }
     return 0;
-}
-
-// The tac mod the player selected, as the client sends it ("[NSUSER] sent profile
-// update: {"ability":"point"}"): stored at EQUIP_RVA for tools/equip_guard.py's checks
-// and the controller's re-run. Read from the game's log the moment it is picked. The
-// profile code is in the platform module (pnsovr.dll for Oculus, pnsrad.dll for the
-// others), each with its own copy of the logger: in each, the logger is found from the
-// code that logs that line (lea r8, <format>; ...; call WriteLog; WriteLog calls
-// PrintfImpl(level, flags, fmt, va_list)) and hooked. echovr.exe has a copy too, but its
-// logger is nEVR's: nEVR hooks it itself, and a second hook there breaks nEVR's log and
-// stops a server (its hook guard), so that one is left alone. The hook does no logging (it
-// runs inside the platform module's own logger); Tick writes the "selected:" line.
-using printf_fn = void(*)(int, uint64_t, const char *, va_list);
-using ecr::kProfileFmt;   // nEVR port (#2358): the format, the names' symbols and the parse are ec_rules.h's
-const wchar_t *const kLogModules[] = {L"pnsovr.dll", L"pnsrad.dll"};
-constexpr int kLogHooks = 2;
-printf_fn g_real_log[kLogHooks];
-bool g_log_tried[kLogHooks];
-
-// nEVR port (#2289): his reader of the game's session line ("[NETLOBBY] Starting session (gametype ") is gone. echovr.exe
-// logs that line and this module does not watch echovr.exe's logger, so it never ran; SessionPrivacy() reads the type.
-void SawLog(const char *fmt, va_list args) {
-    if (!ecr::IsProfileFmt(fmt)) return;
-    va_list copy = args;
-    const char *json = va_arg(copy, const char *);
-    const uint64_t sym = ecr::SelectedFromJson(json);
-    if (!sym) return;
-    ecr::StoreSelected(g_page, sym);                                  // a new selection: re-runs allowed, then the symbol
-    InterlockedExchange64(&g_selected_pending, (LONG64)sym);         // Tick logs it
-}
-
-template <int I> void HookedLog(int level, uint64_t flags, const char *fmt, va_list args) {
-    SawLog(fmt, args);
-    g_real_log[I](level, flags, fmt, args);
-}
-const printf_fn kHookedLog[kLogHooks] = {HookedLog<0>, HookedLog<1>};
-
-// The PrintfImpl the module's profile update goes through, or nullptr.
-printf_fn FindProfileLogger(uint8_t *m) {
-    auto *dos = (IMAGE_DOS_HEADER *)m;
-    auto *nt = (IMAGE_NT_HEADERS64 *)(m + dos->e_lfanew);
-    size_t size = nt->OptionalHeader.SizeOfImage;
-    const uint8_t *str = nullptr;
-    auto *sec = IMAGE_FIRST_SECTION(nt);
-    for (int i = 0; i < nt->FileHeader.NumberOfSections && !str; ++i, ++sec) {
-        if (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) continue;
-        uint8_t *p = m + sec->VirtualAddress;
-        size_t n = sec->Misc.VirtualSize;
-        for (size_t o = 0; o + sizeof(kProfileFmt) <= n; ++o)
-            if (p[o] == '[' && memcmp(p + o, kProfileFmt, sizeof(kProfileFmt)) == 0) { str = p + o; break; }
-    }
-    if (!str) return nullptr;
-    sec = IMAGE_FIRST_SECTION(nt);
-    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
-        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-        uint8_t *p = m + sec->VirtualAddress;
-        size_t n = sec->Misc.VirtualSize;
-        for (size_t o = 0; o + 7 <= n; ++o) {
-            if (p[o] != 0x4c || p[o + 1] != 0x8d || p[o + 2] != 0x05) continue;      // lea r8, [rip+x]
-            if (p + o + 7 + *(int32_t *)(p + o + 3) != str) continue;
-            for (size_t c = o + 7; c < o + 7 + 24 && c + 5 <= n; ++c) {               // the call after it
-                if (p[c] != 0xe8) continue;
-                uint8_t *wl = p + c + 5 + *(int32_t *)(p + c + 1);
-                // WriteLog: mov [rsp+18h], r8; mov [rsp+20h], r9; sub rsp, 28h; lea r9, [rsp+48h]; call PrintfImpl
-                static const uint8_t head[] = {0x4c, 0x89, 0x44, 0x24, 0x18, 0x4c, 0x89, 0x4c, 0x24, 0x20,
-                                               0x48, 0x83, 0xec, 0x28, 0x4c, 0x8d, 0x4c, 0x24, 0x48, 0xe8};
-                if (wl < m || wl + sizeof(head) + 4 > m + size || memcmp(wl, head, sizeof(head)) != 0) return nullptr;
-                return (printf_fn)(wl + sizeof(head) + 4 + *(int32_t *)(wl + sizeof(head)));
-            }
-            return nullptr;
-        }
-    }
-    return nullptr;
-}
-
-// Hooks each module's logger once it is loaded (the platform module can load late).
-void HookSelectionLogs() {
-    for (int i = 0; i < kLogHooks; ++i) {
-        if (g_log_tried[i]) continue;
-        HMODULE m = GetModuleHandleW(kLogModules[i]);
-        if (!m) continue;
-        g_log_tried[i] = true;
-        printf_fn f = FindProfileLogger((uint8_t *)m);
-        if (!f) continue;                                                  // no profile code in it
-        g_real_log[i] = f;
-        DetourTransactionBegin();
-        DetourUpdateThread(GetCurrentThread());
-        DetourAttach(&(PVOID &)g_real_log[i], (PVOID)kHookedLog[i]);
-        LONG rc = DetourTransactionCommit();
-        if (rc != NO_ERROR) g_real_log[i] = nullptr;
-        if (rc == NO_ERROR)
-            Log("watching tac mod selections in %ls", kLogModules[i]);
-        else
-            LogWarning("hooking the logger in %ls failed", kLogModules[i]);
-    }
 }
 
 // --- RULES: capture time -------------------------------------------------------------------
@@ -2813,8 +2720,6 @@ void Uninstall() {
         DetourDetach(&(PVOID &)Real_sendto, Hooked_sendto);
         DetourDetach(&(PVOID &)Real_recvfrom, Hooked_recvfrom);
     }
-    for (int i = 0; i < kLogHooks; ++i)
-        if (g_real_log[i]) DetourDetach(&(PVOID &)g_real_log[i], (PVOID)kHookedLog[i]);
     if (g_real_dispatch) nevr_party_invite_gate::InstallDispatchObserver((std::uintptr_t)g_base, nullptr);   // nEVR port
     if (g_real_dce) DetourDetach(&(PVOID &)g_real_dce, (PVOID)HookedDCE);
     if (g_real_dce_inner) DetourDetach(&(PVOID &)g_real_dce_inner, (PVOID)HookedDceInner);
@@ -2848,7 +2753,6 @@ void Uninstall() {
         *pt.site = nullptr;
     }
     g_hooked = false;
-    for (int i = 0; i < kLogHooks; ++i) { g_real_log[i] = nullptr; g_log_tried[i] = false; }
     Log("unhooked");
 }
 

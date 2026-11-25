@@ -27,7 +27,9 @@ using nevr_combat_equipment::equip_init::IsLocalSlotSet;
 using nevr_combat_equipment::equip_init::LocalEquipment;
 using nevr_combat_equipment::equip_init::ObserveCall;
 using nevr_combat_equipment::equip_init::Prologue;
+using nevr_combat_equipment::equip_init::SelectionAfterInit;
 using nevr_combat_equipment::equip_init::kNoDifference;
+using nevr_combat_equipment::equip_init::kRecordTacModOffset;
 using nevr_combat_equipment::kEquipInitPrologue;
 using nevr_combat_equipment::kEquipInitPrologueSize;
 using nevr_combat_equipment::kEquipInitRva;
@@ -475,6 +477,33 @@ TEST(EquipInitSlotFilter, TheHandleIsComparedInItsLowWord) {
   FakeReader reader;
   reader.value = kJunkHighWord | kIndexArg;
   EXPECT_TRUE(IsLocalSlotSet(LocalEquipment{kCsArg}, kCsArg, kIndexArg | kIndexHighBit, reader));
+}
+
+// The selection EquipInit loaded (brief 18, P2): the local record's tac mod slot, read after the call. The selection comes
+// from the record's value and the fact alone; no log line is an input, so a profile line that names another tac mod cannot
+// change it. The symbol is smoke's CSymbol64 (src/runtime/patch/ec_rules.h kSymSmoke), named here for the reader.
+constexpr std::uint64_t kSmokeSymbol = 0xe32dc7c9d4804fb5ULL;
+constexpr std::uint64_t kNoResult = 0;
+constexpr std::uint64_t kEmptySlot = 0;
+constexpr std::size_t kPinnedTacModOffset = 0x20;  // equipment_refire_rules.h kRecordValueOffset[1] (the tac mod slot)
+
+TEST(EquipInitSelection, TheLocalRecordsTacModSlotIsTheSelection) {
+  const Fact local{kCsArg, kIndexArg, kNoResult, true};
+  EXPECT_EQ(SelectionAfterInit(local, kSmokeSymbol), kSmokeSymbol);
+}
+
+TEST(EquipInitSelection, AnotherPlayersRecordIsNoSelection) {
+  const Fact other{kCsArg, kOtherPlayerIndex, kNoResult, false};
+  EXPECT_EQ(SelectionAfterInit(other, kSmokeSymbol), kEmptySlot);
+}
+
+TEST(EquipInitSelection, AnEmptyTacModSlotIsNoSelection) {
+  const Fact local{kCsArg, kIndexArg, kNoResult, true};
+  EXPECT_EQ(SelectionAfterInit(local, kEmptySlot), kEmptySlot);
+}
+
+TEST(EquipInitSelection, TheTacModSlotIsTheRecordsPlus0x20) {
+  EXPECT_EQ(kRecordTacModOffset, kPinnedTacModOffset);
 }
 
 }  // namespace

@@ -168,4 +168,14 @@ bool IsLocalSlotSet(const LocalEquipment& state, std::uint64_t component, std::u
   return IsLocalPlayer(read(component), handle);
 }
 
+// The selected tac mod, read from equipment state (brief 18, P2; ADR 0051 rule 1, ADR 0039). The player's record holds its
+// tac mod in the slot at +0x20 (src/runtime/patch/equipment_refire_rules.h, kRecordValueOffset[1]), and EquipInit fills that
+// slot from the client profile. The caller reads the slot after the call and passes its value here: the selection is that
+// value for this machine's own record, and 0 (none) for any other record. The record's value is the only input, so the
+// profile's log line, which the runtime no longer reads, cannot choose a tac mod.
+inline constexpr std::size_t kRecordTacModOffset = 0x20;
+inline std::uint64_t SelectionAfterInit(const Fact& fact, std::uint64_t recordTacMod) {
+  return fact.localPlayer ? recordTacMod : 0;
+}
+
 }  // namespace nevr_combat_equipment::equip_init
