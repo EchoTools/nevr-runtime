@@ -5,9 +5,9 @@
 // 1, the radius: DistanceEqualToRadiusIsOutside, AreaCenterIsBubbleBodyPosition, InsideHealsOutsideStopsInBodyOrder.
 // 2, the ordered lerp: TimeToMaxLerpBeforeMaxScalesTheHeal, TimeToMaxAtMaxDoesNotLerp, InfiniteTimeToMaxAtMaxDoesNotLerp,
 //    TimerPastMaxDoesNotLerp, Decision2NaNTimerLerpsBecauseTheCompareIsOrdered.
-// 3, the balance lookup: Decision3LockSetFallsBackToConfigForEveryFlag (lock set). With the lock clear, the fixture's default,
-//    the flag cases (FourFlagsAllOnRaycastOccludedSkipsAfterFourRays, ThreeFlagsOnRaysAreNotRunAndHealProceeds,
-//    BalanceFlagsAskTheirDefaultOfZero) run, and no case asserts that the table, not the config, answered.
+// 3, the balance lookup: Decision3LockSetFallsBackToConfigForEveryFlag (lock set) and Decision3LockClearTableAnswersAndConfigIsNotAsked
+//    (lock clear, the fixture's default). The flag cases (FourFlagsAllOnRaycastOccludedSkipsAfterFourRays,
+//    ThreeFlagsOnRaysAreNotRunAndHealProceeds, BalanceFlagsAskTheirDefaultOfZero) run on the lock-clear table.
 // 4, main thread or queue: NotMainThreadQueuesAddInsteadOfCalling.
 // cr15_net_heal_bubble_cs_update_active_heal_bubble_test: the REVIEW-grade body of
 // NRadEngine::NRadGame::CR15NetHealBubbleCS::UpdateActiveHealBubble (src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp),
@@ -1886,4 +1886,25 @@ TEST(HealBubbleActiveUpdate, Decision3LockSetFallsBackToConfigForEveryFlag)
     for (std::uint64_t name : fx::fallback_names) {
         EXPECT_EQ(name, static_cast<std::uint64_t>(DAT_038af764.settingskey.value)) << "keyed by the settings key";
     }
+}
+
+// Decision 3, the lock-clear side: with the lock clear (Build's default) the balance table answers each occlusion flag through its
+// settings entry, entry 1, whose value is the CJson the body reads, and the config fallback is not asked. The fake's Boolean answers
+// from bool_table for any receiver, so the fallback would answer 1 here too; what tells the two apart is the fallback call and the
+// receiver of each flag's Boolean, not the rays. A body that answers from config when the lock is clear asks the fallback for every
+// flag and fails the first EXPECT.
+TEST(HealBubbleActiveUpdate, Decision3LockClearTableAnswersAndConfigIsNotAsked)
+{
+    fx::Build();
+    fx::bool_table = {{kFlagSymbol0, 1}, {kFlagSymbol1, 1}, {kFlagSymbol2, 1}, {kFlagSymbol3, 1}};
+    fx::ray_result = 1;
+    RunOnce();
+    EXPECT_TRUE(fx::fallback_names.empty()) << "the lock is clear, so no flag is read through the config fallback";
+    ASSERT_EQ(fx::bools.size(), kOcclusionFlagCount) << "one table read per occlusion flag";
+    for (const auto& b : fx::bools) {
+        EXPECT_EQ(b.self, static_cast<const void*>(&fx::balance_entries[1].value))
+            << "the flag is read from the table's settings entry";
+    }
+    EXPECT_EQ(fx::rays.size(), kRayCount) << "the four table answers run all four rays";
+    EXPECT_TRUE(fx::adds.empty()) << "the blocked ray skips the heal";
 }
