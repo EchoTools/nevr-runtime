@@ -53,7 +53,7 @@ inline constexpr std::uint32_t kLogLinesPerWindow = 10;
 /// The (peer, kind) pairs the message-line limiter remembers at once: every combat message type for every peer the host
 /// can hold at once. There is no game record for a log table (AGENTS.md "Limit source": the reconstruction gives neither a
 /// value nor a method), so the capacity is computed from this tree's own bound: kMaxLoggedPeers is the host's own
-/// AcceptLimiter::kMaxPeers (src/runtime/compat/peer_message_rules.h, 32; a combat library may not include that header, so
+/// AcceptLimiter::kMaxPeers (src/runtime/compat/peer_message_rules.h; a combat library may not include that header, so
 /// a test ties the two numbers), times the combat message types. A match of 10 peers has up to 10 x 15 = 150 live pairs
 /// (ADR 0050 section 4: a server sends 8 kinds to each peer and receives 7 from each), so a smaller table would forget a
 /// spent budget while it is still live and write more than the bound. A pair past the capacity replaces the one used

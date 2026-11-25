@@ -21,7 +21,7 @@
 //    - the disabled byte at +0xDB is read (cmp at 0x1800070a5), and the body returns -1 when it is nonzero (0x1800070ae): confirmed.
 //    - the name R15TELEPORTPLAYERNODE: Cat's, unconfirmed (the listing carries no symbol names).
 //    On an enabled teleport node whose state is 0 (see above) the hook bumps the LOC use counter (0x2104D40, which VeilNet's
-//    watcher reads: veilnet.cpp:52 and :2282, tree source, not a stock fact) and spawns the stun field's burst here with the
+//    watcher reads (veilnet.cpp: LOC_COUNTER_RVA and loc_uses), tree source, not a stock fact) and spawns the stun field's burst here with the
 //    detonator's spawn node (drone_script.h SpawnEffect). Then the original teleport runs.
 // 2. Dispatch (rva 0x5910, one argument; the name execute_single_node is Cat's, unconfirmed). Confirmed: the prologue
 //    `48 8b 41 10 ba 35 ee 39 e0` at 0x180005910 (listing 5231-5232), and the node id is read as [rcx+0x10] (movq 0x10(%rcx),%rax).
@@ -78,14 +78,14 @@ static_assert(kTokenRva == 0x2104D20, "the LOC token block is the EC page's kLoc
 static_assert(kCounterRva == 0x2104D40, "the LOC use counter is the EC page's kLocUse");
 
 // The token block's fields. The EC page is not in the stock listing, so these are tree claims, not stock facts: +00 count
-// and +08 expiry are read in ec_rules.h's AddToken; +10 "shown" is ec_rules.h:38's name for the cell, while veilnet.cpp's
+// and +08 expiry are read in ec_rules.h's AddToken; +10 "shown" is ec_rules.h's name for the cell (its token-block comment), while veilnet.cpp's
 // Shared struct names the same offset veils (its watcher reads it as g_loc->veils). Unconfirmed: the meaning of +10
 // (no stock or live source here).
 inline constexpr std::uint32_t kTokenCount = 0x00;   // LONG: tokens held
 inline constexpr std::uint32_t kTokenExpiry = 0x08;  // ULONGLONG: interrupt time (100 ns) after which no token is held
 inline constexpr std::uint32_t kTokenShown = 0x10;   // LONG: effects shown here (+1 per token taken)
 
-// The effect: pfx_wpn_combat_stun_field_pulse (symcache_data.cpp:26856), and fix_loc_fx.py's defaults for the config keys
+// The effect: pfx_wpn_combat_stun_field_pulse (symcache_data.cpp), and fix_loc_fx.py's defaults for the config keys
 // grenade_properties.loc.{effect_size, effect_lifetime, effect_time}, which are not read from config here.
 inline constexpr std::uint64_t kLocFxAsset = 0x4CE12AE42C1B6269ULL;
 inline constexpr float kLocFxScale = 2.0f;

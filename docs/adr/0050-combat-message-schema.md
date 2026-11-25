@@ -18,7 +18,7 @@ Builds on ADR 0039 (one owner per game behaviour) and ADR 0046 (combat is part o
 | --- | --- | --- |
 | `src/runtime/compat/peer_message_rules.h` | 492 | whole |
 | `src/runtime/compat/peer_dispatch_rules.h` | 116 | whole |
-| `src/runtime/compat/peer_message.cpp` | 322 | whole |
+| `src/runtime/compat/peer_message.cpp` | 423 | whole |
 | `sdk/include/nevr/broadcast.h` | 75 | whole |
 | `docs/reference/plugin-broadcast.md` | 105 | whole |
 | `src/runtime/patch/ec_rules.h` | 385 | whole |

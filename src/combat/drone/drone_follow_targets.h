@@ -31,11 +31,11 @@
 // the phase range. The tree's own comments (src/runtime/patch/dronemuzzle_rules.h) say "once a frame"; that is a statement of
 // that file and is not measured here. A measurement is owed before any new hook sits on it.
 //
-// OWNER (ADR 0039). FACT (read this session): the tree already hooks this function. src/runtime/combat/dronefix.cpp:70
-// FOLLOW_UPDATE_RVA = 0xd65cb0, :71 FOLLOW_UPDATE_BYTES (the first 13 bytes, the whole instructions this table's kPrologueBoundary
-// names), :1753 compares them and :1761 DetourAttach(Hooked_FollowUpdate); src/runtime/combat/combat.cpp:159 names the same
-// address. `git grep -n -E 'd65cb0|D65CB0' -- sdk src` matches, besides this table and its test, exactly three runtime lines: dronefix.cpp:70 (FOLLOW_UPDATE_RVA),
-// combat.cpp:159 (gameBase + 0xd65cb0) and dronemuzzle_rules.h:21 (a comment). The address is in three runtime files, not one.
+// OWNER (ADR 0039). FACT (read this session): the tree already hooks this function. src/runtime/combat/dronefix.cpp defines
+// FOLLOW_UPDATE_RVA = 0xd65cb0 and FOLLOW_UPDATE_BYTES (the first 13 bytes, the whole instructions this table's kPrologueBoundary
+// names), compares them in its install and calls DetourAttach(Hooked_FollowUpdate); src/runtime/combat/combat.cpp names the same
+// address. `git grep -n -E 'd65cb0|D65CB0' -- sdk src` matches, besides this table and its test, exactly three runtime files: dronefix.cpp
+// (FOLLOW_UPDATE_RVA), combat.cpp (gameBase + 0xd65cb0) and src/runtime/patch/dronemuzzle_rules.h (a comment). The address is in three runtime files, not one.
 // A second hook of this function takes the first owner's
 // function: the owner is decided under ADR 0039, not by this table.
 //

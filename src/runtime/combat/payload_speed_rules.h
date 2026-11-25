@@ -5,7 +5,7 @@
 //
 // The payload's data (r14 at the site, 0x58 bytes) holds its flags at +0x30; the stub's third argument is the speed the game worked
 // out for the track mover. Revault (echovr.exe): the site is 0xD858ED, 0x8FD into the function at 0xD84FF0 (revault names it
-// FUN_140d84ff0; the name CR15NetPayloadCS::UpdatePreTrackMover is from EchoCombat's notes, agent.md:719 and plugin/veilnet.cpp:2715),
+// FUN_140d84ff0; the name CR15NetPayloadCS::UpdatePreTrackMover is from EchoCombat's notes (agent.md and plugin/veilnet.cpp),
 // `movss [rax+rdx*8], xmm3` followed by `mov r9d, [r14+30h]`, 9 bytes.
 //
 // KNOWN-WRONG #2788: the Quest has none of this. Its client takes the server's 'G' into the RULES mailbox (PAYLOAD SPEED at +0x31,

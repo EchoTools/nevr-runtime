@@ -17,17 +17,17 @@
 // anything, so a script whose bytes differ runs stock with a Rule 6 Warning per row.
 //
 // The seven rows (his site, his form, ours):
-//   RESTART  0x1A1C0 RestartButtonPressed    (fix_rules_pages.py:104, :417-435) E: on page 1 of the rules page, NEXT flips
+//   RESTART  0x1A1C0 RestartButtonPressed    (fix_rules_pages.py) E: on page 1 of the rules page, NEXT flips
 //            the page and sets the thread's next node (page 2 hides the labels, page 1 shows them; a payload map keeps the
 //            page and only hides). Otherwise the stock body.
-//   MENU1    0x209C0 the node that sets MenuPage = 1 (:106, :476-482) E: the stock body (it sets MenuPage), then the page
+//   MENU1    0x209C0 the node that sets MenuPage = 1 (fix_rules_pages.py) E: the stock body (it sets MenuPage), then the page
 //            starts at the payload map's value. Returns 0 as the stock body does.
-//   RULES    0x11310 RulesButtonPressed's MenuPage check (:136, :459-473) E: sets the page and the press flag (BACK on page 1,
+//   RULES    0x11310 RulesButtonPressed's MenuPage check (fix_rules_pages.py) E: sets the page and the press flag (BACK on page 1,
 //            RULES otherwise), then the stock body.
-//   ENABLE   0x23810 start_button enable check 1 (:171, :564-569) E: EXEC_TRUE while MenuPage is 1, else the stock body.
-//   MATCH    0x209E0 start_button enable check 2 (:172, :570-575) E: the same.
-//   ALIGN    0x35720 the podium's alignment check (:79, :590-592) N: returns 1 without the stock body (his `mov al,1; ret`).
-//   TEAM READY 0x1D5E0 the TEAM READY press (fix_rules_pages.py:56-77, brief 13 S2): while the match is live it writes the PAUSE
+//   ENABLE   0x23810 start_button enable check 1 (fix_rules_pages.py) E: EXEC_TRUE while MenuPage is 1, else the stock body.
+//   MATCH    0x209E0 start_button enable check 2 (fix_rules_pages.py) E: the same.
+//   ALIGN    0x35720 the podium's alignment check (fix_rules_pages.py) N: returns 1 without the stock body (his `mov al,1; ret`).
+//   TEAM READY 0x1D5E0 the TEAM READY press (fix_rules_pages.py, brief 13 S2): while the match is live it writes the PAUSE
 //            ask (TeamReadyPress, podium_pages_rules.h) and ends the node's thread; otherwise the stock body. Seventh row.
 //
 // Why hooks and not Cat's `jmp rel32` into a new `.rules` section: each of his cave sites needs new executable memory,

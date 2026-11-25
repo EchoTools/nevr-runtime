@@ -37,7 +37,7 @@ inline constexpr std::uint8_t kMatchCheckBytes[] = {0x48, 0x83, 0xec, 0x58, 0x33
 inline constexpr std::uint8_t kAlignCheckBytes[] = {0x40, 0x53, 0x48, 0x81, 0xec, 0x70, 0x06};  // push rbx; sub rsp, 670h
 
 // The script's MenuPage: the node context's first quadword is the node pointer, the node's data pointer is at [node + 68h],
-// and the int MenuPage is at data + 1A8h (menu_check, fix_rules_pages.py:214-219). The stock MENU1 body (:106-107) loads
+// and the int MenuPage is at data + 1A8h (menu_check, fix_rules_pages.py). The stock MENU1 body, in that file, loads
 // rcx = data and stores MenuPage there, so the reader and the writer name the same field, data + 1A8h.
 inline constexpr std::uint32_t kDataPointer = 0x68;
 inline constexpr std::uint32_t kMenuPage = 0x1A8;
@@ -118,9 +118,9 @@ inline void RulesPress(PageState& state, bool backNow, std::uint8_t payloadMap) 
   state.press = kPressRules;
 }
 
-// The TEAM READY press (the seventh row, TEAM_READY_NODE 0x1D5E0, fix_rules_pages.py:56-77). The game's mailbox bytes it reads and
+// The TEAM READY press (the seventh row, TEAM_READY_NODE 0x1D5E0, fix_rules_pages.py, its TEAM READY row). The game's mailbox bytes it reads and
 // writes: PAUSE in effect (0 running, 1 paused, 2 resuming), the match live, the
-// ask's count (the server reads a change of it) and the ask itself (bit 0 the value; kWantPause marks a PAUSE ask, veilnet.cpp:591).
+// ask's count (the server reads a change of it) and the ask itself (bit 0 the value; kWantPause marks a PAUSE ask, veilnet.cpp's WANT_PAUSE).
 // The offsets are the mailbox's one definition (runtime/combat/rules_state.h), which VeilNet reads too: one copy, no tie to keep.
 inline constexpr std::uint32_t kPausedShown = rules::kPausedShown;
 inline constexpr std::uint32_t kMatchLive = rules::kMatchLive;

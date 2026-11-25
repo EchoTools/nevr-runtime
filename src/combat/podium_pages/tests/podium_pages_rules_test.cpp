@@ -161,8 +161,8 @@ TEST(PodiumPagesRules, TheRowPlanNamesTheSevenStockSitesOfTheTerminal) {
 }
 
 // The TEAM READY press (the seventh row, TEAM_READY_NODE 0x1D5E0): while the match is live it asks PAUSE of the server, and the
-// node ends its thread. Cat's cave (fix_rules_pages.py:56-77) writes the ask as (paused ^ 1) | 0x20; the value bit is taken as
-// (paused ^ 1) & 1, which the server reads (veilnet.cpp:846: bit 0 is the value, bit 1 is not a flag); the client's reader takes the same bit at veilnet.cpp:2348.
+// node ends its thread. Cat's cave (fix_rules_pages.py, its TEAM READY row) writes the ask as (paused ^ 1) | 0x20; the value bit is taken as
+// (paused ^ 1) & 1, which the server reads (veilnet.cpp, Handle: bit 0 is the value, bit 1 is not a flag); the client's reader, in veilnet.cpp's Tick, takes the same bit.
 namespace {
 
 // The mailbox bytes the press reads and writes, one buffer per case (volatile as the binding passes them, the pure decision takes it).

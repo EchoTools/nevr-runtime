@@ -15,7 +15,7 @@
 //     0x5BE0; its use nodes are the custom-param node and the wall create.
 //   * 94ba7ca39fc97e1a, NEUTRON's copy of the same barrier (own: "point"). The same dispatcher and use nodes.
 //   * 4b65d1b0088d2682, OVERCHARGE's copy of the stock heal (own: "buff"). The heal dispatcher and its bubble activate.
-// The stock barrier b87ba203 has no guard: Cat's tools guard only the copies (fix_smoke.py:377, fix_point.py:134), and
+// The stock barrier b87ba203 has no guard: Cat's tools guard only the copies (fix_smoke.py, fix_point.py), and
 // the stock barrier runs only when the gear controller enables it for the barrier itself.
 //
 // Each row is keyed by its script's hash, so a copy's rows install when that copy loads and only then. A row is planned

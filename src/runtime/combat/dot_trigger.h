@@ -30,7 +30,7 @@
 //   - the release transition to 0x5a04a5e5 frees the hand, so the gun fires again;
 //   - the field holds still with stick_to_geo off.
 //
-// Cat's eight patch sites (the three event immediates and the five rewired next nodes, fix_dot_trigger.py:94-114) are
+// Cat's eight patch sites (the three event immediates and the five rewired next nodes, fix_dot_trigger.py) are
 // pinned, not written: their stock bytes are pins of the copy, checked with the two prologues before anything is installed.
 // A copy whose bytes differ at any one of them runs stock as a whole, as Cat's tool refuses the whole copy. The
 // node-to-site mapping (which site is which transition, and the value each returns) is in docs/quest/combat/script_lifts.md

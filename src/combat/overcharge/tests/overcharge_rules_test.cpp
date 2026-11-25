@@ -546,7 +546,7 @@ TEST(OverchargeCodec, TheRezFlagRoundTripsBothWays) {
 }
 
 TEST(OverchargePins, TheConstantsAreTheStockValuesAndTheAdrBounds) {
-  // ability_properties.buff.dr = 0.09 (src/core/combat_balance/balance_values.h:61) is 90 permille.
+  // ability_properties.buff.dr = 0.09 (src/core/combat_balance/balance_values.h, ability_properties.buff.dr) is 90 permille.
   EXPECT_EQ(oc::kServerDamageReductionPermille, 90U);
   EXPECT_EQ(oc::kMaxPeers, 32U);   // AcceptLimiter::kMaxPeers (src/runtime/compat/peer_message_rules.h)
   EXPECT_EQ(oc::kMaxLinks, 64U);   // kBubbles * kLinksPerBubble (src/runtime/patch/powerboost_rules.h), ADR section 7

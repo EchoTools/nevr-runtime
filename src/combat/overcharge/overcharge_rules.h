@@ -65,9 +65,9 @@ inline constexpr std::size_t kMaxLinks = 64;
 // DECISION (ADR 0050 leaves the server's own reduction open: "Whether the server ... checks dr_permille and seconds against its own
 // POWER BOOST settings instead of taking the client's"). The server reduces damage by this permille for each target in an open
 // window, whatever the messages claim. The value is the stock tuning, ability_properties.buff.dr = 0.09
-// (src/core/combat_balance/balance_values.h:61). Cat's server loads the real value from the client's marker
+// (src/core/combat_balance/balance_values.h, ability_properties.buff.dr). Cat's server loads the real value from the client's marker
 // (src/runtime/combat/powerboost.cpp, `g_dr_permille = m.drPermille`), which is the claim this rule refuses to use. No buff.dr
-// setting is shipped (src/runtime/combat/shipped_settings.h maps none; src/runtime/tests/test_combat_shipped_settings.cpp:79
+// setting is shipped (src/runtime/combat/shipped_settings.h maps none; src/runtime/tests/test_combat_shipped_settings.cpp
 // asserts it), so nothing configurable exists yet and the constant stays; a follow-up (#2802) takes the reduction as a
 // parameter from the loaded buff.dr.
 inline constexpr std::uint32_t kServerDamageReductionPermille = 90;

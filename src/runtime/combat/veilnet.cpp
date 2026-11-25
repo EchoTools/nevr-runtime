@@ -2687,7 +2687,7 @@ bool Install(bool server) {
     g_hooked = true;
     if (g_match_control) {                              // nEVR port: RULES capture time, PAYLOAD SPEED and PAUSE are match control
         InstallCaptureTime();
-        InstallPayloadSpeed();                          // 82ad7ba: Install calls it (plugin/veilnet.cpp:2863)
+        InstallPayloadSpeed();                          // Install calls it (EchoCombat's plugin/veilnet.cpp, its Install)
     }
     Log(g_server ? "server: relaying UMBRAL VEIL over the game's own connection"
                  : "client: UMBRAL VEIL goes over the game's own connection");

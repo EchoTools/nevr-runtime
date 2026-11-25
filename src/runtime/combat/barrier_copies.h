@@ -4,27 +4,27 @@
 // KNOWN-WRONG #2760: the named debt above is open and tracked by #2760.
 //
 // The two barrier copies behind EchoCombat's UMBRAL VEIL (mp_combat_ability_smoke, 94ba7ca09dcf7b0b, from the stock
-// barrier b87ba2039b049d5e; his fix_smoke.py:22, :374-377) and NEUTRON (mp_combat_ability_point, 94ba7ca39fc97e1a,
-// fix_point.py:9, :130-137). The stock barrier, the energy barrier, is never touched here.
+// barrier b87ba2039b049d5e; his fix_smoke.py) and NEUTRON (mp_combat_ability_point, 94ba7ca39fc97e1a,
+// fix_point.py). The stock barrier, the energy barrier, is never touched here.
 //
 // Origin: he_is_the_cat's tools/veil_fx.py at 82ad7ba, read as text. It writes three value sites into each copy:
-//   1. the param node's symbol, `mov qword [rbp-29h], -1` at 0x63FD (veil_fx.py:450-452): the imm32 becomes the copy's
-//      marker, "SMOK" 0x534D4F4B for UMBRAL VEIL (:450) and "POIN" 0x4E494F50 for NEUTRON (:519, fix_point.py:134).
+//   1. the param node's symbol, `mov qword [rbp-29h], -1` at 0x63FD (veil_fx.py): the imm32 becomes the copy's
+//      marker, "SMOK" 0x534D4F4B for UMBRAL VEIL and "POIN" 0x4E494F50 for NEUTRON (veil_fx.py, fix_point.py).
 //      The node (FUN_1800063D0, 0x63D0..0x6520) sends the marker as the wall's symbol param, which Cat's tool notes is
-//      harmless (veil_fx.py:477-483).
+//      harmless (veil_fx.py).
 //   2 and 3. the copy's two ShowModel nodes of the priming hologram, `mov byte [rsp+48h], 1` at 0x6668 (FUN_1800065F0,
 //      0x65F0..0x66F0) and 0x74F8 (FUN_180007480, 0x7480..0x7580), set to 0 so no hologram shows while the tac mod is
-//      primed (veil_fx.py:105-109, :484-486).
+//      primed (veil_fx.py).
 //
 // Smells in Cat's version, and what this one does instead: his writes are byte literals and the marker is a bare
-// number inside the patch text (veil_fx.py:450-452); here each site's expected and replacement bytes are named constants
-// with their source line, and the patched bytes are built from the marker by a constexpr function, so the pair cannot be
+// number inside the patch text (veil_fx.py); here each site's expected and replacement bytes are named constants
+// with their source file named, and the patched bytes are built from the marker by a constexpr function, so the pair cannot be
 // assembled by hand wrong. The patch is applied only through the script hook table (the owner rule, the check before any
 // write, Rule 6 on a refusal), never by a write at a fixed address at boot.
 //
 // The use counter (PLAN-v7 section 16, row "b87ba203 copies 0x64F1"; B008 7ak): Cat's stub replaces the body's call
-// `call 0x22A0` at 0x64F1 (veil_fx.py:468, checked at :477) and bumps the record VeilNet watches (the EC page's kVeilUse,
-// 0x2104F00 from echovr.exe's base, the cell veilnet.cpp's USE_COUNTER_RVA names; veil_fx.py:521 gives it as 0x2104D00 +
+// `call 0x22A0` at 0x64F1 (veil_fx.py, checked there) and bumps the record VeilNet watches (the EC page's kVeilUse,
+// 0x2104F00 from echovr.exe's base, the cell veilnet.cpp's USE_COUNTER_RVA names; veil_fx.py gives it as 0x2104D00 +
 // 0x200). Cat's stub has to run from executable memory outside the copy's image (a code cave), and no checked-patch pattern
 // covers one. This tree does not add a cave: it hooks the send itself, through the script hook table (kSendRva below), so
 // the count is made in the send's detour. The send is the body's only call of 0x1800022A0 (the stock listing has one call
@@ -58,20 +58,20 @@ namespace nevr_combat::barrier_copies {
 inline constexpr std::uint64_t kSmokeScript = 0x94ba7ca09dcf7b0bULL;  // mp_combat_ability_smoke: UMBRAL VEIL
 inline constexpr std::uint64_t kPointScript = 0x94ba7ca39fc97e1aULL;  // mp_combat_ability_point: NEUTRON
 
-/// The three sites, from the DLL's base (veil_fx.py:450-452, :108).
+/// The three sites, from the DLL's base (veil_fx.py).
 inline constexpr std::uint32_t kParamSymbolRva = 0x63FD;
 inline constexpr std::uint32_t kPrimingShowRvaA = 0x6668;  // ShowModel node execute_node_b8a054bc (FUN_1800065F0)
 inline constexpr std::uint32_t kPrimingShowRvaB = 0x74F8;  // ShowModel node execute_node_367b0674 (FUN_180007480)
 
-/// The markers (veil_fx.py:450 "SMOK", :519 "POIN"), as the little-endian imm32 the param node sends.
+/// The markers (veil_fx.py, "SMOK" and "POIN"), as the little-endian imm32 the param node sends.
 inline constexpr std::uint32_t kSmokeMarker = 0x534D4F4BU;
 inline constexpr std::uint32_t kPointMarker = 0x4E494F50U;
 
-/// `mov qword [rbp-29h], imm32` (48 c7 45 d7 + imm32); the stock imm32 is -1 (veil_fx.py:452).
+/// `mov qword [rbp-29h], imm32` (48 c7 45 d7 + imm32); the stock imm32 is -1 (veil_fx.py).
 inline constexpr std::uint8_t kParamSymbolOpcode[4] = {0x48, 0xc7, 0x45, 0xd7};
 inline constexpr std::uint8_t kParamSymbolStock[8] = {0x48, 0xc7, 0x45, 0xd7, 0xff, 0xff, 0xff, 0xff};
 
-/// `mov byte ptr [rsp+48h], 1` (show) and `... 0` (hide), veil_fx.py:109.
+/// `mov byte ptr [rsp+48h], 1` (show) and `... 0` (hide), veil_fx.py.
 inline constexpr std::uint8_t kShowOn[5] = {0xc6, 0x44, 0x24, 0x48, 0x01};
 inline constexpr std::uint8_t kShowOff[5] = {0xc6, 0x44, 0x24, 0x48, 0x00};
 

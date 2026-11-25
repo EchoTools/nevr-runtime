@@ -1,6 +1,6 @@
 // drone_muzzle_rules_test: the decision a drone's shot makes before the proven FireBulletLocal body runs (drone_muzzle_rules.h).
 // The DroneFix defect this pins: a drone shot must never run the body with no muzzle (the spawn would be the origin, 0,0,0),
-// and must never run the body with an empty pool (the body then reports "No available bullets", fire_bullet_local.cpp:438-441).
+// and must never run the body with an empty pool (the body then reports "No available bullets", fire_bullet_local.cpp).
 // The body is proven and kept byte for byte (ADR 0050 section 10), so the rule is what stops the call, not an edit of the body.
 #include <gtest/gtest.h>
 
@@ -12,7 +12,7 @@ namespace dm = nevr_drone_muzzle;
 
 namespace {
 
-// SCompactPoolHandle: bits 0-15 the slot, 0xffff = none (fire_bullet_local.cpp:44, the body's own comment).
+// SCompactPoolHandle: bits 0-15 the slot, 0xffff = none (fire_bullet_local.cpp, the body's own comment).
 // The highest slot that is a muzzle is the one just below none.
 constexpr std::uint16_t kHighestMuzzleSlot = 0xfffe;
 // An ordinary muzzle slot, distinct from 0 and from the bounds.

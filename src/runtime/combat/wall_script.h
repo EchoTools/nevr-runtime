@@ -42,7 +42,7 @@
 //           through accessors into node+08h..+68h and tail-jumps to the base Execute stored at 0x180012290. Whether it is the
 //           PLAYSOUNDNODE exec is UNCONFIRMED: no sound call is named there, and the node constructor at 0x180002720 writes a
 //           class hash (0x38ee950426ea8a62) that this file does not resolve to a name. NOT DONE: the mute stub runs from a cave.
-//           MutesSound is its decision, and the stub is written only in point builds (veil_fx.py:1002-1003, :1105).
+//           MutesSound is its decision, and the stub is written only in point builds (veil_fx.py).
 // Cat claims, unconfirmed: the decision rules in this file (TakeToken, Decide, DecideWithPoint, the renew clock, MutesSound),
 // the token blocks' layout and the adopt window. They are his design. The stock listing has no code for them, so nothing
 // here confirms them against the game.
@@ -81,9 +81,9 @@
 namespace nevr_combat::wall_script {
 
 // The script and its byte site (values from the records named in each comment).
-inline constexpr std::uint64_t kScript = 0xac4e9374a146d3a4ULL;  // ac4e9374a146d3a4.dll (src/runtime/log/symcache_data.cpp:57032)
-inline constexpr std::uint32_t kGlobalLenFnRva = 0x5CC0;         // script_get_global_data_len (veil_fx.py:140)
-inline constexpr std::uint32_t kGlobalLenStock = 0x158;          // the stock global block: `mov eax, 158h` (veil_fx.py:140)
+inline constexpr std::uint64_t kScript = 0xac4e9374a146d3a4ULL;  // ac4e9374a146d3a4.dll (src/runtime/log/symcache_data.cpp)
+inline constexpr std::uint32_t kGlobalLenFnRva = 0x5CC0;         // script_get_global_data_len (veil_fx.py)
+inline constexpr std::uint32_t kGlobalLenStock = 0x158;          // the stock global block: `mov eax, 158h` (veil_fx.py)
 inline constexpr std::uint32_t kGlobalLenWithDecision = kGlobalLenStock + 8;  // the patch's block (:195)
 inline constexpr std::size_t kGlobalLenSize = 6;                              // mov eax, imm32; ret
 
@@ -94,7 +94,7 @@ inline constexpr std::uint32_t kCellOffset = kGlobalLenStock;
 inline constexpr std::uint32_t kCellClockShift = 8;
 inline constexpr std::uint32_t kDecisionMask = 0xFF;
 
-// POINT's state: the dword at +15Ch, the last of the 8 bytes the patch adds (veil_fx.py:570-576, POINT_STATE = GLOBAL_LEN + 4).
+// POINT's state: the dword at +15Ch, the last of the 8 bytes the patch adds (veil_fx.py, POINT_STATE = GLOBAL_LEN + 4).
 // 0 not started, 1 gone off, anything else the charge-up's start stamp (PointStartStamp). It is cleared by the renew rule
 // with the decision (veil_fx.py renew_stub, `mov dword [r8+15Ch], 0`), which this module does not yet install.
 inline constexpr std::uint32_t kPointStateOffset = kGlobalLenStock + 4;
@@ -121,12 +121,12 @@ inline constexpr std::uint32_t kTokenBarriers = 0x14;  // +14: walls that stayed
 // The FX queue of a POINT wall (veil_fx.py FX_QUEUE_RVA, FX_DEFER_RVA, :656-658): 6 x { node, word } and the defer flag that
 // DroneFix.dll sets on a client. The drain that runs the queue is runtime/patch/ecfx_rules.h (nevr_ecfx::Drain), called by
 // runtime/combat/dronefix.cpp. POINT's own use counter and its fired counter are in the EC page too (ec_rules.h kPointUse,
-// veil_fx.py:561 POINT_FIRED_RVA).
+// veil_fx.py POINT_FIRED_RVA).
 inline constexpr std::uint32_t kFxQueueRva = nevr_ec::kPageRva + 0xDA0;  // 6 x 16 bytes, to 0x2104E00
 inline constexpr std::uint32_t kFxDeferRva = nevr_ec::kPageRva + 0xE20;  // dword, set by DroneFix.dll on clients
 inline constexpr std::uint32_t kPointFiredRva = nevr_ec::kPageRva + 0xD44;  // POINTs that went off on this machine
 
-// The renew clock: 2^20 x 100 ns units (about 0.105 s), 24 bits, wrapping after about 20 days (veil_fx.py:800-801).
+// The renew clock: 2^20 x 100 ns units (about 0.105 s), 24 bits, wrapping after about 20 days (veil_fx.py).
 inline constexpr std::uint32_t kTimeShift = 20;
 inline constexpr std::uint32_t kClockMask = 0xFFFFFF;
 inline constexpr std::uint64_t kHundredNsPerSecond = 10'000'000;
@@ -171,7 +171,7 @@ bool NewLife(std::uint32_t& cell, std::uint64_t now, std::uint32_t afterUnits);
 /// clock nor the decision. Returns whether the wall started a new life.
 bool RenewOnEntry(std::uint32_t& cell, bool aborting, std::uint64_t now, std::uint32_t afterUnits);
 
-/// The mute rule for a wall's own sound (veil_fx.py:614-622, mute_stub): a veil wall's and a point wall's own sounds are done at
+/// The mute rule for a wall's own sound (veil_fx.py, mute_stub): a veil wall's and a point wall's own sounds are done at
 /// once, silently; a barrier's and an undecided wall's pass through. The stub's `cmp al,'P'; je` and `cmp al,'S'; jne` bytes silence
 /// both decisions, so this is Cat's rule. The plan row ("mute only for a point wall") does not match it. The stub is written only
 /// in point builds.

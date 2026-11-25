@@ -2544,7 +2544,10 @@ void InstallMedigun(uint8_t *base) {
         SystemsFind = (systems_fn)(base + SYSTEMS_FIND_RVA);
         if (Check(base + GET_REAL_RVA, GET_REAL_BYTES, sizeof(GET_REAL_BYTES), "script GetReal"))
             GetScriptReal = (get_real_fn)(base + GET_REAL_RVA);
-        // DroneFix.dll may have detoured it already (a jmp in front): calling through that is the same
+        // No code in this tree detours CTransformCS::get: dronefix.cpp and this file only call through TRANSFORM_GET_RVA.
+        // The 0xe9 test accepts a JMP at the function's first byte, the mark a detour placed by some other module would leave.
+        // None is loaded today: DroneFix.dll, the external original, is refused by name (ext/builtin_plugin_table.h). The
+        // pointer is taken either way, and the stock-bytes check is skipped for a JMP.
         if (base[TRANSFORM_GET_RVA] == 0xe9 ||
             Check(base + TRANSFORM_GET_RVA, TRANSFORM_GET_BYTES, sizeof(TRANSFORM_GET_BYTES), "CTransformCS::get"))
             TransformGet = (transform_get_fn)(base + TRANSFORM_GET_RVA);

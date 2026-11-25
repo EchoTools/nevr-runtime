@@ -66,7 +66,7 @@ constexpr std::uint64_t kExpectedRetVa = 0x140d0dbc6;
 constexpr std::uint32_t kExpectedExtentBytes = 2647;
 constexpr std::uint32_t kReVaultSizeField = 2640;
 
-// The SDK's EquipChassisCheck (sdk/include/nevr/pc/address_registry.h:174) and the JZ it names.
+// The SDK's EquipChassisCheck (sdk/include/nevr/pc/address_registry.h) and the JZ it names.
 constexpr std::uint64_t kSdkEquipChassisCheckVa = 0x140D0D1FB;
 constexpr std::uint8_t kJzRel8Opcode = 0x74;
 constexpr std::size_t kJzLength = 2;

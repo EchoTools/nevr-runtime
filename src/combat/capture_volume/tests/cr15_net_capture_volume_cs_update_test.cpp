@@ -4,6 +4,12 @@
 // the body reads from another offset reads other bytes. The body's own constants are not used to check the body: the
 // expected values are the test's. Each fake records the game call it stands for: its receiver (`this`) and its arguments
 // in separate variables, so a mutant that passes the wrong receiver or argument fails a named case.
+//
+// Correction to the body's own comment, recorded here because the body's text is kept as imported. Its header comment, under
+// "PC vs Quest behaviour", places PC's code cave at 0x140d649c6 and cites src/runtime/combat/veilnet.cpp by line numbers that
+// name other code now. The cave is the patch InstallCaptureTime writes at
+// CAPTURE_DT_RVA (0xD649C6, PC VA 0x140d649c6) in src/runtime/combat/veilnet.cpp. It loads the frame time from the clock at
+// +0x3c, as the body's note says; the scaling of capture progress is what that patch does.
 #include <gtest/gtest.h>
 
 #include <cstdint>

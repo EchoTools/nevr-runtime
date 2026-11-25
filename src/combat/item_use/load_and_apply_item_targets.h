@@ -110,19 +110,20 @@
 //    0x1420d3530, 12 (goal FX) 0x1420d39f8; standard items 13 0x1420d3548, 14 0x1420d3a38, 15 0x1420d3690. The index of each address is
 //    INFERRED from the Quest body's compare order. They are seven separate globals, not one array: NOT ESTABLISHED as a Quest array.
 //
-// 10. EquipChassisCheck, FACT: the JZ at 0x140d0d1fb (bytes 74 58) is the one sdk/include/nevr/pc/address_registry.h:174 names
+// 10. EquipChassisCheck, FACT: the JZ at 0x140d0d1fb (bytes 74 58) is the one sdk/include/nevr/pc/address_registry.h names as
 //    VA_EQUIP_CHASSIS_CHECK = 0x140D0D1FB ("Patch JZ (0x74) -> JMP (0xEB)"). Its skip target 0x140d0d255 is the MOV RAX,[RBP+0xe0] of
 //    the no-standard-chassis path. This table records it (kEquipChassisJz) and does not patch it. Owner conflict: a byte patch at that
 //    VA is already owned by the SDK's address registry. ADR 0039 (one owner per hooked function): a whole-function hook here would
 //    take the JZ's owner; the owner must be decided before any hook is installed (not decided by this seam).
 //
 // 11. Existing owners, FACT (read this session; ADR 0039). The tree already hooks this function and its flag callee:
-//    src/runtime/combat/veilnet.cpp: LOAD_APPLY_RVA = 0xD0D170 (:2032) and kLoadApplyHead, the first 14 bytes (:2034); HookApplyItem()
-//    (:2160) checks those bytes and detours the function, DetourAttach(&g_real_load_apply, HookedLoadApply) (:2198). It also detours
-//    the flag callee 0xCE4460 through HookedNetFlag (:2084; g_real_net_flag from kNetFlagRva, attach at :2201-2202). HookApplyItem runs
-//    only on a client with g_match_control (:2786). src/runtime/combat/veilnet_gate.h:119-120 holds kNetFlagRva 0xCE4460 and
-//    kLoadApplyFlagRetRva 0xD0D1F9. No code in this tree applies VA_EQUIP_CHASSIS_CHECK 0x140D0D1FB (git grep: only
-//    sdk/include/nevr/pc/address_registry.h:172-174 and this table). A whole-function hook of 0x140d0d170 would therefore share the
+//    src/runtime/combat/veilnet.cpp: LOAD_APPLY_RVA and kLoadApplyHead (the first 14 bytes); HookApplyItem() checks those bytes
+//    and detours the function, DetourAttach(&g_real_load_apply, HookedLoadApply). It also detours the flag callee kNetFlagRva
+//    0xCE4460 through HookedNetFlag when its bytes and call site match (g_real_net_flag, attached in the same HookApplyItem
+//    transaction). HookApplyItem is called only from Install, on a client with g_match_control. src/runtime/combat/veilnet_gate.h
+//    (namespace nevr_combat::gate) holds kNetFlagRva 0xCE4460 and
+//    kLoadApplyFlagRetRva 0xD0D1F9. No code in this tree applies VA_EQUIP_CHASSIS_CHECK 0x140D0D1FB (git grep for the name and the
+//    address: sdk/include/nevr/pc/address_registry.h, this table and its test). A whole-function hook of 0x140d0d170 would therefore share the
 //    function with VeilNet's detour; which owner holds it is decided under ADR 0039, not by this table.
 //
 // Not established: the Quest VA of this function's byte pattern beyond the source's own claim; any Quest byte; who drains the queues
