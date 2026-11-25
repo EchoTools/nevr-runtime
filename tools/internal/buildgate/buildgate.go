@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -189,6 +190,8 @@ func (s SliceReading) Use() int64 {
 // Options are the parts of a run that the command line and the environment decide.
 type Options struct {
 	WorkRoot string
+	// Getenv reads the caller's environment (nil: os.Getenv). The gate gives a command the shared cache directory only when it is unset.
+	Getenv func(string) string
 	// Debug writes the one line a nested pass-through writes.
 	Debug  bool
 	Stderr io.Writer
@@ -506,6 +509,7 @@ const millisPerSecond = 1000
 // writes the command's stats to a file of its own (StatsEnv), which is read here and removed.
 func runRecorded(h Host, opts Options, start Record, argv, env []string, light bool) int {
 	line, unit := wrap(h, argv)
+	env = append(append([]string(nil), env...), cacheEnv(opts)...)
 	stats := statsPath(opts.WorkRoot, h.Pid(), h.Now())
 	if err := h.MakeDir(filepath.Dir(stats)); err != nil {
 		fmt.Fprintf(opts.Stderr, "%s: WARN cannot make %s: %v; this build's ccache counts are not recorded\n", Tool, filepath.Dir(stats), err)
@@ -592,6 +596,25 @@ func headroom(h Host) reading {
 		sl = h.SliceMemory()
 	}
 	return reading{head: Headroom(avail, sl.Limited, sl.LimitBytes, sl.Use(), sl.Limited), slice: sl}
+}
+
+// CacheDirEnv names ccache's cache directory. The gate gives every command the shared one, <work root>/ccache, when its caller
+// named none, so a gated build never uses ccache's private default (the cache under the user's home).
+const CacheDirEnv = "CCACHE_DIR"
+
+// CacheSubdir is the shared cache's directory under the work root.
+const CacheSubdir = "ccache"
+
+// cacheEnv is the cache directory variable the gate adds to a command, or none when the caller named a cache.
+func cacheEnv(opts Options) []string {
+	getenv := opts.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if getenv(CacheDirEnv) != "" {
+		return nil
+	}
+	return []string{CacheDirEnv + "=" + filepath.Join(opts.WorkRoot, CacheSubdir)}
 }
 
 // jobEnv is the job count a command gets, in every variable the build tools read; a light command gets only the two of Go.

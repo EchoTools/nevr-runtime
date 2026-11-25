@@ -432,7 +432,7 @@ Build presets: `mingw-debug`, `mingw-release` (Linux default), `debug`, `release
 Build output lands in `build/<preset>/bin/`.
 
 The `justfile` puts `ccache` in front of the compiler when it is installed, so every worktree shares one cache
-(`tools/ccache.conf`: 20 GB cap (`max_size`); the cache directory is `CCACHE_DIR`, else `<work root>/ccache`). CMake reads the launcher on a build tree's first configure, so a tree configured before
+(`tools/ccache.conf`: 60 GB cap (`max_size`); the cache directory is `CCACHE_DIR`, else `<work root>/ccache`). CMake reads the launcher on a build tree's first configure, so a tree configured before
 ccache keeps building without it. `NEVR_CCACHE= just build` configures a tree without it. The Quest build uses it
 too: `src/quest/CMakeLists.txt` maps the repository root and the build tree out of every object (`-ffile-prefix-map`), so
 its objects carry no checkout path and are shared across worktrees.

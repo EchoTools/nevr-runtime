@@ -33,7 +33,7 @@ HERMETIC_GIT_ENV = {
 
 
 def run(args, cwd, env_extra=None, path=None):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "NEVR_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "NEVR_")) and k != "CCACHE_MAXSIZE"}
     env.update({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
                 "GIT_COMMITTER_EMAIL": "t@example.com"})
     # Dropping every GIT_ variable also drops the ones the runner sets, so this test sets its own: git reads no user or
@@ -185,13 +185,41 @@ class CcacheConfigTest(unittest.TestCase):
         tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
         return tmp, f"{bin_dir}:/usr/bin:/bin"
 
+    def expected_config(self):
+        """What tools/ccache_config.sh writes: the template verbatim, then its base_dir comment and line. The base is the parent
+        of the main checkout, named as the script names it: git's common directory, then its parent, taken twice."""
+        template = (ROOT / "tools" / "ccache.conf").read_text()
+        self.assertTrue(template.endswith("\n"), "the base_dir line is appended after the template, so the template must end in a newline")
+        common = git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        base = os.path.dirname(os.path.dirname(common))
+        comment = "# base_dir: the parent of the main checkout (generated here; the justfile sets the same in CCACHE_BASEDIR).\n"
+        return template + comment + f"base_dir = {base}\n"
+
     def test_the_config_is_copied_into_the_cache_directory_and_that_path_is_printed(self):
         tmp, path = self.fake_ccache()
         cache = tmp / "cache"
         done = run([str(CONFIG_SH), str(cache)], ROOT, path=path)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), str(cache / "ccache.conf"))
-        self.assertEqual((cache / "ccache.conf").read_text(), (ROOT / "tools" / "ccache.conf").read_text())
+        self.assertEqual((cache / "ccache.conf").read_text(), self.expected_config())
+
+    def test_an_older_checkout_leaves_a_newer_shared_config_alone(self):
+        tmp, path = self.fake_ccache()
+        cache = tmp / "cache"
+        cache.mkdir()
+        newer = "# config-version: 9\nmax_size = 60G\n"
+        (cache / "ccache.conf").write_text(newer)
+        done = run([str(CONFIG_SH), str(cache)], ROOT, path=path)
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(cache / "ccache.conf")), done.stderr)
+        self.assertEqual((cache / "ccache.conf").read_text(), newer)
+
+    def test_a_newer_checkout_replaces_an_older_shared_config(self):
+        tmp, path = self.fake_ccache()
+        cache = tmp / "cache"
+        cache.mkdir()
+        (cache / "ccache.conf").write_text("# config-version: 1\nmax_size = 5G\n")
+        run([str(CONFIG_SH), str(cache)], ROOT, path=path)
+        self.assertEqual((cache / "ccache.conf").read_text(), self.expected_config())
 
     def test_a_changed_config_replaces_the_copy_and_an_unchanged_one_is_left_alone(self):
         tmp, path = self.fake_ccache()
@@ -199,7 +227,7 @@ class CcacheConfigTest(unittest.TestCase):
         cache.mkdir()
         (cache / "ccache.conf").write_text("max_size = 5G\n")
         run([str(CONFIG_SH), str(cache)], ROOT, path=path)
-        self.assertEqual((cache / "ccache.conf").read_text(), (ROOT / "tools" / "ccache.conf").read_text())
+        self.assertEqual((cache / "ccache.conf").read_text(), self.expected_config())
         before = (cache / "ccache.conf").stat().st_mtime_ns
         run([str(CONFIG_SH), str(cache)], ROOT, path=path)
         self.assertEqual((cache / "ccache.conf").stat().st_mtime_ns, before)
@@ -264,10 +292,59 @@ class JustfileWiringTest(unittest.TestCase):
         done = run(["just", "--evaluate", "CCACHE_CONFIGPATH"], tmp, {"CCACHE_DIR": "/c/cache"})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(done.stdout.strip().endswith("/ccache.conf"), done.stdout)
+        # Without the template the limit is the fallback in the justfile, and it is the template's value.
+        limit = run(["just", "--evaluate", "CCACHE_MAXSIZE"], tmp, {"CCACHE_DIR": "/c/cache"})
+        template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
+        self.assertEqual(limit.returncode, 0, limit.stderr)
+        self.assertEqual(limit.stdout.strip(), template.group(1))
 
     def test_the_quest_cmake_skips_the_module_scan_under_a_launcher(self):
         cmake = (ROOT / "src" / "quest" / "CMakeLists.txt").read_text()
         self.assertRegex(cmake, r'if\(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"\)\s*set\(CMAKE_CXX_SCAN_FOR_MODULES OFF\)')
+
+    def test_the_gated_limit_is_the_templates_max_size(self):
+        # The value is the template's. CCACHE_DIR is a scratch directory, so the justfile's config write (CCACHE_CONFIGPATH)
+        # stays out of the shared cache. Whether a recipe gets it is the next test: --evaluate prints an unexported variable too.
+        with tempfile.TemporaryDirectory() as scratch:
+            env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
+            env["CCACHE_DIR"] = scratch
+            result = subprocess.run(["just", "--evaluate", "CCACHE_MAXSIZE"], cwd=ROOT, capture_output=True, text=True,
+                                    env=env, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
+        self.assertIsNotNone(template)
+        self.assertEqual(result.stdout.strip(), template.group(1))
+
+    def test_a_limit_the_caller_names_is_the_one_a_recipe_gets(self):
+        # CI sets CCACHE_MAXSIZE for its own cache (build.yml) and runs just verify: the justfile keeps the caller's value.
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            subprocess.run(["git", "init", "-q", str(work)], check=True, capture_output=True)
+            (work / "tools").symlink_to(ROOT / "tools")
+            (work / "justfile").write_text(JUSTFILE + "\nprobe-limit:\n    @printenv CCACHE_MAXSIZE\n")
+            env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
+            env.update(CCACHE_DIR=str(work / "cache"), CCACHE_MAXSIZE="500M")
+            done = subprocess.run(["just", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), "500M")
+
+    def test_the_gated_recipes_see_the_limit_in_their_environment(self):
+        # `export` puts CCACHE_MAXSIZE in a recipe's environment (ccache reads it over its config file, measured). A probe
+        # recipe prints the variable from a copy of the justfile that can see tools/; the copy is a temporary git repository
+        # so the justfile's CCACHE_BASEDIR evaluates.
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            subprocess.run(["git", "init", "-q", str(work)], check=True, capture_output=True)
+            (work / "tools").symlink_to(ROOT / "tools")
+            (work / "justfile").write_text(JUSTFILE + "\nprobe-limit:\n    @printenv CCACHE_MAXSIZE\n")
+            # The caller's environment may already carry CCACHE_MAXSIZE (a recipe exports it), so it is removed here:
+            # only the justfile's export can put the limit in the probe's environment.
+            env = {key: value for key, value in os.environ.items() if key != "CCACHE_MAXSIZE"}
+            env["CCACHE_DIR"] = str(work / "cache")
+            done = subprocess.run(["just", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
+        self.assertEqual(done.stdout.strip(), template.group(1))
 
 
 RENAME_FRAGMENT = "NEVR_RUNTIME_WORK_ROOT"

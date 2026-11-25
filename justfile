@@ -39,12 +39,18 @@ proto_pin := "259a506a3e1b490ba3482e24e92ba4db"
 # Shared compiler cache: used when ccache is installed, ignored when it is not (CI and release builds are unchanged).
 # NEVR_CCACHE= (set, empty) configures a fresh tree without it.
 # CMake reads the launcher variables on a build tree's first configure, so an existing tree keeps the choice it was configured with.
-# base_dir is the main checkout, so every worktree under it hashes the same relative include paths.
+# base_dir is the parent of the main checkout (ccache manual, base_dir: absolute paths under it are made relative before hashing),
+# so the main checkout, its worktrees and the build checkout, all under that parent, hash the same relative paths.
 export CMAKE_C_COMPILER_LAUNCHER := env("NEVR_CCACHE", `command -v ccache 2>/dev/null || true`)
 export CMAKE_CXX_COMPILER_LAUNCHER := env("NEVR_CCACHE", `command -v ccache 2>/dev/null || true`)
 # One config for every build, kept in the cache directory (tools/ccache_config.sh copies tools/ccache.conf there): a path inside a
 # worktree dies with the worktree, and a process that still carries it falls back to ccache's 5 GiB default (#1736).
-export CCACHE_BASEDIR := `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"`
+export CCACHE_BASEDIR := `dirname "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"`
+# The limit is the template's max_size (tools/ccache.conf), unless the environment names one. ccache reads CCACHE_MAXSIZE over
+# its config file, so a gated build uses this value whatever the shared ccache.conf says (#2885). A caller's value is kept, so
+# CI's own cap (build.yml sets CCACHE_MAXSIZE) holds in its verify step. A copy of this justfile with no tools/ directory
+# evaluates with 60G, because ccache rejects an empty CCACHE_MAXSIZE.
+export CCACHE_MAXSIZE := env("CCACHE_MAXSIZE", if path_exists(justfile_directory() / "tools/ccache.conf") == "true" { shell('sed -n "s/^max_size *= *//p" "$1"', justfile_directory() / "tools/ccache.conf") } else { "60G" })
 # The cache directory is <work root>/ccache (the work root is tools/lib/work_root.sh's: NEVR_RUNTIME_WORK_ROOT, else the
 # nevr-runtime-work beside the main checkout); CCACHE_DIR names another. The backtick runs only when CCACHE_DIR is unset.
 # CCACHE_CONFIGPATH is passed the justfile's CCACHE_DIR as an argument: a backtick sees only the process environment, where an

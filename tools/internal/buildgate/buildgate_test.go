@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -187,7 +188,9 @@ func (f *fakeHost) Run(argv, env []string, unit string) RunResult {
 
 const root = "/wr"
 
-func opts(stderr *bytes.Buffer) Options { return Options{WorkRoot: root, Stderr: stderr} }
+func opts(stderr *bytes.Buffer) Options {
+	return Options{WorkRoot: root, Stderr: stderr, Getenv: func(string) string { return "" }}
+}
 
 // records are the build records of the run log: one line for each gated command, written when it ended.
 func records(t *testing.T, f *fakeHost) []BuildRecord {
@@ -1313,5 +1316,71 @@ func TestPresetOfReadsTheWordAfterPresetAndTheEqualsForm(t *testing.T) {
 		if got := PresetOf(strings.Fields(cmd)); got != want {
 			t.Errorf("PresetOf(%q) = %q, want %q", cmd, got, want)
 		}
+	}
+}
+
+func hasEnv(env []string, kv string) bool {
+	for _, e := range env {
+		if e == kv {
+			return true
+		}
+	}
+	return false
+}
+
+// A gated command gets the shared cache directory, unless its caller already named a cache.
+func TestTheGateGivesACommandTheSharedCacheUnlessItsCallerNamesOne(t *testing.T) {
+	f := newFake()
+	Run(f, opts(&bytes.Buffer{}), []string{"stubcmd"})
+	want := CacheDirEnv + "=" + filepath.Join(root, CacheSubdir)
+	if !hasEnv(f.ranEnv[0], want) {
+		t.Errorf("env %v: want %s", f.ranEnv[0], want)
+	}
+	g := newFake()
+	o := opts(&bytes.Buffer{})
+	o.Getenv = func(k string) string {
+		if k == CacheDirEnv {
+			return "/elsewhere"
+		}
+		return ""
+	}
+	Run(g, o, []string{"stubcmd"})
+	for _, kv := range g.ranEnv[0] {
+		if strings.HasPrefix(kv, CacheDirEnv+"=") {
+			t.Errorf("env %q: the caller named a cache and the gate added one", kv)
+		}
+	}
+}
+
+// tools/ccache_config.sh writes the cache's config: the template (its max_size, the measured 60G) and base_dir, the parent of
+// the main checkout, which the justfile sets in its own environment.
+func TestCacheConfigWritesTheBaseDirAndTheMeasuredMaxSize(t *testing.T) {
+	if _, err := exec.LookPath("ccache"); err != nil {
+		t.Skip("ccache is not installed: the script prints the template path and writes nothing")
+	}
+	repo := filepath.Join("..", "..", "..")
+	dir := t.TempDir()
+	out, err := exec.Command("bash", filepath.Join(repo, "tools", "ccache_config.sh"), dir).Output()
+	if err != nil {
+		t.Fatalf("ccache_config.sh: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != filepath.Join(dir, "ccache.conf") {
+		t.Fatalf("prints %q, want the cache's config", got)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "ccache.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	common, err := exec.Command("git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Dir(filepath.Dir(strings.TrimSpace(string(common))))
+	text := string(data)
+	if !strings.Contains(text, "\nmax_size = 60G\n") {
+		t.Errorf("config has no max_size = 60G:\n%s", text)
+	}
+	if !strings.Contains(text, "\nbase_dir = "+base+"\n") {
+		t.Errorf("config has no base_dir = %s:\n%s", base, text)
 	}
 }
