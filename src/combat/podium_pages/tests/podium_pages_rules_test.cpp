@@ -406,7 +406,7 @@ TEST(TeamReadyGrey, ASpawnThatWasNotPendingDoesNotSuspend) {
 }
 
 TEST(TeamReadyGrey, AFullTableWritesThroughTheNullChildAsTheOriginalDoes) {
-  // Kept hazard (DEBT 3 in the commit message; the owner has not decided it): with every entry busy, the start node is written to address 0x10.
+  // Kept hazard (kept faithful to the reconstruction; the owner has not decided it): with every entry busy, the start node is written to address 0x10.
   GreyWorld w;
   for (std::size_t n = 0; n < grey::kEntryCount; ++n) grey::Store<std::int64_t>(w.Child(n), kChildNodeOffset, 1);
   EXPECT_DEATH(w.Run(), "");
