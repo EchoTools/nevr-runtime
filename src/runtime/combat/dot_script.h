@@ -29,6 +29,13 @@
 //
 // Which path each serves: the setup chain (node 393f4ada) skips the three stock scene-set nodes (item 2); the field's
 // show path reaches 9507dc91 only through item 5, after the sound starts, and its hide path through item 3.
+//
+// What these rows do not set. No row here reads or writes a position or a target: they set event ids, next nodes and the
+// scene-set argument block (component, scene, flag), and nothing else. Cat claims the DOT's pull toward world 0,0,0 comes
+// from the stock magazine's rigid-attach and parented constraint rows (unconfirmed: the content pack removes those rows as
+// data, tools/cmd/content-pack-build/steps_dot_constraints.go, and no step in this tree sets a position). Still open, not
+// shown in this tree: whether the pull is gone on a live PC client (a run owed), and the rocket-away and grab defects
+// (a B008 row, to be filed).
 
 #include <cstddef>
 #include <cstdint>
