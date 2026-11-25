@@ -15,8 +15,7 @@ import (
 // (51b9f7653ecac7cb) of DOT_ACTOR, in each of the five combat levels (fix_dot_field.py:60-66, :253-262). This slice builds
 // two of its three record kinds; the texture-streaming record and the two red materials are steps_dot_field_texmat.go,
 // and the script-image edits (the .rdata scene-set constant, the flag bytes, LINKS: fix_dot_field.py:189-233) are
-// H-DOTF, which this tool does not do. The red model's own files are built by no step (KNOWN-WRONG #2794, see
-// steps_dot_field_texmat.go).
+// H-DOTF, which this tool does not do. The red model's own files are built by steps_dot_field_model.go (#2794).
 //
 //  1. Model table (CModelCRWin10, fix_dot_field.py:140-166). The root has six arrays: the model records (+0 component,
 //     +8 actor), three bitsets, the per-model entries (+0 model asset, +0x10 component) and the per-model instances (+0

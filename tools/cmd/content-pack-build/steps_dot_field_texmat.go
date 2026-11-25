@@ -15,11 +15,9 @@ import (
 // texture-streaming records and the two red materials. His script-image edits (fix_dot_field.py:189-233) are H-DOTF,
 // not built here, and no script is touched.
 //
-// The red model's own files are built by no step: KNOWN-WRONG #2794. His tool copies the eight files of the arc's model
-// (arcModel, fix_dot_field.py:75-76, :102-121) to redModel and, in the model definition a388ea69e5108f4c, replaces the
-// two arc material ids with the red copies made here (:107-111). Neither G-DOT-FIELD-1 nor G-DOT-FIELD-2 builds them, a
-// gap of the plan. Until a step does, the model and texture-streaming records name a model asset the pack does not
-// serve, and nothing references the two red materials, so the red bubble does not show.
+// The red model's own files are built by steps_dot_field_model.go (#2794): his tool copies the eight files of the arc's
+// model (arcModel, fix_dot_field.py:75-76, :102-121) to redModel and, in the model definition a388ea69e5108f4c, replaces the
+// two arc material ids with the red copies made here (:107-111). The model and texture-streaming records name that model.
 //
 //  1. Materials (fix_dot_field.py:78-87, :113-120). The bubble model names two materials, 4a9b00b6ec40fbfa and
 //     7ac7845083d5e9a6. Each is copied under a new name, CSymbol64("mat_dot_field_bubble_a") and "..._b", and its light
