@@ -11,13 +11,12 @@
 // THE FUNCTION. EquipInit is ReVault's FUN_140cf5e60 (size 966, one raw decompilation, name not reconstructed). It takes
 // (component cs, entry, data, ref, index). It does not look the record up: the pool driver 0x140C78B50 finds it through the
 // u16 map at cs+0xC8 and the 0x58-byte entries at cs+0xF8 (the release's kIndexTableOffset and kRecordsOffset) and passes it
-// as `entry`, the second argument (a) high confidence, nevr-giveyouup answer 2a.md. EquipInit's CSortedMap::Find on cs+0x80
-// keys R14PlayerNav and decides only whether that record is local. What the driver passes as `index` (the fifth argument,
-// its high word included) is NOT ESTABLISHED here: 2a.md does not give the driver's computation of it. Then fills the
-// record's three slots (weapon +0x18, tac mod +0x20, ordnance +0x28) from the client profile through CJson lookups, and,
-// when the record is the local player's (the decompiled `*(int *)(param_1 + 0x130) = param_5`), writes this machine's index
-// at cs+0x130. veilnet.cpp reads that same field as this machine's player index (LocalEntry), so FACT: cs+0x130 is the
-// local player's index, and FFFFh is no player.
+// as `entry`, the second argument (a) high confidence, nevr-giveyouup answer 2a.md. What the driver passes as `index` (the
+// fifth argument, its high word included) is NOT ESTABLISHED here: 2a.md does not give the driver's computation of it.
+// EquipInit then fills the record's three slots (weapon +0x18, tac mod +0x20, ordnance +0x28) from the client profile
+// through CJson lookups, and, when the record is the local player's (the decompiled `*(int *)(param_1 + 0x130) =
+// param_5`), writes this machine's index at cs+0x130. veilnet.cpp reads that same field as this machine's player index
+// (LocalEntry), so FACT: cs+0x130 is the local player's index, and FFFFh is no player.
 //
 // CALLERS. FACT: ReVault's raw decompilation of FUN_140d02390 (VA 0x140d02390, the name the tree's sdk registry gives
 // VA_EQUIPMENT_INIT in sdk/include/nevr/pc/address_registry.h) passes 0x140cf5e60 as the callback argument of
