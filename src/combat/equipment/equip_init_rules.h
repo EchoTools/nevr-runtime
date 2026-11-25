@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 #include "combat/equipment/equip_init_targets.h"
@@ -168,14 +169,20 @@ bool IsLocalSlotSet(const LocalEquipment& state, std::uint64_t component, std::u
   return IsLocalPlayer(read(component), handle);
 }
 
-// The selected tac mod, read from equipment state (brief 18, P2; ADR 0051 rule 1, ADR 0039). The player's record holds its
-// tac mod in the slot at +0x20 (src/runtime/patch/equipment_refire_rules.h, kRecordValueOffset[1]), and EquipInit fills that
-// slot from the client profile. The caller reads the slot after the call and passes its value here: the selection is that
-// value for this machine's own record, and 0 (none) for any other record. The record's value is the only input, so the
-// profile's log line, which the runtime no longer reads, cannot choose a tac mod.
-inline constexpr std::size_t kRecordTacModOffset = 0x20;
-inline std::uint64_t SelectionAfterInit(const Fact& fact, std::uint64_t recordTacMod) {
-  return fact.localPlayer ? recordTacMod : 0;
+// The record of a player index (the locator, relayed from nevr-pm): the u16 map at cs + kEquipCsMapOffset names a record of the
+// entries at cs + kEquipCsEntriesOffset, kEquipCsEntryStride bytes each, one map entry of kEquipCsMapEntryStride bytes per player
+// index. 0 when there is no record: a null component, the no-player index, or a null map or entries pointer. Only the three words
+// it names are read; `read64(address)` reads a pointer, `read16(address)` a map entry.
+template <typename Read64, typename Read16>
+std::uint64_t RecordAddressOf(std::uint64_t cs, std::uint32_t index, Read64&& read64, Read16&& read16) {
+  if (cs == 0) return 0;
+  const std::uint32_t idx = index & kIndexMask;
+  if (idx == kNoPlayerIndex) return 0;
+  const std::uint64_t map = read64(cs + kEquipCsMapOffset);
+  const std::uint64_t entries = read64(cs + kEquipCsEntriesOffset);
+  if (map == 0 || entries == 0) return 0;
+  const std::uint16_t record = read16(map + idx * kEquipCsMapEntryStride);
+  return entries + static_cast<std::uint64_t>(record) * kEquipCsEntryStride;
 }
 
 // The selected tac mod the local player's record holds after EquipInit ran (the selection input of ADR 0051 rule 1: equipment
@@ -199,6 +206,16 @@ std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state,
   if (slot != kEquipTacModSlot) return std::nullopt;
   if (!IsLocalSlotSet(state, component, handle, read)) return std::nullopt;
   return item;
+}
+
+// The selected tac mod, read from equipment state (brief 18, P2; ADR 0051 rule 1, ADR 0039). The player's record holds its
+// tac mod in the slot at +0x20 (src/runtime/patch/equipment_refire_rules.h, kRecordValueOffset[1]), and EquipInit fills that
+// slot from the client profile. The caller reads the slot after the call and passes its value here: the selection is that
+// value for this machine's own record, and 0 (none) for any other record. The record's value is the only input, so the
+// profile's log line, which the runtime no longer reads, cannot choose a tac mod.
+inline constexpr std::size_t kRecordTacModOffset = 0x20;
+inline std::uint64_t SelectionAfterInit(const Fact& fact, std::uint64_t recordTacMod) {
+  return fact.localPlayer ? recordTacMod : 0;
 }
 
 }  // namespace nevr_combat_equipment::equip_init

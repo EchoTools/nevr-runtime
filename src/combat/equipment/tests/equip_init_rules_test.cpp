@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,16 +27,25 @@ using nevr_combat_equipment::equip_init::AfterInit;
 using nevr_combat_equipment::equip_init::IsLocalPlayer;
 using nevr_combat_equipment::equip_init::IsLocalSlotSet;
 using nevr_combat_equipment::equip_init::LocalEquipment;
+using nevr_combat_equipment::equip_init::LocalTacModAfterInit;
+using nevr_combat_equipment::equip_init::LocalTacModFromSlotSet;
 using nevr_combat_equipment::equip_init::ObserveCall;
 using nevr_combat_equipment::equip_init::Prologue;
-using nevr_combat_equipment::equip_init::SelectionAfterInit;
 using nevr_combat_equipment::equip_init::kNoDifference;
-using nevr_combat_equipment::equip_init::kRecordTacModOffset;
 using nevr_combat_equipment::kEquipInitPrologue;
 using nevr_combat_equipment::kEquipInitPrologueSize;
 using nevr_combat_equipment::kEquipInitRva;
 using nevr_combat_equipment::kEquipInitVa;
 using nevr_combat_equipment::kImageBase;
+using nevr_combat_equipment::kEquipRecordTacModOffset;
+using nevr_combat_equipment::kEquipTacModSlot;
+using nevr_combat_equipment::kEquipCsEntriesOffset;
+using nevr_combat_equipment::kEquipCsEntryStride;
+using nevr_combat_equipment::kEquipCsMapEntryStride;
+using nevr_combat_equipment::kEquipCsMapOffset;
+using nevr_combat_equipment::equip_init::RecordAddressOf;
+using nevr_combat_equipment::equip_init::SelectionAfterInit;
+using nevr_combat_equipment::equip_init::kRecordTacModOffset;
 using nevr_combat_equipment::kNoPlayerIndex;
 
 // The image the fake holds: the prologue at its RVA, and this many bytes of zeros after it, so a byte past the pins exists.
@@ -479,33 +490,6 @@ TEST(EquipInitSlotFilter, TheHandleIsComparedInItsLowWord) {
   EXPECT_TRUE(IsLocalSlotSet(LocalEquipment{kCsArg}, kCsArg, kIndexArg | kIndexHighBit, reader));
 }
 
-// The selection EquipInit loaded (brief 18, P2): the local record's tac mod slot, read after the call. The selection comes
-// from the record's value and the fact alone; no log line is an input, so a profile line that names another tac mod cannot
-// change it. The symbol is smoke's CSymbol64 (src/runtime/patch/ec_rules.h kSymSmoke), named here for the reader.
-constexpr std::uint64_t kSmokeSymbol = 0xe32dc7c9d4804fb5ULL;
-constexpr std::uint64_t kNoResult = 0;
-constexpr std::uint64_t kEmptySlot = 0;
-constexpr std::size_t kPinnedTacModOffset = 0x20;  // equipment_refire_rules.h kRecordValueOffset[1] (the tac mod slot)
-
-TEST(EquipInitSelection, TheLocalRecordsTacModSlotIsTheSelection) {
-  const Fact local{kCsArg, kIndexArg, kNoResult, true};
-  EXPECT_EQ(SelectionAfterInit(local, kSmokeSymbol), kSmokeSymbol);
-}
-
-TEST(EquipInitSelection, AnotherPlayersRecordIsNoSelection) {
-  const Fact other{kCsArg, kOtherPlayerIndex, kNoResult, false};
-  EXPECT_EQ(SelectionAfterInit(other, kSmokeSymbol), kEmptySlot);
-}
-
-TEST(EquipInitSelection, AnEmptyTacModSlotIsNoSelection) {
-  const Fact local{kCsArg, kIndexArg, kNoResult, true};
-  EXPECT_EQ(SelectionAfterInit(local, kEmptySlot), kEmptySlot);
-}
-
-TEST(EquipInitSelection, TheTacModSlotIsTheRecordsPlus0x20) {
-  EXPECT_EQ(kRecordTacModOffset, kPinnedTacModOffset);
-}
-
 // The tac mod the local player selected, from equipment state (ADR 0051 rule 1), not from a log line. The fake record holds
 // one symbol per slot, each distinct, so a read of a neighbouring slot returns a symbol the case does not expect.
 constexpr std::uint64_t kFakeRecordAddr = 0x5A0000000;
@@ -646,6 +630,146 @@ TEST(EquipInitTacMod, NoKeptSystemMeansNoSetterIsThePick) {
   EXPECT_FALSE(
       LocalTacModFromSlotSet(LocalEquipment{}, kEquipTacModSlot, kCsArg, kIndexArg, kFakeTacModSym, reader).has_value());
   EXPECT_EQ(reader.calls, kNoCall);
+}
+
+// The record locator (RecordAddressOf): the u16 map at cs+0xC8 (a pointer), the entries at cs+0xF8 (a pointer), 4 bytes per map
+// entry, 0x58 bytes per record (veilnet.cpp LocalEntry; nevr-pm's reads of 0x140d43f0f and 0x140c78f1d, relayed). The test's own
+// numbers below are written out, not taken from the header. A decoy word sits at cs+0x80, where the refuted locator read.
+constexpr std::uint64_t kLocMapOffset = 0xC8;
+constexpr std::uint64_t kLocEntriesOffset = 0xF8;
+constexpr std::uint64_t kLocMapStride = 4;
+constexpr std::uint64_t kLocStride = 0x58;
+constexpr std::uint64_t kLocDecoyOffset = 0x80;
+constexpr std::uint64_t kLocDecoyWord = 0xDECDECDECDEC;
+constexpr std::uint64_t kLocCs = 0x700000000;
+constexpr std::uint64_t kLocMapPtr = 0x800000000;
+constexpr std::uint64_t kLocEntriesPtr = 0x900000000;
+constexpr std::uint32_t kLocIndexA = 5;
+constexpr std::uint64_t kLocRecordA = 3;   // the entry the map names for kLocIndexA
+constexpr std::uint64_t kLocZeroCs = 0;
+
+// A fake component: its words and halves by address, and every address read, in order.
+struct FakeComponent {
+  std::map<std::uint64_t, std::uint64_t> words;
+  std::map<std::uint64_t, std::uint16_t> halves;
+  std::vector<std::uint64_t> addresses;
+
+  std::uint64_t Read64(std::uint64_t address) {
+    addresses.push_back(address);
+    const auto it = words.find(address);
+    return it == words.end() ? 0 : it->second;
+  }
+  std::uint16_t Read16(std::uint64_t address) {
+    addresses.push_back(address);
+    const auto it = halves.find(address);
+    return it == halves.end() ? 0 : it->second;
+  }
+};
+
+FakeComponent MakeComponent() {
+  FakeComponent fake;
+  fake.words[kLocCs + kLocMapOffset] = kLocMapPtr;
+  fake.words[kLocCs + kLocEntriesOffset] = kLocEntriesPtr;
+  fake.words[kLocCs + kLocDecoyOffset] = kLocDecoyWord;
+  fake.halves[kLocMapPtr + kLocIndexA * kLocMapStride] = static_cast<std::uint16_t>(kLocRecordA);
+  return fake;
+}
+
+auto Read64Of(FakeComponent& fake) {
+  return [&fake](std::uint64_t address) { return fake.Read64(address); };
+}
+auto Read16Of(FakeComponent& fake) {
+  return [&fake](std::uint64_t address) { return fake.Read16(address); };
+}
+
+// The record a local index names is the entry the map gives that index, in the entries the component holds.
+TEST(EquipInitRecordLocator, TheRecordIsTheEntryTheMapNamesForTheIndex) {
+  FakeComponent fake = MakeComponent();
+  EXPECT_EQ(RecordAddressOf(kLocCs, kLocIndexA, Read64Of(fake), Read16Of(fake)), kLocEntriesPtr + kLocRecordA * kLocStride);
+}
+
+// The map is read at cs+0xC8, the entries at cs+0xF8, then the map's entry; the word at cs+0x80 is never read.
+TEST(EquipInitRecordLocator, TheMapAndEntriesAreReadAtTheirOffsetsAndNotTheDecoy) {
+  FakeComponent fake = MakeComponent();
+  RecordAddressOf(kLocCs, kLocIndexA, Read64Of(fake), Read16Of(fake));
+  const std::vector<std::uint64_t> expected = {kLocCs + kLocMapOffset, kLocCs + kLocEntriesOffset,
+                                               kLocMapPtr + kLocIndexA * kLocMapStride};
+  EXPECT_EQ(fake.addresses, expected);
+}
+
+// A null map or a null entries pointer names no record.
+TEST(EquipInitRecordLocator, ANullMapOrNullEntriesIsNoRecord) {
+  FakeComponent noMap = MakeComponent();
+  noMap.words[kLocCs + kLocMapOffset] = 0;
+  EXPECT_EQ(RecordAddressOf(kLocCs, kLocIndexA, Read64Of(noMap), Read16Of(noMap)), 0u);
+  FakeComponent noEntries = MakeComponent();
+  noEntries.words[kLocCs + kLocEntriesOffset] = 0;
+  EXPECT_EQ(RecordAddressOf(kLocCs, kLocIndexA, Read64Of(noEntries), Read16Of(noEntries)), 0u);
+}
+
+// A null component is no record, even where the words it would read are set.
+TEST(EquipInitRecordLocator, ANullComponentIsNoRecordEvenWhereItsWordsAreSet) {
+  FakeComponent fake = MakeComponent();
+  fake.words[kLocZeroCs + kLocMapOffset] = kLocMapPtr;
+  fake.words[kLocZeroCs + kLocEntriesOffset] = kLocEntriesPtr;
+  EXPECT_EQ(RecordAddressOf(kLocZeroCs, kLocIndexA, Read64Of(fake), Read16Of(fake)), 0u);
+  EXPECT_TRUE(fake.addresses.empty()) << "a null component is not read through";
+}
+
+// The no-player index names no record, and nothing is read for it.
+TEST(EquipInitRecordLocator, TheNoPlayerIndexIsNoRecordAndNothingIsRead) {
+  FakeComponent fake = MakeComponent();
+  EXPECT_EQ(RecordAddressOf(kLocCs, kNoPlayerRecord, Read64Of(fake), Read16Of(fake)), 0u);
+  EXPECT_TRUE(fake.addresses.empty());
+}
+
+// The header's locator pins are the offsets and strides this file writes out.
+TEST(EquipInitRecordLocator, ThePinsAreTheLocatorsOffsetsAndStrides) {
+  EXPECT_EQ(kEquipCsMapOffset, kLocMapOffset);
+  EXPECT_EQ(kEquipCsEntriesOffset, kLocEntriesOffset);
+  EXPECT_EQ(kEquipCsMapEntryStride, kLocMapStride);
+  EXPECT_EQ(kEquipCsEntryStride, kLocStride);
+}
+
+// The chain: the located record's tac mod slot is the selection after EquipInit (the locator feeds LocalTacModAfterInit).
+TEST(EquipInitRecordLocator, TheLocalTacModIsReadThroughTheLocatedRecord) {
+  FakeComponent fake = MakeComponent();
+  const std::uint64_t record = kLocEntriesPtr + kLocRecordA * kLocStride;
+  fake.words[record + kFakeTacModSlot] = kFakeTacModSym;
+  const Fact fact{kLocCs, kLocIndexA, kResultArg, true};
+  const auto recordOf = [&fake](std::uint64_t cs, std::uint32_t index) {
+    return RecordAddressOf(cs, index, Read64Of(fake), Read16Of(fake));
+  };
+  const std::optional<std::uint64_t> picked = LocalTacModAfterInit(fact, recordOf, Read64Of(fake));
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kFakeTacModSym);
+}
+
+// The selection EquipInit loaded (brief 18, P2): the local record's tac mod slot, read after the call. The selection comes
+// from the record's value and the fact alone; no log line is an input, so a profile line that names another tac mod cannot
+// change it. The symbol is smoke's CSymbol64 (src/runtime/patch/ec_rules.h kSymSmoke), named here for the reader.
+constexpr std::uint64_t kSmokeSymbol = 0xe32dc7c9d4804fb5ULL;
+constexpr std::uint64_t kNoResult = 0;
+constexpr std::uint64_t kEmptySlot = 0;
+constexpr std::size_t kPinnedTacModOffset = 0x20;  // equipment_refire_rules.h kRecordValueOffset[1] (the tac mod slot)
+
+TEST(EquipInitSelection, TheLocalRecordsTacModSlotIsTheSelection) {
+  const Fact local{kCsArg, kIndexArg, kNoResult, true};
+  EXPECT_EQ(SelectionAfterInit(local, kSmokeSymbol), kSmokeSymbol);
+}
+
+TEST(EquipInitSelection, AnotherPlayersRecordIsNoSelection) {
+  const Fact other{kCsArg, kOtherPlayerIndex, kNoResult, false};
+  EXPECT_EQ(SelectionAfterInit(other, kSmokeSymbol), kEmptySlot);
+}
+
+TEST(EquipInitSelection, AnEmptyTacModSlotIsNoSelection) {
+  const Fact local{kCsArg, kIndexArg, kNoResult, true};
+  EXPECT_EQ(SelectionAfterInit(local, kEmptySlot), kEmptySlot);
+}
+
+TEST(EquipInitSelection, TheTacModSlotIsTheRecordsPlus0x20) {
+  EXPECT_EQ(kRecordTacModOffset, kPinnedTacModOffset);
 }
 
 }  // namespace
