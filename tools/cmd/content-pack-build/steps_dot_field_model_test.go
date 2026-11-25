@@ -1,7 +1,7 @@
 package main
 
 // The DOT FIELD red bubble's model files (#2794) over synthetic records, no byte of the game's:
-// stock_steps_test.go runs the step over the shipped data when a machine has it. The seven model types, the definition's
+// stock_steps_test.go runs the step over the shipped data when a machine has it. The eight model types, the definition's
 // material offsets and the red model's name are written here from his tool (tools/fix_dot_field.py:74-79), not read from
 // the step, so a wrong constant in the step fails here.
 
@@ -102,9 +102,9 @@ func TestTheRedModelNameIsItsCSymbol64(t *testing.T) {
 	}
 }
 
-// The step writes seven red model files (redModelFileCount), each the arc model's bytes, the definition with its two arc
+// The step writes eight red model files (redModelFileCount), each the arc model's bytes, the definition with its two arc
 // materials named as the red copies; the arc's own files are not changed, and nothing else is. The count is checked on the
-// step's list and on this test's list: both are seven, because the shipped arc model's eighth file is zero bytes.
+// step's list and on this test's list: both are eight; the shipped arc model's eighth file is zero bytes and is written as a zero-size record.
 func TestTheDotFieldRedModelFilesAreTheArcModelWithTheRedMaterials(t *testing.T) {
 	if len(redModelTypes) != redModelFileCount || len(modelFileTypes) != redModelFileCount {
 		t.Fatalf("the step lists %d types and this test %d, want %d each", len(redModelTypes), len(modelFileTypes), redModelFileCount)
@@ -116,7 +116,7 @@ func TestTheDotFieldRedModelFilesAreTheArcModelWithTheRedMaterials(t *testing.T)
 	}
 	got := p.changes[Sets[0]]
 	if len(got) != len(modelFileTypes) {
-		t.Fatalf("%d resources changed, want %d (the seven red model files and nothing else)", len(got), len(modelFileTypes))
+		t.Fatalf("%d resources changed, want %d (the eight red model files and nothing else)", len(got), len(modelFileTypes))
 	}
 	for _, typ := range modelFileTypes {
 		b := got[redKey(typ, redModel)]
