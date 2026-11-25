@@ -35,10 +35,13 @@ skill does not say for a seam.
 5. Run the quick check the seat was given, once, on the tip. Never a whole suite. Before that, the map rows of your
    own files: `just test-map -check -paths <your tracked files, comma-separated>` (`nevr-test-row`, section 4); quote its
    output. It runs with the trees you have; an id only an absent tree gives is named `skipped`, and the batch judges it.
-6. Commit (below), then run the pre-gate on the tip: `just go-tools` once, then `build/go-tools/commit-evidence -rev HEAD`.
-   It must exit 0 before you send the ready note: it is the same check the merge-handler runs at a fold, so a fold is never
-   the first time it sees the message. Report the branch, the tip sha, the pre-gate's exit code and the quick-check output.
-   You do not land unless the brief says so.
+6. Commit (below), then run the pre-gate on the tip: `just go-tools` once, then `build/go-tools/commit-evidence -rev HEAD`,
+   then the native gate: `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`. Both must exit 0 before you send the
+   ready note. The commit-evidence check is what the merge-handler runs at a fold, and the native gate builds and runs
+   the host-only test binaries, so a fold is never the first time either one sees the piece. Save each run's output to
+   a log in your scratch directory. The ready note carries these lines, each with its exit code and its log path, and it
+   is not sent without them: the branch, the tip sha, the tree, `commit-evidence -rev HEAD` exit 0, `test-native-unit`
+   exit 0, and the quick-check output. You do not land unless the brief says so.
 
 ## The traps (each has bitten a builder in this tree)
 
