@@ -1,6 +1,6 @@
 ---
 name: merge-fold
-description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
+description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build that step e calls for), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
 ---
 
 # merge-fold
@@ -64,13 +64,13 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 ## 4. Gate, in the batch worktree
 
 The gate is the cheap set: patch-id equal, commit-evidence, the
-four Go packages and the host smoke. One test function of `internal/testmap`, the coverage check named in step b, is
+four Go packages, the host smoke and the mingw build that step e calls for (step e). One test function of `internal/testmap`, the coverage check named in step b, is
 carved out of the gate until the build host regenerates `tools/test_map/`; the batch record names the files it leaves
 uncovered. The carve-out exists because pieces reach the fold without their own map rows: AGENTS.md "Builds" requires a
 branch to commit the rows for the files it adds, and a piece that did not is the case the carve-out covers. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
-periodically (section 5). `just test-changed` is not the fold gate either: its build step is a per-fold tree build, and
-its mapped ids are not on the cheap set. Run in this order. Each exit code goes in the batch record.
+periodically (section 5). `just test-changed` is not the fold gate either: the fold reads only the plan's `build` id from it (step e), and its other
+ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
@@ -92,9 +92,18 @@ c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -
    binary of its own, record `none` for that number.
 d. A batch that changes `patch/` or `src/runtime/CMakeLists.txt` also runs `python3 tools/verify_patch_source_inventory.py`
    (exit 0).
+e. The mingw build, through the shared slot wrapper, when step e calls for it. In the batch worktree,
+   `just test-changed -n` (the plan only, it runs nothing) decides:
+   - exit 0, and its `N test(s), in this order:` line lists the id `build`: run `<work root>/slot-build.sh just build` in the
+     batch worktree; its exit 0 is required.
+   - exit 0, and that line does not list `build`: skip the build.
+   - non-zero (the plan is unknown, for example a changed path with no map row: `tools/cmd/test-changed` exits 3): run the
+     build the same way.
+   A piece that changes a Windows-only translation unit, a PC binding, is otherwise never compiled before it folds.
 
-Any non-zero exit of gate command a, b, c or d makes the batch RED: record it (section 8), and stop. Do not fold. The
-record run of step b is not one of those gate commands; section 8 records its exit.
+Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
+stop. Do not fold. A non-zero exit of the `-n` command is not RED: it only decides that the build runs. The record run of
+step b is not one of those gate commands; section 8 records its exit.
 
 ## 5. Map rows
 
@@ -149,7 +158,7 @@ review reads them. Rows that are stale between regenerations are accepted: the h
 - [ ] Verdict line read in the file; its sha equals the piece.
 - [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run.
 - [ ] Patch-id equal (or the fold is a fast-forward at the piece).
-- [ ] commit-evidence, the four Go packages and the host smoke: exit 0, each printed, with the binary counts of step 4c.
+- [ ] commit-evidence, the four Go packages, the host smoke and the mingw build that step 4e calls for: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b record run: its exit and the uncovered files it names are in the batch record (not a gate).
 - [ ] `verify_patch_source_inventory.py` exit 0 when `patch/` or the runtime CMake list changed.
 - [ ] The fold writes no map rows (section 5).

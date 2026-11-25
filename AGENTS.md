@@ -798,8 +798,14 @@ your seat name, for example `claude-main` or `codex`.
   `go -C tools test -count=1 -skip '^TestTheRepositoryMapCoversEveryTrackedFile$' ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`,
   which skips the coverage test by name until the build host regenerates `tools/test_map/`; then
   `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`; and `python3 tools/verify_patch_source_inventory.py` when
-  `patch/` or `src/runtime/CMakeLists.txt` changes. The fold runs fixed packages, not the map's picks, because
-  `just test-changed` builds a tree per fold. A branch that lands on `main` still runs `just test-changed`, once, as above.
+  `patch/` or `src/runtime/CMakeLists.txt` changes. Then the build condition: `just test-changed -n` on the piece (the plan
+  only; it runs nothing) decides whether the fold also runs `<work root>/slot-build.sh just build` in the batch worktree, so a
+  Windows-only translation unit, a PC binding, is compiled before it folds. If `-n` exits 0 and its `N test(s), in this order:`
+  line lists the id `build`, the build runs and its non-zero exit is a red fold. If `-n` exits 0 and that line does not list
+  `build`, the build is skipped. If `-n` exits non-zero (the plan is unknown, for example a changed path with no map row), the
+  build runs and its non-zero exit is a red fold. The fold runs fixed packages, not the map's other picks: the plan's `build` id
+  is the only pick it reads, because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
+  leaves to the branch's own quick check. A branch that lands on `main` still runs `just test-changed`, once, as above.
   On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
   run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC
   login test (the system test for runtime and auth changes), not by a branch's or the release line's check.
