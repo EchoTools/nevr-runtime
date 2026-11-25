@@ -109,3 +109,20 @@ func TestDiscoverFindsAFileAPytestTestNames(t *testing.T) {
 		t.Errorf("src/foo/bar.cpp is covered by %v, want pytest:test_names", got)
 	}
 }
+
+// A pytest test that names a tracked file by its basename, quoted, covers it when the basename is unique in the tree and at
+// least minUniqueBasename long (the references rule). Red first: only full paths are read yet.
+func TestDiscoverFindsAFileAPytestTestNamesByItsUniqueBasename(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_names.py": "NAME = \"bar.cpp\"\n",
+		"src/foo/bar.cpp":           "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["src/foo/bar.cpp"]; !slices.Contains(got, "pytest:test_names") {
+		t.Errorf("src/foo/bar.cpp is covered by %v, want pytest:test_names (its basename is quoted in the test)", got)
+	}
+}
