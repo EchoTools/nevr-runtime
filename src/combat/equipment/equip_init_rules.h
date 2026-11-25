@@ -24,6 +24,7 @@
 #include <string>
 
 #include "combat/equipment/equip_init_targets.h"
+#include "runtime/patch/equipment_refire_rules.h"
 
 namespace nevr_combat_equipment::equip_init {
 
@@ -169,41 +170,32 @@ bool IsLocalSlotSet(const LocalEquipment& state, std::uint64_t component, std::u
   return IsLocalPlayer(read(component), handle);
 }
 
-// The record of a player index (the locator, relayed from nevr-pm): the u16 map at cs + kEquipCsMapOffset names a record of the
-// entries at cs + kEquipCsEntriesOffset, kEquipCsEntryStride bytes each, one map entry of kEquipCsMapEntryStride bytes per player
-// index. 0 when there is no record: a null component, the no-player index, or a null map or entries pointer. Only the three words
-// it names are read; `read64(address)` reads a pointer, `read16(address)` a map entry.
-template <typename Read64, typename Read16>
-std::uint64_t RecordAddressOf(std::uint64_t cs, std::uint32_t index, Read64&& read64, Read16&& read16) {
-  if (cs == 0) return 0;
-  const std::uint32_t idx = index & kIndexMask;
-  if (idx == kNoPlayerIndex) return 0;
-  const std::uint64_t map = read64(cs + kEquipCsMapOffset);
-  const std::uint64_t entries = read64(cs + kEquipCsEntriesOffset);
-  if (map == 0 || entries == 0) return 0;
-  const std::uint16_t record = read16(map + idx * kEquipCsMapEntryStride);
-  return entries + static_cast<std::uint64_t>(record) * kEquipCsEntryStride;
-}
-
-// The selected tac mod the local player's record holds after EquipInit ran (the selection input of ADR 0051 rule 1: equipment
-// state, not a log line). `recordOf(cs, index)` is the caller's lookup of the record (the binding's job); `readWord(address)`
-// reads the 64-bit slot. Nothing is looked up for a call that did not fill this machine's own player, and nothing is read through
-// a null record. nullopt: no selection from this call; a value is the selection, and 0 is a selection of none.
-template <typename RecordOf, typename ReadWord>
-std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, RecordOf&& recordOf, ReadWord&& readWord) {
+// The selected tac mod the local player's record holds after EquipInit ran (ADR 0051 rule 1: equipment state, not a log line).
+// It reads the record through the release's reader (nevr_equipment_refire::RecordValue, which bounds-checks the handle); a call that
+// did not fill this machine's own player names no selection. nullopt: no selection from this call; a value is the selection, and 0
+// a selection of none. Inert until the cutover: at the cutover it replaces SelectionAfterInit (defined below, live since the release
+// commit c434b9dcc) and its call in veilnet.cpp's HookedEquipInit, and from then ADR 0039 has one owner (nevr-pm ruling, S-EQUIP).
+// NOT ESTABLISHED: that `fact.index` is a full handle whose high word is the table's generation. The live rule masks to the low
+// word (veilnet.cpp LocalEntry). A cutover that keeps this read must first establish the fifth argument's value (see
+// equip_init_targets.h, THE FUNCTION).
+template <typename Read>
+std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, Read&& read) {
   if (!fact.localPlayer) return std::nullopt;
-  const std::uint64_t record = recordOf(fact.cs, fact.index);
-  if (record == 0) return std::nullopt;
-  return readWord(record + kEquipRecordTacModOffset);
+  std::uint64_t value = 0;
+  if (!nevr_equipment_refire::RecordValue(read, fact.cs, fact.index, nevr_equipment_refire::Slot::kTacMod, &value)) {
+    return std::nullopt;
+  }
+  return value;
 }
 
-// The selection a later slot setter makes on this machine's own player: the tac mod setter (slot kEquipTacModSlot) on the kept
-// system, with the local player's handle, sets `item`. nullopt: not this machine's own tac mod pick (another slot, another system,
-// another player, or no system kept yet); a value is the pick, and 0 is a clear.
+// The selection a later slot setter makes on this machine's own player: the tac mod setter on the kept system, with the local
+// player's handle, sets `item`. nullopt: not this machine's own tac mod pick (another slot, another system, another player, or no
+// system kept yet); a value is the pick, and 0 is a clear. Inert until the cutover, as above.
 template <typename ReadRecordIndex>
-std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state, int slot, std::uint64_t component,
-                                                    std::uint32_t handle, std::uint64_t item, ReadRecordIndex&& read) {
-  if (slot != kEquipTacModSlot) return std::nullopt;
+std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state, nevr_equipment_refire::Slot slot,
+                                                    std::uint64_t component, std::uint32_t handle, std::uint64_t item,
+                                                    ReadRecordIndex&& read) {
+  if (slot != nevr_equipment_refire::Slot::kTacMod) return std::nullopt;
   if (!IsLocalSlotSet(state, component, handle, read)) return std::nullopt;
   return item;
 }

@@ -9,9 +9,11 @@
 // The model is src/combat/medigun/medigun_targets.h: the pins hold addresses and bytes, never logic.
 //
 // THE FUNCTION. EquipInit is ReVault's FUN_140cf5e60 (size 966, one raw decompilation, name not reconstructed). It takes
-// (component cs, entry, data, ref, index): it looks the player's record up through the u16 map at cs+0xC8 and the entries at
-// cs+0xF8 (kEquipCsMapOffset, kEquipCsEntriesOffset below), (a) high confidence, nevr-giveyouup answer 2a.md. The
-// CSortedMap::Find on cs+0x80 keys R14PlayerNav and decides only whether the record is local. Then fills the
+// (component cs, entry, data, ref, index). It does not look the record up: the pool driver 0x140C78B50 finds it through the
+// u16 map at cs+0xC8 and the 0x58-byte entries at cs+0xF8 (the release's kIndexTableOffset and kRecordsOffset) and passes it
+// as `entry`, the second argument (a) high confidence, nevr-giveyouup answer 2a.md. EquipInit's CSortedMap::Find on cs+0x80
+// keys R14PlayerNav and decides only whether that record is local. What the driver passes as `index` (the fifth argument,
+// its high word included) is NOT ESTABLISHED here: 2a.md does not give the driver's computation of it. Then fills the
 // record's three slots (weapon +0x18, tac mod +0x20, ordnance +0x28) from the client profile through CJson lookups, and,
 // when the record is the local player's (the decompiled `*(int *)(param_1 + 0x130) = param_5`), writes this machine's index
 // at cs+0x130. veilnet.cpp reads that same field as this machine's player index (LocalEntry), so FACT: cs+0x130 is the
@@ -71,19 +73,9 @@ inline constexpr std::uint64_t kEquipInitLocalIndexOffset = 0x130;
 // (the game's own reads of cs+0x130 are not in this file; the 0xffff of the decompilation's `local_58` is a different local).
 inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 
-// The tac mod symbol's offset in the player's record, and the tac mod's index among the three slot setters (weapon 0, tac mod 1,
-// ordnance 2). The offset: veilnet.cpp's kSlotOffset[1] and this header's note above (EquipInit fills the tac mod at +0x20).
-// The setter: 0x140D43F00 is CR15NetPlayerEquipmentCS::SetAbilitySlot (100 B) and sets the tac mod at +0x20, confirmed at
-// MEDIUM confidence (nevr-pm; B008); 0x140D498E0 and 0x140D45990 are the same 28-instruction setter template.
-inline constexpr std::uint64_t kEquipRecordTacModOffset = 0x20;
-inline constexpr int kEquipTacModSlot = 1;
-
-// The player equipment component's record locator: (a) high confidence, nevr-giveyouup answer 2a.md (reads at 0x140d43f0f and 0x140c78f1d).
-// The u16 map at cs+kEquipCsMapOffset (a pointer) names a record index per player index, 4 bytes per map entry; the entries
-// (a pointer at cs+kEquipCsEntriesOffset) hold records of kEquipCsEntryStride bytes.
-inline constexpr std::uint64_t kEquipCsMapOffset = 0xC8;
-inline constexpr std::uint64_t kEquipCsEntriesOffset = 0xF8;
-inline constexpr std::uint64_t kEquipCsMapEntryStride = 4;
-inline constexpr std::uint64_t kEquipCsEntryStride = 0x58;
+// The tac mod's slot and the record layout are the release's (src/runtime/patch/equipment_refire_rules.h: Slot::kTacMod,
+// kRecordValueOffset[1] = 0x20, kIndexTableOffset, kRecordsOffset, kRecordStride): no copy of them lives here (one implementation).
+// The setter that writes the tac mod: 0x140D43F00 is CR15NetPlayerEquipmentCS::SetAbilitySlot (100 B) and sets the tac mod at +0x20;
+// (b) medium, nevr-giveyouup answer 2b.md (that file's own last line says "Confidence: high"; the medium label is nevr-pm's ruling).
 
 }  // namespace nevr_combat_equipment
