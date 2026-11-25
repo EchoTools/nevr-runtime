@@ -2,7 +2,7 @@ package main
 
 // catalogVersion names this rule catalog. It changes whenever a rule is added, removed, or decides differently, so a
 // comparison of two reports can tell a changed tree from a changed catalog.
-const catalogVersion = "1"
+const catalogVersion = "2"
 
 // Verdicts and liveness values a finding carries.
 const (
@@ -35,8 +35,7 @@ type rule struct {
 
 // Rule ids. Each is also the key of a detector in scan.go.
 const (
-	ruleSocketHooks   = "ruling:no-socket-hooks"
-	ruleOutside       = "ruling:no-outside-channel"
+	rule0051S1        = "adr:0051:S1"
 	rule0034H1        = "adr:0034:H1"
 	rule0034H2        = "adr:0034:H2"
 	rule0038D1        = "adr:0038:decision-1"
@@ -45,7 +44,6 @@ const (
 	ruleQuestCopy     = "agents:Project:quest-copy"
 	ruleN125          = "n-rule:N125"
 	ruleN82           = "n-rule:N82"
-	noADRYet          = "no ADR yet (#2817)"
 	agentsPath        = "AGENTS.md"
 	standardsDir      = "docs/standards"
 	adrDir            = "docs/adr"
@@ -55,10 +53,8 @@ const (
 
 // catalog is every rule this version checks, in the order a report lists them.
 var catalog = []rule{
-	{ruleSocketHooks, kindRuling, "no-socket-hooks", noADRYet,
-		"No hook on the game's socket send or receive functions (sendto, recvfrom), on PC or Quest, and no saved pointer to the real one taken for such a hook."},
-	{ruleOutside, kindRuling, "no-outside-channel", noADRYet,
-		"No communication outside the game's own channels: no datagram of our own on the game's socket, no thread that drives such sends, and no hook that reads another module's log text as a channel."},
+	{rule0051S1, kindADR, "0051", "S1",
+		"No hook on the game's socket send or receive: no detour, GOT, JUMP_SLOT or import hook on sendto, recvfrom or their siblings (send, recv, sendmsg, recvmsg, WSASendTo, WSARecvFrom, WSASend, WSARecv), on PC or Quest, and no saved pointer to the real function taken for such a hook. No message between game peers travels outside the game's protocol: no datagram of our own on the game's socket or on a socket of our own, no side channel, and no reading of another module's log text as a message."},
 	{rule0034H1, kindADR, "0034", "H1",
 		"No page-protection call (VirtualProtect, mprotect, mmap, mremap) and no store into a code-pointer slot of a game library outside the hook manager."},
 	{rule0034H2, kindADR, "0034", "H2",
@@ -82,6 +78,7 @@ var catalog = []rule{
 var adrItemsChecked = map[string][]string{
 	"0034": {"H1", "H2"},
 	"0038": {"T1"},
+	"0051": {"S1"},
 }
 
 // managerFiles are the hook manager's own files and its write helper, which ADR 0034 ("Finding a violation", Scope)

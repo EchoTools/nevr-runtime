@@ -33,7 +33,7 @@ line under "Not checked" in your answer.
    `new= resolved= changed= unchanged=`. Two runs of one rev and scope print `new=0 resolved=0 changed=0`. A changed
    catalog version is printed first: then a change may be the catalog's, not the tree's.
 4. **Read the report, not your memory of the code.** Each finding has its rule (`adr:0034:H1`, `agents:Guardrails:...`,
-   `n-rule:N125`, `ruling:...`), verdict (`VIOLATES`, `COMPLIANT`, `UNVERIFIED`), `file:line`, the line as evidence, the
+   `n-rule:N125`, `adr:0051:S1`), verdict (`VIOLATES`, `COMPLIANT`, `UNVERIFIED`), `file:line`, the line as evidence, the
    basis of the verdict, and `live` or `dead` with its basis (an `#ifdef` of a macro nothing defines, a
    `constexpr bool k... = false` gate, a file that says "Not installed in this build"; runtime switches are not
    evaluated). Some rules read the commit that last changed the site's line (git blame at the rev): ADR 0038 covers only

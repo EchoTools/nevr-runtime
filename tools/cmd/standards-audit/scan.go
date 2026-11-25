@@ -590,23 +590,23 @@ func (t *tree) scanFile(p string) []site {
 			add(rule0034H1, i, verdictViolates, "a store of a function address into game memory outside the hook manager")
 		}
 		if reRealDecl.MatchString(c) {
-			add(ruleSocketHooks, i, verdictViolates, "the saved real socket function a socket hook calls")
+			add(rule0051S1, i, verdictViolates, "the saved real socket function a socket hook calls")
 		}
 		if reRawSend.MatchString(c) && !rePassThrough.MatchString(c) {
-			add(ruleOutside, i, verdictViolates, "a datagram of our own sent on the game's socket")
+			add(rule0051S1, i, verdictViolates, "a datagram of our own sent on the game's socket")
 		}
 		if rawSends && reThread.MatchString(c) {
-			add(ruleOutside, i, verdictViolates, "a thread started in a file that sends its own datagrams")
+			add(rule0051S1, i, verdictViolates, "a thread started in a file that sends its own datagrams")
 		}
 		if manager || mechanism {
 			continue
 		}
 		hookLine := func() {
 			if reSocketName.MatchString(n) {
-				add(ruleSocketHooks, i, verdictViolates, "a hook on a socket function")
+				add(rule0051S1, i, verdictViolates, "a hook on a socket function")
 			}
 			if reLogHook.MatchString(n) {
-				add(ruleOutside, i, verdictViolates, "a hook that reads another module's log text")
+				add(rule0051S1, i, verdictViolates, "a hook that reads another module's log text")
 			}
 			recon(i)
 		}

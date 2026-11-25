@@ -272,7 +272,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 			strings.HasPrefix(f.Evidence, "static MH_STATUS HookCreate")) {
 			t.Errorf("a wrapper's definition or its own forwarding call was counted as a site: %+v", f)
 		}
-		if f.File == "src/runtime/combat/peer.cpp" && f.Rule == ruleSocketHooks {
+		if f.File == "src/runtime/combat/peer.cpp" && f.Rule == rule0051S1 {
 			t.Errorf("a name that only contains sendto inside a longer word was read as a socket hook: %+v", f)
 		}
 		if f.File == bad && f.Rule == ruleN125 && strings.Contains(f.Evidence, "frame.buf") {
@@ -323,8 +323,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		{rulePrologue, "src/runtime/combat/far.cpp", verdictViolates},
 		{ruleQuestCopy, "src/quest/combat/twin_why.cpp", verdictCompliant},
 		{ruleN82, bad, verdictUnverified},
-		{ruleSocketHooks, bad, verdictViolates},
-		{ruleOutside, bad, verdictViolates},
+		{rule0051S1, bad, verdictViolates},
 		{rule0034H1, bad, verdictViolates},
 		{rule0034H2, bad, verdictCompliant},
 		{rule0034H2, bad, verdictUnverified},
@@ -332,7 +331,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		{rule0038T1, bad, verdictViolates},
 		{rulePrologue, bad, verdictViolates},
 		{ruleN125, bad, verdictViolates},
-		{ruleSocketHooks, twin, verdictViolates},
+		{rule0051S1, twin, verdictViolates},
 		{ruleQuestCopy, twin, verdictViolates},
 		{rule0034H2, twin, verdictCompliant},
 		{rule0034H2, script, verdictCompliant},
@@ -350,7 +349,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		{rule0034H2, "MH_CreateHook(target", verdictUnverified},
 		{rule0034H2, "Real_Z", verdictViolates},
 		{rule0034H1, "VirtualProtect(z", verdictViolates},
-		{ruleOutside, "g_real_log", verdictViolates},
+		{rule0051S1, "g_real_log", verdictViolates},
 		{rule0034H1, "(void *)Fn", verdictViolates},
 	} {
 		found := false
@@ -366,7 +365,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 	// The pass-through inside the socket detour is the detour, not a datagram of our own; the shim's own
 	// PatchDetour(real, ...) is a wrapper; the slot writer is the mechanism of the slot row, not a site of its own.
 	for _, f := range rep.Findings {
-		if f.File == bad && f.Rule == ruleOutside && strings.HasPrefix(f.Evidence, "int Hooked_sendto") {
+		if f.File == bad && f.Rule == rule0051S1 && strings.HasPrefix(f.Evidence, "int Hooked_sendto") {
 			t.Errorf("the detour's own call of the real sendto was counted as a datagram of our own: %+v", f)
 		}
 		if f.File == "src/runtime/combat/cat_compat.cpp" && f.Rule == rule0034H2 {
@@ -385,6 +384,73 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		}
 		seen[k] = true
 	}
+}
+
+// adr0051 is the part of ADR 0051 the catalog reads: its status and the items of its "Finding a violation" section.
+const adr0051 = "# ADR 0051\n\nStatus: accepted. Applies to the runtime.\n\n## Finding a violation\n\n- **S1.** a socket hook\n- **S2.** a load\n\n## Consequences\n\n- none\n"
+
+// TestADR0051S1IsTheRuleForTheTwoRulings holds that the socket-hook ruling and the outside-channel ruling are one
+// catalog rule, ADR 0051's S1, and that the catalog keeps no ruling of its own.
+func TestADR0051S1IsTheRuleForTheTwoRulings(t *testing.T) {
+	const s1 = "adr:0051:S1"
+	var mine []rule
+	for _, r := range catalog {
+		if r.ID == s1 {
+			mine = append(mine, r)
+		}
+		if r.Kind == "ruling" || strings.HasPrefix(r.ID, "ruling:") {
+			t.Errorf("the catalog still holds the ruling %s", r.ID)
+		}
+	}
+	if len(mine) != 1 || mine[0].Kind != "adr" || mine[0].Ref != "0051" || mine[0].Section != "S1" || mine[0].Statement == "" {
+		t.Errorf("the catalog's %s: %+v", s1, mine)
+	}
+	if catalogVersion != "2" {
+		t.Errorf("catalog version %q: a rule removed and another added is version 2", catalogVersion)
+	}
+	files := withDocs(map[string]string{
+		"docs/adr/0051-socket.md":        adr0051,
+		"src/runtime/combat/hook.cpp":    "sendto_fn Real_sendto = sendto;\nvoid Install() {\n  DetourAttach(&(PVOID &)Real_sendto, Hooked_sendto);\n}\n",
+		"src/runtime/combat/channel.cpp": "void Install() {\n  DetourAttach(&(PVOID &)g_real_log, (PVOID)HookedLog);\n}\n",
+		"src/runtime/combat/send.cpp":    "void Send() { Real_sendto(s, buf, 1, 0, to, 2); }\nvoid Run() { g_tick = CreateThread(nullptr, 0, Tick, nullptr, 0, nullptr); }\n",
+	})
+	repoDir, _ := fixture(t, files)
+	rep := runFixture(t, repoDir, "src/runtime/combat")
+	for _, w := range []struct{ file, needle, basis string }{
+		{"src/runtime/combat/hook.cpp", "Real_sendto = sendto", "the saved real socket function"},
+		{"src/runtime/combat/hook.cpp", "Hooked_sendto", "a hook on a socket function"},
+		{"src/runtime/combat/channel.cpp", "g_real_log", "a hook that reads another module's log text"},
+		{"src/runtime/combat/send.cpp", "Real_sendto(", "a datagram of our own sent on the game's socket"},
+		{"src/runtime/combat/send.cpp", "CreateThread", "a thread started in a file that sends its own datagrams"},
+	} {
+		found := false
+		for _, f := range rep.Findings {
+			if f.Rule == s1 && f.File == w.file && f.Verdict == verdictViolates && strings.Contains(f.Evidence, w.needle) &&
+				strings.Contains(f.Basis, w.basis) {
+				found = true
+			}
+			if strings.HasPrefix(f.Rule, "ruling:") {
+				t.Errorf("a finding under a ruling: %+v", f)
+			}
+		}
+		if !found {
+			t.Errorf("%s: no %s VIOLATES on the line with %q whose basis says %q", w.file, s1, w.needle, w.basis)
+		}
+	}
+	for _, s := range rep.RuleSources {
+		if s.Kind == "ruling" {
+			t.Errorf("a ruling is listed as a rule source: %+v", s)
+		}
+	}
+	for _, s := range rep.RuleSources {
+		if s.Kind == "adr" && s.Ref == "0051" {
+			if s.Status != "accepted" || strings.Join(s.ViolationItems, ",") != "S1,S2" || strings.Join(s.CheckedItems, ",") != "S1" {
+				t.Fatalf("ADR 0051 source: %+v", s)
+			}
+			return
+		}
+	}
+	t.Fatalf("ADR 0051 is not a rule source: %+v", rep.RuleSources)
 }
 
 func TestSlotVerdictDoesNotDependOnScope(t *testing.T) {
@@ -627,8 +693,10 @@ func TestRuleSourcesRecordADRStatusAndItems(t *testing.T) {
 	if got["adr:0001"].Status != "accepted" || got["agents:AGENTS.md"].Blob == "" || got["standard:naming"].Path == "" {
 		t.Fatalf("sources: %+v", rep.RuleSources)
 	}
-	if _, ok := got["ruling:no-socket-hooks"]; !ok {
-		t.Fatalf("the ruling with no ADR is not listed: %+v", rep.RuleSources)
+	for k, src := range got {
+		if src.Kind == kindRuling {
+			t.Fatalf("%s: the catalog holds no ruling, so none is a rule source: %+v", k, src)
+		}
 	}
 }
 

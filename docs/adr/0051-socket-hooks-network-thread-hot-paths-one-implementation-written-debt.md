@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0051: no socket hooks, no loading on the network thread, hot paths reconstructed, one implementation, and departures written as debt
 
-Status: proposed. Applies to the runtime, the Quest sentinel and its combat modules, the shared combat core under
+Status: accepted. Applies to the runtime, the Quest sentinel and its combat modules, the shared combat core under
 `src/combat/`, and every plugin, on PC and Quest. Builds on ADR 0034 (one hook manager per process), ADR 0039 (one owner
 per game behaviour), ADR 0046 (combat is part of the Quest runtime) and ADR 0050 (the combat message schema). Amends ADR
 0038 decision 3 and supersedes, for a hot function, its wrapper hook and its checked byte patch as hot-path forms and
