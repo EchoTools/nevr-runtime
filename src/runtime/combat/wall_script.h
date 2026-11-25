@@ -13,22 +13,36 @@
 // FUN_180007190 through nevr-giveyouup after the release, then hooking them (PLAN-v7 4.3 and 8). KNOWN-WRONG #2760: the
 // named debt above is open and tracked by #2760.
 //
-// Sites (veil_fx.py, the line numbers are his tool's):
+// Sites (veil_fx.py, the line numbers are his tool's). Each site says what the script's stock disassembly shows there (the
+// PC script ac4e9374a146d3a4, read as data from its stock export). A site the export does not cover is UNCONFIRMED: Cat's
+// bytes and names there are his claim, and no byte of them is written from the stock listing until the export has the body.
 //   0x5CC0  global data length, `mov eax,158h; ret` -> `mov eax,160h; ret` (:140, :195). PORTED here as PatchGlobalLen,
-//           a checked patch. Not applied at load: its consumer is the show site below, which is not installed, so the
+//           a checked patch. Stock: UNCONFIRMED (Cat claims the six bytes; the export has no function at VA 0x180005CC0).
+//           Not applied at load: its consumer is the show site below, which is not installed, so the
 //           patch alone would only grow every wall's global block. Deleted when the side table lands (PLAN-v7 section 8).
 //   0x6D78  ShowModel node, `mov byte [rsp+48h],1` -> call the decision (:141, :196). NOT DONE: a mid-function write of a
 //           stack local in FUN_180006D30 (0x6D30..0x6E00). A function-entry hook cannot change it; it needs the body
 //           reconstructed, or a cave (no pattern in the tree). The point build's show dispatch (show_dispatch, :625) is at
-//           the same site and is NOT DONE for the same reason.
-//   0x6D30  ShowModel node entry -> the renew stub (:1097). NOT DONE: a cave. RenewOnEntry is its logic; a hook on the
-//           entry (a detour row) would carry it once the show site exists.
-//   0x7190  EnablePhysics node entry -> the renew stub with RENEW_AFTER_PHYS (:1098). NOT DONE: a cave.
+//           the same site and is NOT DONE for the same reason. Stock: UNCONFIRMED (the export lists FUN_180006D30 with no
+//           disassembly).
+//   0x6D30  ShowModel node entry (`40 53 48 83 ec 50`, :785) -> the renew stub (:1097). NOT DONE: a cave. RenewOnEntry is its
+//           logic; a hook on the entry (a detour row) would carry it once the show site exists. Stock: UNCONFIRMED (as 0x6D78).
+//   0x7190  EnablePhysics node entry (`4c 8b dc 53 48 83 ec 50`) -> the renew stub with RENEW_AFTER_PHYS (:1098). NOT DONE: a
+//           cave. Stock: UNCONFIRMED (the export lists FUN_180007190 with no disassembly).
 //   0x71E9  EnablePhysics's `mov byte [rsp+48h],1` -> call the physics decision (:1101). NOT DONE: mid-function, as 0x6D78.
-//   0x3DE0  setup_bindings' call to a node's Bind, rewired to a bind stub (:1095). NOT DONE: a cave, and it binds the
-//           wall's own sub-node.
-//   0x27D0  the wall's PLAYSOUNDNODE exec (:145, :614 mute_stub, :1105). NOT DONE: the mute stub runs from a cave. MutesSound
-//           is its decision, and the stub is written only in point builds (veil_fx.py:1002-1003, :1105).
+//           Stock: UNCONFIRMED.
+//   0x3DE0  setup_bindings' call, `e8 0b da ff ff` (:1095, checked at :937), rewired to a bind stub. Stock: CONFIRMED that the
+//           call is there and that its target is 0x1800017F0, which the export names register_context (Cat's name, "Bind", is
+//           his; the stock name is register_context). NOT DONE: a cave, and the bind stub binds the wall's own sub-node, whose
+//           identity is UNCONFIRMED.
+//   0x27D0  the wall's PLAYSOUNDNODE exec (:145, :614 mute_stub, :1105). Stock: the entry bytes `48 89 5c 24 08` are CONFIRMED
+//           (the export's function at VA 0x1800027D0 starts `48 89 5c 24 08 57`); that the function is the PLAYSOUNDNODE exec is
+//           UNCONFIRMED (the export names it read_context_variables: it copies the context's fields into the node and calls no
+//           sound routine by name). NOT DONE: the mute stub runs from a cave. MutesSound is its decision, and the stub is written
+//           only in point builds (veil_fx.py:1002-1003, :1105).
+// Cat claims, unconfirmed: the decision rules in this file (TakeToken, Decide, DecideWithPoint, the renew clock, MutesSound),
+// the token blocks' layout and the adopt window. They are his design. The stock listing has no code for them, so nothing
+// here confirms them against the game.
 //
 // H-WALL-b NOT DONE, besides the sites above (all of them: no node body or engine call is written here):
 //   - point_block (:700), the EnablePhysics node of a POINT wall: its wait, its fire, its sound carry-on and its charge-up
@@ -183,7 +197,8 @@ EnqueueResult EnqueueWallFx(std::uint64_t* queue, std::uint64_t ctx, std::uint64
 /// calls it from combat.cpp's veil group.
 void Register();
 
-/// The 6-byte check-and-patch of the global data length (0x5CC0): stock `mov eax,158h; ret` to `mov eax,160h; ret`.
+/// The 6-byte check-and-patch of the global data length (0x5CC0): Cat's `mov eax,158h; ret` (unconfirmed against the stock listing,
+/// see the Sites note above) to `mov eax,160h; ret`.
 nevr_checked_patch::Site GlobalLenSite();
 
 /// What one checked application of the length patch found and did. `found` is the six bytes the site held BEFORE any write
