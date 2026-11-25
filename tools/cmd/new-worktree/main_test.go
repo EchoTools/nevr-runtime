@@ -89,7 +89,7 @@ func TestCreatesTheWorktreeLockDescriptionAndLedgerRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ledgerHeader + "| .claude/worktrees/seat-a/12-slug (branch seat-a/12-slug) | seat-a | a test unit | when it lands on main or is abandoned |\n"
+	want := ledgerHeader + "| .claude/worktrees/seat-a/12-slug (branch seat-a/12-slug) | seat-a | a test unit | when it lands on origin/main or is abandoned |\n"
 	if string(row) != want {
 		t.Fatalf("ledger:\n%s\nwant:\n%s", row, want)
 	}
@@ -226,5 +226,108 @@ func TestExistingBranchIsRefusedBeforeTheLedgerIsWritten(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(ledger); string(got) != ledgerHeader {
 		t.Fatalf("ledger written for a refused worktree:\n%s", got)
+	}
+}
+
+// localRepo makes a checkout with no remote: its main has two commits, and the branch release/x points at the first.
+func localRepo(t *testing.T) (main, first string) {
+	t.Helper()
+	main = filepath.Join(t.TempDir(), "main")
+	runGit(t, filepath.Dir(main), "init", "-q", "-b", "main", main)
+	if err := os.WriteFile(filepath.Join(main, "f"), []byte("one"), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, main, "add", "f")
+	runGit(t, main, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "one")
+	first = runGit(t, main, "rev-parse", "HEAD")
+	runGit(t, main, "branch", "release/x")
+	if err := os.WriteFile(filepath.Join(main, "f"), []byte("two"), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, main, "-c", "commit.gpgsign=false", "commit", "-q", "-am", "two")
+	return main, first
+}
+
+// A local release-line base needs no fetch (there is no origin here), cuts the branch from that base rather than from main,
+// and names it in the lock reason and in the ledger row.
+func TestABaseThatIsALocalBranchIsCutFromItAndNamedNoFetch(t *testing.T) {
+	main, first := localRepo(t)
+	ledger := filepath.Join(t.TempDir(), "LEDGER.md")
+	if err := os.WriteFile(ledger, []byte(ledgerHeader), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := call(t, map[string]string{"REAP_LEDGER": ledger}, "-repo", main, "-base", "release/x", "seat-b/7-slug")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	wt := filepath.Join(main, ".claude", "worktrees", "seat-b", "7-slug")
+	if got := runGit(t, wt, "rev-parse", "HEAD"); got != first {
+		t.Fatalf("worktree HEAD %s is not release/x (%s), it is not cut from the base", got, first)
+	}
+	if got := runGit(t, main, "config", "branch.seat-b/7-slug.description"); got != "seat-b: delete when it lands on release/x or is abandoned" {
+		t.Fatalf("description %q does not name the base", got)
+	}
+	if list := runGit(t, main, "worktree", "list", "--porcelain"); !strings.Contains(list, "locked seat-b: delete when it lands on release/x or is abandoned") {
+		t.Fatalf("lock reason does not name the base:\n%s", list)
+	}
+	row, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(row), "| when it lands on release/x or is abandoned |") {
+		t.Fatalf("ledger row does not name the base:\n%s", row)
+	}
+}
+
+// An origin/<branch> base that exists only on the remote is fetched, then cut from: the commit check needs the fetched ref.
+func TestAnOriginBaseOnlyOnTheRemoteIsFetchedAndCutFrom(t *testing.T) {
+	main := repoWithOrigin(t)
+	origin := runGit(t, main, "remote", "get-url", "origin")
+	other := filepath.Join(t.TempDir(), "other")
+	runGit(t, filepath.Dir(other), "clone", "-q", origin, other)
+	runGit(t, other, "checkout", "-q", "-b", "rel")
+	if err := os.WriteFile(filepath.Join(other, "g"), []byte("y"), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, other, "add", "g")
+	runGit(t, other, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "rel")
+	runGit(t, other, "push", "-q", "origin", "rel")
+	want := runGit(t, other, "rev-parse", "HEAD")
+	if out, _ := exec.Command("git", "-C", main, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/rel").CombinedOutput(); len(out) != 0 {
+		t.Fatal("origin/rel is already fetched: the test must start from a base that exists only on the remote")
+	}
+	ledger := filepath.Join(t.TempDir(), "LEDGER.md")
+	if err := os.WriteFile(ledger, []byte(ledgerHeader), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := call(t, map[string]string{"REAP_LEDGER": ledger}, "-repo", main, "-base", "origin/rel", "seat-c/9-slug")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	wt := filepath.Join(main, ".claude", "worktrees", "seat-c", "9-slug")
+	if got := runGit(t, wt, "rev-parse", "HEAD"); got != want {
+		t.Fatalf("worktree HEAD %s is not origin/rel (%s)", got, want)
+	}
+}
+
+// A base that is not a commit of the repository is refused before the worktree, the branch or the ledger row is made.
+func TestABaseThatIsNotACommitIsRefusedBeforeAnyWrite(t *testing.T) {
+	main, _ := localRepo(t)
+	ledger := filepath.Join(t.TempDir(), "LEDGER.md")
+	if err := os.WriteFile(ledger, []byte(ledgerHeader), privateMode); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := call(t, map[string]string{"REAP_LEDGER": ledger}, "-repo", main, "-base", "no/such-base", "seat-b/8-slug")
+	if code != 1 || !strings.Contains(errs, "is not a commit of this repository") {
+		t.Fatalf("exit %d, stderr %q: want a refusal naming the base", code, errs)
+	}
+	if _, err := os.Lstat(filepath.Join(main, ".claude", "worktrees", "seat-b", "8-slug")); err == nil {
+		t.Fatal("a worktree was made for a refused base")
+	}
+	if row, _ := os.ReadFile(ledger); string(row) != ledgerHeader {
+		t.Fatalf("the ledger was written for a refused base:\n%s", row)
+	}
+	if out, _ := exec.Command("git", "-C", main, "show-ref", "--verify", "--quiet", "refs/heads/seat-b/8-slug").CombinedOutput(); len(out) != 0 {
+		t.Fatalf("a branch was made: %s", out)
 	}
 }

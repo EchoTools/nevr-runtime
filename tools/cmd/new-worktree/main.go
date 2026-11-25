@@ -1,10 +1,12 @@
 // Command new-worktree makes an agent's worktree and writes its ledger row, the steps of AGENTS.md "Branch lifecycle"
 // and "Ownership and cleanup" in one command.
 //
-//	new-worktree [-repo <checkout>] [-purpose <text>] <seat>/<slug>
+//	new-worktree [-repo <checkout>] [-base <rev>] [-purpose <text>] <seat>/<slug>
 //
-// It fetches origin main, then creates .claude/worktrees/<seat>/<slug> on the new branch <seat>/<slug> cut with
-// --no-track from origin/main, locks the worktree with the reason "<seat>: delete when it lands on main or is abandoned",
+// -base names the commit the branch is cut from (default origin/main; a local branch such as release/v6.20.0 is a base too, and
+// needs no fetch: only an origin/<branch> base fetches origin first). It creates .claude/worktrees/<seat>/<slug> on the new branch
+// <seat>/<slug>, cut with --no-track from -base, and locks the worktree with the reason "<seat>: delete when it lands on <base> or
+// is abandoned" (the base as given),
 // sets branch.<branch>.description to that reason, and appends one row (artifact, owner, purpose, remove-when) to the
 // ledger. The owner is the branch's first path component. The ledger is $REAP_LEDGER, else <work root>/LEDGER.md (the
 // work root is $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout) when REAP_LEDGER is unset or empty, made with its header
@@ -35,14 +37,14 @@ import (
 )
 
 const (
-	exitOK     = 0
-	exitFailed = 1
-	exitUsage  = 2
-	ledgerName = "LEDGER.md"
-	ledgerHead = "| artifact | owner | purpose | remove-when |\n|---|---|---|---|\n"
-	removeWhen = "when it lands on main or is abandoned"
-	dirMode    = 0o755
-	fileMode   = 0o644
+	exitOK           = 0
+	exitFailed       = 1
+	exitUsage        = 2
+	ledgerName       = "LEDGER.md"
+	ledgerHead       = "| artifact | owner | purpose | remove-when |\n|---|---|---|---|\n"
+	removeWhenSuffix = "or is abandoned"
+	dirMode          = 0o755
+	fileMode         = 0o644
 )
 
 // branchName is <seat>/<slug>: two path components. The seat is a word of letters, digits, underscore and hyphen (the
@@ -63,22 +65,23 @@ func execute(args []string, getenv func(string) string, stdout, stderr io.Writer
 	fl := flag.NewFlagSet("new-worktree", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	repo := fl.String("repo", ".", "a checkout of the repository")
+	base := fl.String("base", "origin/main", "the commit the branch is cut from: origin/main, or a local branch or commit (the release line)")
 	purpose := fl.String("purpose", "", "what the worktree is for (default: work on <branch>)")
 	if err := fl.Parse(args); err != nil {
 		return exitUsage
 	}
 	if fl.NArg() != 1 {
-		fmt.Fprintln(stderr, "new-worktree: usage: new-worktree [-repo dir] [-purpose text] <seat>/<slug>")
+		fmt.Fprintln(stderr, "new-worktree: usage: new-worktree [-repo dir] [-base rev] [-purpose text] <seat>/<slug>")
 		return exitUsage
 	}
-	if err := create(*repo, fl.Arg(0), *purpose, getenv, stdout); err != nil {
+	if err := create(*repo, fl.Arg(0), *purpose, *base, getenv, stdout); err != nil {
 		fmt.Fprintln(stderr, "new-worktree:", err)
 		return exitFailed
 	}
 	return exitOK
 }
 
-func create(repo, branch, purpose string, getenv func(string) string, stdout io.Writer) error {
+func create(repo, branch, purpose, base string, getenv func(string) string, stdout io.Writer) error {
 	if !branchName.MatchString(branch) {
 		return fmt.Errorf("%q is not <seat>/<slug> (a seat of letters, digits, '_' and '-', then a slug that may also hold '.')", branch)
 	}
@@ -99,6 +102,20 @@ func create(repo, branch, purpose string, getenv func(string) string, stdout io.
 	}
 	main := filepath.Dir(common)
 
+	if base == "" {
+		return errors.New("the base is empty: name a branch or commit with -base")
+	}
+	// An origin/<branch> base is fetched before it is checked: the branch may exist only on the remote yet.
+	remote, fromOrigin := strings.CutPrefix(base, "origin/")
+	if fromOrigin {
+		if _, err := git(main, "fetch", "origin", remote); err != nil {
+			return fmt.Errorf("fetch origin %s for the base: %w", remote, err)
+		}
+	}
+	if _, err := git(main, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
+		return fmt.Errorf("%q is not a commit of this repository: name a branch or commit with -base (for example origin/main or release/v6.20.0)", base)
+	}
+
 	if _, err := git(main, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		return fmt.Errorf("branch %s already exists", branch)
 	}
@@ -112,19 +129,19 @@ func create(repo, branch, purpose string, getenv func(string) string, stdout io.
 		return err
 	}
 
-	reason := seat + ": delete when it lands on main or is abandoned"
-	steps := [][]string{
-		{"fetch", "origin", "main"},
-		{"worktree", "add", "--no-track", "-b", branch, rel, "origin/main"},
-		{"worktree", "lock", "--reason", reason, rel},
-		{"config", "branch." + branch + ".description", reason},
-	}
+	reason := seat + ": delete when it lands on " + base + " " + removeWhenSuffix
+	var steps [][]string
+	steps = append(steps,
+		[]string{"worktree", "add", "--no-track", "-b", branch, rel, base},
+		[]string{"worktree", "lock", "--reason", reason, rel},
+		[]string{"config", "branch." + branch + ".description", reason},
+	)
 	for _, s := range steps {
 		if _, err := git(main, s...); err != nil {
 			return fmt.Errorf("%w (steps before this one are done: check `git worktree list`)", err)
 		}
 	}
-	row := fmt.Sprintf("| %s (branch %s) | %s | %s | %s |\n", rel, branch, seat, purpose, removeWhen)
+	row := fmt.Sprintf("| %s (branch %s) | %s | %s | when it lands on %s %s |\n", rel, branch, seat, purpose, base, removeWhenSuffix)
 	f, err := os.OpenFile(ledger, os.O_APPEND|os.O_WRONLY, fileMode)
 	if err == nil {
 		_, err = f.WriteString(row)

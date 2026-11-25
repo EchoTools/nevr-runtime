@@ -18,7 +18,7 @@ skill does not say for a seam.
 3. Load the skill the seam's kind names (`nevr-test-row` for any test, plus one of `nevr-combat-message`,
    `nevr-combat-rule`, `nevr-hook-bind`, `nevr-reconstruct`, `nevr-cat-removal`).
 4. Look each file up in `docs/standards/n-rules.md` (AGENTS.md "The N-rules index") and keep every rule it names.
-5. Your worktree is the path the seat's brief gives (the seat makes it with `just new-worktree`); do not make another.
+5. Your worktree is the path the seat's brief gives (the seat makes it with `just new-worktree -base <the brief's base> <seat>/<slug>`, for a release-line seam the release branch the brief names); do not make another.
 6. Size check: a seam marked L, or one whose files you cannot hold at once, is not built. Report it for a split.
 7. Documented practice first (AGENTS.md rule 1: a change that writes maps to a documented pattern). Every change starts from
    the documented pattern of the tool or field it touches: the tool's own manual, or its upstream best-practice guide. The
