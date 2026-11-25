@@ -34,3 +34,24 @@ func TestDiscoverFindsANewGoTestFileWithNoIndexEdit(t *testing.T) {
 		}
 	}
 }
+
+// A new pytest file under tools/tests is found from the tree: its id is pytest:<its stem>, and the file covers itself.
+// Red first: the discovery reads Go packages only.
+func TestDiscoverFindsANewPytestFileWithNoIndexEdit(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	dir := filepath.Join(root, "tools", "tests")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "test_fixture.py"), []byte("def test_fixture():\n    pass\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/tests/test_fixture.py"]; !slices.Contains(got, "pytest:test_fixture") {
+		t.Errorf("tools/tests/test_fixture.py is covered by %v, want pytest:test_fixture", got)
+	}
+}
