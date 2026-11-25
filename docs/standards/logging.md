@@ -26,8 +26,8 @@ how an agent triangulates a correct log line.
 
 - A binding ruleset for every `Log()` call in `src/` and `sdk/`, and in
   any future component that links `libnevr_core.a`.
-- A review gate: the "Hard Stops" table at the end of this document is
-  enforced. A log line that fails any check is rejected in review.
+- A review gate: a log line that departs from a "Hard Stops" row is a written debt row made in the same turn, not a block
+  (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5); a departure with no row is rejected in review.
 - A definition of what constitutes noise and what a log line
   SHALL carry to be actionable.
 - The single authority on log level usage in this project. If you are
@@ -40,7 +40,7 @@ how an agent triangulates a correct log line.
   a record carries (its tag, event, fields and message), not how to call
   the function. The record's shape and the structured call are ADR 0027
   (`docs/adr/0027-structured-logging.md`).
-- A style preference. The "Hard Stops" are not negotiable; they are the
+- A style preference. A "Hard Stops" departure is written debt, not an exception made silently (ADR 0051 rule 5); the rows are the
   mechanical difference between a log that diagnoses a problem and one
   that wastes the operator's time.
 - Optional for "debug prints" or "temporary" log lines. Every log line
@@ -815,8 +815,8 @@ structured call (ADR 0027) writes as its own key.
 
 ## Hard Stops
 
-These are enforced in code review. A change that introduces a log line
-failing any of these checks is rejected until the violation is fixed.
+A departure from one of these rows is a written debt row made in the same turn, not a block
+(`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5); a log line that departs from a row with no debt row is rejected in review.
 
 | Problem                                      | Why It's a Stop                   | Fix                                                   |
 | -------------------------------------------- | --------------------------------- | ----------------------------------------------------- |

@@ -45,11 +45,11 @@ feels risky":
    `CPP-MINGW-ADDENDUM` separator; "Commit and verification conventions" makes it
    required reading). Read it IN FULL before touching any
    `.cpp`/`.h`/`CMakeLists.txt`/`justfile`/preset. Its Hard-Stops table and "You must
-   NEVER" clauses are enforced constraints, not advice: no C-style casts; no
+   NEVER" clauses are constraints, not advice; a departure from one is a written debt row made in the same turn, not a block (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5): no C-style casts; no
    `catch(...)`; never throw across a DLL boundary; no I/O from DllMain; Ninja-only;
    vcpkg-manifest deps only; PE VERSIONINFO in every DLL; sign release DLLs. The
    addendum says `-Werror`; the MinGW targets apply it (see "Compiler warnings"
-   in the primer). A change that violates a Hard-Stop is rejected
+   in the primer). A change that departs from a Hard-Stop with no debt row is rejected
    regardless of whether it "works".
 2. **INVOKE THE `nevr-work` SKILL** (`.claude/skills/nevr-work/SKILL.md`) as your
    gate harness and walk it gate by gate: orient → measure/verify-first →

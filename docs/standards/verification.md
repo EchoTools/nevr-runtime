@@ -29,7 +29,8 @@ claim.
   rather than argued about.
 - A required procedure for adding any check to `just verify`: you must break it
   and watch it fail.
-- A review gate: the Hard Stops table at the end is enforced.
+- A review gate: a departure from a Hard Stops row is a written debt row made in the same turn, not a block
+  (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5); a departure with no row is rejected in review.
 
 ### This is NOT
 
@@ -169,7 +170,8 @@ only when the successor is a demonstrated superset.
 
 ## Hard Stops
 
-Enforced in review. A change that fails any of these is rejected until fixed.
+A departure from one of these rows is a written debt row made in the same turn, not a block
+(`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5); a change that departs from a row with no debt row is rejected in review.
 
 | Problem | Why it's a stop | Fix |
 | ------- | --------------- | --- |

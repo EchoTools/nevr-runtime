@@ -1129,7 +1129,7 @@ Everything an agent learns goes in this repository's tracked files, or nowhere. 
 - **Binary patches require prologue validation** — always check expected bytes before patching. Never blind-write.
 - **Hook functions need frequency analysis** — determine if a function is per-frame, per-tick, or per-event before adding Sleep/yield calls.
 - **Nothing from another project's patch is taken verbatim.** Before building an equivalent, reconstruct and analyze the patched code in the disassembly: every function the patch touches, its callers, and what each byte change does; design our implementation from that understanding, to this repo's standard (GOT hooks or checked patches, logs, failing-first tests, a prediction). Their address list says where to look; it is not the design.
-- **Prefer a hook to a byte patch.** Reconstruct the function from the disassembly, then replace or wrap it with a hook whose code says, in readable C++, what the original did and what we change. Where a hook would cost something measurable (a per-frame hot path, a call too frequent to detour), the exception is a full replacement of the containing function or a checked byte patch (`nevr_checked_patch`), and the commit message names the case, the reason and the measured numbers `docs/adr/0038-hot-path-rule.md` asks for.
+- **Prefer a hook to a byte patch.** Reconstruct the function from the disassembly, then replace or wrap it with a hook whose code says, in readable C++, what the original did and what we change. A function that the measurement in `docs/adr/0038-hot-path-rule.md` records at one or more calls per frame is hot: it is rebuilt as our own source with tests and installed as its one full replacement, never hooked and never byte-patched (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 3). For a site that is not hot, `docs/adr/0038-hot-path-rule.md` decides the form, and where a hot-path form is chosen the commit message names the case, the reason and the measured numbers that its decision 4 asks for.
 
 ## Dependencies
 
@@ -1200,7 +1200,7 @@ how an agent triangulates the correct path.
 - A guide to the toolchain decisions that make builds reproducible:
   vcpkg for dependencies, CMakePresets for configuration, justfile for
   orchestration.
-- A code-review gate: the "Code Review Hard Stops" table is enforced.
+- A code-review gate, where a departure from a "Code Review Hard Stops" row is a written debt row made in the same turn, not a block: `docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5.
 - Required context for every agent working on Windows-DLL compatibility or
   interception layers cross-compiled from Linux (game-compatibility shims,
   API-hooking layers, injected runtime patches).

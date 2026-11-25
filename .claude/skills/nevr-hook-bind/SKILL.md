@@ -15,12 +15,15 @@ a failed install at Warning itself. Never call MinHook, `DetourAttach` or a byte
 - **One owner** (ADR 0039, `docs/adr/0039-one-owner-per-game-behaviour.md`): before writing, grep the tree for the VA
   and the function's name (`git grep -n -i '<va without 0x>\|<name>' -- src`). If anything already hooks that
   address or decides that behaviour, the seam extends that owner or stops and reports; it never adds a second hook.
-- **Hot path** (ADR 0038, `docs/adr/0038-hot-path-rule.md`): find how often the function runs (its callers, whether
-  it is in a per-frame update). A per-frame or many-caller function needs the ADR's measurement before a hook is
-  chosen over a full replacement or a checked patch. A builder cannot measure (unit tests only): if the seam names no
-  measured numbers for a hot function, stop and report it.
-- **Observe, do not patch**: prefer a wrapper that calls the original and acts on its result to one that skips it. A
-  byte patch is the exception ADR 0038 names, written with the checked patch helper, never a blind write.
+- **Hot path** (ADR 0051 rule 3; the measurement is ADR 0038, `docs/adr/0038-hot-path-rule.md`): find how often the
+  function runs (its callers, whether it is in a per-frame update). A function the measurement records at one or more
+  calls per frame is hot: it is rebuilt as our own source with tests and installed as its one full replacement, and no
+  wrapper hook, code cave or byte patch goes on it (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`,
+  rule 3). A builder cannot measure (unit tests only): if the seam names no measured numbers for a function that may be
+  hot, stop and report it.
+- **Observe, do not patch**: prefer a wrapper that calls the original and acts on its result to one that skips it. On a
+  function that is not hot, a byte patch is allowed where ADR 0038 allows one, written with the checked patch helper, never
+  a blind write. On a hot function neither a wrapper nor a byte patch is installed (ADR 0051 rule 3).
 
 ## 2. Pin the target
 
