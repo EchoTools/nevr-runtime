@@ -3,7 +3,7 @@
 //
 // Unproven on J543/J608/J610 terms (B008 7l); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
 // for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
-// Source: /var/tmp/ecr/pm-small2/Disable/body.cpp, sha256 44329a5b539ed87a67fcc229d0c3e90584b98102cb428d1eea1565a5ce545789
+// Source: the nevr-giveyouup pm-small2 Disable body.cpp, sha256 44329a5b539ed87a67fcc229d0c3e90584b98102cb428d1eea1565a5ce545789
 // (sha256sum of the file). The sha256.txt beside it records the echovr.exe hash, not the body's; see the commit's Decisions.
 // Grade: unproven. Names are inferred from the code; no PDB exists for this module.
 //

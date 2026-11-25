@@ -2,10 +2,10 @@
 // 1806 bytes, RVA 0xCAF9B0; the image base is 0x140000000). A drone's per-frame attack: it leads the target and fires along
 // the drone's forward, once its timer reaches the interval. drone_observer_targets.h and dronefix.cpp name the same address.
 //
-// Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte for
-// byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
+// Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup. The body is the source plus its comment lines
+// only (the B008 7af marks; no code). ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it.
 // Source: the nevr-giveyouup pm-attack2 AttackTarget source, sha256 441e90be7ccb04bc9a9a596ef635e11b8e97e570ff3466eef0ef0e49cfb068da
-// (sha256sum of the file). Its sha256.txt records the echovr.exe hash, not the body's; see the commit's Decisions.
+// (sha256sum of the file). The committed body's sha256 is recorded in the commit message; its sha256.txt records the echovr.exe hash, not the body's.
 // The decision numbers in the test names are the numbers of the source's NOTES.md (its host test list, 31 decisions).
 //
 // Every game call is a fake that records each argument in its own vector. The body's objects are byte arrays laid out at the
@@ -607,8 +607,38 @@ TEST_F(AttackFixture, Decision06CompareExchangeWaitsForAnotherThreadsLock) {
   EXPECT_EQ(g_lock_at_actor_find[0], kTakenLockWord) << "the body holds the lock it took, after the holder released it";
 }
 
-// Decision 7, not tested (B008 7af): cannot be reached from the host model: no call sits between the paired checks, so no fake
-// can change the value.
+// Decision 7: the generation is equal under the lock. The first check (before the lock) sees the space's generation at 7, so the
+// body enters the lock path; the holder then stores the generation -1, which is the ref's generation, and releases the lock.
+// The recheck under the lock finds them equal and takes no lookup. The holder changes the generation after the body's first
+// check: the body reads that check straight after the Find stub returns, and the holder waits kHoldYields yields first.
+TEST_F(AttackFixture, Decision07GenerationEqualUnderTheLockSkipsTheLookup) {
+  constexpr std::uint32_t kHeldLockWord = 1u;  // what the holder stores
+  constexpr std::size_t kHoldYields = 1000;    // yields the holder makes before it changes the generation
+  std::promise<NodeRef*> ref_ready;
+  std::future<NodeRef*> ref_future = ref_ready.get_future();
+  std::promise<void> held;
+  std::future<void> held_future = held.get_future();
+  bool hooked = false;
+  g_on_find = [&](NodeRef* ref) {
+    hooked = true;
+    ref_ready.set_value(ref);
+    held_future.wait();  // the holder has stored the lock before the body reads it
+  };
+  std::thread holder([&] {
+    NodeRef* ref = ref_future.get();
+    if (ref == nullptr) return;  // the body never reached the Find stub
+    ref->lock = kHeldLockWord;   // another thread holds the lock
+    held.set_value();
+    for (std::size_t i = 0; i < kHoldYields; ++i) std::this_thread::yield();
+    Put<std::int64_t>(space_, kSpaceGenerationOffset, kNoGeneration);  // equal to the ref's generation
+    ref->lock = 0;               // the release
+  });
+  Run(kIndex);
+  if (!hooked) ref_ready.set_value(nullptr);  // let the holder finish when the Find stub was never reached
+  holder.join();
+  ASSERT_EQ(g_fwr_ref.size(), 1u) << "the body reaches FindComponentWithRef, then the lock path";
+  EXPECT_TRUE(g_asfa_space.empty()) << "the generation is equal under the lock: the body takes no lookup";
+}
 
 // Decision 8: slot A is 0xffff: RefInitialize runs once.
 TEST_F(AttackFixture, Decision08SlotAUnsetRunsRefInitialize) {
@@ -833,7 +863,7 @@ TEST_F(AttackFixture, Decision28InvalidCompAtUseLocksOnceAndDoesNotLead) {
 }
 
 // Decision 29: the lead. Velocity (3,4,0) with |v|^2 = 25 > 1 leads the target by half its unit velocity: aim (10.3, 0.4, 0).
-// Velocity (1,0,0) with |v|^2 = 1 is not > 1: no lead. A NaN velocity is not > 1: no lead.
+// Velocity (0,1,0) with |v|^2 = 1 is not > 1: no lead. A NaN velocity is not > 1: no lead.
 TEST_F(AttackFixture, Decision29LeadOnlyWhenSquaredSpeedIsAboveOne) {
   g_is_valid = 1;
   g_target_pos[0] = kLeadTargetX;
@@ -922,8 +952,9 @@ TEST_F(AttackFixture, EveryBitOfTheIndexSelectsItsRecord) {
 }
 
 // The calls get the body's own values: the 0x1e0 slot is called with the system and the target id; the 0x140198c40 call gets
-// the callback, the aux id and the default vector; the transforms get the target and the drone's own handle.
-TEST_F(AttackFixture, CallsGetTheRecordsOwnValuesInTheirOrder) {
+// the callback, the aux id and the default vector; the transforms get the target and the drone's own handle. The fakes record
+// each call in its own vector; no case here asserts the order between two calls.
+TEST_F(AttackFixture, CallsGetTheRecordsOwnValues) {
   Run(kIndex);
   ASSERT_EQ(g_gfn_callback.size(), 1u);
   EXPECT_EQ(g_gfn_callback[0], reinterpret_cast<void*>(&Fn_140467be0)) << "the callback is 0x140467be0";
