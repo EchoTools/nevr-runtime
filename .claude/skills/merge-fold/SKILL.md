@@ -74,7 +74,8 @@ ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch'
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
-b. `go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`.
+b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`
+   (not a recipe, so it is gated by hand; the gate is `build/go-tools/build-gate`, built by `just go-tools`).
    Every package prints `ok`, with no test skipped by name. The set includes `TestTheRepositoryMapCoversEveryTrackedFile`
    (every tracked file is in a component's files or none) and `TestTheRepositoryMapNamesRealTests` (stale rows, component
    directories, and names that exist: tests, targets, recipes, Go packages and pytest files). Neither reads a build tree,
@@ -89,10 +90,10 @@ c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -
    binary of its own, record `none` for that number.
 d. A batch that changes `patch/` or `src/runtime/CMakeLists.txt` also runs `python3 tools/verify_patch_source_inventory.py`
    (exit 0).
-e. The mingw build, through the shared slot wrapper, when step e calls for it. In the batch worktree,
+e. The mingw build, gated by its recipe (`tools/cmd/build-gate`), when step e calls for it. In the batch worktree,
    `just test-changed -n` (the plan only, it runs nothing) decides:
-   - exit 0, and its `N test(s), in this order:` line lists the id `build`: run `<work root>/slot-build.sh just build` in the
-     batch worktree; its exit 0 is required.
+   - exit 0, and its `N test(s), in this order:` line lists the id `build`: run `just build` (the recipe runs its compile through
+     the memory gate) in the batch worktree; its exit 0 is required.
    - exit 0, and that line does not list `build`: skip the build.
    - non-zero (the plan is unknown, for example a changed path with no map row: `tools/cmd/test-changed` exits 3): run the
      build the same way.
