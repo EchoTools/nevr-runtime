@@ -64,27 +64,24 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 ## 4. Gate, in the batch worktree
 
 The gate is the cheap set: patch-id equal, commit-evidence, the
-four Go packages, the host smoke and the mingw build that step e calls for (step e). One test function of `internal/testmap`, the coverage check named in step b, is
-carved out of the gate until the build host regenerates `tools/test_map/`; the batch record names the files it leaves
-uncovered. The carve-out exists because pieces reach the fold without their own map rows: AGENTS.md "Builds" requires a
-branch to commit the rows for the files it adds, and a piece that did not is the case the carve-out covers. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
+four Go packages, the host smoke and the mingw build that step e calls for (step e). The four packages include the coverage
+check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
+without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
+files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
 periodically (section 5). `just test-changed` is not the fold gate either: the fold reads only the plan's `build` id from it (step e), and its other
 ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
-b. `go -C tools test -count=1 -skip '^TestTheRepositoryMapCoversEveryTrackedFile$' ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`.
-   Every package prints `ok`. The `-skip` takes out only `TestTheRepositoryMapCoversEveryTrackedFile`, the coverage check
-   of every tracked file against the map. The names checks of the map (stale rows, component directories, and names that
-   exist: tests, targets, recipes, Go packages and pytest files) are in `TestTheRepositoryMapNamesRealTests` and stay in
-   the gate. Reason: the rows are a periodic build-host job (section 5), and a fold must not force a build of the map
-   trees. The carve-out ends when the build host has regenerated `tools/test_map/` on the release line; the `-skip` is
-   then removed. Record it, which is not a gate command: its exit code goes in the batch record and does not make the
-   batch RED. It reports the uncovered files on this tree: `go -C tools test -count=1 -run '^TestTheRepositoryMapCoversEveryTrackedFile$' ./internal/testmap`,
-   its exit code, and each `tracked file ... is in neither files nor none` line. Those lines are the uncovered files the
-   batch record names. When the carve-out ends (the `-skip` is removed), a piece that adds a tracked file must already
-   carry its own rows (AGENTS.md "Builds"); a piece without them is RED and goes back to its foreman.
+b. `go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home`.
+   Every package prints `ok`, with no test skipped by name. The set includes `TestTheRepositoryMapCoversEveryTrackedFile`
+   (every tracked file is in a component's files or none) and `TestTheRepositoryMapNamesRealTests` (stale rows, component
+   directories, and names that exist: tests, targets, recipes, Go packages and pytest files). Neither reads a build tree,
+   so the gate runs in the batch worktree with no `-trees` argument. A failing line `tracked file ... is in neither files
+   nor none` names a tracked file the piece adds or moves without its rows: the piece is RED and goes back to its
+   foreman, which commits the rows from `just test-map` on its own branch (AGENTS.md "Builds"). The fold never runs
+   `just test-map` to repair it (section 5). A red line here is the batch's evidence; it is recorded with the exit code.
 c. Host smoke, in the batch worktree, before the fast-forward: `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`.
    Exit 0 is required. Record three numbers: the native test binaries that exit 0, the ones that exit non-zero (required:
    0), and the test count the piece's own binary reports, read from that binary's output header before its
@@ -102,15 +99,17 @@ e. The mingw build, through the shared slot wrapper, when step e calls for it. I
    A piece that changes a Windows-only translation unit, a PC binding, is otherwise never compiled before it folds.
 
 Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
-stop. Do not fold. A non-zero exit of the `-n` command is not RED: it only decides that the build runs. The record run of
-step b is not one of those gate commands; section 8 records its exit.
+stop. Do not fold. A non-zero exit of the `-n` command is not RED: it only decides that the build runs. The coverage and
+names checks are part of gate b, so a red there is RED like any other gate exit.
 
 ## 5. Map rows
 
 A fold writes no map rows and runs no `just test-map`. The rows under `tools/test_map/` are regenerated periodically, on
 the build host, from the build trees (the reason is in section 4). A piece that adds tests commits its own rows, and its
-review reads them. Rows that are stale between regenerations are accepted: the host smoke proves the code. A red
-`just test-map -check` is a row finding for the next regeneration, not a fold stop, and the batch record names it.
+review reads them. A row the coverage or names checks of step 4b find wrong (an uncovered tracked file, a stale name) is a
+red at step 4b: the piece's own rows fix it, and the fold does not. Rows that drift without tripping those checks are
+accepted until the next regeneration: the host smoke proves the code. A red `just test-map -check` is a row finding for
+that regeneration, not a fold stop, and the batch record names it.
 
 ## 6. Review, when the content is new
 
@@ -139,7 +138,7 @@ review reads them. Rows that are stale between regenerations are accepted: the h
 
 - `<work root>/batches/NNN/BATCH.md`: the base tip `PREV`, the tip, the piece and its verdict line, the gate with every
   exit code, the backup ref, the host smoke numbers of step 4c. A red batch records the verdict and the failing command.
-  The record run of step 4b: its exit code (marked as not a gate exit) and each uncovered file it names, one per line.
+  The step 4b output: its exit code and each `tracked file ... is in neither files nor none` line, one per line, when there is one.
 - One line in `<work root>/batches/ramp.jsonl`: `batch`, `pieces`, `verdict`, `folded_at`, `release_tip_before`,
   `release_tip_after`, `backup_ref`, `conflicts` (`count` and `files`), `smoke`. A red batch sets `backup_ref` to null.
 - The ledger row, updated to `REMOVED` (step 7.5).
@@ -159,7 +158,7 @@ review reads them. Rows that are stale between regenerations are accepted: the h
 - [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run.
 - [ ] Patch-id equal (or the fold is a fast-forward at the piece).
 - [ ] commit-evidence, the four Go packages, the host smoke and the mingw build that step 4e calls for: exit 0, each printed, with the binary counts of step 4c.
-- [ ] The step 4b record run: its exit and the uncovered files it names are in the batch record (not a gate).
+- [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.
 - [ ] `verify_patch_source_inventory.py` exit 0 when `patch/` or the runtime CMake list changed.
 - [ ] The fold writes no map rows (section 5).
 - [ ] New content (a skill, a document or a rule this seat writes) has a fresh review ending in MERGE on the tip.
