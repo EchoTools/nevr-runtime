@@ -1,8 +1,14 @@
 // Grade: REVIEW, not proven (masked 0.7077; nevr-pm cites 0.708; strict 0.685), ruling nevr-pm J420 (standing). B008 row 7z.
 // Unproven on J543/J608/J610 terms; the proof of the whole body is owed as nevr-pm B008 row 7z (v6.21.0). Its PC binding is debt too: the radius
 // test at PC RVA 0xd6dcc6 is replaced by a full reconstruction only at cutover (ADR 0038 and 0051 rule 3; never a code cave).
-// The decisions the header and comments state (1: the radius; 2: the ordered lerp; 3: the balance lookup; 4: main thread or queue) map to
-// the cases named in the commit message. Decision 2's NaN case and decision 3's lock-set case are added by that commit.
+// The decisions the body's header and comments state, and the cases of this file that test each:
+// 1, the radius: DistanceEqualToRadiusIsOutside, AreaCenterIsBubbleBodyPosition, InsideHealsOutsideStopsInBodyOrder.
+// 2, the ordered lerp: TimeToMaxLerpBeforeMaxScalesTheHeal, TimeToMaxAtMaxDoesNotLerp, InfiniteTimeToMaxAtMaxDoesNotLerp,
+//    TimerPastMaxDoesNotLerp, Decision2NaNTimerLerpsBecauseTheCompareIsOrdered.
+// 3, the balance lookup: Decision3LockSetFallsBackToConfigForEveryFlag (lock set). With the lock clear, the fixture's default,
+//    the flag cases (FourFlagsAllOnRaycastOccludedSkipsAfterFourRays, ThreeFlagsOnRaysAreNotRunAndHealProceeds,
+//    BalanceFlagsAskTheirDefaultOfZero) run, and no case asserts that the table, not the config, answered.
+// 4, main thread or queue: NotMainThreadQueuesAddInsteadOfCalling.
 // cr15_net_heal_bubble_cs_update_active_heal_bubble_test: the REVIEW-grade body of
 // NRadEngine::NRadGame::CR15NetHealBubbleCS::UpdateActiveHealBubble (src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp),
 // run on fake objects. The body is included, not linked. Every out-of-line member the body calls and does not define is defined
