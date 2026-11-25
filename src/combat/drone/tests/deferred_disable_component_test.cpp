@@ -4,7 +4,9 @@
 // Unproven on J543/J608/J610 terms (B008 7l); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
 // for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
 // Source: the nevr-giveyouup pm-small2 Disable body.cpp, sha256 44329a5b539ed87a67fcc229d0c3e90584b98102cb428d1eea1565a5ce545789
-// (sha256sum of the file). The sha256.txt beside it records the echovr.exe hash, not the body's; see the commit's Decisions.
+// (sha256sum of the file). The sha256.txt beside it records two hashes (cat sha256.txt): the body's, the sha256 above, on
+// its `body.cpp (this body)` line, and that of the echovr.exe the body was read from,
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043.
 // Grade: unproven. Names are inferred from the code; no PDB exists for this module.
 //
 // Every game call is a fake that records each argument in its own vector, so no case can read one argument through another.

@@ -6,7 +6,9 @@
 // for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it), so the B008 7af
 // marks for the decisions not tested are in this file: the retry mark beside decision 6, the decision 15 mark among the cases.
 // Source: the nevr-giveyouup pm-attack2 AttackTarget source, sha256 441e90be7ccb04bc9a9a596ef635e11b8e97e570ff3466eef0ef0e49cfb068da
-// (sha256sum of the file). The committed body's sha256 is recorded in the commit message; its sha256.txt records the echovr.exe hash, not the body's.
+// (sha256sum of the file). Its sha256.txt records two hashes (cat sha256.txt): the body's, the sha256 above, on its
+// `body.cpp (this body)` line, and that of the echovr.exe the body was read from,
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043.
 // The decision numbers in the test names are the numbers of the source's NOTES.md (its host test list, 31 decisions).
 //
 // Every game call is a fake that records each argument in its own vector. The body's objects are byte arrays laid out at the

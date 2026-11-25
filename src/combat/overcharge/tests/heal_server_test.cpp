@@ -6,7 +6,9 @@
 // The body's function-style casts (heal_server.cpp:44, 45 and 54) stay as they are: B008 row 7al. The proven replacement lands
 // in v6.21.0 (nevr-pm B008 row 7z (v6.21.0)).
 // Source: the nevr-giveyouup pm-small2 Heal source, sha256 d9b06a6a9a0d50437d1d9dd20dd29221cc7eea65905dca5282756a8ea47dbeca
-// (sha256sum of the file). Its sha256.txt records the echovr.exe hash, not the body's; see the commit's Decisions.
+// (sha256sum of the file). Its sha256.txt records two hashes (cat sha256.txt): the body's, the sha256 above, on its
+// `body.cpp (this body)` line, and that of the echovr.exe the body was read from,
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043.
 // Grade: unproven. The body's name in revault (ProcessEquipmentChange) does not match its code; this file keeps the body's
 // name, Heal, and the stem heal_server follows powerboost.cpp's name for the same address (HealServer).
 //

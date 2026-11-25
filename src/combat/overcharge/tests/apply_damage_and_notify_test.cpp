@@ -5,7 +5,9 @@
 // Unproven on J543/J608/J610 terms (B008 7l); the faked callees (the two chunks) are B008 7ae; reconstruction from nevr-giveyouup, body unchanged. The body is kept byte for byte
 // (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
 // Source: the nevr-giveyouup pm-small3 ApplyDamageAndNotify source, sha256 a8bf711b9a72267f22b574c139f1e46662199700fe7c26971d8156d4fa2acdba
-// (sha256sum of the file). Its sha256.txt records the echovr.exe hash, not the body's; see the commit's Decisions.
+// (sha256sum of the file). Its sha256.txt records the body's hash (cat sha256.txt: the sha256 above, on its `body.cpp` line)
+// and that of the echovr.exe the body was read from,
+// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, with the hash of the source's NOTES.md.
 // The decision numbers in the test names are those of the source's NOTES.md (decisions 1 and 2, with cases 1a, 1b, 2a, 2b, and 3).
 //
 // Every chunk fake records each argument in its own vector. The objects are byte arrays laid out at the offsets the body reads.
