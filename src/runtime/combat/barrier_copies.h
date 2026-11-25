@@ -22,25 +22,35 @@
 // assembled by hand wrong. The patch is applied only through the script hook table (the owner rule, the check before any
 // write, Rule 6 on a refusal), never by a write at a fixed address at boot.
 //
-// NOT ported (PLAN-v7 section 16, row "b87ba203 copies 0x64F1"): the call at 0x64F1 that replaces the param node's Execute
-// (`call 0x22A0`, veil_fx.py:468, checked at :477) with the use-counter stub (veil_fx.py:471-483), which bumps the record
-// VeilNet watches (0x2104D00 + 0x200 for the smoke copy, + 0x280 for NEUTRON, veil_fx.py:521). The stub has to run from
-// executable memory outside the copy's image (a new section, veil_fx.py:471-483 add_section): a code cave, and the
-// checked-patch route carries no pattern for one. Until that is in, VeilNet counts no use of either copy through this
-// path, and the copies' use-counter behaviour is not reproduced.
+// The use counter (PLAN-v7 section 16, row "b87ba203 copies 0x64F1"; B008 7ak): Cat's stub replaces the body's call
+// `call 0x22A0` at 0x64F1 (veil_fx.py:468, checked at :477) and bumps the record VeilNet watches (the EC page's kVeilUse,
+// 0x2104F00 from echovr.exe's base, the cell veilnet.cpp's USE_COUNTER_RVA names; veil_fx.py:521 gives it as 0x2104D00 +
+// 0x200). Cat's stub has to run from executable memory outside the copy's image (a code cave), and no checked-patch pattern
+// covers one. This tree does not add a cave: it hooks the send itself, through the script hook table (kSendRva below), so
+// the count is made in the send's detour. The send is the body's only call of 0x1800022A0 (the stock listing has one call
+// of that address, at 0x1800064F1), and that call comes after both of the body's abort tests, so an aborted use is not
+// counted. NEUTRON's counter (the point record, 0x2104F80) is not counted here.
 //
 // Hot path (ADR 0038 rule 3): each site is an immediate or a flag byte inside a node that runs per node execution. A
 // checked patch adds no instruction and no call, so it adds nothing to any call the game makes; the added time is 0 by
 // construction, and no call-rate measurement was taken for it (the run of this change is unit tests only).
+// The send's row (kSendRva) is a detour: it adds one call and one atomic increment to each send of the UMBRAL VEIL copy.
+// The send is reached from the body's dispatch for node type 0xD11498F0, once per execution of that node. Whether that
+// node runs per frame or once per use is NOT MEASURED (no live run; B008 7ap). This is debt, not a gate: it ends when the call
+// frequency is measured (owner: the numbers from Andrew's live run with the perf probe). If the send runs one or more times
+// per frame, this detour becomes the send's one full replacement under ADR 0038.
 //
-// Registration: Register() adds the six value rows (two copies, three sites each) to the script hook table at boot; the
-// table applies a copy's rows when that copy loads, after its setup_bindings and only when every row's bytes are the
-// ones above (nevr_script_hooks::OnLoaded). combat.cpp calls Register once, in the veil group (W-REG owns that call).
-// Nothing is put back when a copy is freed: the copy's image goes with it.
+// Registration: Register() adds the six value rows (two copies, three sites each) and the send's one hook row (the
+// UMBRAL VEIL copy) to the script hook table at boot; the table applies a copy's rows when that copy loads, after its
+// setup_bindings and only when every row's bytes are the ones above (nevr_script_hooks::OnLoaded). combat.cpp calls
+// Register once, in the veil group (W-REG owns that call). A copy that is freed has its hooks removed; its patches are not
+// put back (the image goes with the copy).
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+
+#include "runtime/patch/ec_rules.h"
 
 namespace nevr_combat::barrier_copies {
 
@@ -88,11 +98,36 @@ inline constexpr std::array<std::uint8_t, kParamSymbolLen> kPointParamSymbol = P
 /// The six rows' count (two copies x three sites).
 inline constexpr std::size_t kRowCount = 6;
 
-/// Adds the six value rows to the script hook table. Once per process: a second call does nothing.
+/// The send (SendCustomParams): the stock DLL's function at 0x1800022A0 (`int64 (CustomParamBlock* p, Node* node)`, the
+/// body's one call, NOTES.md "Callee"). kSendBytes are its first 18 bytes, 0x1800022A0..0x1800022B1, read from the shipped
+/// stock DLL (sha256 c24170ec292ae30d8d8923348b2dbbf9bd4db4bf79d3f922623bb0d2e1129a2b); the row is refused if the copy's
+/// bytes differ. The copy's bytes are not read on a device (the copies are made there).
+inline constexpr std::uint32_t kSendRva = 0x22A0;
+inline constexpr std::uint8_t kSendBytes[18] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20,
+                                                0x48, 0x83, 0x7a, 0x18, 0x00, 0x48, 0x8b, 0xda};
+
+/// The veil use counter: the EC page's kVeilUse, a LONG (veilnet.cpp USE_COUNTER_RVA, its static_assert 0x2104f00).
+inline constexpr std::uint32_t kVeilUseRva = nevr_ec::kPageRva + nevr_ec::kVeilUse;
+
+/// The send's type: the block and the node are passed through unchanged.
+using SendFn = std::int64_t (*)(void* block, void* node);
+
+/// One veil use: adds one to the counter at `counter` (an atomic increment), then calls `original` with the block and node it
+/// was given and returns its result. The send's detour is this, with the game's counter and the trampoline.
+std::int64_t CountedSend(volatile std::int32_t* counter, SendFn original, void* block, void* node);
+
+/// The number of hook rows Register adds (the send, for the UMBRAL VEIL copy).
+inline constexpr std::size_t kHookCount = 1;
+
+/// Adds the hook row and the six value rows to the script hook table. Once per process: a second call does nothing.
 void Register();
 
 #ifdef NEVR_TEST_HOOKS
 void ResetForTest();
+/// Tests only: runs the send's installed detour with `counter` and `original` in place of the game's, and returns its result.
+std::int64_t CallUseHookForTest(volatile std::int32_t* counter, SendFn original, void* block, void* node);
+/// Tests only: the counter the detour bumps, as Register set it.
+volatile std::int32_t* UseCounterForTest();
 #endif
 
 }  // namespace nevr_combat::barrier_copies

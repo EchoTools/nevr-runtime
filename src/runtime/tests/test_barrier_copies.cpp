@@ -1,10 +1,11 @@
-// #2242 (H-BARR): the barrier copies' value sites (runtime/combat/barrier_copies.h), through the script hook table
-// (runtime/hook/script_hooks.h) on a fake copy image. The image is one RWX allocation holding the stock bytes at each
-// site, so OnLoaded runs the production path: the rows are checked, then the bytes are written by Apply and ProcessMemcpy.
+// #2242 (H-BARR): the barrier copies' value sites and the send's use-counter row (runtime/combat/barrier_copies.h), through
+// the script hook table (runtime/hook/script_hooks.h) on a fake copy image. The image is one RWX allocation holding the
+// stock bytes at each site, so OnLoaded runs the production path: the rows are checked, then the hook is installed through
+// PatchDetour and the bytes are written by Apply and ProcessMemcpy.
 //
 // NOT shown by these tests: that the shipped copy's bytes are the ones the constants name (the copies are made on the
-// device from the player's stock barrier, and no game bytes are in the repo), and the use counter, which the code site
-// 0x64F1 bumps and is not ported (barrier_copies.h, "NOT ported").
+// device from the player's stock barrier, and no game bytes are in the repo), that the send's counter reaches VeilNet's
+// watcher in a running game (no live run), and the body's own abort paths (the body is not in this tree; barrier_copies.h).
 
 #include <gtest/gtest.h>
 
@@ -17,9 +18,11 @@
 #include <string>
 #include <vector>
 
+#include "core/hooking.h"
 #include "core/logging.h"
 #include "runtime/combat/barrier_copies.h"
 #include "runtime/hook/script_hooks.h"
+#include "runtime/patch/ec_rules.h"
 
 namespace {
 
@@ -51,6 +54,12 @@ constexpr std::uint8_t kChangedShow[5] = {0xc6, 0x44, 0x24, 0x48, 0x02};
 // The param symbol after the marker is written: the UMBRAL VEIL's "SMOK" and NEUTRON's "POIN", little-endian.
 constexpr std::uint8_t kParamSmokeBytes[8] = {0x48, 0xc7, 0x45, 0xd7, 0x4b, 0x4f, 0x4d, 0x53};
 constexpr std::uint8_t kParamPointBytes[8] = {0x48, 0xc7, 0x45, 0xd7, 0x50, 0x4f, 0x49, 0x4e};
+// The send's first 18 bytes in the shipped stock DLL (0x1800022A0..0x1800022B1, sha256 c24170ec...). A separate home
+// for the same bytes as barrier_copies.h kSendBytes: the test below ties the two.
+constexpr std::uint8_t kCalleeStock[18] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20,
+                                           0x48, 0x83, 0x7a, 0x18, 0x00, 0x48, 0x8b, 0xda};
+// The send's address in the shipped DLL: a literal here, not bc::kSendRva, so a moved row cannot move the fake with it.
+constexpr std::uint32_t kCalleeRvaInDll = 0x22A0;
 
 // A copy image: committed, executable and writable, with the stock bytes at each site.
 class FakeCopy {
@@ -60,6 +69,7 @@ class FakeCopy {
     std::memcpy(base_ + bc::kParamSymbolRva, kParamStock, sizeof kParamStock);
     std::memcpy(base_ + bc::kPrimingShowRvaA, kShowOnBytes, sizeof kShowOnBytes);
     std::memcpy(base_ + bc::kPrimingShowRvaB, kShowOnBytes, sizeof kShowOnBytes);
+    std::memcpy(base_ + kCalleeRvaInDll, kCalleeStock, sizeof kCalleeStock);
   }
   ~FakeCopy() { VirtualFree(base_, 0, MEM_RELEASE); }
   std::uint8_t* base() const { return base_; }
@@ -77,6 +87,7 @@ class BarrierCopies : public ::testing::Test {
     g_logged.clear();
     g_levels.clear();
     SetBootLogSink(&CaptureLog);
+    ASSERT_TRUE(Hooking::Initialize());  // MinHook: the send's row installs through PatchDetour
     bc::Register();
   }
   void TearDown() override {
@@ -89,6 +100,13 @@ class BarrierCopies : public ::testing::Test {
 TEST_F(BarrierCopies, RegistersOnceAndLogsTheRegistrationOnce) {
   bc::Register();  // a second call does nothing
   EXPECT_EQ(Count("barrier copies fix registered", EchoVR::LogLevel::Info), 1);
+  EXPECT_EQ(Count("hooks=1 patches=6", EchoVR::LogLevel::Info), 1);
+}
+
+TEST_F(BarrierCopies, TheUseCounterIsTheVeilCellInTheGameExecutable) {
+  // Register points the counter at echovr.exe's kVeilUse cell: the image base plus the send's counter RVA.
+  const auto exe = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+  EXPECT_EQ(reinterpret_cast<std::uintptr_t>(bc::UseCounterForTest()), exe + bc::kVeilUseRva);
 }
 
 TEST_F(BarrierCopies, UmbralVeilCopyLoadsWithItsMarkerAndNoPrimingHologram) {
@@ -147,6 +165,130 @@ TEST_F(BarrierCopies, AChangedSiteRefusesEveryPatchAndWritesNothing) {
   EXPECT_TRUE(named);
   EXPECT_EQ(Count("script hooks installed", EchoVR::LogLevel::Info), 0);
   sh::OnUnloading(bc::kSmokeScript, copy.base());
+}
+
+TEST_F(BarrierCopies, UmbralVeilCopyHooksTheSendOnItsOwnLoadAndCountsIt) {
+  FakeCopy copy;
+  sh::OnLoaded(bc::kSmokeScript, copy.base());
+  // The row installed: MinHook has written its jump over the send's prologue, so the stock bytes are gone there.
+  EXPECT_NE(std::memcmp(copy.At(kCalleeRvaInDll), kCalleeStock, sizeof kCalleeStock), 0);
+  // One hook and no slot or pin, with the three patches (the table's one installed line for the copy).
+  EXPECT_EQ(Count("hooks=1 slots=0 pins=0 patches=3", EchoVR::LogLevel::Info), 1);
+  sh::OnUnloading(bc::kSmokeScript, copy.base());
+  // The send is put back when the copy is freed: its stock bytes return.
+  EXPECT_EQ(std::memcmp(copy.At(kCalleeRvaInDll), kCalleeStock, sizeof kCalleeStock), 0);
+}
+
+TEST_F(BarrierCopies, AChangedSendRefusesTheCountAndTheCopyRunsStock) {
+  FakeCopy copy;
+  copy.At(kCalleeRvaInDll)[0] = 0x49;  // the first byte of the send differs from the shipped DLL's
+  sh::OnLoaded(bc::kSmokeScript, copy.base());
+
+  // Rule 6: the send's row is named with its address, and the copy's other rows are refused with it.
+  EXPECT_EQ(Count("hook not installed", EchoVR::LogLevel::Warning), 1);
+  EXPECT_EQ(Count("script hooks refused", EchoVR::LogLevel::Warning), 1);
+  EXPECT_EQ(copy.At(kCalleeRvaInDll)[0], 0x49);  // nothing is written at the send
+  EXPECT_EQ(std::memcmp(copy.At(bc::kParamSymbolRva), kParamStock, sizeof kParamStock), 0);
+  sh::OnUnloading(bc::kSmokeScript, copy.base());
+}
+
+TEST_F(BarrierCopies, TheStockBarrierSendIsNotHooked) {
+  // Guards the row's key: the energy barrier (the stock script) runs the same send with no marker, and no veil counts there.
+  FakeCopy copy;
+  sh::OnLoaded(kStockBarrier, copy.base());
+  EXPECT_EQ(std::memcmp(copy.At(kCalleeRvaInDll), kCalleeStock, sizeof kCalleeStock), 0);
+  sh::OnUnloading(kStockBarrier, copy.base());
+}
+
+TEST_F(BarrierCopies, TheSendRowBytesAreTheShippedDllsBytes) {
+  // One number, two homes: the header's kSendBytes and the test's kCalleeStock are the same 18 bytes.
+  EXPECT_EQ(std::memcmp(bc::kSendBytes, kCalleeStock, sizeof kCalleeStock), 0);
+  EXPECT_EQ(bc::kSendRva, 0x22A0u);
+}
+
+void* g_seen_block = nullptr;
+void* g_seen_node = nullptr;
+int g_send_calls = 0;
+std::int64_t g_send_result = 0;
+// The counter the fake reads when it is called (the test sets it): the count a send sees is the count after the bump.
+volatile std::int32_t* g_fake_counter = nullptr;
+std::int32_t g_count_seen = -1;
+std::int64_t FakeSend(void* block, void* node) {
+  g_seen_block = block;
+  g_seen_node = node;
+  g_count_seen = (g_fake_counter != nullptr) ? *g_fake_counter : -1;
+  ++g_send_calls;
+  return g_send_result;
+}
+
+TEST(VeilUseCounter, OneVeilUseBumpsTheCountExactlyOnce) {
+  std::int32_t count = 41;  // not 0: an increment reads as one more, not as a first use
+  alignas(8) std::uint8_t block[0x50] = {};
+  alignas(8) std::uint8_t node[0x80] = {};
+  g_send_calls = 0;
+  g_send_result = 0;
+  g_fake_counter = &count;
+  g_count_seen = -1;
+  bc::CountedSend(&count, &FakeSend, block, node);
+  EXPECT_EQ(count, 42);
+  EXPECT_EQ(g_send_calls, 1);
+  // The bump is made before the send is called (the watcher sees the use as the send starts).
+  EXPECT_EQ(g_count_seen, 42);
+  g_fake_counter = nullptr;
+}
+
+TEST(VeilUseCounter, TwoVeilUsesBumpTheCountTwice) {
+  std::int32_t count = 0;
+  alignas(8) std::uint8_t block[0x50] = {};
+  alignas(8) std::uint8_t node[0x80] = {};
+  g_send_calls = 0;
+  g_send_result = 0;
+  bc::CountedSend(&count, &FakeSend, block, node);
+  bc::CountedSend(&count, &FakeSend, block, node);
+  EXPECT_EQ(count, 2);
+  EXPECT_EQ(g_send_calls, 2);
+}
+
+TEST(VeilUseCounter, TheBlockAndNodeReachTheSendAndItsResultComesBack) {
+  // D6' and D6'' of the body's NOTES, at the send: the block and the node pass through unchanged, and the send's
+  // return (0x1234, and -5) is returned unchanged. The fake records its own arguments.
+  std::int32_t count = 0;
+  alignas(8) std::uint8_t block[0x50] = {};
+  alignas(8) std::uint8_t node[0x80] = {};
+  g_seen_block = nullptr;
+  g_seen_node = nullptr;
+  g_send_result = 0x1234;
+  EXPECT_EQ(bc::CountedSend(&count, &FakeSend, block, node), 0x1234);
+  EXPECT_EQ(g_seen_block, static_cast<void*>(block));
+  EXPECT_EQ(g_seen_node, static_cast<void*>(node));
+  g_send_result = -5;
+  EXPECT_EQ(bc::CountedSend(&count, &FakeSend, block, node), -5);
+}
+
+TEST(VeilUseCounter, TheCounterIsTheCellVeilNetWatches) {
+  // The EC page's veil use counter (veilnet.cpp USE_COUNTER_RVA = 0x2104f00, its static_assert): one home is ec_rules.h.
+  EXPECT_EQ(bc::kVeilUseRva, 0x2104F00u);
+  EXPECT_EQ(bc::kVeilUseRva, nevr_ec::kPageRva + nevr_ec::kVeilUse);
+}
+
+TEST(VeilUseCounter, TheInstalledSendHookCountsOnceAndForwardsTheArguments) {
+  // The detour itself (the row's detour, run with a fake counter and a fake send in place of the game's).
+  std::int32_t count = 7;
+  alignas(8) std::uint8_t block[0x50] = {};
+  alignas(8) std::uint8_t node[0x80] = {};
+  g_send_calls = 0;
+  g_send_result = 0x55;
+  g_seen_block = nullptr;
+  g_seen_node = nullptr;
+  g_fake_counter = &count;
+  g_count_seen = -1;
+  EXPECT_EQ(bc::CallUseHookForTest(&count, &FakeSend, block, node), 0x55);
+  g_fake_counter = nullptr;
+  EXPECT_EQ(count, 8);
+  EXPECT_EQ(g_count_seen, 8);
+  EXPECT_EQ(g_send_calls, 1);
+  EXPECT_EQ(g_seen_block, static_cast<void*>(block));
+  EXPECT_EQ(g_seen_node, static_cast<void*>(node));
 }
 
 }  // namespace
