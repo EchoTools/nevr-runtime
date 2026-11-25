@@ -1,4 +1,5 @@
 {"component":"src/combat/drone","dir":"src/combat/drone"}
+{"file":"src/combat/drone/attack_target.cpp","tests":["gtest:test_attack_target","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/deferred_disable_component.cpp","tests":["gtest:test_deferred_disable_component","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/deferred_enable_component.cpp","tests":["gtest:test_deferred_enable_component","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_follow_targets.h","tests":["gtest:test_drone_follow_targets","gtest:test_follow_player_update","go:internal/runtimebindings","pytest:test_werror_live"]}
