@@ -1,7 +1,7 @@
 {"component":"src/combat/tests","dir":"src/combat/tests"}
 {"file":"src/combat/tests/body_coexistence_test.cmake","tests":["gtest:test_body_coexistence","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/body_coexistence_test.cpp","tests":["gtest:test_body_coexistence","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/tests/combat_host_fake.h","tests":["gtest:test_combat_host","gtest:test_overcharge","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/combat_host_fake.h","tests":["gtest:test_combat_host","gtest:test_item_use","gtest:test_overcharge","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_host_test.cmake","tests":["gtest:test_combat_host","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_host_test.cpp","tests":["gtest:test_combat_host","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_host_windows_test.cmake","tests":["gtest:test_combat_host_windows","go:internal/runtimebindings","pytest:test_werror_live"]}

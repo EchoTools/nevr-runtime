@@ -350,8 +350,14 @@ class RequestRing {
 
 // ---- the server
 
+/// Whether a use of `item` on this machine adds a token to this machine's own block: every item but the teleport (the teleporting
+/// machine shows its own effect and holds no token: Cat claims this, unconfirmed; the code that does it is veilnet.cpp's carried branch
+/// and ec_rules.h WatchUses, which skip 'T', and the reason is veilnet.cpp's header comment). The server's own page and a client's own use follow it alike.
+inline bool LocalUseGivesToken(Item item) { return item != Item::kTeleport; }
+
 /// What the server decided for one request. Act on it by `verdict`: kGranted means send `outcomeType` with an EncodeItemOutcome body
-/// of `id` to each of `recipients`; kDuplicate and kRefused send nothing.
+/// of `id` to each of `recipients` and, when `serverToken`, add one token for `item` to the server's own block; kDuplicate and
+/// kRefused send nothing and add nothing.
 struct UseDecision {
   Verdict verdict = Verdict::kRefused;
   RuleRefusal refusal = RuleRefusal::kNone;  // set when verdict is kRefused
@@ -359,6 +365,7 @@ struct UseDecision {
   std::uint32_t id = 0;                      // the request's id
   std::uint64_t outcomeType = 0;             // OutcomeType(item) when granted, else 0
   std::vector<std::uint64_t> recipients;     // the match's peers but the sender, when granted
+  bool serverToken = false;                  // when granted: the server's own block takes a token too (LocalUseGivesToken)
 };
 
 class ServerRule {
@@ -388,6 +395,7 @@ class ServerRule {
     }
     out.verdict = Verdict::kGranted;
     out.outcomeType = outcomeType;
+    out.serverToken = LocalUseGivesToken(use.item);
     for (const std::uint64_t p : matchPeers) {
       if (p != sender) out.recipients.push_back(p);
     }
@@ -457,7 +465,7 @@ class ClientRule {
   }
 
   /// Whether the client's own use of the item adds a local token (ec_rules.h WatchUses: not for the teleport).
-  static bool LocalUseGivesToken(Item item) { return item != Item::kTeleport; }
+  static bool LocalUseGivesToken(Item item) { return item_use::LocalUseGivesToken(item); }
 
   /// The item's block as last written.
   TokenBlock Block(Item item) const { return blocks_[Index(item)]; }
@@ -482,5 +490,82 @@ class ClientRule {
   detail::RequestRing ring_;
   std::array<TokenBlock, kItems.size()> blocks_{};
 };
+
+// ---- the sender's use watcher
+//
+// A client's own player uses an item: the item's script bumps its use counter (the EC page cells, ec_rules.h kVeilUse, kPointUse,
+// kLocUse and kOcUse, which ec_rules.h UseOf names by item index). The watcher reads the four counters on each pass, and for each one
+// that moved it draws a request id and answers one use. It decides; the edge reads the counters, sends the request and adds the local
+// token (LocalUseGivesToken).
+//
+// Re-expressed from ec_rules.h WatchUses, read and not copied. What it keeps: the id mix (tick, process id, the counter's value and
+// the item's index), and one use for each counter that moved however far it moved. What it changes, on purpose: an id of 0 is never
+// drawn (ADR section 5 refuses it, and the ring's zero fill never held it), and the watcher does not remember its own id, because a
+// relay never comes back to the peer whose request it answers.
+
+// The id mix: the tick in milliseconds times Knuth's multiplicative hash constant, the process id shifted into the top half, the counter's
+// value, and the item's index, combined with XOR. The constant and the shift are ec_rules.h's own; the test ties both.
+inline constexpr std::uint32_t kIdMixMultiplier = 2654435761U;
+inline constexpr unsigned kIdMixProcessShift = 16;
+
+/// The request id for a use: ec_rules.h's mix, with 0 replaced by kMinRequestId (an id has to be fresh, not any particular value).
+inline std::uint32_t DrawRequestId(std::uint32_t tickMs, std::uint32_t processId, std::uint32_t useCount, Item item) {
+  const std::uint32_t mixed = (tickMs * kIdMixMultiplier) ^ (processId << kIdMixProcessShift) ^ useCount ^ static_cast<std::uint32_t>(item);
+  return mixed == 0 ? kMinRequestId : mixed;
+}
+
+/// The four use counters, indexed by Item (veil, point, teleport, overcharge).
+using UseCounters = std::array<std::uint32_t, kItems.size()>;
+
+/// One use the watcher saw: the item and the id drawn for its request.
+struct Use {
+  Item item = Item::kVeil;
+  std::uint32_t id = 0;
+};
+
+/// What one pass saw: `count` uses in `uses`, in item order (at most one for each item).
+struct UsePass {
+  std::array<Use, kItems.size()> uses{};
+  std::size_t count = 0;
+};
+
+class UseWatcher {
+ public:
+  /// `counters` are the values the four counters hold now: a use is a change from them, so what happened before the watcher began is none.
+  explicit UseWatcher(const UseCounters& counters) : seen_(counters) {}
+
+  /// One pass at `tickMs` (a millisecond clock, wrapping at 32 bits) in process `processId`. Each counter whose value differs from the
+  /// last pass's is one use of its item, and the pass remembers the new value.
+  UsePass Observe(const UseCounters& counters, std::uint32_t tickMs, std::uint32_t processId) {
+    UsePass pass;
+    for (const Item item : kItems) {
+      const std::size_t k = static_cast<std::size_t>(item);
+      if (counters[k] == seen_[k]) continue;
+      seen_[k] = counters[k];
+      pass.uses[pass.count++] = Use{item, DrawRequestId(tickMs, processId, counters[k], item)};
+    }
+    return pass;
+  }
+
+ private:
+  UseCounters seen_;
+};
+
+// ---- how often (ADR section 7)
+
+// A combat type is counted for each (peer, type): at most this many messages in this window, the host's own per-peer bound applied to
+// each type (runtime/compat/peer_dispatch_rules.h kCombatTypePerWindow and kCombatWindowMs, which a combat library cannot include; the
+// binding's test ties the two). The use rate itself is the tac mods' cooldowns, which were not read (ADR "What is not known").
+inline constexpr std::uint32_t kRatePerWindow = 10;
+inline constexpr std::uint64_t kRateWindowMs = 10000;
+
+// ---- what a log line calls a message
+
+/// The word `kind` carries in a log line for one of the five types: the message's name without `nevr_combat_`. "unknown" for any other.
+inline const char* KindOf(std::uint64_t type) {
+  if (type == kItemUseMessageType) return "item_use";
+  const std::optional<Item> item = ItemOfOutcomeType(type);
+  return item ? ItemWord(*item) : "unknown";
+}
 
 }  // namespace nevr_combat::item_use

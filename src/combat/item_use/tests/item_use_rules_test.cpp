@@ -1038,3 +1038,151 @@ TEST(ItemUseRulesRoundTrip, TheServersOutcomeIsTheBodyAClientDecodesAndTakes) {
   EXPECT_EQ(taken.item, Item::kOvercharge);
   EXPECT_EQ(client.TokensAt(Item::kOvercharge, kT0), 1u);
 }
+
+// ======== the server's own token, the use watcher, the rates and the kinds
+//
+// What the relay's core (item_use.h) asks of the rules: whether the server adds a token to its own block, a client's use watcher and
+// the request id it draws, the rates the five types register with, and the word a log line calls each type. The id mix and the
+// token rule are tied to ec_rules.h, which the Quest and the PC both still run.
+
+namespace {
+
+// ec_rules.h WatchUses: the mix is tick * 2654435761 ^ pid << 16 ^ count ^ k; the carried types in the order "VPTO".
+constexpr std::uint32_t kEcMixMultiplier = 2654435761U;
+constexpr unsigned kEcMixShift = 16;
+constexpr std::uint32_t kTick = 123456U;
+constexpr std::uint32_t kPid = 0x1c4U;
+constexpr std::uint32_t kCountA = 7U;
+constexpr std::uint32_t kCountB = 41U;
+constexpr std::uint32_t kCountC = 5000U;
+constexpr std::uint32_t kCountD = 19U;
+constexpr std::uint32_t kTickLater = 123466U;
+constexpr std::uint32_t kPidOther = 0x2d5U;
+// The page ec_rules.h reads: the cells sit at these offsets from its start, and a use counter is a u32.
+constexpr std::size_t kEcPageBytes = nevr_ec::kPageSize;
+constexpr std::uint64_t kEcNow100 = 5000000;
+constexpr std::size_t kPageAlignment = 8;
+constexpr std::size_t kThreeUses = 3;
+constexpr std::size_t kThirdUse = 2;  // the index of the third use of a pass
+
+// The ADR's rate: 10 messages in 10 s for each (peer, type), written here once more as its own constants.
+constexpr std::uint32_t kAdrRatePerWindow = 10;
+constexpr std::uint64_t kAdrRateWindowMs = 10000;
+
+// The word each type's log line carries: the message's name without nevr_combat_ (ADR section 8).
+constexpr const char* kKindPrefix = "nevr_combat_";
+
+}  // namespace
+
+TEST(ItemUseRulesServerToken, AGrantedUseGivesTheServersOwnBlockATokenForEveryItemButTheTeleport) {
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    iu::ServerRule server;
+    const iu::UseDecision granted = server.Decide(kPeerA, kMatch, Use(row.item, kIdOne));
+    ASSERT_EQ(granted.verdict, Verdict::kGranted);
+    EXPECT_EQ(granted.serverToken, row.item != Item::kTeleport);
+    EXPECT_EQ(iu::LocalUseGivesToken(row.item), row.item != Item::kTeleport);
+  }
+}
+
+TEST(ItemUseRulesServerToken, ARefusedOrRepeatedUseGivesNoToken) {
+  iu::ServerRule server;
+  EXPECT_FALSE(server.Decide(kPeerD, kMatch, Use(Item::kVeil, kIdOne)).serverToken);  // not in the match
+  ASSERT_EQ(server.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne)).verdict, Verdict::kGranted);
+  const iu::UseDecision again = server.Decide(kPeerA, kMatch, Use(Item::kVeil, kIdOne));
+  ASSERT_EQ(again.verdict, Verdict::kDuplicate);
+  EXPECT_FALSE(again.serverToken);
+}
+
+TEST(ItemUseRulesRequestId, TheMixIsEcRulesWatchUsesMixForEveryItem) {
+  // ec_rules.h draws the same id for the same (tick, pid, counter, item); the page below holds each item's counter at the value tried.
+  for (const Item item : iu::kItems) {
+    SCOPED_TRACE(iu::ItemWord(item));
+    const std::size_t k = static_cast<std::size_t>(item);
+    alignas(kPageAlignment) std::array<std::uint8_t, kEcPageBytes> page{};
+    std::uint32_t seen[iu::kItems.size()] = {};
+    nevr_ec::BasicState<int> state(nevr_ec::kAllTypes);
+    nevr_ec::Store32(page.data() + nevr_ec::UseOf(static_cast<int>(k)), kCountA + static_cast<std::uint32_t>(k));
+    nevr_ec::Use out[iu::kItems.size()] = {};
+    ASSERT_EQ(nevr_ec::WatchUses(state, page.data(), seen, kTick, kPid, kEcNow100, out), 1);
+    EXPECT_EQ(iu::DrawRequestId(kTick, kPid, kCountA + static_cast<std::uint32_t>(k), item), out[0].id);
+  }
+}
+
+TEST(ItemUseRulesRequestId, TheMixConstantsAreEcRulesAndEachInputChangesTheId) {
+  EXPECT_EQ(iu::kIdMixMultiplier, kEcMixMultiplier);
+  EXPECT_EQ(iu::kIdMixProcessShift, kEcMixShift);
+  const std::uint32_t base = iu::DrawRequestId(kTick, kPid, kCountA, Item::kPoint);
+  EXPECT_NE(base, iu::DrawRequestId(kTickLater, kPid, kCountA, Item::kPoint));
+  EXPECT_NE(base, iu::DrawRequestId(kTick, kPidOther, kCountA, Item::kPoint));
+  EXPECT_NE(base, iu::DrawRequestId(kTick, kPid, kCountB, Item::kPoint));
+  EXPECT_NE(base, iu::DrawRequestId(kTick, kPid, kCountA, Item::kOvercharge));
+}
+
+TEST(ItemUseRulesRequestId, AnIdOfZeroIsNeverDrawn) {
+  // 0 ^ 0 ^ 3 ^ 3 is 0: the mix lands on the one value ADR section 5 refuses, and the draw answers the lowest id instead.
+  const std::uint32_t three = static_cast<std::uint32_t>(Item::kOvercharge);
+  EXPECT_EQ(iu::DrawRequestId(0, 0, three, Item::kOvercharge), iu::kMinRequestId);
+  EXPECT_EQ(iu::DrawRequestId(0, 0, 0, Item::kVeil), iu::kMinRequestId);
+  EXPECT_NE(iu::DrawRequestId(0, 0, 1, Item::kVeil), 0u);
+}
+
+TEST(ItemUseRulesUseWatcher, AMovedCounterIsOneUseOfItsItemAndNothingMovedIsNone) {
+  for (const Item item : iu::kItems) {
+    SCOPED_TRACE(iu::ItemWord(item));
+    iu::UseCounters counters{};
+    iu::UseWatcher watcher(counters);
+    EXPECT_EQ(watcher.Observe(counters, kTick, kPid).count, 0u);
+    counters[static_cast<std::size_t>(item)] = kCountA;
+    const iu::UsePass pass = watcher.Observe(counters, kTick, kPid);
+    ASSERT_EQ(pass.count, 1u);
+    EXPECT_EQ(pass.uses[0].item, item);
+    EXPECT_EQ(pass.uses[0].id, iu::DrawRequestId(kTick, kPid, kCountA, item));
+    EXPECT_EQ(watcher.Observe(counters, kTickLater, kPid).count, 0u);  // the same value again is no new use
+  }
+}
+
+TEST(ItemUseRulesUseWatcher, TheWatcherBeginsAtTheCountersItIsHandedSoEarlierUsesAreNone) {
+  iu::UseCounters counters{kCountA, kCountB, kCountC, kCountD};
+  iu::UseWatcher watcher(counters);
+  EXPECT_EQ(watcher.Observe(counters, kTick, kPid).count, 0u);
+}
+
+TEST(ItemUseRulesUseWatcher, SeveralCountersMovingInOnePassAreOneUseEachInItemOrder) {
+  iu::UseCounters counters{};
+  iu::UseWatcher watcher(counters);
+  counters = {kCountA, 0, kCountC, kCountD};
+  const iu::UsePass pass = watcher.Observe(counters, kTick, kPid);
+  ASSERT_EQ(pass.count, kThreeUses);
+  EXPECT_EQ(pass.uses[0].item, Item::kVeil);
+  EXPECT_EQ(pass.uses[1].item, Item::kTeleport);
+  EXPECT_EQ(pass.uses[kThirdUse].item, Item::kOvercharge);
+  EXPECT_EQ(pass.uses[1].id, iu::DrawRequestId(kTick, kPid, kCountC, Item::kTeleport));
+  EXPECT_EQ(pass.uses[kThirdUse].id, iu::DrawRequestId(kTick, kPid, kCountD, Item::kOvercharge));
+}
+
+TEST(ItemUseRulesUseWatcher, ACounterThatMovedFarOrWrappedIsStillOneUse) {
+  iu::UseCounters counters{};
+  iu::UseWatcher watcher(counters);
+  counters[0] = kCountC;  // 5000 uses between two passes: one request, as ec_rules.h WatchUses sends one
+  ASSERT_EQ(watcher.Observe(counters, kTick, kPid).count, 1u);
+  counters[0] = 0;  // the 32-bit counter wrapped around to where the watcher began
+  EXPECT_EQ(watcher.Observe(counters, kTick, kPid).count, 1u);
+}
+
+TEST(ItemUseRulesRate, EachTypeIsBoundedTenForTenSecondsAsTheAdrSays) {
+  EXPECT_EQ(iu::kRatePerWindow, kAdrRatePerWindow);
+  EXPECT_EQ(iu::kRateWindowMs, kAdrRateWindowMs);
+}
+
+TEST(ItemUseRulesKind, EachTypesKindIsItsMessageNameWithoutThePrefix) {
+  EXPECT_STREQ(iu::KindOf(kAdrItemUseType), "item_use");
+  for (const ItemType& row : kItemTypes) {
+    SCOPED_TRACE(row.word);
+    EXPECT_STREQ(iu::KindOf(row.type), row.word);
+    EXPECT_EQ(EchoVR::CSymbol64Hash((std::string(kKindPrefix) + row.word).c_str()), row.type);
+  }
+  EXPECT_EQ(EchoVR::CSymbol64Hash((std::string(kKindPrefix) + "item_use").c_str()), kAdrItemUseType);
+  EXPECT_STREQ(iu::KindOf(kAdrDroneKilledType), "unknown");
+  EXPECT_STREQ(iu::KindOf(kNoType), "unknown");
+}
