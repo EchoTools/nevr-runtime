@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -14,6 +15,18 @@
 namespace bdis = binding_deferred_disable_component;
 
 namespace {
+
+// The thunk at VA 0x1402b1e0c in echovr.exe, nine bytes: MOV RAX,[RCX] (48 8b 01), then JMP qword ptr [RAX+0x208] (ff a0 08 02 00 00).
+// Pinned from the reference PE, sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043. File offset 0x2b120c:
+// section .text, RVA 0x2b1e0c - VA 0x1000 + PointerToRawData 0x400 (computed from the section table).
+// Source: the PM's note; the bytes were checked against the PE once, off-tree, by a read-only check whose log is pe-check.log.
+constexpr std::array<std::uint8_t, 9> kThunkBytes = {0x48, 0x8b, 0x01, 0xff, 0xa0, 0x08, 0x02, 0x00, 0x00};
+constexpr std::size_t kJmpAt = 3;               // the JMP starts at thunk byte 3
+constexpr std::size_t kJmpDispAt = 5;           // its disp32 is bytes 5..8
+constexpr std::size_t kDispBytes = 4;
+constexpr std::size_t kByteBits = 8;
+constexpr std::uint8_t kJmpOpcode = 0xff;       // FF /4
+constexpr std::uint8_t kJmpModrm = 0xa0;        // mod 10, reg 100, rm 000: [RAX+disp32]
 
 // Named literals of this file (AGENTS.md "No magic numbers"). The slot is written here again, not read from the binding, so a change to
 // the binding's constant fails the test.
@@ -186,6 +199,24 @@ TEST_F(DisableBindingFixture, AddDoesNothingWhileTheCutoverHasNotSetIt) {
   bdis::CDeferredMethodQueue_Add(&queue_object, &target_object, &method, kArgA, kArgB);
   EXPECT_EQ(g_add.calls, 0);
   EXPECT_EQ(g_virtual_records[kSlotFake].calls, 0);
+}
+
+// The slot the binding calls, decoded from the pinned thunk bytes, is the binding's constant. A change to 0x208 in either place fails here.
+TEST(DisableBindingSlotPin, BindingSlotMatchesTheDisp32OfThePinnedJump) {
+  ASSERT_EQ(kThunkBytes[kJmpAt], kJmpOpcode) << "the thunk's byte 3 is the JMP opcode FF";
+  ASSERT_EQ(kThunkBytes[kJmpAt + 1], kJmpModrm) << "the JMP's modrm is [RAX+disp32]";
+  std::uint32_t disp = 0;
+  for (std::size_t i = 0; i < kDispBytes; ++i) {
+    disp |= static_cast<std::uint32_t>(kThunkBytes[kJmpDispAt + i]) << (kByteBits * i);
+  }
+  EXPECT_EQ(disp, kSlotBytes) << "the pinned thunk's disp32 is the slot the test names";
+  EXPECT_EQ(static_cast<std::size_t>(disp), bdis::kVCallSlotOffset) << "the binding's slot constant matches the pinned thunk";
+}
+
+// The install gate refuses while the queue-layout entry is open: the binding stays uninstalled until the PC layout is read.
+TEST(DisableBindingGate, RefusesWhileTheQueueLayoutEntryIsOpen) {
+  const auto check = bdis::CheckInstall(bdis::kUnestablishedItems.size());
+  EXPECT_EQ(check.result, bdis::InstallResult::kUnestablished);
 }
 
 }  // namespace
