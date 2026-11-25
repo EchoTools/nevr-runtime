@@ -11,7 +11,7 @@
 // token (nevr_token_auth), the log sink and the clock; src/runtime/tests/test_invite_worker.cpp runs the real thread against
 // a fake transport.
 //
-// What a line may carry (docs/standards/logging.md, [NEVR.INVITE]): op, code_len, a salted fingerprint, the status, the
+// What a line may carry (docs/reference/logs/nevr-invite.md): op, code_len, a salted fingerprint, the status, the
 // latency and the result token. Never the code, the token, the request body or the answer's text. The answer's body is given
 // back to the caller only when the call succeeded (ParseCreated / ParseResolved read it), and is never logged.
 #include <atomic>

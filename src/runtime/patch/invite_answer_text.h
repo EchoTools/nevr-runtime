@@ -18,7 +18,7 @@
 // scenarios/ui_text.yaml). None of the share page's ids has been written from this tree on a running game: a wrong id is a
 // request the writer drops with its cause (`[NEVR.UI] text dropped ... reason=no_actor|no_canvas`), never a crash.
 //
-// A text is never logged, only its field and size: a code is a bearer secret (docs/standards/logging.md, [NEVR.INVITE]).
+// A text is never logged, only its field and size: a code is a bearer secret (docs/reference/logs/nevr-invite.md).
 #include <cstddef>
 #include <cstdint>
 #include <deque>

@@ -42,7 +42,7 @@
 
 namespace {
 
-// The tag of the records this file writes: the runtime's own bootstrap (docs/standards/logging.md, NEVR.BOOT).
+// The tag of the records this file writes: the runtime's own bootstrap (docs/reference/logs/nevr-boot.md).
 constexpr char kBootTag[] = "NEVR.BOOT";
 
 // The shim's log (NevrQuestHostContext::log), set once by Initialize before the first record and read from any thread. Null: the

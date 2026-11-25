@@ -149,7 +149,7 @@ longer applied" (`src/runtime/ext/plugin_loader.cpp`): a dedicated server stops,
 
 ## What the log shows
 
-`[NEVR.CONTENT]` (`docs/standards/logging.md`):
+`[NEVR.CONTENT]` (`docs/reference/logs/nevr-content.md`):
 
 ```
 [NEVR.CONTENT] no content pack installed dir=<root>\content (the game runs on its stock data)

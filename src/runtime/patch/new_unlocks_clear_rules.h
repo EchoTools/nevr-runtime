@@ -59,7 +59,7 @@ inline constexpr Addresses kPcAddresses = {0x1401A06C0ULL, 0x1405F1360ULL};
 // hook and frame poll that would use this table are not written yet (the sentinel's GOT hooks, pinned code words and host tests are their own unit).
 inline constexpr Addresses kQuestAddresses = {0x1297114ULL, 0xFA82F8ULL};
 
-// The words of the two log lines (logging.md, [NEVR.UNLOCKS]): the consequence is in the line, not only the event.
+// The words of the two log lines (docs/reference/logs/nevr-unlocks.md): the consequence is in the line, not only the event.
 inline constexpr const char* kMsgHeld =
     "clear held: an update was unacknowledged, the game would merge this clear into it and drop it, so the clear is sent after the acknowledgement";
 inline constexpr const char* kMsgRearmed = "clear re-armed: the update was acknowledged, the clear is sent now";

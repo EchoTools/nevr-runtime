@@ -36,7 +36,7 @@ struct ShareText {
   std::size_t length = 0;
 };
 
-/// The log line for a text handed to the writer, and for one it did not take (docs/standards/logging.md, [NEVR.INVITE]): the field
+/// The log line for a text handed to the writer, and for one it did not take (docs/reference/logs/nevr-invite.md): the field
 /// and the size only, never the text, because a code is a bearer secret. The PC applier (invite_answer_text.h) and the Quest's
 /// (quest/invite/join_game_quest.cpp) write these same lines.
 inline std::string PostedText(const char* field, std::size_t bytes) {

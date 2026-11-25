@@ -3,6 +3,8 @@ release zip for programs outside this repository that still call it, and only th
 
 The data names that happen to start the same way are not the binary and stay: the install record `nevr-install.txt`,
 the logs `nevr-install.log` and `nevr-install.jsonl`, and the record's `owner=nevr-install` (a launcher reads them).
+The record doc of the [NEVR.INSTALL] tag, `docs/reference/logs/nevr-install.md`, is a doc name by the tag's kebab-case
+rule, not the binary.
 """
 from __future__ import annotations
 
@@ -31,7 +33,7 @@ OLD_NAME_ALLOWED = {
 }
 # Not the binary: the data names above, the record owner constant and the refusal text that names the owner, the cargo package (the library and header keep their
 # own names), the CLI's per-user state directory and the lockfile entry for the package.
-DATA_NAME = re.compile(r'nevr-install\.(?:txt|log|jsonl)\b|owner=nevr-install|OWNER: &str = "nevr-install"|installed by nevr-install(?!\.exe|[\w-])'
+DATA_NAME = re.compile(r'nevr-install\.(?:txt|log|jsonl|md)\b|owner=nevr-install|OWNER: &str = "nevr-install"|installed by nevr-install(?!\.exe|[\w-])'
                        r'|join\("nevr-install"\)|-ne \'nevr-install\'|^name = "nevr-install"$')
 
 

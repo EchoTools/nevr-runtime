@@ -36,7 +36,7 @@ wrappers do both, and answer `NEVR_BROADCAST_NOT_OFFERED` when either fails. A p
 - **Ownership.** `plugin_id` is the host's name for the plugin, the `name` of its `config.yaml` entry. The host removes a
   plugin's listeners when it shuts that plugin down (before the plugin's shutdown export runs) and when its init fails, so a
   handler never outlives the plugin's code. It logs each registration and each removal (`[NEVR.PLUGIN]`,
-  `docs/standards/logging.md`).
+  `docs/reference/logs/nevr-plugin.md`).
 - **Contexts.** The host sets the three fields in every context it passes a plugin: init, per-frame and state change. A plugin
   may therefore retry `BroadcastListen` from `NevrPluginOnFrame`. The context's `ctx_size` is the host's
   `sizeof(NevrGameContext)`; a plugin built before API v10 never reads the fields.

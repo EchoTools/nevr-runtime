@@ -1,0 +1,5 @@
+# `[NEVR.WS]` records
+
+This doc holds the records of the `[NEVR.WS]` tag, and a new record of the tag is written here.
+
+ws-bridge (WebSocket proxy, login injection); the session router's lines on PC and Quest; one Info `service frames conn=<n> role=<config\|login\|matchmaker> format=<evr\|unknown>` line per service connection at its first frame (`compat/service_frames.h`, #568): `evr` when the frame starts with the EVR marker, `unknown` otherwise (the bridge does not decode a protobuf Envelope, so it never says `protobuf`); written once per connection by the PC bridge's own path and by the router, never per frame. A matchmaker that shares the login session's remote writes none (the login connection's line covers that remote). On the router the `conn` and `role` are those of the connection that owns the remote (the session remote reports conn=0 role=config), and the router's record carries no `[NEVR.WS]` tag of its own on Quest (bare `service frames ...`; on PC the bridge's log hook adds it)

@@ -420,10 +420,10 @@ even if the sentinel has not installed it yet. From the file (`src/quest/sentine
 
 ## 10. Logging
 
-Shaped by AGENTS.md (logging is part of the work) and `docs/standards/logging.md` Rule 15 (`:525-555`).
+Shaped by AGENTS.md (logging is part of the work) and `docs/standards/logging.md` Rule 15.
 
 - **Plugin lines.** Through `ctx->log` (`sdk/include/nevr/plugin_interface.h:69-70`) into the sentinel logger. Format
-  `[NEVR.PLUGIN] plugin=<id> <message> <key>=<value> ...` (Rule 15, `logging.md:534-536`), so one filter works on every
+  `[NEVR.PLUGIN] plugin=<id> <message> <key>=<value> ...` (Rule 15), so one filter works on every
   platform. The `plugin=` value is the host's name for the plugin (`ctx->plugin_id`), not text the plugin chooses.
   Lines reach logcat (tag `NEVR-Sentinel`) and the run's log, `nevr/logs/nevr-<timestamp>.jsonl` (`docs/adr/0003-quest-networking-port.md:1819-1824`).
 - **Loader record.** Exactly one `plugin_load` record per plan entry, whatever its outcome. Fields: `name`, `file`,
@@ -444,13 +444,13 @@ Shaped by AGENTS.md (logging is part of the work) and `docs/standards/logging.md
   use is a defect the operator must see, and it plans no packaged plugin.
 - **Secrets.** `args` values are interpolated config values and may hold secrets. The loader logs the argument keys
   only, never the values.
-- **Stderr.** A plugin does not write to stderr (`logging.md:527-530`). The Quest sentinel does not collect it.
+- **Stderr.** A plugin does not write to stderr (`docs/standards/logging.md` Rule 15). The Quest sentinel does not collect it.
 - **Durability.** The run's log lives in `nevr/logs` below the app's files directory and survives a process restart. The sentinel
   rotates it: once it reaches `kMaxDiskLogBytes` (1 MiB) it is renamed to `nevr-<timestamp>.<n>.jsonl`, a name not yet taken, and never deleted
   (`src/quest/sentinel/sentinel_log.cpp:119`, `:290`). Keep-by-default applies: nothing in this ADR shortens it.
 - **Loud failure.** If the file sink cannot write a record, the failure must be visible. The logcat path is a separate
   sink. The file sink reports its own write failure once, to logcat (`src/quest/sentinel/sentinel_log.cpp:286`), and the
-  failure must be detectable (`docs/standards/logging.md:250`); Decision Q6 (section 13) records both.
+  failure must be detectable (`docs/standards/logging.md`, Rule 3); Decision Q6 (section 13) records both.
 
 ## 11. Verification and predictions
 
@@ -535,7 +535,7 @@ Any change to the PC loader or the ADR 0010 gate. The design of any game-data ge
 - **Q6.** Does the run's log rotate or truncate? Does its file sink report its own write failures?
   **Decision:** the sentinel log rotates and reports its own write failures. Both hold in the tree today
   (`src/quest/sentinel/sentinel_log.cpp:119`, `:286`), so no issue is needed. The failure rule it follows is
-  `docs/standards/logging.md:250`.
+  `docs/standards/logging.md`, Rule 3.
 - **Q7.** The `CR15NetGame::Update` slot is held by the login prompt hook. The host's tick takes it over: does the login prompt
   hook move behind the host, or do both share the handler?
   **Decision:** the login prompt hook moves behind the host's tick, so the host owns the Update slot and dispatches.
@@ -603,7 +603,7 @@ line moves, the symbol named beside it is the anchor.
   `docs/adr/0010-signed-plugins-only.md:15-18` (run mode), `:36-39` (threat model), `:48-65` (PC checks), `:231-232` (no config key sets the mode);
   `docs/adr/0013-quest-game-data-from-the-launcher.md:16-19` (requirement, player data), `:32-34` (data root);
   `docs/design/2026-07-13-quest-crash-reporter-injection.md:59` (`targetSdkVersion="29"`), `:89-99` (load chain, on-device confirmation item).
-- Standards and reference: `docs/standards/logging.md:525-555` (Rule 15), `:527-530` (stderr), `:534-536` (identity), `:547-552` (when);
+- Standards and reference: `docs/standards/logging.md` Rule 15 (stderr, identity, when);
   `docs/reference/plugin-assets.md:93` (Quest asset follow-up).
 - AGENTS.md: `:191` (N146, early pass), `:228` (N135, plugin logging), `:248` (N84, HookGuard and re-verify), `:466-468` (plugin logging via host),
   `:491-493` (ABI header is a breaking change), `:812` (review by a non-author), `:885-905` (documentation and public prose), `:984` (binary patches require prologue validation).

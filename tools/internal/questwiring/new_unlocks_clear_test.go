@@ -192,7 +192,9 @@ func TestNewUnlocksClearLoggingStandardListsTheEvents(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("docs/standards/logging.md has %d [NEVR.UNLOCKS] rows, want 1", len(rows))
 	}
+	const doc = "docs/reference/logs/nevr-unlocks.md"
+	nucHas(t, rows[0], doc, "the [NEVR.UNLOCKS] row")
 	for _, event := range []string{"combat_new_unlocks_clear_install", "combat_new_unlocks_clear_held", "combat_new_unlocks_clear_rearmed"} {
-		nucHas(t, rows[0], event, "the [NEVR.UNLOCKS] row")
+		nucHas(t, read(t, doc), event, doc)
 	}
 }

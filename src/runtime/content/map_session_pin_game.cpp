@@ -66,7 +66,7 @@ bool ProveEntries(const std::uint8_t* base) {
   return false;
 }
 
-// The log line for one record the core emitted. The shape is the one docs/standards/logging.md [NEVR.MAPS] states, the same on
+// The log line for one record the core emitted. The shape is the one docs/reference/logs/nevr-maps.md states, the same on
 // the Quest: `map_skew reason=<...>` for every client outcome. A notice is quoted; only ids, levels, pins and tokens are written.
 void WriteEvent(const PinEvent& e) {
   const std::string level = HexText(e.level);

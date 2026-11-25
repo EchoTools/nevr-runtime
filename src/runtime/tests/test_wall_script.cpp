@@ -281,7 +281,7 @@ TEST(WallScriptPatch, AWriterThatRefusesIsReportedAsWriteFailed) {
   EXPECT_EQ(g_writes, 1u);
 }
 
-// --- the Rule 6 / Rule 10 record of a refused or unconfirmed patch (logging.md NEVR.COMBAT row) -----------------------
+// --- the Rule 6 / Rule 10 record of a refused or unconfirmed patch (docs/reference/logs/nevr-combat.md) -----------------------
 
 TEST(WallScriptRecord, AWrittenWithErrorNamesTheWriterError) {
   std::uint8_t image[kImageBytes];

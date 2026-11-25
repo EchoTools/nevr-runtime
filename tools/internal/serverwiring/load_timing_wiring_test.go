@@ -123,12 +123,12 @@ func TestTheFilterSkipsItsOwnLinesForOnGameLine(t *testing.T) {
 	}
 }
 
-func TestTheLoggingStandardNamesEveryLoadTimingLine(t *testing.T) {
+func TestTheBootLogDocNamesEveryLoadTimingLine(t *testing.T) {
 	t.Parallel()
-	doc := read(t, "docs/standards/logging.md")
+	doc := read(t, "docs/reference/logs/nevr-boot.md")
 	for _, want := range []string{"`load timing armed`", "`load timing hook not installed`"} {
 		if !strings.Contains(doc, want) {
-			t.Errorf("logging.md's [NEVR.BOOT] row does not name %s", want)
+			t.Errorf("docs/reference/logs/nevr-boot.md (the [NEVR.BOOT] records) does not name %s", want)
 		}
 	}
 }

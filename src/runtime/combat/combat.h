@@ -4,7 +4,7 @@
 // nevr-runtime.dll for PC, its three plugins (dronefix.cpp, powerboost.cpp, veilnet.cpp) ported nearly as he wrote them.
 // Which groups run is config.yaml's `combat` section (combat_settings.h has the table and the defaults). Every write the
 // module makes to the game passes write_gate.h first: one that overlaps a range the runtime hooked or wrote is refused
-// and its feature stays off. Logs under [NEVR.COMBAT] (docs/standards/logging.md).
+// and its feature stays off. Logs under [NEVR.COMBAT] (docs/reference/logs/nevr-combat.md).
 
 #include <cstdint>
 #include <string>

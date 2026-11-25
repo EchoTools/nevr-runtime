@@ -16,7 +16,7 @@
 namespace nevr_quest::update_wiring {
 namespace {
 
-// The words of the records this unit writes. The update's own records keep the runtime's tag (docs/standards/logging.md, NEVR.UPDATE).
+// The words of the records this unit writes. The update's own records keep the runtime's tag (docs/reference/logs/nevr-update.md).
 constexpr char kNotStartedLine[] =
     "[NEVR.UPDATE] update wiring action=not_started reason=core_not_linked";
 constexpr char kFrameWorkRefusedLine[] =

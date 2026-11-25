@@ -1,4 +1,4 @@
-// The structured log of the store build's host tools (docs/standards/logging.md, tag NEVR.QUESTBUILD): one JSON object per
+// The structured log of the store build's host tools (docs/reference/logs/nevr-questbuild.md, tag NEVR.QUESTBUILD): one JSON object per
 // line with `schema`, `ts`, `level`, `tag`, `event` and the step's own fields. A refusal is one line with the event `refused`,
 // a `code` and a `detail`. Keys, passphrases and file contents are never fields.
 #pragma once

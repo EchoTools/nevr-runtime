@@ -137,8 +137,8 @@ inline constexpr std::size_t kOwnerCapacity = nevr_resource_sets::kMaxMapOwnerBy
 // sets it from the device fact; zero, the default, refuses every script not_configured.
 void SetByteLimit(std::uint64_t byte_limit) noexcept;
 
-// The tag every map_script record of this table carries, as the PC provider's records do (docs/standards/logging.md, the
-// [NEVR.MAPS] row): the sentinel log has no tag column, so it is the record's first field, key "tag".
+// The tag every map_script record of this table carries, as the PC provider's records do (docs/reference/logs/nevr-maps.md, the
+// [NEVR.MAPS] records): the sentinel log has no tag column, so it is the record's first field, key "tag".
 inline constexpr char kMapsTag[] = "NEVR.MAPS";
 
 // Admit's refusal tokens: bad_owner (null, empty or too long), bad_hash (0), then the shared claim order

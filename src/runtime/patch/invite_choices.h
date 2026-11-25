@@ -215,7 +215,7 @@ class State {
   nevr_invite::Choices choices_;
 };
 
-// ---- the log line (docs/standards/logging.md, tag [NEVR.INVITE]) ----
+// ---- the log line (docs/reference/logs/nevr-invite.md) ----
 
 /// `seen` is how many events the hook has been given since it was installed, the measurement of its call rate.
 inline std::string ChoiceLine(const Event& event, const nevr_invite::Choices& choices, uint64_t seen) {

@@ -346,7 +346,7 @@ inline Plan PlanRequest(const Metric& metric, const Choices& choices, LevelNamer
   return plan;
 }
 
-// ---- the log lines (docs/standards/logging.md, tag [NEVR.INVITE]) ----
+// ---- the log lines (docs/reference/logs/nevr-invite.md) ----
 
 // A short stand-in for a code in a log line. FNV-1a over the salt, a NUL and the code. The caller picks a salt that
 // differs from run to run, so a fingerprint in one run's log cannot be looked up against another's; 32 bits of an

@@ -2344,7 +2344,7 @@ void ADefaultKeyThat404sFallsBackToTheLegacyKeyOnceInTheBootFetch() {
   QCHECK(BootFetchRecord(env, "ok") != nullptr);
 }
 
-// The loaded manifest's record says how long its request waited, as the failed and refused records do (logging.md [NEVR.CDN]).
+// The loaded manifest's record says how long its request waited, as the failed and refused records do (docs/reference/logs/nevr-cdn.md).
 void TheLoadedManifestRecordSaysItsWait() {
   FakeEnv env;
   World b(4);

@@ -85,7 +85,7 @@ const void* PointerAt(const void* object, std::size_t offset) noexcept {
   return value;
 }
 
-// One record the core emitted, in the sentinel log. The shape is the PC's (docs/standards/logging.md [NEVR.MAPS]): the same
+// One record the core emitted, in the sentinel log. The shape is the PC's (docs/reference/logs/nevr-maps.md): the same
 // keys for the same reason. Every kind is written; none is dropped.
 void WriteEvent(const core::PinEvent& e) {
   const std::string level = core::HexText(e.level);
@@ -131,7 +131,7 @@ void WriteEvent(const core::PinEvent& e) {
       sentinel::LogFields(sentinel::LogLevel::kWarn, "map_pin", {{"status", "unexpected"}, {"reason", "server_on_quest"}});
       return;
     case core::PinEventKind::kCargoServerSet:
-      // The cargo pin's server record: the PC's "cargo pin set pin=<hex>" (docs/standards/logging.md [NEVR.MAPS]).
+      // The cargo pin's server record: the PC's "cargo pin set pin=<hex>" (docs/reference/logs/nevr-maps.md).
       sentinel::LogFields(sentinel::LogLevel::kInfo, "cargo_pin", {{"status", "set"}, {"pin", pin.c_str()}});
       return;
     case core::PinEventKind::kSessionDecision:

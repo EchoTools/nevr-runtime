@@ -11,7 +11,7 @@ The recipe builds with CMake and the repack recipe; this script holds what is le
                                   tree against tools/quest_stock_data.pin, and write store-build.json, the manifest of every
                                   input and output digest, which is what `check` and `quest_store_install.py` read.
 
-Every step is one JSON line on standard output (tag NEVR.QUESTBUILD, docs/standards/logging.md); a refusal is a line with the
+Every step is one JSON line on standard output (tag NEVR.QUESTBUILD, docs/reference/logs/nevr-questbuild.md); a refusal is a line with the
 event `refused`, a `code` and a `detail`, and exit status 1. Nothing here prints a key or a passphrase.
 """
 from __future__ import annotations

@@ -75,7 +75,7 @@ std::string HexText(std::uint64_t value);
 // Rule 6). Both platforms format their records with it.
 std::string HexBytesText(const std::uint8_t* bytes, std::size_t n);
 
-// The fields of a `map_pin status=off` record (logging.md [NEVR.MAPS]), as (key, value) text in the order they are written. With
+// The fields of a `map_pin status=off` record (docs/reference/logs/nevr-maps.md), as (key, value) text in the order they are written. With
 // `name` null the record gives the reason only (a module or build check); with it, the record also names the function, its VA and
 // the expected and the actual bytes (logging.md Rule 6). The consequence is the same words on both platforms.
 using PinField = std::pair<std::string, std::string>;

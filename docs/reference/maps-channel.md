@@ -66,7 +66,7 @@ Downloaded maps live in `<nEVR root>\cache\maps\` (`MapsCacheDir`, `src/core/nev
   requests asked for. A lobby session success queues its group, and the session pin asks for a map it lacks. Both go
   through `InstallClientRequests` (`src/runtime/content/map_channel.cpp`), which installs `nevr_maps::MapRequests`
   (`src/core/map_request.h`) on the two core seams and replaces the session-group seam that `ArmSessionGroupRequest`
-  (`src/core/map_channel.cpp`) set. Each request is written as a `map_request` record (`docs/standards/logging.md`).
+  (`src/core/map_channel.cpp`) set. Each request is written as a `map_request` record (`docs/reference/logs/nevr-maps.md`).
   Without a running channel the session logs `no_channel`.
 - A request wakes the worker through `FetchWorker::Request`. A request made within `kExtraFetchGapMs` (10 minutes) of the last
   extra pass is refused by the gap, and the worker runs one pass when that gap ends (`FetchWorker::WaitForPass`, a timed wait
@@ -229,8 +229,7 @@ No config key sets the timeout. `network.join_hold_ms` does not change it. The j
 
 ## Log lines to look for
 
-All records carry the tag `[NEVR.MAPS]`. The full table, with each event's fields and levels, is the `[NEVR.MAPS]` row of
-`docs/standards/logging.md`. The lines most useful to an operator:
+All records carry the tag `[NEVR.MAPS]`. The full table, with each event's fields and levels, is `docs/reference/logs/nevr-maps.md`. The lines most useful to an operator:
 
 | Line | Meaning |
 | --- | --- |

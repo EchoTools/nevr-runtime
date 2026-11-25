@@ -303,7 +303,7 @@ bool JoinUpdatePath(char* out, std::size_t capacity, const char* root, const cha
 
 // ---- the marker's record in the run's log ----
 //
-// The PC host writes a `crash_marker` record into the process's main JSONL log (docs/standards/logging.md, the NEVR.HOST row:
+// The PC host writes a `crash_marker` record into the process's main JSONL log (docs/reference/logs/nevr-host.md:
 // `outcome`, `win32_error`, `path`, `thread`). This writes the same record into the sentinel's log, `nevr-<timestamp>.jsonl`
 // (sentinel_log.h); `errno` is the POSIX name of `win32_error`. ArmUpdateCrashMarker opens that file for appending once
 // (OpenCrashRecordFile) and builds the part of the record that never changes, once per outcome; the crash path adds the thread, the

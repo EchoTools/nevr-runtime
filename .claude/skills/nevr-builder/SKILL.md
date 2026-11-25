@@ -179,7 +179,7 @@ piece; the stack review looks only for what lies between pieces:
 - **One number, two homes.** A constant written in two files (a size bound, a message id, a VA, a prologue) is tied by
   one test that includes both and compares them. Find each such pair in the stack and the test that ties it.
 - **One record, two pieces.** A log record written by one piece and relied on by another (a test, a doc, the
-  logging.md row) has the same tag, event and field names in all of them.
+  record doc `docs/reference/logs/<tag>.md` the tag's row points to) has the same tag, event and field names in all of them.
 - **One ABI, three faces.** A field of the plugin ABI, its host wiring and its reference doc say the same thing:
   status values, retry rule, ownership, limits.
 - **One owner.** No two pieces hook the same VA or decide the same behaviour (ADR 0039).

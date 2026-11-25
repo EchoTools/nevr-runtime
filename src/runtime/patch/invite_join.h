@@ -21,7 +21,7 @@
 // Pure: the decisions, the staging algorithm and the lobby-id layout, with the game, the thread, the clock and the log behind
 // a Seam. The platform glue is patch/invite_join_game.cpp; src/runtime/tests/test_invite_join.cpp runs every case on the host.
 //
-// What a line may carry (docs/standards/logging.md, [NEVR.INVITE]): the lobby id (a match id, not the code) and the state the
+// What a line may carry (docs/reference/logs/nevr-invite.md): the lobby id (a match id, not the code) and the state the
 // join came from. Never the code or any other text of the answer.
 
 #include <array>

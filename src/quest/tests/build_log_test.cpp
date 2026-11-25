@@ -1,4 +1,4 @@
-// Host tests for the store build's structured log (src/quest/obb/build_log.cpp, docs/standards/logging.md tag NEVR.QUESTBUILD): the
+// Host tests for the store build's structured log (src/quest/obb/build_log.cpp, docs/reference/logs/nevr-questbuild.md tag NEVR.QUESTBUILD): the
 // header every record carries, the level of each call, the fields merged into the record, a timestamp that is UTC with three
 // millisecond digits whatever the zone, a value that is not UTF-8 written as a record that still parses, and the stdout sink that
 // writes one flushed line per record.

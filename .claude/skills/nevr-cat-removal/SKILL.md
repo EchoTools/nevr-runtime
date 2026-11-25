@@ -27,7 +27,7 @@ for that code.
    - test: a GTest target, a Go wiring test in `tools/internal/combatwiring/`, a Python test, a policy list entry
      (`tools/internal/policy/`);
    - map: the file's own row, and each row that names a test id being deleted;
-   - comment or doc: an origin note, a design note, a logging.md row, an ADR, RELEASING.md;
+   - comment or doc: an origin note, a design note, a record doc under `docs/reference/logs/`, an ADR, RELEASING.md;
    - workflow: a `.github/workflows/` file or a comment in one.
 4. Every hit is in the seam's file list. A hit the seam did not list is reported, and the seam is re-scoped before
    building, not widened silently.

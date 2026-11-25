@@ -25,7 +25,7 @@
 namespace nevr_quest::update_root {
 namespace {
 
-// The shim is the Quest host, so its records carry the host's tag (docs/standards/logging.md, NEVR.HOST).
+// The shim is the Quest host, so its records carry the host's tag (docs/reference/logs/nevr-host.md).
 constexpr char kHostTag[] = "NEVR.HOST";
 constexpr char kVersionsEvent[] = "versions";
 constexpr char kOwnCmdlinePath[] = "/proc/self/cmdline";

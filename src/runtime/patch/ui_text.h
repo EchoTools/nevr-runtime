@@ -209,7 +209,7 @@ inline std::string Hex64(uint64_t v) {
   return out;
 }
 
-/// The log line for a report that is done: never the text, only its size (docs/standards/logging.md, `[NEVR.UI]`).
+/// The log line for a report that is done: never the text, only its size (docs/reference/logs/nevr-ui.md).
 inline std::string ReportLine(const Report& r) {
   std::string line = std::string("[NEVR.UI] text ") + (r.dropped ? "dropped" : "written") +
                      " actor=" + Hex64(r.request.target.actor) + " element=" + Hex64(r.request.target.element) +

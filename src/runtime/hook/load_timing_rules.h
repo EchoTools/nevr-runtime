@@ -1,6 +1,6 @@
 #pragma once
 
-// Load timing records (docs/standards/logging.md, tag [NEVR.BOOT]): one `level_load` record per CncaGameSpace::LoadLevel
+// Load timing records (docs/reference/logs/nevr-boot.md): one `level_load` record per CncaGameSpace::LoadLevel
 // and one `boot_timing` record per process. Pure and header-only, shared by the PC runtime and the Quest sentinel: the
 // platform supplies the clocks and the sink, this file supplies the record text, the constants and the wrapper.
 // The PC half is load_timing.{h,cpp} beside it. The Quest half, a hook on LoadLevel, does not exist yet:

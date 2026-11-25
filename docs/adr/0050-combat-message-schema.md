@@ -283,8 +283,7 @@ Rule 4):
   the next one's `suppressed`, as the host's `RefusalLimiter` does;
 - a message with no second effect (an id or sequence already seen) is Debug.
 
-The change that writes them adds them to the `[NEVR.COMBAT]` row of `docs/standards/logging.md` and to the component's
-doc, and a test reads each line the code wrote.
+The change that writes them adds them to the component's doc (section 10), and a test reads each line the code wrote.
 
 ### 9. A later protobuf arm
 
@@ -445,7 +444,8 @@ is a full replacement under ADR 0038: it needs an ADR 0038 measurement recorded 
 - `kRateSteps` and the rules ask's words move from `veilnet.cpp` into the component's `<component>_rules.h`, since the
   decoder checks `quarters` against them.
 - The checkpoint bits (24 and 25 of Cat's word) leave the wire.
-- `docs/standards/logging.md`'s `[NEVR.COMBAT]` row gains the records of section 8 in the change that writes them.
+- The records of section 8 are added to the component's doc (section 10), not to the `[NEVR.COMBAT]` row of
+  `docs/standards/logging.md`, in the change that writes them.
 
 ## What is not known
 
