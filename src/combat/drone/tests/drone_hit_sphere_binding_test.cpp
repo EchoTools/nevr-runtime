@@ -65,6 +65,12 @@ class BulletDamageAdapter : public ::testing::Test {
 
 }  // namespace
 
+// The inert default: this is the first test of the binary, so it reads g_bullet_damage before any test assigns it. A nonzero
+// initial value would let the call run unbound (the cutover, not this commit, sets the pointer).
+TEST(DroneHitSphereBinding, TheInstalledCallIsNullBeforeAnyAssignment) {
+  EXPECT_EQ(bdh::g_bullet_damage, nullptr);
+}
+
 TEST(DroneHitSphereBinding, WithNoBoundCallTheAdapterReturnsNothing) {
   bdh::g_bullet_damage = nullptr;
   char pool[kPoolBytes] = {};
@@ -94,6 +100,13 @@ TEST_F(BulletDamageAdapter, AHitTakesTheDamageThroughTheCall) {
   ASSERT_TRUE(out.has_value());
   EXPECT_EQ(out->outcome, dh::Outcome::kHitHealthLeft);
   EXPECT_FLOAT_EQ(out->health, kHealthAfterHit);
+}
+
+// The hit path passes the same low-half index as the adapter: HitFromBullet must not substitute another index.
+TEST_F(BulletDamageAdapter, AHitPassesTheComponentIndexLowHalfOnly) {
+  (void)bdh::HitFromBullet(pools_.first, kHandleWithHighHalf, 0, kStartHealth);
+  EXPECT_EQ(g_fake_calls, kOneCall);
+  EXPECT_EQ(g_fake_seen_index, kLowHalfIndex);
 }
 
 // The gate table: one entry, the BULLET_DAMAGE callee, at the RVA dronefix.cpp holds, and its signature is established.

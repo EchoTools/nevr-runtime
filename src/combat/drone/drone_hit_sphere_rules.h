@@ -72,8 +72,8 @@ inline Vec3 DroneCentre(const Quat& q, const Vec3& pose) {
   return {pose[kX] + offset[kX], pose[kY] + offset[kY], pose[kZ] + offset[kZ]};
 }
 
-// Two parties share a side when they share a known team bit; an unknown team (0) shares nothing (dronefix.cpp:1545).
-inline bool SameTeam(std::uint32_t team, std::uint32_t other) { return team != 0 && other != 0 && (team & other) != 0; }
+// Two parties share a side when they share a team bit (dronefix.cpp:1545). An unknown team (0) has no bit, so it shares nothing.
+inline bool SameTeam(std::uint32_t team, std::uint32_t other) { return (team & other) != 0; }
 
 // A bullet is tested for a hit only while it is fresh: not done, not a drone's own shot, not already hit, and with targets to
 // test against (dronefix.cpp:1534 and the nt check above it).

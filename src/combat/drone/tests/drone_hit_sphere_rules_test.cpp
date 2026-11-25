@@ -45,6 +45,15 @@ constexpr float kShortSegmentEnd = 0.5f;
 constexpr float kShortSegmentMid = 0.25f;
 constexpr float kShortPerpendicular = 1.0f;
 
+// A segment off the xy plane: its start has z = kZStart, so the z terms of the segment vectors are not zero.
+constexpr float kZStart = 1.0f;
+
+// A segment shorter than the degenerate limit (length 6e-5, squared 3.6e-9 against 1e-8): it is taken as its start point, which
+// lies kTinyPoint away from the origin. A tolerance for a float distance near 1e-4.
+constexpr float kTinySegmentEnd = 6e-5f;
+constexpr float kTinyPoint = -1e-4f;
+constexpr float kTinyTolerance = 1e-8f;
+
 // The values dronefix.cpp holds for the sphere and the flags (dronefix.cpp:1384-1386, 1534, 1552), written here from that source so
 // a change to any of them in the header fails a case.
 constexpr float kDronefixHitCentreX = 0.064f;
@@ -93,6 +102,24 @@ TEST(DroneHitSphereRules, SegmentDistanceProjectsOntoAShortSegment) {
 
 TEST(DroneHitSphereRules, SegmentDistanceOfADegenerateSegmentIsThePointDistance) {
   EXPECT_FLOAT_EQ(dh::SegmentDistance(kOrigin, kOrigin, {0.0f, kTriLegA, kTriLegB}), kTriHypotenuse);
+}
+
+// The z terms of the segment vectors: a segment at z = kZStart, the point at z = kZStart, so every z difference is zero in the
+// right answer and a sign or a sum on any z term moves the distance.
+TEST(DroneHitSphereRules, SegmentDistanceUsesTheZAxisOfASegmentOffThePlane) {
+  EXPECT_FLOAT_EQ(dh::SegmentDistance({0.0f, 0.0f, kZStart}, {kSegmentEnd, 0.0f, kZStart}, {kMidpoint, kPerpendicular, kZStart}),
+                  kPerpendicular);
+}
+
+// A segment along z: the z terms of its length and its projection are the only non-zero ones.
+TEST(DroneHitSphereRules, SegmentDistanceAlongTheZAxis) {
+  EXPECT_FLOAT_EQ(dh::SegmentDistance(kOrigin, {0.0f, 0.0f, kSegmentEnd}, {kMidpoint, 0.0f, kMidpoint}), kMidpoint);
+}
+
+// A segment shorter than the degenerate limit is taken as its start point (dronefix.cpp:1428-1435): the distance is to the origin,
+// not to the segment's far end, which lies kTinySegmentEnd further along. A fallback of 1 for t fails here.
+TEST(DroneHitSphereRules, ASegmentShorterThanTheLimitIsItsStartPoint) {
+  EXPECT_NEAR(dh::SegmentDistance(kOrigin, {kTinySegmentEnd, 0.0f, 0.0f}, {kTinyPoint, 0.0f, 0.0f}), -kTinyPoint, kTinyTolerance);
 }
 
 // ---- the crossing test (dronefix.cpp:1546) -----------------------------------------------------------------------------
@@ -223,4 +250,22 @@ TEST(DroneHitSphereRules, AHalfTurnAboutZTurnsTheOffset) {
   EXPECT_FLOAT_EQ(centre[dh::kX], -dh::kHitCentre[dh::kX]);
   EXPECT_FLOAT_EQ(centre[dh::kY], -dh::kHitCentre[dh::kY]);
   EXPECT_FLOAT_EQ(centre[dh::kZ], dh::kHitCentre[dh::kZ]);
+}
+
+// A half-turn about x negates y and z of the offset (q.x = 1, so the x and y cross terms are exercised by the turn's own formula).
+TEST(DroneHitSphereRules, AHalfTurnAboutXTurnsTheOffset) {
+  const dh::Quat half_turn_x = {kQuatOne, kQuatZero, kQuatZero, kQuatZero};
+  const dh::Vec3 centre = dh::DroneCentre(half_turn_x, kOrigin);
+  EXPECT_FLOAT_EQ(centre[dh::kX], dh::kHitCentre[dh::kX]);
+  EXPECT_FLOAT_EQ(centre[dh::kY], -dh::kHitCentre[dh::kY]);
+  EXPECT_FLOAT_EQ(centre[dh::kZ], -dh::kHitCentre[dh::kZ]);
+}
+
+// A half-turn about y negates x and z of the offset: its cross terms are the ones a sign change moves (q.y = 1, q.x = 0).
+TEST(DroneHitSphereRules, AHalfTurnAboutYTurnsTheOffset) {
+  const dh::Quat half_turn_y = {kQuatZero, kQuatOne, kQuatZero, kQuatZero};
+  const dh::Vec3 centre = dh::DroneCentre(half_turn_y, kOrigin);
+  EXPECT_FLOAT_EQ(centre[dh::kX], -dh::kHitCentre[dh::kX]);
+  EXPECT_FLOAT_EQ(centre[dh::kY], dh::kHitCentre[dh::kY]);
+  EXPECT_FLOAT_EQ(centre[dh::kZ], -dh::kHitCentre[dh::kZ]);
 }
