@@ -1,0 +1,6 @@
+{"component":"tools/internal/gamelog","dir":"tools/internal/gamelog"}
+{"file":"tools/internal/gamelog/find.go","tests":["go:internal/gamelog","go:internal/questwiring"]}
+{"file":"tools/internal/gamelog/gamelog.go","tests":["go:internal/gamelog","go:internal/questwiring"]}
+{"file":"tools/internal/gamelog/gamelog_test.go","tests":["go:internal/gamelog","go:internal/questwiring"]}
+{"file":"tools/internal/gamelog/read.go","tests":["go:internal/gamelog","go:internal/questwiring"]}
+{"file":"tools/internal/gamelog/value.go","tests":["go:internal/gamelog","go:internal/questwiring"]}
