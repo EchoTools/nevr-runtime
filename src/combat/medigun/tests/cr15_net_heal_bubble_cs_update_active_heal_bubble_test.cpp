@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <typeindex>
 #include <typeinfo>
@@ -163,6 +164,8 @@ constexpr std::size_t kTargetsThreeInUse = 3;
 constexpr std::uint16_t kTargetIndexTwo = 2;
 constexpr std::uint16_t kTargetIndexThree = 3;
 constexpr std::size_t kRayCount = 4;
+// The body's occlusion-test flag names (DAT_038af764.occlusionflags): one balance lookup each.
+constexpr std::size_t kOcclusionFlagCount = std::size(DAT_038af764.occlusionflags);
 constexpr std::uint16_t kNullHandleIndex = 0xffff;
 constexpr std::uint32_t kInvalidUserIdValue = 0xffffffffu;
 constexpr std::uint64_t kAllBitsSet = 0xFFFFFFFFFFFFFFFFULL;
@@ -1879,7 +1882,7 @@ TEST(HealBubbleActiveUpdate, Decision3LockSetFallsBackToConfigForEveryFlag)
     fx::Build();
     DAT_038af764.balancelock = 1;
     RunOnce();
-    ASSERT_EQ(fx::fallback_names.size(), 4u) << "one config fallback per occlusion flag";
+    ASSERT_EQ(fx::fallback_names.size(), kOcclusionFlagCount) << "one config fallback per occlusion flag";
     for (std::uint64_t name : fx::fallback_names) {
         EXPECT_EQ(name, static_cast<std::uint64_t>(DAT_038af764.settingskey.value)) << "keyed by the settings key";
     }
