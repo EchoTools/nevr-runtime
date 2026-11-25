@@ -21,7 +21,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <future>
 #include <limits>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -183,6 +186,9 @@ std::uint16_t g_find_slot_a = static_cast<std::uint16_t>(kFoundSlotA);
 std::uint16_t g_find_slot_b = static_cast<std::uint16_t>(kFoundSlotB);
 std::uint32_t g_find_flags = 0;
 void* g_find_actor = nullptr;
+std::function<void(NodeRef*)> g_on_find;         // a hook the Find stub calls with the ref (decision 6's holder thread)
+NodeRef* g_lock_probe = nullptr;                  // the ref whose lock word the actor lookup records
+std::vector<std::uint32_t> g_lock_at_actor_find;  // the lock word read at each actor lookup
 std::uint64_t g_key_transform_lo = kTransformLo;
 std::uint64_t g_key_transform_hi = kTransformHi;
 void* g_next_actor = nullptr;
@@ -236,6 +242,7 @@ extern "C" void FindComponentWithRef_140169e30(NodeRef* ref, void* holder, uint6
   ref->slotB = g_find_slot_b;
   ref->flags = g_find_flags;
   ref->comp = nullptr;
+  if (g_on_find) g_on_find(ref);
 }
 
 extern "C" void RefInitialize_14011c680(NodeRef* ref) { g_ri_ref.push_back(ref); }
@@ -250,6 +257,10 @@ extern "C" Key16* ActorSpaceGetTransform_1404eb4c0(void* space, void* /*scratch*
 extern "C" void* ActorSpaceFindActor_1404f3570(void* space, uint64_t keyLo) {
   g_asfa_space.push_back(space);
   g_asfa_key.push_back(keyLo);
+  if (g_lock_probe != nullptr) {
+    const std::uint32_t word = g_lock_probe->lock;  // a volatile read: the body's lock word as it is now
+    g_lock_at_actor_find.push_back(word);
+  }
   return g_find_actor;
 }
 
@@ -419,7 +430,12 @@ class AttackFixture : public ::testing::Test {
     SetRecord(kRow, /*active=*/1, kStartTimer, kInterval, kSpeed);
   }
 
-  void TearDown() override { g_global_clock = nullptr; }
+  void TearDown() override {
+    g_global_clock = nullptr;
+    g_on_find = nullptr;
+    g_lock_probe = nullptr;
+    g_lock_at_actor_find.clear();
+  }
 
   static void ClearVectors() {
     g_gfn_a.clear(); g_gfn_owner.clear(); g_gfn_callback.clear(); g_gfn_id.clear(); g_gfn_io.clear();
@@ -557,11 +573,42 @@ TEST_F(AttackFixture, Decision05FreeLockIsTakenWithoutSpinning) {
   EXPECT_EQ(g_asfa_space[0], static_cast<void*>(space_));
 }
 
-// Decision 6 (debt): the cmpxchg fails and retries. Needs a second thread that holds the lock, which a fake cannot model
-// without a sleep. Parked as a debt row in the commit (Decisions); there is no case for it here.
+// Decision 6: the compare-exchange that takes the lock fails while another thread holds it, and the body does not take the
+// lock from the holder. A holder thread stores the lock; the Find stub hands the ref to it and waits for that store, so the
+// body's first read of the lock sees the lock held. The holder releases the lock after a bounded number of yields, and the
+// body takes it only after the release: the lock word at the actor lookup is the value the body's compare-exchange stores.
+TEST_F(AttackFixture, Decision06CompareExchangeWaitsForAnotherThreadsLock) {
+  constexpr std::uint32_t kHeldLockWord = 1u;       // what the holder stores
+  constexpr std::uint32_t kTakenLockWord = 0xffffffffu;  // what the body's compare-exchange stores (line 173)
+  constexpr std::size_t kHoldYields = 1000;         // yields the holder makes before the release
+  std::promise<NodeRef*> ref_ready;
+  std::future<NodeRef*> ref_future = ref_ready.get_future();
+  std::promise<void> held;
+  std::future<void> held_future = held.get_future();
+  bool hooked = false;
+  g_on_find = [&](NodeRef* ref) {
+    hooked = true;
+    g_lock_probe = ref;
+    ref_ready.set_value(ref);
+    held_future.wait();  // the holder has stored the lock before the body reads it
+  };
+  std::thread holder([&] {
+    NodeRef* ref = ref_future.get();
+    if (ref == nullptr) return;  // the body never reached the Find stub
+    ref->lock = kHeldLockWord;   // another thread holds the lock
+    held.set_value();
+    for (std::size_t i = 0; i < kHoldYields; ++i) std::this_thread::yield();
+    ref->lock = 0;               // the release
+  });
+  Run(kIndex);
+  if (!hooked) ref_ready.set_value(nullptr);  // let the holder finish when the Find stub was never reached
+  holder.join();
+  ASSERT_EQ(g_lock_at_actor_find.size(), 1u) << "the body reaches the actor lookup once, after the lock";
+  EXPECT_EQ(g_lock_at_actor_find[0], kTakenLockWord) << "the body holds the lock it took, after the holder released it";
+}
 
-// Decision 7 (debt): the generation is equal under the lock. The body has no call between the first generation check and the
-// recheck under the lock, so a fake cannot change the space's generation between them. Parked as a debt row.
+// Decision 7, not tested (B008 7af): cannot be reached from the host model: no call sits between the paired checks, so no fake
+// can change the value.
 
 // Decision 8: slot A is 0xffff: RefInitialize runs once.
 TEST_F(AttackFixture, Decision08SlotAUnsetRunsRefInitialize) {
@@ -645,8 +692,8 @@ TEST_F(AttackFixture, Decision14SortLeavingNoItemsIsNotFound) {
   EXPECT_TRUE(g_lock_ref.empty()) << "no comp, no lock";
 }
 
-// Decision 15 (debt): the second zero-count test in the search is unreachable: the count was tested nonzero, and nothing writes
-// it between the test and the search. Parked as a debt row.
+// Decision 15, not tested (B008 7af): cannot be reached from the host model: no call sits between the paired checks, so no fake
+// can change the value.
 
 // Decision 16: keys 1, 2, 3 with want 3: the search finds index 2, whose comp is comps_[2].
 TEST_F(AttackFixture, Decision16SearchFindsTheMatchingKeyAbove) {

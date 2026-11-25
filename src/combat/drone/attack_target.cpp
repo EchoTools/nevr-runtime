@@ -172,6 +172,7 @@ void AttackTarget(void* self, uint32_t index)
     } while (_InterlockedCompareExchange(reinterpret_cast<volatile long*>(&ref.lock),
                                          static_cast<long>(0xffffffff), 0) != 0); // 0x140cafb9e
 
+    // Decision 7, not tested (B008 7af): cannot be reached from the host model: no call sits between the paired checks, so no fake can change the value.
     if (at<int64_t>(ref.space, 0x2138) != ref.generation) {                    // 0x140cafbae
         // 0x140cafbbb..0x140cafbdb
         if (ref.slotA == 0xffff || ref.slotB == 0xffff)
@@ -216,6 +217,7 @@ void AttackTarget(void* self, uint32_t index)
                 char*    arr = static_cast<char*>(at<void*>(actor, 0x420));
                 uint64_t lo  = 0;
                 uint64_t hi  = n;
+                // Decision 15, not tested (B008 7af): cannot be reached from the host model: no call sits between the paired checks, so no fake can change the value.
                 if (hi == 0) goto not_found;                                   // 0x140cafc93
                 do {
                     uint64_t mid = ((hi - lo) >> 1) + lo;
