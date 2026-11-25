@@ -308,8 +308,8 @@ TEST_F(AttackTargetBinding, GameVecIsAtItsRvaAboveTheModuleBase) {
 // ---- g_vec_1420a27c0 is read from game memory at each refresh, never a constant ----------------------------------------------------
 
 // Floats around the module data, distinct from the values it holds, so a read from a shifted address fails a named case.
-constexpr float kVecFirst[3] = {1.5f, 2.5f, 3.5f};
-constexpr float kVecSecond[3] = {4.5f, 5.5f, 6.5f};
+constexpr float kVecFirst[kVecCount] = {1.5f, 2.5f, 3.5f};
+constexpr float kVecSecond[kVecCount] = {4.5f, 5.5f, 6.5f};
 // The index of the z component in the three-float vectors above.
 constexpr std::size_t kAxisZ = 2;
 constexpr float kDecoyBefore = 91.0f;
@@ -539,8 +539,8 @@ TEST_F(AttackTargetBinding, ResolvedGetClockReturnsTheGameObject) {
 // ---- the install gate: the four vtable sites of the body stay open until each PC slot is read and pinned (debt 3, #2859) ----
 
 TEST_F(AttackTargetBinding, GateRefusesWithTheFourVtableSitesOpen) {
-  constexpr std::array<const char*, bat::kOpenVtableSiteCount> kSites = {{"attack_target.cpp:132", "attack_target.cpp:235", "attack_target.cpp:241",
-                                                  "attack_target.cpp:284"}};
+  constexpr std::array<const char*, bat::kOpenVtableSiteCount> kSites = {{
+      "attack_target.cpp:132", "attack_target.cpp:235", "attack_target.cpp:241", "attack_target.cpp:284"}};
   ASSERT_EQ(bat::kOpenVtableSites.size(), kSites.size());
   for (std::size_t i = 0; i < kSites.size(); ++i) {
     SCOPED_TRACE(kSites[i]);
