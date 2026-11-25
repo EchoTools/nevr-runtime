@@ -92,3 +92,20 @@ func TestDiscoverFindsAGlobbedRuntimeSourceWithNoEdit(t *testing.T) {
 		t.Errorf("dropped.cpp is excluded by REMOVE_ITEM but is covered by %v", got)
 	}
 }
+
+// A pytest test that names a tracked file by its repository path covers that file (the references rule): here a C++
+// source, which no build rule of this tree covers in the fixture. Red first: the discovery reads no references yet.
+func TestDiscoverFindsAFileAPytestTestNames(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_names.py": "PATH = \"src/foo/bar.cpp\"\n",
+		"src/foo/bar.cpp":           "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["src/foo/bar.cpp"]; !slices.Contains(got, "pytest:test_names") {
+		t.Errorf("src/foo/bar.cpp is covered by %v, want pytest:test_names", got)
+	}
+}

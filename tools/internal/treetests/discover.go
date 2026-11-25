@@ -57,6 +57,9 @@ func Discover(root string) (Coverage, error) {
 	if err := coverRuntimeGlobs(root, tracked, cov); err != nil {
 		return nil, err
 	}
+	if err := coverPytestReferences(root, tracked, cov); err != nil {
+		return nil, err
+	}
 	return cov, nil
 }
 
