@@ -39,11 +39,18 @@ DEFINED_ON_COMMAND_LINE = re.compile(r"-D(" + "|".join(IDENTITY_MACROS) + r")=")
 COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 EDGE = re.compile(r"^build (?P<outputs>[^:]+?): (?P<rule>\S+) (?P<inputs>[^|\n]*)", re.M)
 SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".cxx")
+TEST_TARGET = "test_behavioral"
+# The compile edges of build_identity.cpp a tree has with the test targets configured: nevr_core's, and the copy that
+# test_behavioral compiles for itself (src/runtime/tests/targets/test_behavioral.cmake). Without them, nevr_core's
+# alone.
+BUILD_IDENTITY_COMPILES_WITH_TEST_TARGETS = 2
+BUILD_IDENTITY_COMPILES_WITHOUT_TEST_TARGETS = 1
 
 
-def edges():
-    """(outputs, rule, first input, whole text) of every build statement of build.ninja."""
-    text = NINJA.read_text(errors="replace")
+def edges(text: str | None = None):
+    """(outputs, rule, first input, whole text) of every build statement of build.ninja, or of `text` when given."""
+    if text is None:
+        text = NINJA.read_text(errors="replace")
     starts = [m.start() for m in re.finditer(r"^build ", text, re.M)] + [len(text)]
     for begin, end in zip(starts, starts[1:]):
         block = text[begin:end]
@@ -67,8 +74,8 @@ def source_path(first_input: str) -> pathlib.Path:
     return p if p.is_absolute() else BUILD / p
 
 
-def compile_edges():
-    for outputs, rule, first, block in edges():
+def compile_edges(text: str | None = None):
+    for outputs, rule, first, block in edges(text):
         if "COMPILER" in rule and not rule.startswith("RC_") and "RC_COMPILER" not in rule:
             yield outputs, first, block
 
@@ -92,6 +99,42 @@ def is_reader_scan(outputs: str, rule: str, first: str, block: str) -> bool:
 
 def defined_on(block: str) -> set[str]:
     return set(DEFINED_ON_COMMAND_LINE.findall(block))
+
+
+def names_test_target(outputs: str) -> bool:
+    """A build edge's outputs name the test target: its link output (bin/test_behavioral.exe) or an object of its own
+    (src/runtime/CMakeFiles/test_behavioral.dir/...). An input does not: a link that takes a test object is no test
+    target."""
+    return any(o.endswith(f"{TEST_TARGET}.exe") or f"{TEST_TARGET}.dir/" in o for o in outputs.split())
+
+
+def expected_build_identity_compiles(text: str) -> int | None:
+    """How many compile edges of build_identity.cpp the build.ninja `text` has: 2 when it configures the test targets,
+    1 when it does not. None when the text has no build statement at all (empty, or not ninja): the caller fails on
+    None, it does not read it as either count."""
+    outputs = [o for o, _, _, _ in edges(text)]
+    if not outputs:
+        return None
+    if any(names_test_target(o) for o in outputs):
+        return BUILD_IDENTITY_COMPILES_WITH_TEST_TARGETS
+    return BUILD_IDENTITY_COMPILES_WITHOUT_TEST_TARGETS
+
+
+def check_build_identity_compiles(case: unittest.TestCase, text: str) -> None:
+    """build_identity.cpp is compiled as many times as the premise of `text` says, and every compile of it carries
+    -DCMAKE_BUILD_TYPE= (its reader reports unknown-build-type without it). A text with no premise fails: it is not a
+    pass and not a skip."""
+    expected = expected_build_identity_compiles(text)
+    case.assertIsNotNone(expected, "build.ninja has no build statement, so whether the test targets are configured "
+                                   "cannot be read")
+    compiles = [(outputs, block) for outputs, first, block in compile_edges(text)
+                if pathlib.Path(first).name == "build_identity.cpp"]
+    case.assertEqual(len(compiles), expected,
+                     f"build_identity.cpp has {len(compiles)} compile edges, and the premise of this build.ninja "
+                     f"(its test targets configured or not) expects {expected}")
+    missing = [outputs for outputs, block in compiles if not re.search(r"-DCMAKE_BUILD_TYPE=", block)]
+    case.assertEqual(missing, [], "compiles of build_identity.cpp without -DCMAKE_BUILD_TYPE: that build reports "
+                                  "unknown-build-type; add BUILD_TYPE to its nevr_build_identity_define READS")
 
 
 @unittest.skipUnless(NINJA.exists(), "no configured tree in build/mingw-release")
@@ -127,12 +170,9 @@ class IdentityScope(unittest.TestCase):
         # build_identity.cpp reports CMAKE_BUILD_TYPE and falls back to "unknown-build-type" without it, so every compile
         # of it (nevr_core in the shipped DLL, test_behavioral) must carry the define. The check is per compile edge: a
         # target that drops the entry from its nevr_build_identity_define READS list fails here, not in a unit test.
-        compiles = [(outputs, block) for outputs, first, block in compile_edges()
-                    if pathlib.Path(first).name == "build_identity.cpp"]
-        self.assertGreaterEqual(len(compiles), 2, "the parser found too few compiles of build_identity.cpp")
-        missing = [outputs for outputs, block in compiles if not re.search(r"-DCMAKE_BUILD_TYPE=", block)]
-        self.assertEqual(missing, [], "compiles of build_identity.cpp without -DCMAKE_BUILD_TYPE: that build reports "
-                                      "unknown-build-type; add BUILD_TYPE to its nevr_build_identity_define READS")
+        # How many compiles there are depends on whether the tree configures the test targets (#2894): the count is the
+        # premise's, read from the same build.ninja, and it must be equal to it, not at least it.
+        check_build_identity_compiles(self, NINJA.read_text(errors="replace"))
 
     def test_every_edge_that_defines_a_macro_gives_it_the_same_value_and_the_values_belong_together(self):
         values: dict[str, set[str]] = {}
@@ -191,6 +231,83 @@ class HeadersDoNotRead(unittest.TestCase):
         for line in text.splitlines():
             if MACRO.search(line):
                 self.assertRegex(line, r"^\s*(#ifndef|#define)\s", f"globals.h may only default the macros: {line!r}")
+
+
+# Synthetic build.ninja text for the premise: no tree is configured for these cases. Each block is one build statement
+# with its variables; the first input is an absolute path, as CMake writes it.
+CORE_COMPILE_OF_IDENTITY = r"""build src/core/CMakeFiles/nevr_core.dir/build_identity.cpp.obj: CXX_COMPILER__nevr_core_unscanned_Release /tree/src/core/build_identity.cpp || cmake_object_order_depends_target_nevr_core
+  DEFINES = -DNDEBUG -DCMAKE_BUILD_TYPE=\"Release\" -DNEVR_PROJECT_VERSION=\"6.19.0-dev.116+e7d38d1e3\"
+"""
+TEST_COMPILE_OF_IDENTITY = r"""build src/runtime/CMakeFiles/test_behavioral.dir/__/core/build_identity.cpp.obj: CXX_COMPILER__test_behavioral_unscanned_Release /tree/src/core/build_identity.cpp || cmake_object_order_depends_target_test_behavioral
+  DEFINES = -DNDEBUG -DCMAKE_BUILD_TYPE=\"Release\" -DNEVR_PROJECT_VERSION=\"6.19.0-dev.116+e7d38d1e3\"
+"""
+TEST_COMPILE_WITHOUT_BUILD_TYPE = r"""build src/runtime/CMakeFiles/test_behavioral.dir/__/core/build_identity.cpp.obj: CXX_COMPILER__test_behavioral_unscanned_Release /tree/src/core/build_identity.cpp || cmake_object_order_depends_target_test_behavioral
+  DEFINES = -DNDEBUG -DNEVR_PROJECT_VERSION=\"6.19.0-dev.116+e7d38d1e3\"
+"""
+OTHER_COMPILE_OF_IDENTITY = r"""build src/other/CMakeFiles/other.dir/build_identity.cpp.obj: CXX_COMPILER__other_unscanned_Release /tree/src/core/build_identity.cpp
+  DEFINES = -DNDEBUG -DCMAKE_BUILD_TYPE=\"Release\"
+"""
+TEST_LINK = r"""build bin/test_behavioral.exe: CXX_EXECUTABLE_LINKER__test_behavioral_Release src/runtime/CMakeFiles/test_behavioral.dir/tests/test_behavioral.cpp.obj
+  LINK_LIBRARIES = -lgtest
+"""
+TEST_LINK_SECOND_OUTPUT = r"""build stamp.txt bin/test_behavioral.exe: CXX_EXECUTABLE_LINKER__test_behavioral_Release src/runtime/tests/test_behavioral.cpp.obj
+"""
+TOOL_LINK_OF_A_TEST_OBJECT = r"""build bin/tool.exe: CXX_EXECUTABLE_LINKER__tool src/runtime/CMakeFiles/test_behavioral.dir/tests/test_behavioral.cpp.obj
+"""
+
+
+class BuildIdentityPremise(unittest.TestCase):
+    """The premise the test above reads, on synthetic text. It is a function of build.ninja's text, so these cases run on
+    every checkout, configured or not."""
+
+    def test_a_link_output_of_the_test_target_configures_the_test_targets(self):
+        self.assertEqual(expected_build_identity_compiles(CORE_COMPILE_OF_IDENTITY + TEST_LINK),
+                         BUILD_IDENTITY_COMPILES_WITH_TEST_TARGETS)
+
+    def test_an_object_of_the_test_target_configures_the_test_targets(self):
+        self.assertEqual(expected_build_identity_compiles(CORE_COMPILE_OF_IDENTITY + TEST_COMPILE_OF_IDENTITY),
+                         BUILD_IDENTITY_COMPILES_WITH_TEST_TARGETS)
+
+    def test_the_link_output_counts_as_any_one_of_an_edges_outputs(self):
+        self.assertEqual(expected_build_identity_compiles(CORE_COMPILE_OF_IDENTITY + TEST_LINK_SECOND_OUTPUT),
+                         BUILD_IDENTITY_COMPILES_WITH_TEST_TARGETS)
+
+    def test_without_the_test_targets_one_compile_is_expected(self):
+        self.assertEqual(expected_build_identity_compiles(CORE_COMPILE_OF_IDENTITY),
+                         BUILD_IDENTITY_COMPILES_WITHOUT_TEST_TARGETS)
+
+    def test_an_edge_that_takes_a_test_object_as_input_does_not_configure_the_test_targets(self):
+        self.assertEqual(expected_build_identity_compiles(CORE_COMPILE_OF_IDENTITY + TOOL_LINK_OF_A_TEST_OBJECT),
+                         BUILD_IDENTITY_COMPILES_WITHOUT_TEST_TARGETS)
+
+    def test_an_empty_text_has_no_premise(self):
+        self.assertIsNone(expected_build_identity_compiles(""))
+
+    def test_a_text_that_is_not_ninja_has_no_premise(self):
+        self.assertIsNone(expected_build_identity_compiles("this is not a build.ninja file\n"))
+
+    def test_the_check_passes_a_tree_with_the_test_targets(self):
+        check_build_identity_compiles(self, CORE_COMPILE_OF_IDENTITY + TEST_COMPILE_OF_IDENTITY + TEST_LINK)
+
+    def test_the_check_passes_a_tree_without_the_test_targets(self):
+        check_build_identity_compiles(self, CORE_COMPILE_OF_IDENTITY)
+
+    def test_the_check_fails_a_test_target_that_lacks_its_compile_of_the_identity(self):
+        with self.assertRaisesRegex(AssertionError, "compile edges"):
+            check_build_identity_compiles(self, CORE_COMPILE_OF_IDENTITY + TEST_LINK)
+
+    def test_the_check_fails_a_second_compile_when_the_test_targets_are_absent(self):
+        with self.assertRaisesRegex(AssertionError, "compile edges"):
+            check_build_identity_compiles(self, CORE_COMPILE_OF_IDENTITY + OTHER_COMPILE_OF_IDENTITY)
+
+    def test_the_check_fails_a_compile_of_the_identity_without_the_build_type(self):
+        with self.assertRaisesRegex(AssertionError, "without -DCMAKE_BUILD_TYPE"):
+            check_build_identity_compiles(
+                self, CORE_COMPILE_OF_IDENTITY + TEST_COMPILE_WITHOUT_BUILD_TYPE + TEST_LINK)
+
+    def test_the_check_refuses_a_text_with_no_premise_and_does_not_pass_it(self):
+        with self.assertRaisesRegex(AssertionError, "cannot be read"):
+            check_build_identity_compiles(self, "")
 
 
 if __name__ == "__main__":
