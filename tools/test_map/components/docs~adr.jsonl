@@ -50,3 +50,4 @@
 {"file":"docs/adr/0049-release-load-check.md","tests":["go:cmd/combat-publish","go:cmd/standards-audit","go:internal/policy","go:internal/questwiring","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0050-combat-message-schema.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
+{"file":"docs/adr/0052-in-game-harness.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
