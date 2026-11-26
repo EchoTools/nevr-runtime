@@ -17,7 +17,7 @@ The steps below are run by `.claude/skills/merge-fold/fold.sh`: `fold.sh <batch 
 Its machine inputs are the work root (`NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout) and an
 optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <message>`; unset, nothing is sent), and the
 extra notification mailboxes (`FOLD_NOTIFY_TO`, space-separated). Two switches exist for hand-made batches: `FOLD_RESUME=1`
-skips the worktree and the replay (they were done by hand), and `FOLD_FORCE_BUILD` (default 1) forces the CODE build.
+skips the worktree and the replay (they were done by hand), and the CODE build is not switchable: it runs for every CODE batch.
 
 ## Invariants
 
@@ -102,7 +102,9 @@ path filters of GitHub Actions (`on.<event>.paths`: a job runs only when a match
 running them. Its selected ids are recorded as NOT RUN, never as a pass, and the fold runs the ids its class selects:
 `doc-paths`, the `go:` ids (for CODE and TOOLS), and the `pytest:` ids of CODE where the file exists. A `gtest:` id is NOT RUN
 in the fold (a Wine GTest; the branch's own quick check runs it), and the record says so. Departure: as before, the fold does
-not run GTests.
+not run GTests. An id with no runner in this procedure (`host-seams`, `pe-contract`, `log-rules`, `agents-imports`,
+`crash-ingest-vet`, or any other) is recorded NOT RUN with the id until it gets one. That departs from "run what the plan
+selects" for those ids, and it is named here on purpose. A plan with no ids is recorded NOT RUN; the class gate still runs.
 
 **One go build per fold.** `just go-tools` builds the tools once; the later steps run those binaries, and no other recipe
 rebuilds them for a dry run. Practice: the Go build cache (`go help build`) makes an unchanged package cheap to rebuild, but

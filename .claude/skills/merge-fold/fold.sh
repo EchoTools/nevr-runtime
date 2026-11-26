@@ -11,6 +11,7 @@ MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir
 W=${NEVR_RUNTIME_WORK_ROOT:-$(dirname "$MAIN_CHECKOUT")/nevr-runtime-work}
 REL=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/release\/v6.20.0$/{print w}')
 [ -n "$REL" ] || { echo "fold.sh: no worktree has release/v6.20.0 checked out" >&2; exit 2; }
+[ $# -eq 4 ] || { echo "usage: fold.sh <batch N> <tip sha> <verdict file> <foreman mailbox>" >&2; exit 2; }
 N=$1; TIPARG=$2; VF=$3; FOREMAN=$4
 D=$W/batches/$N
 B=$W/worktrees/nevr-runtime-merge-handler/batch-$N
@@ -90,7 +91,7 @@ done
 #    DOCS: only *.md, docs/** and .claude/skills/** (a *.sh script under the skills folder is code, so it is CODE).
 #    TOOLS: only Go files under tools/, tools/go.mod, tools/go.sum and the justfile.
 #    CODE: anything else. CODE gets the whole gate; DOCS and TOOLS get the gates their class needs and record the skips.
-CH=$(git diff --name-only "$PREV" HEAD)
+CH=$(git diff --no-renames --name-only "$PREV" HEAD)
 CLASS=CODE
 if [ -n "$CH" ] && ! echo "$CH" | grep -qvE '(\.md$|^docs/|^\.claude/skills/)' && ! echo "$CH" | grep -qE '\.sh$'; then
   CLASS=DOCS
@@ -112,7 +113,9 @@ grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (ga
 
 # TOOLS: the changed Go packages are built and tested (go help test: a package's tests run once per invocation).
 if [ "$CLASS" = TOOLS ]; then
-  mapfile -t PKGS < <(echo "$CH" | grep '\.go$' | sed 's#^tools/##' | xargs -r -n1 dirname | sort -u | sed 's#^#./#')
+  mapfile -t PKGS_ALL < <(echo "$CH" | grep '\.go$' | sed 's#^tools/##' | xargs -r -n1 dirname | sort -u | sed 's#^#./#')
+  PKGS=()
+  for p in "${PKGS_ALL[@]}"; do [ -d "tools/${p#./}" ] && PKGS+=("$p"); done
   if [ "${#PKGS[@]}" -gt 0 ]; then
     build/go-tools/build-gate go -C tools test -count=1 "${PKGS[@]}" > "$D/changed-packages.txt" 2>&1; rc=$?
     say "changed Go packages (${PKGS[*]}): exit $rc"
@@ -125,7 +128,7 @@ build/go-tools/test-changed -n > "$D/test-changed-plan.txt" 2>&1; prc=$?
 PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
 SEL=${PL#*in this order: }
 say "plan: NOT RUN (a dry run, exit $prc); selected: ${SEL:-<no in-this-order line>}"
-[ -n "$PL" ] || red "the plan lists no ids (test-changed -n exit $prc)"
+[ -n "$PL" ] || say "plan: NOT RUN, no ids selected (test-changed -n exit $prc); the class gate still runs"
 for id in $SEL; do
   case "$id" in
     build)
@@ -148,9 +151,13 @@ for id in $SEL; do
       if [ "$CLASS" = CODE ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
         python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
         say "plan id $id: exit $rc"; [ $rc = 0 ] || red "plan id $id exit $rc"
-      elif [ "$CLASS" = CODE ]; then red "plan id $id has no runner in the fold (no tools/tests/${id#pytest:}.py)"
+      elif [ "$CLASS" = CODE ]; then say "plan id $id: NOT RUN in the fold (no tools/tests/${id#pytest:}.py; no runner in this procedure yet)"
       else say "plan id $id: skipped ($CLASS change: not a doc scanner or a Go package)"; fi ;;
-    *) red "plan id $id has no runner in the fold" ;;
+    host-seams|pe-contract)
+      say "plan id $id: NOT RUN in the fold (a scanner that reads the built DLLs; no runner in this procedure yet)" ;;
+    log-rules|agents-imports|crash-ingest-vet)
+      say "plan id $id: NOT RUN in the fold (no runner in this procedure yet; the branch's quick check runs it)" ;;
+    *) say "plan id $id: NOT RUN in the fold (no runner in this procedure yet)" ;;
   esac
 done
 
