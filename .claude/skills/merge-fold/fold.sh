@@ -21,9 +21,13 @@ say() { echo "$*" | tee -a "$LOG"; }
 BK_MADE=0
 red() {
   say "RED: $*"; echo "RED: $*" > "$D/RESULT.txt"
-  if [ "$BK_MADE" = 1 ] && git -C "$REL" branch -D "$BK" >> "$LOG" 2>&1; then
-    say "lifecycle: this batch's backup $BK deleted (batch aborted)"
-    sed -i "\#^| $BK |# s#| [^|]* |\$#| REMOVED (batch $N aborted, backup deleted) |#" "$W/LEDGER.md"
+  if [ "$BK_MADE" = 1 ]; then
+    if git -C "$REL" branch -D "$BK" >> "$LOG" 2>&1; then
+      say "lifecycle: this batch's backup $BK deleted (batch aborted)"
+      sed -i "\#^| $BK |# s#| [^|]* |\$#| REMOVED (batch $N aborted, backup deleted) |#" "$W/LEDGER.md"
+    else
+      say "WARN: this batch's backup $BK could not be deleted; delete it by hand"
+    fi
   fi
   exit 1
 }

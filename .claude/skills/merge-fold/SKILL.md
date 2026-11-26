@@ -15,7 +15,9 @@ practices"). `<release worktree>` is the linked worktree that has `release/v6.20
 
 The steps below are run by `.claude/skills/merge-fold/fold.sh`: `fold.sh <batch N> <piece tip> <review file> <foreman>`.
 Its machine inputs are the work root (`NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout) and an
-optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <message>`; unset, nothing is sent).
+optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <message>`; unset, nothing is sent), and the
+extra notification mailboxes (`FOLD_NOTIFY_TO`, space-separated). Two switches exist for hand-made batches: `FOLD_RESUME=1`
+skips the worktree and the replay (they were done by hand), and `FOLD_FORCE_BUILD` (default 1) forces the CODE build.
 
 ## Invariants
 
@@ -38,7 +40,9 @@ optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <messag
 7. **The gate below is the whole gate.** No wait for another seat's green run.
 8. **One backup at a time.** `backup/release-v6.20.0/*` holds exactly one ref after each fold: the tip before the latest
    fold (section 7). A fold deletes the previous one; a red or sent-back batch deletes its own (section 9). The one
-   exception is a previous backup that cannot be deleted after a fast-forward (section 7, step 6): the batch still lands.
+   exceptions: a previous backup that cannot be deleted after a fast-forward (section 7, step 6), where the batch still lands;
+   and a red after the fast-forward (section 7, step 5), where the release tip has moved and `$BK` and the previous backup both
+   stay, to be removed by hand or by the next fold.
 
 ## 1. Check the piece
 
@@ -163,7 +167,7 @@ fast-forward is proven.
    deletes `$BK`. A new batch starts from the new tip (section 2), replays the piece (section 3) and runs the gate again.
 5. Once the fast-forward has succeeded, the tip has moved and `$BK` is the backup of the tip it moved from: from here a red
    does not delete it. `git -C "<release worktree>" rev-parse HEAD` must equal `git -C "$B" rev-parse HEAD`; if not, the
-   batch is red and `$BK` stays.
+   batch is red, `$BK` stays, and the previous backups stay too (they are not deleted before this check passes).
 6. Delete the previous backup: `git branch -D` each name in `PREV_BKS`, and mark its ledger row `REMOVED`. If one cannot be
    deleted, the batch still lands: the batch record says so and the deletion is done by hand. That is the only case where two
    backups exist after a fold. Exactly one backup remains, `$BK`.
@@ -188,8 +192,10 @@ fast-forward is proven.
 - Any gate exit is non-zero (RED).
 - A conflict outside invariant 5, or the release worktree is not clean.
 - The PM seat says hold.
-- The batch has taken its backup (section 7, step 2) and then stops: `git -C "<release worktree>" branch -D "$BK"`, and
-  its ledger row becomes `REMOVED`. The previous backup stays, so exactly one backup still exists.
+- The batch has taken its backup (section 7, step 3) and stops before the tip moves (a refused fast-forward at step 4, or any
+  earlier red): `git -C "<release worktree>" branch -D "$BK"`, and its ledger row becomes `REMOVED`. The previous backup
+  stays, so exactly one backup still exists. A red after the fast-forward (step 5) keeps `$BK` and the previous backup: see
+  invariant 8 and step 6.
 
 ## Checklist
 
