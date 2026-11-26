@@ -166,7 +166,10 @@ class SharedRedirectSourceParity(unittest.TestCase):
         self.assertIn("DLL_PROCESS_DETACH", runtime_pool_fixture)
         self.assertIn("StableStringPoolFixtureObserve", runtime_pool_fixture)
         self.assertIn("publishedBlockFreed", runtime_pool_test)
-        self.assertIn("stable_string_pool.cpp", cmake_block(runtime, "add_library(test_stable_string_pool_fixture", "add_library(test_stable_string_pool_destructible_control"))
+        # The fixture is declared in its own fragment (src/runtime/tests/targets, one file per test target): read it there.
+        fixture = (ROOT / "src/runtime/tests/targets/test_stable_string_pool_fixture.cmake").read_text()
+        self.assertIn("add_library(test_stable_string_pool_fixture", fixture)
+        self.assertIn("stable_string_pool.cpp", fixture)
         self.assertIn('"quest/tests/stable_string_pool_vectors.h"', runtime_pool_test)
         self.assertIn('"quest/tests/stable_string_pool_vectors.h"', quest_pool_test)
         self.assertIn("nevr_quest_stable_string_pool", target_link_libraries(quest, "stable_string_pool_test"))

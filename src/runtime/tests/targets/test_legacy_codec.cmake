@@ -1,3 +1,5 @@
+    # Legacy <-> current translator (compat/legacy_codec.cpp): platform neutral like evr_codec, so it builds
+    # and runs on its own. It is not part of BugSplat64.dll until the legacy mode wires it in.
     add_executable(test_legacy_codec
       tests/test_legacy_codec.cpp
       compat/legacy_codec.cpp

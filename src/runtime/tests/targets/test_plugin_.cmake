@@ -1,3 +1,5 @@
+    # The entry-point prefix is Nevr; a plugin built before that exports Nvr. One fixture of each.
+    foreach(_exports_fixture nevr deprecated)
       add_library(test_plugin_${_exports_fixture}_exports SHARED
         tests/plugin_${_exports_fixture}_exports_test_dll.cpp)
 
@@ -9,3 +11,4 @@
         PREFIX ""
         OUTPUT_NAME "test_plugin_${_exports_fixture}_exports"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/plugins")
+    endforeach()

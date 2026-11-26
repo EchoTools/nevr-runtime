@@ -921,24 +921,55 @@ class TopFileTestTargetsTest(unittest.TestCase):
         tests = [name for name in declared if "test" in name and "combat" not in name]
         self.assertEqual(tests, [], "the top file declares these test targets itself; each belongs in its own fragment")
 
+    def test_the_fragments_are_included_by_one_glob_not_listed_by_hand(self):
+        """A new test target needs its fragment and nothing else: the top file includes every fragment through one glob, so a
+        hand-listed include line for a fragment is refused (issue #2892)."""
+        top = (ROOT / "src/runtime/CMakeLists.txt").read_text()
+        listed = re.findall(r"^[ \t]*include\([^)]*tests/targets/[^)]*\)", top, re.M | re.I)
+        self.assertEqual(listed, [], "the top file lists these test fragments by hand; the glob over tests/targets/*.cmake includes them")
+        self.assertRegex(top, TEST_FRAGMENT_GLOB_PRESENT, "the top file has no glob over tests/targets/*.cmake")
 
-INCLUDE_OF_TEST_FRAGMENT = re.compile(r"^[ \t]*include\(tests/targets/([A-Za-z0-9_]+)\.cmake\)[ \t]*$", re.MULTILINE)
+    def test_the_glob_command_is_recognised_in_any_letter_case(self):
+        """CMake command names are case-insensitive, so FILE(GLOB ...) is the same glob: the presence check and the expansion both
+        read it (issue #2892)."""
+        top = (ROOT / "src/runtime/CMakeLists.txt").read_text()
+        upper = top.replace("file(GLOB NEVR_TEST_FRAGMENTS", "FILE(GLOB NEVR_TEST_FRAGMENTS")
+        self.assertNotEqual(upper, top, "the top file no longer writes file(GLOB NEVR_TEST_FRAGMENTS; move this test to its new spelling")
+        self.assertRegex(upper, TEST_FRAGMENT_GLOB_PRESENT, "an upper-case FILE(GLOB) is the same glob")
+        self.assertEqual(len(GLOB_OF_TEST_FRAGMENTS.findall(upper)), 1, "the expansion reads an upper-case FILE(GLOB) too")
+
+
+TEST_FRAGMENT_GLOB_PRESENT = re.compile(
+    r'(?i:file\(GLOB)\s+\w+\s+CONFIGURE_DEPENDS\s+"\$\{CMAKE_CURRENT_SOURCE_DIR\}/tests/targets/\*\.cmake"\)'
+)
+
+GLOB_OF_TEST_FRAGMENTS = re.compile(
+    r"^[ \t]*(?i:file\(GLOB) NEVR_TEST_FRAGMENTS CONFIGURE_DEPENDS[^\n]*\n"
+    r"[ \t]*list\(SORT NEVR_TEST_FRAGMENTS\)\n"
+    r"[ \t]*foreach\(_fragment \$\{NEVR_TEST_FRAGMENTS\}\)\n"
+    r"[ \t]*include\(\$\{_fragment\}\)\n"
+    r"[ \t]*endforeach\(\)\n",
+    re.MULTILINE,
+)
 
 
 def expanded_runtime_cmake(root: Path, top: str, fragment_dir: str) -> str:
-    """The file at `top` (under `root`) with every `include(tests/targets/<name>.cmake)` replaced by `fragment_dir`'s fragment.
+    """The file at `top` (under `root`) with its fragment glob replaced by the fragments' text, in the order CMake reads them.
 
-    The non-combat test targets are declared in src/runtime/tests/targets/<name>.cmake, and the top file includes each one at
-    the declaration's place (issue #2886). A sensor that reads the top file alone does not see those declarations, so the
-    text is the one CMake reads, in its order. The caller names both paths: a test that names them is recorded by the test
-    map as reading them. A missing fragment raises.
+    The top file includes every test-target fragment through one glob over tests/targets/*.cmake (issue #2892), and the glob
+    sorts the files by name. The caller names both paths, so the test map records that the test reads them. A glob that is not
+    there, or more than one, raises.
     """
     text = (root / top).read_text(encoding="utf-8")
+    fragments = sorted((root / fragment_dir).glob("*.cmake"))
 
-    def fragment(match: re.Match[str]) -> str:
-        return (root / fragment_dir / f"{match.group(1)}.cmake").read_text(encoding="utf-8").rstrip("\n")
+    def expand(_match: re.Match[str]) -> str:
+        return "".join(f.read_text(encoding="utf-8").rstrip("\n") + "\n" for f in fragments)
 
-    return INCLUDE_OF_TEST_FRAGMENT.sub(fragment, text)
+    expanded, count = GLOB_OF_TEST_FRAGMENTS.subn(expand, text)
+    if count != 1:
+        raise AssertionError(f"{top}: expected one glob over the test fragments, found {count}")
+    return expanded
 
 
 if __name__ == "__main__":

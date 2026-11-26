@@ -451,9 +451,7 @@ if(BUILD_TESTING)
   find_package(GTest QUIET)
   if(GTest_FOUND)
     include(GoogleTest)
-include(tests/targets/test_game_image_guard.cmake)
 
-include(tests/targets/test_runtime_abi.cmake)
 
     # The code the stable BugSplat64.dll host runs behind its DllMain and its exports
     # (runtime/host/, docs/adr/0008-bugsplat-host-and-nevr-runtime.md): the diagnostic
@@ -492,7 +490,6 @@ include(tests/targets/test_runtime_abi.cmake)
       target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     endfunction()
 
-include(tests/targets/test_bootstrap_attach_host.cmake)
 
     # One nevr-runtime.dll per fixture directory; the variant is a compile definition.
     function(add_bootstrap_attach_fixture target fixture_dir)
@@ -515,7 +512,6 @@ include(tests/targets/test_bootstrap_attach_host.cmake)
     add_bootstrap_attach_fixture(test_bootstrap_attach_runtime_slow_init slow-init
       BOOTSTRAP_PROBE_SLOW_INIT)
 
-include(tests/targets/test_bootstrap_attach_runtime_missing_entry.cmake)
 
     set(BOOTSTRAP_BAD_IMAGE
       "${BOOTSTRAP_ATTACH_FIXTURE_DIR}/bad-image/nevr-runtime.dll")
@@ -529,44 +525,6 @@ include(tests/targets/test_bootstrap_attach_runtime_missing_entry.cmake)
       VERBATIM)
     add_custom_target(test_bootstrap_attach_bad_image ALL
       DEPENDS "${BOOTSTRAP_BAD_IMAGE}")
-
-include(tests/targets/test_bootstrap_attach_static.cmake)
-    target_link_libraries(test_bootstrap_attach_static PRIVATE test_bootstrap_attach_host
-      nlohmann_json::nlohmann_json)
-
-include(tests/targets/test_bootstrap_attach.cmake)
-    add_dependencies(test_bootstrap_attach
-      test_bootstrap_attach_host
-      test_bootstrap_attach_static
-      test_bootstrap_attach_runtime_good
-      test_bootstrap_attach_runtime_bad_version
-      test_bootstrap_attach_runtime_init_failure
-      test_bootstrap_attach_runtime_reenter_init
-      test_bootstrap_attach_runtime_slow_init
-      test_bootstrap_attach_runtime_missing_entry
-      test_bootstrap_attach_bad_image)
-
-include(tests/targets/test_host_json.cmake)
-
-include(tests/targets/test_host_stop_line.cmake)
-
-include(tests/targets/test_console_color_rules.cmake)
-
-include(tests/targets/test_bootstrap_diagnostics.cmake)
-
-include(tests/targets/test_host_crash_capture.cmake)
-
-include(tests/targets/test_host_runtime_load.cmake)
-
-include(tests/targets/test_host_rendezvous.cmake)
-
-include(tests/targets/test_host_runtime_verify.cmake)
-
-include(tests/targets/test_host_update_swap.cmake)
-
-include(tests/targets/test_host_exports.cmake)
-
-include(tests/targets/test_host_minidump.cmake)
 
     # Crash harness: a BugSplat64.dll shim (the production host objects behind the real
     # mangled createReport export, plus runtime-load test seams) and child scenarios that
@@ -583,7 +541,6 @@ include(tests/targets/test_host_minidump.cmake)
       target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     endfunction()
 
-include(tests/targets/test_host_crash_shim.cmake)
 
     function(add_host_crash_fixture target fixture_dir)
       add_library(${target} SHARED tests/host_crash/runtime_fixture.cpp)
@@ -593,22 +550,6 @@ include(tests/targets/test_host_crash_shim.cmake)
         target_compile_definitions(${target} PRIVATE ${ARGN})
       endif()
     endfunction()
-
-    add_host_crash_fixture(test_host_crash_runtime_good good)
-    add_host_crash_fixture(test_host_crash_runtime_bad_version bad-version
-      HOST_CRASH_BAD_VERSION)
-    add_host_crash_fixture(test_host_crash_runtime_init_failure init-failure
-      HOST_CRASH_INIT_FAILURE)
-
-include(tests/targets/test_host_crash_runtime_missing_entry.cmake)
-
-include(tests/targets/test_host_crash.cmake)
-    add_dependencies(test_host_crash
-      test_host_crash_shim
-      test_host_crash_runtime_good
-      test_host_crash_runtime_bad_version
-      test_host_crash_runtime_init_failure
-      test_host_crash_runtime_missing_entry)
 
     # Early GameMainWrapper rendezvous harness for the BugSplat64.dll / nevr-runtime.dll
     # split (docs/adr/0008-bugsplat-host-and-nevr-runtime.md, "Decision: the rendezvous is
@@ -628,7 +569,6 @@ include(tests/targets/test_host_crash.cmake)
       target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     endfunction()
 
-include(tests/targets/test_rendezvous_host.cmake)
 
     # One nevr-runtime.dll per fixture directory; the variant is a compile definition.
     function(add_rendezvous_fixture target fixture_dir)
@@ -640,17 +580,53 @@ include(tests/targets/test_rendezvous_host.cmake)
       endif()
     endfunction()
 
+    # The test-target fragments: each file in tests/targets is one test's declarations, read in name order (issue #2892). A new
+    # target is a new file there; this file names none of them.
+    file(GLOB NEVR_TEST_FRAGMENTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/targets/*.cmake")
+    list(SORT NEVR_TEST_FRAGMENTS)
+    foreach(_fragment ${NEVR_TEST_FRAGMENTS})
+      include(${_fragment})
+    endforeach()
+
+    target_link_libraries(test_bootstrap_attach_static PRIVATE test_bootstrap_attach_host
+      nlohmann_json::nlohmann_json)
+
+    add_dependencies(test_bootstrap_attach
+      test_bootstrap_attach_host
+      test_bootstrap_attach_static
+      test_bootstrap_attach_runtime_good
+      test_bootstrap_attach_runtime_bad_version
+      test_bootstrap_attach_runtime_init_failure
+      test_bootstrap_attach_runtime_reenter_init
+      test_bootstrap_attach_runtime_slow_init
+      test_bootstrap_attach_runtime_missing_entry
+      test_bootstrap_attach_bad_image)
+
+
+    add_host_crash_fixture(test_host_crash_runtime_good good)
+    add_host_crash_fixture(test_host_crash_runtime_bad_version bad-version
+      HOST_CRASH_BAD_VERSION)
+    add_host_crash_fixture(test_host_crash_runtime_init_failure init-failure
+      HOST_CRASH_INIT_FAILURE)
+
+
+    add_dependencies(test_host_crash
+      test_host_crash_shim
+      test_host_crash_runtime_good
+      test_host_crash_runtime_bad_version
+      test_host_crash_runtime_init_failure
+      test_host_crash_runtime_missing_entry)
+
+
     add_rendezvous_fixture(test_rendezvous_runtime_good good)
     add_rendezvous_fixture(test_rendezvous_runtime_reenter reenter-init
       RENDEZVOUS_PROBE_REENTER_INIT)
 
-include(tests/targets/test_rendezvous.cmake)
     add_dependencies(test_rendezvous
       test_rendezvous_host
       test_rendezvous_runtime_good
       test_rendezvous_runtime_reenter)
 
-include(tests/targets/test_export_trace.cmake)
     # A stand-in module the test loads: named pnsrad.dll (the tracer identifies a platform DLL by file name),
     # with a code export and a data export, in its own directory next to the test.
     add_library(nevr_export_trace_fixture MODULE tests/export_trace_fixture.cpp)
@@ -659,197 +635,50 @@ include(tests/targets/test_export_trace.cmake)
       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/export-trace-fixture")
     set_source_files_properties(tests/export_trace_fixture.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
-include(tests/targets/test_system_module_loader.cmake)
 
-include(tests/targets/test_websocket_frame.cmake)
-
-include(tests/targets/test_protobuf_transport.cmake)
     if(MINGW)
       add_dependencies(test_protobuf_transport nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_protobuf_transport PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_websocket_client_auth.cmake)
     if(MINGW)
       add_dependencies(test_websocket_client_auth nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_websocket_client_auth PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_url_diagnostics.cmake)
 
-    # test_main_thread_handoff.cpp (GH #44) rides in this executable, so the
-    # existing `just test-auth-unit` loop runs it with no recipe change.
-
-include(tests/targets/test_serverdb_uri.cmake)
-
-include(tests/targets/test_installed_levels.cmake)
-
-include(tests/targets/test_libovr_stub.cmake)
-
-include(tests/targets/test_launcher_core.cmake)
-
-include(tests/targets/test_telemetry_game_type.cmake)
-
-include(tests/targets/test_telemetry_stats.cmake)
-
-include(tests/targets/test_arena_rules_hook.cmake)
-
-include(tests/targets/test_config_alias_hook.cmake)
-
-include(tests/targets/test_map_hold.cmake)
-include(tests/targets/test_map_channel_rules.cmake)
-include(tests/targets/test_server_team_size.cmake)
-
-include(tests/targets/test_server_frame_wait.cmake)
-
-include(tests/targets/test_broadcaster_allow_incoming.cmake)
-
-include(tests/targets/test_script_guard.cmake)
-include(tests/targets/test_station_cells.cmake)
-
-include(tests/targets/test_dot_script.cmake)
-
-include(tests/targets/test_dot_trigger.cmake)
-
-include(tests/targets/test_barrier_copies.cmake)
-
-include(tests/targets/test_loc_script.cmake)
-
-include(tests/targets/test_wall_script.cmake)
-
-include(tests/targets/test_podium_pages.cmake)
-
-include(tests/targets/test_shared_magazine.cmake)
-
-include(tests/targets/test_orb_pause.cmake)
-
-include(tests/targets/test_clock_pause.cmake)
-
-include(tests/targets/test_announcer_callouts.cmake)
-
-include(tests/targets/test_point_rate.cmake)
-
-include(tests/targets/test_drone_script.cmake)
-
-include(tests/targets/test_capture_scores.cmake)
-
-include(tests/targets/test_capture_time.cmake)
-
-include(tests/targets/test_unlock_time.cmake)
-
-include(tests/targets/test_team_ready.cmake)
-
-include(tests/targets/test_rules_button.cmake)
-
-include(tests/targets/test_script_hooks.cmake)
-
-include(tests/targets/test_render_config_hook.cmake)
-
-include(tests/targets/test_serverdb_token_wait.cmake)
-
-include(tests/targets/test_server_context.cmake)
-
-include(tests/targets/test_session_unregister.cmake)
     if(MINGW)
       add_dependencies(test_session_unregister nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_session_unregister PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_telemetry_game_properties.cmake)
 
-include(tests/targets/test_nevr_config.cmake)
-
-include(tests/targets/test_nevr_config_set.cmake)
-
-include(tests/targets/test_service_map.cmake)
-
-include(tests/targets/test_cdn_config.cmake)
-
-include(tests/targets/test_service_config.cmake)
-
-include(tests/targets/test_stable_string_pool_fixture.cmake)
-
-include(tests/targets/test_stable_string_pool_destructible_control.cmake)
     add_dependencies(test_service_config
       test_stable_string_pool_fixture
       test_stable_string_pool_destructible_control)
 
-include(tests/targets/test_windows_map_fs.cmake)
     if(MINGW)
       add_dependencies(test_windows_map_fs nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_windows_map_fs PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_stock_source.cmake)
     if(MINGW)
       add_dependencies(test_stock_source nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_stock_source PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_asset_cache.cmake)
 
-include(tests/targets/test_nevr_root.cmake)
-
-include(tests/targets/test_crash_send.cmake)
-
-include(tests/targets/test_log_send.cmake)
-
-include(tests/targets/test_host_crash_send.cmake)
-
-include(tests/targets/test_host_crash_report.cmake)
-
-include(tests/targets/test_map_session_pin.cmake)
-
-include(tests/targets/test_game_folder_redirect.cmake)
-
-include(tests/targets/test_platform_compat_createdir.cmake)
-
-include(tests/targets/test_invite_transport.cmake)
-
-include(tests/targets/test_invite_service.cmake)
-
-include(tests/targets/test_env_windows.cmake)
     if(MINGW)
       add_dependencies(test_env_windows nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_env_windows PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-include(tests/targets/test_invite_answer_apply.cmake)
-
-    # Legacy <-> current translator (compat/legacy_codec.cpp): platform neutral like evr_codec, so it builds
-    # and runs on its own. It is not part of BugSplat64.dll until the legacy mode wires it in.
-    find_package(ZLIB REQUIRED)
-include(tests/targets/test_legacy_codec.cmake)
-
-include(tests/targets/test_sdk_pc_headers.cmake)
-
-include(tests/targets/test_server_session_envelopes.cmake)
-
-include(tests/targets/test_legacy_session.cmake)
-
-include(tests/targets/test_resource_sets.cmake)
-
-include(tests/targets/test_social_facade.cmake)
-
-include(tests/targets/test_early_quit_feature_flags.cmake)
-
-include(tests/targets/test_queued_join_log.cmake)
-
-include(tests/targets/test_peer_message_rules.cmake)
-
-include(tests/targets/test_peer_dispatch_rules.cmake)
-
-include(tests/targets/test_telemetry_events.cmake)
-
-include(tests/targets/test_peer_message.cmake)
-
-include(tests/targets/test_plugin_broadcast.cmake)
 
     # combat_edge_test.cpp (combat/combat_edge.cpp, S58): the one PC edge of the combat core's port per process: the create-once guard,
     # the role and flags, the owner's context and its ticks, the started record, and what Shutdown drops. Links the real
@@ -862,19 +691,6 @@ include(tests/targets/test_plugin_broadcast.cmake)
       nevr::plugin_sdk)
     gtest_discover_tests(test_combat_edge DISCOVERY_MODE PRE_TEST)
 
-include(tests/targets/test_lobby_settings_hook.cmake)
-
-include(tests/targets/test_cmdline_strip.cmake)
-
-include(tests/targets/test_map_probe.cmake)
-
-include(tests/targets/test_scenario_early_quit.cmake)
-
-include(tests/targets/test_hooking.cmake)
-
-include(tests/targets/test_loading_tips.cmake)
-
-include(tests/targets/test_dll_load_hook.cmake)
 
     # The combat module's write gate (runtime/combat/write_gate.h): a write that overlaps a range the runtime hooked
     # (HookGuard) or wrote (ProcessMemcpy) is refused. Links the real guard and the real Log().
@@ -897,7 +713,6 @@ include(tests/targets/test_dll_load_hook.cmake)
     target_link_libraries(test_combat_bullet_spawn PRIVATE GTest::gtest GTest::gtest_main minhook nevr_core)
     gtest_discover_tests(test_combat_bullet_spawn DISCOVERY_MODE PRE_TEST)
 
-include(tests/targets/test_input_filter_hook.cmake)
 
     # The Detours and __try shims of the EchoCombat ports (runtime/combat/cat_compat.cpp): the transaction, the fault handler and
     # the settings reads, against the real HookGuard, write gate and MinHook, on hand-assembled targets.
@@ -911,60 +726,19 @@ include(tests/targets/test_input_filter_hook.cmake)
       nlohmann_json::nlohmann_json nevr::plugin_sdk)
     gtest_discover_tests(test_combat_cat_compat DISCOVERY_MODE PRE_TEST)
 
-include(tests/targets/test_registration_metadata.cmake)
 
-include(tests/targets/test_content_pack.cmake)
-
-include(tests/targets/test_map_scripts.cmake)
     if(MINGW)
       add_dependencies(test_map_scripts nevr_runtime_bcrypt_minimal)
       target_link_libraries(test_map_scripts PRIVATE
         $<LINK_LIBRARY:WHOLE_ARCHIVE,${CMAKE_CURRENT_BINARY_DIR}/stubs/libbcrypt.a>)
     endif()
 
-    # PLAN-v7 5.5 R11: the PC edge of the cargo pin (content/cargo_pin.cpp) over the CDN core it drives (cdn_run.cpp and the objects it
-    # links, as the host data group does) and the shared fake Env (quest/tests/cdn_fake_env.h). No PC Env, no Win32, no hook.
-    set(_cargo_pin_edge_cdn
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_limits.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_validate.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_manifest.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_script_gate.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_scripts.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_store.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_run.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_prefetch.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_boot_fetch.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_demand.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_resolver.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_service.cpp"
-      "${CMAKE_SOURCE_DIR}/src/core/device_memory.cpp" "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp"
-      "${CMAKE_SOURCE_DIR}/src/quest/data/sha256.cpp")
-include(tests/targets/test_cargo_pin_edge.cmake)
-
-include(tests/targets/test_boot_log_routing.cmake)
-
-include(tests/targets/test_plugin_load_plan.cmake)
-
-include(tests/targets/test_plugin_signature.cmake)
 
     # The unsigned DLLs those fixtures are made from (ADR 0041): the `sigfix_dlls` target builds them, and
     # gen_plugin_signature_fixtures.py is handed <bin>/sigfix.
     add_subdirectory(tests/sigfix)
 
-include(tests/targets/test_plugin_tree.cmake)
 
-include(tests/targets/test_update_worker.cmake)
-
-include(tests/targets/test_update_fs_win32.cmake)
-
-include(tests/targets/engine_pending_test.cmake)
-
-    # The Rust core linked into a MinGW C++ binary and called from a worker thread (ADR 0024, "What is not known"): the same staticlib and
-    # system libraries nevr-runtime.dll links.
-    if(NEVR_UPDATE_CORE_ENABLED)
-include(tests/targets/test_update_core_link.cmake)
-    endif()
-
-include(tests/targets/test_plugin_trust.cmake)
-
-include(tests/targets/test_self_provenance.cmake)
-
-include(tests/targets/test_behavioral.cmake)
     # Use the same minimal bcrypt import lib as the main nevr_runtime target.
     # mbedTLS (ixwebsocket TLS backend) needs BCryptGenRandom.
     if(MINGW)
@@ -974,21 +748,6 @@ include(tests/targets/test_behavioral.cmake)
       )
     endif()
 
-include(tests/targets/test_plugin_future_api.cmake)
-include(tests/targets/test_plugin_onframe.cmake)
-    # #598: two builds of one fixture that logs through ctx->log, so a test can tell two plugins' ids apart.
-    foreach(_logging_suffix a b)
-include(tests/targets/test_plugin_logging_.cmake)
-    endforeach()
-include(tests/targets/test_plugin_level.cmake)
-include(tests/targets/test_plugin_resources.cmake)
-include(tests/targets/test_plugin_init_fail.cmake)
-include(tests/targets/test_plugin_partial_init_fail.cmake)
-include(tests/targets/test_plugin_info_keeper.cmake)
-    # The entry-point prefix is Nevr; a plugin built before that exports Nvr. One fixture of each.
-    foreach(_exports_fixture nevr deprecated)
-include(tests/targets/test_plugin_.cmake)
-    endforeach()
     add_dependencies(test_behavioral test_plugin_future_api test_plugin_onframe test_plugin_init_fail
       test_plugin_partial_init_fail test_plugin_info_keeper test_plugin_logging_a test_plugin_logging_b
       test_plugin_level test_plugin_resources
@@ -997,11 +756,6 @@ include(tests/targets/test_plugin_.cmake)
     # The guard the test uses to remove its own copies (RemoveCopies), on the Win32 implementation.
     set_source_files_properties(../core/owned_remove_win32.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
-include(tests/targets/test_token_auth.cmake)
-
-include(tests/targets/test_messages.cmake)
-
-include(tests/targets/test_crash_recovery.cmake)
 
     # The runtime tests that compile no Windows header: one fragment per target in tests/native/ (its CMakeLists.txt says
     # how). Here they build for MinGW and `just test-auth-unit` runs them under Wine; the root CMakeLists.txt's
