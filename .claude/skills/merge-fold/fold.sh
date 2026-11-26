@@ -84,8 +84,32 @@ nv=$(grep -c '^Verdict:' "$VF")
 [ "$nv" = 1 ] || red "verdict file $VF has $nv Verdict lines"
 grep -qx "Verdict: MERGE $TIP" "$VF" || red "verdict line is not 'Verdict: MERGE $TIP'"
 say "verdict: $(grep '^Verdict:' "$VF") ($VF)"
-COMMITS=$(git -C "$REL" rev-list --reverse "$PREV..$TIP") || red "rev-list failed"
-[ -n "$COMMITS" ] || red "the tip has no commits outside the release line"
+# BEGIN new_commits
+# The commits of the piece that the release line does not hold yet, oldest first. git cherry marks a commit whose patch is
+# already on the release line "-": a stacked piece's parent, folded by its own batch, has another sha, so it is left out.
+# Messages go to stderr: the caller captures stdout.
+new_commits() {
+  local rel=$1 prev=$2 tip=$3 cherry revs merges first mark sha out="" skipped=""
+  local -A fresh=()
+  cherry=$(git -C "$rel" cherry "$prev" "$tip") || { say "git cherry failed" >&2; return 2; }
+  revs=$(git -C "$rel" rev-list --reverse "$prev..$tip") || { say "rev-list failed" >&2; return 2; }
+  merges=$(git -C "$rel" rev-list --merges "$prev..$tip") || { say "rev-list failed" >&2; return 2; }
+  if [ -n "$merges" ]; then first=${merges%%$'\n'*}; say "the piece holds a merge commit (${first:0:9}); the fold replays no merge" >&2; return 3; fi
+  while read -r mark sha; do
+    [ -n "$sha" ] || continue
+    if [ "$mark" = "+" ]; then fresh[$sha]=1; else skipped+="${sha:0:9} "; fi
+  done <<< "$cherry"
+  while read -r sha; do
+    [ -n "$sha" ] || continue
+    if [ -n "${fresh[$sha]:-}" ]; then out+="$sha"$'\n'; fi
+  done <<< "$revs"
+  if [ -n "$skipped" ]; then say "already on the release line, not replayed: $skipped" >&2; fi
+  out=${out%$'\n'}
+  if [ -z "$out" ]; then say "every commit of the tip is already on the release line: nothing to fold" >&2; return 1; fi
+  printf '%s\n' "$out"
+}
+# END new_commits
+COMMITS=$(new_commits "$REL" "$PREV" "$TIP") || red "no commit of the piece can be replayed (see the lines above)"
 mapfile -t ORIG <<< "$COMMITS"
 say "piece commits, oldest first: ${ORIG[*]}"
 EARLY_CLASS=$(piece_class "$(git -C "$REL" diff --no-renames --name-only "$PREV...$TIP")" "$PREV")
@@ -334,7 +358,7 @@ for id in $SEL; do
 done
 
 if [ "$CLASS" = CODE ]; then
-  NAT_FROM=$(( $(wc -l < "$D/smoke-native-unit.txt" 2>/dev/null || echo 0) + 1 ))
+  NAT_FROM=$(( $(wc -l 2>/dev/null < "$D/smoke-native-unit.txt" || echo 0) + 1 ))
 { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit; } >> "$D/smoke-native-unit.txt" 2>&1; rc=$?
   NATIVE_RC=$rc
   S0=$(tail -n +"$NAT_FROM" "$D/smoke-native-unit.txt" | grep -cE '^test-native-unit: [^ ]+ exit=0$' || true)

@@ -67,8 +67,10 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
 
 ## 3. Replay the piece
 
-- `git -C "$B" -c rerere.enabled=false -c core.commentChar=';' cherry-pick -x <the piece's commits>`, where the commits are `git rev-list --reverse PREV..<piece>`, oldest first (one
-  commit, or a stack of several). On a conflict that invariant 5
+- `git -C "$B" -c rerere.enabled=false -c core.commentChar=';' cherry-pick -x <the piece's commits>`, where the commits are the
+  commits of `PREV..<piece>` that `git cherry PREV <piece>` marks `+` (not already on the release line), oldest first (one
+  commit, or a stack of several). A stacked piece's parent that an earlier batch already folded (another sha, the same patch,
+  marked `-`) is not replayed again: `fold.sh` prints the commits it leaves out (#2900). On a conflict that invariant 5
   does not allow: `git -C "$B" cherry-pick --abort`, then stop.
 - For each piece commit, oldest first: `git show <piece commit> | git patch-id --stable`, and the batch commit at the same
   position (`git -C "$B" rev-list --reverse PREV..HEAD`) through the same command, print the same id. Record both.
