@@ -98,7 +98,7 @@ func TestDiscoverFindsAGlobbedRuntimeSourceWithNoEdit(t *testing.T) {
 func TestDiscoverFindsAFileAPytestTestNames(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_names.py": "PATH = \"src/foo/bar.cpp\"\n",
+		"tools/tests/test_names.py": "PATH = \"src/foo/bar.cpp\"\n\ndef test_names():\n    pass\n",
 		"src/foo/bar.cpp":           "",
 	})
 	cov, err := Discover(root)
@@ -115,7 +115,7 @@ func TestDiscoverFindsAFileAPytestTestNames(t *testing.T) {
 func TestDiscoverFindsAFileAPytestTestNamesByItsUniqueBasename(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_names.py": "NAME = \"bar.cpp\"\n",
+		"tools/tests/test_names.py": "NAME = \"bar.cpp\"\n\ndef test_names():\n    pass\n",
 		"src/foo/bar.cpp":           "",
 	})
 	cov, err := Discover(root)
@@ -132,7 +132,7 @@ func TestDiscoverFindsAFileAPytestTestNamesByItsUniqueBasename(t *testing.T) {
 func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestQuotes(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_dirs.py": "ROOT = \"src/foo\"\n",
+		"tools/tests/test_dirs.py": "ROOT = \"src/foo\"\n\ndef test_dirs():\n    pass\n",
 		"src/foo/bar.cpp":          "",
 		"src/foo/deep/baz.h":       "",
 		"src/other/qux.cpp":        "",
@@ -157,7 +157,7 @@ func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestQuotes(t *testing.T) {
 func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_names.py": "DOC = \"AGENTS.md\"\n",
+		"tools/tests/test_names.py": "DOC = \"AGENTS.md\"\n\ndef test_names():\n    pass\n",
 		"AGENTS.md":                 "# fixture\n",
 	})
 	cov, err := Discover(root)
@@ -180,7 +180,7 @@ func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
 func TestDiscoverFindsAFileAPytestTestSpellsAsQuotedParts(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_chain.py": "PATH = os.path.join(\"scripts\", \"tools\", \"x.py\")\n",
+		"tools/tests/test_chain.py": "PATH = os.path.join(\"scripts\", \"tools\", \"x.py\")\n\ndef test_chain():\n    pass\n",
 		"tools/x.py":                "# fixture\n",
 	})
 	cov, err := Discover(root)
@@ -197,7 +197,7 @@ func TestDiscoverFindsAFileAPytestTestSpellsAsQuotedParts(t *testing.T) {
 func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestSpellsAsQuotedParts(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"tools/tests/test_chain.py": "DIR = os.path.join(\"src\", \"shared\")\n",
+		"tools/tests/test_chain.py": "DIR = os.path.join(\"src\", \"shared\")\n\ndef test_chain():\n    pass\n",
 		"src/shared/planning.cpp":   "",
 		"src/shared/n_rules.cpp":    "",
 		"src/other/x.cpp":           "",
@@ -213,5 +213,64 @@ func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestSpellsAsQuotedParts(t *t
 	}
 	if got := cov["src/other/x.cpp"]; slices.Contains(got, "pytest:test_chain") {
 		t.Errorf("src/other/x.cpp is covered by %v: the test names src and shared, not src/other", got)
+	}
+}
+
+// A pytest test that imports a tools module covers that module when its stem is unique in the tree (the references rule, the
+// module-import clause of the current map). Red first: the discovery reads no module imports yet.
+func TestDiscoverFindsAToolsModuleAPytestTestImports(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_module.py": "import fixturehelper\n\ndef test_module():\n    fixturehelper.helper()\n",
+		"tools/fixturehelper.py":     "def helper():\n    pass\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/fixturehelper.py"]; !slices.Contains(got, "pytest:test_module") {
+		t.Errorf("tools/fixturehelper.py is covered by %v, want pytest:test_module (the test imports it)", got)
+	}
+}
+
+// A test_*.py file that defines no test is a fixture: it has no id of its own, and a test that imports it covers it and what
+// it names (the fixture rule of the current map). Red first: every test_*.py file is read as a test yet.
+func TestDiscoverGivesAFixtureNoIdAndCoversItThroughTheTestThatImportsIt(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_helpers.py": "PATH = \"tools/fixturehelper.py\"\n",
+		"tools/tests/test_uses.py":    "from test_helpers import PATH\n\ndef test_uses():\n    assert PATH\n",
+		"tools/fixturehelper.py":      "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/tests/test_helpers.py"]; slices.Contains(got, "pytest:test_helpers") {
+		t.Errorf("the fixture is covered by %v: a fixture has no id of its own", got)
+	}
+	if got := cov["tools/tests/test_helpers.py"]; !slices.Contains(got, "pytest:test_uses") {
+		t.Errorf("the fixture is covered by %v, want pytest:test_uses (the test imports it)", got)
+	}
+	if got := cov["tools/fixturehelper.py"]; !slices.Contains(got, "pytest:test_uses") {
+		t.Errorf("tools/fixturehelper.py is covered by %v, want pytest:test_uses (the fixture names it)", got)
+	}
+}
+
+// A tools module whose stem is not unique in the tree is no target: an import of that stem names no file (the module rule of the
+// current map). Red under a mutant that drops the uniqueness check.
+func TestDiscoverDoesNotCoverAToolsModuleWhoseStemIsNotUnique(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_dupe.py":     "import fixturehelper\n\ndef test_dupe():\n    fixturehelper.helper()\n",
+		"tools/fixturehelper.py":       "def helper():\n    pass\n",
+		"tools/other/fixturehelper.py": "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/fixturehelper.py"]; slices.Contains(got, "pytest:test_dupe") {
+		t.Errorf("tools/fixturehelper.py is covered by %v: its stem is not unique, so the import names no file", got)
 	}
 }

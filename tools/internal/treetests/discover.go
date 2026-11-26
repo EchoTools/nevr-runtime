@@ -37,8 +37,9 @@ const (
 
 // Discover reads the tracked files under root (git ls-files) and returns what each file is covered by. A Go package is a
 // directory under tools/ that holds tracked .go files; its id is go:<path under tools/>, and every .go file in it, test files
-// included, is covered by that id. A pytest file is a test_*.py file directly under tools/tests; its id is pytest:<stem>, and
-// it covers itself. Directories named testdata are not packages.
+// included, is covered by that id. A pytest test is a test_*.py file directly under tools/tests that defines a test; its id is
+// pytest:<stem>, and it covers itself. A test_*.py file that defines none is a fixture, covered by the tests that import it
+// (pytest.go). Directories named testdata are not packages.
 func Discover(root string) (Coverage, error) {
 	tracked, err := trackedFiles(root)
 	if err != nil {
@@ -46,10 +47,6 @@ func Discover(root string) (Coverage, error) {
 	}
 	cov := Coverage{}
 	for _, file := range tracked {
-		if id, ok := pytestID(file); ok {
-			cov.add(file, id)
-			continue
-		}
 		if goPackageFile(file) {
 			cov.add(file, "go:"+path.Dir(strings.TrimPrefix(file, toolsTree+"/")))
 		}
@@ -57,7 +54,7 @@ func Discover(root string) (Coverage, error) {
 	if err := coverRuntimeGlobs(root, tracked, cov); err != nil {
 		return nil, err
 	}
-	if err := coverPytestReferences(root, tracked, cov); err != nil {
+	if err := coverPytest(root, tracked, cov); err != nil {
 		return nil, err
 	}
 	applyDocumentRule(tracked, cov)

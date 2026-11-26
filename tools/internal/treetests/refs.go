@@ -82,22 +82,3 @@ func trackedDirs(tracked []string) map[string]bool {
 	}
 	return dirs
 }
-
-// coverPytestReferences covers each tracked file that a pytest test's text names (the references rule of the current map: a
-// test covers the files it names). The module-import and Go-package clauses are not here yet.
-func coverPytestReferences(root string, tracked []string, cov Coverage) error {
-	for _, test := range tracked {
-		id, ok := pytestID(test)
-		if !ok {
-			continue
-		}
-		text, err := readFile(root, test)
-		if err != nil {
-			return err
-		}
-		for file := range refsOf(text, tracked) {
-			cov.add(file, id)
-		}
-	}
-	return nil
-}
