@@ -60,6 +60,7 @@ func Discover(root string) (Coverage, error) {
 	if err := coverPytestReferences(root, tracked, cov); err != nil {
 		return nil, err
 	}
+	applyDocumentRule(tracked, cov)
 	return cov, nil
 }
 

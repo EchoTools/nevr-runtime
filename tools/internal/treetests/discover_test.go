@@ -150,3 +150,25 @@ func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestQuotes(t *testing.T) {
 		t.Errorf("src/other/qux.cpp is not under a quoted directory but is covered by %v", got)
 	}
 }
+
+// A root documentation file selects the documentation checks only (nevr-pm's acceptance of #2881): a pytest test that names
+// AGENTS.md does not put AGENTS.md under its id, and AGENTS.md is covered by the documentation checks. Red first: references
+// give AGENTS.md the test's id.
+func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_names.py": "DOC = \"AGENTS.md\"\n",
+		"AGENTS.md":                 "# fixture\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cov["AGENTS.md"]
+	if slices.Contains(got, "pytest:test_names") {
+		t.Errorf("AGENTS.md is covered by pytest:test_names (%v): a root document selects the documentation checks only", got)
+	}
+	if !slices.Contains(got, "doc-paths") {
+		t.Errorf("AGENTS.md is covered by %v, want the documentation checks (doc-paths among them)", got)
+	}
+}
