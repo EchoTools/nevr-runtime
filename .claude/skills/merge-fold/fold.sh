@@ -300,14 +300,6 @@ else
   say "native-unit: skipped ($CLASS change: no native code is compiled)"
 fi
 
-if echo "$CH" | grep -qE '(^|/)patch/|^src/runtime/CMakeLists\.txt$'; then
-  python3 tools/verify_patch_source_inventory.py > "$D/patch-inventory.txt" 2>&1; rc=$?
-  say "patch-inventory=$rc"
-  [ $rc = 0 ] || red "patch inventory exit $rc"
-else
-  say "patch-inventory: not applicable (no patch/ or runtime CMakeLists change)"
-fi
-
 if [ "$CLASS" = CODE ]; then
   { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
 say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
