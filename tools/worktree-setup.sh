@@ -32,6 +32,7 @@
 #     moved into place, under a lock. A file input the main checkout lacks is recorded missing, not an error.
 #
 #   tools/worktree-setup.sh          fill in the missing inputs
+#   tools/worktree-setup.sh --check-inputs  the same without gen/: run by `just configure` before the vcpkg install.
 #   tools/worktree-setup.sh --check  report what a root-preset build is missing (used by `just
 #                                    configure`): extern/minhook, a gen/ that passes tools/proto_stamp.py check, and
 #                                    each file input the main checkout has that this worktree lacks, and how many private
@@ -134,11 +135,12 @@ fill_source() {
   return 1
 }
 
-if [[ "${1-}" == "--check" && $# -eq 1 ]]; then
+if [[ ( "${1-}" == "--check" || "${1-}" == "--check-inputs" ) && $# -eq 1 ]]; then
   missing=()
   has_files extern/minhook || missing+=(extern/minhook)
   # gen/ must be the generator's output for the pin the justfile names (tools/proto_stamp.py), not merely present.
-  if ! gen_reason=$(python3 -I tools/proto_stamp.py --root "$here" check 2>&1 >/dev/null); then
+  # --check-inputs leaves gen/ out: configure runs it before vcpkg, and gen/ is regenerated after vcpkg, then checked by --check.
+  if [[ "$1" == "--check" ]] && ! gen_reason=$(python3 -I tools/proto_stamp.py --root "$here" check 2>&1 >/dev/null); then
     missing+=("gen/ ($gen_reason)")
   fi
   # A file input the main checkout has is required here too: fill_file copies it. One the main checkout lacks is not.
@@ -177,7 +179,7 @@ if [[ "${1-}" == "--check" && $# -eq 1 ]]; then
   fi
   exit 0
 fi
-[[ $# -eq 0 ]] || { echo "usage: worktree-setup.sh [--check]" >&2; exit 2; }
+[[ $# -eq 0 ]] || { echo "usage: worktree-setup.sh [--check|--check-inputs]" >&2; exit 2; }
 
 gitdir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null) || { echo "error: not inside a git checkout" >&2; exit 2; }
 common=$(git rev-parse --path-format=absolute --git-common-dir)

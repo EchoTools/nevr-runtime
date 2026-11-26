@@ -68,6 +68,50 @@ def pending_steps(build_dir):
     return sorted(m.group(1) for m in re.finditer(r"^\[\d+/\d+\] \S+ (?:.* )?(\S+)$", out, re.M)), out
 
 
+class ColdNotice(unittest.TestCase):
+    """A build with no configured tree says why it is cold, from the seed's last record for that worktree (J1135, #2887)."""
+
+    def test_the_notice_names_the_last_seed_status_for_the_worktree(self):
+        mod = load_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            log = pathlib.Path(tmp) / "seed.jsonl"
+            records = [
+                {"worktree": "/work/wt-a", "status": "kept", "reason": "build/mingw-release already has content; left as it is"},
+                {"worktree": "/work/other", "status": "seeded", "reason": ""},
+            ]
+            log.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+            line = mod.cold_notice(pathlib.Path("/work/wt-a"), "mingw-release", log)
+        self.assertEqual(line, "build/mingw-release not seeded: build/mingw-release already has content; left as it is; "
+                               "this build will be cold")
+
+    def test_a_tree_that_was_seeded_and_is_now_unconfigured_says_so(self):
+        mod = load_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            log = pathlib.Path(tmp) / "seed.jsonl"
+            log.write_text(json.dumps({"worktree": "/work/wt-s", "status": "seeded", "reason": ""}) + "\n")
+            line = mod.cold_notice(pathlib.Path("/work/wt-s"), "mingw-release", log)
+        self.assertEqual(line, "build/mingw-release was seeded but has no configured tree; this build will be cold")
+
+    def test_without_a_record_the_notice_says_so(self):
+        mod = load_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            line = mod.cold_notice(pathlib.Path("/work/none"), "mingw-release", pathlib.Path(tmp) / "absent.jsonl")
+        self.assertIn("no seed record for this worktree", line)
+        self.assertTrue(line.endswith("this build will be cold"), line)
+
+    def test_the_cli_prints_the_notice_for_the_state_log_it_is_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "nevr-runtime"
+            state.mkdir()
+            (state / "seed-build-tree.jsonl").write_text(json.dumps(
+                {"worktree": "/work/wt-b", "status": "kept", "reason": "build/mingw-release already has content; left as it is"}) + "\n")
+            env = dict(os.environ, XDG_STATE_HOME=tmp)
+            done = subprocess.run([sys.executable, "-I", str(TOOL), "--cold-notice", "--preset", "mingw-release",
+                                   "--worktree", "/work/wt-b"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("this build will be cold", done.stdout)
+        self.assertIn("already has content", done.stdout)
+
 class SeedFixture(unittest.TestCase):
     PRESET = "p"
     WORKTREE_NAME = "wt"

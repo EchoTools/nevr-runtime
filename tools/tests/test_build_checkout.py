@@ -346,6 +346,26 @@ class JustfileWiringTest(unittest.TestCase):
         template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
         self.assertEqual(done.stdout.strip(), template.group(1))
 
+    def test_a_cold_build_says_so_before_it_starts(self):
+        # The first dependency of configure prints one line when build/<preset> has no configured tree (J1135, #2887).
+        self.assertIsNotNone(re.search(r"^configure: _cold-notice _build-guard ", JUSTFILE, re.MULTILINE))
+        self.assertIn("if [ ! -f build/{{ preset }}/CMakeCache.txt ]", JUSTFILE)  # the notice is for a tree with no configure
+        self.assertIn("--cold-notice", JUSTFILE)
+
+    def test_the_worktree_inputs_are_checked_before_vcpkg_installs_into_the_build_tree(self):
+        # A build attempt in a fresh worktree must stop before vcpkg writes build/<preset>/vcpkg_installed: the seed keeps any
+        # non-empty build/<preset>, so a vcpkg install before the input check disables the seed for that worktree (#2887).
+        with tempfile.TemporaryDirectory() as scratch:
+            env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
+            env["CCACHE_DIR"] = scratch
+            done = subprocess.run(["just", "--dry-run", "configure"], cwd=ROOT, capture_output=True, text=True, env=env, timeout=120)
+        out = done.stdout + done.stderr
+        check = out.find("tools/worktree-setup.sh --check-inputs")
+        vcpkg = out.find("./vcpkg install")
+        self.assertNotEqual(check, -1, out)
+        self.assertNotEqual(vcpkg, -1, out)
+        self.assertLess(check, vcpkg, "configure installs with vcpkg before it checks the worktree inputs")
+
 
 RENAME_FRAGMENT = "NEVR_RUNTIME_WORK_ROOT"
 

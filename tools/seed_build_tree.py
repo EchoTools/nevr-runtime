@@ -507,6 +507,27 @@ def seed(main: pathlib.Path, worktree: pathlib.Path, preset: str, *, ninja: str 
     })
 
 
+def cold_notice(worktree: pathlib.Path, preset: str, log: pathlib.Path) -> str:
+    """The one line a build prints when build/<preset> has no configured tree: the last seed record for this worktree says why
+    the tree was not seeded (J1135: a cold build is never silent)."""
+    last = None
+    try:
+        lines = log.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if record.get("worktree") == str(worktree):
+            last = record
+    if last is not None and last.get("status") == "seeded":
+        return f"build/{preset} was seeded but has no configured tree; this build will be cold"
+    reason = "no seed record for this worktree" if last is None else (last.get("reason") or last.get("status") or "no reason recorded")
+    return f"build/{preset} not seeded: {reason}; this build will be cold"
+
+
 def default_log() -> pathlib.Path:
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     return pathlib.Path(state) / "nevr-runtime" / "seed-build-tree.jsonl"
@@ -526,6 +547,13 @@ EXIT_NOT_SEEDED = 3
 
 
 def main_cli(argv: list[str]) -> int:
+    if argv[:1] == ["--cold-notice"]:
+        notice = argparse.ArgumentParser(prog="seed_build_tree.py --cold-notice")
+        notice.add_argument("--preset", required=True)
+        notice.add_argument("--worktree", required=True, type=pathlib.Path)
+        args = notice.parse_args(argv[1:])
+        print(cold_notice(args.worktree.resolve(), args.preset, default_log()))
+        return 0
     ap = argparse.ArgumentParser(description="Seed a worktree's build/<preset> from the source checkout's.")
     ap.add_argument("--main", required=True, type=pathlib.Path, help="the source checkout")
     ap.add_argument("--worktree", required=True, type=pathlib.Path, help="the linked worktree to seed")

@@ -5,6 +5,7 @@ buf is replaced by a fake that writes the files a real run writes, so no network
 from __future__ import annotations
 
 import json
+import re
 import os
 import pathlib
 import shutil
@@ -201,7 +202,9 @@ class JustfileWiringTest(unittest.TestCase):
         text = self.dry_run("configure")
         vcpkg = text.find("vcpkg install")
         ensure = text.find("proto_stamp.py")
-        check = text.find("worktree-setup.sh --check")
+        # The full check, at the end of its line: --check-inputs (before vcpkg) is a different command.
+        found = re.search(r"worktree-setup\.sh --check$", text, re.MULTILINE)
+        check = found.start() if found else -1
         self.assertGreater(vcpkg, -1, text)
         self.assertGreater(ensure, vcpkg, "gen/ is regenerated before vcpkg has installed protoc")
         self.assertGreater(check, ensure, "gen/ is checked before it is regenerated")

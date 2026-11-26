@@ -1038,6 +1038,19 @@ class WorktreeSetupTest(unittest.TestCase):
         (self.wt / "extern/minhook").mkdir()
         self.assertEqual(self.run_script(self.wt, "--check").returncode, 1)
 
+    def test_check_inputs_is_the_check_before_vcpkg_and_leaves_the_generated_source_to_check(self):
+        # --check-inputs is what configure runs before the vcpkg install: the submodule and the file inputs, not gen/, which is
+        # regenerated after vcpkg and checked by --check then (#2887).
+        shutil.copytree(self.main / "extern/minhook", self.wt / "extern/minhook", dirs_exist_ok=True)
+        for rel in ALL_INPUTS:
+            (self.wt / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.main / rel, self.wt / rel)
+        self.assertEqual(self.run_script(self.wt, "--check-inputs").returncode, 0)
+        self.assertEqual(self.run_script(self.wt, "--check").returncode, 1)  # gen/ has no generator output yet
+        shutil.rmtree(self.wt / "extern/minhook")
+        (self.wt / "extern/minhook").mkdir()
+        self.assertEqual(self.run_script(self.wt, "--check-inputs").returncode, 1)
+
     def test_an_unknown_argument_is_rejected(self):
         self.assertEqual(self.run_script(self.wt, "--check", "bogus").returncode, 2)
         self.assertEqual(self.run_script(self.wt, "bogus").returncode, 2)
