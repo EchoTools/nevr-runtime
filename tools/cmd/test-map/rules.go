@@ -24,6 +24,7 @@ var fixedRules = []fixedRule{
 	{"cmake/**", []string{testmap.BuildTarget}, "CMake modules every target includes"},
 	{"extern/CMakeLists.txt", []string{testmap.BuildTarget}, "the build of the external libraries"},
 	{"src/runtime/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the runtime's build"},
+	{"src/runtime/tests/targets/*.cmake", []string{testmap.BuildTarget}, "a test target the runtime's CMake file includes: a change to it changes what the build compiles"},
 	{"src/core/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the core's build"},
 	{"src/abi/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the ABI's build"},
 	{"src/modules/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of a static module's build"},

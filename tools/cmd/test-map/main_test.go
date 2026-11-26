@@ -323,6 +323,35 @@ func TestACombatFragmentsExecutableTheTreeLacksIsCoveredByTheSourcesBesideIt(t *
 	}
 }
 
+// A runtime target fragment (src/runtime/tests/targets/test_<name>.cmake, one per non-combat test target the top file used to
+// declare) names a GTest executable as a native fragment does: the executable's inputs and the fragment are covered by it.
+// The top file declares no such target any more, so the fragment is the only place its add_executable block is read from.
+func TestARuntimeTargetFragmentNamesAGTestAndIsCoveredByIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/runtime/tests/targets/test_e.cmake", "add_executable(test_e ${CMAKE_SOURCE_DIR}/src/runtime/tests/test_e.cpp)\n")
+	f.write("src/runtime/tests/test_e.cpp", "")
+	f.write("src/runtime/patch/e_rules.h", "")
+	f.track()
+	f.ninjaOut(fakeTree, "targets all", "bin/test_e.exe: CXX_EXECUTABLE_LINKER__test_e\n")
+	f.ninjaOut(fakeTree, "inputs bin/test_e.exe", f.abs("src/runtime/tests/test_e.cpp")+
+		"\nsrc/runtime/CMakeFiles/test_e.dir/tests/test_e.cpp.obj\n")
+	f.ninjaOut(fakeTree, "deps", "src/runtime/CMakeFiles/test_e.dir/tests/test_e.cpp.obj: #deps 1, deps mtime 1 (VALID)\n"+
+		"    "+f.abs("src/runtime/patch/e_rules.h")+"\n")
+	m := f.mapper(t)
+	if err := m.gtests(); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/runtime/tests/targets/test_e.cmake", "src/runtime/tests/test_e.cpp", "src/runtime/patch/e_rules.h"} {
+		if !m.cov[file]["gtest:test_e"] {
+			t.Errorf("%s is not covered by gtest:test_e: %v", file, m.cov.ids(file))
+		}
+	}
+	if len(m.fallbacks) != 0 {
+		t.Errorf("an executable the tree has fell back to its sources: %v", m.fallbacks)
+	}
+}
+
 // A runtime native fragment (src/runtime/tests/native/<stem>_test.cmake) names a GTest executable: the executable's inputs and
 // the fragment itself are covered by it, as a combat fragment's are.
 func TestARuntimeNativeFragmentNamesAGTestAndIsCoveredByIt(t *testing.T) {
@@ -656,6 +685,7 @@ func TestFixedRulesCoverTheirFiles(t *testing.T) {
 		{"tests/system/x.go", "just:test-system-short"},
 		{"CMakeLists.txt", testmap.BuildTarget},
 		{"src/combat/CMakeLists.txt", testmap.BuildTarget},
+		{"src/runtime/tests/targets/test_e.cmake", testmap.BuildTarget},
 		{"src/runtime/host/exports.def", "pe-contract"},
 		{"release-headlines/1.md", "pytest:test_release_train"},
 	}

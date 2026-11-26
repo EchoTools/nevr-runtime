@@ -11,6 +11,8 @@ import re
 import unittest
 from pathlib import Path
 
+from tools.tests.test_runtime_lifecycle_invariants import expanded_runtime_cmake
+
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "src/runtime/lifecycle/boot.cpp"
 INSTALL = ROOT / "src/runtime/patch/server_team_size.cpp"
@@ -202,7 +204,7 @@ class TheTestIsBuiltAndRun(unittest.TestCase):
     """test-auth-unit builds and runs test_server_team_size, so the GTests are part of the quick check."""
 
     def test_cmake_builds_it(self) -> None:
-        cmake = strip_comments((ROOT / "src/runtime/CMakeLists.txt").read_text(encoding="utf-8").replace("#", "//"))
+        cmake = strip_comments(expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets").replace("#", "//"))
         self.assertIn("add_executable(test_server_team_size tests/test_server_team_size.cpp)", cmake)
         self.assertIn("gtest_discover_tests(test_server_team_size", cmake)
 

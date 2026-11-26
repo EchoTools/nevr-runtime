@@ -19,13 +19,14 @@ import re
 import unittest
 from pathlib import Path
 
+from tools.tests.test_runtime_lifecycle_invariants import expanded_runtime_cmake
+
 ROOT = Path(__file__).resolve().parents[2]
 HEADER = ROOT / "src/runtime/patch/server_frame_wait.h"
 INSTALL = ROOT / "src/runtime/patch/server_frame_wait.cpp"
 BUG_FIXES = ROOT / "src/runtime/patch/binary_bug_fixes.cpp"
 BOOT = ROOT / "src/runtime/lifecycle/boot.cpp"
 LIVENESS = ROOT / "src/runtime/hook/hook_liveness.cpp"
-CMAKE = ROOT / "src/runtime/CMakeLists.txt"
 JUSTFILE = ROOT / "justfile"
 
 
@@ -209,7 +210,7 @@ class ServerFrameWaitWiring(unittest.TestCase):
 
 class TheTestIsBuiltAndRun(unittest.TestCase):
     def test_test_auth_unit_builds_and_runs_the_gtest(self):
-        cmake = CMAKE.read_text()
+        cmake = expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         self.assertIn("add_executable(test_server_frame_wait tests/test_server_frame_wait.cpp "
                       "tests/test_server_frame_wait_socket.cpp)", cmake)
         self.assertIn("gtest_discover_tests(test_server_frame_wait", cmake)

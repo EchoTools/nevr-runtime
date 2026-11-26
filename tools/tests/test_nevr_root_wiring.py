@@ -14,7 +14,7 @@ import re
 import unittest
 from pathlib import Path
 
-from tools.tests.test_runtime_lifecycle_invariants import extract_braced_function, strip_comments
+from tools.tests.test_runtime_lifecycle_invariants import expanded_runtime_cmake, extract_braced_function, strip_comments
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -109,7 +109,7 @@ class TheHostAndTheRuntimeNameTheSameFolders(unittest.TestCase):
 
 class TheTestRuns(unittest.TestCase):
     def test_the_target_is_built_and_both_justfile_lists_run_it(self):
-        self.assertIn("add_executable(test_nevr_root", read("src/runtime/CMakeLists.txt"))
+        self.assertIn("add_executable(test_nevr_root", expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets"))
         justfile = read("justfile")
         self.assertIn("--target test_nevr_root", justfile)
         loops = [m for m in re.findall(r"for test_name in ([^;]*); do", justfile) if "test_asset_cache" in m]

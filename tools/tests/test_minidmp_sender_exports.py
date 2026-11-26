@@ -11,9 +11,10 @@ import pathlib
 import re
 import unittest
 
+from tools.tests.test_runtime_lifecycle_invariants import expanded_runtime_cmake
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 EXPORTS_CPP = REPO / "src/runtime/host/minidmp_sender_exports.cpp"
-CMAKE = REPO / "src/runtime/CMakeLists.txt"
 SHIM = REPO / "src/runtime/tests/host_crash/shim.cpp"
 DLLMAIN = REPO / "src/runtime/lifecycle/dllmain.cpp"
 EXPORTS_DEF = REPO / "src" / "runtime" / "host" / "exports.def"
@@ -67,7 +68,7 @@ class CreateReportWiringTest(unittest.TestCase):
                                       f"{path.name} defines {name}; the one definition is {EXPORTS_CPP.name}")
 
     def test_the_dll_compiles_that_file_and_the_harness_gets_it_from_the_host_library(self):
-        cmake = CMAKE.read_text()
+        cmake = expanded_runtime_cmake(REPO, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         # BugSplat64.dll is the host (#853): the game imports these nine from it, so the host's units hold the file
         # and the runtime's sources do not.
         units = re.search(r"set\(NEVR_HOST_UNITS(.*?)\n\)", cmake, flags=re.S)

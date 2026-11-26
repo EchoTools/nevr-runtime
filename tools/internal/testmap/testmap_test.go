@@ -301,7 +301,7 @@ func TestEncodeSortsTheListsWithoutChangingTheMap(t *testing.T) {
 
 // The places a test fragment lives: the combat core's two (src/combat/CMakeLists.txt globs the same two) and the runtime's
 // native tests (src/runtime/tests/native/CMakeLists.txt globs the same one).
-var testFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake", "src/runtime/tests/native/*.cmake"}
+var testFragmentPatterns = []string{"src/combat/tests/*.cmake", "src/combat/*/tests/*.cmake", "src/runtime/tests/native/*.cmake", "src/runtime/tests/targets/*.cmake"}
 
 // trackedFiles returns the repository's tracked files: as a set, the set of their directories, and as a list.
 func trackedFiles(t *testing.T, root string) (tracked, direct map[string]bool, list []string) {

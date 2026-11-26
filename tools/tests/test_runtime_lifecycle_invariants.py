@@ -918,8 +918,27 @@ class TopFileTestTargetsTest(unittest.TestCase):
     def test_no_non_combat_test_target_is_declared_in_the_top_file(self):
         top = cmake_code((ROOT / "src/runtime/CMakeLists.txt").read_text())
         declared = re.findall(r"^\s*add_(?:executable|library)\(\s*(\w+)", top, re.M)
-        tests = [name for name in declared if name.startswith("test_") and "combat" not in name]
+        tests = [name for name in declared if "test" in name and "combat" not in name]
         self.assertEqual(tests, [], "the top file declares these test targets itself; each belongs in its own fragment")
+
+
+INCLUDE_OF_TEST_FRAGMENT = re.compile(r"^[ \t]*include\(tests/targets/([A-Za-z0-9_]+)\.cmake\)[ \t]*$", re.MULTILINE)
+
+
+def expanded_runtime_cmake(root: Path, top: str, fragment_dir: str) -> str:
+    """The file at `top` (under `root`) with every `include(tests/targets/<name>.cmake)` replaced by `fragment_dir`'s fragment.
+
+    The non-combat test targets are declared in src/runtime/tests/targets/<name>.cmake, and the top file includes each one at
+    the declaration's place (issue #2886). A sensor that reads the top file alone does not see those declarations, so the
+    text is the one CMake reads, in its order. The caller names both paths: a test that names them is recorded by the test
+    map as reading them. A missing fragment raises.
+    """
+    text = (root / top).read_text(encoding="utf-8")
+
+    def fragment(match: re.Match[str]) -> str:
+        return (root / fragment_dir / f"{match.group(1)}.cmake").read_text(encoding="utf-8").rstrip("\n")
+
+    return INCLUDE_OF_TEST_FRAGMENT.sub(fragment, text)
 
 
 if __name__ == "__main__":

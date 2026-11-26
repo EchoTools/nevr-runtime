@@ -6,6 +6,8 @@ import os
 import re
 import unittest
 
+from tools.tests.test_runtime_lifecycle_invariants import expanded_runtime_cmake
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "src/runtime/lifecycle/service_redirect.cpp"
@@ -133,7 +135,7 @@ def directory_sources(runtime_dir: Path) -> set[Path]:
 class SharedRedirectSourceParity(unittest.TestCase):
     def test_production_and_test_targets_use_the_shared_source_and_vectors(self) -> None:
         runtime_dir = ROOT / "src/runtime"
-        runtime = (runtime_dir / "CMakeLists.txt").read_text()
+        runtime = expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         quest = (ROOT / "src/quest/CMakeLists.txt").read_text()
         runtime_test = (ROOT / "src/runtime/tests/test_service_map.cpp").read_text()
         quest_test = (ROOT / "src/quest/tests/service_redirect_test.cpp").read_text()
@@ -197,7 +199,7 @@ class SharedRedirectSourceParity(unittest.TestCase):
     def test_both_targets_list_exactly_the_one_shared_source(self) -> None:
         runtime_dir = ROOT / "src/runtime"
         quest_dir = ROOT / "src/quest"
-        runtime = (runtime_dir / "CMakeLists.txt").read_text()
+        runtime = expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         quest = (quest_dir / "CMakeLists.txt").read_text()
 
         patches = listed_sources(cmake_block(runtime, "set(PATCHES_SOURCES", "set(PATCHES_HEADERS"), runtime_dir)

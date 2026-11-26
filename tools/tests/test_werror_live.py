@@ -55,8 +55,10 @@ class WerrorFlagTest(unittest.TestCase):
         self.assertTrue(block.group(1), "the host build of the logic-only unit tests (NEVR_HOST_UNIT_TESTS) no longer takes the MinGW warnings")
 
     def test_no_target_opts_out(self):
-        # Tracked files only: an untracked tree inside the checkout (a worktree, a scratch copy) is not main.
-        tracked = subprocess.run(["git", "ls-files", "--", "*CMakeLists.txt"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split()
+        # Tracked files only: an untracked tree inside the checkout (a worktree, a scratch copy) is not main. The test-target
+        # fragments are included by the runtime's CMake file, so a target opts out in a fragment as well (issue #2886).
+        tracked = subprocess.run(["git", "ls-files", "--", "*CMakeLists.txt", "src/runtime/tests/targets/*.cmake"], cwd=REPO,
+                                 capture_output=True, text=True, check=True).stdout.split()
         self.assertTrue(tracked, "git ls-files lists no CMakeLists.txt: the scan would be watching nothing")
         offenders = []
         for rel in tracked:

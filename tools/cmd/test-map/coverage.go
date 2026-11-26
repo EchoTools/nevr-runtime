@@ -86,6 +86,12 @@ const (
 // src/runtime/tests/native/CMakeLists.txt includes in the MinGW build and in the host build: each names its own GTest executable.
 const runtimeNativeFragmentDir = "src/runtime/tests/native"
 
+// The runtime's non-combat test declarations are fragments too, src/runtime/tests/targets/<name>.cmake, which
+// src/runtime/CMakeLists.txt includes in the MinGW build. A fragment whose add_executable is named test_<name> names that GTest
+// executable; a fragment that declares only a library fixture, or an executable not named test_<name>, names none. The top file
+// declares no non-combat test target.
+const runtimeTargetFragmentDir = "src/runtime/tests/targets"
+
 // buildNinjaTarget is the ninja target `just build` builds in the mingw tree: everything, so every file it compiles is the
 // build target's (the shipped DLLs, the libovr stub, the test fixtures alike).
 const buildNinjaTarget = "all"
@@ -459,7 +465,8 @@ func (m *mapper) gtests() error {
 }
 
 // isTestFragment reports whether f is a test fragment: a combat test fragment (a .cmake file in a tests directory under
-// src/combat) or a runtime native fragment (a .cmake file directly in src/runtime/tests/native).
+// src/combat), a runtime native fragment (a .cmake file directly in src/runtime/tests/native) or a runtime target fragment
+// (a .cmake file directly in src/runtime/tests/targets).
 func isTestFragment(f string) bool {
 	if !strings.HasSuffix(f, cmakeSuffix) {
 		return false
@@ -467,7 +474,7 @@ func isTestFragment(f string) bool {
 	if strings.HasPrefix(f, srcCombat) && path.Base(path.Dir(f)) == combatFragmentDir {
 		return true
 	}
-	return path.Dir(f) == runtimeNativeFragmentDir
+	return path.Dir(f) == runtimeNativeFragmentDir || path.Dir(f) == runtimeTargetFragmentDir
 }
 
 // build covers every input of `just build`'s ninja target with the build target.

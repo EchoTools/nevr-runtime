@@ -8,11 +8,10 @@ from __future__ import annotations
 import re
 import unittest
 from pathlib import Path
-from tools.tests.test_runtime_lifecycle_invariants import registration_problems, cmake_code
+from tools.tests.test_runtime_lifecycle_invariants import cmake_code, expanded_runtime_cmake, registration_problems
 
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "src/runtime/lifecycle/boot.cpp"
-RUNTIME_CMAKE = ROOT / "src/runtime/CMakeLists.txt"
 PATCH_CMAKE = ROOT / "src/runtime/patch/CMakeLists.txt"
 
 CALL = "nevr_netgun_bullets::Install();"
@@ -110,11 +109,11 @@ class NetgunBulletWiring(unittest.TestCase):
         self.assertTrue(gated_call_problems(early))
 
     def test_the_build_compiles_the_transform_and_both_test_files_drive_it(self):
-        cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
+        cmake = expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         self.assertEqual(cmake_problems(cmake, PATCH_CMAKE.read_text(encoding="utf-8")), [])
 
     def test_the_build_check_fails_when_an_entry_is_gone(self):
-        cmake = RUNTIME_CMAKE.read_text(encoding="utf-8")
+        cmake = expanded_runtime_cmake(ROOT, "src/runtime/CMakeLists.txt", "src/runtime/tests/targets")
         patch = PATCH_CMAKE.read_text(encoding="utf-8")
         glob = 'file(GLOB NEVR_RUNTIME_PATCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")'
         exclusion = 'list(REMOVE_ITEM NEVR_RUNTIME_PATCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/netgun_bullets.cpp")  # a broken copy'
