@@ -63,7 +63,7 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
   and `git config "branch.$BR.description" "<the same reason>"`.
 - A ledger row in `<work root>/LEDGER.md`: the artifact cell `"$B (branch $BR)"`, owner `nevr-runtime-merge-handler`,
   the purpose, and the remove-when.
-- `just worktree-setup` in `$B`, for a class that builds (CODE and TOOLS; a DOCS batch skips it), so that the host smoke (step 4c) can build from the batch's own build inputs.
+- `just worktree-setup` in `$B`, for every class: the DOCS gate `doc-paths` reads `gen/` and `extern/`, which only the seed fills, and the host smoke (step 4c) builds from the batch's own inputs.
 
 ## 3. Replay the piece
 
@@ -96,8 +96,7 @@ not a `*.sh` script. TOOLS: every path is DOCS or TOOLS, and some is TOOLS; the 
 `tools/go.mod`, `tools/go.sum`, the `justfile`, a map row under `tools/test_map/` (only the Go tools read it, and no compiled
 input names it), a `.sh` script under `.claude/skills/` (the fold's own scripts compile nothing), or Python or shell under
 `tools/` that no build file names (a `CMakeLists.txt`, a `*.cmake` file or `CMakePresets.json` at the release base; a script
-a build file names is a build input, a generator or a stamp, and is CODE). CODE: anything else and an empty set. CODE gets the whole gate (c, d, e). The seed (`just worktree-setup`) runs only for a class that builds (CODE
-and TOOLS); a DOCS batch skips it and records the skip. DOCS runs a, b and
+a build file names is a build input, a generator or a stamp, and is CODE). CODE: anything else and an empty set. CODE gets the whole gate (c, e). The seed (`just worktree-setup`) runs for every class: the DOCS gate `doc-paths` reads `gen/` and `extern/`, which only the seed fills. DOCS runs a, b and
 the doc scanners the plan selects (`doc-paths`, `go:cmd/one-home`). TOOLS runs a, b and the build and test of the changed Go
 packages. Each skip (c and e for DOCS and TOOLS) goes into the batch record with its reason, never silently. Practice: the
 path filters of GitHub Actions (`on.<event>.paths`: a job runs only when a matching file changes), and AGENTS.md "Builds"
@@ -225,7 +224,7 @@ fast-forward is proven.
 ## Checklist
 
 - [ ] Verdict line read in the file; its sha equals the piece.
-- [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run (CODE and TOOLS; a DOCS batch skips it).
+- [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run (every class).
 - [ ] Patch-id equal, or code-only equal where the full ids differ (step 3); or the fold is a fast-forward at the piece.
 - [ ] commit-evidence, the six Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.

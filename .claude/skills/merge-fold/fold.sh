@@ -104,12 +104,10 @@ git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "workt
 git -C "$REL" config "branch.$BR.description" "$REASON"
 printf '%s\n' "| $B (branch $BR) | nevr-runtime-merge-handler | v6.20.0 batch $N: queued piece ${TIP:0:9} (MERGE verified) replayed onto ${PREV:0:9} for the fold; locked | delete when folded or when red evidence is filed |" >> "$W/LEDGER.md"
 cd "$B" || red "cd $B failed"
-if [ "$EARLY_CLASS" = DOCS ]; then
-  say "worktree-setup: skipped (class DOCS: the gates run the Go tools, which build from source and need no worktree input)"
-else
-  just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
-  [ $rc = 0 ] || red "worktree-setup exit $rc"
-fi
+# The seed runs for every class: the DOCS gate doc-paths reads gen/ and extern/, which only the seed fills (batch 219 went
+# red on that when the seed was skipped for DOCS).
+just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
+[ $rc = 0 ] || red "worktree-setup exit $rc"
 fi
 
 # 3. replay the piece, oldest commit first
