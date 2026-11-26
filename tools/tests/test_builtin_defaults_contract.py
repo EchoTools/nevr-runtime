@@ -140,6 +140,21 @@ class BuiltinDefaultsContractTest(unittest.TestCase):
         # Values are reported by length only.
         self.assertNotRegex(code, r'message\([^)]*\$\{raw\}')
 
+    def test_the_generated_header_is_group_readable(self):
+        # The header is written into a build tree that the group nevr-src shares (#2901): a seat whose user is not the build
+        # user reads it through that group, so the configure_file that writes it grants group read as well as owner read.
+        module = source("cmake/nevr_builtin_defaults.cmake")
+        # Each line is cut at its first '#', so a GROUP_READ after a '#' grants nothing. The cut is not quote-aware: a '#' inside
+        # a quoted argument cuts that line short. It only has to find this call, and the call's lines have no quoted '#'.
+        code = "\n".join(line.split("#", 1)[0] for line in module.splitlines())
+        call = re.search(r"configure_file\([^)]*nevr_builtin_defaults\.h[^)]*\)", code, re.S)
+        self.assertIsNotNone(call, "no configure_file writes nevr_builtin_defaults.h")
+        # The permissions are a list of CMake keywords, so the order of the list does not matter; only the grant does.
+        permissions = re.search(r"FILE_PERMISSIONS([^)]*)\)", call.group(0))
+        self.assertIsNotNone(permissions, "the configure_file of the defaults header sets no FILE_PERMISSIONS")
+        self.assertIn("GROUP_READ", permissions.group(1).split(),
+                      "the generated defaults header must be group-readable")
+
     def test_runtime_logs_key_names_not_values(self):
         text = source("src/runtime/lifecycle/service_config.cpp")
         start = text.index("const nevr_cfg::FlatDefaults& BuiltinDefaults()")

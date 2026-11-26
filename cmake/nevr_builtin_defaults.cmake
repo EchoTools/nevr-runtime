@@ -86,5 +86,5 @@ function(nevr_generate_builtin_defaults root)
   set(NEVR_DEFAULT_PUBLIC_SOCKET_KEY "${value_NEVR_PUBLIC_SOCKET_KEY}")
   configure_file("${root}/cmake/nevr_builtin_defaults.h.in"
                  "${CMAKE_BINARY_DIR}/generated/nevr_builtin_defaults.h" @ONLY
-                 FILE_PERMISSIONS OWNER_READ OWNER_WRITE)
+                 FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ)
 endfunction()
