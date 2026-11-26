@@ -371,3 +371,23 @@ func TestDiscoverGivesTheFilesTheLogRulesCheckNamesTheLogRulesCheck(t *testing.T
 		t.Errorf("fixture.cpp is covered by %v, want log-rules (the log-rules check names it)", got)
 	}
 }
+
+// A new file under docs/ needs no row and no test-map run: discovery gives it the documentation checks (nevr-pm's acceptance of
+// #2881, after batch 212 round 2 went red at gate b for docs/adr/0052-in-game-harness.md). Red under a mutant that drops the
+// docs/ rule, as the rule was in place before this test.
+func TestDiscoverCoversANewDocumentUnderDocsWithNoRow(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"docs/adr/0052-in-game-harness.md": "# ADR 0052\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cov["docs/adr/0052-in-game-harness.md"]
+	for _, id := range []string{"doc-paths", "go:cmd/one-home"} {
+		if !slices.Contains(got, id) {
+			t.Errorf("a new ADR under docs/ is covered by %v, want %s with no row", got, id)
+		}
+	}
+}
