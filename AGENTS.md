@@ -792,7 +792,8 @@ your seat name, for example `claude-main` or `codex`.
   runs it, for the runs that call for it, and it stays in the map and the repo. The build step stays, because the gtests
   read what it builds. Quote its output, the plan lines and the summary, in the commit message. A
   changed path the map does not cover fails the command, naming the path, except a Go file under `tools/`, a pytest file in
-  `tools/tests` and a root documentation file (`AGENTS.md`, a Markdown file under `docs/`, a skill's `SKILL.md`): the tests of
+  `tools/tests`, a root documentation file (`AGENTS.md`, a Markdown file under `docs/`, a skill's `SKILL.md`) and a file a rule
+  of `tools/internal/treetests/fixed.go` names (the suites under `tests/`, `installer/`, `release-headlines/`): the tests of
   those are read from the tree (`tools/internal/treetests`) and need no row (a root documentation file selects the documentation
   checks only), and a pytest test that walks the tree is selected for the files its text walks, even when the map was
   written before it. For any other path the fix is `just test-map` run in the branch and

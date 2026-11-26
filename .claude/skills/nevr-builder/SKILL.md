@@ -68,8 +68,8 @@ skill does not say for a seam.
    (the PC tree, the Quest host and scripting trees, the Android tree), so it is the foreman's or the test agent's. A builder
    writes only its own rows by hand, line-exact (`nevr-test-row`, section 4, says what that means); the batch checks them
    with `go -C tools test ./internal/testmap`. `just test-changed` measures your branch from its nearest base, so a missing
-   row for one of your files fails it, naming the file (not for a Go file under `tools/`, a pytest file in `tools/tests` or a
-   root documentation file: the tree gives those their tests, `nevr-test-row`, section 4).
+   row for one of your files fails it, naming the file (not for a Go file under `tools/`, a pytest file in `tools/tests`, a
+   root documentation file or a file `tools/internal/treetests/fixed.go` names: the tree gives those their tests, `nevr-test-row`, section 4).
 7. **Git's `strip` cleanup deletes lines that start with `#`.** The evidence headings start with `##`. Write the
    message to a file and commit with `git commit --cleanup=whitespace -F <file>` (measured: it keeps `##` and `#`
    lines; `--cleanup=strip`, which an editor-typed message gets, deletes them). After any rebase, read the message
