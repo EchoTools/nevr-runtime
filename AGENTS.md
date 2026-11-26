@@ -38,7 +38,14 @@ step points to the skill and does not repeat it. Each skill has a Go consumer in
 - `file-or-close-issue`: a defect is found and not fixed in the same turn, or an issue is being closed (consumer `issue-prose`).
 - `standards-audit`: a section of code is audited against the ADRs, AGENTS.md, `docs/standards/` and the rulings with no ADR yet, or two audits of it are compared (consumer `standards-audit`).
 
-`merge-cleanup`, `nevr-work`, `design-multiplatform-feature`, `repo-hygiene`, `merge-fold` and `nevr-game-harness` are skills too (after a landing; at the start of any task; when designing or changing a feature that must work on more than one platform, or before writing platform-specific code; at the start and end of work in a repo, or a cleanup of it; when a MERGE-verified piece is folded onto the local release branch; when a feature needs its in-game scenario, a ground-truth capture from the running game or a harness run) and have no consumer of this kind; so do the seam skills `nevr-builder`, `nevr-test-row`, `nevr-reconstruct`, `nevr-hook-bind`, `nevr-combat-message`, `nevr-combat-rule` and `nevr-cat-removal`, which a builder loads to build one seam of a seam list (each description names its moment).
+`merge-cleanup`, `nevr-work`, `design-multiplatform-feature`, `repo-hygiene`, `merge-fold` and `nevr-game-harness` are skills too (after a landing; at the start of any task; when designing or changing a feature that must work on more than one platform, or before writing platform-specific code; at the start and end of work in a repo, or a cleanup of it; when a MERGE-verified piece is folded onto the local release branch; when a feature needs its in-game scenario, a ground-truth capture from the running game or a harness run) and have no consumer of this kind; so do the seam skills `nevr-builder`, `nevr-test-row`, `nevr-reconstruct`, `nevr-hook-bind`, `nevr-combat-message`, `nevr-combat-rule` and `nevr-cat-removal`, which a builder loads to build one seam of a seam list (each description names its moment). `adr-writing` is a skill too, with no consumer of this kind: load it when writing, rewriting, splitting or reviewing an ADR under `docs/adr/`, and when starting work or resuming after a context compaction in a repository that has ADRs.
+
+## Architecture decision records (ADRs)
+
+Every agent reads every file in `docs/adr/` whole, to its last line, before doing any work, and again after a context
+compaction. The procedure, and the form an ADR is written in, are the skill `adr-writing`
+(`.claude/skills/adr-writing/SKILL.md`). An ADR over the size limit is refused once the owner sets the limit; until then
+nothing is refused.
 
 ## How an agent works here
 
