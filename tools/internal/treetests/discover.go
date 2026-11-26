@@ -55,6 +55,9 @@ func Discover(root string) (Coverage, error) {
 	if err := coverPytest(root, tracked, cov); err != nil {
 		return nil, err
 	}
+	if err := coverLogRules(root, tracked, cov); err != nil {
+		return nil, err
+	}
 	applyDocumentRule(tracked, cov)
 	return cov, nil
 }

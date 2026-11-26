@@ -354,3 +354,20 @@ func TestDiscoverCoversAFileAGoPackageNames(t *testing.T) {
 		t.Errorf("fixture.txt is covered by %v, want go:internal/gen (the package names it)", got)
 	}
 }
+
+// The log-rules check reads the files its own text names, and each of them is covered by log-rules (the current map's log-rules
+// rule, which names tools/verify_log_rules.py). Red first: nothing reads that check's text yet.
+func TestDiscoverGivesTheFilesTheLogRulesCheckNamesTheLogRulesCheck(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/verify_log_rules.py":   "RULE_FILE = \"src/runtime/log/fixture.cpp\"\n",
+		"src/runtime/log/fixture.cpp": "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["src/runtime/log/fixture.cpp"]; !slices.Contains(got, "log-rules") {
+		t.Errorf("fixture.cpp is covered by %v, want log-rules (the log-rules check names it)", got)
+	}
+}
