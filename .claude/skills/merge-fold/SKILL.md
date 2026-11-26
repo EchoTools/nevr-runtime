@@ -1,6 +1,6 @@
 ---
 name: merge-fold
-description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build of step e, always run), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
+description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build of step e, for a CODE change), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
 ---
 
 # merge-fold
@@ -87,7 +87,7 @@ check of `internal/testmap` (every tracked file is in a component's files or non
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
-periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` regardless of it (step e), and its other
+periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` for a CODE change whatever the plan says (step e), and its other
 ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
 
 **The change class.** The paths the batch changes (`git diff --name-only PREV HEAD`) set the class. DOCS: every path is a
@@ -129,7 +129,7 @@ c. Host smoke (CODE only; a DOCS or TOOLS batch records the skip), in the batch 
 e. The mingw build, CODE only, gated by its recipe (`tools/cmd/build-gate`): `just build` in the batch worktree, always, whatever the plan selects, because a PC binding is never folded uncompiled. Its exit 0 is required, so a red names its piece. A DOCS or TOOLS batch records `build: skipped (<class> change: no mingw compile)`.
 
 Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
-stop. Do not fold. A non-zero exit of the `-n` command is not RED: it is recorded, and the build runs anyway. The coverage and
+stop. Do not fold. A non-zero exit of the `-n` command is not RED: it is recorded, and the class gate runs (for CODE, the build too). The coverage and
 names checks are part of gate b, so a red there is RED like any other gate exit.
 
 ## 5. Map rows
