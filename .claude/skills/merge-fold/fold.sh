@@ -104,9 +104,14 @@ git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "workt
 git -C "$REL" config "branch.$BR.description" "$REASON"
 printf '%s\n' "| $B (branch $BR) | nevr-runtime-merge-handler | v6.20.0 batch $N: queued piece ${TIP:0:9} (MERGE verified) replayed onto ${PREV:0:9} for the fold; locked | delete when folded or when red evidence is filed |" >> "$W/LEDGER.md"
 cd "$B" || red "cd $B failed"
-# The seed runs for every class: the DOCS gate doc-paths reads gen/ and extern/, which only the seed fills (batch 219 went
-# red on that when the seed was skipped for DOCS).
-just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
+# DOCS gets --gen-extern: its only gate that reads the inputs is doc-paths, which reads gen/ and extern/ (batch 219 went red
+# when the setup was skipped altogether). CODE and TOOLS keep the full setup: a TOOLS plan selects pytest files that read
+# build/mingw-release/bin and skip without it (test_pe_version_info BuiltFilesTest), and a skip would fold a red as green.
+if [ "$EARLY_CLASS" = DOCS ]; then
+  tools/worktree-setup.sh --gen-extern > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc (--gen-extern: class DOCS reads gen/ and extern/ only)"
+else
+  just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc (full: class $EARLY_CLASS)"
+fi
 [ $rc = 0 ] || red "worktree-setup exit $rc"
 fi
 
@@ -250,6 +255,35 @@ known_base_red() {
   say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $pn failing test names on the piece and the base (in $D/plan-$key.txt and $D/base-$key.txt); the piece's diff is empty for ${scope[*]}"
   return 0
 }
+# pytest_chunks <test paths...>: the paths in chunks of at most SUBSET_MAX_FILES (tools/run_tool_tests.py), one chunk per
+# line, the paths space-separated. A run of more paths than the limit is not a subset run and takes the suite lock, so no chunk
+# may exceed it (issue #2893). It reads the limit from the runner in the working directory and stops without one.
+pytest_chunks() {
+  local max n=0 chunk="" f
+  max=$(sed -n 's/^SUBSET_MAX_FILES = \([0-9][0-9]*\)$/\1/p' tools/run_tool_tests.py) || return 2
+  [ -n "$max" ] || { echo "pytest_chunks: no SUBSET_MAX_FILES in tools/run_tool_tests.py" >&2; return 2; }
+  for f in "$@"; do
+    if [ "$n" = "$max" ]; then echo "$chunk"; chunk=""; n=0; fi
+    chunk="${chunk:+$chunk }$f"; n=$((n+1))
+  done
+  [ -z "$chunk" ] || echo "$chunk"
+}
+# The selected pytest files run in chunks (issue #2893): one runner invocation per chunk. A chunk that exits 0 gives each of its
+# ids exit 0 in the record; a chunk that does not is re-run file by file in the loop, so each id keeps its own exit and output.
+declare -A PT_CHUNK_RC=()
+if [ "$CLASS" != DOCS ]; then
+  PT_FILES=()
+  for id in $SEL; do case "$id" in pytest:*) [ -f "tools/tests/${id#pytest:}.py" ] && PT_FILES+=("tools/tests/${id#pytest:}.py") ;; esac; done
+  chunks=$(pytest_chunks "${PT_FILES[@]}") || red "pytest_chunks failed (no SUBSET_MAX_FILES in the runner)"
+  k=0
+  while IFS= read -r chunk; do
+    [ -n "$chunk" ] || continue
+    k=$((k+1))
+    python3 tools/run_tool_tests.py $chunk > "$D/pytest-chunk-$k.txt" 2>&1; crc=$?
+    say "pytest chunk $k: $(echo $chunk | wc -w) files, exit $crc (one runner invocation)"
+    for f in $chunk; do PT_CHUNK_RC[$f]=$crc; done
+  done <<< "$chunks"
+fi
 for id in $SEL; do
   case "$id" in
     build)
@@ -271,9 +305,13 @@ for id in $SEL; do
       fi ;;
     pytest:*)
       if [ "$CLASS" != DOCS ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
+        if [ "${PT_CHUNK_RC[tools/tests/${id#pytest:}.py]:-x}" = 0 ]; then
+          say "plan id $id: exit 0 (its chunk passed in one runner invocation)"
+        else
         python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
         say "plan id $id: exit $rc"
         if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
+        fi
       elif [ "$CLASS" != DOCS ]; then say "plan id $id: NOT RUN in the fold (no tools/tests/${id#pytest:}.py; no runner in this procedure yet)"
       else say "plan id $id: skipped (DOCS change: not a doc scanner or a Go package)"; fi ;;
     host-seams|pe-contract)

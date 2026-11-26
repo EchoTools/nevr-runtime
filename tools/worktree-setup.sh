@@ -179,7 +179,11 @@ if [[ ( "${1-}" == "--check" || "${1-}" == "--check-inputs" ) && $# -eq 1 ]]; th
   fi
   exit 0
 fi
-[[ $# -eq 0 ]] || { echo "usage: worktree-setup.sh [--check|--check-inputs]" >&2; exit 2; }
+# --gen-extern: the setup of a fold whose gates read gen/ and extern/ only (a DOCS or TOOLS batch, issue #2893). It fills
+# extern/ and gen/ as the full setup does, and seeds no build tree; the record says so.
+gen_extern_only=0
+if [[ "${1-}" == "--gen-extern" && $# -eq 1 ]]; then gen_extern_only=1; shift; fi
+[[ $# -eq 0 ]] || { echo "usage: worktree-setup.sh [--check|--check-inputs|--gen-extern]" >&2; exit 2; }
 
 gitdir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null) || { echo "error: not inside a git checkout" >&2; exit 2; }
 common=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -430,11 +434,15 @@ preset=${PRESET:-mingw-release}
 seed_from=$fill_from
 echo "seed source: $seed_from/build/$preset"
 seed_rc=0
-python3 -I tools/seed_build_tree.py --main "$seed_from" --worktree "$here" --preset "$preset" || seed_rc=$?
-if [[ $seed_rc -ne 0 ]]; then
-  # A refused or failed seed stops the setup: the worktree is never built cold silently (exit 3 = refused, 1 = error).
-  note "build/$preset" refused "$seed_from"
-  refused+=("build/$preset (seeding it from $seed_from was refused or failed, exit $seed_rc: see above; the worktree is not built cold)")
+if [[ $gen_extern_only -eq 1 ]]; then
+  note "build/$preset" skipped "gen-extern: this fold reads gen/ and extern/ only; no build tree is seeded"
+else
+  python3 -I tools/seed_build_tree.py --main "$seed_from" --worktree "$here" --preset "$preset" || seed_rc=$?
+  if [[ $seed_rc -ne 0 ]]; then
+    # A refused or failed seed stops the setup: the worktree is never built cold silently (exit 3 = refused, 1 = error).
+    note "build/$preset" refused "$seed_from"
+    refused+=("build/$preset (seeding it from $seed_from was refused or failed, exit $seed_rc: see above; the worktree is not built cold)")
+  fi
 fi
 # gen/ must be the generator's output for the pin the justfile names. A copy from the build checkout can be stale
 # (#1053): regenerate it here with the protoc of this worktree's build tree, which the seeded tree may have just
