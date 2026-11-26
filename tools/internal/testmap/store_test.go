@@ -189,9 +189,9 @@ func TestLookupCoversTheMapsOwnFilesWithItsOwnPackage(t *testing.T) {
 func TestUncoveredLeavesToDiscoveryTheFilesItCovers(t *testing.T) {
 	t.Parallel()
 	m := mustParseSample(t)
-	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "src/a/new.cpp"})
+	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "installer/src/new.rs", "src/a/new.cpp"})
 	if !reflect.DeepEqual(got, []string{"src/a/new.cpp"}) {
-		t.Errorf("Uncovered = %q, want only src/a/new.cpp: discovery covers the other three", got)
+		t.Errorf("Uncovered = %q, want only src/a/new.cpp: discovery covers the other four", got)
 	}
 }
 

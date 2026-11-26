@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/testmap"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // cover is what each tracked file is covered by: its set of test ids.
@@ -802,12 +803,17 @@ func (m *mapper) walkStage() error {
 	return err
 }
 
-// fixed covers each file the fixed rules name: the rows of fixedRules.
+// fixed covers each file the fixed rules name: the build rows of fixedRules and treetests.FixedRules, which discovery applies too.
 func (m *mapper) fixed() error {
 	for _, f := range m.tracked {
 		for _, r := range fixedRules {
 			if testmap.MatchGlob(r.glob, f) {
 				m.cov.add(f, r.tests...)
+			}
+		}
+		for _, r := range treetests.FixedRules {
+			if testmap.MatchGlob(r.Glob, f) {
+				m.cov.add(f, r.Tests...)
 			}
 		}
 	}

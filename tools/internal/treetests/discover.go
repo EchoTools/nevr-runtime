@@ -58,6 +58,7 @@ func Discover(root string) (Coverage, error) {
 	if err := coverLogRules(root, tracked, cov); err != nil {
 		return nil, err
 	}
+	coverFixed(tracked, cov)
 	applyDocumentRule(tracked, cov)
 	return cov, nil
 }

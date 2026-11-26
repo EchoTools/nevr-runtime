@@ -13,8 +13,9 @@ type fixedRule struct {
 	why   string
 }
 
-// fixedRules are the coverage a file gets without a build tree or a reference: the build inputs of CMake, the suites that
-// live under tests/ and installer/, and the files a named check or test reads.
+// fixedRules are the build rows of the coverage a file gets without a reference: the build inputs of CMake, the host, the
+// libovr stub and the scripting host, which a build tree adds ids to. The rules that need no build tree (the suites under tests/
+// and installer/, and the files a named check or test reads) are treetests.FixedRules, which discovery applies as well.
 var fixedRules = []fixedRule{
 	{"CMakeLists.txt", []string{testmap.BuildTarget}, "the top-level build: every shipped artifact depends on it"},
 	{"CMakePresets.json", []string{testmap.BuildTarget}, "the presets every build configures from"},
@@ -34,22 +35,7 @@ var fixedRules = []fixedRule{
 	{"sdk/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the plugin SDK's build"},
 	{"src/libovr-stub/**", []string{testmap.BuildTarget}, "the libovr stub the top-level build adds (its exports.def reaches the link by a flag, not as a ninja input)"},
 	{"src/runtime/host/**", []string{"host-seams", "pe-contract"}, "the host's seams and the PE contract of the built host"},
-	{"tests/system/**", []string{"just:test-system-short"}, "the Go system suite that test-system-short runs"},
-	{"tests/plugins/**", []string{"just:test-plugins-groundtruth"}, "the Go plugin suite that test-plugins-groundtruth runs"},
-	{"tests/quest/**", []string{"just:test-android"}, "the Go Quest suite that test-android runs"},
-	{"tests/crash-ingest/**", []string{"crash-ingest-vet"}, "the crash-ingest module, vetted by its target"},
-	{"tests/contracts/**", []string{"just:test-service-contracts"}, "the Go service-contract module that test-service-contracts runs"},
-	{"tests/vectors/maps/**", []string{testmap.KindGTest + ":test_map_manifest", testmap.KindGTest + ":test_map_derive"},
-		"the vectors the map manifest and recipe tests read through NEVR_MAP_VECTORS and NEVR_RECIPE_VECTORS (src/core/maps.cmake)"},
-	{"installer/**", []string{"just:test-installer"}, "the installer's own tests"},
 	{"src/scripting/**", []string{"just:test-scripting"}, "the scripting host, built and tested by test-scripting"},
-	{"tools/quest_apk_patch_map.tsv", []string{"pytest:test_quest_apk_patch_map"}, "the patch map its pytest reads"},
-	{"tools/check_quest_social_frames.sh", []string{"just:test-quest-social"}, "the check test-quest-social runs"},
-	{"tools/quest_autopilot_routes/**", []string{"just:test-quest-autopilot", "pytest:test_quest_autopilot_run"}, "the routes the autopilot test and its pytest read"},
-	{"release-headlines/**", []string{"pytest:test_package_release", "pytest:test_release_headlines", "pytest:test_release_train"}, "the headline fragments the release tests read"},
-	{"AGENTS.md", []string{"agents-imports"}, "the instructions agents-imports checks"},
-	{"tools/verify_agents_imports.py", []string{"agents-imports"}, "the check agents-imports runs"},
-	{"tools/verify_log_rules.py", []string{"log-rules"}, "the check log-rules runs"},
 }
 
 // scanners are the checks that read every file their globs match, wherever it lives. The tests that walk the tree are

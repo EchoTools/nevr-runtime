@@ -28,3 +28,22 @@ func TestScopeNamesTheGoPytestAndRootDocumentPaths(t *testing.T) {
 		t.Error("a Go file is not a root documentation file")
 	}
 }
+
+// A file a fixed rule names is in discovery's scope; a build file the generator's own rows cover, and a source, are not.
+func TestScopeTakesTheFilesAFixedRuleNames(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]bool{
+		"installer/src/new.rs":               true,
+		"tests/system/x_test.go":             true,
+		"release-headlines/1.md":             true,
+		"tools/quest_autopilot_routes/a.txt": true,
+		"src/runtime/CMakeLists.txt":         false,
+		"CMakeLists.txt":                     false,
+		"src/runtime/host/exports.def":       false,
+		"src/runtime/patch/x.cpp":            false,
+	} {
+		if got := Scope(file); got != want {
+			t.Errorf("Scope(%q) = %v, want %v", file, got, want)
+		}
+	}
+}

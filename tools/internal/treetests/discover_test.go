@@ -391,3 +391,37 @@ func TestDiscoverCoversANewDocumentUnderDocsWithNoRow(t *testing.T) {
 		}
 	}
 }
+
+// A file a fixed rule names is covered by the rule's tests with no map row, and a file in a directory no rule names is not:
+// a new file under installer/ or tests/system/ is found from the tree (#2881).
+func TestDiscoverCoversAFileAFixedRuleNamesWithNoRow(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"installer/src/new.rs":               "fn main() {}\n",
+		"tests/system/new_test.go":           "package system\n",
+		"release-headlines/1.md":             "headline\n",
+		"tools/quest_apk_patch_map.tsv":      "a\tb\n",
+		"tools/quest_autopilot_routes/a.txt": "a\n",
+		"installer2/src/other.rs":            "fn main() {}\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string][]string{
+		"installer/src/new.rs":               {"just:test-installer"},
+		"tests/system/new_test.go":           {"just:test-system-short"},
+		"release-headlines/1.md":             {"pytest:test_package_release", "pytest:test_release_headlines", "pytest:test_release_train"},
+		"tools/quest_apk_patch_map.tsv":      {"pytest:test_quest_apk_patch_map"},
+		"tools/quest_autopilot_routes/a.txt": {"just:test-quest-autopilot", "pytest:test_quest_autopilot_run"},
+	} {
+		for _, id := range want {
+			if !slices.Contains(cov[file], id) {
+				t.Errorf("%s is covered by %v, want %s", file, cov[file], id)
+			}
+		}
+	}
+	if got := cov["installer2/src/other.rs"]; len(got) != 0 {
+		t.Errorf("a file no fixed rule names is covered by %v", got)
+	}
+}

@@ -1226,6 +1226,27 @@ func TestAScannerStillReadsAFileDiscoveryFindsWithNoMapRow(t *testing.T) {
 	}
 }
 
+// A new file that a fixed rule names (a file under installer/) is found from the tree with no map row: the plan holds the rule's
+// test and the output says the path is not in the map (#2881). A new file under a directory no rule names still has no test.
+func TestANewFileAFixedRuleNamesIsFoundFromTheTreeWithNoMapRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("installer/src/new.rs", "fn main() {}\n")
+	f.commit("add an installer file with no map row")
+	code, out, errs := f.run("-n")
+	if code != 0 || !strings.Contains(out, "just:test-installer") {
+		t.Errorf("exit %d, want the plan to name just:test-installer\n%s\n%s", code, out, errs)
+	}
+	if strings.Contains(errs, "is not in") {
+		t.Errorf("the new path is reported as not in the map:\n%s", errs)
+	}
+	f.write("elsewhere/new.rs", "fn main() {}\n")
+	f.commit("add a file no rule names")
+	if code, _, errs := f.run("-n"); code != exitUncovered || !strings.Contains(errs, "elsewhere/new.rs is not in") {
+		t.Errorf("exit %d, want %d naming elsewhere/new.rs\n%s", code, exitUncovered, errs)
+	}
+}
+
 // A pytest test that walks src/ is selected for a changed source file it never names, with no map edit: the walk is read from the
 // tree's own text, as the generator reads it into map.json (#2881, the walks cut). Red first: the committed map has no scanner for
 // the new test, so the plan holds the map's tests for the file and not the walking test.
