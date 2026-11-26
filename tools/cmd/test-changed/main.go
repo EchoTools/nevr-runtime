@@ -60,6 +60,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -327,6 +328,37 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		r.log.Error("uncovered", "merge_base", mb, "paths", uncovered, "exit", exitUncovered)
 		fmt.Fprintf(r.stderr, "%s: FAIL %d changed path(s) not in the map; nothing was run\n", tool, len(uncovered))
 		return exitUncovered
+	}
+	// A pytest test that walks the tree reads files its text never names. The committed map carries the walks it was written
+	// with (its scanners); the walks of the tree as it is come from its own text (#2881), so a test added since the map was
+	// written is selected for the files it walks. A root document keeps the documentation checks only.
+	if len(changes) > 0 {
+		walks, err := treetests.DiscoverWalkScanners(r.repo)
+		if err != nil {
+			return r.fail(exitUsage, "discovering the walks of the tests from the tree: %v", err)
+		}
+		for i := range changes {
+			c := &changes[i]
+			if treetests.RootDocument(c.path) {
+				continue
+			}
+			var names, added []string
+			for _, w := range walks {
+				if !matchesAny(w.Globs, c.path) {
+					continue
+				}
+				for _, id := range w.Tests {
+					if !slices.Contains(c.tests, id) {
+						c.tests = append(c.tests, id)
+						added = append(added, id)
+						names = append(names, w.Name)
+					}
+				}
+			}
+			if len(added) > 0 {
+				c.text += " ; discovered walks " + strings.Join(names, ", ") + ": " + strings.Join(added, " ")
+			}
+		}
 	}
 	var all []string
 	var components []string
@@ -910,4 +942,14 @@ func relTo(root, file string) string {
 		return rel
 	}
 	return file
+}
+
+// matchesAny reports whether file matches one of globs.
+func matchesAny(globs []string, file string) bool {
+	for _, g := range globs {
+		if testmap.MatchGlob(g, file) {
+			return true
+		}
+	}
+	return false
 }

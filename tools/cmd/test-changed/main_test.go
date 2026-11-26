@@ -1226,6 +1226,77 @@ func TestAScannerStillReadsAFileDiscoveryFindsWithNoMapRow(t *testing.T) {
 	}
 }
 
+// A pytest test that walks src/ is selected for a changed source file it never names, with no map edit: the walk is read from the
+// tree's own text, as the generator reads it into map.json (#2881, the walks cut). Red first: the committed map has no scanner for
+// the new test, so the plan holds the map's tests for the file and not the walking test.
+func TestANewTestThatWalksTheTreeIsSelectedForAFileItWalks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("tools/tests/test_walks_src.py", "from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef test_walks_src():\n    for p in (ROOT / \"src\").rglob(\"*.cpp\"):\n        pass\n")
+	f.commit("add a pytest test that walks src")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("src/a/x.cpp", "int x2;\n")
+	f.write("docs/notes.txt", "n\n")
+	f.commit("change a source the test walks, and a document it does not")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	if !strings.Contains(plan, "pytest:test_walks_src") {
+		t.Errorf("the planned tests %q do not hold the test that walks src/:\n%s", plan, out)
+	}
+	if !strings.Contains(out, "src/a/x.cpp -> src/a :") || !strings.Contains(out, "discovered walks walk-test_walks_src: pytest:test_walks_src") {
+		t.Errorf("the output does not say the walk selected the test for src/a/x.cpp:\n%s", out)
+	}
+	if strings.Contains(out, "docs/notes.txt -> docs : no tests of its own: no test reads it ; discovered walks") {
+		t.Errorf("a document the walk does not reach was given the walking test:\n%s", out)
+	}
+}
+
+// The walks of the tree add only what the plan lacks, and never to a root document: a walk the committed map already carries is
+// not said twice, and docs/a.md keeps the documentation checks even when a test walks docs/.
+func TestDiscoveredWalksAddOnlyWhatTheMapLacksAndNeverToARootDocument(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "walk-test_walks_both", "globs": ["src/**/*.cpp"], "tests": ["pytest:test_walks_both"]}]`, 1)
+	f.writeMap(m)
+	f.write("tools/tests/test_walks_both.py", "from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef test_walks_both():\n    for p in (ROOT / \"src\").rglob(\"*.cpp\"):\n        pass\n    for p in (ROOT / \"docs\").rglob(\"*.md\"):\n        pass\n")
+	f.commit("the map carries the walk of src; the test also walks docs")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("src/a/x.cpp", "int x2;\n")
+	f.write("docs/a.md", "a2\n")
+	f.commit("change a source and a root document")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if strings.Contains(out, "src/a/x.cpp -> src/a : build seams gtest:test_a gtest:test_b ; scanners walk-test_walks_both: pytest:test_walks_both ; discovered walks") {
+		t.Errorf("a walk the map already carries was said to be discovered:\n%s", out)
+	}
+	if !strings.Contains(out, "src/a/x.cpp -> src/a : build seams gtest:test_a gtest:test_b ; scanners walk-test_walks_both") {
+		t.Errorf("the map's own scanner is missing from the line for src/a/x.cpp:\n%s", out)
+	}
+	if strings.Contains(out, "docs/a.md -> (tree) : a root documentation file: the documentation checks only (discovered from the tree) ; discovered walks") ||
+		strings.Contains(out, "pytest:test_walks_both docs") {
+		t.Errorf("a root document was given the test that walks docs/:\n%s", out)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	if strings.Count(plan, "pytest:test_walks_both") != 1 {
+		t.Errorf("the planned tests %q do not hold pytest:test_walks_both once (from src/a/x.cpp only):\n%s", plan, out)
+	}
+}
+
 // A root documentation file selects the documentation checks only, whatever the committed map says of it (nevr-pm's ruling on
 // #2881): docs/a.md has a no-test row, and the run is the documentation checks discovery gives it, not nothing and not the map's
 // other tests. Red first: the map's row alone gives it no test, so the run plans nothing.
