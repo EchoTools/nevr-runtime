@@ -29,6 +29,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/globmatch"
 )
 
 // Schema is the only map format this package reads.
@@ -339,9 +341,7 @@ func (m *Map) Order(ids []string) []string {
 }
 
 // MatchGlob reports whether file matches glob (** is zero or more whole segments).
-func MatchGlob(glob, file string) bool {
-	return matchSegments(strings.Split(glob, pathSeparator), strings.Split(file, pathSeparator))
-}
+func MatchGlob(glob, file string) bool { return globmatch.Match(glob, file) }
 
 // matchAny reports whether file matches one of globs.
 func matchAny(globs []string, file string) bool {
@@ -351,29 +351,6 @@ func matchAny(globs []string, file string) bool {
 		}
 	}
 	return false
-}
-
-// matchSegments matches the glob's segments against the file's, a whole ** segment standing for any run of them.
-func matchSegments(glob, file []string) bool {
-	if len(glob) == 0 {
-		return len(file) == 0
-	}
-	if glob[0] == anySegments {
-		for k := 0; k <= len(file); k++ {
-			if matchSegments(glob[1:], file[k:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(file) == 0 {
-		return false
-	}
-	ok, err := path.Match(glob[0], file[0])
-	if err != nil || !ok {
-		return false
-	}
-	return matchSegments(glob[1:], file[1:])
 }
 
 // sortedKeys is the keys of m in sorted order.
