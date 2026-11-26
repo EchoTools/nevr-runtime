@@ -145,7 +145,7 @@ say "plan: NOT RUN (a dry run, exit $prc); selected: ${SEL:-<no in-this-order li
 #   c. the same tests fail on the piece and on the base: the sorted "--- FAIL" names of the two outputs are equal.
 # The list is not kept by hand: every go: id gets these checks, and a red that the base does not have stops the fold.
 known_base_red() {
-  local id=$1 rc=$2 pkg base_rc f
+  local id=$1 rc=$2 pkg base_rc f pn bn
   case "$id" in go:*) ;; *) return 1 ;; esac
   pkg="tools/${id#go:}"
   f=$(echo "${id#go:}" | tr '/' '~')
@@ -156,10 +156,16 @@ known_base_red() {
   ( cd "$REL" && build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" ) > "$D/base-$f.txt" 2>&1; base_rc=$?
   say "plan id $id: exit $base_rc on the release base $PREV (run in $REL; $D/base-$f.txt)"
   [ "$base_rc" != 0 ] || { say "plan id $id: exit $rc on the piece and passes on the base, so the piece broke it"; return 1; }
+  # The rule covers test failures only: a build, vet or timeout failure prints no "--- FAIL" line, and two empty name lists
+  # would compare equal, so each side must name at least one failing test.
+  pn=$(grep -cE -- '--- FAIL' "$D/plan-$f.txt" || true); bn=$(grep -cE -- '--- FAIL' "$D/base-$f.txt" || true)
+  if [ "${pn:-0}" = 0 ] || [ "${bn:-0}" = 0 ]; then
+    say "plan id $id: no '--- FAIL' name on the piece ($pn) or on the base ($bn): not a test failure this rule covers, a red"; return 1
+  fi
   if ! diff <(grep -E -- '--- FAIL' "$D/plan-$f.txt" | sed 's/ (.*//' | sort) <(grep -E -- '--- FAIL' "$D/base-$f.txt" | sed 's/ (.*//' | sort) > "$D/base-diff-$f.txt"; then
     say "plan id $id: the failing tests on the piece differ from the base's (see $D/base-diff-$f.txt): a red from the piece"; return 1
   fi
-  say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $(grep -cE -- '--- FAIL' "$D/plan-$f.txt") failing test names on the piece and the base; the piece's diff is empty for $pkg"
+  say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $pn failing test names on the piece and the base (in $D/plan-$f.txt and $D/base-$f.txt); the piece's diff is empty for $pkg"
   return 0
 }
 for id in $SEL; do

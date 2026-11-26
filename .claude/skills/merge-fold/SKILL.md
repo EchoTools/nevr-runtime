@@ -110,10 +110,13 @@ selects" for those ids, and it is named here on purpose. A plan with no ids is r
 proves it pre-existing on the release base. The proof is three checks, applied to every `go:` id and kept in no list: (a)
 the piece's diff is empty for the id's package (`git diff PREV..HEAD -- tools/<package>`); (b) the same id exits non-zero
 when run in the release worktree at the release tip before the fast-forward; (c) the same tests fail on the piece and on the
-base (the sorted `--- FAIL` names of the two outputs are equal). When all three hold, the id is recorded as PRE-EXISTING and does
-not stop the fold; the piece's exit, the base's exit and the names are in `fold.log`, and BATCH.md carries the lines. Any
-other red stays RED. Departure: the rule is the PM seat's ruling for batch 213 (a red the base already carries is not the
-piece's, so it blocks nothing), named here because the fold otherwise has no way to record such a red.
+base: each side names at least one failing test (`--- FAIL` line), and the sorted names of the two outputs are equal. When all
+three hold, the id is recorded as PRE-EXISTING and does not stop the fold; the piece's exit and the base's exit are in
+`fold.log` (and so in BATCH.md), and the names are in the two output files, `plan-<package>.txt` and `base-<package>.txt`
+(the package's `/` written as `~`, for example `plan-cmd~test-map.txt`).
+A build, vet or timeout failure that names no test is RED. Any other red stays RED. Departure: the rule is the PM seat's
+ruling for batch 213 (a red the base already carries is not the piece's, so it blocks nothing), named here because the fold
+otherwise has no way to record such a red.
 
 **One go build per fold.** `just go-tools` builds the tools once; the later steps run those binaries, and no other recipe
 rebuilds them for a dry run. Practice: the Go build cache (`go help build`) makes an unchanged package cheap to rebuild, but
