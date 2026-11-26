@@ -138,34 +138,85 @@ PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
 SEL=${PL#*in this order: }
 say "plan: NOT RUN (a dry run, exit $prc); selected: ${SEL:-<no in-this-order line>}"
 [ -n "$PL" ] || say "plan: NOT RUN, no ids selected (test-changed -n exit $prc); the class gate still runs"
-# known_base_red <plan id> <piece exit>: 0 when a go: plan id that failed on the piece is accepted as pre-existing on the release
-# base, 1 when it is a red from the piece. Accepted only when all three hold, and each is recorded in fold.log:
-#   a. the piece's diff is empty for the id's package (git diff PREV..HEAD -- tools/<package>);
+# go_scope <package>: the package directory and the tools packages it imports, followed through their imports, read as text at
+# PREV and at HEAD (so a package the piece deletes is in the scope too). A go: id is accepted as pre-existing only when the piece
+# changes none of them: the ruling's "the files that id selects or imports".
+go_scope() {
+  local pkg=$1 d f t
+  local -A seen=()
+  local -a todo=("tools/$pkg") out=()
+  while [ "${#todo[@]}" -gt 0 ]; do
+    d=${todo[0]}; todo=("${todo[@]:1}")
+    if [ -n "${seen[$d]:-}" ]; then continue; fi
+    seen[$d]=1
+    out+=("$d")
+    while IFS= read -r t; do
+      todo+=("${t#EchoTools/nevr-runtime/}")
+    done < <( while IFS= read -r f; do { git show "$PREV:$f" 2>/dev/null; cat "$f" 2>/dev/null; }; done < <( { git ls-tree -r --name-only "$PREV" -- "$d"; git ls-files -- "$d"; } | grep -E '\.go$' | sort -u ) | grep -oE 'EchoTools/nevr-runtime/tools/[A-Za-z0-9_./-]+' | sort -u )
+  done
+  printf '%s\n' "${out[@]}" tools/go.mod tools/go.sum
+}
+# known_base_red <plan id> <piece exit>: 0 when a plan id that failed on the piece is pre-existing on the release base, 1 when
+# it is a red from the piece. The ruling (batch 213, round 2) covers the plan ids that have a runner here: go: and pytest:.
+# Each is accepted only when all the checks hold, and each is recorded in fold.log:
+#   a. (go: only) the piece's diff is empty for every file the id selects or imports: the package directory, the tools
+#      packages it imports (go_scope), tools/go.mod and tools/go.sum;
 #   b. the same id exits non-zero in the release worktree at the release tip before the fast-forward;
-#   c. the same tests fail on the piece and on the base: the sorted "--- FAIL" names of the two outputs are equal.
-# The list is not kept by hand: every go: id gets these checks, and a red that the base does not have stops the fold.
+#   c. each side names at least one failing test, and the names are identical (go: "--- FAIL" lines; pytest: the
+#      "_ name _" failure headers). A collection error is not a test failure: it is refused, on either side.
+# For pytest ids the two evidence checks (b and c) are the rule; no scope analysis is done for them (PM steer, batch 213
+# round 2): a piece that changes a test's behaviour changes its names or its exit.
+# Any other id (native-unit, the scanners, gtest) is not covered and stays red. The list is not kept by hand.
 known_base_red() {
-  local id=$1 rc=$2 pkg base_rc f pn bn
-  case "$id" in go:*) ;; *) return 1 ;; esac
-  pkg="tools/${id#go:}"
-  f=$(echo "${id#go:}" | tr '/' '~')
-  if [ -n "$(git diff --name-only "$PREV" HEAD -- "$pkg")" ]; then
-    say "plan id $id exit $rc: the piece changes $pkg, so this is not a pre-existing red"; return 1
+  local id=$1 rc=$2 kind key base_rc pn bn name_pat
+  local -a scope=()
+  case "$id" in
+    go:*)
+      kind=go
+      key=$(echo "${id#go:}" | tr '/' '~')
+      mapfile -t scope < <(go_scope "${id#go:}")
+      name_pat='--- FAIL'
+      ;;
+    pytest:*)
+      kind=pytest
+      key=${id#pytest:}
+      name_pat='^_+ .* _+$'
+      ;;
+    *) return 1 ;;
+  esac
+  if [ "$kind" = go ]; then
+    if [ "${#scope[@]}" = 0 ]; then say "plan id $id exit $rc: no file in its scope; not a pre-existing red"; return 1; fi
+    if [ -n "$(git diff --name-only "$PREV" HEAD -- "${scope[@]}")" ]; then
+      say "plan id $id exit $rc: the piece changes a file the id selects or imports ($(git diff --name-only "$PREV" HEAD -- "${scope[@]}" | tr '\n' ' ')): a red from the piece"; return 1
+    fi
   fi
-  [ -x "$REL/build/go-tools/build-gate" ] || (cd "$REL" && just go-tools > /dev/null 2>&1) || { say "plan id $id: the release base's gate could not be built"; return 1; }
-  ( cd "$REL" && build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" ) > "$D/base-$f.txt" 2>&1; base_rc=$?
-  say "plan id $id: exit $base_rc on the release base $PREV (run in $REL; $D/base-$f.txt)"
+  case "$kind" in
+    go)
+      [ -x "$REL/build/go-tools/build-gate" ] || (cd "$REL" && just go-tools > /dev/null 2>&1) || { say "plan id $id: the release base's gate could not be built"; return 1; }
+      ( cd "$REL" && build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" ) > "$D/base-$key.txt" 2>&1; base_rc=$? ;;
+    pytest)
+      ( cd "$REL" && python3 tools/run_tool_tests.py "tools/tests/$key.py" ) > "$D/base-$key.txt" 2>&1; base_rc=$? ;;
+  esac
+  say "plan id $id: exit $base_rc on the release base $PREV (run in $REL; $D/base-$key.txt)"
   [ "$base_rc" != 0 ] || { say "plan id $id: exit $rc on the piece and passes on the base, so the piece broke it"; return 1; }
-  # The rule covers test failures only: a build, vet or timeout failure prints no "--- FAIL" line, and two empty name lists
-  # would compare equal, so each side must name at least one failing test.
-  pn=$(grep -cE -- '--- FAIL' "$D/plan-$f.txt" || true); bn=$(grep -cE -- '--- FAIL' "$D/base-$f.txt" || true)
+  if grep -q 'ERROR collecting' "$D/plan-$key.txt" "$D/base-$key.txt" 2>/dev/null; then
+    say "plan id $id: a collection error on the piece or the base: not a test failure this rule covers, a red"; return 1
+  fi
+  # The rule covers test failures only: a build, vet or timeout failure names no test, and two empty name lists would compare
+  # equal, so each side must name at least one failing test.
+  pn=$(grep -cE -- "$name_pat" "$D/plan-$key.txt" || true); bn=$(grep -cE -- "$name_pat" "$D/base-$key.txt" || true)
   if [ "${pn:-0}" = 0 ] || [ "${bn:-0}" = 0 ]; then
-    say "plan id $id: no '--- FAIL' name on the piece ($pn) or on the base ($bn): not a test failure this rule covers, a red"; return 1
+    say "plan id $id: no failing test name on the piece ($pn) or on the base ($bn): not a test failure this rule covers, a red"; return 1
   fi
-  if ! diff <(grep -E -- '--- FAIL' "$D/plan-$f.txt" | sed 's/ (.*//' | sort) <(grep -E -- '--- FAIL' "$D/base-$f.txt" | sed 's/ (.*//' | sort) > "$D/base-diff-$f.txt"; then
-    say "plan id $id: the failing tests on the piece differ from the base's (see $D/base-diff-$f.txt): a red from the piece"; return 1
+  if [ "$kind" = go ]; then
+    names() { grep -E -- "$name_pat" "$1" | sed 's/ (.*//' | sort; }
+  else
+    names() { grep -E -- "$name_pat" "$1" | sort; }
   fi
-  say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $pn failing test names on the piece and the base (in $D/plan-$f.txt and $D/base-$f.txt); the piece's diff is empty for $pkg"
+  if ! diff <(names "$D/plan-$key.txt") <(names "$D/base-$key.txt") > "$D/base-diff-$key.txt"; then
+    say "plan id $id: the failing tests on the piece differ from the base's (see $D/base-diff-$key.txt): a red from the piece"; return 1
+  fi
+  say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $pn failing test names on the piece and the base (in $D/plan-$key.txt and $D/base-$key.txt); the piece's diff is empty for ${scope[*]}"
   return 0
 }
 for id in $SEL; do
@@ -190,7 +241,8 @@ for id in $SEL; do
     pytest:*)
       if [ "$CLASS" = CODE ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
         python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
-        say "plan id $id: exit $rc"; [ $rc = 0 ] || red "plan id $id exit $rc"
+        say "plan id $id: exit $rc"
+        if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
       elif [ "$CLASS" = CODE ]; then say "plan id $id: NOT RUN in the fold (no tools/tests/${id#pytest:}.py; no runner in this procedure yet)"
       else say "plan id $id: skipped ($CLASS change: not a doc scanner or a Go package)"; fi ;;
     host-seams|pe-contract)

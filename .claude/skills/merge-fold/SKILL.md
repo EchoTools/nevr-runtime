@@ -106,17 +106,21 @@ not run GTests. An id with no runner in this procedure (`host-seams`, `pe-contra
 `crash-ingest-vet`, or any other) is recorded NOT RUN with the id until it gets one. That departs from "run what the plan
 selects" for those ids, and it is named here on purpose. A plan with no ids is recorded NOT RUN; the class gate still runs.
 
-**A red plan id that the release base already has.** A `go:` id that exits non-zero on the piece is RED, unless the fold
-proves it pre-existing on the release base. The proof is three checks, applied to every `go:` id and kept in no list: (a)
-the piece's diff is empty for the id's package (`git diff PREV..HEAD -- tools/<package>`); (b) the same id exits non-zero
-when run in the release worktree at the release tip before the fast-forward; (c) the same tests fail on the piece and on the
-base: each side names at least one failing test (`--- FAIL` line), and the sorted names of the two outputs are equal. When all
-three hold, the id is recorded as PRE-EXISTING and does not stop the fold; the piece's exit and the base's exit are in
-`fold.log` (and so in BATCH.md), and the names are in the two output files, `plan-<package>.txt` and `base-<package>.txt`
-(the package's `/` written as `~`, for example `plan-cmd~test-map.txt`).
-A build, vet or timeout failure that names no test is RED. Any other red stays RED. Departure: the rule is the PM seat's
-ruling for batch 213 (a red the base already carries is not the piece's, so it blocks nothing), named here because the fold
-otherwise has no way to record such a red.
+**A red plan id that the release base already has.** A `go:` or `pytest:` id that exits non-zero on the piece is RED, unless
+the fold proves it pre-existing on the release base. Three checks, kept in no list. (a) `go:` only: the piece's diff is empty
+for the package directory, for the tools packages it imports (followed through their imports: `go_scope` in `fold.sh`), and
+for `tools/go.mod` and `tools/go.sum`. `pytest:` has no scope check: checks (b) and (c) are its rule, because a piece that
+changes a test's behaviour changes that test's failing names or its exit (the ruling for batch 213, round 2). A file a test
+reads by path, such as the justfile, is therefore not checked by (a) for a `pytest:` id; (c) is the check that sees its effect.
+(b) the same id exits non-zero when run in the release worktree at the release tip before the fast-forward. (c) The same tests
+fail on the piece and on the base: each side names at least one failing test (a `--- FAIL` line for `go:`, a `_ name _` failure
+header for `pytest:`), the sorted names of the two outputs are equal, and a collection error (`ERROR collecting`) is refused on
+either side. When the checks hold, the id is recorded as PRE-EXISTING and does not stop the fold; the piece's exit and the
+base's exit are in `fold.log` (and so in BATCH.md), and the names are in the two output files, `plan-<key>.txt` and
+`base-<key>.txt` (the `go:` package's `/` written as `~`). A build, vet, collection or timeout failure that names no test is
+RED. A `native-unit` binary and the other kinds of id are not covered and stay RED. Departure: the rule is the ruling for
+batch 213 (a red the base already carries is not the piece's, so it blocks nothing), named here because the fold otherwise
+has no way to record such a red.
 
 **One go build per fold.** `just go-tools` builds the tools once; the later steps run those binaries, and no other recipe
 rebuilds them for a dry run. Practice: the Go build cache (`go help build`) makes an unchanged package cheap to rebuild, but
@@ -203,7 +207,7 @@ fast-forward is proven.
 ## 9. Stop, do not fold
 
 - The review file does not end in one `Verdict: MERGE <sha>` line for this piece.
-- Any gate exit is non-zero (RED), except a `go:` plan id proven pre-existing on the release base (section 4).
+- Any gate exit is non-zero (RED), except a `go:` or `pytest:` plan id proven pre-existing on the release base (section 4).
 - A conflict outside invariant 5, or the release worktree is not clean.
 - The PM seat says hold.
 - The batch has taken its backup (section 7, step 3) and stops before the tip moves (a refused fast-forward at step 4, or any
