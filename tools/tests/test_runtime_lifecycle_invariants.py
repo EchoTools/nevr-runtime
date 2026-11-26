@@ -911,5 +911,16 @@ class RegistrationRuleTest(unittest.TestCase):
             self.assertTrue(candidates, directory)
             self.assertEqual(registration_problems(directory, candidates[0]), [], directory)
 
+class TopFileTestTargetsTest(unittest.TestCase):
+    """The top file declares no non-combat test target itself: each one is declared in its own fragment, and the top file includes
+    that fragment inside the same BUILD_TESTING scope (issue #2886, step 1)."""
+
+    def test_no_non_combat_test_target_is_declared_in_the_top_file(self):
+        top = cmake_code((ROOT / "src/runtime/CMakeLists.txt").read_text())
+        declared = re.findall(r"^\s*add_(?:executable|library)\(\s*(\w+)", top, re.M)
+        tests = [name for name in declared if name.startswith("test_") and "combat" not in name]
+        self.assertEqual(tests, [], "the top file declares these test targets itself; each belongs in its own fragment")
+
+
 if __name__ == "__main__":
     unittest.main()
