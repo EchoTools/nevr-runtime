@@ -172,3 +172,46 @@ func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
 		t.Errorf("AGENTS.md is covered by %v, want the documentation checks (doc-paths among them)", got)
 	}
 }
+
+// A pytest test that spells a tracked path as quoted parts joined by slashes or commas covers that file, and the parts
+// may begin with a part that is not the path's own (the references rule, the chained parts of the current map). Red first:
+// the discovery reads no chained parts yet. tools/x.py is short enough that its basename alone names nothing. A docs/ file is
+// not used here: a root documentation file gets the documentation checks only (docs.go), whatever a test names.
+func TestDiscoverFindsAFileAPytestTestSpellsAsQuotedParts(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_chain.py": "PATH = os.path.join(\"scripts\", \"tools\", \"x.py\")\n",
+		"tools/x.py":                "# fixture\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/x.py"]; !slices.Contains(got, "pytest:test_chain") {
+		t.Errorf("tools/x.py is covered by %v, want pytest:test_chain (the path is spelled as quoted parts)", got)
+	}
+}
+
+// A pytest test that spells a tracked directory as quoted parts covers every tracked file under it, and no other (the
+// chained-part rule, the directory case). Red first: the discovery reads no chained parts yet.
+func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestSpellsAsQuotedParts(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_chain.py": "DIR = os.path.join(\"src\", \"shared\")\n",
+		"src/shared/planning.cpp":   "",
+		"src/shared/n_rules.cpp":    "",
+		"src/other/x.cpp":           "",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"src/shared/planning.cpp", "src/shared/n_rules.cpp"} {
+		if got := cov[file]; !slices.Contains(got, "pytest:test_chain") {
+			t.Errorf("%s is covered by %v, want pytest:test_chain (its directory is spelled as quoted parts)", file, got)
+		}
+	}
+	if got := cov["src/other/x.cpp"]; slices.Contains(got, "pytest:test_chain") {
+		t.Errorf("src/other/x.cpp is covered by %v: the test names src and shared, not src/other", got)
+	}
+}
