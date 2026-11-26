@@ -69,6 +69,7 @@ import (
 	"github.com/EchoTools/nevr-runtime/tools/internal/runroot"
 	"github.com/EchoTools/nevr-runtime/tools/internal/testmap"
 	"github.com/EchoTools/nevr-runtime/tools/internal/testshelf"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 const (
@@ -258,6 +259,20 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	var changes []change
 	var uncovered []string
 	deleted := map[string]bool{}
+	// The tests discovery gives a path come from the tree, read once per run (#2881). treeComponent names the component of
+	// a path the committed map has no row for.
+	const treeComponent = "(tree)"
+	var disc treetests.Coverage
+	discovered := func() (treetests.Coverage, error) {
+		if disc == nil {
+			c, err := treetests.Discover(r.repo)
+			if err != nil {
+				return nil, err
+			}
+			disc = c
+		}
+		return disc, nil
+	}
 	for _, p := range paths {
 		gone := false
 		if _, statErr := os.Stat(filepath.Join(r.repo, p)); errors.Is(statErr, fs.ErrNotExist) {
@@ -271,6 +286,25 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 				if bm, err := loadBase(); err == nil {
 					lk, ok = bm.Lookup(p)
 					fromBase = ok
+				}
+			}
+		}
+		if !gone && treetests.Scope(p) {
+			cov, err := discovered()
+			if err != nil {
+				return r.fail(exitUsage, "discovering the tests from the tree: %v", err)
+			}
+			if found := cov[p]; len(found) > 0 {
+				switch {
+				case treetests.RootDocument(p):
+					changes = append(changes, change{path: p, component: treeComponent, text: "a root documentation file: the documentation checks only (discovered from the tree)", tests: found})
+					continue
+				case ok:
+					changes = append(changes, change{path: p, component: lk.Component.Name, text: describe(lk) + " + discovered from the tree", tests: append(append([]string(nil), lk.Tests...), found...), fromBase: fromBase})
+					continue
+				default:
+					changes = append(changes, change{path: p, component: treeComponent, text: "not in the map: discovered from the tree", tests: found})
+					continue
 				}
 			}
 		}

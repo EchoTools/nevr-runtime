@@ -133,14 +133,14 @@ func TestMain(m *testing.M) {
 // The lines the tests edit are whole lines of it (oldSrcLine, scannersLine), so an edit is one exact replacement.
 const testMap = `{"schema": 2,
  "about": ["the fixture of tools/cmd/test-changed's tests"],
- "targets": {"build": ["just", "build"], "seams": ["python3", "tools/verify_host_seams.py", "build/{preset}"]},
+ "targets": {"build": ["just", "build"], "seams": ["python3", "tools/verify_host_seams.py", "build/{preset}"], "doc-paths": ["python3", "tools/verify_doc_paths.py"]},
  "scanners": [],
  "components": [
   {"name": "src/a", "dir": "src/a", "files": {"src/a/x.cpp": ["build", "gtest:test_a", "gtest:test_b", "seams"]}},
   {"name": "tools", "dir": "tools", "files": {"tools/y.py": ["pytest:test_y", "go:cmd/x"]}},
   {"name": "src/h", "dir": "src/h", "files": {"src/h/x.cpp": ["build", "gtest:test_h", "just:test-quest-foo", "just:test-android", "pytest:test_launch_client", "pytest:test_fast"]}},
   {"name": "src", "dir": "src", "files": {"src/old.cpp": ["gtest:test_old"]}},
-  {"name": "docs", "dir": "docs", "none": {"docs/a.md": "no test reads it"}}
+  {"name": "docs", "dir": "docs", "none": {"docs/a.md": "no test reads it", "docs/notes.txt": "no test reads it"}}
  ]}
 `
 
@@ -565,10 +565,10 @@ func TestNoChangeAndANoTestComponentRunNothing(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "nothing to run") {
 		t.Errorf("no change: exit %d\n%s", code, out)
 	}
-	f.write("docs/a.md", "a2\n")
+	f.write("docs/notes.txt", "n\n")
 	f.commit("docs")
 	code, out, _ = f.run()
-	if code != 0 || !strings.Contains(out, "docs/a.md -> docs : no tests of its own: no test reads it") || !strings.Contains(out, "no tests to run") {
+	if code != 0 || !strings.Contains(out, "docs/notes.txt -> docs : no tests of its own: no test reads it") || !strings.Contains(out, "no tests to run") {
 		t.Errorf("docs only: exit %d\n%s", code, out)
 	}
 	if c := f.calls(); len(c) != 0 {
@@ -583,7 +583,7 @@ func TestAScannerAddsItsTestsToEveryPathItMatches(t *testing.T) {
 	f.writeMap(m)
 	f.commit("the map with a scanner")
 	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
-	f.write("docs/a.md", "a2\n")
+	f.write("docs/notes.txt", "n\n")
 	f.commit("docs")
 	code, out, errs := f.run()
 	if code != 0 {
@@ -592,7 +592,7 @@ func TestAScannerAddsItsTestsToEveryPathItMatches(t *testing.T) {
 	if want := []string{"go -C tools test -count=1 -timeout 30s ./cmd/doc"}; !reflect.DeepEqual(f.calls(), want) {
 		t.Errorf("calls = %q, want %q", f.calls(), want)
 	}
-	if !strings.Contains(out, "docs/a.md -> docs : no tests of its own: no test reads it ; scanners doc-scan: go:cmd/doc") {
+	if !strings.Contains(out, "docs/notes.txt -> docs : no tests of its own: no test reads it ; scanners doc-scan: go:cmd/doc") {
 		t.Errorf("output does not name the scanner and its test:\n%s", out)
 	}
 }
@@ -1172,5 +1172,73 @@ func TestAGoPackageThatKeepsAGoFileIsNotRemoved(t *testing.T) {
 	}
 	if got := f.calls(); len(got) == 0 || got[0] != "go -C tools test -count=1 -timeout 30s ./cmd/gone" {
 		t.Errorf("calls = %q: go:cmd/gone did not run", got)
+	}
+}
+
+// A new pytest test file that the map has no row for is found from the tree: test-changed plans its test, with no map edit
+// (#2881, acceptance 1). Red first: the map does not cover the path, so the run stops before it plans anything.
+func TestANewPytestFileIsFoundFromTheTreeWithNoMapRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("tools/tests/test_new.py", "def test_new():\n    pass\n")
+	f.commit("add a pytest test with no map row")
+	code, out, errs := f.run("-n")
+	if code != 0 || !strings.Contains(out, "pytest:test_new") {
+		t.Errorf("exit %d, want the plan to name pytest:test_new\n%s\n%s", code, out, errs)
+	}
+	if strings.Contains(errs, "is not in") {
+		t.Errorf("the new path is reported as not in the map:\n%s", errs)
+	}
+}
+
+// A root documentation file selects the documentation checks only, whatever the committed map says of it (nevr-pm's ruling on
+// #2881): docs/a.md has a no-test row, and the run is the documentation checks discovery gives it, not nothing and not the map's
+// other tests. Red first: the map's row alone gives it no test, so the run plans nothing.
+func TestARootDocumentSelectsTheDocumentationChecksOnly(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("docs/a.md", "a2\n")
+	f.commit("docs")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	calls := strings.Join(f.calls(), "\n")
+	if !strings.Contains(calls, "tools/verify_doc_paths.py") || !strings.Contains(calls, "./cmd/one-home") {
+		t.Errorf("calls do not run the documentation checks:\n%s", calls)
+	}
+	if strings.Contains(calls, "gtest") || strings.Contains(calls, "./cmd/x") {
+		t.Errorf("a root document ran tests other than the documentation checks:\n%s", calls)
+	}
+	if !strings.Contains(out, "a root documentation file: the documentation checks only") {
+		t.Errorf("output does not say the path selects the documentation checks only:\n%s", out)
+	}
+}
+
+// A change to a pytest test the map has a row for runs the map's tests and also the tests discovery gives that path: another
+// committed test names it, so its id joins the run (#2881, the union for a mapped path in discovery's scope). Red under a mutant
+// that drops discovery's ids for a mapped path.
+func TestAMappedPathAlsoRunsWhatDiscoveryAddsForIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	mapped := strings.Replace(testMap, `{"name": "docs", "dir": "docs",`,
+		`{"name": "tools/tests", "dir": "tools/tests", "files": {"tools/tests/test_names_y.py": ["pytest:test_names_y"]}},`+"\n"+
+			`  {"name": "docs", "dir": "docs",`, 1)
+	f.writeMap(mapped)
+	f.write("tools/tests/test_names_y.py", "Y = \"tools/y.py\"\n\ndef test_names_y():\n    pass\n")
+	f.write("tools/tests/test_other_y.py", "OTHER = \"tools/tests/test_names_y.py\"\n\ndef test_other_y():\n    pass\n")
+	f.commit("the map row, and a test that names the mapped test, in the base")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("tools/tests/test_names_y.py", "Y = \"tools/y.py\"\n\ndef test_names_y():\n    assert True\n")
+	f.commit("a change to the mapped test only")
+	code, out, errs := f.run()
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	calls := strings.Join(f.calls(), "\n")
+	for _, want := range []string{"test_names_y", "test_other_y"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("the run does not include %s:\n%s", want, calls)
+		}
 	}
 }

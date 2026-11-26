@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // This file is the map's form on disk (see the package comment): ParseFiles and Load read it and refuse what the
@@ -398,11 +400,12 @@ func Diff(have, want map[string][]byte) string {
 	return ""
 }
 
-// Uncovered is the files of tracked that the map does not cover, in the order given.
+// Uncovered is the files of tracked that the map does not cover, in the order given. A file discovery covers (treetests.Scope)
+// is not named: its tests come from the tree, with no row.
 func (m *Map) Uncovered(tracked []string) []string {
 	var out []string
 	for _, f := range tracked {
-		if _, ok := m.Lookup(f); !ok {
+		if _, ok := m.Lookup(f); !ok && !treetests.Scope(f) {
 			out = append(out, f)
 		}
 	}
