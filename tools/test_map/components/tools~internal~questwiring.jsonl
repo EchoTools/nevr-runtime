@@ -15,6 +15,7 @@
 {"file":"tools/internal/questwiring/map_session_pin_wiring_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/mutants_harness_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/new_unlocks_clear_test.go","tests":["go:internal/questwiring"]}
+{"file":"tools/internal/questwiring/observe_preset_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/pfx_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/quest_config_keys_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/refresh_rate_test.go","tests":["go:internal/questwiring"]}

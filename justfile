@@ -212,6 +212,23 @@ build-android: configure-android go-tools
 verbose-build-android: configure-android go-tools
     {{ gate }} cmake --build build/android-arm64 -v
 
+# The observe build (#2875): the sentinel with the observe mark (NEVR_QUEST_OBSERVE=ON, src/quest/CMakeLists.txt) in its own tree,
+# build/android-observe, so it never shares the plain build's tree. It is built the way _quest-apk builds the package-dev tree, and
+# both checks run on it. android-repack-apk stamps the variant `observe` and refuses that word without the mark.
+# Job count: CMAKE_BUILD_PARALLEL_LEVEL, else $(nproc), as build-android.
+# KNOWN-WRONG #2895: the recipe compiles and links, then exits 1 in the shim's static-init check (the NDK r30 shim holds an initializer named
+# __init_cpu_features that tools/check_quest_static_init.sh refuses; the plain shim fails the same way). The libraries are in
+# build/android-observe/sentinel when it stops.
+build-android-observe: _build-guard _require-ndk go-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
+    (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-observe)
+    {{ gate }} cmake --build build/android-observe -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+    objects=$(python3 tools/quest_link_objects.py build/android-observe sentinel/libovrplatformloader.so)
+    tools/check_quest_static_init.sh "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-observe/sentinel/libovrplatformloader.so $objects
+    just _check-quest-runtime-library build/android-observe
+
 # The Quest runtime library (libnevr-runtime.so, src/quest/sentinel/CMakeLists.txt, target nevr_quest_runtime) has no load-time
 # initializer beyond the two compiler-rt entries the --plugin check allows (docs/adr/0019-quest-plugin-loader.md, section 1),
 # and no text relocation (-z text makes one a link error; readelf -d is checked as well). Every undefined symbol is a link
@@ -318,8 +335,8 @@ quest-reference-base apk out label="Echo VR": go-tools
 # `combat`, `perf-probe`, `observe` or `arena`, or empty for a plain release or a development build of the tree. The repack stamps it as
 # lib/arm64-v8a/libnevr_build_variant.so (build/go-tools/quest-repack-libs write-build-variant), which the sentinel reads before its first log
 # line; the folded combat modules run only for `q15t` and `combat` (docs/adr/0046 rule 5). Any other word is refused before anything is
-# staged. The stamp step also checks the staged sentinel against the word: `observe` needs the observe mark (a sentinel built with
-# NEVR_QUEST_OBSERVE=ON), and no other word may carry it (tools/internal/questrepack/checks.go observeMarkerProblems). Every recipe that
+# staged. The stamp step also checks the staged sentinel against the word: `observe` needs the observe mark (`just build-android-observe`, a
+# sentinel built with NEVR_QUEST_OBSERVE=ON), and no other word may carry it (tools/internal/questrepack/checks.go observeMarkerProblems). Every recipe that
 # repacks an APK passes it, the empty word included, after `extra_libs`.
 # `runtime` (the last parameter; quest-update piece shim-loads-baseline) is the baseline runtime, libnevr-runtime.so, that the shim maps
 # from the APK's native library folder at start. Empty, it is the file beside the shim, `$(dirname shim)/libnevr-runtime.so`, which the

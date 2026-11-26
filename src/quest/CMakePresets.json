@@ -25,6 +25,15 @@
             "binaryDir": "${sourceDir}/../../build/android-dev"
         },
         {
+            "name": "android-arm64-observe",
+            "displayName": "Android arm64-v8a for the observe build (just build-android-observe): its own build tree, NEVR_QUEST_OBSERVE on",
+            "inherits": "android-arm64",
+            "binaryDir": "${sourceDir}/../../build/android-observe",
+            "cacheVariables": {
+                "NEVR_QUEST_OBSERVE": "ON"
+            }
+        },
+        {
             "name": "quest-patcher",
             "displayName": "Quest host tools (the libr15 patcher) with the host compiler, not the NDK",
             "generator": "Ninja",

@@ -391,6 +391,14 @@ just quest-install build/android-arm64/repack/r15_nevr-sentinel_signed.apk
 
 The signed APK is `build/android-arm64/repack/r15_nevr-sentinel_signed.apk`. `just quest-install` takes its path as argument.
 
+Observe APK (the sentinel carries the observe mark, in its own tree; the repack stamps the variant `observe` and refuses it without the mark).
+KNOWN-WRONG #2895: `just build-android-observe` exits 1 in the shim's static-init check after it has built the libraries:
+
+```sh
+just build-android-observe
+just android-repack-apk "$NEVR_STORE_APK" build/android-observe/sentinel/libovrplatformloader.so build/android-observe/repack "" "" "" "" "" "" "" "" "" "" observe
+```
+
 Local package, Windows zip and Quest APK together (the tree must be clean and at `origin/main`, `just release-preflight`):
 
 ```sh
