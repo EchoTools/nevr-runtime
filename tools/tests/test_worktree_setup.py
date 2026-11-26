@@ -159,8 +159,9 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertIn("was refused or failed", result.stderr)
         self.assertFalse((self.wt / "build/mingw-release").exists())
 
-    def test_gen_extern_fills_gen_and_extern_and_seeds_no_build_tree(self):
-        # --gen-extern is the setup of a DOCS or TOOLS fold (issue #2893): it fills extern/ and gen/ and seeds no build tree.
+    def test_gen_extern_seeds_no_build_tree(self):
+        # --gen-extern is the setup of a DOCS fold (issue #2893): it runs the fill and seeds no build tree. The test checks the
+        # exit, that no seed ran, and that no build tree exists; the fill itself is not asserted here.
         self.build_main_tree("mingw-release")
         result = self.run_script(self.wt, "--gen-extern")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -179,7 +179,7 @@ if [[ ( "${1-}" == "--check" || "${1-}" == "--check-inputs" ) && $# -eq 1 ]]; th
   fi
   exit 0
 fi
-# --gen-extern: the setup of a fold whose gates read gen/ and extern/ only (a DOCS or TOOLS batch, issue #2893). It fills
+# --gen-extern: the setup of a fold whose gates read gen/ and extern/ only (a DOCS batch, issue #2893). It fills
 # extern/ and gen/ as the full setup does, and seeds no build tree; the record says so.
 gen_extern_only=0
 if [[ "${1-}" == "--gen-extern" && $# -eq 1 ]]; then gen_extern_only=1; shift; fi
