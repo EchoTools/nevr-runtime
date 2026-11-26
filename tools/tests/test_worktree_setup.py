@@ -949,9 +949,13 @@ class WorktreeSetupTest(unittest.TestCase):
         self.assertFalse(mine_file.exists())
 
     def test_the_pin_warning_is_only_for_what_this_run_filled(self):
+        # The build checkout pins a different commit, so the copy this run fills is one the branch does not pin (#2890).
+        git(self.main, "update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,extern/minhook")
+        git(self.main, "commit", "-q", "-m", "pin", "--no-gpg-sign")
         git(self.wt, "update-index", "--add", "--cacheinfo", "160000,2222222222222222222222222222222222222222,extern/minhook")
         git(self.wt, "commit", "-q", "-m", "pin", "--no-gpg-sign")
-        (self.main / "extern/minhook/.git").unlink()
+        if (self.main / "extern/minhook/.git").exists():
+            (self.main / "extern/minhook/.git").unlink()
         first = self.run_script(self.wt)
         self.assertIn("pins extern/minhook", first.stderr)
         second = self.run_script(self.wt)
@@ -992,10 +996,25 @@ class WorktreeSetupTest(unittest.TestCase):
         git(self.main, "commit", "-q", "-m", "pin", "--no-gpg-sign")
         git(self.wt, "update-index", "--add", "--cacheinfo", "160000,2222222222222222222222222222222222222222,extern/minhook")
         git(self.wt, "commit", "-q", "-m", "other pin", "--no-gpg-sign")
-        (self.main / "extern/minhook/.git").unlink()  # let git see the main checkout's own HEAD, as a real submodule has one
+        (self.main / "extern/minhook/.git").unlink()  # a plain copy, as `just worktree-setup` makes it: the pin is read from the tree
         result = self.run_script(self.wt)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("pins extern/minhook at 222222222222", result.stderr)
+
+    def test_a_plain_copy_whose_build_checkout_pins_the_same_commit_gets_no_warning(self):
+        # The build checkout's copy is a plain directory with no .git, as `just worktree-setup` makes them. Its superproject pins
+        # the commit this branch pins, so nothing differs. `git -C <copy> rev-parse HEAD` reports the enclosing repository's HEAD
+        # here, which is not a pin; the check must read the build checkout's pin instead (#2890).
+        pin = "2222222222222222222222222222222222222222"
+        git(self.main, "update-index", "--add", "--cacheinfo", f"160000,{pin},extern/minhook")
+        git(self.main, "commit", "-q", "-m", "pin", "--no-gpg-sign")
+        git(self.wt, "update-index", "--add", "--cacheinfo", f"160000,{pin},extern/minhook")
+        git(self.wt, "commit", "-q", "-m", "same pin", "--no-gpg-sign")
+        if (self.main / "extern/minhook/.git").exists():
+            (self.main / "extern/minhook/.git").unlink()
+        result = self.run_script(self.wt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("this branch pins", result.stderr)
 
     def test_directories_with_only_empty_subdirectories_do_not_pass_the_check(self):
         (self.wt / "extern/minhook/src").mkdir(parents=True)

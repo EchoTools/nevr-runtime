@@ -417,7 +417,9 @@ for f in "${filled[@]:-}"; do
   [[ "$f" == extern/* ]] || continue
   d=${f#extern/}
   mine=$(git ls-tree HEAD "extern/$d" 2>/dev/null | awk '{print $3}')
-  theirs=$(git -C "$fill_from/extern/$d" rev-parse HEAD 2>/dev/null || true)
+  # The build checkout's pin, read from its tree: a plain copy under extern/ has no HEAD of its own (rev-parse would report the
+  # enclosing repository's HEAD), and a submodule's checked-out commit is not what the superproject pins (#2890).
+  theirs=$(git -C "$fill_from" ls-tree HEAD "extern/$d" 2>/dev/null | awk '{print $3}' || true)
   if [[ -n "$mine" && -n "$theirs" && "$mine" != "$theirs" ]]; then
     echo "warning: this branch pins extern/$d at ${mine:0:12} but the build checkout has ${theirs:0:12}: remove extern/$d and run 'git submodule update --init extern/$d' for this branch's version" >&2
   fi

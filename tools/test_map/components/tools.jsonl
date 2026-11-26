@@ -92,4 +92,4 @@
 {"file":"tools/verify_self_check_wiring.py","tests":["pytest:test_verify_self_check_wiring"]}
 {"file":"tools/verify_symbols.py","tests":["pytest:test_installer_name","pytest:test_signing_workflow","pytest:test_verify_symbols"]}
 {"file":"tools/work_root.py","tests":["go:internal/policy","go:internal/runroot","pytest:test_build_distribution","pytest:test_credits","pytest:test_plugin_sdk_package","pytest:test_quest_apk_version","pytest:test_quest_autopilot_run","pytest:test_quest_diagnose","pytest:test_reap_merged","pytest:test_remove_worktree","pytest:test_run_scenario","pytest:test_run_tool_tests","pytest:test_score_log_markers","pytest:test_verify_hook_invariants","pytest:test_work_root_runs"]}
-{"file":"tools/worktree-setup.sh","tests":["pytest:test_remove_worktree","pytest:test_worktree_setup"]}
+{"file":"tools/worktree-setup.sh","tests":["pytest:test_build_checkout","pytest:test_remove_worktree","pytest:test_worktree_setup"]}
