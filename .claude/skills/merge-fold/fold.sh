@@ -268,6 +268,17 @@ pytest_chunks() {
   done
   [ -z "$chunk" ] || echo "$chunk"
 }
+# The CODE build runs before the plan's ids (a ruling after batch 225): a build-reading test (pytest or go) then reads the
+# piece's own configure, not the tree the setup seeded. A DOCS or TOOLS batch skips it, as before.
+if [ "$CLASS" = CODE ]; then
+  { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
+say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
+say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
+  [ $rc = 0 ] || red "build exit $rc"
+else
+  say "build: skipped ($CLASS change: no mingw compile)"
+fi
+
 # The selected pytest files run in chunks (issue #2893): one runner invocation per chunk. A chunk that exits 0 gives each of its
 # ids exit 0 in the record; a chunk that does not is re-run file by file in the loop, so each id keeps its own exit and output.
 declare -A PT_CHUNK_RC=()
@@ -334,15 +345,6 @@ if [ "$CLASS" = CODE ]; then
 else
   NATIVE_RC=skipped; S0=0; SN=0
   say "native-unit: skipped ($CLASS change: no native code is compiled)"
-fi
-
-if [ "$CLASS" = CODE ]; then
-  { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
-say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
-say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
-  [ $rc = 0 ] || red "build exit $rc"
-else
-  say "build: skipped ($CLASS change: no mingw compile)"
 fi
 
 # 5. fold: backup lifecycle (one backup before the tip moves, the previous one deleted after the fast-forward is proven)

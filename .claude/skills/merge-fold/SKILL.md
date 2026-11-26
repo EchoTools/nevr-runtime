@@ -88,7 +88,7 @@ without its own map rows is RED at this gate, because AGENTS.md "Builds" require
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
 periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` for a CODE change whatever the plan says (step e), and its other
-ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
+ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order: a (go-tools, commit-evidence), b (gate b), then the mingw build of step e for a CODE change, then the plan's ids, then c (the host smoke and the other class gates). The build comes before the plan's ids (a ruling after batch 225): a build-reading test (a pytest or a go test that reads build/) then reads the piece's own configure, not the tree the setup seeded (the #2894 class). Each exit code goes in the batch record.
 
 **The change class.** The paths the piece changes set the class, through one function, `piece_class` in `fold.sh`, read
 before the seed and checked again on the replay. DOCS: every path is a `*.md`, under `docs/`, or under `.claude/skills/` and
