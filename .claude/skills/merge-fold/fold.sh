@@ -138,6 +138,28 @@ PL=$(grep 'in this order:' "$D/test-changed-plan.txt" | tail -1)
 SEL=${PL#*in this order: }
 say "plan: NOT RUN (a dry run, exit $prc); selected: ${SEL:-<no in-this-order line>}"
 [ -n "$PL" ] || say "plan: NOT RUN, no ids selected (test-changed -n exit $prc); the class gate still runs"
+# KNOWN_BASE_RED: plan ids that the release base already fails, which a ruling of the PM seat allows to be recorded instead of
+# stopping a fold. The reason: a red the base already carries is not the piece's, so it blocks nothing; a fold that stops on it
+# would stop every fold that selects the id. An id is listed only by such a ruling (batch 213: go:internal/questapk, red on
+# 0d3d42b32 since c9f80f0f5, whose code and test disagree on the development-slot limit).
+KNOWN_BASE_RED="go:internal/questapk"
+# known_base_red <plan id> <piece exit>: 0 when the id is accepted as pre-existing, 1 when it is a red from the piece.
+# Both conditions are proven here and recorded in fold.log: the id is listed, the piece's diff is empty for its package, and
+# the same id exits non-zero in the release worktree at the release tip before the fast-forward.
+known_base_red() {
+  local id=$1 rc=$2 pkg base_rc
+  case " $KNOWN_BASE_RED " in *" $id "*) ;; *) return 1 ;; esac
+  pkg="tools/${id#go:}"
+  if [ -n "$(git diff --name-only "$PREV" HEAD -- "$pkg")" ]; then
+    say "plan id $id exit $rc: the piece changes $pkg, so this is not a pre-existing red"; return 1
+  fi
+  [ -x "$REL/build/go-tools/build-gate" ] || (cd "$REL" && just go-tools > /dev/null 2>&1) || { say "plan id $id: the release base's gate could not be built"; return 1; }
+  ( cd "$REL" && build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" ) > "$D/base-$(echo "${id#go:}" | tr '/' '~').txt" 2>&1; base_rc=$?
+  say "plan id $id: exit $base_rc on the release base $PREV (run in $REL; $D/base-$(echo "${id#go:}" | tr '/' '~').txt)"
+  [ "$base_rc" != 0 ] || { say "plan id $id: exit $rc on the piece and passes on the base, so the piece broke it"; return 1; }
+  say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking (listed in KNOWN_BASE_RED; the piece's diff is empty for $pkg)"
+  return 0
+}
 for id in $SEL; do
   case "$id" in
     build)
@@ -154,7 +176,8 @@ for id in $SEL; do
       if [ "$CLASS" = DOCS ]; then say "plan id $id: skipped (DOCS: only the doc scanners run)"
       else
         build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" > "$D/plan-$(echo "${id#go:}" | tr '/' '~').txt" 2>&1; rc=$?
-        say "plan id $id: exit $rc"; [ $rc = 0 ] || red "plan id $id exit $rc"
+        say "plan id $id: exit $rc"
+        if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
       fi ;;
     pytest:*)
       if [ "$CLASS" = CODE ] && [ -f "tools/tests/${id#pytest:}.py" ]; then

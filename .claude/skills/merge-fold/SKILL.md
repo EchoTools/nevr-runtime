@@ -106,6 +106,14 @@ not run GTests. An id with no runner in this procedure (`host-seams`, `pe-contra
 `crash-ingest-vet`, or any other) is recorded NOT RUN with the id until it gets one. That departs from "run what the plan
 selects" for those ids, and it is named here on purpose. A plan with no ids is recorded NOT RUN; the class gate still runs.
 
+**A red plan id that the release base already has.** A `go:` id that exits non-zero on the piece is RED, except an id that a
+ruling of the PM seat has listed in `KNOWN_BASE_RED` in `fold.sh`. Such an id is recorded, not folded around, when two more
+things hold: the piece's diff is empty for the id's package, and the same id exits non-zero in the release worktree at the
+release tip before the fast-forward. Both exits go to `fold.log` (the piece's and the base's), with the word PRE-EXISTING, and
+BATCH.md carries the line. An id that fails only on the piece stays RED. The list is changed by a ruling only, and each
+addition names the ruling's batch. Departure: the rule is the PM seat's ruling for batch 213, named here because the fold
+otherwise has no way to record such a red.
+
 **One go build per fold.** `just go-tools` builds the tools once; the later steps run those binaries, and no other recipe
 rebuilds them for a dry run. Practice: the Go build cache (`go help build`) makes an unchanged package cheap to rebuild, but
 each call still re-runs its own steps, so the fold makes one call.
