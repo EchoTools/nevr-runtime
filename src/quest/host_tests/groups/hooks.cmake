@@ -220,6 +220,12 @@ nevr_ht_obj(o_hooks_marker_support GROUP hooks INCS ${_sent} src/quest/tests/stu
 nevr_ht_test(update_crash_marker_recovery_test GROUP hooks ${_hf} INCS src/quest/tests/stub ARGS "${_fx_dir}"
   DEPENDS hooks_cffx_consumer OBJS ${_core} ${_ident} o_hooks_marker_support
   SRC src/quest/tests/update_crash_marker_recovery_test.cpp src/quest/sentinel/crash_first_hook.cpp)
+# The observe build's input sampler (observe_sampler.h, #2875 seam B1): the pure decoding, the torn-read guard, the five pinned identity words,
+# the change and budget rules and the install refusals, on a fake image. Not NOEXC: the lines are parsed with nlohmann::json (HOST puts its
+# include directory on the path), and the sampler's sink is sentinel::Emit, linked from o_hooks_marker_support, which the test replaces.
+nevr_ht_test(observe_sampler_test GROUP hooks HOST PTHREAD DL INCS ${_sent} src/quest/tests/stub
+  OBJS ${_core} ${_ident} o_hooks_marker_support
+  SRC src/quest/tests/observe_sampler_test.cpp src/quest/sentinel/observe_sampler.cpp src/quest/sentinel/build_variant.cpp)
 # The game waits for the storage permission it just asked for (#640): the real handler through the thunk entry, against a stand-in
 # for RequestPermissions and a model of CheckPermission.
 nevr_ht_test(permission_wait_hook_test GROUP hooks ${_hf} OBJS ${_core} ${_ident}

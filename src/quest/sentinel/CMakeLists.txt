@@ -138,6 +138,12 @@ if(NEVR_QUEST_OBSERVE)
   target_sources(ovrplatformloader PRIVATE observe_marker.cpp)
 endif()
 
+# The observe build's input sampler (#2875, seam B1; observe_sampler.h): a poller thread that reads libr15's input and pose words,
+# started by production_steps.cpp only for the variant `observe`. Built with exceptions (nlohmann::json), so no -fno-exceptions here.
+if(NEVR_QUEST_OBSERVE)
+  target_sources(ovrplatformloader PRIVATE observe_sampler.cpp)
+endif()
+
 # Emit libovrplatformloader.so (CMake adds the lib prefix + .so suffix).
 set_target_properties(ovrplatformloader PROPERTIES OUTPUT_NAME ovrplatformloader)
 

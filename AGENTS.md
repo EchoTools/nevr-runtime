@@ -399,6 +399,8 @@ just build-android-observe
 just android-repack-apk "$NEVR_STORE_APK" build/android-observe/sentinel/libovrplatformloader.so build/android-observe/repack "" "" "" "" "" "" "" "" "" "" observe
 ```
 
+The observe build samples the game's input and pose words on a poller thread (`nevr-observe`, `src/quest/sentinel/observe_sampler.h`) at most every 17 ms (about 59 Hz; the start line says `sample_interval_ms`), so a press shorter than one interval can be missed (`missed_short_press_limit_ms` in the same line); it hooks nothing.
+
 Local package, Windows zip and Quest APK together (the tree must be clean and at `origin/main`, `just release-preflight`):
 
 ```sh

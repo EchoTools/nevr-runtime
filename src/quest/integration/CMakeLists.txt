@@ -88,6 +88,11 @@ if(NEVR_QUEST_PERF_PROBE)
   set_property(SOURCE production_steps.cpp APPEND PROPERTY COMPILE_DEFINITIONS "NEVR_QUEST_PERF_PROBE=1")
 endif()
 
+# The observe build's input sampler (#2875, seam B1): production_steps.cpp starts it on the attach step for the variant observe (observe_sampler.h).
+if(NEVR_QUEST_OBSERVE)
+  set_property(SOURCE production_steps.cpp APPEND PROPERTY COMPILE_DEFINITIONS "NEVR_QUEST_OBSERVE=1")
+endif()
+
 # Android-linkable builds of the host tests (they cannot execute on the build machine); the same
 # sources run on the host in `just test-quest-integration`.
 foreach(test_name integration_sequence_test integration_hooks_test)

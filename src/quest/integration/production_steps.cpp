@@ -22,6 +22,11 @@
 #if defined(NEVR_QUEST_PERF_PROBE)
 #include "perf_probe_hook.h"
 #endif
+// #2875 observe build only (observe_sampler.h): the sampler's install and the variant it gates on.
+#if defined(NEVR_QUEST_OBSERVE)
+#include "quest/combat/combat_active.h"
+#include "quest/sentinel/observe_sampler.h"
+#endif
 #include "sentinel.h"
 #include "sentinel_log.h"
 #include "splash_skip_hook.h"
@@ -538,6 +543,13 @@ class ProductionSteps final : public Steps {
     // #1737 measurement build only (perf_probe_hook.h): on either file the attach step accepted.
     if (outcome.verified || std::strcmp(outcome.detail, libr15_patch::kReasonPinnedServiceOnly) == 0) {
       nevr_quest::perf_probe::Install();
+    }
+#endif
+#if defined(NEVR_QUEST_OBSERVE)
+    // #2875 observe build only (observe_sampler.h): on either file the attach step accepted. Install starts the sampler for the variant
+    // `observe` alone; any other variant writes nothing and starts nothing.
+    if (outcome.verified || std::strcmp(outcome.detail, libr15_patch::kReasonPinnedServiceOnly) == 0) {
+      nevr_quest::observe_sampler::Install(nevr_quest::combat::RecordedVariant(), NEVR_QUEST_PROJECT_VERSION, NEVR_QUEST_GIT_COMMIT);
     }
 #endif
     return outcome.verified;
