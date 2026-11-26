@@ -149,7 +149,7 @@ c. Host smoke (CODE only; a DOCS or TOOLS batch records the skip), in the batch 
    binary of its own, record `none` for that number.
 e. The mingw build, CODE only, gated by its recipe (`tools/cmd/build-gate`): `just build` in the batch worktree, always, whatever the plan selects, because a PC binding is never folded uncompiled. Its exit 0 is required, so a red names its piece. A DOCS or TOOLS batch records `build: skipped (<class> change: no mingw compile)`.
 
-Any non-zero exit of gate command a, b, c or d, or of the build of step e, makes the batch RED: record it (section 8), and
+Any non-zero exit of gate command a, b or c, or of the build of step e, makes the batch RED: record it (section 8), and
 stop. Do not fold. A non-zero exit of the `-n` command is not RED: it is recorded, and the class gate runs (for CODE, the build too). The coverage and
 names checks are part of gate b, so a red there is RED like any other gate exit.
 
