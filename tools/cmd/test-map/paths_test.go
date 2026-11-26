@@ -21,9 +21,9 @@ const (
 	docsComponentFile  = "components/docs.jsonl"
 	testAPath          = "src/runtime/tests/test_a.cpp"
 	cmakePath          = "CMakeLists.txt"
-	docsPath           = "docs/x.md"
+	docsPath           = "docs/x.txt"
 	absentTreeName     = "nowhere"
-	reasonDocs         = "documentation: only the scanners read it"
+	reasonDocs         = "documentation: no test of its own; the Markdown scanners (one-home, doc-paths) read it"
 )
 
 // gtestA is the fixture of one GTest, test_a, whose source test_a.cpp is an input of `all` (inputsAll) and of its own
@@ -253,10 +253,10 @@ func TestPathsFileWithNoRowIsExit1NamingIt(t *testing.T) {
 	f.write(docsPath, "")
 	f.track()
 	f.writeMap(t)
-	f.write("docs/new.md", "")
+	f.write("docs/new.txt", "")
 	f.track()
-	code, _, stderr := f.run("-check", "-paths", "docs/new.md")
-	if code != exitUncovered || !strings.Contains(stderr, "docs/new.md: the map has no row for it") {
+	code, _, stderr := f.run("-check", "-paths", "docs/new.txt")
+	if code != exitUncovered || !strings.Contains(stderr, "docs/new.txt: the map has no row for it") {
 		t.Fatalf("exit %d, want %d naming the file; stderr %q", code, exitUncovered, stderr)
 	}
 }
@@ -442,5 +442,29 @@ func TestPathsClosingLineCountsSkippedAndNoTest(t *testing.T) {
 	code, stdout, stderr := f.run("-check", "-paths", docsPath)
 	if code != 0 || !strings.Contains(stdout, "-check -paths: 1 path(s): 0 verified, 0 skipped (see above), 1 with no test") {
 		t.Fatalf("exit %d, want 0 with the no-test count; stdout %q stderr %q", code, stdout, stderr)
+	}
+}
+
+// A file in discovery's scope (a Go file under tools/, a pytest file, a root document) has no row and needs none: the
+// check names it as found from the tree and counts it, and exits 0. The same new file outside the scope still fails
+// (TestPathsFileWithNoRowIsExit1NamingIt), so the exemption is the scope and nothing wider.
+func TestPathsAFileInDiscoveryScopeNeedsNoRow(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"tools/internal/newpkg/new.go", "tools/tests/test_new.py", "docs/new.md"} {
+		f := newFixture(t)
+		f.write(docsPath, "")
+		f.track()
+		f.writeMap(t)
+		f.write(p, "")
+		f.track()
+		code, stdout, stderr := f.run("-check", "-paths", p)
+		if code != 0 {
+			t.Fatalf("%s: exit %d, want 0 (a file in discovery's scope has no row to check); stderr %q", p, code, stderr)
+		}
+		for _, want := range []string{p + ": in discovery's scope", "1 path(s): 0 verified, 0 skipped (see above), 0 with no test, 1 found from the tree (no row)"} {
+			if !strings.Contains(stdout, want) {
+				t.Fatalf("%s: stdout does not say %q: %q", p, want, stdout)
+			}
+		}
 	}
 }

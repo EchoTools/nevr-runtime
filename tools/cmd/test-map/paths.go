@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/testmap"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // This file is -paths, a mode of -check: it checks the rows of the named paths against the map on disk, with the build
@@ -171,8 +172,12 @@ func (g *generator) checkPaths(tc toolchain, repo string, trees []string, out st
 		g.log.Error("check paths", "paths", len(g.paths), "differ", differ, "exit", exitUncovered)
 		return exitUncovered
 	}
-	g.say("-check -paths: %d path(s): %d verified, %d skipped (see above), %d with no test",
-		len(g.paths), counts.verified, counts.skipped, counts.none)
+	found := ""
+	if counts.discovered > 0 {
+		found = fmt.Sprintf(", %d found from the tree (no row)", counts.discovered)
+	}
+	g.say("-check -paths: %d path(s): %d verified, %d skipped (see above), %d with no test%s",
+		len(g.paths), counts.verified, counts.skipped, counts.none, found)
 	g.log.Info("check paths", "paths", len(g.paths), "differ", 0, "absent", len(m.absent))
 	return 0
 }
@@ -184,11 +189,13 @@ const (
 	categoryVerified = "verified"
 	categorySkipped  = "skipped"
 	categoryNone     = "none"
+	// categoryDiscovered is a path in discovery's scope (treetests.Scope): the tree is its map, so it has no row to check.
+	categoryDiscovered = "discovered"
 )
 
 // pathCounts counts the paths of a check by category.
 type pathCounts struct {
-	verified, skipped, none int
+	verified, skipped, none, discovered int
 }
 
 // add counts one path of category cat.
@@ -196,6 +203,8 @@ func (c *pathCounts) add(cat string) {
 	switch cat {
 	case categoryVerified:
 		c.verified++
+	case categoryDiscovered:
+		c.discovered++
 	case categorySkipped:
 		c.skipped++
 	default:
@@ -236,6 +245,12 @@ func (g *generator) printAbsent(m *mapper) {
 // checkPath checks the row of one named path against the generator, printing what it verified and skipped. It reports
 // whether the row differs, and the category of the path when it does not.
 func (g *generator) checkPath(m *mapper, tm *testmap.Map, files, canon map[string][]byte, p string) (bool, string) {
+	// A path in discovery's scope has no row to check: its tests are read from the tree (#2881; testmap.Uncovered
+	// leaves the same set to discovery).
+	if treetests.Scope(p) {
+		g.say("%s: in discovery's scope: its tests are found from the tree, so the map needs no row for it", p)
+		return false, categoryDiscovered
+	}
 	c := componentOf(tm, p)
 	name := ""
 	if c != nil {
