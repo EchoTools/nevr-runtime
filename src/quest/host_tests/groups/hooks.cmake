@@ -265,6 +265,14 @@ nevr_ht_test(build_variant_test GROUP hooks ${_hf}
 # with nlohmann::json, which throws. HOST puts the host dependency tree's include directory (NEVR_JSON_INCLUDE) on the test's path, so the
 # test does not depend on a system copy of nlohmann.
 nevr_ht_test(observe_log_test GROUP hooks HOST INCS ${_sent} SRC src/quest/tests/observe_log_test.cpp)
+# The observe build's fire counters (observe_weapon_hook.h, observe_weapon_poller.h; #2875 seam B2): the two JUMP_SLOT counts on a fake libr15
+# (the pinned slots of combat's targets headers), the window arithmetic at its boundaries, and the lines the poller writes. The hook file is
+# built without exceptions; the poller file with them (nlohmann::json, HOST), and the test reads the lines as text.
+nevr_ht_obj(o_observe_weapon_hook GROUP hooks NOEXC INCS ${_sent} SRC src/quest/sentinel/observe_weapon_hook.cpp)
+nevr_ht_obj(o_observe_weapon_poller GROUP hooks HOST INCS ${_sent} SRC src/quest/sentinel/observe_weapon_poller.cpp)
+nevr_ht_test(observe_weapon_test GROUP hooks ${_hf} INCS src/quest/tests/stub
+  OBJS ${_core} ${_ident} o_hooks_marker_support o_observe_weapon_hook o_observe_weapon_poller
+  SRC src/quest/tests/observe_weapon_test.cpp src/quest/sentinel/build_variant.cpp)
 # The grey default irradiance texture (#2091, #1737): the real handlers through the two thunk entries against models of
 # CGEngineResources::Initialize and of the image upload helper. The texel is substituted for the default 3D texture during
 # Initialize only; every other call of the helper, and Initialize's status, pass through. got_pinned_test pins the slot and the

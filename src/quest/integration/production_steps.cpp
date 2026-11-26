@@ -26,6 +26,8 @@
 #if defined(NEVR_QUEST_OBSERVE)
 #include "quest/combat/combat_active.h"
 #include "quest/sentinel/observe_sampler.h"
+// #2875 seam B2 (observe_weapon_poller.h): the fire counters, installed beside the sampler, for the same variant gate.
+#include "quest/sentinel/observe_weapon_poller.h"
 #endif
 #include "sentinel.h"
 #include "sentinel_log.h"
@@ -550,6 +552,13 @@ class ProductionSteps final : public Steps {
     // `observe` alone; any other variant writes nothing and starts nothing.
     if (outcome.verified || std::strcmp(outcome.detail, libr15_patch::kReasonPinnedServiceOnly) == 0) {
       nevr_quest::observe_sampler::Install(nevr_quest::combat::RecordedVariant(), NEVR_QUEST_PROJECT_VERSION, NEVR_QUEST_GIT_COMMIT);
+    }
+#endif
+#if defined(NEVR_QUEST_OBSERVE)
+    // #2875 seam B2 (observe_weapon_poller.h): the fire counters, on the same two inputs as the sampler. Install writes nothing and
+    // installs nothing for any variant but `observe`.
+    if (outcome.verified || std::strcmp(outcome.detail, libr15_patch::kReasonPinnedServiceOnly) == 0) {
+      nevr_quest::observe_weapon::Install(nevr_quest::combat::RecordedVariant(), NEVR_QUEST_PROJECT_VERSION, NEVR_QUEST_GIT_COMMIT);
     }
 #endif
     return outcome.verified;

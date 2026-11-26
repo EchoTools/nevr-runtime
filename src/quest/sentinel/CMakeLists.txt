@@ -144,6 +144,13 @@ if(NEVR_QUEST_OBSERVE)
   target_sources(ovrplatformloader PRIVATE observe_sampler.cpp)
 endif()
 
+# The observe build's fire counters (#2875, seam B2; observe_weapon_hook.h): two JUMP_SLOT counts, the hook file built without exceptions
+# and the poller (nlohmann::json) built with them, started by production_steps.cpp only for the variant `observe`.
+if(NEVR_QUEST_OBSERVE)
+  target_sources(ovrplatformloader PRIVATE observe_weapon_hook.cpp observe_weapon_poller.cpp)
+  set_property(SOURCE observe_weapon_hook.cpp PROPERTY COMPILE_OPTIONS "-fno-exceptions")
+endif()
+
 # Emit libovrplatformloader.so (CMake adds the lib prefix + .so suffix).
 set_target_properties(ovrplatformloader PROPERTIES OUTPUT_NAME ovrplatformloader)
 
