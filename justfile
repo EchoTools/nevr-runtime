@@ -995,7 +995,7 @@ go-tools:
     want=$(LC_ALL=C find tools/cmd tools/internal tools/go.mod tools/go.sum -type f -print0 | LC_ALL=C sort -z | LC_ALL=C xargs -0 sha256sum | sha256sum); \
     missing=0; for c in tools/cmd/*/; do [ -x "build/go-tools/$(basename "$c")" ] || missing=1; done; \
     if [ "$missing" = 0 ] && [ "$(cat build/go-tools/.source-stamp 2>/dev/null)" = "$want" ]; then echo "go-tools: up to date (stamp $want)"; \
-    else go -C tools build -trimpath -o ../build/go-tools/ ./cmd/... && printf '%s\n' "$want" > build/go-tools/.source-stamp && echo "go-tools: built"; fi
+    else go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate && {{ gate }} go -C tools build -trimpath -o ../build/go-tools/ ./cmd/... && printf '%s\n' "$want" > build/go-tools/.source-stamp && echo "go-tools: built"; fi
 
 # The core installer (installer/, ADR 0023): library, CLI and C ABI tests. The build is locked to the committed
 # Cargo.lock; set CARGO_TARGET_DIR to keep the regenerable build tree out of the checkout.

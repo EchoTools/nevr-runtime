@@ -32,6 +32,9 @@ var (
 	quoted   = regexp.MustCompile(`"[^"]*"|'[^']*'`)
 	gateOnly = regexp.MustCompile(gateRef)
 	sepSplit = regexp.MustCompile(`&&|\|\||;|\||\(|\)`)
+	// bootstrapCmd is the one command that builds the gate without it: the build of ./cmd/build-gate alone, named whole. A
+	// recipe line may begin with a shell keyword (else, then, do).
+	bootstrapCmd = regexp.MustCompile(`^(?:(?:else|then|do)\s+)?go -C tools build -trimpath -o \.\./build/go-tools/ \./cmd/build-gate$`)
 )
 
 // Violation is a line that compiles or tests and does not run through the gate.
@@ -70,7 +73,8 @@ func Violations(text string) []Violation {
 		if recipe == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		code := quoted.ReplaceAllStringFunc(gateOnly.ReplaceAllString(line, gateToken), func(s string) string { return strings.Repeat(" ", len(s)) })
+		raw := gateOnly.ReplaceAllString(line, gateToken) // the words as written: the bootstrap's command is read from these
+		code := quoted.ReplaceAllStringFunc(raw, func(s string) string { return strings.Repeat(" ", len(s)) })
 		for _, m := range ungated.FindAllStringSubmatchIndex(code, -1) {
 			start := m[2]
 			segment := code[:start]
@@ -81,8 +85,8 @@ func Violations(text string) []Violation {
 				gated[recipe] = true
 				continue
 			}
-			if recipe == gateRecipe && strings.Contains(trimmed, "-o ../build/go-tools/ ./cmd/...") {
-				continue // the bootstrap: it builds the gate, so it cannot run through it
+			if recipe == gateRecipe && bootstrapCommand(raw, start) {
+				continue // the bootstrap: it builds the gate alone, so it cannot run through it; every other tool goes through the gate
 			}
 			out = append(out, Violation{recipe, i + 1, trimmed, "compiles or tests outside {{ gate }}"})
 		}
@@ -153,7 +157,12 @@ func TestGuardFindsUngatedLines(t *testing.T) {
 		{"gated, systemd-run wraps the deadline and wine", "t: go-tools\n    {{ gate }} systemd-run --user -- \"$d\" -binary \"$(basename \"$1\" .exe)\" -- wine \"$1\" | tee \"$l\"\n", 0},
 		{"a comment", "t: go-tools\n    # cmake --build y\n", 0},
 		{"a quoted word", "t: go-tools\n    echo \"run go test and cmake --build\"\n", 0},
-		{"the bootstrap", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/...\n", 0},
+		{"the bootstrap builds the gate alone", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate\n", 0},
+		{"the whole tool set is not the bootstrap", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/...\n", 1},
+		{"a bare build of the rest on the bootstrap's line is not the bootstrap", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate && go -C tools build -trimpath -o ../build/go-tools/ ./cmd/...\n", 1},
+		{"a lookalike command name is not the bootstrap", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate-foo\n", 1},
+		{"a quoted extra package on the bootstrap line is not the bootstrap", "go-tools:\n    go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate \"./cmd/...\"\n", 1},
+		{"the recipe's else line with the bootstrap and the gated rest", "go-tools:\n    else go -C tools build -trimpath -o ../build/go-tools/ ./cmd/build-gate && {{ gate }} go -C tools build -trimpath -o ../build/go-tools/ ./cmd/...\n", 0},
 		{"another go build in go-tools is not the bootstrap", "go-tools:\n    go -C tools build -o x ./cmd/y\n", 1},
 		{"an assignment is not a recipe", "x := \"a\"\ny: go-tools\n    {{ gate }} go test ./...\n", 0},
 	}
@@ -169,4 +178,19 @@ func TestViolationNamesRecipeAndLine(t *testing.T) {
 	if len(v) != 1 || v[0].Recipe != "b" || v[0].Line != 5 || !strings.Contains(v[0].String(), "justfile:5 recipe b") {
 		t.Fatalf("got %v", v)
 	}
+}
+
+// bootstrapCommand reports whether the command that holds byte start of raw (one recipe line) is the bootstrap's command.
+// Each command is the text between the separators around it, so a bare build on the same line does not borrow the bootstrap's
+// exemption.
+func bootstrapCommand(raw string, start int) bool {
+	from := 0
+	if cut := sepSplit.FindAllStringIndex(raw[:start], -1); len(cut) > 0 {
+		from = cut[len(cut)-1][1]
+	}
+	to := len(raw)
+	if cut := sepSplit.FindStringIndex(raw[start:]); cut != nil {
+		to = start + cut[0]
+	}
+	return bootstrapCmd.MatchString(strings.TrimSpace(raw[from:to]))
 }
