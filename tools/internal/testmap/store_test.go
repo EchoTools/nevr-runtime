@@ -194,3 +194,24 @@ func TestUncoveredLeavesToDiscoveryTheFilesItCovers(t *testing.T) {
 		t.Errorf("Uncovered = %q, want only src/a/new.cpp: discovery covers the other three", got)
 	}
 }
+
+// ScannersOf names each scanner whose globs match a file with no row, gives each of their tests once, and leaves out a scanner
+// whose globs do not match it (#2881: the file is found from the tree, so the map has no row to carry the scanners).
+func TestScannersOfGivesTheTestsOfEveryMatchingScannerOnce(t *testing.T) {
+	t.Parallel()
+	m := &Map{Scanners: []Scanner{
+		{Name: "a", Globs: []string{"tools/**"}, Tests: []string{"go:p", "go:q"}},
+		{Name: "b", Globs: []string{"src/**"}, Tests: []string{"go:r"}},
+		{Name: "c", Globs: []string{"**/*.py"}, Tests: []string{"go:q", "pytest:s"}},
+	}}
+	names, tests := m.ScannersOf("tools/tests/test_new.py")
+	if want := []string{"a", "c"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("names = %q, want %q", names, want)
+	}
+	if want := []string{"go:p", "go:q", "pytest:s"}; !reflect.DeepEqual(tests, want) {
+		t.Errorf("tests = %q, want %q", tests, want)
+	}
+	if names, tests := m.ScannersOf("docs/x.txt"); len(names) != 0 || len(tests) != 0 {
+		t.Errorf("a file no scanner matches got names %q tests %q", names, tests)
+	}
+}

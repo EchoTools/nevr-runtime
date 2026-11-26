@@ -230,6 +230,26 @@ func (m *Map) Lookup(file string) (Lookup, bool) {
 	return lk, true
 }
 
+// ScannersOf returns the names and the tests of every scanner whose globs match file, in the map's order, each test once. A
+// scanner reads a file wherever it lives, so it applies to a file the map has no row for (a file discovery finds from the
+// tree, #2881) as it does to one with a row; Lookup adds the same tests to a row's own.
+func (m *Map) ScannersOf(file string) (names, tests []string) {
+	seen := map[string]bool{}
+	for _, s := range m.Scanners {
+		if !matchAny(s.Globs, file) {
+			continue
+		}
+		names = append(names, s.Name)
+		for _, id := range s.Tests {
+			if !seen[id] {
+				seen[id] = true
+				tests = append(tests, id)
+			}
+		}
+	}
+	return names, tests
+}
+
 // formerPath is the single file the map directory replaced. Its path is covered like the directory's files, so the
 // change that deletes it is a change with a test (a deleted path is otherwise looked up in the map at the merge-base,
 // and a merge-base from before the directory has no directory to look in).

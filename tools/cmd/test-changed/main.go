@@ -303,7 +303,13 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 					changes = append(changes, change{path: p, component: lk.Component.Name, text: describe(lk) + " + discovered from the tree", tests: append(append([]string(nil), lk.Tests...), found...), fromBase: fromBase})
 					continue
 				default:
-					changes = append(changes, change{path: p, component: treeComponent, text: "not in the map: discovered from the tree", tests: found})
+					text, tests := "not in the map: discovered from the tree", found
+					// A scanner reads the file wherever it lives, so a missing row does not drop its tests.
+					if names, scanned := m.ScannersOf(p); len(names) > 0 {
+						text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
+						tests = append(append([]string(nil), found...), scanned...)
+					}
+					changes = append(changes, change{path: p, component: treeComponent, text: text, tests: tests})
 					continue
 				}
 			}

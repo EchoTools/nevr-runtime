@@ -1191,6 +1191,41 @@ func TestANewPytestFileIsFoundFromTheTreeWithNoMapRow(t *testing.T) {
 	}
 }
 
+// A new file in discovery's scope that the map has no row for still runs the tests of every scanner whose globs match it: a
+// scanner reads the file wherever it lives (testmap.Scanner), so a missing row cannot drop it (#2881, the walks cut). Red first:
+// the path with no row plans discovery's tests only.
+func TestAScannerStillReadsAFileDiscoveryFindsWithNoMapRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "py-scan", "globs": ["tools/tests/**"], "tests": ["go:cmd/scan"]}, {"name": "elsewhere-scan", "globs": ["src/**"], "tests": ["go:cmd/elsewhere"]}]`, 1)
+	f.writeMap(m)
+	f.commit("the map with scanners")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("tools/tests/test_new_scanned.py", "def test_new_scanned():\n    pass\n")
+	f.commit("add a pytest test with no map row")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	for _, want := range []string{"pytest:test_new_scanned", "go:cmd/scan"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the planned tests %q do not hold %q:\n%s", plan, want, out)
+		}
+	}
+	if !strings.Contains(out, "scanners py-scan") {
+		t.Errorf("the output does not name the scanner:\n%s", out)
+	}
+	if strings.Contains(out, "go:cmd/elsewhere") {
+		t.Errorf("a scanner whose globs do not match the path was planned:\n%s", out)
+	}
+}
+
 // A root documentation file selects the documentation checks only, whatever the committed map says of it (nevr-pm's ruling on
 // #2881): docs/a.md has a no-test row, and the run is the documentation checks discovery gives it, not nothing and not the map's
 // other tests. Red first: the map's row alone gives it no test, so the run plans nothing.
