@@ -11,6 +11,11 @@ MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir
 W=${NEVR_RUNTIME_WORK_ROOT:-$(dirname "$MAIN_CHECKOUT")/nevr-runtime-work}
 REL=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/release\/v6.20.0$/{print w}')
 [ -n "$REL" ] || { echo "fold.sh: no worktree has release/v6.20.0 checked out" >&2; exit 2; }
+# Single source: the procedure runs only from the release worktree's copy, so its records name the copy that ran.
+SELF=$(readlink -f "$0")
+case "$SELF" in "$(readlink -f "$REL")"/*) ;;
+  *) echo "fold.sh: run the copy in the release worktree ($REL/.claude/skills/merge-fold/fold.sh), not $SELF" >&2; exit 2 ;;
+esac
 [ $# -eq 4 ] || { echo "usage: fold.sh <batch N> <tip sha> <verdict file> <foreman mailbox>" >&2; exit 2; }
 N=$1; TIPARG=$2; VF=$3; FOREMAN=$4
 D=$W/batches/$N
@@ -19,6 +24,10 @@ BR=batch/v6.20.0/$N
 LOG=$D/fold.log
 mkdir -p "$D"
 say() { echo "$*" | tee -a "$LOG"; }
+SCRIPT_BLOB=$(git -C "$REL" hash-object "$SELF")
+SKILL_BLOB=$(git -C "$REL" hash-object "$REL/.claude/skills/merge-fold/SKILL.md")
+REL_START=$(git -C "$REL" rev-parse HEAD)
+say "script: $SELF (blob $SCRIPT_BLOB); skill: $REL/.claude/skills/merge-fold/SKILL.md (blob $SKILL_BLOB); release tip at start: $REL_START"
 BK_MADE=0
 red() {
   say "RED: $*"; echo "RED: $*" > "$D/RESULT.txt"
@@ -162,10 +171,11 @@ for id in $SEL; do
 done
 
 if [ "$CLASS" = CODE ]; then
-  env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit > "$D/smoke-native-unit.txt" 2>&1; rc=$?
+  NAT_FROM=$(( $(wc -l < "$D/smoke-native-unit.txt" 2>/dev/null || echo 0) + 1 ))
+{ printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit; } >> "$D/smoke-native-unit.txt" 2>&1; rc=$?
   NATIVE_RC=$rc
-  S0=$(grep -cE '^test-native-unit: [^ ]+ exit=0$' "$D/smoke-native-unit.txt")
-  SN=$(grep -cE '^test-native-unit: [^ ]+ exit=[1-9][0-9]*$' "$D/smoke-native-unit.txt")
+  S0=$(tail -n +"$NAT_FROM" "$D/smoke-native-unit.txt" | grep -cE '^test-native-unit: [^ ]+ exit=0$' || true)
+  SN=$(tail -n +"$NAT_FROM" "$D/smoke-native-unit.txt" | grep -cE '^test-native-unit: [^ ]+ exit=[1-9][0-9]*$' || true)
   say "native-unit=$rc binaries exit0=$S0 nonzero=$SN"
   [ $rc = 0 ] || red "native-unit exit $rc"
   [ "$SN" = 0 ] || red "native-unit: $SN binaries non-zero"
@@ -183,7 +193,9 @@ else
 fi
 
 if [ "$CLASS" = CODE ]; then
-  just build > "$D/build.txt" 2>&1; rc=$?; say "build=$rc (forced at every CODE fold)"
+  { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
+say "build=$rc (forced at every CODE fold; every pass of this batch is kept in build.txt)"
+say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
   [ $rc = 0 ] || red "build exit $rc"
 else
   say "build: skipped ($CLASS change: no mingw compile)"
@@ -225,7 +237,11 @@ sed -i "/ batch $N: /s/| delete when folded or when red evidence is filed |\$/| 
   echo "- Piece commits, oldest first: ${ORIG[*]}"
   echo "- Release tip before: $PREV"
   echo "- Release tip after: $RT (fast-forward)"
-  echo "- Backup ref: $BK"
+  echo "- Script run: $SELF (blob $SCRIPT_BLOB)"
+  echo "- Skill: $REL/.claude/skills/merge-fold/SKILL.md (blob $SKILL_BLOB)"
+  echo "- Release tip at the start: $REL_START"
+  echo "- Backup kept at the end of this fold: $BK (the one backup)"
+  echo "- Backups deleted by this fold: ${PREV_BKS:-none}"
   echo "- Batch worktree and branch removed; ledger row REMOVED."
   echo "- Nothing pushed; no map rows written; no just test-map run."
   echo
