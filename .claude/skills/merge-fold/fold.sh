@@ -231,7 +231,7 @@ known_base_red() {
       [ -x "$REL/build/go-tools/build-gate" ] || (cd "$REL" && just go-tools > /dev/null 2>&1) || { say "plan id $id: the release base's gate could not be built"; return 1; }
       ( cd "$REL" && build/go-tools/build-gate go -C tools test -count=1 "./${id#go:}" ) > "$D/base-$key.txt" 2>&1; base_rc=$? ;;
     pytest)
-      ( cd "$REL" && python3 tools/run_tool_tests.py "tools/tests/$key.py" ) > "$D/base-$key.txt" 2>&1; base_rc=$? ;;
+      ( cd "$REL" && build/go-tools/build-gate python3 tools/run_tool_tests.py "tools/tests/$key.py" ) > "$D/base-$key.txt" 2>&1; base_rc=$? ;;
   esac
   say "plan id $id: exit $base_rc on the release base $PREV (run in $REL; $D/base-$key.txt)"
   [ "$base_rc" != 0 ] || { say "plan id $id: exit $rc on the piece and passes on the base, so the piece broke it"; return 1; }
@@ -279,7 +279,7 @@ if [ "$CLASS" != DOCS ]; then
   while IFS= read -r chunk; do
     [ -n "$chunk" ] || continue
     k=$((k+1))
-    python3 tools/run_tool_tests.py $chunk > "$D/pytest-chunk-$k.txt" 2>&1; crc=$?
+    build/go-tools/build-gate python3 tools/run_tool_tests.py $chunk > "$D/pytest-chunk-$k.txt" 2>&1; crc=$?
     say "pytest chunk $k: $(echo $chunk | wc -w) files, exit $crc (one runner invocation)"
     for f in $chunk; do PT_CHUNK_RC[$f]=$crc; done
   done <<< "$chunks"
@@ -308,7 +308,7 @@ for id in $SEL; do
         if [ "${PT_CHUNK_RC[tools/tests/${id#pytest:}.py]:-x}" = 0 ]; then
           say "plan id $id: exit 0 (its chunk passed in one runner invocation)"
         else
-        python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
+        build/go-tools/build-gate python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
         say "plan id $id: exit $rc"
         if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
         fi
