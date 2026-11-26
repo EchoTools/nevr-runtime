@@ -40,7 +40,10 @@ if [ "$plugin" = 1 ]; then
     # runtime library links the Rust core (src/quest/sentinel/CMakeLists.txt), and the NDK's init_cpu_features is the shim's entry.
     expected=" init_have_lse_atomics init_cpu_features __init_cpu_features "
 else
-    expected=" init_have_lse_atomics init_cpu_features _ZL18nevr_sentinel_ctorv "
+    # `__init_cpu_features` is the CPU-feature constructor of NDK r30's compiler-rt (clang 21): libclang_rt.builtins-aarch64-android.a
+    # defines it in aarch64.c.o, and the shim's .init_array holds that entry. It is the constructor the plugin branch allows above, under
+    # the name this NDK gives it. The list is matched whole, so a name that only contains it (`__init_cpu_features_extra`) is still refused.
+    expected=" init_have_lse_atomics init_cpu_features __init_cpu_features _ZL18nevr_sentinel_ctorv "
 fi
 
 sections=$("$readelf" -S -W "$so") || die "llvm-readelf -S failed on $so"

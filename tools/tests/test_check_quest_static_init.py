@@ -164,12 +164,50 @@ cat {fix}/obj_$base
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("OK (2 .init_array entries", result.stdout)
 
-    def test_the_sentinel_may_not_carry_the_rust_core_cpu_feature_constructor(self) -> None:
-        # The shim links no Rust core: its allowance is the NDK's own name only.
+    def test_a_plugin_refuses_a_name_that_only_contains_the_cpu_feature_constructor(self) -> None:
+        (self.fix / "sections").write_text(SECTIONS.replace("000018", "000010"))
+        (self.fix / "symbols").write_text(SYMBOLS.replace("init_cpu_features", "__init_cpu_features_extra"))
+        result = self.run_check(plugin=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("__init_cpu_features_extra", result.stderr)
+        self.assertIn("is not an expected initializer", result.stderr)
+
+    # --- the shim (no --plugin): the NDK r30 CPU-feature constructor is allowed by name, and nothing else of its shape ---
+
+    def test_the_sentinel_may_carry_the_ndk_cpu_feature_constructor(self) -> None:
+        # NDK r30 (clang 21) names the constructor __init_cpu_features: libclang_rt.builtins-aarch64-android.a, aarch64.c.o.
         (self.fix / "symbols").write_text(SYMBOLS.replace("init_cpu_features", "__init_cpu_features"))
         result = self.run_check(self.add_object("a.o"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("OK (3 .init_array entries", result.stdout)
+
+    def test_the_sentinel_refuses_a_name_that_only_contains_the_cpu_feature_constructor(self) -> None:
+        (self.fix / "symbols").write_text(SYMBOLS.replace("init_cpu_features", "__init_cpu_features_extra"))
+        result = self.run_check(self.add_object("a.o"))
         self.assertEqual(result.returncode, 1)
-        self.assertIn("__init_cpu_features", result.stderr)
+        self.assertIn("__init_cpu_features_extra", result.stderr)
+        self.assertIn("is not an expected initializer", result.stderr)
+
+    def test_the_sentinel_refuses_a_fragment_of_the_cpu_feature_constructor(self) -> None:
+        (self.fix / "symbols").write_text(SYMBOLS.replace("init_cpu_features", "cpu_features"))
+        result = self.run_check(self.add_object("a.o"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cpu_features", result.stderr)
+        self.assertIn("is not an expected initializer", result.stderr)
+
+    def test_the_sentinel_still_refuses_a_real_initializer_beside_the_cpu_feature_constructor(self) -> None:
+        # The fourth slot holds a real initializer; the allowed slot must not be the one that fails.
+        for name in ("_GLOBAL__sub_I_something.cpp", "_ZL11g_static_ctorv"):
+            with self.subTest(name=name):
+                (self.fix / "sections").write_text(SECTIONS.replace("000018", "000020"))
+                (self.fix / "relocs").write_text(RELOCS + "0000000000064cf8  0000000000000403 R_AARCH64_RELATIVE                21774\n")
+                (self.fix / "symbols").write_text(
+                    SYMBOLS.replace("init_cpu_features", "__init_cpu_features").replace("_GLOBAL__sub_I_extra.cpp", name)
+                )
+                result = self.run_check(self.add_object("a.o"))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(name, result.stderr)
+                self.assertEqual(result.stderr.count("is not an expected initializer"), 1, result.stderr)
 
     def test_a_plugin_with_no_init_array_passes(self) -> None:
         (self.fix / "sections").write_text("\n".join(l for l in SECTIONS.splitlines() if ".init_array" not in l) + "\n")
