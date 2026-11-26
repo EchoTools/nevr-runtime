@@ -1,2 +1,3 @@
 {"component":".claude/skills/merge-fold","dir":".claude/skills/merge-fold"}
 {"file":".claude/skills/merge-fold/SKILL.md","none":"agent instructions: no test of its own; the Markdown scanners (one-home, doc-paths) read it"}
+{"file":".claude/skills/merge-fold/fold.sh","none":"the fold procedure script: its gates run in every fold and batches/NNN/ is its record; no test of its own yet (debt B008 7bt, a Go port with a test per ADR 0044)"}
