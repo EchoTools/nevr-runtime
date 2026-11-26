@@ -504,6 +504,13 @@ landing") goes to the file the dispatch names, and after this section its last l
 in the worktree reviewed). It is the only line of the report that starts `Verdict: `: `just land -review <file>` reads
 that one line, wherever it is, and refuses a report with none or more than one.
 
+Label each finding in the report **BLOCKING** or **NON-BLOCKING**. BLOCKING is a finding that changes a result: a wrong output,
+a missed case, a broken or missing test, or a claim about behaviour that the code does not have. NON-BLOCKING is documentation,
+comments, docstrings, wording, style, an unused import, or a sibling search that misses a documentation hit. The verdict is
+`Verdict: FIX` only when a BLOCKING finding exists. A report whose findings are all NON-BLOCKING ends `Verdict: MERGE`; the
+author fixes those findings, and the fixed tip is reviewed again as a narrow review of the change since the reviewed commit,
+because `just land` needs a verdict on the tip's own sha. A change that fixes a BLOCKING finding goes back for a new review.
+
 ```
 ## PRIMER DRIFT
 
