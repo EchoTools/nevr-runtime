@@ -274,3 +274,83 @@ func TestDiscoverDoesNotCoverAToolsModuleWhoseStemIsNotUnique(t *testing.T) {
 		t.Errorf("tools/fixturehelper.py is covered by %v: its stem is not unique, so the import names no file", got)
 	}
 }
+
+// A file of a Go package is covered by each package that depends on it, transitively (the dependency rule of the current map,
+// which reads go list's Deps). Red first: a package's files are covered by its own id only.
+func TestDiscoverCoversAGoPackageFileByEachPackageThatDependsOnIt(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/go.mod":                  "module example.com/nevr/tools\n\ngo 1.22\n",
+		"tools/internal/base/base.go":   "package base\n",
+		"tools/internal/mid/mid.go":     "package mid\n\nimport _ \"example.com/nevr/tools/internal/base\"\n",
+		"tools/internal/top/top.go":     "package top\n\nimport _ \"example.com/nevr/tools/internal/mid\"\n",
+		"tools/internal/alone/alone.go": "package alone\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"go:internal/base", "go:internal/mid", "go:internal/top"} {
+		if got := cov["tools/internal/base/base.go"]; !slices.Contains(got, id) {
+			t.Errorf("base.go is covered by %v, want %s (it depends on base, directly or through mid)", got, id)
+		}
+	}
+	if got := cov["tools/internal/alone/alone.go"]; slices.Contains(got, "go:internal/top") {
+		t.Errorf("alone.go is covered by %v: no package that imports it is in the fixture", got)
+	}
+}
+
+// go.mod and go.sum are covered by every Go package (the current map's goPackages). Red first: they are covered by nothing.
+func TestDiscoverCoversGoModWithEveryGoPackage(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/go.mod":                  "module example.com/nevr/tools\n\ngo 1.22\n",
+		"tools/internal/base/base.go":   "package base\n",
+		"tools/internal/alone/alone.go": "package alone\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"go:internal/base", "go:internal/alone"} {
+		if got := cov["tools/go.mod"]; !slices.Contains(got, id) {
+			t.Errorf("tools/go.mod is covered by %v, want %s", got, id)
+		}
+	}
+}
+
+// A file under a package's testdata is covered by the package, though the package's own files are the .go files directly in
+// it (the current map's goPackages). Red first: testdata files are not Go files and are covered by nothing.
+func TestDiscoverCoversATestdataFileWithItsPackage(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/go.mod":                         "module example.com/nevr/tools\n\ngo 1.22\n",
+		"tools/internal/base/base.go":          "package base\n",
+		"tools/internal/base/testdata/in.json": "{}\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/internal/base/testdata/in.json"]; !slices.Contains(got, "go:internal/base") {
+		t.Errorf("testdata/in.json is covered by %v, want go:internal/base", got)
+	}
+}
+
+// A Go package's text names a tracked file by its path, and the package covers that file (the references rule over each
+// package's .go files, the current map's goPackages). Red first: packages name nothing.
+func TestDiscoverCoversAFileAGoPackageNames(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/go.mod":                    "module example.com/nevr/tools\n\ngo 1.22\n",
+		"tools/internal/gen/gen.go":       "package gen\n\nconst Input = \"tools/internal/base/fixture.txt\"\n",
+		"tools/internal/base/fixture.txt": "x\n",
+	})
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cov["tools/internal/base/fixture.txt"]; !slices.Contains(got, "go:internal/gen") {
+		t.Errorf("fixture.txt is covered by %v, want go:internal/gen (the package names it)", got)
+	}
+}

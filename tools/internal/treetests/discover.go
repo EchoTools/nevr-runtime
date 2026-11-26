@@ -46,10 +46,8 @@ func Discover(root string) (Coverage, error) {
 		return nil, err
 	}
 	cov := Coverage{}
-	for _, file := range tracked {
-		if goPackageFile(file) {
-			cov.add(file, "go:"+path.Dir(strings.TrimPrefix(file, toolsTree+"/")))
-		}
+	if err := coverGoPackages(root, tracked, cov); err != nil {
+		return nil, err
 	}
 	if err := coverRuntimeGlobs(root, tracked, cov); err != nil {
 		return nil, err
