@@ -817,11 +817,12 @@ your seat name, for example `claude-main` or `codex`.
   `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`; then
   `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`, which includes the map's
   coverage check (every tracked file in a component's files or none), so a piece that adds a tracked file without its own
-  rows is red at the fold; then
-  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`. Then `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a Windows-only
-  translation unit, a PC binding, is compiled before it folds, and its non-zero exit is a red fold; `just test-changed -n`
-  on the piece records the plan and decides nothing. The fold runs fixed packages, not the map's other picks: it reads no pick from the plan,
-  because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
+  rows is red at the fold; then, for a CODE change,
+  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`. Then, for a CODE change, `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a
+  Windows-only translation unit, a PC binding, is compiled before it folds, and its non-zero exit is a red fold; a DOCS or
+  TOOLS change records the skip (the classes are in `.claude/skills/merge-fold/SKILL.md` section 4). `just test-changed -n`
+  is a dry run: it is recorded as NOT RUN, and the fold runs the ids its class selects. The GTest ids stay with the branch's
+  quick check, because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
   leaves to the branch's own quick check. A branch that lands on `main` still runs `just test-changed`, once, as above.
   On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
   run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC
