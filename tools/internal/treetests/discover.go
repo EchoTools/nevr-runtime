@@ -4,7 +4,11 @@
 package treetests
 
 import (
+	"archive/tar"
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -25,14 +29,15 @@ func (c Coverage) add(file, id string) {
 
 // The tree the discovery reads, its Go packages, and its pytest directory, all relative to the repository root.
 const (
-	toolsTree   = "tools"
-	pytestTree  = "tools/tests"
-	pytestStart = "test_"
-	pytestEnd   = ".py"
-	goEnd       = ".go"
-	testdataDir = "testdata"
-	gitBinary   = "git"
-	nulByte     = "\x00"
+	exportDirMode = 0o755
+	toolsTree     = "tools"
+	pytestTree    = "tools/tests"
+	pytestStart   = "test_"
+	pytestEnd     = ".py"
+	goEnd         = ".go"
+	testdataDir   = "testdata"
+	gitBinary     = "git"
+	nulByte       = "\x00"
 )
 
 // Discover reads the tracked files under root (git ls-files) and returns what each file is covered by. A Go package is a
@@ -45,6 +50,11 @@ func Discover(root string) (Coverage, error) {
 	if err != nil {
 		return nil, err
 	}
+	return discover(root, tracked)
+}
+
+// discover covers the given tracked files of the tree under root.
+func discover(root string, tracked []string) (Coverage, error) {
 	cov := Coverage{}
 	if err := coverGoPackages(root, tracked, cov); err != nil {
 		return nil, err
@@ -101,4 +111,85 @@ func pytestID(file string) (string, bool) {
 func readFile(root, file string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
 	return string(b), err
+}
+
+// DiscoverAt is Discover for the tree at rev of the repository repo: it exports the tree into dir (an empty directory the
+// caller makes and removes) and reads it there. A file that is gone from the working tree is covered as it was at rev, so the
+// deletion of a file selects what the file selected.
+func DiscoverAt(repo, rev, dir string) (Coverage, error) {
+	cmd := exec.Command(gitBinary, "-C", repo, "ls-tree", "-r", "-z", "--name-only", rev)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("listing the tree at %s: %w", rev, err)
+	}
+	var tracked []string
+	for _, f := range strings.Split(out.String(), nulByte) {
+		if f != "" {
+			tracked = append(tracked, filepath.ToSlash(f))
+		}
+	}
+	if err := exportTree(repo, rev, dir); err != nil {
+		return nil, err
+	}
+	return discover(dir, tracked)
+}
+
+// exportTree writes the files of the tree at rev of repo into dir: regular files, directories and symbolic links, as git
+// archive gives them.
+func exportTree(repo, rev, dir string) error {
+	cmd := exec.Command(gitBinary, "-C", repo, "archive", "--format=tar", rev)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	tr := tar.NewReader(stdout)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			_ = cmd.Wait()
+			return fmt.Errorf("reading the archive of %s: %w", rev, err)
+		}
+		if !filepath.IsLocal(h.Name) {
+			_ = cmd.Wait()
+			return fmt.Errorf("the archive of %s holds a path outside its tree: %q", rev, h.Name)
+		}
+		target := filepath.Join(dir, filepath.FromSlash(h.Name))
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = os.MkdirAll(target, exportDirMode)
+		case tar.TypeReg:
+			if err = os.MkdirAll(filepath.Dir(target), exportDirMode); err == nil {
+				err = writeExported(target, tr)
+			}
+		case tar.TypeSymlink:
+			if err = os.MkdirAll(filepath.Dir(target), exportDirMode); err == nil {
+				err = os.Symlink(h.Linkname, target)
+			}
+		}
+		if err != nil {
+			_ = cmd.Wait()
+			return err
+		}
+	}
+	return cmd.Wait()
+}
+
+// writeExported writes one file of the archive.
+func writeExported(target string, r io.Reader) error {
+	f, err := os.Create(target)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }

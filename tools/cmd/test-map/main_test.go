@@ -845,7 +845,7 @@ func TestAMissingBuildTreeIsExit2NamingTheTreeAndRecipe(t *testing.T) {
 func TestCheckExitsZeroOnTheSameMapAndOneAfterAChange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write("docs/x.md", "")
+	f.write("docs/x.txt", "")
 	f.write("CMakeLists.txt", "")
 	f.track()
 	if code, _, stderr := f.run(); code != 0 {
@@ -854,7 +854,7 @@ func TestCheckExitsZeroOnTheSameMapAndOneAfterAChange(t *testing.T) {
 	if code, _, stderr := f.run("-check"); code != 0 {
 		t.Fatalf("check on the same map: exit %d: %s", code, stderr)
 	}
-	f.write("docs/new.md", "")
+	f.write("docs/new.txt", "")
 	f.track()
 	code, _, stderr := f.run("-check")
 	if code != exitUncovered {

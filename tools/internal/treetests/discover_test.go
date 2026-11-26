@@ -425,3 +425,42 @@ func TestDiscoverCoversAFileAFixedRuleNamesWithNoRow(t *testing.T) {
 		t.Errorf("a file no fixed rule names is covered by %v", got)
 	}
 }
+
+// git runs a git command in root with a fixed identity, failing the test when it fails.
+func git(t *testing.T, root string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", root, "-c", "user.name=nevr-test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"}, args...)
+	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+// A file the working tree no longer has is covered as it was at the revision: the package's id and each package that depends on
+// it, so the deletion of the file selects what the file selected (#2881, the gone-path rule). Red first: DiscoverAt reads nothing.
+func TestDiscoverAtCoversAFileTheWorkingTreeNoLongerHas(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/go.mod":                "module example.com/nevr/tools\n\ngo 1.22\n",
+		"tools/internal/base/base.go": "package base\n",
+		"tools/internal/top/top.go":   "package top\n\nimport _ \"example.com/nevr/tools/internal/base\"\n",
+	})
+	git(t, root, "commit", "-q", "-m", "base")
+	git(t, root, "rm", "-q", "tools/internal/base/base.go")
+	git(t, root, "commit", "-q", "-m", "delete a file of the package")
+	now, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := now["tools/internal/base/base.go"]; len(got) != 0 {
+		t.Fatalf("the working tree covers the deleted file by %v; the case proves nothing", got)
+	}
+	at, err := DiscoverAt(root, "HEAD~1", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"go:internal/base", "go:internal/top"} {
+		if got := at["tools/internal/base/base.go"]; !slices.Contains(got, id) {
+			t.Errorf("at HEAD~1, base.go is covered by %v, want %s", got, id)
+		}
+	}
+}

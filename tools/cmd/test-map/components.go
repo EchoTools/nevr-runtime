@@ -7,18 +7,24 @@ import (
 	"strings"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/testmap"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // rootName is the name of the component of the repository's root directory.
 const rootName = "(root)"
 
 // buildMap makes the map from the coverage: one component per directory that holds tracked files, each file in its files
-// (with its test ids) or in none (with its reason). A file with neither is an exitUncovered failure naming every such file.
+// (with its test ids) or in none (with its reason). A file with neither is an exitUncovered failure naming every such file. A file
+// in discovery's scope (treetests.Scope) is in no component: its tests are read from the tree, so a directory that holds only
+// such files has no component.
 func buildMap(tracked []string, cov cover, walks []testmap.Scanner) (*testmap.Map, error) {
 	byDir := map[string][]string{}
 	for _, f := range tracked {
 		if testmap.IsMapFile(f) {
 			continue // the loader covers the map's own files (testmap.Lookup), so no component holds them
+		}
+		if treetests.Scope(f) {
+			continue // discovery reads the tests of these files from the tree, so the map holds no row for them (#2881)
 		}
 		d := path.Dir(f)
 		if d == "." {

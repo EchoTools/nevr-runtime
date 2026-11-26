@@ -468,3 +468,50 @@ func TestPathsAFileInDiscoveryScopeNeedsNoRow(t *testing.T) {
 		}
 	}
 }
+
+// The generator writes no row for a file discovery covers (a Go file under tools/, a pytest file, a root document, a file a fixed
+// rule names), and no component for a directory that holds only such files: the committed map holds what the tree cannot give
+// (#2881, acceptance 5). A file outside the scope keeps its row, and so does its component.
+func TestTheGeneratorWritesNoRowForAFileDiscoveryCovers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write(docsPath, "")
+	f.write("docs/adr/0001-x.md", "")
+	f.write("tools/internal/z/z.go", "package z\n")
+	f.write("tools/tests/test_z.py", "def test_z():\n    pass\n")
+	f.write("installer/src/new.rs", "")
+	f.track()
+	f.writeMap(t)
+	files, err := testmap.ReadFiles(f.out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm, err := testmap.ParseFiles(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]bool{}
+	for _, c := range tm.Components {
+		for file := range c.Files {
+			rows[file] = true
+		}
+		for file := range c.None {
+			rows[file] = true
+		}
+	}
+	for _, file := range []string{"docs/adr/0001-x.md", "tools/internal/z/z.go", "tools/tests/test_z.py", "installer/src/new.rs"} {
+		if rows[file] {
+			t.Errorf("the generator wrote a row for %s, which discovery covers", file)
+		}
+	}
+	for _, dir := range []string{"docs/adr", "tools/internal/z", "tools/tests", "installer/src"} {
+		for _, c := range tm.Components {
+			if c.Dir == dir {
+				t.Errorf("the generator wrote the component %s, which holds only files discovery covers", dir)
+			}
+		}
+	}
+	if !rows[docsPath] {
+		t.Errorf("the generator dropped the row of %s, which is outside discovery's scope", docsPath)
+	}
+}

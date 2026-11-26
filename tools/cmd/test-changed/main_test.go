@@ -1247,6 +1247,71 @@ func TestANewFileAFixedRuleNamesIsFoundFromTheTreeWithNoMapRow(t *testing.T) {
 	}
 }
 
+// A deleted file in discovery's scope selects what it selected, though the map has no row for it (the gone-path rule, #2881):
+// tools/tests/test_fx.py is a fixture (it defines no test) that tools/tests/test_user.py imports, so at the merge-base the
+// fixture is covered by pytest:test_user, and deleting it plans that test. Red first: a deleted path with no row is not in the map.
+func TestADeletedFileDiscoveryCoveredSelectsWhatItSelectedAtTheBase(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.writeMap(strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "py-scan", "globs": ["tools/tests/**"], "tests": ["go:cmd/scan"]}]`, 1))
+	f.write("tools/tests/test_fx.py", "VALUE = 1\n")
+	f.write("tools/tests/test_user.py", "import test_fx\n\n\ndef test_user():\n    assert test_fx.VALUE\n")
+	f.commit("a fixture and the test that imports it")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.git("rm", "-q", "tools/tests/test_fx.py")
+	f.git("commit", "-q", "-m", "delete the fixture")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	for _, want := range []string{"pytest:test_user", "go:cmd/scan"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("deleting the fixture does not plan %s (the test that imported it, and the scanner that reads the directory): %q\n%s", want, plan, out)
+		}
+	}
+	if strings.Contains(errs, "is not in") {
+		t.Errorf("the deleted path is reported as not in the map:\n%s", errs)
+	}
+}
+
+// A deleted file in discovery's scope that the base map has a row for selects at least the tests of that row, as it did before
+// the rule: the row's other tests and the tests discovery gives the path at the base are joined, never replaced (#2881). The
+// fixture's row lacks pytest:test_user, which only discovery at the base gives it.
+func TestADeletedFileWithABaseRowSelectsAtLeastItsRowTests(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	toolsLine := `  {"name": "tools", "dir": "tools", "files": {"tools/y.py": ["pytest:test_y", "go:cmd/x"]}},` + "\n"
+	f.writeMap(strings.Replace(testMap, toolsLine, toolsLine+`  {"name": "tools/tests", "dir": "tools/tests", "files": {"tools/tests/test_fx.py": ["go:cmd/x"], "tools/tests/test_gone.py": ["pytest:test_gone", "go:cmd/x", "pytest:test_extra"]}},`+"\n", 1))
+	f.write("tools/tests/test_gone.py", "import test_fx\n\n\ndef test_gone():\n    pass\n")
+	f.write("tools/tests/test_fx.py", "VALUE = 1\n")
+	f.write("tools/tests/test_user.py", "import test_fx\n\n\ndef test_user():\n    assert test_fx.VALUE\n")
+	f.commit("a test with a row, a fixture, and the test that imports the fixture")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.git("rm", "-q", "tools/tests/test_gone.py", "tools/tests/test_fx.py")
+	f.git("commit", "-q", "-m", "delete the test and the fixture")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	for _, want := range []string{"go:cmd/x", "pytest:test_extra", "pytest:test_user"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the plan %q lacks %s: a deleted file selected it before the rule (a row test, or the test that imported the fixture)\n%s", plan, want, out)
+		}
+	}
+}
+
 // A pytest test that walks src/ is selected for a changed source file it never names, with no map edit: the walk is read from the
 // tree's own text, as the generator reads it into map.json (#2881, the walks cut). Red first: the committed map has no scanner for
 // the new test, so the plan holds the map's tests for the file and not the walking test.

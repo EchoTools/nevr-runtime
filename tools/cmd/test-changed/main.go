@@ -274,6 +274,24 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		}
 		return disc, nil
 	}
+	// A deleted file in discovery's scope is covered as it was at the merge-base, read once per run from an export of that tree.
+	var atBase treetests.Coverage
+	discoveredAtBase := func() (treetests.Coverage, error) {
+		if atBase != nil {
+			return atBase, nil
+		}
+		dir, err := r.scratchDir("base-tree-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		c, err := treetests.DiscoverAt(r.repo, mb, dir)
+		if err != nil {
+			return nil, err
+		}
+		atBase = c
+		return atBase, nil
+	}
 	for _, p := range paths {
 		gone := false
 		if _, statErr := os.Stat(filepath.Join(r.repo, p)); errors.Is(statErr, fs.ErrNotExist) {
@@ -288,6 +306,32 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 					lk, ok = bm.Lookup(p)
 					fromBase = ok
 				}
+			}
+		}
+		if gone && treetests.Scope(p) {
+			// The rule for a deleted path in discovery's scope (#2881): it selects at least what it selected at the merge-base,
+			// whether the map has a row for it there or the tree is its map. The union is the base map's row (when there is
+			// one), what discovery gives the path in the tree at the merge-base, and the scanners that match it.
+			base, err := discoveredAtBase()
+			if err != nil {
+				return r.fail(exitUsage, "discovering the tests of the tree at the merge-base: %v", err)
+			}
+			found := base[p]
+			names, scanned := m.ScannersOf(p)
+			if ok || len(found) > 0 {
+				tests := append([]string(nil), found...)
+				text := "not in the map: discovered from the tree at the merge-base"
+				component := treeComponent
+				if ok {
+					tests = append(append([]string(nil), lk.Tests...), found...)
+					text = describe(lk) + " + discovered from the tree at the merge-base"
+					component = lk.Component.Name
+				} else if len(names) > 0 {
+					text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
+					tests = append(tests, scanned...)
+				}
+				changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: true})
+				continue
 			}
 		}
 		if !gone && treetests.Scope(p) {
@@ -952,4 +996,17 @@ func matchesAny(globs []string, file string) bool {
 		}
 	}
 	return false
+}
+
+// scratchDir makes a fresh directory, below the work root, for a tree the run exports; the caller removes it.
+func (r *runner) scratchDir(prefix string) (string, error) {
+	workRoot, err := runroot.WorkRoot(r.getenv)
+	if err != nil {
+		return "", fmt.Errorf("work root: %w", err)
+	}
+	dir := filepath.Join(workRoot, testRunsDir, tool)
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return "", fmt.Errorf("scratch directory: %w", err)
+	}
+	return os.MkdirTemp(dir, prefix)
 }
