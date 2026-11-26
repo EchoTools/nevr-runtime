@@ -28,7 +28,7 @@ struct Word {
   Variant variant;
 };
 constexpr Word kWords[] = {{"q15t", Variant::kQ15t}, {"combat", Variant::kCombat}, {"perf-probe", Variant::kPerfProbe},
-                        {"arena", Variant::kArena}};
+                        {"observe", Variant::kObserve}, {"arena", Variant::kArena}};
 
 }  // namespace
 
@@ -39,6 +39,7 @@ const char* VariantName(Variant variant) noexcept {
     case Variant::kCombat: return "combat";
     case Variant::kPerfProbe: return "perf-probe";
     case Variant::kArena: return "arena";
+    case Variant::kObserve: return "observe";
   }
   return "none";
 }

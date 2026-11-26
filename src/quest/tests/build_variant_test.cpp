@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -38,6 +39,41 @@ void TheThreeWordsReadAsTheirVariants() {
   QCHECK(Is(bv::ParseStamp("arena", 5), bv::Variant::kArena, bv::StampSource::kStamp));
 }
 
+// The observe word (#2875): the logging-and-observability build. Its library carries the observe mark (observe_marker.cpp, under
+// NEVR_QUEST_OBSERVE), which the repack checks; this host test only reads the word.
+void TheObserveWordReadsAsTheObserveVariant() {
+  QCHECK(Is(bv::ParseStamp("observe", 7), bv::Variant::kObserve, bv::StampSource::kStamp));
+}
+
+// Every variant word, each with its variant, spelled out. The longest word bounds the stamp (kMaxStampBytes):
+// every word fits it, and none of them is read as too long. (The first word's own case is the ParseStamp line above.)
+struct WordRow {
+  const char* word;
+  bv::Variant variant;
+};
+constexpr WordRow kWords[] = {
+    {"combat", bv::Variant::kCombat},
+    {"perf-probe", bv::Variant::kPerfProbe},
+    {"observe", bv::Variant::kObserve},
+    {"arena", bv::Variant::kArena},
+};
+
+constexpr std::size_t kLongestWordBytes = 10;  // "perf-probe"
+
+void EveryWordFitsTheStamp() {
+  for (const WordRow& row : kWords) {
+    const std::size_t size = std::strlen(row.word);
+    QCHECK(size <= bv::kMaxStampBytes);
+    QCHECK(Is(bv::ParseStamp(row.word, size), row.variant, bv::StampSource::kStamp));
+  }
+  QCHECK(std::strlen("perf-probe") == kLongestWordBytes);  // the longest word, which kMaxStampBytes is sized for
+}
+
+// kLastVariantWord is the observe word: the runtime accepts a host word up to it (runtime_entry.cpp), and the word after it names nothing.
+void TheLastVariantWordIsTheObserveWord() {
+  QCHECK(bv::kLastVariantWord == static_cast<std::uint32_t>(bv::Variant::kObserve));
+}
+
 void AnEmptyStampIsAPlainReleaseNamedByTheStamp() {
   QCHECK(Is(bv::ParseStamp("", 0), bv::Variant::kNone, bv::StampSource::kStamp));
   QCHECK(Is(bv::ParseStamp(nullptr, 0), bv::Variant::kNone, bv::StampSource::kStamp));
@@ -54,6 +90,9 @@ void AnythingElseIsNoVariantWithItsReason() {
       {" combat", 7, "unknown_word"},      {"combat\n", 7, "unknown_word"}, {"q15t ", 5, "unknown_word"},
       {"perf_probe", 10, "unknown_word"},  {"combat\0", 7, "unknown_word"}, {"q15", 3, "unknown_word"},
       {"q15tq15t", 8, "unknown_word"},     {"release", 7, "unknown_word"},  {"dev", 3, "unknown_word"},
+      // the observe word's near misses: a case, a padding, a newline, a longer word and a misspelling are no variant
+      {"Observe", 7, "unknown_word"},      {"observe ", 8, "unknown_word"}, {"observe\n", 8, "unknown_word"},
+      {"observer", 8, "unknown_word"},     {"obsrve", 6, "unknown_word"},
   };
   for (const Case& c : cases) {
     const bv::Stamp stamp = bv::ParseStamp(c.bytes, c.size);
@@ -71,6 +110,7 @@ void TheNamesAreTheWordsAndNoneForNoVariant() {
   QCHECK(std::strcmp(bv::VariantName(bv::Variant::kCombat), "combat") == 0);
   QCHECK(std::strcmp(bv::VariantName(bv::Variant::kPerfProbe), "perf-probe") == 0);
   QCHECK(std::strcmp(bv::VariantName(bv::Variant::kArena), "arena") == 0);
+  QCHECK(std::strcmp(bv::VariantName(bv::Variant::kObserve), "observe") == 0);
   QCHECK(std::strcmp(bv::SourceName(bv::StampSource::kStamp), "stamp") == 0);
   QCHECK(std::strcmp(bv::SourceName(bv::StampSource::kAbsent), "absent") == 0);
   QCHECK(std::strcmp(bv::SourceName(bv::StampSource::kUnreadable), "unreadable") == 0);
@@ -84,6 +124,7 @@ void OnlyTheCombatVariantsRunFoldedCombat() {
   QCHECK(bv::RunsFoldedCombat(bv::Variant::kCombat));
   QCHECK(!bv::RunsFoldedCombat(bv::Variant::kPerfProbe));
   QCHECK(!bv::RunsFoldedCombat(bv::Variant::kArena));
+  QCHECK(!bv::RunsFoldedCombat(bv::Variant::kObserve));  // the observe build carries no combat (docs/adr/0046 rule 5)
 }
 
 // ---- the file read ----------------------------------------------------------------------------------------------------
@@ -107,7 +148,7 @@ void TheFileIsReadBesideTheLibrary() {
 
   QCHECK(Is(bv::ReadStamp(dir.c_str()), bv::Variant::kNone, bv::StampSource::kAbsent, "no_file"));  // no file: the stamp did not reach the library directory
 
-  for (const char* word : {"q15t", "combat", "perf-probe", "arena"}) {
+  for (const char* word : {"q15t", "combat", "perf-probe", "observe", "arena"}) {
     Write(stamp, word);
     const bv::Stamp read = bv::ReadStamp(dir.c_str());
     QCHECK(read.source == bv::StampSource::kStamp);
@@ -159,6 +200,9 @@ void TheLibraryDirectoryIsThatOfTheExtractedFile() {
 int main() {
   TheStampFileIsNamedAsTheRepackNamesIt();
   TheThreeWordsReadAsTheirVariants();
+  TheObserveWordReadsAsTheObserveVariant();
+  EveryWordFitsTheStamp();
+  TheLastVariantWordIsTheObserveWord();
   AnEmptyStampIsAPlainReleaseNamedByTheStamp();
   AnythingElseIsNoVariantWithItsReason();
   TheNamesAreTheWordsAndNoneForNoVariant();

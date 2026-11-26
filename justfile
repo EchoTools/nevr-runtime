@@ -315,10 +315,12 @@ quest-reference-base apk out label="Echo VR": go-tools
 # `extra_libs` is a directory of lib<hash16>.so script libraries and their SHA256SUMS only (build/go-tools/quest-repack-libs stage-libs):
 # `build/quest-combat-libs/libs`, which `just build-quest-combat-libs` writes.
 # `variant` (docs/adr/0040-every-build-names-its-variant.md rule 1) is the word that names the APK's variant: `q15t`,
-# `combat` or `perf-probe`, or empty for a plain release or a development build of the tree. The repack stamps it as
+# `combat`, `perf-probe`, `observe` or `arena`, or empty for a plain release or a development build of the tree. The repack stamps it as
 # lib/arm64-v8a/libnevr_build_variant.so (build/go-tools/quest-repack-libs write-build-variant), which the sentinel reads before its first log
 # line; the folded combat modules run only for `q15t` and `combat` (docs/adr/0046 rule 5). Any other word is refused before anything is
-# staged. Every recipe that repacks an APK passes it, the empty word included, after `extra_libs`.
+# staged. The stamp step also checks the staged sentinel against the word: `observe` needs the observe mark (a sentinel built with
+# NEVR_QUEST_OBSERVE=ON), and no other word may carry it (tools/internal/questrepack/checks.go observeMarkerProblems). Every recipe that
+# repacks an APK passes it, the empty word included, after `extra_libs`.
 # `runtime` (the last parameter; quest-update piece shim-loads-baseline) is the baseline runtime, libnevr-runtime.so, that the shim maps
 # from the APK's native library folder at start. Empty, it is the file beside the shim, `$(dirname shim)/libnevr-runtime.so`, which the
 # sentinel's build writes; the repack refuses a missing one ({{go_tools}}/quest-repack-libs stage-runtime), since an APK without it starts with no runtime.

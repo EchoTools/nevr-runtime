@@ -22,7 +22,7 @@
  * its function returns, in the table's order, Info, or Warning when it failed:
  *   {"event":"combat_install_module","phase":"early|normal","module":"<name>","outcome":"installed|failed|off","status":"<token>"}
  * and then the phase writes its line, one per phase per process:
- *   {"event":"combat_install","phase":"early|normal","state":"ran","variant":"none|q15t|combat|perf-probe|arena","active":1,
+ *   {"event":"combat_install","phase":"early|normal","state":"ran","variant":"none|q15t|combat|perf-probe|observe|arena","active":1,
  *    "active_reason":"variant|forced|...","modules":<n>,"installed":<n>,"failed":<n>,"off":<n>,"msg":"..."}
  * The outcomes are records of their own, not a list on the phase line: one sentinel line is 768 bytes, and a list of every module outgrows it.
  * `modules` = `installed` + `failed` + `off`: a module switched off by its key, or with nothing to act on (decals without a decals.bin), is counted

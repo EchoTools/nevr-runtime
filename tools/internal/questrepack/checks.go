@@ -153,6 +153,28 @@ func writePluginManifest(stage string, plugins []string, early, off []string) []
 	return nil
 }
 
+// observeMarkerProblems are the problems with a variant word and the staged sentinel (the shim the recipe stages as
+// lib/arm64-v8a/libovrplatformloader.so, the library the repack's stamp sits beside). The observe word needs the observe mark
+// (observeMarker, src/quest/sentinel/observe_marker.cpp), and no other word may carry it: an observe build must not reach a plain,
+// release or other-variant APK. A sentinel that cannot be read is a problem, never a pass. Empty when the word and the library agree.
+func observeMarkerProblems(word, sentinel string) []string {
+	data, err := os.ReadFile(sentinel)
+	if err != nil {
+		return []string{fmt.Sprintf("%s cannot be read: %v", baseName(sentinel), err)}
+	}
+	marked := bytes.Contains(data, []byte(observeMarker))
+	switch {
+	case word == "observe" && !marked:
+		return []string{fmt.Sprintf("%s is the observe build (variant observe) but carries no observe mark (the NUL-bounded "+
+			"name nevr_observe_build): it was not built with NEVR_QUEST_OBSERVE=ON, so the APK would name itself observe with no "+
+			"observe code in it", baseName(sentinel))}
+	case word != "observe" && marked:
+		return []string{fmt.Sprintf("%s carries the observe mark (nevr_observe_build), but the variant is %s: an observe build "+
+			"must not reach this APK", baseName(sentinel), pyRepr(word))}
+	}
+	return nil
+}
+
 // buildVariantProblems are the problems with a variant word: empty for a plain release or one of variantWords, compared
 // exactly (no case folding, no trimming).
 func buildVariantProblems(word string) []string {
@@ -163,9 +185,13 @@ func buildVariantProblems(word string) []string {
 		pyRepr(word), strings.Join(variantWords, ", "))}
 }
 
-// writeBuildVariant writes the variant stamp under stage; it returns the problems and writes nothing when there are any.
+// writeBuildVariant writes the variant stamp under stage; it returns the problems and writes nothing when there are any. The word
+// is checked first, then the staged sentinel against it (observeMarkerProblems): the recipe stages the sentinel before it calls this.
 func writeBuildVariant(stage, word string) []string {
 	if problems := buildVariantProblems(word); len(problems) > 0 {
+		return problems
+	}
+	if problems := observeMarkerProblems(word, filepath.Join(stage, abiDir, shimName)); len(problems) > 0 {
 		return problems
 	}
 	target := filepath.Join(stage, abiDir)

@@ -269,6 +269,9 @@ option(NEVR_QUEST_BUILD_SENTINEL "Build the breakpad crash-reporter .so" ON)
 # and the voice path's microphone read sizes. A debug build only: OFF unless the configure line sets it, so no release or
 # package-dev APK carries it.
 option(NEVR_QUEST_PERF_PROBE "Build the #1737 measurement probe into the sentinel (debug builds only)" OFF)
+# The observe build (#2875, sentinel/observe_marker.cpp): the observe mark is compiled into the sentinel only when this is ON. OFF unless the
+# configure line sets it, so no release or package-dev APK carries the mark. The variant word that names the APK is the repack's (ADR 0040).
+option(NEVR_QUEST_OBSERVE "Build the observe mark into the sentinel (the observe variant; never in a release or package-dev APK)" OFF)
 if(NEVR_QUEST_BUILD_SENTINEL AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sentinel/CMakeLists.txt")
   add_subdirectory(sentinel)
 endif()

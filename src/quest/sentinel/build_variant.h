@@ -7,8 +7,9 @@
 // its first log line, so the first line names the variant and nothing is read from the game or the configuration to learn it.
 //
 // The words. `q15t` and `combat` are the APKs that carry the q15t libraries and, with them, the folded combat modules
-// (combat/combat_active.h); `perf-probe` is the measurement build (ADR 0037), which carries no combat; `arena` is the release's APK built from the store APK, which
-// carries no combat and no plugin (#2298). An empty file is a plain
+// (combat/combat_active.h); `perf-probe` is the measurement build (ADR 0037), which carries no combat; `observe` is the logging-and-observability
+// build (#2875), whose sentinel carries the observe mark (observe_marker.cpp, NEVR_QUEST_OBSERVE) and no combat; `arena` is the release's APK built
+// from the store APK, which carries no combat and no plugin (#2298). An empty file is a plain
 // release. A word is compared exactly: a different case, a padded word, an unknown word or a file longer than kMaxStampBytes is
 // never read as a variant; it reads as no variant, with `StampSource::kInvalid` and the reason, so a stamp that is wrong costs the
 // variant's behaviour and says so, never the reverse. A missing file is `kAbsent`: every APK this sentinel ships in is stamped by the
@@ -34,13 +35,13 @@ inline constexpr const char* kStampFile = "libnevr_build_variant.so";
 // The longest word is `perf-probe` (10 bytes); a file past this is not a stamp.
 inline constexpr std::size_t kMaxStampBytes = 32;
 
-enum class Variant { kNone, kQ15t, kCombat, kPerfProbe, kArena };
+enum class Variant { kNone, kQ15t, kCombat, kPerfProbe, kArena, kObserve };
 enum class StampSource { kStamp, kAbsent, kUnreadable, kInvalid };
 
 // The highest variant word a host may hand over (NevrQuestHostContext::variant, core/quest_runtime_abi.h): Variant's last value,
 // in the enum's order. The runtime refuses a larger word, it does not read it as "none". quest_runtime_abi_test pins it: the
-// word after it has no name in VariantName, so an enumerator added after kArena fails that test until this constant follows it.
-inline constexpr std::uint32_t kLastVariantWord = static_cast<std::uint32_t>(Variant::kArena);
+// word after it has no name in VariantName, so an enumerator added after kObserve fails that test until this constant follows it.
+inline constexpr std::uint32_t kLastVariantWord = static_cast<std::uint32_t>(Variant::kObserve);
 
 struct Stamp {
   Variant variant = Variant::kNone;
@@ -50,7 +51,7 @@ struct Stamp {
   const char* why = "";
 };
 
-// "none", "q15t", "combat", "perf-probe" or "arena": the value of the log's `variant` field.
+// "none", "q15t", "combat", "perf-probe", "observe" or "arena": the value of the log's `variant` field.
 const char* VariantName(Variant variant) noexcept;
 // "stamp", "absent", "unreadable" or "invalid": the value of the log's `variant_source` field.
 const char* SourceName(StampSource source) noexcept;

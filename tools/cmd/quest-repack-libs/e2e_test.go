@@ -1071,3 +1071,21 @@ func TestE2EPack_StoreWithPackEntryRefused(t *testing.T) {
 		t.Fatalf("code %d\nstderr %s", res.Code, res.Stderr)
 	}
 }
+
+// TestE2EVariant_ObserveWithoutTheMarkIsRefusedByTheRecipe is test_the_recipe_refuses_the_observe_word_on_a_sentinel_without_the_mark:
+// the stand-in sentinel the fixture builds holds no observe mark, so the recipe stops at its stamp step (write-build-variant, which
+// runs with the sentinel staged beside the stamp), and signs nothing.
+func TestE2EVariant_ObserveWithoutTheMarkIsRefusedByTheRecipe(t *testing.T) {
+	t.Parallel()
+	e2eSkip(t)
+	fx := repackfixture.New(t, repackfixture.ModeOK)
+	fx.MakeInputs(devVersion(t, fx.Repo), true)
+	positional := []string{"", "", "", fx.Patcher, "", "", "", "", "", "", "observe"}
+	res := fx.Recipe("work", positional...)
+	if res.Code == 0 || !strings.Contains(res.Stderr, "carries no observe mark") {
+		t.Fatalf("code %d\nstdout %s\nstderr %s", res.Code, res.Stdout, res.Stderr)
+	}
+	if exists(res.Signed) {
+		t.Fatal("a signed APK was written for a refused observe word")
+	}
+}

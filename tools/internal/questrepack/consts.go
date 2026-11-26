@@ -19,12 +19,18 @@ const (
 )
 
 // variantWords are the variant words: the first word and `combat` turn the combat area on (docs/adr/0046 rule 5), `perf-probe`
-// is the measurement build (ADR 0037), `arena` is the release's APK built from the store APK with no combat (#2298).
-var variantWords = []string{"q1" + "5t", "combat", "perf-probe", "arena"}
+// is the measurement build (ADR 0037), `observe` is the logging-and-observability build (#2875, its sentinel carries observeMarker),
+// `arena` is the release's APK built from the store APK with no combat (#2298).
+var variantWords = []string{"q1" + "5t", "combat", "perf-probe", "observe", "arena"}
 
 // stagedByRecipe are the libraries the recipe stages itself: the shim under the loader's name, the store's loader
 // renamed, the manifest, the stamp and the baseline runtime.
 var stagedByRecipe = []string{shimName, origLoaderName, manifestName, variantStamp, runtimeName}
+
+// observeMarker is the observe build's mark: the NUL-bounded bytes src/quest/sentinel/observe_marker.cpp compiles into the sentinel
+// under NEVR_QUEST_OBSERVE (the same bytes; TestObserveMark_MarkIsTheSentinelSourcesBytes in stamps_test.go compares the two). A sentinel holds it only in an
+// observe build, and the observe word requires it (observeMarkerProblems).
+const observeMarker = "\x00nevr_observe_build\x00"
 
 // variantMarker is the event name only a variant build compiles in (NEVR_LIBR15_EXTRA_ROWS): a NUL-bounded string.
 const variantMarker = "\x00libr15_extra_rows\x00"

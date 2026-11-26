@@ -31,7 +31,7 @@ void Capture(sentinel::LogLevel level, const char* line) { g_lines.push_back({le
 bool Has(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }
 
 constexpr bv::Variant kVariants[] = {bv::Variant::kNone, bv::Variant::kQ15t, bv::Variant::kCombat, bv::Variant::kPerfProbe,
-                                  bv::Variant::kArena};
+                                  bv::Variant::kArena, bv::Variant::kObserve};
 
 // The whole table, spelled out (not derived from the rule): variant, development build, force asked -> active, reason, force outcome.
 struct Row {
@@ -70,6 +70,11 @@ const Row kTable[] = {
     {bv::Variant::kArena, false, true, false, R::kNotACombatVariant, F::kRefused},
     {bv::Variant::kArena, true, false, false, R::kNotACombatVariant, F::kNotAsked},
     {bv::Variant::kArena, true, true, true, R::kForced, F::kHonoured},
+    // the observe build (#2875) is no combat variant either: the same four rows as the measurement build, with no combat by default
+    {bv::Variant::kObserve, false, false, false, R::kNotACombatVariant, F::kNotAsked},
+    {bv::Variant::kObserve, false, true, false, R::kNotACombatVariant, F::kRefused},
+    {bv::Variant::kObserve, true, false, false, R::kNotACombatVariant, F::kNotAsked},
+    {bv::Variant::kObserve, true, true, true, R::kForced, F::kHonoured},
 };
 
 // The state of the process before anything has been set or reset: nothing is active and the reason is "unresolved". In production this
@@ -81,7 +86,7 @@ void NothingIsActiveAtProcessStart() {
 }
 
 void TheTableCoversEveryVariantBuildKindAndForceAnswer() {
-  QCHECK(sizeof(kTable) / sizeof(kTable[0]) == 5U * 2U * 2U);
+  QCHECK(sizeof(kTable) / sizeof(kTable[0]) == 6U * 2U * 2U);
   for (const Row& row : kTable) {
     const combat::Decision d = combat::Decide(row.variant, row.dev, row.force);
     if (d.active != row.active || d.reason != row.reason || d.force != row.outcome) {

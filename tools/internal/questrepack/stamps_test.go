@@ -74,20 +74,43 @@ func TestZipOf_SameEntriesSameBytes(t *testing.T) {
 	}
 }
 
-// stageDir is an empty stage with its library directory.
-func stageDir(t *testing.T) string {
+// stageWithSentinel is a stage whose staged sentinel (the shim, which the recipe stages beside the stamp) holds sentinel's bytes.
+func stageWithSentinel(t *testing.T, sentinel []byte) string {
 	t.Helper()
 	stage := filepath.Join(t.TempDir(), "stage")
-	if err := os.MkdirAll(filepath.Join(stage, abiDir), 0o755); err != nil {
-		t.Fatalf("%v", err)
-	}
+	writeFile(t, filepath.Join(stage, abiDir, shimName), sentinel)
 	return stage
+}
+
+// unmarkedSentinel is a sentinel built without the observe option: no observe mark anywhere in it.
+func unmarkedSentinel() []byte {
+	return []byte("\x7fELF the sentinel\x00 with its own rodata\x00")
+}
+
+// markedSentinel is a sentinel built with NEVR_QUEST_OBSERVE=ON: the observe mark sits in its rodata, NUL-bounded.
+func markedSentinel() []byte {
+	return append([]byte("\x7fELF the sentinel\x00 with its own rodata"), []byte(observeMarker)...)
+}
+
+// stageDir is an empty stage with its library directory and an unmarked staged sentinel.
+func stageDir(t *testing.T) string {
+	t.Helper()
+	return stageWithSentinel(t, unmarkedSentinel())
+}
+
+// stageFor is the stage the recipe makes for word: the observe build's sentinel carries the mark, every other word's does not.
+func stageFor(t *testing.T, word string) string {
+	t.Helper()
+	if word == "observe" {
+		return stageWithSentinel(t, markedSentinel())
+	}
+	return stageDir(t)
 }
 
 // TestBuildVariant_WordsAreTheOnesTheADRNames is test_the_words_are_the_ones_the_adr_names_and_the_arena_apk.
 func TestBuildVariant_WordsAreTheOnesTheADRNames(t *testing.T) {
 	t.Parallel()
-	if !reflect.DeepEqual(variantWords, []string{"q1" + "5t", "combat", "perf-probe", "arena"}) {
+	if !reflect.DeepEqual(variantWords, []string{"q1" + "5t", "combat", "perf-probe", "observe", "arena"}) {
 		t.Fatalf("words %q", variantWords)
 	}
 	if variantEntry != "lib/arm64-v8a/libnevr_build_variant.so" {
@@ -98,9 +121,9 @@ func TestBuildVariant_WordsAreTheOnesTheADRNames(t *testing.T) {
 // TestBuildVariant_EachWordIsItsBytes is test_each_word_is_written_as_exactly_its_bytes.
 func TestBuildVariant_EachWordIsItsBytes(t *testing.T) {
 	t.Parallel()
-	stage := stageDir(t)
-	stamp := filepath.Join(stage, abiDir, variantStamp)
 	for _, word := range variantWords {
+		stage := stageFor(t, word)
+		stamp := filepath.Join(stage, abiDir, variantStamp)
 		if got := writeBuildVariant(stage, word); len(got) != 0 {
 			t.Fatalf("%s: %q", word, got)
 		}
@@ -133,7 +156,7 @@ func TestBuildVariant_OtherWordsRefusedAndNothingWritten(t *testing.T) {
 			stage := stageDir(t)
 			got := writeBuildVariant(stage, word)
 			if len(got) != 1 || !strings.Contains(got[0], "is not a variant word") ||
-				!strings.Contains(got[0], "q1"+"5t, combat, perf-probe, arena") {
+				!strings.Contains(got[0], "q1"+"5t, combat, perf-probe, observe, arena") {
 				t.Fatalf("got %q", got)
 			}
 			if exists(filepath.Join(stage, abiDir, variantStamp)) {
@@ -160,6 +183,117 @@ func TestBuildVariant_StampIsNotAnUnlistedPlugin(t *testing.T) {
 	}
 	if got := pluginManifestProblems(stage); len(got) != 0 {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// The observe mark (#2875): a sentinel built with NEVR_QUEST_OBSERVE=ON carries observeMarker in its read-only data, and one
+// built without it carries none. observeMarkerProblems refuses the observe word on a library without the mark, and every other
+// word, the empty one included, on a library with it. A library that cannot be read is a problem, never a pass.
+
+// TestObserveMark_MarkIsTheSentinelSourcesBytes is test_the_mark_is_the_bytes_the_sentinel_source_compiles_in: the Go check and
+// the C++ source (src/quest/sentinel/observe_marker.cpp) name the same bytes, so one cannot change without the other.
+func TestObserveMark_MarkIsTheSentinelSourcesBytes(t *testing.T) {
+	t.Parallel()
+	source := readFile(t, filepath.Join(repackfixture.RepoRoot(t), "src", "quest", "sentinel", "observe_marker.cpp"))
+	const literal = `"\x00nevr_observe_build\x00"`
+	if !bytes.Contains(source, []byte(literal)) {
+		t.Fatalf("observe_marker.cpp does not hold the literal %s", literal)
+	}
+	if observeMarker != "\x00nevr_observe_build\x00" {
+		t.Fatalf("observeMarker %q", observeMarker)
+	}
+}
+
+// TestObserveMark_ObserveWithTheMarkPasses is test_an_observe_library_with_the_mark_writes_the_stamp.
+func TestObserveMark_ObserveWithTheMarkPasses(t *testing.T) {
+	t.Parallel()
+	stage := stageWithSentinel(t, markedSentinel())
+	if got := writeBuildVariant(stage, "observe"); len(got) != 0 {
+		t.Fatalf("got %q", got)
+	}
+	if !bytes.Equal(readFile(t, filepath.Join(stage, abiDir, variantStamp)), []byte("observe")) {
+		t.Fatal("the observe stamp is not the word's bytes")
+	}
+}
+
+// TestObserveMark_ObserveWithoutTheMarkRefused is test_an_observe_stamp_on_a_library_without_the_mark_is_refused_and_writes_nothing.
+func TestObserveMark_ObserveWithoutTheMarkRefused(t *testing.T) {
+	t.Parallel()
+	stage := stageWithSentinel(t, unmarkedSentinel())
+	got := writeBuildVariant(stage, "observe")
+	if len(got) != 1 || !strings.Contains(got[0], "carries no observe mark") || !strings.Contains(got[0], "observe") {
+		t.Fatalf("got %q", got)
+	}
+	if exists(filepath.Join(stage, abiDir, variantStamp)) {
+		t.Fatal("a refused observe stamp was written")
+	}
+}
+
+// TestObserveMark_OtherWordsWithTheMarkRefused is test_every_other_word_and_the_empty_word_is_refused_on_a_library_with_the_mark.
+func TestObserveMark_OtherWordsWithTheMarkRefused(t *testing.T) {
+	t.Parallel()
+	for _, word := range []string{"", "q1" + "5t", "combat", "perf-probe", "arena"} {
+		t.Run(pyRepr(word), func(t *testing.T) {
+			t.Parallel()
+			stage := stageWithSentinel(t, markedSentinel())
+			got := writeBuildVariant(stage, word)
+			if len(got) != 1 || !strings.Contains(got[0], "carries the observe mark") {
+				t.Fatalf("got %q", got)
+			}
+			if exists(filepath.Join(stage, abiDir, variantStamp)) {
+				t.Fatal("a refused stamp was written")
+			}
+		})
+	}
+}
+
+// TestObserveMark_OtherWordsWithoutTheMarkPass is test_every_other_word_and_the_empty_word_passes_on_a_library_without_the_mark.
+func TestObserveMark_OtherWordsWithoutTheMarkPass(t *testing.T) {
+	t.Parallel()
+	for _, word := range []string{"", "q1" + "5t", "combat", "perf-probe", "arena"} {
+		t.Run(pyRepr(word), func(t *testing.T) {
+			t.Parallel()
+			stage := stageWithSentinel(t, unmarkedSentinel())
+			if got := writeBuildVariant(stage, word); len(got) != 0 {
+				t.Fatalf("got %q", got)
+			}
+		})
+	}
+}
+
+// TestObserveMark_MarkIsNULBounded is test_the_name_without_its_NUL_bounds_is_not_the_mark: the observe build's name in
+// running text, with no NUL on either side, is no mark, so it does not make an observe APK pass or a plain one fail.
+func TestObserveMark_MarkIsNULBounded(t *testing.T) {
+	t.Parallel()
+	bare := []byte("\x7fELF nevr_observe_build in text\x00")
+	stage := stageWithSentinel(t, bare)
+	if got := writeBuildVariant(stage, "observe"); len(got) != 1 || !strings.Contains(got[0], "carries no observe mark") {
+		t.Fatalf("an unbounded name passed as the mark: %q", got)
+	}
+	stage = stageWithSentinel(t, bare)
+	if got := writeBuildVariant(stage, ""); len(got) != 0 {
+		t.Fatalf("an unbounded name refused a plain release: %q", got)
+	}
+}
+
+// TestObserveMark_UnreadableLibraryRefused is test_a_library_that_cannot_be_read_is_an_error_for_every_word.
+func TestObserveMark_UnreadableLibraryRefused(t *testing.T) {
+	t.Parallel()
+	for _, word := range []string{"observe", ""} {
+		t.Run(pyRepr(word), func(t *testing.T) {
+			t.Parallel()
+			stage := stageDir(t)
+			if err := os.Remove(filepath.Join(stage, abiDir, shimName)); err != nil {
+				t.Fatalf("%v", err)
+			}
+			got := writeBuildVariant(stage, word)
+			if len(got) != 1 || !strings.Contains(got[0], "cannot be read") {
+				t.Fatalf("got %q", got)
+			}
+			if exists(filepath.Join(stage, abiDir, variantStamp)) {
+				t.Fatal("a stamp was written beside a library that cannot be read")
+			}
+		})
 	}
 }
 

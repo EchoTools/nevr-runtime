@@ -132,6 +132,12 @@ if(NEVR_QUEST_PERF_PROBE)
   set_property(SOURCE perf_probe_hook.cpp PROPERTY COMPILE_OPTIONS "-fno-exceptions")
 endif()
 
+# The observe mark (#2875), only in a build configured with NEVR_QUEST_OBSERVE=ON (src/quest/CMakeLists.txt). The repack checks it
+# against the observe word (tools/internal/questrepack/checks.go observeMarkerProblems).
+if(NEVR_QUEST_OBSERVE)
+  target_sources(ovrplatformloader PRIVATE observe_marker.cpp)
+endif()
+
 # Emit libovrplatformloader.so (CMake adds the lib prefix + .so suffix).
 set_target_properties(ovrplatformloader PROPERTIES OUTPUT_NAME ovrplatformloader)
 

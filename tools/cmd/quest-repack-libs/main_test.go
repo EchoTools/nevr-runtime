@@ -117,6 +117,14 @@ func TestBuildVariant_CommandLineRefusesAndAccepts(t *testing.T) {
 			t.Fatalf("%s: code %d, stderr %q, stamp exists %v", command, code, stderr, exists(stamp))
 		}
 	}
+	// write-build-variant reads the staged sentinel (the shim the recipe staged beside the stamp): this one has no observe mark.
+	sentinel := filepath.Join(stage, "lib", "arm64-v8a", "libovrplatformloader.so")
+	if err := os.MkdirAll(filepath.Dir(sentinel), 0o755); err != nil {
+		t.Fatalf("%v", err)
+	}
+	if err := os.WriteFile(sentinel, []byte("\x7fELF a sentinel without the observe mark\x00"), 0o644); err != nil {
+		t.Fatalf("%v", err)
+	}
 	for _, word := range []string{"", "q1" + "5t", "combat", "perf-probe", "arena"} {
 		code, stdout, stderr := runCLI(t, "write-build-variant", "--stage", stage, "--variant", word)
 		if code != 0 || !strings.Contains(stdout, "write-build-variant OK") {
@@ -126,6 +134,46 @@ func TestBuildVariant_CommandLineRefusesAndAccepts(t *testing.T) {
 		if err != nil || string(got) != word {
 			t.Fatalf("%q: stamp %q, %v", word, got, err)
 		}
+	}
+}
+
+// TestBuildVariant_CommandLineObserveMark is test_the_command_line_refuses_observe_without_the_mark_and_the_mark_elsewhere: the
+// write-build-variant command (the step that stamps the APK, which the recipe runs with the staged sentinel beside it) accepts
+// the observe word on a sentinel with the mark, refuses it on one without, and refuses a plain word on one with the mark.
+func TestBuildVariant_CommandLineObserveMark(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stageWith := func(name string, data []byte) string {
+		stage := filepath.Join(dir, name)
+		sentinel := filepath.Join(stage, "lib", "arm64-v8a", "libovrplatformloader.so")
+		if err := os.MkdirAll(filepath.Dir(sentinel), 0o755); err != nil {
+			t.Fatalf("%v", err)
+		}
+		if err := os.WriteFile(sentinel, data, 0o644); err != nil {
+			t.Fatalf("%v", err)
+		}
+		return stage
+	}
+	marked := append([]byte("\x7fELF rodata\x00"), []byte("\x00nevr_observe_build\x00")...)
+	unmarked := []byte("\x7fELF rodata\x00")
+
+	markedStage := stageWith("marked", marked)
+	if code, stdout, stderr := runCLI(t, "write-build-variant", "--stage", markedStage, "--variant", "observe"); code != 0 ||
+		!strings.Contains(stdout, "write-build-variant OK") {
+		t.Fatalf("observe on a marked sentinel: code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if code, _, stderr := runCLI(t, "write-build-variant", "--stage", markedStage, "--variant", "arena"); code != 1 ||
+		!strings.Contains(stderr, "carries the observe mark") {
+		t.Fatalf("arena on a marked sentinel: code %d, stderr %q", code, stderr)
+	}
+
+	unmarkedStage := stageWith("unmarked", unmarked)
+	code, _, stderr := runCLI(t, "write-build-variant", "--stage", unmarkedStage, "--variant", "observe")
+	if code != 1 || !strings.Contains(stderr, "carries no observe mark") {
+		t.Fatalf("observe on an unmarked sentinel: code %d, stderr %q", code, stderr)
+	}
+	if exists(filepath.Join(unmarkedStage, "lib", "arm64-v8a", "libnevr_build_variant.so")) {
+		t.Fatal("a refused observe stamp was written")
 	}
 }
 

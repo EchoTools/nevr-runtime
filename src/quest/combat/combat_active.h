@@ -18,7 +18,7 @@
  * irradiance default (sentinel/irradiance_default_hook.h).
  *
  * Lines (sentinel log), one per process:
- *   {"event":"combat_active","variant":"none|q15t|combat|perf-probe|arena","kind":"dev|release","active":1|0,
+ *   {"event":"combat_active","variant":"none|q15t|combat|perf-probe|observe|arena","kind":"dev|release","active":1|0,
  *    "reason":"variant|forced|not_a_combat_variant","force":"not_asked|honoured|redundant|refused","msg":"<what follows>"}
  * Warning when `force` is `refused` (a release build was asked to force combat on), Info otherwise.
  *
