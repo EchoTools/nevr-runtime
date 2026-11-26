@@ -63,7 +63,7 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
   and `git config "branch.$BR.description" "<the same reason>"`.
 - A ledger row in `<work root>/LEDGER.md`: the artifact cell `"$B (branch $BR)"`, owner `nevr-runtime-merge-handler`,
   the purpose, and the remove-when.
-- `just worktree-setup` in `$B`, so that the host smoke (step 4c) can build from the batch's own build inputs.
+- `just worktree-setup` in `$B`, for a class that builds (CODE and TOOLS; a DOCS batch skips it), so that the host smoke (step 4c) can build from the batch's own build inputs.
 
 ## 3. Replay the piece
 
@@ -90,9 +90,14 @@ drift (row order, a missing id, rows a base shift left stale), and none was a co
 periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` for a CODE change whatever the plan says (step e), and its other
 ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order. Each exit code goes in the batch record.
 
-**The change class.** The paths the batch changes (`git diff --name-only PREV HEAD`) set the class. DOCS: every path is a
-`*.md`, under `docs/`, or under `.claude/skills/` and not a `*.sh` script. TOOLS: every path is a Go file under `tools/`,
-`tools/go.mod`, `tools/go.sum` or the `justfile`. CODE: anything else. CODE gets the whole gate (c, d, e). DOCS runs a, b and
+**The change class.** The paths the piece changes set the class, through one function, `piece_class` in `fold.sh`, read
+before the seed and checked again on the replay. DOCS: every path is a `*.md`, under `docs/`, or under `.claude/skills/` and
+not a `*.sh` script. TOOLS: every path is DOCS or TOOLS, and some is TOOLS; the TOOLS paths are a Go file under `tools/`,
+`tools/go.mod`, `tools/go.sum`, the `justfile`, a map row under `tools/test_map/` (only the Go tools read it, and no compiled
+input names it), a `.sh` script under `.claude/skills/` (the fold's own scripts compile nothing), or Python or shell under
+`tools/` that no build file names (a `CMakeLists.txt`, a `*.cmake` file or `CMakePresets.json` at the release base; a script
+a build file names is a build input, a generator or a stamp, and is CODE). CODE: anything else and an empty set. CODE gets the whole gate (c, d, e). The seed (`just worktree-setup`) runs only for a class that builds (CODE
+and TOOLS); a DOCS batch skips it and records the skip. DOCS runs a, b and
 the doc scanners the plan selects (`doc-paths`, `go:cmd/one-home`). TOOLS runs a, b and the build and test of the changed Go
 packages. Each skip (c and e for DOCS and TOOLS) goes into the batch record with its reason, never silently. Practice: the
 path filters of GitHub Actions (`on.<event>.paths`: a job runs only when a matching file changes), and AGENTS.md "Builds"
@@ -100,7 +105,7 @@ path filters of GitHub Actions (`on.<event>.paths`: a job runs only when a match
 
 **The plan is a dry run.** `build/go-tools/test-changed -n` runs nothing, as `make -n` and `ninja -n` print commands without
 running them. Its selected ids are recorded as NOT RUN, never as a pass, and the fold runs the ids its class selects:
-`doc-paths`, the `go:` ids (for CODE and TOOLS), and the `pytest:` ids of CODE where the file exists. A `gtest:` id is NOT RUN
+`doc-paths`, the `go:` ids (for CODE and TOOLS), and the `pytest:` ids of CODE and TOOLS where the file exists (a TOOLS piece's Python tests are its tests). A `gtest:` id is NOT RUN
 in the fold (a Wine GTest; the branch's own quick check runs it), and the record says so. Departure: as before, the fold does
 not run GTests. An id with no runner in this procedure (`host-seams`, `pe-contract`, `log-rules`, `agents-imports`,
 `crash-ingest-vet`, or any other) is recorded NOT RUN with the id until it gets one. That departs from "run what the plan
@@ -195,7 +200,9 @@ fast-forward is proven.
 
 ## 8. Records
 
-- `<work root>/batches/NNN/BATCH.md`: the base tip `PREV`, the tip, the piece and its verdict line, the gate with every
+- Each run keeps its own records in `<work root>/batches/NNN/run-K/` (K the first free number): `BATCH.md`, `fold.log`,
+  `RESULT.txt` and every gate file. A later run never writes into an earlier run's files.
+- `<work root>/batches/NNN/run-K/BATCH.md`: the base tip `PREV`, the tip, the piece and its verdict line, the gate with every
   exit code, the backup ref, the host smoke numbers of step 4c. A red batch records the verdict and the failing command.
   The step 4b output: its exit code and each `tracked file ... is in neither files nor none` line, one per line, when there is one.
 - One line in `<work root>/batches/ramp.jsonl`: `batch`, `pieces`, `verdict`, `folded_at`, `release_tip_before`,
@@ -218,7 +225,7 @@ fast-forward is proven.
 ## Checklist
 
 - [ ] Verdict line read in the file; its sha equals the piece.
-- [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run.
+- [ ] Batch worktree locked, with its description and its ledger row; `just worktree-setup` run (CODE and TOOLS; a DOCS batch skips it).
 - [ ] Patch-id equal, or code-only equal where the full ids differ (step 3); or the fold is a fast-forward at the piece.
 - [ ] commit-evidence, the six Go packages, the host smoke and the mingw build of step 4e: exit 0, each printed, with the binary counts of step 4c.
 - [ ] The step 4b output (its exit and any uncovered-file line) is in the batch record.

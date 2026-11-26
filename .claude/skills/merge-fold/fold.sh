@@ -18,7 +18,10 @@ case "$SELF" in "$(readlink -f "$REL")"/*) ;;
 esac
 [ $# -eq 4 ] || { echo "usage: fold.sh <batch N> <tip sha> <verdict file> <foreman mailbox>" >&2; exit 2; }
 N=$1; TIPARG=$2; VF=$3; FOREMAN=$4
-D=$W/batches/$N
+# Every run keeps its own records (a ruling of the PM seat, after the batch 212 and 213 evals): run K writes into
+# batches/<N>/run-<K>/, the first K with no such directory, and no run writes into an earlier run's files.
+K=1; while [ -e "$W/batches/$N/run-$K" ]; do K=$((K+1)); done
+D=$W/batches/$N/run-$K
 B=$W/worktrees/nevr-runtime-merge-handler/batch-$N
 BR=batch/v6.20.0/$N
 LOG=$D/fold.log
@@ -42,6 +45,36 @@ red() {
   exit 1
 }
 
+# piece_class <changed paths, one per line> [ref]: the change class. DOCS: markdown, docs/ and the skills folder, but not its
+# scripts. TOOLS: Go under tools/, tools/go.mod, tools/go.sum, the justfile, the map rows under tools/test_map/ (only the Go
+# tools read them, and no compiled input names them), the scripts of the skills folder (the fold's own scripts compile
+# nothing), and Python or shell under tools/ that no build file names. A tools script that a CMakeLists.txt, a *.cmake file
+# or CMakePresets.json names at ref (a generator, a stamp) is a build input and is CODE: the class is read from what the build
+# reads, with no list. CODE: any other path, and an empty set (the safe default). A set is DOCS when all of it is DOCS, and
+# TOOLS when all of it is DOCS or TOOLS and some of it is TOOLS.
+piece_class() {
+  local p b any=0 any_tools=0 ref=${2:-}
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    any=1
+    if [[ ( $p =~ ^docs/ && ! $p =~ \.sh$ ) || $p =~ \.md$ || ( $p =~ ^\.claude/skills/ && ! $p =~ \.sh$ ) ]]; then
+      :
+    elif [[ $p =~ ^\.claude/skills/.*\.sh$ || $p =~ ^tools/test_map/ || $p =~ ^tools/([^/]+/)*[^/]+\.go$ || $p =~ ^tools/go\.(mod|sum)$ || $p == justfile ]]; then
+      any_tools=1
+    elif [[ $p =~ ^tools/([^/]+/)*[^/]+\.(py|sh)$ && -n "$ref" ]]; then
+      b=$(basename "$p")
+      if git -C "$REL" grep -q -F -e "$b" "$ref" -- 'CMakeLists.txt' '*CMakeLists.txt' '*.cmake' 'CMakePresets.json' >/dev/null 2>&1; then
+        echo CODE; return
+      fi
+      any_tools=1
+    else
+      echo CODE; return
+    fi
+  done <<< "$1"
+  if [ "$any" = 0 ]; then echo CODE; return; fi
+  if [ "$any_tools" = 1 ]; then echo TOOLS; else echo DOCS; fi
+}
+
 TIP=$(git -C "$REL" rev-parse --verify --quiet "$TIPARG^{commit}") || red "tip $TIPARG does not resolve"
 PREV=$(git -C "$REL" rev-parse release/v6.20.0)
 say "== batch $N: piece tip $TIP; release tip before $PREV"
@@ -55,6 +88,8 @@ COMMITS=$(git -C "$REL" rev-list --reverse "$PREV..$TIP") || red "rev-list faile
 [ -n "$COMMITS" ] || red "the tip has no commits outside the release line"
 mapfile -t ORIG <<< "$COMMITS"
 say "piece commits, oldest first: ${ORIG[*]}"
+EARLY_CLASS=$(piece_class "$(git -C "$REL" diff --no-renames --name-only "$PREV...$TIP")" "$PREV")
+say "change class of the piece: $EARLY_CLASS"
 
 # 2. batch worktree, lock, description, ledger row, worktree setup
 if [ "${FOLD_RESUME:-0}" = 1 ]; then
@@ -69,8 +104,12 @@ git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "workt
 git -C "$REL" config "branch.$BR.description" "$REASON"
 printf '%s\n' "| $B (branch $BR) | nevr-runtime-merge-handler | v6.20.0 batch $N: queued piece ${TIP:0:9} (MERGE verified) replayed onto ${PREV:0:9} for the fold; locked | delete when folded or when red evidence is filed |" >> "$W/LEDGER.md"
 cd "$B" || red "cd $B failed"
-just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
-[ $rc = 0 ] || red "worktree-setup exit $rc"
+if [ "$EARLY_CLASS" = DOCS ]; then
+  say "worktree-setup: skipped (class DOCS: the gates run the Go tools, which build from source and need no worktree input)"
+else
+  just worktree-setup > "$D/worktree-setup.txt" 2>&1; rc=$?; say "worktree-setup=$rc"
+  [ $rc = 0 ] || red "worktree-setup exit $rc"
+fi
 fi
 
 # 3. replay the piece, oldest commit first
@@ -97,17 +136,11 @@ for k in "${!ORIG[@]}"; do
 done
 
 # 4. gate, in the batch worktree. The change class comes from the paths the batch changes (CH):
-#    DOCS: only *.md, docs/** and .claude/skills/** (a *.sh script under the skills folder is code, so it is CODE).
-#    TOOLS: only Go files under tools/, tools/go.mod, tools/go.sum and the justfile.
-#    CODE: anything else. CODE gets the whole gate; DOCS and TOOLS get the gates their class needs and record the skips.
+#    DOCS, TOOLS and CODE: piece_class (above) decides; the replay must have the piece's class.
 CH=$(git diff --no-renames --name-only "$PREV" HEAD)
-CLASS=CODE
-if [ -n "$CH" ] && ! echo "$CH" | grep -qvE '(\.md$|^docs/|^\.claude/skills/)' && ! echo "$CH" | grep -qE '\.sh$'; then
-  CLASS=DOCS
-elif [ -n "$CH" ] && ! echo "$CH" | grep -qvE '(^tools/([^/]+/)*[^/]+\.go$|^tools/go\.(mod|sum)$|^justfile$)'; then
-  CLASS=TOOLS
-fi
+CLASS=$(piece_class "$CH" "$PREV")
 say "change class: $CLASS ($(echo "$CH" | grep -c .) changed paths)"
+[ "$CLASS" = "$EARLY_CLASS" ] || red "the class of the replay ($CLASS) differs from the piece ($EARLY_CLASS)"
 
 # One go build of the tools per fold: the recipe builds them here, and every later step uses those binaries.
 just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc (the fold's one go build of the tools)"
@@ -239,12 +272,12 @@ for id in $SEL; do
         if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
       fi ;;
     pytest:*)
-      if [ "$CLASS" = CODE ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
+      if [ "$CLASS" != DOCS ] && [ -f "tools/tests/${id#pytest:}.py" ]; then
         python3 tools/run_tool_tests.py "tools/tests/${id#pytest:}.py" > "$D/plan-${id#pytest:}.txt" 2>&1; rc=$?
         say "plan id $id: exit $rc"
         if [ $rc != 0 ] && ! known_base_red "$id" "$rc"; then red "plan id $id exit $rc"; fi
-      elif [ "$CLASS" = CODE ]; then say "plan id $id: NOT RUN in the fold (no tools/tests/${id#pytest:}.py; no runner in this procedure yet)"
-      else say "plan id $id: skipped ($CLASS change: not a doc scanner or a Go package)"; fi ;;
+      elif [ "$CLASS" != DOCS ]; then say "plan id $id: NOT RUN in the fold (no tools/tests/${id#pytest:}.py; no runner in this procedure yet)"
+      else say "plan id $id: skipped (DOCS change: not a doc scanner or a Go package)"; fi ;;
     host-seams|pe-contract)
       say "plan id $id: NOT RUN in the fold (a scanner that reads the built DLLs; no runner in this procedure yet)" ;;
     log-rules|agents-imports|crash-ingest-vet)
@@ -277,7 +310,7 @@ fi
 
 if [ "$CLASS" = CODE ]; then
   { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
-say "build=$rc (forced at every CODE fold; every pass of this batch is kept in build.txt)"
+say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
 say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
   [ $rc = 0 ] || red "build exit $rc"
 else
@@ -331,9 +364,9 @@ sed -i "/ batch $N: /s/| delete when folded or when red evidence is filed |\$/| 
   echo "## Fold log (every exit code)"
   cat "$LOG"
 } > "$D/BATCH.md"
-printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
+printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/run-$K/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
 echo "FOLDED" > "$D/RESULT.txt"
-MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates green: commit-evidence OK; gate b ok; native-unit $S0 binaries exit 0, $SN non-zero. Backup $BK. Record batches/$N/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
+MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates green: commit-evidence OK; gate b ok; native-unit $S0 binaries exit 0, $SN non-zero. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
 if [ -n "${FOLD_NOTIFY:-}" ]; then
   for to in "$FOREMAN" ${FOLD_NOTIFY_TO:-}; do "$FOLD_NOTIFY" "$to" "$MSG" >> "$LOG" 2>&1 || say "notify failed for $to"; done
 fi
