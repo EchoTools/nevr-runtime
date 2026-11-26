@@ -1297,6 +1297,97 @@ func TestDiscoveredWalksAddOnlyWhatTheMapLacksAndNeverToARootDocument(t *testing
 	}
 }
 
+// tryGit runs git in the fixture and returns its output and error, for a command that is expected to fail (a cherry-pick that conflicts).
+func (f *fixture) tryGit(args ...string) (string, error) {
+	f.t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = f.dir, f.env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// pytestFile is a pytest test file that defines one test, as a branch adds it.
+func pytestFile(name string) string { return "def " + name + "():\n    pass\n" }
+
+// Acceptance 7 of #2881: two branches that each add a test in one component fold onto the release line in either order with no
+// conflict. The proof is a contrast on the same two branches: when each branch adds its test file and its row in the component's
+// map file (the workflow before discovery), the second cherry-pick of either order conflicts on the component file; when each
+// adds only its test file, both orders fold clean and the plan on the folded tip names both tests.
+func TestTwoBranchesThatEachAddATestInOneComponentFoldInEitherOrderWithNoConflict(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	const (
+		toolsLine = `  {"name": "tools", "dir": "tools", "files": {"tools/y.py": ["pytest:test_y", "go:cmd/x"]}},` + "\n"
+		oneRow    = `{"tools/tests/test_a.py": ["pytest:test_a"]}`
+		threeRows = `{"tools/tests/test_a.py": ["pytest:test_a"], "tools/tests/test_b.py": ["pytest:test_b"], "tools/tests/test_c.py": ["pytest:test_c"]}`
+	)
+	component := func(files string) string {
+		return strings.Replace(testMap, toolsLine, toolsLine+`  {"name": "tools/tests", "dir": "tools/tests", "files": `+files+`},`+"\n", 1)
+	}
+	f.writeMap(component(oneRow))
+	f.write("tools/tests/test_a.py", pytestFile("test_a"))
+	f.commit("the release line: one test in tools/tests")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	base := "refs/remotes/origin/main"
+	// A branch adds one test file, and, in the old workflow, its row: the component file holds the base row and the branch's own.
+	branch := func(name string, withRow bool) {
+		f.git("checkout", "-q", "-b", name, base)
+		f.write("tools/tests/"+name+".py", pytestFile(name))
+		if withRow {
+			rows := strings.Replace(threeRows, `, "tools/tests/test_c.py": ["pytest:test_c"]`, "", 1)
+			if name == "test_c" {
+				rows = strings.Replace(threeRows, `, "tools/tests/test_b.py": ["pytest:test_b"]`, "", 1)
+			}
+			f.writeMap(component(rows))
+		}
+		f.commit("add " + name)
+	}
+	fold := func(into string, first, second string) (string, error) {
+		f.git("checkout", "-q", "-b", into, base)
+		if out, err := f.tryGit("cherry-pick", first); err != nil {
+			f.t.Fatalf("%s: the first cherry-pick of %s failed: %v\n%s", into, first, err, out)
+		}
+		return f.tryGit("cherry-pick", second)
+	}
+	// The old workflow: each branch edits the component file the same way, at the same place.
+	branch("test_b", true)
+	branch("test_c", true)
+	for _, order := range [][2]string{{"test_b", "test_c"}, {"test_c", "test_b"}} {
+		into := "rows_" + order[0] + "_then_" + order[1]
+		out, err := fold(into, order[0], order[1])
+		if err == nil {
+			t.Errorf("with rows, %s then %s folded with no conflict; the contrast proves nothing:\n%s", order[0], order[1], out)
+			continue
+		}
+		t.Logf("with rows, %s then %s: conflict, as before discovery: %s", order[0], order[1], strings.SplitN(out, "\n", 3)[1])
+		f.git("cherry-pick", "--abort")
+	}
+	// Discovery: each branch adds only its test file.
+	f.git("branch", "-q", "-D", "test_b", "test_c")
+	branch("test_b", false)
+	branch("test_c", false)
+	for _, order := range [][2]string{{"test_b", "test_c"}, {"test_c", "test_b"}} {
+		into := "norows_" + order[0] + "_then_" + order[1]
+		if out, err := fold(into, order[0], order[1]); err != nil {
+			t.Fatalf("with no rows, %s then %s conflicted: %v\n%s", order[0], order[1], err, out)
+		}
+		code, out, errs := f.run("-n")
+		if code != 0 {
+			t.Fatalf("%s: exit %d\n%s\n%s", into, code, out, errs)
+		}
+		var plan string
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, "test(s), in this order:") {
+				plan = line
+			}
+		}
+		if !strings.Contains(plan, "pytest:test_b") || !strings.Contains(plan, "pytest:test_c") {
+			t.Errorf("%s: the plan %q does not name both added tests:\n%s", into, plan, out)
+		}
+		t.Logf("with no rows, %s then %s: folded clean, plan: %s", order[0], order[1], strings.TrimPrefix(plan, "test-changed: "))
+	}
+}
+
 // A root documentation file selects the documentation checks only, whatever the committed map says of it (nevr-pm's ruling on
 // #2881): docs/a.md has a no-test row, and the run is the documentation checks discovery gives it, not nothing and not the map's
 // other tests. Red first: the map's row alone gives it no test, so the run plans nothing.
