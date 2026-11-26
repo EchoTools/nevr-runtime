@@ -255,6 +255,10 @@ nevr_ht_test(hand_pose_log_hook_test GROUP hooks ${_hf} LIBS ${NEVR_YAML_LIB} OB
 # a missing file, an unknown or padded word, a file too long, a link and a directory, read from a temporary directory.
 nevr_ht_test(build_variant_test GROUP hooks ${_hf}
   SRC src/quest/tests/build_variant_test.cpp src/quest/sentinel/build_variant.cpp)
+# The observe build's log helpers (observe_log.h): RateCap, ChangeFilter and the JSON line builders. Not NOEXC: the test parses its lines
+# with nlohmann::json, which throws. HOST puts the host dependency tree's include directory (NEVR_JSON_INCLUDE) on the test's path, so the
+# test does not depend on a system copy of nlohmann.
+nevr_ht_test(observe_log_test GROUP hooks HOST INCS ${_sent} SRC src/quest/tests/observe_log_test.cpp)
 # The grey default irradiance texture (#2091, #1737): the real handlers through the two thunk entries against models of
 # CGEngineResources::Initialize and of the image upload helper. The texel is substituted for the default 3D texture during
 # Initialize only; every other call of the helper, and Initialize's status, pass through. got_pinned_test pins the slot and the
