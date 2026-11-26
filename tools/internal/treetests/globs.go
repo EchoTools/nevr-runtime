@@ -20,6 +20,8 @@ const (
 	directoryCM = "CMakeLists.txt"
 	buildID     = "build"
 	sourceEnd   = ".cpp"
+	// secondGroup is the second capture group of the globLine and excludeLine matches below.
+	secondGroup = 2
 )
 
 // coverRuntimeGlobs covers each compiled source that a runtime directory's CMakeLists globs, minus its excluded files. The
@@ -50,10 +52,10 @@ func coverDirectory(dir, text string, tracked []string, cov Coverage) {
 		if excluded[m[1]] == nil {
 			excluded[m[1]] = map[string]bool{}
 		}
-		excluded[m[1]][m[2]] = true
+		excluded[m[1]][m[secondGroup]] = true
 	}
 	for _, m := range globLine.FindAllStringSubmatch(text, -1) {
-		variable, pattern := m[1], m[2]
+		variable, pattern := m[1], m[secondGroup]
 		if !strings.HasSuffix(pattern, sourceEnd) {
 			continue // headers in a directory's list are for the IDE; no compile reads them through it
 		}

@@ -151,10 +151,10 @@ func TestDiscoverFindsTheFilesUnderADirectoryAPytestTestQuotes(t *testing.T) {
 	}
 }
 
-// A root documentation file selects the documentation checks only (nevr-pm's acceptance of #2881): a pytest test that names
-// AGENTS.md does not put AGENTS.md under its id, and AGENTS.md is covered by the documentation checks. Red first: references
-// give AGENTS.md the test's id.
-func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
+// A root documentation file is covered by the documentation checks and by the tests that name it (#2881): a pytest test that
+// names AGENTS.md reads it, so a change to it must run that test. Red first: the documentation rule replaced what the references
+// gave AGENTS.md.
+func TestDiscoverGivesARootDocumentTheDocumentationChecksAndTheTestsThatNameIt(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
 		"tools/tests/test_names.py": "DOC = \"AGENTS.md\"\n\ndef test_names():\n    pass\n",
@@ -165,8 +165,8 @@ func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := cov["AGENTS.md"]
-	if slices.Contains(got, "pytest:test_names") {
-		t.Errorf("AGENTS.md is covered by pytest:test_names (%v): a root document selects the documentation checks only", got)
+	if !slices.Contains(got, "pytest:test_names") {
+		t.Errorf("AGENTS.md is covered by %v, want pytest:test_names, which names it", got)
 	}
 	if !slices.Contains(got, "doc-paths") {
 		t.Errorf("AGENTS.md is covered by %v, want the documentation checks (doc-paths among them)", got)
@@ -176,7 +176,7 @@ func TestDiscoverGivesARootDocumentOnlyTheDocumentationChecks(t *testing.T) {
 // A pytest test that spells a tracked path as quoted parts joined by slashes or commas covers that file, and the parts
 // may begin with a part that is not the path's own (the references rule, the chained parts of the current map). Red first:
 // the discovery reads no chained parts yet. tools/x.py is short enough that its basename alone names nothing. A docs/ file is
-// not used here: a root documentation file gets the documentation checks only (docs.go), whatever a test names.
+// not used here: a root documentation file is also covered by the tests that name it (docs.go).
 func TestDiscoverFindsAFileAPytestTestSpellsAsQuotedParts(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
@@ -372,8 +372,8 @@ func TestDiscoverGivesTheFilesTheLogRulesCheckNamesTheLogRulesCheck(t *testing.T
 	}
 }
 
-// A new file under docs/ needs no row and no test-map run: discovery gives it the documentation checks (nevr-pm's acceptance of
-// #2881, after batch 212 round 2 went red at gate b for docs/adr/0052-in-game-harness.md). Red under a mutant that drops the
+// A new file under docs/ needs no row and no test-map run: discovery gives it the documentation checks (#2881; a docs/adr file with no
+// row once failed the map's coverage check at the fold). Red under a mutant that drops the
 // docs/ rule, as the rule was in place before this test.
 func TestDiscoverCoversANewDocumentUnderDocsWithNoRow(t *testing.T) {
 	t.Parallel()
@@ -393,23 +393,21 @@ func TestDiscoverCoversANewDocumentUnderDocsWithNoRow(t *testing.T) {
 }
 
 // A file a fixed rule names is covered by the rule's tests with no map row, and a file in a directory no rule names is not:
-// a new file under installer/ or tests/system/ is found from the tree (#2881).
+// a new file under tests/system/ or release-headlines/ is found from the tree (#2881).
 func TestDiscoverCoversAFileAFixedRuleNamesWithNoRow(t *testing.T) {
 	t.Parallel()
 	root := newRepo(t, map[string]string{
-		"installer/src/new.rs":               "fn main() {}\n",
 		"tests/system/new_test.go":           "package system\n",
 		"release-headlines/1.md":             "headline\n",
 		"tools/quest_apk_patch_map.tsv":      "a\tb\n",
 		"tools/quest_autopilot_routes/a.txt": "a\n",
-		"installer2/src/other.rs":            "fn main() {}\n",
+		"installer/src/new.rs":               "fn main() {}\n",
 	})
 	cov, err := Discover(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string][]string{
-		"installer/src/new.rs":               {"just:test-installer"},
 		"tests/system/new_test.go":           {"just:test-system-short"},
 		"release-headlines/1.md":             {"pytest:test_package_release", "pytest:test_release_headlines", "pytest:test_release_train"},
 		"tools/quest_apk_patch_map.tsv":      {"pytest:test_quest_apk_patch_map"},
@@ -421,8 +419,8 @@ func TestDiscoverCoversAFileAFixedRuleNamesWithNoRow(t *testing.T) {
 			}
 		}
 	}
-	if got := cov["installer2/src/other.rs"]; len(got) != 0 {
-		t.Errorf("a file no fixed rule names is covered by %v", got)
+	if got := cov["installer/src/new.rs"]; len(got) != 0 {
+		t.Errorf("a file whose tests a build tree adds to (so no fixed rule of discovery names it)  is covered by %v", got)
 	}
 }
 
@@ -462,5 +460,55 @@ func TestDiscoverAtCoversAFileTheWorkingTreeNoLongerHas(t *testing.T) {
 		if got := at["tools/internal/base/base.go"]; !slices.Contains(got, id) {
 			t.Errorf("at HEAD~1, base.go is covered by %v, want %s", got, id)
 		}
+	}
+}
+
+// A tracked pytest file that is gone from the working tree (deleted, not yet staged) does not stop the discovery of the walks:
+// the other tests' walks are still read (#2881, review finding). Red first: the read of the missing file fails the run.
+func TestDiscoverWalkScannersSkipsATrackedFileTheWorkingTreeLacks(t *testing.T) {
+	t.Parallel()
+	const head = "from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[2]\n\n"
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_walks_src.py": head + "def test_a():\n    for p in (ROOT / \"src\").rglob(\"*.cpp\"):\n        pass\n",
+		"tools/tests/test_gone.py":      "def test_gone():\n    pass\n",
+	})
+	if err := os.Remove(filepath.Join(root, "tools", "tests", "test_gone.py")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := DiscoverWalkScanners(root)
+	if err != nil {
+		t.Fatalf("a tracked file the working tree lacks stopped the discovery: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "walk-test_walks_src" {
+		t.Errorf("scanners = %+v, want only walk-test_walks_src", got)
+	}
+}
+
+// A tracked file that is gone from the working tree (deleted, not yet staged) does not stop Discover: it reads every tracked
+// file of the kinds it covers, and a missing one has nothing to read (#2881, the sibling of the walk reader's skip).
+func TestDiscoverSkipsATrackedFileTheWorkingTreeLacks(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t, map[string]string{
+		"tools/tests/test_gone.py":    "def test_gone():\n    pass\n",
+		"tools/tests/test_kept.py":    "def test_kept():\n    pass\n",
+		"tools/internal/gone/gone.go": "package gone\n",
+		"tools/internal/kept/kept.go": "package kept\n",
+		"tools/verify_log_rules.py":   "FILES = ['tools/tests/test_kept.py']\n",
+		"src/runtime/CMakeLists.txt":  "file(GLOB S *.cpp)\n",
+		"src/runtime/gone.cpp":        "",
+		"src/runtime/kept.cpp":        "",
+		"tools/go.mod":                "module example.com/nevr/tools\n\ngo 1.22\n",
+	})
+	for _, f := range []string{"tools/tests/test_gone.py", "tools/internal/gone/gone.go", "src/runtime/gone.cpp"} {
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(f))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cov, err := Discover(root)
+	if err != nil {
+		t.Fatalf("a tracked file the working tree lacks stopped the discovery: %v", err)
+	}
+	if !slices.Contains(cov["tools/tests/test_kept.py"], "pytest:test_kept") {
+		t.Errorf("the kept test is covered by %v", cov["tools/tests/test_kept.py"])
 	}
 }

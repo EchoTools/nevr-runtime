@@ -330,7 +330,7 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 					text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
 					tests = append(tests, scanned...)
 				}
-				changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: true})
+				changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: fromBase})
 				continue
 			}
 		}
@@ -342,7 +342,19 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 			if found := cov[p]; len(found) > 0 {
 				switch {
 				case treetests.RootDocument(p):
-					changes = append(changes, change{path: p, component: treeComponent, text: "a root documentation file: the documentation checks only (discovered from the tree)", tests: found})
+					// The documentation checks, and the scanners that read the file (the map's, here, and the tests that walk the
+					// tree, below): a change to an ADR still runs the test that walks docs/adr.
+					text, tests, component := "a root documentation file: the documentation checks (discovered from the tree)", found, treeComponent
+					if ok {
+						// The row the map still holds for it (its own tests and its scanners) is joined, never dropped.
+						text += " + " + describe(lk)
+						tests = append(append([]string(nil), lk.Tests...), found...)
+						component = lk.Component.Name
+					} else if names, scanned := m.ScannersOf(p); len(names) > 0 {
+						text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
+						tests = append(append([]string(nil), found...), scanned...)
+					}
+					changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: fromBase})
 					continue
 				case ok:
 					changes = append(changes, change{path: p, component: lk.Component.Name, text: describe(lk) + " + discovered from the tree", tests: append(append([]string(nil), lk.Tests...), found...), fromBase: fromBase})
@@ -375,7 +387,7 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	}
 	// A pytest test that walks the tree reads files its text never names. The committed map carries the walks it was written
 	// with (its scanners); the walks of the tree as it is come from its own text (#2881), so a test added since the map was
-	// written is selected for the files it walks. A root document keeps the documentation checks only.
+	// written is selected for the files it walks.
 	if len(changes) > 0 {
 		walks, err := treetests.DiscoverWalkScanners(r.repo)
 		if err != nil {
@@ -383,9 +395,6 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		}
 		for i := range changes {
 			c := &changes[i]
-			if treetests.RootDocument(c.path) {
-				continue
-			}
 			var names, added []string
 			for _, w := range walks {
 				if !matchesAny(w.Globs, c.path) {

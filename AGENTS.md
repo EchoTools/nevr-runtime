@@ -793,9 +793,10 @@ your seat name, for example `claude-main` or `codex`.
   read what it builds. Quote its output, the plan lines and the summary, in the commit message. A
   changed path the map does not cover fails the command, naming the path, except a Go file under `tools/`, a pytest file in
   `tools/tests`, a root documentation file (`AGENTS.md`, a Markdown file under `docs/`, a skill's `SKILL.md`) and a file a rule
-  of `tools/internal/treetests/fixed.go` names (the suites under `tests/`, `installer/`, `release-headlines/`): the tests of
+  of `tools/internal/treetests/fixed.go` names (the suites under `tests/`, `release-headlines/`): the tests of
   those are read from the tree (`tools/internal/treetests`) and need no row (a root documentation file selects the documentation
-  checks only), and a pytest test that walks the tree is selected for the files its text walks, even when the map was
+  checks, the tests that name it and the scanners and walks that read it; a `testdata/` file, `conftest.py` and a helper
+  module under `tools/` still need theirs), and a pytest test that walks the tree is selected for the files its text walks, even when the map was
   written before it. For any other path the fix is `just test-map` run in the branch and
   the map it writes committed in the same branch. The map is one file for each component (`tools/test_map/components/<directory with each / written ~>.jsonl`, one tracked file to a line) and a header (`tools/test_map/map.json`), so two branches that add tests for different code edit different files and their landings do not conflict on the map; a branch commits only the lines of the files it adds or changes. The map is written by `just test-map` (`tools/cmd/test-map`) from the
   build trees, never by hand: the mingw-release, quest-host-<group>, android-arm64 and scripting trees, looked for in the

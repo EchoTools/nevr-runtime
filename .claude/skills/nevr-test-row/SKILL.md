@@ -53,7 +53,7 @@ Binaries land in `build/<preset>/bin` (root `CMakeLists.txt`, `CMAKE_RUNTIME_OUT
 
 A Go file under `tools/`, a pytest file in `tools/tests`, a root documentation file (`AGENTS.md`, a Markdown file under
 `docs/`, a skill's `SKILL.md`) and a file a rule of `tools/internal/treetests/fixed.go` names (the suites under `tests/`,
-`installer/`, `release-headlines/`) need no row: `just test-changed`, `just test-map -check -paths` and the map's coverage test read
+`release-headlines/`) need no row (a `testdata/` file, `conftest.py` and a helper module under `tools/` still need theirs): `just test-changed`, `just test-map -check -paths` and the map's coverage test read
 their tests from the tree (`tools/internal/treetests`). Add no row for those files, and leave a row that is already there as it
 is. Every other file gets its rows by hand, as below.
 

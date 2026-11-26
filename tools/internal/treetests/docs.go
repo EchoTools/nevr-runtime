@@ -5,10 +5,9 @@ import (
 	"strings"
 )
 
-// The documentation checks: a change to a root documentation file selects these and no other test (nevr-pm's acceptance
-// of #2881, from the efficiency evaluation of batch 209). The ids are the scanners the current map gives the same files:
-// doc-paths (every Markdown and C-family file's links), go:cmd/one-home (every tracked Markdown file), and agents-imports
-// (AGENTS.md alone, its imports).
+// The documentation checks: a change to a root documentation file selects these, besides the tests that name it and the
+// scanners and walks that read it (#2881). The ids are doc-paths (every Markdown and C-family file's links), go:cmd/one-home
+// (every tracked Markdown file), and agents-imports (AGENTS.md alone, its imports).
 const (
 	docPathsID    = "doc-paths"
 	oneHomeID     = "go:cmd/one-home"
@@ -19,7 +18,7 @@ const (
 	skillsTree    = ".claude/skills/"
 )
 
-// isRootDocument reports whether file is a documentation file the discovery gives the documentation checks only: AGENTS.md,
+// isRootDocument reports whether file is a documentation file the discovery gives the documentation checks: AGENTS.md,
 // a Markdown file under docs/, or a skill's SKILL.md.
 func isRootDocument(file string) bool {
 	switch {
@@ -33,7 +32,8 @@ func isRootDocument(file string) bool {
 	return false
 }
 
-// applyDocumentRule gives each root documentation file the documentation checks only, replacing what other rules gave it.
+// applyDocumentRule gives each root documentation file the documentation checks, besides the tests that name it (the references
+// rules): a test that names a document reads it, so a change to it runs that test.
 func applyDocumentRule(tracked []string, cov Coverage) {
 	for _, file := range tracked {
 		if !isRootDocument(file) {
@@ -43,6 +43,8 @@ func applyDocumentRule(tracked []string, cov Coverage) {
 		if file == agentsFile {
 			ids = append(ids, agentsImports)
 		}
-		cov[file] = ids
+		for _, id := range ids {
+			cov.add(file, id)
+		}
 	}
 }

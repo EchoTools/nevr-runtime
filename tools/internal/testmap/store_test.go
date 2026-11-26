@@ -185,11 +185,11 @@ func TestLookupCoversTheMapsOwnFilesWithItsOwnPackage(t *testing.T) {
 }
 
 // The map's coverage check leaves to discovery the files discovery covers (treetests.Scope): a new Go file under tools/, a pytest
-// test and a root document need no row (nevr-pm's ruling on #2881). Red first: Uncovered names all four paths.
+// test and a root document need no row (#2881). Red first: Uncovered names all four paths.
 func TestUncoveredLeavesToDiscoveryTheFilesItCovers(t *testing.T) {
 	t.Parallel()
 	m := mustParseSample(t)
-	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "installer/src/new.rs", "src/a/new.cpp"})
+	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "tests/system/new_test.go", "src/a/new.cpp"})
 	if !reflect.DeepEqual(got, []string{"src/a/new.cpp"}) {
 		t.Errorf("Uncovered = %q, want only src/a/new.cpp: discovery covers the other four", got)
 	}

@@ -1226,16 +1226,16 @@ func TestAScannerStillReadsAFileDiscoveryFindsWithNoMapRow(t *testing.T) {
 	}
 }
 
-// A new file that a fixed rule names (a file under installer/) is found from the tree with no map row: the plan holds the rule's
+// A new file that a fixed rule names (a file under tests/system/) is found from the tree with no map row: the plan holds the rule's
 // test and the output says the path is not in the map (#2881). A new file under a directory no rule names still has no test.
 func TestANewFileAFixedRuleNamesIsFoundFromTheTreeWithNoMapRow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write("installer/src/new.rs", "fn main() {}\n")
-	f.commit("add an installer file with no map row")
+	f.write("tests/system/new_test.go", "package system\n")
+	f.commit("add a system test with no map row")
 	code, out, errs := f.run("-n")
-	if code != 0 || !strings.Contains(out, "just:test-installer") {
-		t.Errorf("exit %d, want the plan to name just:test-installer\n%s\n%s", code, out, errs)
+	if code != 0 || !strings.Contains(out, "just:test-system-short") {
+		t.Errorf("exit %d, want the plan to name just:test-system-short\n%s\n%s", code, out, errs)
 	}
 	if strings.Contains(errs, "is not in") {
 		t.Errorf("the new path is reported as not in the map:\n%s", errs)
@@ -1305,10 +1305,86 @@ func TestADeletedFileWithABaseRowSelectsAtLeastItsRowTests(t *testing.T) {
 			plan = line
 		}
 	}
+	if strings.Contains(out, "looked up in the map at the merge-base") {
+		t.Errorf("a row the current map holds is labelled as looked up at the merge-base:\n%s", out)
+	}
 	for _, want := range []string{"go:cmd/x", "pytest:test_extra", "pytest:test_user"} {
 		if !strings.Contains(plan, want) {
 			t.Errorf("the plan %q lacks %s: a deleted file selected it before the rule (a row test, or the test that imported the fixture)\n%s", plan, want, out)
 		}
+	}
+}
+
+// A root documentation file that the committed map has a row for keeps that row's tests as well: a test that reads the file's
+// text must still run while the row exists (#2881, review finding R1). Red first: the document case came before the row case.
+func TestARootDocumentWithARowKeepsTheTestsOfItsRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.writeMap(strings.Replace(testMap, `"none": {"docs/a.md": "no test reads it", "docs/notes.txt": "no test reads it"}`, `"files": {"docs/a.md": ["pytest:test_reads_a_doc"]}, "none": {"docs/notes.txt": "no test reads it"}`, 1))
+	f.commit("the map gives docs/a.md a test that reads it")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("docs/a.md", "a2\n")
+	f.commit("change the document")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	for _, want := range []string{"pytest:test_reads_a_doc", "doc-paths", "go:cmd/one-home"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the plan lacks %s:\n%s", want, out)
+		}
+	}
+}
+
+// A root documentation file also selects the tests that name it: a test that quotes docs/a.md reads it, so the change must run that
+// test, with or without a row (#2881). Red first: the documentation rule replaced what the references gave the document.
+func TestARootDocumentAlsoSelectsTheTestsThatNameIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("tools/tests/test_reads_a.py", "DOC = \"docs/a.md\"\n\n\ndef test_reads_a():\n    pass\n")
+	f.commit("a test that names docs/a.md")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("docs/a.md", "a2\n")
+	f.commit("change the document")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	for _, want := range []string{"pytest:test_reads_a", "doc-paths"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the plan lacks %s:\n%s", want, out)
+		}
+	}
+}
+
+// A root documentation file runs the documentation checks and also the scanners and the walks that read it: a change to an ADR
+// must still run the test that walks docs/adr (#2881, review finding). Red first: the plan held the documentation checks only.
+func TestARootDocumentAlsoRunsTheScannersAndWalksThatReadIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.writeMap(strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "walk-test_docs_map", "globs": ["docs/**"], "tests": ["pytest:test_docs_map"]}, {"name": "elsewhere", "globs": ["src/**"], "tests": ["pytest:test_elsewhere"]}]`, 1))
+	f.write("tools/tests/test_walks_docs.py", "from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[2]\n\n\ndef test_walks_docs():\n    for p in (ROOT / \"docs\").rglob(\"*.md\"):\n        pass\n")
+	f.commit("the map has a scanner on docs, and a test walks docs")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write("docs/a.md", "a2\n")
+	f.commit("change a root document")
+	code, out, errs := f.run("-n")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	for _, want := range []string{"doc-paths", "go:cmd/one-home", "pytest:test_docs_map", "pytest:test_walks_docs"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the plan %q lacks %s:\n%s", plan, want, out)
+		}
+	}
+	if strings.Contains(plan, "pytest:test_elsewhere") || strings.Contains(plan, "gtest") {
+		t.Errorf("the plan %q holds a test no scanner of docs/a.md names:\n%s", plan, out)
 	}
 }
 
@@ -1345,9 +1421,9 @@ func TestANewTestThatWalksTheTreeIsSelectedForAFileItWalks(t *testing.T) {
 	}
 }
 
-// The walks of the tree add only what the plan lacks, and never to a root document: a walk the committed map already carries is
-// not said twice, and docs/a.md keeps the documentation checks even when a test walks docs/.
-func TestDiscoveredWalksAddOnlyWhatTheMapLacksAndNeverToARootDocument(t *testing.T) {
+// The walks of the tree add only what the plan lacks: a walk the committed map already carries is not said twice, and a root
+// document that a test walks is given the test.
+func TestDiscoveredWalksAddOnlyWhatTheMapLacks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	m := strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "walk-test_walks_both", "globs": ["src/**/*.cpp"], "tests": ["pytest:test_walks_both"]}]`, 1)
@@ -1368,9 +1444,8 @@ func TestDiscoveredWalksAddOnlyWhatTheMapLacksAndNeverToARootDocument(t *testing
 	if !strings.Contains(out, "src/a/x.cpp -> src/a : build seams gtest:test_a gtest:test_b ; scanners walk-test_walks_both") {
 		t.Errorf("the map's own scanner is missing from the line for src/a/x.cpp:\n%s", out)
 	}
-	if strings.Contains(out, "docs/a.md -> (tree) : a root documentation file: the documentation checks only (discovered from the tree) ; discovered walks") ||
-		strings.Contains(out, "pytest:test_walks_both docs") {
-		t.Errorf("a root document was given the test that walks docs/:\n%s", out)
+	if !strings.Contains(out, "docs/a.md -> docs : a root documentation file") || !strings.Contains(out, "discovered walks walk-test_walks_both: pytest:test_walks_both") {
+		t.Errorf("a root document that the test walks was not given it:\n%s", out)
 	}
 	var plan string
 	for _, line := range strings.Split(out, "\n") {
@@ -1379,7 +1454,7 @@ func TestDiscoveredWalksAddOnlyWhatTheMapLacksAndNeverToARootDocument(t *testing
 		}
 	}
 	if strings.Count(plan, "pytest:test_walks_both") != 1 {
-		t.Errorf("the planned tests %q do not hold pytest:test_walks_both once (from src/a/x.cpp only):\n%s", plan, out)
+		t.Errorf("the planned tests %q do not hold pytest:test_walks_both once:\n%s", plan, out)
 	}
 }
 
@@ -1391,6 +1466,9 @@ func (f *fixture) tryGit(args ...string) (string, error) {
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
+
+// foldOrder is the order two branches are cherry-picked in.
+type foldOrder struct{ first, second string }
 
 // pytestFile is a pytest test file that defines one test, as a branch adds it.
 func pytestFile(name string) string { return "def " + name + "():\n    pass\n" }
@@ -1438,24 +1516,24 @@ func TestTwoBranchesThatEachAddATestInOneComponentFoldInEitherOrderWithNoConflic
 	// The old workflow: each branch edits the component file the same way, at the same place.
 	branch("test_b", true)
 	branch("test_c", true)
-	for _, order := range [][2]string{{"test_b", "test_c"}, {"test_c", "test_b"}} {
-		into := "rows_" + order[0] + "_then_" + order[1]
-		out, err := fold(into, order[0], order[1])
+	for _, order := range []foldOrder{{"test_b", "test_c"}, {"test_c", "test_b"}} {
+		into := "rows_" + order.first + "_then_" + order.second
+		out, err := fold(into, order.first, order.second)
 		if err == nil {
-			t.Errorf("with rows, %s then %s folded with no conflict; the contrast proves nothing:\n%s", order[0], order[1], out)
+			t.Errorf("with rows, %s then %s folded with no conflict; the contrast proves nothing:\n%s", order.first, order.second, out)
 			continue
 		}
-		t.Logf("with rows, %s then %s: conflict, as before discovery: %s", order[0], order[1], strings.SplitN(out, "\n", 3)[1])
+		t.Logf("with rows, %s then %s: conflict, as before discovery: %s", order.first, order.second, strings.Split(out, "\n")[1])
 		f.git("cherry-pick", "--abort")
 	}
 	// Discovery: each branch adds only its test file.
 	f.git("branch", "-q", "-D", "test_b", "test_c")
 	branch("test_b", false)
 	branch("test_c", false)
-	for _, order := range [][2]string{{"test_b", "test_c"}, {"test_c", "test_b"}} {
-		into := "norows_" + order[0] + "_then_" + order[1]
-		if out, err := fold(into, order[0], order[1]); err != nil {
-			t.Fatalf("with no rows, %s then %s conflicted: %v\n%s", order[0], order[1], err, out)
+	for _, order := range []foldOrder{{"test_b", "test_c"}, {"test_c", "test_b"}} {
+		into := "norows_" + order.first + "_then_" + order.second
+		if out, err := fold(into, order.first, order.second); err != nil {
+			t.Fatalf("with no rows, %s then %s conflicted: %v\n%s", order.first, order.second, err, out)
 		}
 		code, out, errs := f.run("-n")
 		if code != 0 {
@@ -1470,14 +1548,14 @@ func TestTwoBranchesThatEachAddATestInOneComponentFoldInEitherOrderWithNoConflic
 		if !strings.Contains(plan, "pytest:test_b") || !strings.Contains(plan, "pytest:test_c") {
 			t.Errorf("%s: the plan %q does not name both added tests:\n%s", into, plan, out)
 		}
-		t.Logf("with no rows, %s then %s: folded clean, plan: %s", order[0], order[1], strings.TrimPrefix(plan, "test-changed: "))
+		t.Logf("with no rows, %s then %s: folded clean, plan: %s", order.first, order.second, strings.TrimPrefix(plan, "test-changed: "))
 	}
 }
 
-// A root documentation file selects the documentation checks only, whatever the committed map says of it (nevr-pm's ruling on
-// #2881): docs/a.md has a no-test row, and the run is the documentation checks discovery gives it, not nothing and not the map's
-// other tests. Red first: the map's row alone gives it no test, so the run plans nothing.
-func TestARootDocumentSelectsTheDocumentationChecksOnly(t *testing.T) {
+// A root documentation file selects the documentation checks (#2881): docs/a.md has a no-test row, and the run is the
+// documentation checks discovery gives it, not nothing and not the map's other tests. Red first: the map's row alone gives it no
+// test, so the run plans nothing.
+func TestARootDocumentSelectsTheDocumentationChecks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.write("docs/a.md", "a2\n")
@@ -1493,8 +1571,8 @@ func TestARootDocumentSelectsTheDocumentationChecksOnly(t *testing.T) {
 	if strings.Contains(calls, "gtest") || strings.Contains(calls, "./cmd/x") {
 		t.Errorf("a root document ran tests other than the documentation checks:\n%s", calls)
 	}
-	if !strings.Contains(out, "a root documentation file: the documentation checks only") {
-		t.Errorf("output does not say the path selects the documentation checks only:\n%s", out)
+	if !strings.Contains(out, "a root documentation file: the documentation checks") {
+		t.Errorf("output does not say the path selects the documentation checks:\n%s", out)
 	}
 }
 

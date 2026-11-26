@@ -479,7 +479,7 @@ func TestTheGeneratorWritesNoRowForAFileDiscoveryCovers(t *testing.T) {
 	f.write("docs/adr/0001-x.md", "")
 	f.write("tools/internal/z/z.go", "package z\n")
 	f.write("tools/tests/test_z.py", "def test_z():\n    pass\n")
-	f.write("installer/src/new.rs", "")
+	f.write("tests/system/new_test.go", "")
 	f.track()
 	f.writeMap(t)
 	files, err := testmap.ReadFiles(f.out)
@@ -499,12 +499,12 @@ func TestTheGeneratorWritesNoRowForAFileDiscoveryCovers(t *testing.T) {
 			rows[file] = true
 		}
 	}
-	for _, file := range []string{"docs/adr/0001-x.md", "tools/internal/z/z.go", "tools/tests/test_z.py", "installer/src/new.rs"} {
+	for _, file := range []string{"docs/adr/0001-x.md", "tools/internal/z/z.go", "tools/tests/test_z.py", "tests/system/new_test.go"} {
 		if rows[file] {
 			t.Errorf("the generator wrote a row for %s, which discovery covers", file)
 		}
 	}
-	for _, dir := range []string{"docs/adr", "tools/internal/z", "tools/tests", "installer/src"} {
+	for _, dir := range []string{"docs/adr", "tools/internal/z", "tools/tests", "tests/system"} {
 		for _, c := range tm.Components {
 			if c.Dir == dir {
 				t.Errorf("the generator wrote the component %s, which holds only files discovery covers", dir)

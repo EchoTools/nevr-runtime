@@ -25,8 +25,6 @@ var FixedRules = []FixedRule{
 		Why: "the Go service-contract module that test-service-contracts runs"},
 	{Glob: "tests/vectors/maps/**", Tests: []string{"gtest:test_map_manifest", "gtest:test_map_derive"},
 		Why: "the vectors the map manifest and recipe tests read through NEVR_MAP_VECTORS and NEVR_RECIPE_VECTORS (src/core/maps.cmake)"},
-	{Glob: "installer/**", Tests: []string{"just:test-installer"},
-		Why: "the installer's own tests"},
 	{Glob: "tools/quest_apk_patch_map.tsv", Tests: []string{"pytest:test_quest_apk_patch_map"},
 		Why: "the patch map its pytest reads"},
 	{Glob: "tools/check_quest_social_frames.sh", Tests: []string{"just:test-quest-social"},

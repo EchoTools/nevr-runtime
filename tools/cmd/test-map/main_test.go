@@ -688,6 +688,7 @@ func TestFixedRulesCoverTheirFiles(t *testing.T) {
 		{"src/runtime/tests/targets/test_e.cmake", testmap.BuildTarget},
 		{"src/runtime/host/exports.def", "pe-contract"},
 		{"release-headlines/1.md", "pytest:test_release_train"},
+		{"installer/src/ffi.rs", "just:test-installer"},
 	}
 	for _, c := range cases {
 		m := &mapper{cov: cover{}}

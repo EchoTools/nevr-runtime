@@ -87,7 +87,19 @@ func trackedFiles(root string) ([]string, error) {
 			files = append(files, filepath.ToSlash(f))
 		}
 	}
-	return files, nil
+	return existing(root, files), nil
+}
+
+// existing keeps the files that are there under root. git ls-files lists a file deleted from the working tree and not yet
+// staged, and a submodule's path may be empty; neither has anything to read.
+func existing(root string, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(f))); err == nil {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // goPackageFile reports whether file is a Go source under tools/ outside any testdata directory.

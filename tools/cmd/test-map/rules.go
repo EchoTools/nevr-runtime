@@ -14,8 +14,8 @@ type fixedRule struct {
 }
 
 // fixedRules are the build rows of the coverage a file gets without a reference: the build inputs of CMake, the host, the
-// libovr stub and the scripting host, which a build tree adds ids to. The rules that need no build tree (the suites under tests/
-// and installer/, and the files a named check or test reads) are treetests.FixedRules, which discovery applies as well.
+// libovr stub and the scripting host, which a build tree adds ids to. The rules that need no build tree (the suites under tests/,
+// and the files a named check or test reads) are treetests.FixedRules, which discovery applies as well.
 var fixedRules = []fixedRule{
 	{"CMakeLists.txt", []string{testmap.BuildTarget}, "the top-level build: every shipped artifact depends on it"},
 	{"CMakePresets.json", []string{testmap.BuildTarget}, "the presets every build configures from"},
@@ -35,6 +35,7 @@ var fixedRules = []fixedRule{
 	{"sdk/**/CMakeLists.txt", []string{testmap.BuildTarget}, "a target of the plugin SDK's build"},
 	{"src/libovr-stub/**", []string{testmap.BuildTarget}, "the libovr stub the top-level build adds (its exports.def reaches the link by a flag, not as a ninja input)"},
 	{"src/runtime/host/**", []string{"host-seams", "pe-contract"}, "the host's seams and the PE contract of the built host"},
+	{"installer/**", []string{"just:test-installer"}, "the installer's own tests (the build tree adds the ids of the files the runtime links)"},
 	{"src/scripting/**", []string{"just:test-scripting"}, "the scripting host, built and tested by test-scripting"},
 }
 
