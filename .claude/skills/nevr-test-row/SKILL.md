@@ -1,6 +1,6 @@
 ---
 name: nevr-test-row
-description: Use when a seam adds or changes a GTest, a Go or Python test, or any file the test map must cover. Writes the test so it fails without the change, wires its target where the tree builds it, adds the map rows by hand, and proves it with mutants.
+description: Use when a seam adds or changes a GTest, a Go or Python test, or any file the test map must cover. Writes the test so it fails without the change, wires its target where the tree builds it, adds the map rows by hand where the tree does not already give the file its tests, and proves it with mutants.
 ---
 
 # A test and its rows
@@ -51,6 +51,11 @@ Binaries land in `build/<preset>/bin` (root `CMakeLists.txt`, `CMAKE_RUNTIME_OUT
 
 ## 4. Add the map rows by hand
 
+A Go file under `tools/`, a pytest file in `tools/tests` and a root documentation file (`AGENTS.md`, a Markdown file under
+`docs/`, a skill's `SKILL.md`) need no row: `just test-changed`, `just test-map -check -paths` and the map's coverage test read
+their tests from the tree (`tools/internal/treetests`). Add no row for those files, and leave a row that is already there as it
+is. Every other file gets its rows by hand, as below.
+
 The map is one file per directory, `tools/test_map/components/<dir with / written ~>.jsonl`: a header line
 `{"component":"<dir>","dir":"<dir>"}`, then one row per tracked file, sorted by path. AGENTS.md "Builds" says `just test-map`
 writes the map. A seat with no build trees (a builder) writes only its own rows by hand, and the foreman's or the test
@@ -77,7 +82,7 @@ agent's batch checks them (`go -C tools test ./internal/testmap`).
   unknown kind comes last." So the map's other targets (the names of its `targets` entries, not `build`) rank between
   `build` and `gtest:`, and `go:` comes after `just:`.
 
-`just test-changed` fails on a changed path the map does not cover and names it: that is the check of this step.
+`just test-changed` fails on a changed path the map does not cover, other than the files above, and names it: that is the check of this step.
 
 ## 5. Prove it
 
@@ -98,5 +103,5 @@ Paste the mutants and the timings in the commit message's "Mutants" and "Command
 - [ ] Every literal other than 0 and 1 named; no sleeps; no network.
 - [ ] Numbers in two homes tied by a case; log records read back from what the code wrote.
 - [ ] Target wired by the convention the seam names; justfile and CMakeLists.txt untouched under the combat core.
-- [ ] One map row per new file, by hand, line-exact and sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
+- [ ] One map row per new file the tree does not already cover (not a Go file under `tools/`, a pytest file in `tools/tests` or a root document), by hand, line-exact and sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
 - [ ] One mutant per changed line, each red, quoted; restored tree green; run time quoted.

@@ -68,7 +68,8 @@ skill does not say for a seam.
    (the PC tree, the Quest host and scripting trees, the Android tree), so it is the foreman's or the test agent's. A builder
    writes only its own rows by hand, line-exact (`nevr-test-row`, section 4, says what that means); the batch checks them
    with `go -C tools test ./internal/testmap`. `just test-changed` measures your branch from its nearest base, so a missing
-   row for one of your files fails it, naming the file.
+   row for one of your files fails it, naming the file (not for a Go file under `tools/`, a pytest file in `tools/tests` or a
+   root documentation file: the tree gives those their tests, `nevr-test-row`, section 4).
 7. **Git's `strip` cleanup deletes lines that start with `#`.** The evidence headings start with `##`. Write the
    message to a file and commit with `git commit --cleanup=whitespace -F <file>` (measured: it keeps `##` and `#`
    lines; `--cleanup=strip`, which an editor-typed message gets, deletes them). After any rebase, read the message
@@ -255,7 +256,7 @@ Read the area's entry in the seam list for its own checks. A stack review writes
 - [ ] One mutant per decision line, each killed by a named case; survivors tested or recorded as equivalent; no generic build error counted as a kill (traps 21 to 23); restored tree green.
 - [ ] No trap of the 27 in the diff (grep the diff for `u8path`, `const std::pair<`, `pthread_mutex_lock(`, `{` on a
       move-only type, and for any touched `justfile`, `CMakeLists.txt` or `*.cmake` path outside a dispatched build-config seam and outside the two combat fragments ADR 0050 section 10 names).
-- [ ] Map rows added by hand, line-exact, for each new file; `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
+- [ ] Map rows added by hand, line-exact, for each new file the tree does not already cover (`nevr-test-row`, section 4); `just test-map -check -paths <your files>` run and its output quoted (`nevr-test-row`, section 4); the full `just test-map` is left to the seat that has the build trees.
 - [ ] A language-standard or shared-header change: every tree of trap 18 built, or named with its reason.
 - [ ] Quick check run once on the tip, output quoted.
 - [ ] Commit identity verified; the pre-gate `build/go-tools/commit-evidence -rev HEAD` exits 0 on the tip before the ready
