@@ -27,8 +27,14 @@ if ! command -v go >/dev/null 2>&1; then
     exit 1
 fi
 mkdir -p "$out_dir"
-if ! go -C "$tools" build -trimpath -o "$bin" ./cmd/quest-keystore; then
+# Build beside the binary and rename the result into place: go build writes its -o file in place, and a rewrite of a binary
+# another process is running fails with "Text file busy" (or leaves it missing for a moment). The rename gives every call a
+# new file; the binary a running process holds is never written.
+tmp="$bin.new.$$"
+if ! go -C "$tools" build -trimpath -o "$tmp" ./cmd/quest-keystore; then
+    rm -f -- "$tmp"
     printf 'ERROR: tools/cmd/quest-keystore does not build, so the Quest keystore cannot be used\n' >&2
     exit 1
 fi
+mv -f -- "$tmp" "$bin"
 exec "$bin" "$@"
