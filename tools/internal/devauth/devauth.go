@@ -1,6 +1,6 @@
 // Package devauth authorises a headset's 4-character device code through a signed-in browser (#1202).
 //
-// It drives the page https://echovrce.com/device over the Chrome DevTools Protocol
+// It opens a tab of its own at the page https://echovrce.com/device, drives that tab over the Chrome DevTools Protocol
 // (https://chromedevtools.github.io/devtools-protocol/): Runtime.evaluate to find the four one-character boxes and the
 // "Authorize Device" button, Input.insertText to type each character into the focused box. The page sends its own verify
 // request with its own session: this package never reads, holds, prints or stores a token, and never calls the endpoint.
@@ -26,6 +26,7 @@ const (
 	// PageHost and PagePath name the only tab that is touched.
 	PageHost = "echovrce.com"
 	PagePath = "/device"
+	PageURL  = "https://" + PageHost + PagePath
 	// CodeLen is the length of a device code; BoxSelector finds its boxes.
 	CodeLen     = 4
 	BoxSelector = "input[type=text]"
@@ -39,14 +40,33 @@ const (
 	CallTimeout = 20 * time.Second
 	// MaxResultLines caps the page lines returned.
 	MaxResultLines = 12
+	// LoadDelay is the default wait between two counts of the page's boxes while the new tab loads; LoadAttempts is how many counts
+	// are made before the page is refused.
+	LoadDelay    = 500 * time.Millisecond
+	LoadAttempts = 20
+	// OpenTimeout bounds the request that opens the tab; CloseTimeout bounds the request that closes it. Both run on a context that
+	// ignores the call's cancel, so a tab the browser has opened is never left without a close.
+	OpenTimeout  = 5 * time.Second
+	CloseTimeout = 5 * time.Second
+	// debuggerPathPrefix starts the debugger path of a page tab; the tab id follows it.
+	debuggerPathPrefix = "/devtools/page/"
+	// newTabPath and closeTabPath are the browser's devtools http endpoints that open and close one tab; a Chromium-family browser
+	// accepts PUT for the first and GET for the second. No endpoint that lists the browser's tabs is ever called.
+	newTabPath   = "/json/new"
+	closeTabPath = "/json/close/"
 )
 
 // codeRe is the shape of a device code: four letters or digits.
 var codeRe = regexp.MustCompile(`^[A-Za-z0-9]{4}$`)
 
-// Result is what one call saw.
+// tabIDRe is the shape of a devtools target id: the id is put into a request path, so nothing else is allowed.
+var tabIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// Result is what one call saw. TargetID is the id of the tab this call opened, and Closed says whether it closed that tab.
 type Result struct {
 	Target   string        `json:"target"`
+	TargetID string        `json:"target_id"`
+	Closed   bool          `json:"tab_closed"`
 	Lines    []string      `json:"lines"`
 	Outcome  string        `json:"outcome"`
 	Latency  time.Duration `json:"-"`
@@ -77,28 +97,82 @@ func Classify(lines []string) string {
 // ValidCode reports whether code has the shape of a device code.
 func ValidCode(code string) bool { return codeRe.MatchString(code) }
 
-type tab struct {
+// newTab is the browser's answer to the request that opens one tab.
+type newTab struct {
+	ID  string `json:"id"`
 	URL string `json:"url"`
 	WS  string `json:"webSocketDebuggerUrl"`
 	Typ string `json:"type"`
 }
 
-// PickTab returns the debugger url of the one page at https://echovrce.com/device from a /json/list body.
-func PickTab(list []byte) (target, wsURL string, err error) {
-	var tabs []tab
-	if err := json.Unmarshal(list, &tabs); err != nil {
-		return "", "", err
+// isDevicePage reports whether raw is the device page: https, the page host, the page path (a trailing slash allowed).
+func isDevicePage(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host == PageHost && strings.TrimRight(u.Path, "/") == PagePath
+}
+
+// devtoolsRequest makes one request of the browser's devtools http endpoint and returns the status and the body.
+func devtoolsRequest(ctx context.Context, method, cdpAddr, path string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+cdpAddr+path, nil)
+	if err != nil {
+		return 0, nil, err
 	}
-	for _, t := range tabs {
-		u, err := url.Parse(t.URL)
-		if err != nil || t.Typ != "page" {
-			continue
-		}
-		if u.Scheme == "https" && u.Host == PageHost && strings.TrimRight(u.Path, "/") == PagePath && t.WS != "" {
-			return t.URL, t.WS, nil
-		}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("devtools endpoint %s: %w (start the browser with --remote-debugging-port)", cdpAddr, err)
 	}
-	return "", "", fmt.Errorf("no open tab at https://%s%s (is the browser signed in with the device page open?)", PageHost, PagePath)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFrameBytes))
+	return resp.StatusCode, body, err
+}
+
+// debuggerIsFor reports whether wsURL is the debugger address of the page tab with this id on a ws:// url: the tool connects
+// only to the tab it opened.
+func debuggerIsFor(wsURL, id string) bool {
+	u, err := url.Parse(wsURL)
+	return err == nil && u.Scheme == "ws" && u.Path == debuggerPathPrefix+id
+}
+
+// openTab opens one new tab at the device page and returns it. It never lists the browser's tabs, so it reads nothing of the
+// others. The request runs on a context that ignores the caller's cancel (with OpenTimeout), so a cancel cannot leave the
+// browser with an opened tab the tool never learned the id of. When the browser answered with a tab that is not a page at the
+// device address, or whose debugger address is not its own, the tab is still returned (with its id) together with the error, so
+// the caller closes it; an answer with no usable id names no tab to close, and none is returned.
+func openTab(parent context.Context, cdpAddr string) (newTab, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), OpenTimeout)
+	defer cancel()
+	status, body, err := devtoolsRequest(ctx, http.MethodPut, cdpAddr, newTabPath+"?"+PageURL)
+	if err != nil {
+		return newTab{}, err
+	}
+	if status != http.StatusOK {
+		return newTab{}, fmt.Errorf("devtools endpoint %s refused to open a tab: status %d", cdpAddr, status)
+	}
+	var t newTab
+	if err := json.Unmarshal(body, &t); err != nil {
+		return newTab{}, fmt.Errorf("devtools endpoint %s: the new tab's answer is not json: %w", cdpAddr, err)
+	}
+	if !tabIDRe.MatchString(t.ID) {
+		return newTab{}, fmt.Errorf("devtools endpoint %s: the new tab has no usable id", cdpAddr)
+	}
+	if t.Typ != "page" || !isDevicePage(t.URL) || !debuggerIsFor(t.WS, t.ID) {
+		return t, fmt.Errorf("the new tab is not the device page (type %q, url %q)", t.Typ, t.URL)
+	}
+	return t, nil
+}
+
+// closeTab closes the tab with this id, on a context of its own so a call that was cancelled still closes its tab.
+func closeTab(parent context.Context, cdpAddr, id string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), CloseTimeout)
+	defer cancel()
+	status, _, err := devtoolsRequest(ctx, http.MethodGet, cdpAddr, closeTabPath+id)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("devtools endpoint %s refused to close tab %s: status %d", cdpAddr, id, status)
+	}
+	return nil
 }
 
 type cdp struct {
@@ -159,15 +233,19 @@ const (
 	jsLinesHead = `document.body.innerText.split('\n').filter(l=>/author|invalid|expired|success|error|fail|code|device/i.test(l)).slice(0,`
 )
 
-// Options are the delays of one call: the pause after each typed character and the wait after the click. DefaultOptions is the
+// Options are the delays of one call: the pause after each typed character, the wait after the click and the wait between two
+// counts of the page's boxes while it loads. DefaultOptions is the
 // production value; a test passes zero delays.
 type Options struct {
 	KeyDelay    time.Duration
 	SettleDelay time.Duration
+	LoadDelay   time.Duration
 }
 
 // DefaultOptions is what the command uses.
-func DefaultOptions() Options { return Options{KeyDelay: KeyDelay, SettleDelay: SettleDelay} }
+func DefaultOptions() Options {
+	return Options{KeyDelay: KeyDelay, SettleDelay: SettleDelay, LoadDelay: LoadDelay}
+}
 
 // pause waits d, or until ctx ends.
 func pause(ctx context.Context, d time.Duration) error {
@@ -184,34 +262,27 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Authorize types code into the device page at cdpAddr (host:port), presses its button and returns what the page shows.
-func Authorize(ctx context.Context, cdpAddr, code string, opt Options) (Result, error) {
+// Authorize opens a tab of its own at the device page of the browser at cdpAddr (host:port), types code into it, presses its
+// button, returns what the page shows and closes the tab. It touches no other tab and never lists them.
+func Authorize(parent context.Context, cdpAddr, code string, opt Options) (res Result, err error) {
 	start := time.Now()
-	var res Result
 	if !ValidCode(code) {
 		return res, fmt.Errorf("code %q is not %d letters or digits", code, CodeLen)
 	}
-	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	ctx, cancel := context.WithTimeout(parent, CallTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+cdpAddr+"/json/list", nil)
+	tab, err := openTab(ctx, cdpAddr)
+	if tab.ID != "" {
+		res.Target, res.TargetID = tab.URL, tab.ID
+		defer func() { res.Closed = closeTab(parent, cdpAddr, tab.ID) == nil }()
+	}
 	if err != nil {
 		return res, err
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return res, fmt.Errorf("devtools endpoint %s: %w (start the browser with --remote-debugging-port)", cdpAddr, err)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFrameBytes))
-	resp.Body.Close()
-	if err != nil {
+	if err := ctx.Err(); err != nil { // the call ended while the tab opened: the deferred close above still runs
 		return res, err
 	}
-	target, wsURL, err := PickTab(body)
-	if err != nil {
-		return res, err
-	}
-	res.Target = target
-	w, err := dialWS(wsURL)
+	w, err := dialWS(tab.WS)
 	if err != nil {
 		return res, err
 	}
@@ -220,12 +291,21 @@ func Authorize(ctx context.Context, cdpAddr, code string, opt Options) (Result, 
 		w.setDeadline(dl)
 	}
 	c := &cdp{w: w}
+	// A new tab shows no boxes until the page has loaded: count them until there are four or the tries are used.
 	var n int
-	if err := c.eval(jsCount, &n); err != nil {
-		return res, err
+	for try := 0; try < LoadAttempts; try++ {
+		if err := c.eval(jsCount, &n); err != nil {
+			return res, err
+		}
+		if n == CodeLen || try == LoadAttempts-1 { // no wait after the last count
+			break
+		}
+		if err := pause(ctx, opt.LoadDelay); err != nil {
+			return res, err
+		}
 	}
 	if n != CodeLen {
-		return res, fmt.Errorf("the page has %d boxes, expected %d", n, CodeLen)
+		return res, fmt.Errorf("the page has %d boxes after %d counts, expected %d", n, LoadAttempts, CodeLen)
 	}
 	for k, ch := range code {
 		if err := c.eval(fmt.Sprintf(`document.querySelectorAll('%s')[%d].focus()`, BoxSelector, k), nil); err != nil {

@@ -52,7 +52,7 @@ func authRun(t *testing.T, args []string, res devauth.Result, err error) (code i
 
 func TestAuthRunsTheBrowserStepWithTheCodeTheAddressAndTheProductionDelays(t *testing.T) {
 	t.Parallel()
-	res := devauth.Result{Target: "https://echovrce.com/device", Lines: []string{"Device authorized"}, Outcome: devauth.OutcomeSuccess}
+	res := devauth.Result{Target: "https://echovrce.com/device", TargetID: "TAB-9", Closed: true, Lines: []string{"Device authorized"}, Outcome: devauth.OutcomeSuccess}
 	code, stdout, _, logs, got := authRun(t, []string{"--code", authCode}, res, nil)
 	if code != exitDone {
 		t.Errorf("exit %d, want %d", code, exitDone)
@@ -63,7 +63,7 @@ func TestAuthRunsTheBrowserStepWithTheCodeTheAddressAndTheProductionDelays(t *te
 	if !strings.Contains(stdout, "page: Device authorized") {
 		t.Errorf("the page's lines are not printed: %q", stdout)
 	}
-	for _, want := range []string{`"msg":"device_auth"`, `"who":"who-ran-it"`, `"code":"ABCD"`, `"target":"https://echovrce.com/device"`, `"outcome":"success"`, `"latency_ms"`} {
+	for _, want := range []string{`"msg":"device_auth"`, `"who":"who-ran-it"`, `"code":"ABCD"`, `"target":"https://echovrce.com/device"`, `"outcome":"success"`, `"target_id":"TAB-9"`, `"tab_closed":true`, `"latency_ms"`} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("the log line lacks %s:\n%s", want, logs)
 		}
@@ -138,5 +138,17 @@ func TestAuthWithNoBrowserFailsAndLogsTheCall(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(logs), "bearer") || strings.Contains(strings.ToLower(logs), "token") {
 		t.Errorf("the log mentions a token:\n%s", logs)
+	}
+}
+
+func TestAuthLogsTheTabItOpenedEvenWhenTheCallFails(t *testing.T) {
+	t.Parallel()
+	// A failed call still names the tab it opened and says whether it was closed, so the owner's browser can be audited.
+	res := devauth.Result{Target: "https://echovrce.com/device", TargetID: "TAB-7", Closed: false}
+	_, _, _, logs, _ := authRun(t, []string{"--code", authCode}, res, errors.New("the page has 3 boxes"))
+	for _, want := range []string{`"target_id":"TAB-7"`, `"tab_closed":false`, `"outcome":"error"`} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("the log line lacks %s:\n%s", want, logs)
+		}
 	}
 }

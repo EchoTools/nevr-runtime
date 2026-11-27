@@ -78,12 +78,15 @@ Not established:
 
 ## Device codes through the browser
 
-`quest-run auth --code ABCD [--cdp 127.0.0.1:9222]` types the four characters into the boxes of the signed-in page
-`https://echovrce.com/device` of a Chrome-family browser started with a remote-debugging port, presses its "Authorize Device"
-button and reads the page's text. It drives only that tab, with `Runtime.evaluate` and `Input.insertText`; the page sends its own
-request with its own session, so the tool never reads, prints, logs or stores a token. One `device_auth` line is logged per call:
-who, the code, the tab, the outcome and the latency. The exit code is 0 only for a recorded success text, and none is recorded
-yet (below), so every real outcome exits 1 today: a failure text prints as `failed`, anything else as `unknown`.
+`quest-run auth --code ABCD [--cdp 127.0.0.1:9222]` opens a tab of its own at `https://echovrce.com/device` in a Chrome-family
+browser that is signed in and was started with a remote-debugging port (`PUT /json/new`), waits for the page's four boxes, types
+the four characters into them, presses its "Authorize Device" button, reads the page's text and closes its tab
+(`GET /json/close/<id>`, also after a failure or a cancel, once the browser has named the tab with a usable id). It drives only that tab, with `Runtime.evaluate` and
+`Input.insertText`, and it never asks the browser for its list of tabs, so the other tabs are neither listed nor touched; the page
+sends its own request with its own session, so the tool never reads, prints, logs or stores a token. One `device_auth` line is
+logged per call: who, the code, the tab's address and id, whether it was closed, the outcome and the latency. The exit code is 0
+only for a recorded success text, and none is recorded yet (below), so every real outcome exits 1 today: a failure text prints
+as `failed`, anything else as `unknown`.
 
 KNOWN-WRONG #1202: `auth` has been run only against a fake devtools page. It has not been run against a real browser or a real
 code, and the page's success text is not recorded, so a real success reads as an unknown outcome and exits 1 until that text is
