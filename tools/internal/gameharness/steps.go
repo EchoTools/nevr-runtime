@@ -45,10 +45,12 @@ func (r *run) copyInstall() error {
 		return failf("resolving the install: %v", err)
 	}
 	skip := map[string]bool{prefixName: true}
-	size, err := treeSize(src, skip)
+	unreadable := &unreadableSkips{allowed: map[string]bool{installLocalDir: true}}
+	size, err := treeSize(src, skip, unreadable)
 	if err != nil {
 		return failf("measuring the install: %v", err)
 	}
+	r.recordSkips(unreadable)
 	free, err := r.cfg.FreeBytes(r.cfg.WorkRoot)
 	if err != nil {
 		return failf("free space of %s: %v", r.cfg.WorkRoot, err)
@@ -60,7 +62,9 @@ func (r *run) copyInstall() error {
 	if err := os.MkdirAll(r.cfg.CopyRoot(), dirMode); err != nil {
 		return failf("making the run directory: %v", err)
 	}
-	if err := copyTree(src, dst, skip); err != nil {
+	err = copyTree(src, dst, skip, unreadable)
+	r.recordSkips(unreadable)
+	if err != nil {
 		return failf("copying the install: %v", err)
 	}
 	for _, from := range []string{r.cfg.Install, src} {
@@ -90,6 +94,14 @@ func (r *run) copyInstall() error {
 	return nil
 }
 
+// recordSkips puts each path the copy left out, because this account cannot read it, in the result and the run record, once.
+func (r *run) recordSkips(u *unreadableSkips) {
+	for _, p := range u.skipped[len(r.res.Skipped):] {
+		r.res.Skipped = append(r.res.Skipped, p)
+		r.emit(Event{Step: r.cur.Name, Phase: PhaseSkip, Detail: "left out of the copy, this account cannot read it: " + p})
+	}
+}
+
 // 3. Prefix: the template into the copy, or a fresh prefix made with wineboot -i when no template is set; then its sign-ins and
 // config removed, its home links emptied, then run-copy.
 func (r *run) prefix() error {
@@ -103,7 +115,7 @@ func (r *run) prefix() error {
 		if err != nil {
 			return failf("resolving the prefix template: %v", err)
 		}
-		if err := copyTree(template, r.cfg.prefixOfCopy(), nil); err != nil {
+		if err := copyTree(template, r.cfg.prefixOfCopy(), nil, nil); err != nil {
 			return failf("copying the prefix template: %v", err)
 		}
 		from = append(from, r.cfg.PrefixTemplate)
@@ -332,7 +344,7 @@ func (r *run) record() error {
 	}
 	r14 := filepath.Join(game, "_local", "r14logs")
 	if st, err := os.Stat(r14); err == nil && st.IsDir() {
-		if err := copyTree(r14, filepath.Join(out, "r14logs"), nil); err != nil {
+		if err := copyTree(r14, filepath.Join(out, "r14logs"), nil, nil); err != nil {
 			return failf("copying r14logs out: %v", err)
 		}
 	}

@@ -59,6 +59,7 @@ type Event struct {
 const (
 	PhaseStart = "start"
 	PhaseEnd   = "end"
+	PhaseSkip  = "skip" // a path the copy left out, which this account cannot read
 )
 
 // StepResult is the record of one step.
@@ -90,6 +91,8 @@ type Result struct {
 	SignInKept string `json:"sign_in_kept,omitempty"`
 	// RecordError is the first error the run record returned; the run is red at the step that was running.
 	RecordError string `json:"record_error,omitempty"`
+	// Skipped are the install's paths the copy left out because this account cannot read them; only installLocalDir may be.
+	Skipped []string `json:"skipped,omitempty"`
 	// ConsoleLog is the game's console log, the path the launcher printed.
 	ConsoleLog string `json:"console_log,omitempty"`
 	// LauncherLog is the file the launcher's standard output and error went to, when it started.

@@ -13,6 +13,12 @@ import (
 	"github.com/EchoTools/nevr-runtime/tools/internal/linkreach"
 )
 
+// access(2) modes the unreadable check asks for.
+const (
+	accessRead   = 0o4
+	accessSearch = 0o1
+)
+
 // Modes of what the lifecycle makes.
 const (
 	dirMode      = 0o700
@@ -22,10 +28,39 @@ const (
 	signInPrefix = ".credentials.json"
 )
 
+// unreadableSkips names the paths a walk may leave out when this account cannot read them, and records each one it left out. A
+// nil one allows none: every unreadable path fails the walk, naming it.
+type unreadableSkips struct {
+	allowed map[string]bool // relative names, with / separators
+	skipped []string        // absolute paths, in the order they were first left out
+}
+
+// skips reports whether the entry at p, rel from the walk's root, is an allowed path this account cannot read, and records it.
+func (u *unreadableSkips) skips(rel, p string, d fs.DirEntry) bool {
+	if u == nil || !u.allowed[rel] {
+		return false
+	}
+	mode := uint32(accessRead)
+	if d.IsDir() {
+		mode |= accessSearch
+	}
+	if syscall.Access(p, mode) == nil {
+		return false
+	}
+	for _, s := range u.skipped {
+		if s == p {
+			return true
+		}
+	}
+	u.skipped = append(u.skipped, p)
+	return true
+}
+
 // copyTree copies src to dst: directories, regular files with their mode, and symbolic links as links (never followed). A path
-// whose relative name (from src) is in skip is left out with everything under it. dst must not exist. Any other kind of file is
-// an error.
-func copyTree(src, dst string, skip map[string]bool) error {
+// whose relative name (from src) is in skip is left out with everything under it, and so is one unreadable allows that this
+// account cannot read. dst must not exist. Any other kind of file, and any other path that cannot be read, is an error that names
+// it.
+func copyTree(src, dst string, skip map[string]bool, unreadable *unreadableSkips) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -34,7 +69,7 @@ func copyTree(src, dst string, skip map[string]bool) error {
 		if err != nil {
 			return err
 		}
-		if skip[filepath.ToSlash(rel)] {
+		if skip[filepath.ToSlash(rel)] || unreadable.skips(filepath.ToSlash(rel), p, d) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -83,15 +118,16 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 	return out.Close()
 }
 
-// treeSize is the bytes of the regular files under root, not counting the paths in skip (relative to root).
-func treeSize(root string, skip map[string]bool) (int64, error) {
+// treeSize is the bytes of the regular files under root, not counting the paths in skip (relative to root) nor an unreadable path
+// that unreadable allows (recorded there).
+func treeSize(root string, skip map[string]bool, unreadable *unreadableSkips) (int64, error) {
 	var total int64
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		if skip[filepath.ToSlash(rel)] {
+		if skip[filepath.ToSlash(rel)] || unreadable.skips(filepath.ToSlash(rel), p, d) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

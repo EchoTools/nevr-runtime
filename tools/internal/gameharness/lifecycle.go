@@ -28,8 +28,11 @@ const (
 	evidenceName       = "evidence"
 	runCopyBase        = "game"
 	launcherLogName    = "launcher.log"
-	wineDebugOff       = "WINEDEBUG=-all"
-	procRoot           = "/proc"
+	// installLocalDir is the one install path the copy may leave out when this account cannot read it: a folder the owner's
+	// account keeps at mode 0700 on the owner's install. Any other path this account cannot read fails the copy.
+	installLocalDir = "bin/win10/_local"
+	wineDebugOff    = "WINEDEBUG=-all"
+	procRoot        = "/proc"
 )
 
 // accountName is what an account name may be: the form tools/lib/game_install.sh creds_store_file accepts.

@@ -1381,7 +1381,7 @@ func TestTreeSizeCountsWhatFollowsASkippedFile(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "a-skipped"), "ignored", testFileMode)
 	write(t, filepath.Join(root, "b-counted"), "12345", testFileMode)
-	got, err := treeSize(root, map[string]bool{"a-skipped": true})
+	got, err := treeSize(root, map[string]bool{"a-skipped": true}, nil)
 	if err != nil || got != int64(len("12345")) {
 		t.Fatalf("treeSize = %d, %v: want %d", got, err, len("12345"))
 	}
