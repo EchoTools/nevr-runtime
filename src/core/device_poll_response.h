@@ -38,8 +38,8 @@ struct DevicePollResponse {
 /// "expired", "verified"). Anything else is treated as pending and reported.
 bool IsKnownPollStatus(std::string_view status);
 
-/// At most `max_chars` of a poll body for a log line, as the server sent it (the code and any tokens included, #2244),
-/// control characters shown as '.' so one body is one line.
+/// At most `max_chars` of a poll body for a log line, as the server sent it, control characters shown as '.' so one body is
+/// one line. The poll line writes this for every answer except a verified one, which carries its body's credential (#2927).
 std::string PollBodyPrefix(std::string_view body, std::size_t max_chars = 1024);
 
 DevicePollResponse ParseDevicePollResponse(std::string_view response);

@@ -463,6 +463,19 @@ nevr_token_auth::DevicePollResponse Poll(nevr_token_auth::DevicePollStatus s) {
   return r;
 }
 
+TEST(flow_poll_line_logs_no_answer_body_on_a_verified_answer) {
+  FlowRig rig;
+  nevr_token_auth::DevicePollResponse verified = Poll(nevr_token_auth::DevicePollStatus::Verified);
+  verified.http_code = 200;
+  verified.body_prefix = "{\"status\":\"verified\",\"value\":\"SENTINELBODY0001\"}";
+  rig.polls = {verified};
+  const DeviceFlowResult r = RunDeviceCodeFlow(rig.Ops(), "https://x/device");
+  CHECK(r.verified);
+  const std::string log = rig.log.All();
+  CHECK(log.find("poll #1 http=200 status=verified") != std::string::npos);  // the status and the HTTP code are logged
+  CHECK(log.find("SENTINELBODY0001") == std::string::npos);                    // the answer's body is not
+}
+
 TEST(flow_says_code_shown_when_the_platform_never_opens_a_browser) {
   FlowRig rig;
   rig.code_only = true;
@@ -671,9 +684,10 @@ TEST(session_device_login_succeeds_publishes_the_token_and_persists_only_the_ref
   CHECK(presenter.cleared.load() >= 1);
   CHECK_EQ(http.Count("poll"), 3);
   const std::string all = log.All();
-  CHECK(all.find("?code=DEVCODE") != std::string::npos);  // the code is in the log, and so are the tokens (#2244)
-  CHECK(all.find("rt-dev") != std::string::npos);
-  CHECK(all.find("eyJ") != std::string::npos);
+  CHECK(all.find("?code=DEVCODE") != std::string::npos);  // the development configuration logs the code (#2927)
+  // A verified answer's body is not logged: an earlier design logged it (#2244); the poll line carries the status only.
+  CHECK(all.find("rt-dev") == std::string::npos);
+  CHECK(all.find("eyJ") == std::string::npos);
   CHECK(all.find("http_key") == std::string::npos);
   // The per-poll line says what the server answered (#397): HTTP code, parsed status, never "none".
   CHECK(all.find("poll #1 http=200 status=pending server_status=\"pending\"") != std::string::npos);

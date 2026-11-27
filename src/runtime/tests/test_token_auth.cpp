@@ -935,7 +935,7 @@ TEST(DeviceAuthFlow, ATransportFailureIsLoggedAsHttpNoneNotSilence) {
   EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "unknown status")) << "an error is not an unknown status";
 }
 
-// #2244: the poll body is logged as the server sent it, the code and any tokens included. Control characters become '.'
+// The poll body is logged as the server sent it for every answer but a verified one (#2927). Control characters become '.'
 // so one body is one line; the cap is the log line's own.
 TEST(PollBodyPrefix, IsTheBodyAsSentCappedAtTheLineLength) {
   EXPECT_EQ(nevr_token_auth::PollBodyPrefix("{\"code\":\"SECRET-1\",\"status\":\"x\"}"),
