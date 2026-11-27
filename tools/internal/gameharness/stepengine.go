@@ -152,6 +152,7 @@ func RunSteps(sc Scenario, env StepEnv) ([]StepOutcome, bool) {
 			env.Progress(i, s)
 		}
 		start := env.Clock.Now()
+		e.timedOut = false // each step's own: a timed-out step ends the run, so this only guards a caller that keeps going
 		detail, err := e.do(s)
 		o := StepOutcome{Name: s.Name, Result: StepPass, Detail: detail,
 			Seconds: roundSeconds(env.Clock.Now().Sub(start))}
@@ -216,7 +217,7 @@ func classifyTimeout(text string) string {
 			continue
 		}
 		changed, ok := lineTime(lines[i])
-		if !ok || !haveLast {
+		if !ok { // a state line with a timestamp is itself a timestamped line, so the last one is known
 			return fmt.Sprintf("last state %s; the console carries no timestamps to tell a stall from a slow load", m[1])
 		}
 		if last.Sub(changed) <= stallWindow {
