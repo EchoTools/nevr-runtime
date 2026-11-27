@@ -101,12 +101,19 @@ private:
     std::atomic<uint32_t> suppressed_{0};
 };
 
-// #2671: the names the CDN served this session (the read path notes each one it serves; a name past the registry's slots is not
-// noted). CdnServedFailureLine returns the line this runtime writes for the game's "Failed to serialize resource (type: 'T', name:
-// 'N')" line when N is a name the CDN served, and "" for any other game line. The observer never calls the game's logger.
+// #2671, #2877: the names the CDN served this session (the read path notes each one it serves; a name past the registry's slots is not
+// noted). The game's failure line for a served name, in either of its two texts ("Failed to serialize resource (type: 'T', name: 'N')"
+// or "Failed loading resource T:N"), is answered by CdnServedFailureLines; any other game line is answered with nothing. The observer
+// never calls the game's logger.
 void NoteCdnServed(uint64_t name) noexcept;
 bool CdnServedName(uint64_t name) noexcept;
+// The lines of one failure, from one snapshot of the name's record: the cdn_served_failed header, then one cdn_served_read line for each
+// type of the name that was read, in the order each was first read, with that type's reads at index 0 and index 1. Empty when the line
+// is not the failure of a served name. The observer writes these lines.
+std::vector<std::string> CdnServedFailureLines(const char* game_line);
+// Each part of CdnServedFailureLines on its own: the header, and the read lines. Each takes its own snapshot.
 std::string CdnServedFailureLine(const char* game_line);
+std::vector<std::string> CdnServedReadLines(const char* game_line);
 
 #ifdef NEVR_TEST_HOOKS
 // Test-only: installs one hook the way the engine hooks are installed, through PatchDetour, so HookGuard records it

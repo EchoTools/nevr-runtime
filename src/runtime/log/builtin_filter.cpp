@@ -66,7 +66,7 @@
 #include "nevr/pc/address_registry.h"
 #include "nevr/pc/nevr_common.h"
 #include "nevr/yaml_config.h"
-#include "runtime/patch/plugin_assets.h"  // #2671: CdnServedFailureLine, the game's failure line for a name the CDN served
+#include "runtime/patch/plugin_assets.h"  // #2671, #2877: CdnServedFailureLines, the game's failure lines for a name the CDN served
 
 /* ------------------------------------------------------------------ */
 /* Log levels (from CLog.h ELogLevel)                                  */
@@ -829,12 +829,13 @@ static DWORD WINAPI GpuHungDialogThread(LPVOID text) {
 }
 #endif
 
-/* #2671: the game's "Failed to serialize resource" line for a name this runtime served from the CDN. The line is written by EmitLine, as
+/* #2671, #2877: the game's failure line for a name this runtime served from the CDN, in either of its two texts ("Failed to serialize
+ * resource" and "Failed loading resource"). The header and the read lines are one snapshot. The lines are written by EmitLine, as
  * ObserveGpuHung's are: the game's logger is not called from inside its own log hook. */
 static void ObserveCdnServedFailure(const char* line) {
-    const std::string written = nevr::assets::CdnServedFailureLine(line);
-    if (written.empty()) return;
-    EmitLine(LOG_LEVEL_WARNING, written.c_str(), static_cast<int>(written.size()));
+    for (const std::string& written : nevr::assets::CdnServedFailureLines(line)) {
+        EmitLine(LOG_LEVEL_WARNING, written.c_str(), static_cast<int>(written.size()));
+    }
 }
 
 static void ObserveGpuHung(const char* line) {

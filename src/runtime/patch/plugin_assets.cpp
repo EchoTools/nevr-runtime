@@ -23,6 +23,7 @@
 #include <mutex>
 #include <set>
 #include <unordered_map>
+#include <vector>
 #include <utility>
 
 #include <winsock2.h>
@@ -114,7 +115,7 @@ nevr_cdn::Resolver& CdnResolver() noexcept {
 std::atomic<bool> g_cdnServedSaid{false};
 
 // #2671: the CDN read log and the served-name registry. A read of a CDN-held name is one INFO line, bounded per process by the
-// budget; the failure line for a served name is CdnServedFailureLine's, which builtin_filter.cpp emits. The served names are a map
+// budget; the failure lines for a served name are CdnServedFailureLines's, which builtin_filter.cpp emits. The served names are a map
 // under a mutex: a new name allocates once, and a read takes the lock to note or look up its name.
 // The read log is bounded per process: kCdnReadLogLimit lines, then one Info line says the limit was reached. The volume is fixed, so
 // the lines are Info (the logging standard's tie-break: when in doubt, one level higher). DEBUG is off at the default level, so a
@@ -129,21 +130,24 @@ constexpr int kHexLetterBase = 10;
 // The resolver's record of each texture name in this process: whether the CDN answered a read of it, and the last read at each of its two
 // indexes (index 0 and index 1), so a failure line can name them without a per-read line past the log's bound. A map from name to its
 // record. Its entries are the names of the sets published in this process (a stock read of a name a published set holds makes one
-// too), with a fixed two slots each, so no literal caps it. A slot is per name, not per type: it holds the last read of any type of the
-// name, and says which type that was.
+// too). Each name holds the reads of each of its types, two slots each (index 0 and index 1); no literal caps the names or the types.
 constexpr std::size_t kReadSlots = 2;
 struct ReadSlot {
     bool seen = false;
-    uint64_t type = 0;
     unsigned long thread_id = 0;
     const char* pin = "none";
     const char* source = "none";
     bool stock = false;
     uint32_t bytes = 0;
 };
-struct ServedName {
-    bool served = false;  // a read of this name was answered from the CDN's set
+// The last read of one type of a name, at index 0 and at index 1.
+struct TypeReads {
+    uint64_t type = 0;
     ReadSlot slots[kReadSlots];
+};
+struct ServedName {
+    bool served = false;           // a read of this name was answered from the CDN's set
+    std::vector<TypeReads> types;  // the types of this name that were read, in the order each was first read
 };
 std::mutex g_servedMutex;
 std::unordered_map<uint64_t, ServedName> g_servedNames;
@@ -177,14 +181,26 @@ bool ParseHexName(const std::string& text, uint64_t* value) noexcept {
     return true;
 }
 
-// Keeps the read as the last one at its index for its name. Only indexes 0 and 1 are kept (a texture's two reads); other indexes
-// are not. Not bounded by the log's budget: the failure line reads these records, and a failed read may be past the budget.
+// Keeps the read as the last one at its index, for its type and its name. Only indexes 0 and 1 are kept (a texture's two reads);
+// other indexes are not. Not bounded by the log's budget: a failure line reads these records, and a failed read may be past the budget.
 void RecordReadSlot(uint64_t nameKey, uint64_t index, const CdnReadRecord& record) {
     if (nameKey == 0 || index >= kReadSlots) return;
     std::lock_guard<std::mutex> lock(g_servedMutex);
-    ReadSlot& slot = g_servedNames[nameKey].slots[index];
+    ServedName& name = g_servedNames[nameKey];
+    TypeReads* reads = nullptr;
+    for (TypeReads& candidate : name.types) {
+        if (candidate.type == record.type) {
+            reads = &candidate;
+            break;
+        }
+    }
+    if (reads == nullptr) {
+        name.types.push_back(TypeReads{});
+        reads = &name.types.back();
+        reads->type = record.type;
+    }
+    ReadSlot& slot = reads->slots[index];
     slot.seen = true;
-    slot.type = record.type;
     slot.thread_id = record.thread_id;
     slot.pin = record.pin;
     slot.source = record.source;
@@ -496,49 +512,110 @@ std::string Hex64(uint64_t value) {
     return text;
 }
 
-// One index's read fields for the failure line: its type key, the thread, the pin, the copy that answered, the answer and the bytes.
+// The fields of one index's read, for a cdn_served_read line: the thread, the pin, the copy that answered, the answer and the bytes.
 // An index that was never read is named none, with bytes 0.
 std::string SlotFields(std::size_t index, const ReadSlot& slot) {
     const std::string key = "index" + std::to_string(index) + "_";
     if (!slot.seen) {
-        return key + "type=none " + key + "thread=none " + key + "pin=none " + key + "source=none " + key + "answer=none " + key +
-               "bytes=0";
+        return key + "thread=none " + key + "pin=none " + key + "source=none " + key + "answer=none " + key + "bytes=0";
     }
-    return key + "type=" + Hex64(slot.type) + " " + key + "thread=" + std::to_string(slot.thread_id) + " " + key + "pin=" + slot.pin +
-           " " + key + "source=" + slot.source + " " + key + "answer=" + (slot.stock ? "stock" : "cdn") + " " + key + "bytes=" +
-           std::to_string(slot.bytes);
+    return key + "thread=" + std::to_string(slot.thread_id) + " " + key + "pin=" + slot.pin + " " + key + "source=" + slot.source +
+           " " + key + "answer=" + (slot.stock ? "stock" : "cdn") + " " + key + "bytes=" + std::to_string(slot.bytes);
+}
+
+bool IsLineEnd(char c) { return c == '\r' || c == '\n'; }
+
+// The game's failure text for a resource: "Failed to serialize resource (type: 'T', name: 'N')", or "Failed loading resource T:N".
+// Returns false for any other line.
+bool ParseFailureText(const char* line, std::string* typeText, std::string* nameText) {
+    static constexpr char kSerialize[] = "Failed to serialize resource (type: '";
+    static constexpr char kNameMarker[] = ", name: '";
+    static constexpr char kLoading[] = "Failed loading resource ";
+    if (const char* at = std::strstr(line, kSerialize)) {
+        const char* typeBegin = at + (sizeof(kSerialize) - 1);
+        const char* typeEnd = std::strchr(typeBegin, '\'');
+        if (typeEnd == nullptr) return false;
+        const char* nameAt = std::strstr(typeEnd, kNameMarker);
+        if (nameAt == nullptr) return false;
+        const char* nameBegin = nameAt + (sizeof(kNameMarker) - 1);
+        const char* nameEnd = std::strchr(nameBegin, '\'');
+        if (nameEnd == nullptr) return false;
+        typeText->assign(typeBegin, static_cast<std::size_t>(typeEnd - typeBegin));
+        nameText->assign(nameBegin, static_cast<std::size_t>(nameEnd - nameBegin));
+        return true;
+    }
+    if (const char* at = std::strstr(line, kLoading)) {
+        // The format ends the game's line ("%s:%s"): the type is up to the first colon, and the name is the rest of the line less
+        // a trailing CR or LF, so a name with a `~`, `.`, `-` or a space is whole.
+        const char* typeBegin = at + (sizeof(kLoading) - 1);
+        const char* colon = std::strchr(typeBegin, ':');
+        if (colon == nullptr || colon == typeBegin) return false;
+        const char* nameBegin = colon + 1;
+        const char* nameEnd = nameBegin + std::strlen(nameBegin);
+        while (nameEnd > nameBegin && IsLineEnd(nameEnd[-1])) --nameEnd;
+        typeText->assign(typeBegin, static_cast<std::size_t>(colon - typeBegin));
+        nameText->assign(nameBegin, static_cast<std::size_t>(nameEnd - nameBegin));
+        return true;
+    }
+    return false;
+}
+
+namespace {
+// What a game failure line says about a name this runtime served: the name, its hash, the type text, and the reads of each of the
+// name's types (copied under the lock). `served` is false for a line that is not the failure of a served name.
+struct ServedFailure {
+    bool served = false;
+    std::string name;
+    uint64_t hash = 0;
+    std::string type;
+    std::vector<TypeReads> types;
+};
+
+ServedFailure MatchServedFailure(const char* game_line) {
+    ServedFailure out;
+    if (game_line == nullptr || !ParseFailureText(game_line, &out.type, &out.name)) return out;
+    if (!ParseHexName(out.name, &out.hash)) out.hash = EchoVR::CSymbol64Hash(out.name.c_str());
+    std::lock_guard<std::mutex> lock(g_servedMutex);
+    const auto found = g_servedNames.find(out.hash);
+    if (found == g_servedNames.end() || !found->second.served) return ServedFailure{};
+    out.types = found->second.types;
+    out.served = true;
+    return out;
+}
+}  // namespace
+
+namespace {
+std::string HeaderLine(const ServedFailure& failure) {
+    return "[NEVR.CDN] cdn_served_failed name=" + failure.name + " hash=" + Hex64(failure.hash) + " type=" + failure.type +
+           " read_types=" + std::to_string(failure.types.size()) +
+           " consequence=\"a name this runtime served from the CDN has a resource that failed to create; each cdn_served_read line "
+           "after this one gives the reads of one type of the name, at index 0 and index 1\"";
+}
+
+std::string ReadLine(const ServedFailure& failure, const TypeReads& reads) {
+    return "[NEVR.CDN] cdn_served_read name=" + failure.name + " hash=" + Hex64(failure.hash) + " read_type=" + Hex64(reads.type) +
+           " " + SlotFields(0, reads.slots[0]) + " " + SlotFields(1, reads.slots[1]);
+}
+}  // namespace
+
+std::vector<std::string> CdnServedFailureLines(const char* game_line) {
+    std::vector<std::string> lines;
+    const ServedFailure failure = MatchServedFailure(game_line);
+    if (!failure.served) return lines;
+    lines.push_back(HeaderLine(failure));
+    for (const TypeReads& reads : failure.types) lines.push_back(ReadLine(failure, reads));
+    return lines;
 }
 
 std::string CdnServedFailureLine(const char* game_line) {
-    static constexpr char kFailurePrefix[] = "Failed to serialize resource (type: '";
-    static constexpr char kNameMarker[] = ", name: '";
-    if (game_line == nullptr) return {};
-    const char* typeBegin = std::strstr(game_line, kFailurePrefix);
-    if (typeBegin == nullptr) return {};
-    typeBegin += sizeof(kFailurePrefix) - 1;
-    const char* typeEnd = std::strchr(typeBegin, '\'');
-    if (typeEnd == nullptr) return {};
-    const char* nameAt = std::strstr(typeEnd, kNameMarker);
-    if (nameAt == nullptr) return {};
-    const char* nameBegin = nameAt + (sizeof(kNameMarker) - 1);
-    const char* nameEnd = std::strchr(nameBegin, '\'');
-    if (nameEnd == nullptr) return {};
-    const std::string name(nameBegin, static_cast<std::size_t>(nameEnd - nameBegin));
-    uint64_t hash = 0;
-    if (!ParseHexName(name, &hash)) hash = EchoVR::CSymbol64Hash(name.c_str());
-    ServedName snapshot;
-    {
-        std::lock_guard<std::mutex> lock(g_servedMutex);
-        const auto found = g_servedNames.find(hash);
-        if (found == g_servedNames.end() || !found->second.served) return {};
-        snapshot = found->second;
-    }
-    const std::string type(typeBegin, static_cast<std::size_t>(typeEnd - typeBegin));
-    const std::string hashText = Hex64(hash);
-    return "[NEVR.CDN] cdn_served_failed name=" + name + " hash=" + hashText + " type=" + type + " " +
-           SlotFields(0, snapshot.slots[0]) + " " + SlotFields(1, snapshot.slots[1]) +
-           " consequence=\"a name this runtime served from the CDN has a resource that failed to create; each index field is the name's "
-           "last read at that index, of the type its type field names, which may not be the failed type\"";
+    const std::vector<std::string> lines = CdnServedFailureLines(game_line);
+    return lines.empty() ? std::string() : lines.front();
+}
+
+std::vector<std::string> CdnServedReadLines(const char* game_line) {
+    std::vector<std::string> lines = CdnServedFailureLines(game_line);
+    if (!lines.empty()) lines.erase(lines.begin());
+    return lines;
 }
 
 bool EnsureResolverHook() {
