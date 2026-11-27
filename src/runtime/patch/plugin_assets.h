@@ -4,11 +4,13 @@
 // resource manager from the plugin's memory. See asset_registry.h for the bookkeeping and docs/reference/
 // plugin-assets.md for the contract plugin authors build against.
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "cdn/cdn_resolver.h"
 #include "runtime/patch/asset_registry.h"
 
 namespace nevr_shadow {
@@ -54,6 +56,57 @@ struct AssetManifestKey {
     std::string label;
 };
 std::vector<AssetManifestKey> AssetManifestKeys();
+
+// #2671: one read of a name the CDN holds, as the CDN read log writes it (DEBUG; the log is bounded, see CdnReadBudget). `pin` is
+// "stored", "found" or "missing" and `source` is "published" or "pinned", the words of nevr_cdn::SelectReport. `stock` is true when the
+// answer was the stock package (no shadow answered): then `bytes` is 0 and no call was made (`ret=none`).
+struct CdnReadRecord {
+    uint64_t type = 0;
+    uint64_t name = 0;
+    uint64_t index = 0;
+    unsigned long thread_id = 0;
+    const char* pin = "missing";
+    uint64_t generation = 0;
+    const char* source = "published";
+    bool stock = false;
+    uint32_t bytes = 0;
+    uint64_t ret = 0;
+};
+std::string FormatCdnRead(const CdnReadRecord& record);
+// The words the line names for a resolver report: the pin ("stored", "found", "missing") and the source ("published", "pinned").
+const char* CdnPinWord(nevr_cdn::SelectReport::Pin pin) noexcept;
+const char* CdnSourceWord(nevr_cdn::SelectReport::Source source) noexcept;
+
+// #2671: a bound on a log that a hot path writes. Take() is true for the first `limit` calls and false after; each refusal is counted.
+class CdnReadBudget {
+public:
+    explicit CdnReadBudget(uint32_t limit) noexcept : limit_(limit) {}
+    bool Take() noexcept {
+        uint32_t taken = taken_.load(std::memory_order_relaxed);
+        while (taken < limit_) {
+            if (taken_.compare_exchange_weak(taken, taken + 1, std::memory_order_relaxed)) return true;
+        }
+        suppressed_.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    uint32_t Suppressed() const noexcept { return suppressed_.load(std::memory_order_relaxed); }
+    void Reset() noexcept {  // test support: ResetCdnForTest starts each test's budget at zero
+        taken_.store(0, std::memory_order_relaxed);
+        suppressed_.store(0, std::memory_order_relaxed);
+    }
+
+private:
+    uint32_t limit_;
+    std::atomic<uint32_t> taken_{0};
+    std::atomic<uint32_t> suppressed_{0};
+};
+
+// #2671: the names the CDN served this session (the read path notes each one it serves; a name past the registry's slots is not
+// noted). CdnServedFailureLine returns the line this runtime writes for the game's "Failed to serialize resource (type: 'T', name:
+// 'N')" line when N is a name the CDN served, and "" for any other game line. The observer never calls the game's logger.
+void NoteCdnServed(uint64_t name) noexcept;
+bool CdnServedName(uint64_t name) noexcept;
+std::string CdnServedFailureLine(const char* game_line);
 
 #ifdef NEVR_TEST_HOOKS
 // Test-only: installs one hook the way the engine hooks are installed, through PatchDetour, so HookGuard records it

@@ -65,19 +65,22 @@ bool LoadPin(std::uint64_t generation, std::uint64_t name, const nevr_shadow::Sh
 
 Resolver::Resolver() noexcept : generation_(NextGeneration()), pin_error_(PreparePins()) {}
 
-const nevr_shadow::Shadow* Resolver::Select(std::uint64_t name, std::uint64_t index) noexcept {
+const nevr_shadow::Shadow* Resolver::Select(std::uint64_t name, std::uint64_t index, SelectReport* report) noexcept {
   const nevr_shadow::Shadow* const published = published_.load(std::memory_order_acquire);
   const std::uint64_t generation = generation_.load(std::memory_order_relaxed);
   if (index == 0) {
     StorePin(generation, name, published);
+    if (report != nullptr) *report = SelectReport{SelectReport::Pin::kStored, SelectReport::Source::kPublished, generation};
     return published;
   }
   const nevr_shadow::Shadow* pinned = nullptr;
   if (LoadPin(generation, name, &pinned)) {
+    if (report != nullptr) *report = SelectReport{SelectReport::Pin::kFound, SelectReport::Source::kPinned, generation};
     return pinned;  // possibly null: the pair stays stock whole
   }
   // No pin for this name on this thread (index 0 was not seen on it): the published set, which is correct unless it changed since
   // index 0, and that needs a pin to be told.
+  if (report != nullptr) *report = SelectReport{SelectReport::Pin::kMissing, SelectReport::Source::kPublished, generation};
   return published;
 }
 

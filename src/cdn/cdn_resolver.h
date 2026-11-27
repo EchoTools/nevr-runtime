@@ -22,6 +22,16 @@
 
 namespace nevr_cdn {
 
+// What a Select answered with (#2671, the CDN read log): which pin the read used and which set the answer came from. `generation` is
+// the resolver's, so two reads of one texture carry the same one.
+struct SelectReport {
+  enum class Pin : std::uint8_t { kStored, kFound, kMissing };  // index 0 stored its pin; index 1 found the pin; index 1 had none
+  enum class Source : std::uint8_t { kPublished, kPinned };     // the published set answered; the pin answered (possibly stock: null)
+  Pin pin = Pin::kMissing;
+  Source source = Source::kPublished;
+  std::uint64_t generation = 0;
+};
+
 class Resolver {
  public:
   Resolver() noexcept;
@@ -32,7 +42,8 @@ class Resolver {
 
   // The shadow the request (name, index) is filled from on the calling thread, or nullptr for the live manager. Index 0 pins the
   // published shadow for this thread and name; any other index of that name on this thread uses the pin.
-  const nevr_shadow::Shadow* Select(std::uint64_t name, std::uint64_t index) noexcept;
+  // `report`, when given, is set to the pin and the source of the answer (#2671). It does not change the answer.
+  const nevr_shadow::Shadow* Select(std::uint64_t name, std::uint64_t index, SelectReport* report = nullptr) noexcept;
 
   // Test support: forgets the published set and every thread's pin.
   void Reset() noexcept;

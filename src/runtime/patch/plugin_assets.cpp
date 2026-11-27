@@ -22,6 +22,7 @@
 #include <cstring>
 #include <mutex>
 #include <set>
+#include <unordered_set>
 #include <utility>
 
 #include <winsock2.h>
@@ -32,6 +33,7 @@
 #include "core/globals.h"
 #include "core/logging.h"
 #include "core/resource_shadow.h"
+#include "nevr/symbol_hash.h"
 #include "runtime/hook/patching.h"
 #include "runtime/hook/symbol_corpus.h"
 #include "runtime/patch/game_buffer.h"
@@ -110,6 +112,76 @@ nevr_cdn::Resolver& CdnResolver() noexcept {
     return resolver;
 }
 std::atomic<bool> g_cdnServedSaid{false};
+
+// #2671: the CDN read log and the served-name registry. A read of a CDN-held name is one INFO line, bounded per process by the
+// budget; the failure line for a served name is CdnServedFailureLine's, which builtin_filter.cpp emits. The served names are a set
+// under a mutex: a new name allocates once, and a read takes the lock to note or look up its name.
+// The read log is bounded per process: kCdnReadLogLimit lines, then one Info line says the limit was reached. The volume is fixed, so
+// the lines are Info (the logging standard's tie-break: when in doubt, one level higher). DEBUG is off at the default level, so a
+// field log would never hold them.
+constexpr uint32_t kCdnReadLogLimit = 64;
+constexpr std::size_t kCdnLineBytes = 256;
+constexpr std::size_t kHashTextBytes = 19;  // "0x" + 16 hex digits + NUL
+constexpr std::size_t kHexNameLength = 18;  // "0x" + 16 hex digits, the form the game prints for a resource it has no string for
+constexpr std::size_t kHexNamePrefix = 2;
+constexpr unsigned kHexDigitBits = 4;
+constexpr int kHexLetterBase = 10;
+// The names the CDN served in this process. A set: the number of served names is bounded by the records of the published set, so no
+// literal caps it, and each name is noted once.
+std::mutex g_servedMutex;
+std::unordered_set<uint64_t> g_servedNames;
+std::atomic<bool> g_cdnReadLimitSaid{false};
+
+CdnReadBudget& CdnReadLogBudget() noexcept {
+    static CdnReadBudget budget(kCdnReadLogLimit);
+    return budget;
+}
+
+// The game prints a resource it has no string for as its symbol: "0x" or "0X" and 16 hex digits (the symcache's scanner takes both).
+// Returns the value, or false for any other text.
+bool ParseHexName(const std::string& text, uint64_t* value) noexcept {
+    if (text.size() != kHexNameLength || text[0] != '0' || (text[1] != 'x' && text[1] != 'X')) return false;
+    uint64_t parsed = 0;
+    for (std::size_t i = kHexNamePrefix; i < text.size(); ++i) {
+        const char c = text[i];
+        int digit = 0;
+        if (c >= '0' && c <= '9') {
+            digit = c - '0';
+        } else if (c >= 'a' && c <= 'f') {
+            digit = c - 'a' + kHexLetterBase;
+        } else if (c >= 'A' && c <= 'F') {
+            digit = c - 'A' + kHexLetterBase;
+        } else {
+            return false;
+        }
+        parsed = (parsed << kHexDigitBits) | static_cast<uint64_t>(digit);
+    }
+    *value = parsed;
+    return true;
+}
+
+void NoteCdnRead(uint64_t typeKey, uint64_t nameKey, uint64_t index, const nevr_cdn::SelectReport& report, bool stock,
+                 uint32_t bytes, uint64_t ret) {
+    if (!CdnReadLogBudget().Take()) {
+        if (!g_cdnReadLimitSaid.exchange(true, std::memory_order_relaxed)) {
+            Log(EchoVR::LogLevel::Info, "[NEVR.CDN] cdn_request log limit reached limit=%u; later reads are not logged",
+                kCdnReadLogLimit);
+        }
+        return;
+    }
+    CdnReadRecord record;
+    record.type = typeKey;
+    record.name = nameKey;
+    record.index = index;
+    record.thread_id = GetCurrentThreadId();
+    record.pin = CdnPinWord(report.pin);
+    record.generation = report.generation;
+    record.source = CdnSourceWord(report.source);
+    record.stock = stock;
+    record.bytes = bytes;
+    record.ret = ret;
+    Log(EchoVR::LogLevel::Info, "%s", FormatCdnRead(record).c_str());
+}
 
 std::mutex g_warnedMutex;
 std::set<std::pair<uint64_t, uint64_t>> g_warned;
@@ -247,10 +319,13 @@ uint64_t __cdecl Hook_Request(void* manager, uint64_t typeKey, uint64_t nameKey,
     // ADR 0045: the CDN first, in the order of the Quest's Handler (resource_request_hook.cpp): Select pins the shadow of a texture's
     // index 0 for its index 1, so it runs for every request; a key the shadow holds is filled by the game's own function from the
     // shadow, and CDN replaces stock; any other key falls through to the resource sets and the game's manifest below.
-    if (const nevr_shadow::Shadow* cdn = CdnResolver().Select(nameKey, index)) {
+    nevr_cdn::SelectReport report;
+    if (const nevr_shadow::Shadow* cdn = CdnResolver().Select(nameKey, index, &report)) {
         nevr_shadow::Found found;
         if (cdn->Find(typeKey, nameKey, &found)) {
             const uint64_t ret = g_origRequest(const_cast<void*>(cdn->manager()), typeKey, nameKey, a4, a5, resource, index, request);
+            NoteCdnServed(nameKey);
+            NoteCdnRead(typeKey, nameKey, index, report, /*stock=*/false, found.size, ret);
             if (!g_cdnServedSaid.exchange(true, std::memory_order_relaxed)) {
                 Log(EchoVR::LogLevel::Info,
                     "[NEVR.CDN] cdn_served first type=0x%016llx name=0x%016llx index=%llu bytes=%u ret=%llu "
@@ -259,6 +334,14 @@ uint64_t __cdecl Hook_Request(void* manager, uint64_t typeKey, uint64_t nameKey,
                     static_cast<unsigned long long>(index), found.size, static_cast<unsigned long long>(ret));
             }
             return ret;
+        }
+    } else if (report.source == nevr_cdn::SelectReport::Source::kPinned) {
+        // #2671: the pin answered stock for this name. If the published set holds the name, the pair stays stock whole, and the read
+        // says so: that is the split a texture's two reads can make.
+        nevr_shadow::Found held;
+        const nevr_shadow::Shadow* published = CdnResolver().published();
+        if (published != nullptr && published->Find(typeKey, nameKey, &held)) {
+            NoteCdnRead(typeKey, nameKey, index, report, /*stock=*/true, 0, 0);
         }
     }
     if (const void* shadowManager = nevr_resource_sets::ManagerFor(manager, typeKey, nameKey)) {
@@ -334,6 +417,70 @@ void EnsureHooksInstalled() {
 
 void PublishCdnShadow(const nevr_shadow::Shadow* shadow) noexcept { CdnResolver().Publish(shadow); }
 
+void NoteCdnServed(uint64_t name) noexcept {
+    if (name == 0) return;
+    std::lock_guard<std::mutex> lock(g_servedMutex);
+    g_servedNames.insert(name);
+}
+
+bool CdnServedName(uint64_t name) noexcept {
+    if (name == 0) return false;
+    std::lock_guard<std::mutex> lock(g_servedMutex);
+    return g_servedNames.find(name) != g_servedNames.end();
+}
+
+const char* CdnPinWord(nevr_cdn::SelectReport::Pin pin) noexcept {
+    switch (pin) {
+        case nevr_cdn::SelectReport::Pin::kStored: return "stored";
+        case nevr_cdn::SelectReport::Pin::kFound: return "found";
+        case nevr_cdn::SelectReport::Pin::kMissing: break;
+    }
+    return "missing";
+}
+
+const char* CdnSourceWord(nevr_cdn::SelectReport::Source source) noexcept {
+    return source == nevr_cdn::SelectReport::Source::kPinned ? "pinned" : "published";
+}
+
+std::string FormatCdnRead(const CdnReadRecord& record) {
+    char head[kCdnLineBytes];
+    std::snprintf(head, sizeof(head),
+                  "[NEVR.CDN] cdn_request name=0x%016llx type=0x%016llx index=%llu thread=%lu pin=%s generation=%llu source=%s "
+                  "answer=%s bytes=%u ret=",
+                  static_cast<unsigned long long>(record.name), static_cast<unsigned long long>(record.type),
+                  static_cast<unsigned long long>(record.index), record.thread_id, record.pin,
+                  static_cast<unsigned long long>(record.generation), record.source, record.stock ? "stock" : "cdn", record.bytes);
+    std::string line(head);
+    line += record.stock ? "none" : std::to_string(static_cast<unsigned long long>(record.ret));
+    return line;
+}
+
+std::string CdnServedFailureLine(const char* game_line) {
+    static constexpr char kFailurePrefix[] = "Failed to serialize resource (type: '";
+    static constexpr char kNameMarker[] = ", name: '";
+    if (game_line == nullptr) return {};
+    const char* typeBegin = std::strstr(game_line, kFailurePrefix);
+    if (typeBegin == nullptr) return {};
+    typeBegin += sizeof(kFailurePrefix) - 1;
+    const char* typeEnd = std::strchr(typeBegin, '\'');
+    if (typeEnd == nullptr) return {};
+    const char* nameAt = std::strstr(typeEnd, kNameMarker);
+    if (nameAt == nullptr) return {};
+    const char* nameBegin = nameAt + (sizeof(kNameMarker) - 1);
+    const char* nameEnd = std::strchr(nameBegin, '\'');
+    if (nameEnd == nullptr) return {};
+    const std::string name(nameBegin, static_cast<std::size_t>(nameEnd - nameBegin));
+    uint64_t hash = 0;
+    if (!ParseHexName(name, &hash)) hash = EchoVR::CSymbol64Hash(name.c_str());
+    if (!CdnServedName(hash)) return {};
+    const std::string type(typeBegin, static_cast<std::size_t>(typeEnd - typeBegin));
+    char hashText[kHashTextBytes];
+    std::snprintf(hashText, sizeof(hashText), "0x%016llx", static_cast<unsigned long long>(hash));
+    return "[NEVR.CDN] cdn_served_failed name=" + name + " hash=" + hashText + " type=" + type +
+           " consequence=\"a resource this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) "
+           "with a stock read of the same name\"";
+}
+
 bool EnsureResolverHook() {
     EnsureHooksInstalled();
     return g_requestTarget != nullptr;
@@ -396,6 +543,12 @@ uint64_t CallRequestHookForTest(void* manager, uint64_t type, uint64_t name, uin
 void ResetCdnForTest() {
     CdnResolver().Reset();
     g_cdnServedSaid = false;
+    {
+        std::lock_guard<std::mutex> lock(g_servedMutex);
+        g_servedNames.clear();
+    }
+    CdnReadLogBudget().Reset();
+    g_cdnReadLimitSaid = false;
 }
 uint64_t CallRequestHookForTest(void* manager, uint64_t type, uint64_t name) {
     return Hook_Request(manager, type, name, 0, 0, nullptr, 0, nullptr);

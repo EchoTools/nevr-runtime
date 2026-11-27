@@ -62,6 +62,7 @@
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/patching.h"
 #include "runtime/patch/plugin_assets.h"
+#include "cdn/cdn_resolver.h"  // #2671: the resolver's report of the pin and the set that answered a read
 #include "runtime/compat/login_profile.h"
 #include "runtime/tests/test_log_cap.h"
 #include "runtime/ext/plugin_load_plan.h"  // PluginLoadItem / NevrCfgPluginLoadPlan (N134 S6)
@@ -3884,6 +3885,120 @@ TEST_F(PluginResourceSetTest, TheResolverHookFillsAPublishedCdnKeyFromItsShadowA
   EXPECT_EQ(g_requestManager, shadow->manager()) << "a key in the published set is filled from the set";
   nevr::assets::CallRequestHookForTest(&callers, kCdnType, kCdnAbsentName, 0);
   EXPECT_EQ(g_requestManager, &callers) << "a key the set does not hold falls through to the game";
+  nevr::assets::ResetCdnForTest();
+}
+
+// #2671: the CDN read log through the request hook. The lines are read back from the test log: each helper matches one line that
+// carries every needle.
+namespace cdn_read_hook_test {
+constexpr uint64_t kType = 0x5C0DE00000000011ULL;
+constexpr uint64_t kName = 0x5C0DE00000000012ULL;
+constexpr uint64_t kAbsentName = 0x5C0DE00000000013ULL;
+constexpr uint32_t kBytes = 16;
+constexpr uint32_t kLimit = 64;  // kCdnReadLogLimit in plugin_assets.cpp
+constexpr uint32_t kReads = kLimit + 3;
+constexpr char kNameText[] = "name=0x5c0de00000000012";
+
+std::unique_ptr<nevr_shadow::Shadow> OneRecordShadow() {
+  nevr_shadow::Input input;
+  nevr_shadow::Record record;
+  record.type = kType;
+  record.name = kName;
+  record.size = kBytes;
+  record.alignment = 1;
+  input.records.push_back(record);
+  input.chunks.push_back(nevr_shadow::Chunk{0, 0, kBytes, kBytes});
+  input.handles.push_back(1);
+  std::unique_ptr<nevr_shadow::Shadow> shadow;
+  EXPECT_EQ(nevr_shadow::Shadow::Build(input, &shadow), nevr_shadow::Status::kOk);
+  return shadow;
+}
+
+bool InfoLineHas(std::initializer_list<std::string> needles) {
+  std::lock_guard<std::mutex> lock(g_testLogMutex);
+  for (const auto& entry : g_testLogLeveled) {
+    if (entry.first != EchoVR::LogLevel::Info) continue;
+    bool all = true;
+    for (const auto& needle : needles) {
+      if (entry.second.find(needle) == std::string::npos) {
+        all = false;
+        break;
+      }
+    }
+    if (all) return true;
+  }
+  return false;
+}
+
+std::size_t InfoLinesWith(const std::string& needle) {
+  std::lock_guard<std::mutex> lock(g_testLogMutex);
+  std::size_t count = 0;
+  for (const auto& entry : g_testLogLeveled) {
+    if (entry.first == EchoVR::LogLevel::Info && entry.second.find(needle) != std::string::npos) ++count;
+  }
+  return count;
+}
+}  // namespace cdn_read_hook_test
+
+TEST_F(PluginResourceSetTest, AServedReadWritesItsCdnRequestLineForEachIndex) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  ClearTestLogs();
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
+  EXPECT_EQ(g_requestManager, shadow->manager()) << "a key in the published set is filled from the set";
+  EXPECT_TRUE(nevr::assets::CdnServedName(kName)) << "a served name is noted for the failure line";
+  EXPECT_TRUE(InfoLineHas({kNameText, "index=0 thread=", "pin=stored", "source=published", "answer=cdn bytes=16 ret="}));
+  EXPECT_TRUE(InfoLineHas({kNameText, "index=1 thread=", "pin=found", "source=pinned", "answer=cdn bytes=16 ret="}));
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, ATextureReadPairedWithAStockPinIsWrittenAsStock) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  ClearTestLogs();
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);  // nothing published yet: index 0 stores a stock pin
+  nevr::assets::PublishCdnShadow(shadow.get());                     // mounted between the two reads
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
+  EXPECT_EQ(g_requestManager, &callers) << "the stock pair is answered by the game's own manifest, not the set";
+  EXPECT_TRUE(InfoLineHas({kNameText, "index=1 thread=", "pin=found", "source=pinned", "answer=stock bytes=0 ret=none"}));
+  EXPECT_FALSE(nevr::assets::CdnServedName(kName)) << "a stock read serves nothing, so its name is not noted";
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, AStockPairOfAKeyThePublishedSetDoesNotHoldWritesNothing) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  ClearTestLogs();
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kAbsentName, 0);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  nevr::assets::CallRequestHookForTest(&callers, kType, kAbsentName, 1);
+  EXPECT_EQ(g_requestManager, &callers);
+  EXPECT_EQ(InfoLinesWith("cdn_request name=0x5c0de00000000013"), 0u) << "the set does not hold this key: nothing to report";
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, TheCdnRequestLinesAreBoundedPerProcessAndTheLimitIsSaidOnce) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  ClearTestLogs();
+  int callers = 0;
+  for (uint32_t i = 0; i < kReads; ++i) nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
+  EXPECT_EQ(InfoLinesWith("cdn_request name=0x5c0de00000000012"), static_cast<std::size_t>(kLimit));
+  EXPECT_EQ(InfoLinesWith("cdn_request log limit reached limit=64; later reads are not logged"), 1u);
   nevr::assets::ResetCdnForTest();
 }
 
@@ -9362,3 +9477,211 @@ TEST_F(RefusedLoginClientTest, AConfigSocketIsNotAnsweredHereAndStillGoesToTheSe
   ASSERT_TRUE(config.WaitForClose()) << "the refused config socket was left open";
   EXPECT_EQ(refusing_.Requests(), 1) << "the config socket was not sent to the service";
 }
+
+// #2671: the CDN read log. The line, the bounded budget, the resolver's report of the pin and the set that answered a read, and the
+// match of the game's "Failed to serialize resource" line against the names the CDN served are pinned here. The Log() calls sit in
+// Hook_Request (src/runtime/patch/plugin_assets.cpp) and in the filter's game-line observer (src/runtime/log/builtin_filter.cpp).
+namespace cdn_read_log_test {
+constexpr std::uint64_t kNewsLatestName = 0x4bc2590a55dc5b9eULL;      // ui_mnu_news_latest (src/runtime/log/symcache_data.cpp)
+constexpr std::uint64_t kTextureRequestType = 0xbeac1969cb7b8861ULL;  // the request type the v4 CDN line logged (#2671)
+constexpr std::uint64_t kOtherName = 0x1234ULL;
+constexpr std::uint64_t kLogGeneration = 7;
+constexpr unsigned long kLogThread = 4242;
+constexpr std::uint32_t kLogBytes = 1398268;  // the served payload of ui_mnu_news_latest (v4 CDN line)
+constexpr std::uint32_t kBudgetLimit = 3;
+constexpr std::uint32_t kBudgetRefusals = 2;
+constexpr char kGameSerializeFailure[] =
+    "Failed to serialize resource (type: 'CGTextureResource', name: 'ui_mnu_news_latest')";
+constexpr char kGameSerializeFailureOther[] = "Failed to serialize resource (type: 'CGTextureResource', name: 'other_name')";
+constexpr char kGameDdsLoadFailure[] = "Failed for load DDS data for texture 'ui_mnu_news_latest' (E_FAIL)";
+constexpr char kServedFailureLine[] =
+    "[NEVR.CDN] cdn_served_failed name=ui_mnu_news_latest hash=0x4bc2590a55dc5b9e type=CGTextureResource consequence=\"a resource "
+    "this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) with a stock read of the same "
+    "name\"";
+// Select only compares the pointer it returns; the shadow itself is never read by these tests.
+int g_standIn = 0;
+const nevr_shadow::Shadow* StandIn() { return reinterpret_cast<const nevr_shadow::Shadow*>(&g_standIn); }
+}  // namespace cdn_read_log_test
+
+TEST(CdnReadLog, TheNameTheLogGivesHashesToTheHashTheEngineUses) {
+  EXPECT_EQ(EchoVR::CSymbol64Hash("ui_mnu_news_latest"), cdn_read_log_test::kNewsLatestName);
+}
+
+TEST(CdnReadLog, TheResolverReportsThePinAndTheSetThatAnsweredEachRead) {
+  using cdn_read_log_test::kNewsLatestName;
+  using cdn_read_log_test::kOtherName;
+  using cdn_read_log_test::StandIn;
+  using Report = nevr_cdn::SelectReport;
+  nevr_cdn::Resolver resolver;
+  resolver.Publish(StandIn());
+  // `other` starts at values the call must change: a Select that left the report untouched would otherwise pass as kMissing.
+  Report index0, index1, other{Report::Pin::kFound, Report::Source::kPinned, 0};
+  EXPECT_EQ(resolver.Select(kNewsLatestName, 0, &index0), StandIn());
+  EXPECT_EQ(index0.pin, Report::Pin::kStored);
+  EXPECT_EQ(index0.source, Report::Source::kPublished);
+  EXPECT_NE(index0.generation, 0u);
+  EXPECT_EQ(resolver.Select(kNewsLatestName, 1, &index1), StandIn());
+  EXPECT_EQ(index1.pin, Report::Pin::kFound);
+  EXPECT_EQ(index1.source, Report::Source::kPinned);
+  EXPECT_EQ(index1.generation, index0.generation);
+  EXPECT_EQ(resolver.Select(kOtherName, 1, &other), StandIn());
+  EXPECT_EQ(other.pin, Report::Pin::kMissing);
+  EXPECT_EQ(other.source, Report::Source::kPublished);
+}
+
+TEST(CdnReadLog, AStockPinIsReportedAsPinnedAndAnswersNothing) {
+  using cdn_read_log_test::kNewsLatestName;
+  using cdn_read_log_test::StandIn;
+  using Report = nevr_cdn::SelectReport;
+  nevr_cdn::Resolver resolver;
+  Report index0, index1;
+  EXPECT_EQ(resolver.Select(kNewsLatestName, 0, &index0), nullptr);  // nothing published yet: the pin is stock
+  resolver.Publish(StandIn());                                       // mounted between the two reads
+  EXPECT_EQ(resolver.Select(kNewsLatestName, 1, &index1), nullptr);  // the pair stays stock whole
+  EXPECT_EQ(index1.pin, Report::Pin::kFound);
+  EXPECT_EQ(index1.source, Report::Source::kPinned);
+}
+
+TEST(CdnReadLog, AServedReadLineNamesItsKeysThreadPinSetAndBytes) {
+  using namespace cdn_read_log_test;
+  nevr::assets::CdnReadRecord record;
+  record.type = kTextureRequestType;
+  record.name = kNewsLatestName;
+  record.index = 1;
+  record.thread_id = kLogThread;
+  record.pin = "found";
+  record.generation = kLogGeneration;
+  record.source = "pinned";
+  record.stock = false;
+  record.bytes = kLogBytes;
+  record.ret = 0;
+  EXPECT_EQ(nevr::assets::FormatCdnRead(record),
+            "[NEVR.CDN] cdn_request name=0x4bc2590a55dc5b9e type=0xbeac1969cb7b8861 index=1 thread=4242 pin=found "
+            "generation=7 source=pinned answer=cdn bytes=1398268 ret=0");
+}
+
+TEST(CdnReadLog, AStockAnswerLineSaysStockAndNoBytesAndNoCall) {
+  using namespace cdn_read_log_test;
+  nevr::assets::CdnReadRecord record;
+  record.type = kTextureRequestType;
+  record.name = kNewsLatestName;
+  record.index = 1;
+  record.thread_id = kLogThread;
+  record.pin = "found";
+  record.generation = kLogGeneration;
+  record.source = "pinned";
+  record.stock = true;
+  record.bytes = 0;
+  record.ret = 0;
+  EXPECT_EQ(nevr::assets::FormatCdnRead(record),
+            "[NEVR.CDN] cdn_request name=0x4bc2590a55dc5b9e type=0xbeac1969cb7b8861 index=1 thread=4242 pin=found "
+            "generation=7 source=pinned answer=stock bytes=0 ret=none");
+}
+
+TEST(CdnReadLog, AHexNamedFailureIsMatchedByTheSymbolItNamesAndCarriesIt) {
+  using namespace cdn_read_log_test;
+  constexpr std::uint64_t kHexNamed = 0x1A6CA7CFC25A4940ULL;  // CGLightMapResource, printed by the game as its symbol (ADR 0052)
+  constexpr char kHexFailure[] =
+      "[EVR] Failed to serialize resource (type: 'CGLightMapResource', name: '0x1A6CA7CFC25A4940')";
+  constexpr char kHexServedFailureLine[] =
+      "[NEVR.CDN] cdn_served_failed name=0x1A6CA7CFC25A4940 hash=0x1a6ca7cfc25a4940 type=CGLightMapResource consequence=\"a resource "
+      "this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) with a stock read of the same "
+      "name\"";
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(kHexFailure).empty()) << "a name this runtime did not serve is not matched";
+  nevr::assets::NoteCdnServed(kHexNamed);
+  EXPECT_EQ(nevr::assets::CdnServedFailureLine(kHexFailure), kHexServedFailureLine);
+}
+
+// #2671: ParseHexName's rules, each pinned on its own. A name that breaks a rule is hashed as text, so each case notes the value a
+// wrong parse would give, or the text's own hash, and expects the line to name the right one.
+namespace cdn_hex_test {
+constexpr std::size_t kHashFieldBytes = 32;
+constexpr char kGamePrefix[] = "Failed to serialize resource (type: 'CGLightMapResource', name: '";
+std::string GameLine(const std::string& name) { return std::string(kGamePrefix) + name + "')"; }
+std::string HashField(uint64_t hash) {
+  char buf[kHashFieldBytes];
+  std::snprintf(buf, sizeof(buf), "hash=0x%016llx", static_cast<unsigned long long>(hash));
+  return buf;
+}
+}  // namespace cdn_hex_test
+
+TEST(CdnReadLog, ALowercaseHexNameIsMatchedAsItsSymbol) {
+  constexpr std::uint64_t kLower = 0x1a6ca7cfc25a4940ULL;
+  nevr::assets::NoteCdnServed(kLower);
+  const std::string line = nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine("0x1a6ca7cfc25a4940").c_str());
+  EXPECT_NE(line.find("name=0x1a6ca7cfc25a4940 hash=0x1a6ca7cfc25a4940 type=CGLightMapResource"), std::string::npos) << line;
+}
+
+TEST(CdnReadLog, AnUppercaseXPrefixIsTheSameHexForm) {
+  constexpr std::uint64_t kValue = 0x1A6CA7CFC25A4940ULL;
+  nevr::assets::NoteCdnServed(kValue);
+  const std::string line = nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine("0X1A6CA7CFC25A4940").c_str());
+  EXPECT_NE(line.find("name=0X1A6CA7CFC25A4940 hash=0x1a6ca7cfc25a4940"), std::string::npos) << line;
+}
+
+TEST(CdnReadLog, ANameOfTheWrongLengthIsHashedAsText) {
+  // Seventeen and nineteen characters: a parse that ignores the length reads these as values, not as text.
+  for (const char* text : {"0x1A6CA7CFC25A494", "0x1A6CA7CFC25A49400"}) {
+    const uint64_t textHash = EchoVR::CSymbol64Hash(text);
+    nevr::assets::NoteCdnServed(textHash);
+    const std::string line = nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine(text).c_str());
+    EXPECT_NE(line.find(cdn_hex_test::HashField(textHash)), std::string::npos) << text << ": " << line;
+  }
+}
+
+TEST(CdnReadLog, ANameWithANonHexDigitIsHashedAsText) {
+  constexpr char kNonHex[] = "0x1A6CA7CFC25A494G";  // eighteen characters, the last one not a hex digit
+  const uint64_t textHash = EchoVR::CSymbol64Hash(kNonHex);
+  nevr::assets::NoteCdnServed(textHash);
+  const std::string line = nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine(kNonHex).c_str());
+  EXPECT_NE(line.find(cdn_hex_test::HashField(textHash)), std::string::npos) << line;
+}
+
+TEST(CdnReadLog, ANameWhoseFirstTwoCharactersAreNotThePrefixIsHashedAsText) {
+  // Eighteen characters whose last sixteen are hex digits: without the prefix rule they parse as the value noted below.
+  constexpr char kNoPrefix[] = "zz1A6CA7CFC25A4940";
+  constexpr std::uint64_t kParsedIfNoPrefix = 0x1A6CA7CFC25A4940ULL;
+  nevr::assets::NoteCdnServed(kParsedIfNoPrefix);
+  const std::string line = nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine(kNoPrefix).c_str());
+  EXPECT_TRUE(line.empty()) << line;
+}
+
+TEST(CdnReadLog, EachHalfOfThePrefixRuleIsItsOwnCase) {
+  // A zero in the first place with any other second character, and any other first character with an x: each breaks one half
+  // of the prefix rule alone, and each would parse to the value noted below if that half were not checked.
+  constexpr char kZeroThenZ[] = "0z1A6CA7CFC25A4940";
+  constexpr char kZThenX[] = "zx1A6CA7CFC25A4940";
+  constexpr std::uint64_t kParsedIfNoPrefix = 0x1A6CA7CFC25A4940ULL;
+  nevr::assets::NoteCdnServed(kParsedIfNoPrefix);
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine(kZeroThenZ).c_str()).empty());
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(cdn_hex_test::GameLine(kZThenX).c_str()).empty());
+}
+
+TEST(CdnReadLog, TheResolverWordsAreTheOnesTheLineNames) {
+  using Report = nevr_cdn::SelectReport;
+  EXPECT_STREQ(nevr::assets::CdnPinWord(Report::Pin::kStored), "stored");
+  EXPECT_STREQ(nevr::assets::CdnPinWord(Report::Pin::kFound), "found");
+  EXPECT_STREQ(nevr::assets::CdnPinWord(Report::Pin::kMissing), "missing");
+  EXPECT_STREQ(nevr::assets::CdnSourceWord(Report::Source::kPublished), "published");
+  EXPECT_STREQ(nevr::assets::CdnSourceWord(Report::Source::kPinned), "pinned");
+}
+
+TEST(CdnReadLog, TheBudgetLetsItsLimitThroughAndCountsTheRest) {
+  using namespace cdn_read_log_test;
+  nevr::assets::CdnReadBudget budget(kBudgetLimit);
+  for (std::uint32_t i = 0; i < kBudgetLimit; ++i) EXPECT_TRUE(budget.Take());
+  EXPECT_FALSE(budget.Take());
+  EXPECT_FALSE(budget.Take());
+  EXPECT_EQ(budget.Suppressed(), kBudgetRefusals);
+}
+
+TEST(CdnReadLog, AFailureForAServedNameIsNamedAndAnyOtherFailureIsNot) {
+  using namespace cdn_read_log_test;
+  nevr::assets::NoteCdnServed(kNewsLatestName);
+  const std::string line = nevr::assets::CdnServedFailureLine(kGameSerializeFailure);
+  EXPECT_EQ(line, kServedFailureLine);
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(kGameSerializeFailureOther).empty());  // a name this runtime did not serve
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(kGameDdsLoadFailure).empty());         // not the serialize failure
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(line.c_str()).empty());                // the runtime's own line never matches
+}
+
