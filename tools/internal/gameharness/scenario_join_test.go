@@ -22,7 +22,7 @@ func TestAScenarioWithoutAJoinKeyHasNone(t *testing.T) {
 func TestAJoinOtherThanInviteIsRefusedNamingWhatIsAccepted(t *testing.T) {
 	for _, value := range []string{"party", "1", "{a: b}"} {
 		_, err := ParseScenario("name: t\njoin: " + value + "\nsteps:\n  - name: a\n    wait_log: {pattern: x}\n")
-		if err == nil || !strings.Contains(err.Error(), JoinInvite) {
+		if err == nil || !strings.Contains(err.Error(), "must be \""+JoinInvite+"\"") {
 			t.Errorf("join: %s: err %v", value, err)
 		}
 	}

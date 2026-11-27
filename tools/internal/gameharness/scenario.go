@@ -25,7 +25,8 @@ var StepKinds = []string{KindWaitLog, KindExpectLog, KindStateUntil, KindInject,
 var unsupportedTop = []string{"server", "peers", "friends", "met"}
 
 // JoinInvite is the one value a scenario's `join` key may take: the client joins its party through an invite code before the
-// scenario's own steps, in place of the game's matchmaking (-mp). Neither runner reads any other value yet.
+// scenario's own steps, in place of the game's matchmaking (-mp). The Python runner (tools/scenario/run_scenario.py) does not read
+// `join` at all.
 const JoinInvite = "invite"
 
 // escapeWidth is the length of `$$`.
@@ -79,7 +80,7 @@ func ParseScenario(src string) (Scenario, error) {
 	sc.Description, _ = data["description"].(string)
 	if j, has := data["join"]; has {
 		if j != JoinInvite {
-			return Scenario{}, fmt.Errorf("`join` is %q, the one join this runner makes, not %s", JoinInvite, pyRepr(j))
+			return Scenario{}, fmt.Errorf("`join` must be %q, the only join this runner makes; got %s", JoinInvite, pyRepr(j))
 		}
 		sc.Join = JoinInvite
 	}

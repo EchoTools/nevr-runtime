@@ -7,14 +7,15 @@ import (
 	"testing"
 )
 
-// Fixtures from three's runs (nevr-runtime-work/nevr-runtime-three/runs/<run>/evidence), each as it is written there.
+// Fixtures from three's runs (nevr-runtime-work/nevr-runtime-three/runs/<run>/evidence), each as it is written there: a game-log
+// record's ts, level and msg, in the console's "<ts> <level> <msg>" form.
 const (
 	// createAnswerLine is the runtime's line once the service answered the create (20261127T101723Z-rel-windowed-join game-log.jsonl).
-	createAnswerLine = "2026-11-27T10:18:31.300Z info [NEVR.INVITE] answer op=create status=200 latency_ms=167 result=ok\n"
+	createAnswerLine = "2026-11-27T10:18:30.403Z info [NEVR.INVITE] answer op=create status=200 latency_ms=167 result=ok\n"
 	// unavailableAnswerLine is the same line for a 503 (20261127T130452Z-b1-pm-veilon2 game-log.jsonl).
-	unavailableAnswerLine = "2026-11-27T13:06:00.000Z info [NEVR.INVITE] answer op=create status=503 latency_ms=154 result=unavailable\n"
+	unavailableAnswerLine = "2026-11-27T13:05:59.108Z warn [NEVR.INVITE] answer op=create status=503 latency_ms=154 result=unavailable\n"
 	// joinedLine is the bridge's line once the join was granted (20261127T101723Z-rel-windowed-join game-log.jsonl).
-	joinedLine = "2026-11-27T10:18:33.000Z info [NEVR.WS] lobby session success conn=2 lobby=2C57345E-BCF0-4857-B180-3349ADA01884 group=C67FA242-31D8-4CB1-937A-AD6763343E21 party_id=none party_size=0 party_leader=no last_request=join last_request_age_ms=202 request_outstanding=yes\n"
+	joinedLine = "2026-11-27T10:19:55.215Z info [NEVR.WS] lobby session success conn=2 lobby=2C57345E-BCF0-4857-B180-3349ADA01884 group=C67FA242-31D8-4CB1-937A-AD6763343E21 party_id=none party_size=0 party_leader=no last_request=join last_request_age_ms=202 request_outstanding=yes\n"
 	// joinCode is the code the create answered with (20261127T101723Z-rel-windowed-join control-log.jsonl).
 	joinCode = "WGJ4Z"
 	// unavailableStatus is the 503 answer's status (20261127T130452Z-b1-pm-veilon2 control-log.jsonl).
@@ -69,6 +70,11 @@ func TestAnInviteJoinCreatesReadsTheCodeResolvesItAndWaitsForTheGrantBeforeTheSc
 	if create["expires"] != inviteExpires || create["experience"] != inviteExperience || create["mode"] != inviteMode || create["map"] != int64(inviteMap) {
 		t.Errorf("create %v", create)
 	}
+	for _, o := range out {
+		if strings.Contains(o.Detail, joinCode) {
+			t.Errorf("the code is in a step's detail: %+v", o)
+		}
+	}
 	if last := out[len(out)-1]; last.Name != "client is in game" || last.Result != StepPass {
 		t.Errorf("the scenario's own step after the join: %+v", last)
 	}
@@ -122,6 +128,18 @@ func TestInviteAnswersWithNoCreateOrARefusedQueryAreRed(t *testing.T) {
 		if e, _ := reply["error"].(string); failed != nil && e != "" && !strings.Contains(failed.Detail, e) {
 			t.Errorf("%s: the failure does not name the endpoint's error: %q", name, failed.Detail)
 		}
+	}
+}
+
+func TestTheCodeStepIsRedWhenTheEndpointCannotBeReachedOrDoesNotAnswer(t *testing.T) {
+	code := Scenario{Name: "t", Steps: []Step{{Name: "the create's code", Kind: KindInviteCode, Spec: map[string]any{}}}}
+	noPort := newFakeEnv("")
+	if out, ok := RunSteps(code, noPort.env()); ok || !strings.Contains(out[0].Detail, "never logged its port") {
+		t.Errorf("no endpoint: %+v", out)
+	}
+	silent := newFakeEnv(portLine) // no reply queued: Send errors
+	if out, ok := RunSteps(code, silent.env()); ok || !strings.Contains(out[0].Detail, "no reply queued") {
+		t.Errorf("no answer: %+v", out)
 	}
 }
 
