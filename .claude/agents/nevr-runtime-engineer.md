@@ -362,7 +362,9 @@ inside a throwaway COPY (maintainers only: the owner's install).
 - **OURS (safe to write, in a copy):** in the game folder (`echovr/bin/win10`) only `BugSplat64.dll` (AGENTS.md "The game
   folder": nothing else of ours belongs there). Everything else is in the copy's nevr root,
   `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`: `nevr-runtime.dll`, `config.yaml`, `plugins/**`,
-  `logs/**`, `crashes/**`, `.credentials.json`.
+  `logs/**`, `crashes/**` (the runtime's crash reports, in the folder `CrashesDir` names, `src/core/nevr_root.h`),
+  `game/_local/**` and `game/_temp/**` (the game's own `_local` and `_temp`, which the redirect moves under the nEVR root when
+  it is installed; `src/modules/platform-compat/src/game_folder_redirect_rules.h`), and `.credentials.json`.
 - **NEVER TOUCH (stock game files):** `echovr.exe`, `pnsrad.dll`,
   `pnsradmatchmaking.dll`, `pnsdemo.dll`, `pnsovr.dll`, `amd_ags_x64.dll`,
   `BsSndRpt64.exe`, `BugSplatRc64.dll`, `OculusSpatializerWwise.dll`,
