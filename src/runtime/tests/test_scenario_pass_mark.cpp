@@ -50,6 +50,14 @@ TEST(PassMark, RefusesAnIndexThatIsMissingNegativeTextOrOverTheBound) {
   EXPECT_FALSE(proto::ParseCommand(over, &cmd, &error));
 }
 
+TEST(PassMark, AcceptsTheBoundItself) {
+  proto::Command cmd;
+  std::string error;
+  const std::string atBound = R"({"op":"pass_mark","edge":"end","n":)" + std::to_string(proto::kMaxPassIndex) + "}";
+  ASSERT_TRUE(proto::ParseCommand(atBound, &cmd, &error)) << error;
+  EXPECT_EQ(cmd.passIndex, proto::kMaxPassIndex);
+}
+
 TEST(PassMark, ItsLineIsTheTextTheHarnessReads) {
   EXPECT_EQ(proto::PassMarkerText("start", kPassIndex), "pass start n=3");
   EXPECT_EQ(proto::PassMarkerText("end", kFirstPass), "pass end n=0");

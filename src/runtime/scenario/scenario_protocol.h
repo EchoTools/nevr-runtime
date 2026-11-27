@@ -33,7 +33,6 @@ inline std::string PassMarkerText(const std::string& edge, std::uint32_t n) {
   return "pass " + edge + " n=" + std::to_string(n);
 }
 
-
 struct Command {
   Op op = Op::kState;
   std::uint64_t friendId = 0;   // inject FriendStatusNotify

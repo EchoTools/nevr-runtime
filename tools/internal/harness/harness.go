@@ -58,9 +58,11 @@ func (r PassResult) Failed() bool {
 	return false
 }
 
-// ReadPass reads every expected value from window, which is one pass of a run: a Log that gamelog's Window narrowed to the
-// records between two of the pass's markers. It returns an error when an expected record is missing or ambiguous, or its
-// capture is not a number; a value that differs from its Want is a failed check in the result.
+// ReadPass reads every expected value from window, which is one pass of a run: a Log that gamelog's Window narrowed to
+// the records between two of the pass's markers. It returns an error when an expectation has no name, its query fails, its
+// record is missing or ambiguous, both Want and WantText are set, its capture has no name or is not a group of the pattern
+// (or did not take part in the match), or, for a number, the capture does not parse as one. A value that differs from its
+// Want or WantText is a failed check in the result.
 func ReadPass(window *gamelog.Log, expects []Expect) (PassResult, error) {
 	var out PassResult
 	for _, e := range expects {
@@ -87,7 +89,7 @@ func ReadPass(window *gamelog.Log, expects []Expect) (PassResult, error) {
 			if err != nil {
 				return PassResult{}, fmt.Errorf("harness: %s: %w", e.Name, err)
 			}
-			out.Checks = append(out.Checks, Check{Name: e.Name, Text: t.Text, WantText: e.WantText, Record: hits[0].Msg, OK: t.Text == *e.WantText})
+			out.Checks = append(out.Checks, Check{Name: e.Name, Value: t, Text: t.Text, WantText: e.WantText, Record: hits[0].Msg, OK: t.Text == *e.WantText})
 			continue
 		}
 		v, err := hits[0].Num(e.Capture)

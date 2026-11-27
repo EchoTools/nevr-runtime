@@ -35,6 +35,9 @@ func TestAMatchingTextValueIsAPassedCheckReadAsText(t *testing.T) {
 	if c.Text != selectedName {
 		t.Fatalf("the text read = %q, want %q", c.Text, selectedName)
 	}
+	if c.Value.File == "" || c.Value.Line == 0 {
+		t.Fatalf("a text check keeps the record it read (file and line): %+v", c.Value)
+	}
 	if res.Failed() {
 		t.Fatal("a pass with one matching text reports a failure")
 	}
