@@ -189,9 +189,9 @@ func TestLookupCoversTheMapsOwnFilesWithItsOwnPackage(t *testing.T) {
 func TestUncoveredLeavesToDiscoveryTheFilesItCovers(t *testing.T) {
 	t.Parallel()
 	m := mustParseSample(t)
-	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "tests/system/new_test.go", "src/a/new.cpp"})
-	if !reflect.DeepEqual(got, []string{"src/a/new.cpp"}) {
-		t.Errorf("Uncovered = %q, want only src/a/new.cpp: discovery covers the other four", got)
+	got := m.Uncovered([]string{"tools/internal/x/new.go", "tools/tests/test_new.py", "docs/adr/0099-new.md", "tests/system/new_test.go", ".github/workflows/new.yml", "third_party/x/new.c", "src/a/new.cpp"})
+	if !reflect.DeepEqual(got, []string{"third_party/x/new.c", "src/a/new.cpp"}) {
+		t.Errorf("Uncovered = %q, want third_party/x/new.c and src/a/new.cpp: discovery covers the other five (a third-party source can have build-tree tests, so it stays with the map)", got)
 	}
 }
 

@@ -1,9 +1,8 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/EchoTools/nevr-runtime/tools/internal/testmap"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // fixedRule covers each tracked file its glob matches with its tests. why says what the tests are for.
@@ -60,48 +59,8 @@ var targets = map[string][]string{
 	"doc-paths":        {"python3", "tools/verify_doc_paths.py"},
 }
 
-// reasonRow says why a file with no test of its own has none: the first row that matches it gives the reason.
-type reasonRow struct {
-	match func(string) bool
-	why   string
-}
-
-// reasons are the kinds of file that have no test of their own. A file matching no row fails the generator: a new kind of
-// file is a decision to make here, not a silent none.
-var reasons = []reasonRow{
-	{func(f string) bool { return strings.HasPrefix(f, ".claude/") },
-		"agent instructions: no test of its own; the Markdown scanners (one-home, doc-paths) read it"},
-	{func(f string) bool { return strings.HasSuffix(f, ".md") },
-		"documentation: only the scanners read it"},
-	{func(f string) bool { return strings.HasPrefix(f, "docs/") },
-		"documentation: no test of its own; the Markdown scanners (one-home, doc-paths) read it"},
-	{func(f string) bool { return strings.HasPrefix(f, "tools/echomod/") },
-		"ADR 0044 'Where Python stays': no test in tools/tests names tools/echomod"},
-	{func(f string) bool { return strings.HasPrefix(f, "certs/") },
-		"local signing CA scripts (just generate-certs, just sign): no test runs them"},
-	{func(f string) bool { return strings.HasPrefix(f, "sdk/include/nevr/pc/") },
-		"SDK header for PC plugins: no target in this tree compiles it (plugins build in nevr-runtime-plugins)"},
-	{func(f string) bool { return strings.HasPrefix(f, ".github/") },
-		"GitHub configuration: no test reads this file"},
-	{func(f string) bool { return strings.HasPrefix(f, "third_party/") },
-		"a vendored third-party notice: no test reads it"},
-	{func(f string) bool {
-		return f == "tools/log_call_census.py" || f == "tools/gen_hwdump_vk_fields.py" || f == "tools/symbol_candidates.txt"
-	}, "a one-off tool or data file: no test runs or reads it"},
-	{func(f string) bool {
-		return f == ".clang-format" || f == ".gitmodules" || f == "LICENSE" || f == "NOTICE"
-	}, "repository metadata: no test reads this file"},
-}
-
-// reasonFor is the reason a file with no test of its own has none.
-func reasonFor(f string) (string, bool) {
-	for _, r := range reasons {
-		if r.match(f) {
-			return r.why, true
-		}
-	}
-	return "", false
-}
+// reasonFor is the reason a file with no test of its own has none (treetests.ReasonFor holds the table).
+func reasonFor(f string) (string, bool) { return treetests.ReasonFor(f) }
 
 // about is the prose the map carries about itself.
 var about = []string{

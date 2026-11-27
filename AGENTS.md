@@ -793,7 +793,10 @@ your seat name, for example `claude-main` or `codex`.
   read what it builds. Quote its output, the plan lines and the summary, in the commit message. A
   changed path the map does not cover fails the command, naming the path, except a Go file under `tools/`, a pytest file in
   `tools/tests`, a root documentation file (`AGENTS.md`, a Markdown file under `docs/`, a skill's `SKILL.md`) and a file a rule
-  of `tools/internal/treetests/fixed.go` names (the suites under `tests/`, `release-headlines/`): the tests of
+  of `tools/internal/treetests/fixed.go` names (the suites under `tests/`, `release-headlines/`), and a file whose kind has no test of its own
+  (`tools/internal/treetests/reasons.go`: a file under `.github/`, `certs/`, `tools/echomod/`, `.claude/` or `docs/`, any
+  Markdown file, the repository metadata files and the three one-off tools that file names, outside `src/`, `sdk/`,
+  `third_party/` and `extern/`): the tests of
   those are read from the tree (`tools/internal/treetests`) and need no row (a root documentation file selects the documentation
   checks, the tests that name it and the scanners and walks that read it; a `testdata/` file, `conftest.py` and a helper
   module under `tools/` still need theirs), and a pytest test that walks the tree is selected for the files its text walks, even when the map was

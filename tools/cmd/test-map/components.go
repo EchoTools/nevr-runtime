@@ -67,7 +67,7 @@ func buildMap(tracked []string, cov cover, walks []testmap.Scanner) (*testmap.Ma
 	if len(uncovered) > 0 {
 		return nil, failure{exitUncovered, fmt.Sprintf(
 			"%d tracked file(s) have no test and no reason: %s. Give each a test in the generator's coverage stages, "+
-				"or a row in reasons (tools/cmd/test-map/rules.go) if no test reads it",
+				"or a row in the reasons table (tools/internal/treetests/reasons.go) if no test reads it",
 			len(uncovered), strings.Join(uncovered, ", "))}
 	}
 	return &testmap.Map{

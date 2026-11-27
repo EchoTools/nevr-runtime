@@ -846,7 +846,7 @@ func TestAMissingBuildTreeIsExit2NamingTheTreeAndRecipe(t *testing.T) {
 func TestCheckExitsZeroOnTheSameMapAndOneAfterAChange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write("docs/x.txt", "")
+	f.write("third_party/lib/NOTICE.txt", "")
 	f.write("CMakeLists.txt", "")
 	f.track()
 	if code, _, stderr := f.run(); code != 0 {
@@ -855,13 +855,13 @@ func TestCheckExitsZeroOnTheSameMapAndOneAfterAChange(t *testing.T) {
 	if code, _, stderr := f.run("-check"); code != 0 {
 		t.Fatalf("check on the same map: exit %d: %s", code, stderr)
 	}
-	f.write("docs/new.txt", "")
+	f.write("third_party/lib/new.txt", "")
 	f.track()
 	code, _, stderr := f.run("-check")
 	if code != exitUncovered {
 		t.Fatalf("check after a change: exit %d, want %d: %s", code, exitUncovered, stderr)
 	}
-	if !strings.Contains(stderr, "components/docs.jsonl differs at line") {
+	if !strings.Contains(stderr, "components/third_party~lib.jsonl differs at line") {
 		t.Errorf("check does not name the component that changed: %q", stderr)
 	}
 	if err := os.Remove(filepath.Join(f.out, testmap.HeaderFile)); err != nil {

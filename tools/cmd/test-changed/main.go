@@ -292,6 +292,20 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 		atBase = c
 		return atBase, nil
 	}
+	// noTests is the change for a path in discovery's scope that has no test of its own: its kind has a reason (treetests.ReasonFor)
+	// and the tree gave it none, so what covers it is the scanners that read it, if any.
+	noTests := func(p string) (change, bool) {
+		why, has := treetests.ReasonFor(p)
+		if !has {
+			return change{}, false
+		}
+		text, tests := "no tests of its own: "+why, []string(nil)
+		if names, scanned := m.ScannersOf(p); len(names) > 0 {
+			text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
+			tests = scanned
+		}
+		return change{path: p, component: treeComponent, text: text, tests: tests}, true
+	}
 	for _, p := range paths {
 		gone := false
 		if _, statErr := os.Stat(filepath.Join(r.repo, p)); errors.Is(statErr, fs.ErrNotExist) {
@@ -333,6 +347,11 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 				changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: fromBase})
 				continue
 			}
+			if c, covered := noTests(p); covered && !ok {
+				c.text += " (deleted: looked up in the tree at the merge-base)"
+				changes = append(changes, c)
+				continue
+			}
 		}
 		if !gone && treetests.Scope(p) {
 			cov, err := discovered()
@@ -369,6 +388,10 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 					changes = append(changes, change{path: p, component: treeComponent, text: text, tests: tests})
 					continue
 				}
+			}
+			if c, covered := noTests(p); covered && !ok {
+				changes = append(changes, c)
+				continue
 			}
 		}
 		if !ok {

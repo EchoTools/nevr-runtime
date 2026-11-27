@@ -8,7 +8,7 @@ import "testing"
 func TestScopeNamesTheGoPytestAndRootDocumentPaths(t *testing.T) {
 	t.Parallel()
 	in := []string{"tools/internal/x/y.go", "tools/tests/test_a.py", "docs/a.md", "AGENTS.md", ".claude/skills/s/SKILL.md"}
-	out := []string{"src/a/x.cpp", "tools/y.py", "tools/internal/x/testdata/in.go", "CMakeLists.txt", "docs/a.png"}
+	out := []string{"src/a/x.cpp", "tools/y.py", "tools/internal/x/testdata/in.go", "CMakeLists.txt", "third_party/lib/new.c"}
 	for _, f := range in {
 		if !Scope(f) {
 			t.Errorf("Scope(%s) = false, want true", f)
@@ -45,5 +45,54 @@ func TestScopeTakesTheFilesAFixedRuleNames(t *testing.T) {
 		if got := Scope(file); got != want {
 			t.Errorf("Scope(%q) = %v, want %v", file, got, want)
 		}
+	}
+}
+
+// A file whose kind has a reason of no test, and that no build tree can give tests, is in discovery's scope: having none is a
+// fact of the tree. A kind a build tree can add tests to (a third-party source, an SDK header for PC plugins) is not, and neither is
+// any path inside a C++ source tree (src/, sdk/, third_party/, extern/), whatever its kind: the Quest build lists
+// src/quest/combat/README.md as an input of a test (#2881).
+func TestScopeTakesTheFilesWhoseKindHasNoTestAndNoBuildTreeChangesThat(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]bool{
+		".github/workflows/new.yml":        true,
+		"certs/new-ca.sh":                  true,
+		"README.md":                        true,
+		"src/quest/notes/README.md":        false,
+		"sdk/include/nevr/pc/README.md":    false,
+		"notes/README.md":                  true,
+		"tools/echomod/new_tool.py":        true,
+		"docs/reference/new-data.json":     true,
+		".clang-format":                    true,
+		"LICENSE":                          true,
+		"third_party/monocypher/src/new.c": false,
+		"sdk/include/nevr/pc/new_header.h": false,
+		"src/runtime/patch/new.cpp":        false,
+		"elsewhere/new.txt":                false,
+	} {
+		if got := Scope(file); got != want {
+			t.Errorf("Scope(%q) = %v, want %v", file, got, want)
+		}
+	}
+}
+
+// The reason a file with no test has is the first row that matches it, in the table's order, and a file of no kind has none.
+func TestReasonForIsTheFirstMatchingRow(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]string{
+		".claude/skills/x/SKILL.md": "agent instructions: no test of its own; the Markdown scanners (one-home, doc-paths) read it",
+		"docs/x.md":                 "documentation: only the scanners read it",
+		"docs/x.png":                "documentation: no test of its own; the Markdown scanners (one-home, doc-paths) read it",
+		".github/workflows/x.yml":   "GitHub configuration: no test reads this file",
+		"third_party/a/b.c":         "a vendored third-party notice: no test reads it",
+		"LICENSE":                   "repository metadata: no test reads this file",
+	} {
+		got, ok := ReasonFor(file)
+		if !ok || got != want {
+			t.Errorf("ReasonFor(%q) = %q, %v; want %q", file, got, ok, want)
+		}
+	}
+	if got, ok := ReasonFor("src/x.cpp"); ok {
+		t.Errorf("ReasonFor(src/x.cpp) = %q, want no reason", got)
 	}
 }

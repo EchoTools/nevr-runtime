@@ -16,14 +16,14 @@ import (
 
 // The component file of src/runtime/tests and the root's, as the map names them.
 const (
-	testsComponentFile = "components/src~runtime~tests.jsonl"
-	rootComponentFile  = "components/(root).jsonl"
-	docsComponentFile  = "components/docs.jsonl"
-	testAPath          = "src/runtime/tests/test_a.cpp"
-	cmakePath          = "CMakeLists.txt"
-	docsPath           = "docs/x.txt"
-	absentTreeName     = "nowhere"
-	reasonDocs         = "documentation: no test of its own; the Markdown scanners (one-home, doc-paths) read it"
+	testsComponentFile  = "components/src~runtime~tests.jsonl"
+	rootComponentFile   = "components/(root).jsonl"
+	noTestComponentFile = "components/third_party~lib.jsonl"
+	testAPath           = "src/runtime/tests/test_a.cpp"
+	cmakePath           = "CMakeLists.txt"
+	noTestPath          = "third_party/lib/NOTICE.txt"
+	absentTreeName      = "nowhere"
+	reasonNoTest        = "a vendored third-party notice: no test reads it"
 )
 
 // gtestA is the fixture of one GTest, test_a, whose source test_a.cpp is an input of `all` (inputsAll) and of its own
@@ -32,7 +32,7 @@ func (f *fixture) gtestA(inputsAll, inputsExe string) {
 	f.t.Helper()
 	f.write("src/runtime/CMakeLists.txt", "add_executable(test_a tests/test_a.cpp)\n")
 	f.write(testAPath, "")
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.ninjaOut(fakeTree, "targets all", "bin/test_a.exe: CXX\n")
 	f.ninjaOut(fakeTree, "inputs bin/test_a.exe", inputsExe)
@@ -79,10 +79,10 @@ func (f *fixture) absent() string { return filepath.Join(f.repo, absentTreeName)
 func TestPathsWithoutCheckIsExit2NamingIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	code, _, stderr := f.run("-paths", docsPath)
+	code, _, stderr := f.run("-paths", noTestPath)
 	if code != exitCannotMake || !strings.Contains(stderr, "-paths is valid only with -check") {
 		t.Fatalf("exit %d, want %d naming the -check rule; stderr %q", code, exitCannotMake, stderr)
 	}
@@ -92,7 +92,7 @@ func TestPathsWithoutCheckIsExit2NamingIt(t *testing.T) {
 func TestPathsOfAPathNotTrackedIsExit2NamingIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
 	code, _, stderr := f.run("-check", "-paths", "nope/none.txt")
@@ -105,7 +105,7 @@ func TestPathsOfAPathNotTrackedIsExit2NamingIt(t *testing.T) {
 func TestPathsNamingNoPathIsExit2(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
 	code, _, stderr := f.run("-check", "-paths", " , ")
@@ -118,16 +118,16 @@ func TestPathsNamingNoPathIsExit2(t *testing.T) {
 func TestPathsWithTheRightRowPassesAndSaysWhatItVerified(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.write(cmakePath, "")
 	f.track()
 	f.writeMap(t)
-	code, stdout, stderr := f.run("-check", "-paths", docsPath+","+cmakePath)
+	code, stdout, stderr := f.run("-check", "-paths", noTestPath+","+cmakePath)
 	if code != 0 {
 		t.Fatalf("exit %d, want 0: stderr %q", code, stderr)
 	}
 	for _, want := range []string{
-		"no test " + docsPath + ": the generator gives none either",
+		"no test " + noTestPath + ": the generator gives none either",
 		"verified " + cmakePath + ": build",
 		"-check -paths: 2 path(s): 1 verified, 0 skipped (see above), 1 with no test",
 	} {
@@ -142,16 +142,16 @@ func TestPathsWithTheRightRowPassesAndSaysWhatItVerified(t *testing.T) {
 func TestPathsFileListAndCommaFormAgree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.write(cmakePath, "")
 	f.track()
 	f.writeMap(t)
 	list := filepath.Join(t.TempDir(), "paths.txt")
-	if err := os.WriteFile(list, []byte(docsPath+"\n\n  "+cmakePath+"  \n"), fileMode); err != nil {
+	if err := os.WriteFile(list, []byte(noTestPath+"\n\n  "+cmakePath+"  \n"), fileMode); err != nil {
 		t.Fatal(err)
 	}
 	fileCode, fileOut, fileErr := f.run("-check", "-paths", "@"+list)
-	commaCode, commaOut, commaErr := f.run("-check", "-paths", docsPath+", "+cmakePath)
+	commaCode, commaOut, commaErr := f.run("-check", "-paths", noTestPath+", "+cmakePath)
 	if fileCode != 0 || commaCode != 0 {
 		t.Fatalf("exit file=%d comma=%d, want 0; stderr %q %q", fileCode, commaCode, fileErr, commaErr)
 	}
@@ -250,13 +250,13 @@ func TestPathsVerifiedAndSkippedInOneRun(t *testing.T) {
 func TestPathsFileWithNoRowIsExit1NamingIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	f.write("docs/new.txt", "")
+	f.write("third_party/lib/new.txt", "")
 	f.track()
-	code, _, stderr := f.run("-check", "-paths", "docs/new.txt")
-	if code != exitUncovered || !strings.Contains(stderr, "docs/new.txt: the map has no row for it") {
+	code, _, stderr := f.run("-check", "-paths", "third_party/lib/new.txt")
+	if code != exitUncovered || !strings.Contains(stderr, "third_party/lib/new.txt: the map has no row for it") {
 		t.Fatalf("exit %d, want %d naming the file; stderr %q", code, exitUncovered, stderr)
 	}
 }
@@ -265,11 +265,11 @@ func TestPathsFileWithNoRowIsExit1NamingIt(t *testing.T) {
 func TestPathsReasonDifferingFromTheRuleFails(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	f.editOut(t, docsComponentFile, reasonDocs, "wrong reason")
-	code, _, stderr := f.run("-check", "-paths", docsPath)
+	f.editOut(t, noTestComponentFile, reasonNoTest, "wrong reason")
+	code, _, stderr := f.run("-check", "-paths", noTestPath)
 	if code != exitUncovered || !strings.Contains(stderr, "reason differs from the rule") {
 		t.Fatalf("exit %d, want %d naming the reason; stderr %q", code, exitUncovered, stderr)
 	}
@@ -293,13 +293,13 @@ func TestPathsNoneRowButTheGeneratorGivesTestsFails(t *testing.T) {
 func TestPathsWithNoMapIsExit1(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
 	if err := os.Remove(filepath.Join(f.out, testmap.HeaderFile)); err != nil {
 		t.Fatal(err)
 	}
-	code, _, stderr := f.run("-check", "-paths", docsPath)
+	code, _, stderr := f.run("-check", "-paths", noTestPath)
 	if code != exitUncovered || !strings.Contains(stderr, "run just test-map") {
 		t.Fatalf("exit %d, want %d; stderr %q", code, exitUncovered, stderr)
 	}
@@ -309,7 +309,7 @@ func TestPathsWithNoMapIsExit1(t *testing.T) {
 func TestPathsOfAMapFileIsNotCheckedHere(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.write("tools/test_map/map.json", "{}\n")
 	f.track()
 	f.writeMap(t)
@@ -354,13 +354,13 @@ func TestPathsIDOfAnAbsentQuestPresetIsSkipped(t *testing.T) {
 func TestPathsFileInADirectoryWithNoComponentIsExit1NamingIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	f.write("newdir/y.md", "")
+	f.write("newdir/y.txt", "")
 	f.track()
-	code, _, stderr := f.run("-check", "-paths", "newdir/y.md")
-	if code != exitUncovered || !strings.Contains(stderr, "newdir/y.md: the map has no row for it") {
+	code, _, stderr := f.run("-check", "-paths", "newdir/y.txt")
+	if code != exitUncovered || !strings.Contains(stderr, "newdir/y.txt: the map has no row for it") {
 		t.Fatalf("exit %d, want %d naming the file; stderr %q", code, exitUncovered, stderr)
 	}
 }
@@ -369,7 +369,7 @@ func TestPathsFileInADirectoryWithNoComponentIsExit1NamingIt(t *testing.T) {
 func TestPathsEmptyValueIsExit2NamingIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
 	code, _, stderr := f.run("-check", "-paths", "")
@@ -395,11 +395,11 @@ func TestPathsRepeatedPathsAreDroppedOnce(t *testing.T) {
 func TestPathsUnparsableMapIsExit1(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	f.editOut(t, docsComponentFile, `{"file"`, `{"file`)
-	code, _, stderr := f.run("-check", "-paths", docsPath)
+	f.editOut(t, noTestComponentFile, `{"file"`, `{"file`)
+	code, _, stderr := f.run("-check", "-paths", noTestPath)
 	if code != exitUncovered || !strings.Contains(stderr, "does not parse") {
 		t.Fatalf("exit %d, want %d naming the unparsable map; stderr %q", code, exitUncovered, stderr)
 	}
@@ -436,10 +436,10 @@ func TestPathsUnreadableFileNamesIt(t *testing.T) {
 func TestPathsClosingLineCountsSkippedAndNoTest(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.track()
 	f.writeMap(t)
-	code, stdout, stderr := f.run("-check", "-paths", docsPath)
+	code, stdout, stderr := f.run("-check", "-paths", noTestPath)
 	if code != 0 || !strings.Contains(stdout, "-check -paths: 1 path(s): 0 verified, 0 skipped (see above), 1 with no test") {
 		t.Fatalf("exit %d, want 0 with the no-test count; stdout %q stderr %q", code, stdout, stderr)
 	}
@@ -452,7 +452,7 @@ func TestPathsAFileInDiscoveryScopeNeedsNoRow(t *testing.T) {
 	t.Parallel()
 	for _, p := range []string{"tools/internal/newpkg/new.go", "tools/tests/test_new.py", "docs/new.md"} {
 		f := newFixture(t)
-		f.write(docsPath, "")
+		f.write(noTestPath, "")
 		f.track()
 		f.writeMap(t)
 		f.write(p, "")
@@ -475,11 +475,12 @@ func TestPathsAFileInDiscoveryScopeNeedsNoRow(t *testing.T) {
 func TestTheGeneratorWritesNoRowForAFileDiscoveryCovers(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.write(docsPath, "")
+	f.write(noTestPath, "")
 	f.write("docs/adr/0001-x.md", "")
 	f.write("tools/internal/z/z.go", "package z\n")
 	f.write("tools/tests/test_z.py", "def test_z():\n    pass\n")
 	f.write("tests/system/new_test.go", "")
+	f.write(".github/workflows/x.yml", "")
 	f.track()
 	f.writeMap(t)
 	files, err := testmap.ReadFiles(f.out)
@@ -499,19 +500,19 @@ func TestTheGeneratorWritesNoRowForAFileDiscoveryCovers(t *testing.T) {
 			rows[file] = true
 		}
 	}
-	for _, file := range []string{"docs/adr/0001-x.md", "tools/internal/z/z.go", "tools/tests/test_z.py", "tests/system/new_test.go"} {
+	for _, file := range []string{"docs/adr/0001-x.md", "tools/internal/z/z.go", "tools/tests/test_z.py", "tests/system/new_test.go", ".github/workflows/x.yml"} {
 		if rows[file] {
 			t.Errorf("the generator wrote a row for %s, which discovery covers", file)
 		}
 	}
-	for _, dir := range []string{"docs/adr", "tools/internal/z", "tools/tests", "tests/system"} {
+	for _, dir := range []string{"docs/adr", "tools/internal/z", "tools/tests", "tests/system", ".github/workflows"} {
 		for _, c := range tm.Components {
 			if c.Dir == dir {
 				t.Errorf("the generator wrote the component %s, which holds only files discovery covers", dir)
 			}
 		}
 	}
-	if !rows[docsPath] {
-		t.Errorf("the generator dropped the row of %s, which is outside discovery's scope", docsPath)
+	if !rows[noTestPath] {
+		t.Errorf("the generator dropped the row of %s, which is outside discovery's scope", noTestPath)
 	}
 }

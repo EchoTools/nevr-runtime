@@ -1388,6 +1388,52 @@ func TestARootDocumentAlsoRunsTheScannersAndWalksThatReadIt(t *testing.T) {
 	}
 }
 
+// A new file of a kind that has no test of its own (a GitHub workflow) is covered with no row and no tests: the output says why, and
+// the run does not stop. A file of a kind a build tree can give tests (a third-party source) still needs its row (#2881). Red first:
+// both were "not in the map".
+func TestANewFileOfAKindWithNoTestIsCoveredWithNoRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.writeMap(strings.Replace(testMap, `"scanners": []`, `"scanners": [{"name": "gh-scan", "globs": [".github/**"], "tests": ["go:cmd/gh"]}]`, 1))
+	f.commit("the map has a scanner on .github")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.write(".github/workflows/new.yml", "name: new\n")
+	f.commit("add a workflow with no map row")
+	code, out, errs := f.run("-n")
+	if code != 0 || !strings.Contains(out, ".github/workflows/new.yml -> (tree) : no tests of its own: GitHub configuration: no test reads this file") {
+		t.Errorf("exit %d, want the workflow covered with the reason of its kind\n%s\n%s", code, out, errs)
+	}
+	var plan string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "test(s), in this order:") {
+			plan = line
+		}
+	}
+	if !strings.Contains(plan, "go:cmd/gh") {
+		t.Errorf("the plan %q lacks the scanner that reads the workflow:\n%s", plan, out)
+	}
+	f.write("third_party/lib/new.c", "int x;\n")
+	f.commit("add a third-party source with no row")
+	if code, _, errs := f.run("-n"); code != exitUncovered || !strings.Contains(errs, "third_party/lib/new.c is not in") {
+		t.Errorf("exit %d, want %d naming third_party/lib/new.c\n%s", code, exitUncovered, errs)
+	}
+}
+
+// A deleted file of such a kind, with no row at the merge-base, is covered with no tests as well, not "not in the map" (#2881).
+func TestADeletedFileOfAKindWithNoTestIsCoveredWithNoRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write(".github/workflows/old.yml", "name: old\n")
+	f.commit("a workflow")
+	f.git("update-ref", "refs/remotes/origin/main", "HEAD")
+	f.git("rm", "-q", ".github/workflows/old.yml")
+	f.git("commit", "-q", "-m", "delete the workflow")
+	code, out, errs := f.run("-n")
+	if code != 0 || !strings.Contains(out, ".github/workflows/old.yml -> (tree) : no tests of its own") {
+		t.Errorf("exit %d, want the deleted workflow covered with no tests\n%s\n%s", code, out, errs)
+	}
+}
+
 // A pytest test that walks src/ is selected for a changed source file it never names, with no map edit: the walk is read from the
 // tree's own text, as the generator reads it into map.json (#2881, the walks cut). Red first: the committed map has no scanner for
 // the new test, so the plan holds the map's tests for the file and not the walking test.

@@ -52,8 +52,11 @@ Binaries land in `build/<preset>/bin` (root `CMakeLists.txt`, `CMAKE_RUNTIME_OUT
 ## 4. Add the map rows by hand
 
 A Go file under `tools/`, a pytest file in `tools/tests`, a root documentation file (`AGENTS.md`, a Markdown file under
-`docs/`, a skill's `SKILL.md`) and a file a rule of `tools/internal/treetests/fixed.go` names (the suites under `tests/`,
-`release-headlines/`) need no row (a `testdata/` file, `conftest.py` and a helper module under `tools/` still need theirs): `just test-changed`, `just test-map -check -paths` and the map's coverage test read
+`docs/`, a skill's `SKILL.md`), a file a rule of `tools/internal/treetests/fixed.go` names (the suites under `tests/`,
+`release-headlines/`) and a file whose kind has no test of its own (`tools/internal/treetests/reasons.go`: a file under
+`.github/`, `certs/`, `tools/echomod/`, `.claude/` or `docs/`, any Markdown file, the repository metadata files and the three
+one-off tools that file names, outside `src/`, `sdk/`, `third_party/` and `extern/`) need no row (a `testdata/` file,
+`conftest.py` and a helper module under `tools/` that reasons.go does not name still need theirs): `just test-changed`, `just test-map -check -paths` and the map's coverage test read
 their tests from the tree (`tools/internal/treetests`). Add no row for those files, and leave a row that is already there as it
 is. Every other file gets its rows by hand, as below.
 
@@ -104,5 +107,5 @@ Paste the mutants and the timings in the commit message's "Mutants" and "Command
 - [ ] Every literal other than 0 and 1 named; no sleeps; no network.
 - [ ] Numbers in two homes tied by a case; log records read back from what the code wrote.
 - [ ] Target wired by the convention the seam names; justfile and CMakeLists.txt untouched under the combat core.
-- [ ] One map row per new file the tree does not already cover (not a Go file under `tools/`, a pytest file in `tools/tests`, a root document or a file `treetests/fixed.go` names), by hand, line-exact and sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
+- [ ] One map row per new file the tree does not already cover (not a Go file under `tools/`, a pytest file in `tools/tests`, a root document, or a file `treetests/fixed.go` or `treetests/reasons.go` names), by hand, line-exact and sorted; deleted files' rows and ids gone; `just test-map` left to the seat that has the build trees.
 - [ ] One mutant per changed line, each red, quoted; restored tree green; run time quoted.
