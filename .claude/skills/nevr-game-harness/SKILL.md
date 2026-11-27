@@ -153,10 +153,10 @@ log lines and its video, as the scenario defines them.
    `not checked`.
 6. One game run at a time; never judge a run before 45 s (AGENTS.md "Startup timing").
 7. The run's end step removes its copy of the game, whatever the verdict, once the record step has copied the evidence out
-   (the main logs; the crash reports under the nEVR root, and the redirected `_temp` crash folders under it; the game's own `_temp`
+   (the main logs; the self-update's crash marker, pending and state files (`update/crashed`, `update/pending.json`, `update/state.json`); the crash reports under the nEVR root, and the redirected `_temp` crash folders under it; the game's own `_temp`
    crash folders in the install folder and in `bin/win10`, when the redirect is not installed; and the r14 logs, redirected under
    the nEVR root or, when it is not installed, in the game folder). `-keep-game` keeps the copy, and so does a copy whose record
-   or stop step failed; `result.json` names what was removed (`removed_game`) or why the copy stayed (`game_kept`). The
+   or stop step failed, or that still holds a game-written sign-in; `result.json` names what was removed (`removed_game`) or why the copy stayed (`game_kept`). The
    run's output (its log, `result.json`, the record) waits for the commit that cites it (AGENTS.md "Everything in the work
    root has a named end").
 

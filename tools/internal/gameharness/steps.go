@@ -391,6 +391,33 @@ func copyGameFolderCrashes(game, out string) error {
 	return nil
 }
 
+// copyUpdateMarker copies out the self-update's crash marker and its pending and state files from the nEVR root's update
+// folder (src/core/update/names.h: kUpdateDir, kCrashedFile, kPendingJson, kStateJson). The staging and previous folders hold
+// whole game binaries and are not copied.
+func copyUpdateMarker(root, out string) error {
+	for _, name := range []string{"crashed", "pending.json", "state.json"} {
+		src := filepath.Join(root, "update", name)
+		info, err := os.Lstat(src)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return failf("reading %s: %v", src, err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		dst := filepath.Join(out, "update")
+		if err := os.MkdirAll(dst, dirMode); err != nil {
+			return failf("making %s: %v", dst, err)
+		}
+		if err := copyFile(src, filepath.Join(dst, name), info.Mode().Perm()); err != nil {
+			return failf("copying %s out: %v", src, err)
+		}
+	}
+	return nil
+}
+
 // copyRedirectedEvidence copies out what the game and the runtime write under the nEVR root of the copy: the crash reports
 // (CrashesDir), the game's crash folder under its _temp (the game's _temp|crashes), and its r14 logs under its _local, which the
 // redirect moves there (game_folder_redirect_rules.h). The game's other _local and _temp files are settings and scratch, and
@@ -401,6 +428,9 @@ func copyRedirectedEvidence(game, out string) error {
 	}
 	roots, _ := filepath.Glob(filepath.Join(game, prefixName, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr"))
 	for _, root := range roots {
+		if err := copyUpdateMarker(root, out); err != nil {
+			return err
+		}
 		for _, tree := range []struct{ rel, name string }{
 			{"crashes", "crashes"},
 			{filepath.Join("game", "_temp", "crashes"), "game_temp_crashes"},
@@ -432,6 +462,20 @@ func (r *run) signInOut() error {
 	fail := func(format string, a ...any) error {
 		r.res.SignInKept = per
 		return failf(format+"; the per-run file %s is kept for a person", append(a, per)...)
+	}
+	// The game refreshes the token by renaming its temp file over the launcher's link (src/core/credential_write.h), which leaves a
+	// regular file where the link was: that file is the newest token, and the per-run file is older. The per-run store takes it
+	// first, so a write-back that fails below leaves the newest token where the run keeps the file for a person.
+	if game, ok := r.gameWrittenSignIn(); ok {
+		// A rename within the run's directory replaces the per-run file in one step: there is no moment when neither copy exists.
+		// When it cannot be made, the game's file stays in the copy, and the end step keeps the copy (see end).
+		if err := os.Rename(game, per); err != nil {
+			r.res.SignInKept = game // the refreshed token stays in the copy, which the end step keeps (see end)
+			return failf("moving the game's refreshed sign-in into the per-run store: %v; the refreshed sign-in stays in the copy at %s", err, game)
+		}
+		if err := os.Chmod(per, signInMode); err != nil {
+			return fail("giving the per-run store the sign-in mode: %v", err)
+		}
 	}
 	data, err := os.ReadFile(per)
 	if err != nil {
@@ -468,6 +512,20 @@ func (r *run) signInOut() error {
 	return nil
 }
 
+// gameWrittenSignIn is the nEVR root's .credentials.json in the copy when the game has replaced the launcher's link with a regular
+// file of its own. The prefix's sign-ins are moved out before the run (makeSafe), so a regular file there was written during the
+// run. A link, or no file, leaves the per-run store as the one that holds the token.
+func (r *run) gameWrittenSignIn() (string, bool) {
+	roots, _ := filepath.Glob(filepath.Join(r.cfg.CopyRoot(), gameDirName, prefixName, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr"))
+	for _, root := range roots {
+		p := filepath.Join(root, signInFileName)
+		if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
+			return p, true
+		}
+	}
+	return "", false
+}
+
 // writeExclusive makes a new file at mode 0600 and writes data to it; it fails when the path already exists.
 func writeExclusive(path string, data []byte) error {
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, signInMode)
@@ -482,7 +540,8 @@ func writeExclusive(path string, data []byte) error {
 }
 
 // 8. End: the run's copy of the game is removed, whatever the verdict, once the record step has copied its evidence out. Then
-// result.json and the launcher's log are outside the copy. -keep-game keeps the copy, and so does a copy whose record or stop step failed,
+// result.json and the launcher's log are outside the copy. -keep-game keeps the copy; so does a copy whose record or stop step failed,
+// or that still holds a game-written sign-in (the rename of a refreshed sign-in did not happen). A stop step that failed keeps it
 // because a game may still run in it. What was removed, and its bytes, is in the result and in one end record.
 func (r *run) end() error {
 	root := r.cfg.CopyRoot()
@@ -499,6 +558,12 @@ func (r *run) end() error {
 	}
 	if r.stepFailed(stopStepName) {
 		r.res.GameKept = "kept: the stop step failed, so a game may still run in the copy"
+		return nil
+	}
+	// A refreshed sign-in the game wrote into the copy, and the sign-in out could not move into the per-run store, is the newest token:
+	// the copy stays while it is there.
+	if _, ok := r.gameWrittenSignIn(); ok {
+		r.res.GameKept = "kept: the game's refreshed sign-in is still in the copy, so the copy holds the newest token"
 		return nil
 	}
 	size, err := treeBytes(root)

@@ -27,6 +27,10 @@
       result (decision 3) is written from the copy of the log.
 
 Current step 6 (ADR 0052 amendment): the record step copies out the main logs, the crash reports under the nEVR root, the game's
-own crash folders (`_temp/crashes` in the game folder and in `bin/win10`, when the redirect is not installed), and the r14 logs
-(`_local/r14logs`, redirected under the nEVR root or, when the redirect is not installed, in the game folder). The end step then removes the copy, and a record step that fails keeps it. `result.json` names the removed copy
+own crash folders (`_temp/crashes` in the game folder and in `bin/win10`, when the redirect is not installed), the self-update's crash marker, pending and state files (`update/crashed`, `update/pending.json`, `update/state.json`), and the r14 logs
+(`_local/r14logs`, redirected under the nEVR root or, when the redirect is not installed, in the game folder). The launcher saves a
+refreshed sign-in back to the per-run store on a normal or trapped exit (#1469). The write-back takes the game's refreshed file
+from the copy only when the launcher was killed before its trap ran: it renames that file over the per-run store, and when the
+rename cannot be made the copy stays. The end step then removes the copy, unless `-keep-game` is set, a record step or the stop
+step failed, or a game-written sign-in is still in it. `result.json` names the removed copy
 (`removed_game`) or the reason it stayed (`game_kept`).
