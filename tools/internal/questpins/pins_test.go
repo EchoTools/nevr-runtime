@@ -161,6 +161,7 @@ func TestRepositoryPinsFileHoldsTheReferenceInputs(t *testing.T) {
 		"WAVE2_BASE":               "be30121cd6d45d62b26058d04b94941ebb143d80d5f92df81517b57a4d4287e1",
 		"RELEASE_DELTA_C32EC08C5D": "4d499b127f6fb2fc02ba8109f3e676714356c06f2fa875fca4c939721b218031",
 		"LIBVRAPI_WAVE2":           "1212fcea7837111d7ae8ea835f64399f479a50cde89a0f44a003caedae12466a",
+		"REFERENCE_CONSTRUCTION":   "e4bb91559ec447f2b29e0d0e87a9bec1ed6bff20074844893badb903efeea9fd",
 	}
 	for name, sha := range want {
 		if got := pins[name]; got != sha {

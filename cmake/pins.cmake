@@ -15,3 +15,8 @@ set(NEVR_PIN_WAVE2_BASE_SHA256 "be30121cd6d45d62b26058d04b94941ebb143d80d5f92df8
 set(NEVR_PIN_RELEASE_DELTA_C32EC08C5D_SHA256 "4d499b127f6fb2fc02ba8109f3e676714356c06f2fa875fca4c939721b218031")
 # LIBVRAPI_WAVE2: the wave-2 runtime libvrapi.so (the 13-module runtime the base keeps), lib/arm64-v8a/libvrapi.so.
 set(NEVR_PIN_LIBVRAPI_WAVE2_SHA256 "1212fcea7837111d7ae8ea835f64399f479a50cde89a0f44a003caedae12466a")
+# REFERENCE_CONSTRUCTION: the output of `quest-apk compose` on WAVE2_BASE and RELEASE_DELTA_C32EC08C5D (stored entries, the fixed
+# time, META-INF dropped): 717 entries, equal in every entry CRC to the composed base of the observe build, and after the repo's
+# rename equal to final1116/base-prepared.apk in 712 of 717 entries. The other five (assets/afk_default_on.txt and four script
+# libraries) are outputs of an earlier build, not of these inputs; this pin does not claim them.
+set(NEVR_PIN_REFERENCE_CONSTRUCTION_SHA256 "e4bb91559ec447f2b29e0d0e87a9bec1ed6bff20074844893badb903efeea9fd")
