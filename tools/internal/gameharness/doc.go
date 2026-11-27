@@ -8,6 +8,6 @@
 // copy are made by this process's account, and the account the game runs as cannot read them (ADR 0052 steps 2 to 4 say they are
 // made as that account). The own-account form is the one a run can use today.
 //
-// It deletes no tree (ADR 0052 decision 2 step 8: the seat removes the run's copy by its exact path), and it writes nothing
-// under the install or the prefix template, which are read only.
+// Its end step removes the run's copy of the game once the record step has copied the evidence out (ADR 0052 amendment;
+// -keep-game keeps the copy), and it writes nothing under the install or the prefix template, which are read only.
 package gameharness

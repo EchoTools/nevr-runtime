@@ -152,9 +152,13 @@ log lines and its video, as the scenario defines them.
    printed `DISPLAY=:0`), so `DISPLAY=:101` is set after `sudo`, never before it. Neither form has been run end to end:
    `not checked`.
 6. One game run at a time; never judge a run before 45 s (AGENTS.md "Startup timing").
-7. The harness deletes no tree. The run copy ends when its run ends; only the run's output (its log, `result.json`,
-   the record) waits for the commit that cites it (AGENTS.md "Everything in the work root has a named end"). The copy
-   is removed as `nevr-build`, by its exact path, the way AGENTS.md "Scratch is per agent" says.
+7. The run's end step removes its copy of the game, whatever the verdict, once the record step has copied the evidence out
+   (the main logs; the crash reports under the nEVR root, and the redirected `_temp` crash folders under it; the game's own `_temp`
+   crash folders in the install folder and in `bin/win10`, when the redirect is not installed; and the r14 logs, redirected under
+   the nEVR root or, when it is not installed, in the game folder). `-keep-game` keeps the copy, and so does a copy whose record
+   or stop step failed; `result.json` names what was removed (`removed_game`) or why the copy stayed (`game_kept`). The
+   run's output (its log, `result.json`, the record) waits for the commit that cites it (AGENTS.md "Everything in the work
+   root has a named end").
 
 ## 6. Read it
 
@@ -248,6 +252,6 @@ Each answer is recorded, when found, in the harness ADR (#2875), and this skill 
 | A prefix whose `drive_c/users` folders link into a home | Replace each link with an empty directory before the first launch (step 5) |
 | A prefix carried over from an earlier run | A new prefix per run: fresh with `wineboot -i` by default, or the template with `-prefix`, sign-ins removed, links replaced (step 5.3) |
 | A run with no video, or a recorder that failed without a line | The `ERROR` line in the driver's log and the run directory's README; the run's text says there is no video (section 8) |
-| The run copy or prefix removed by the harness, or kept until the commit lands | It ends with its run; the scratch rule removes it, by exact path (step 5) |
+| The run copy removed by the harness, or kept until the commit lands | The end step removes it once the record step has copied the evidence out; `-keep-game`, or a failed record or stop step, keeps it, and `result.json` says why (`game_kept`) (step 7) |
 | A device code asked for when a sign-in fails, or a sign-in printed or left in a run directory | A failed sign-in is a finding; sign-ins go back to `secrets` (step 5) |
 | A green run with no record, or a record write that failed silently | The run fails (step 7) |

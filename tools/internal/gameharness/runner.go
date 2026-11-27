@@ -82,7 +82,8 @@ type Result struct {
 	Verdict    string `json:"verdict"`
 	FailedStep string `json:"failed_step,omitempty"`
 	CopyPath   string `json:"copy_path"`
-	// Holding is the directory the make-safe moves went into; it holds sign-in copies, and the seat removes it with the copy.
+	// Holding is the directory the make-safe moves went into; it holds the sign-in copies those moves took out of the copy. The end
+	// step does not remove it; the seat removes it by its exact path.
 	Holding    string       `json:"holding"`
 	Steps      []StepResult `json:"steps"`
 	LeavesCopy []string     `json:"leaves_copy,omitempty"`
@@ -99,6 +100,16 @@ type Result struct {
 	LauncherLog string `json:"launcher_log,omitempty"`
 	// Outcomes are the scenario's steps, each with its result, when the run had a scenario.
 	Outcomes []StepOutcome `json:"outcomes,omitempty"`
+	// Removed is the run's copy of the game that the end step removed, with the bytes it held; nil when the copy stayed.
+	Removed *Removal `json:"removed_game,omitempty"`
+	// GameKept says why the run's copy of the game stayed, when it stayed: -keep-game, or a record or stop step that failed.
+	GameKept string `json:"game_kept,omitempty"`
+}
+
+// Removal is the run's copy of the game that the end step removed.
+type Removal struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
 }
 
 // Verdicts of a run.

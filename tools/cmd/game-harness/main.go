@@ -1,7 +1,7 @@
 // Command game-harness runs one scenario against the PC client in a run's own copy of the install (ADR 0052, #2875).
 //
 //	game-harness -scenario <name or path> -install <dir> -account <name> -saved-sign-in <file>
-//	             [-prefix <dir>] [-work-root <dir>] [-display :101] [-dll <BugSplat64.dll>] [-launcher <path>] [-run-copy <command>] [-lock <file>]
+//	             [-prefix <dir>] [-work-root <dir>] [-display :101] [-dll <BugSplat64.dll>] [-launcher <path>] [-run-copy <command>] [-lock <file>] [-keep-game]
 //	             [-uid <n>] [-run-as <account>]
 //
 // -scenario is a name, resolved to tools/scenario/scenarios/<name>.yaml in this checkout, or a path to a scenario file. -install is
@@ -126,6 +126,7 @@ type options struct {
 	lock        string
 	uid         int
 	runAs       string
+	keepGame    bool // -keep-game: the run keeps its copy of the game when it ends (the default removes it)
 }
 
 // checkout is where the command runs: the checkout's top and the main checkout (they differ in a linked worktree).
@@ -154,6 +155,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.IntVar(&o.uid, "uid", uid, "the uid of the account the game runs as")
 	fl.StringVar(&o.runAs, "run-as", "", "the account the game runs as when it is not this one")
 	fl.DurationVar(&o.waitBudget, "wait-budget", defaultWaitBudget, "the timeout of a scenario step that names none (at least 1s)")
+	fl.BoolVar(&o.keepGame, "keep-game", false, "keep the run's copy of the game when the run ends (the default removes it; the evidence stays either way)")
 	if err := fl.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -280,7 +282,7 @@ func config(o options, sc *gameharness.Scenario, dir string, log func(gameharnes
 	return gameharness.Config{
 		Install: o.install, PrefixTemplate: o.prefix, WorkRoot: o.workRoot, RunDir: dir, SavedSignIn: o.savedSignIn,
 		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll, sc != nil && sc.Join != "", configJSON), RunCopy: o.runCopy, Display: o.display,
-		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc,
+		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc, KeepGame: o.keepGame,
 	}
 }
 

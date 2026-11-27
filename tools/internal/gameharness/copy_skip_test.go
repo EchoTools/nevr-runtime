@@ -31,6 +31,7 @@ func lockOutAt(t *testing.T, p string, mode, restore os.FileMode) {
 
 func TestAnUnreadableLocalFolderIsLeftOutOfTheCopyAndRecorded(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests check the copy after the run; without it the copy is removed and the checks pass whatever the code does
 	local := filepath.Join(f.install, installLocalDir)
 	write(t, filepath.Join(local, "settings.cfg"), "owner only", testFileMode)
 	lockOut(t, local, testDirMode)
@@ -75,6 +76,7 @@ func TestALocalFolderThisAccountCanEnterButNotListIsLeftOut(t *testing.T) {
 
 func TestAReadableLocalFolderIsCopied(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	write(t, filepath.Join(f.install, installLocalDir, "settings.cfg"), "readable", testFileMode)
 	res := f.execute()
 	if len(res.Skipped) != 0 {
@@ -118,6 +120,7 @@ func TestAnyOtherUnreadablePathFailsTheCopyNamingIt(t *testing.T) {
 
 func TestASkipTheRunRecordCannotHoldEndsTheRunAtCopyBeforeAnythingIsCopied(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests check the copy after the run; without it the copy is removed and the checks pass whatever the code does
 	local := filepath.Join(f.install, installLocalDir)
 	write(t, filepath.Join(local, "settings.cfg"), "owner only", testFileMode)
 	lockOut(t, local, testDirMode)
@@ -139,6 +142,7 @@ func TestASkipTheRunRecordCannotHoldEndsTheRunAtCopyBeforeAnythingIsCopied(t *te
 
 func TestALinkNamedLikeTheLocalFolderIsCopiedAsALinkNotLeftOut(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	if err := os.Symlink("nowhere-in-the-install", filepath.Join(f.install, installLocalDir)); err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +157,7 @@ func TestALinkNamedLikeTheLocalFolderIsCopiedAsALinkNotLeftOut(t *testing.T) {
 
 func TestALocalFolderThatTurnsUnreadableAfterTheMeasureFailsTheCopyNamingIt(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests check the copy after the run; without it the copy is removed and the checks pass whatever the code does
 	local := filepath.Join(f.install, installLocalDir)
 	write(t, filepath.Join(local, "settings.cfg"), "readable when measured", testFileMode)
 	free := f.cfg.FreeBytes

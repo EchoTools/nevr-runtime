@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -328,7 +329,11 @@ func (r *run) start(c Cmd) (Proc, error) {
 	return p, err
 }
 
-// 6. Record: the run's main log and the game's r14logs copied out of the copy before anything is removed.
+// recordStepName names the record step, the one that copies the run's evidence out of the copy.
+const recordStepName = "record"
+
+// 6. Record: the run's main log, the crash reports, the redirected r14 logs and the game's r14logs copied out of the copy before
+// anything is removed.
 func (r *run) record() error {
 	game := filepath.Join(r.cfg.CopyRoot(), gameDirName)
 	out := filepath.Join(r.cfg.RunDir, evidenceName)
@@ -348,10 +353,73 @@ func (r *run) record() error {
 			return failf("copying %s out: %v", m, err)
 		}
 	}
+	if err := copyRedirectedEvidence(game, out); err != nil {
+		return err
+	}
 	r14 := filepath.Join(game, "_local", "r14logs")
 	if st, err := os.Stat(r14); err == nil && st.IsDir() {
 		if err := copyTree(r14, filepath.Join(out, "r14logs"), nil, nil); err != nil {
 			return failf("copying r14logs out: %v", err)
+		}
+	}
+	return nil
+}
+
+// copyGameFolderCrashes copies out the crash folders the game writes in its own folder when the redirect is not installed:
+// <install>\_temp\crashes, and bin\win10\_temp\crashes relative to the game's working directory (game_folder_redirect_rules.h).
+// The launcher runs the game in bin\win10, so the second one is there.
+func copyGameFolderCrashes(game, out string) error {
+	for _, tree := range []struct{ rel, name string }{
+		{filepath.Join("_temp", "crashes"), "install_temp_crashes"},
+		{filepath.Join("bin", "win10", "_temp", "crashes"), "bin_temp_crashes"},
+	} {
+		src := filepath.Join(game, tree.rel)
+		st, err := os.Stat(src)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return failf("reading %s: %v", src, err)
+		}
+		if !st.IsDir() {
+			continue
+		}
+		if err := copyTree(src, filepath.Join(out, tree.name), nil, nil); err != nil {
+			return failf("copying %s out: %v", src, err)
+		}
+	}
+	return nil
+}
+
+// copyRedirectedEvidence copies out what the game and the runtime write under the nEVR root of the copy: the crash reports
+// (CrashesDir), the game's crash folder under its _temp (the game's _temp|crashes), and its r14 logs under its _local, which the
+// redirect moves there (game_folder_redirect_rules.h). The game's other _local and _temp files are settings and scratch, and
+// are not copied.
+func copyRedirectedEvidence(game, out string) error {
+	if err := copyGameFolderCrashes(game, out); err != nil {
+		return err
+	}
+	roots, _ := filepath.Glob(filepath.Join(game, prefixName, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr"))
+	for _, root := range roots {
+		for _, tree := range []struct{ rel, name string }{
+			{"crashes", "crashes"},
+			{filepath.Join("game", "_temp", "crashes"), "game_temp_crashes"},
+			{filepath.Join("game", "_local", "r14logs"), "game_local_r14logs"},
+		} {
+			src := filepath.Join(root, tree.rel)
+			st, err := os.Stat(src)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return failf("reading %s: %v", src, err)
+			}
+			if !st.IsDir() {
+				continue
+			}
+			if err := copyTree(src, filepath.Join(out, tree.name), nil, nil); err != nil {
+				return failf("copying %s out: %v", src, err)
+			}
 		}
 	}
 	return nil
@@ -413,5 +481,63 @@ func writeExclusive(path string, data []byte) error {
 	return out.Close()
 }
 
-// 8. End: the harness removes nothing. The copy stays where it is, named in the result, and the seat removes it by its exact path.
-func (r *run) end() error { return nil }
+// 8. End: the run's copy of the game is removed, whatever the verdict, once the record step has copied its evidence out. Then
+// result.json and the launcher's log are outside the copy. -keep-game keeps the copy, and so does a copy whose record or stop step failed,
+// because a game may still run in it. What was removed, and its bytes, is in the result and in one end record.
+func (r *run) end() error {
+	root := r.cfg.CopyRoot()
+	if _, err := os.Lstat(root); os.IsNotExist(err) {
+		return nil // the run ended before it made a copy
+	}
+	if r.cfg.KeepGame {
+		r.res.GameKept = "kept: -keep-game"
+		return nil
+	}
+	if r.stepFailed(recordStepName) {
+		r.res.GameKept = "kept: the record step failed, so the game's logs may exist only in the copy"
+		return nil
+	}
+	if r.stepFailed(stopStepName) {
+		r.res.GameKept = "kept: the stop step failed, so a game may still run in the copy"
+		return nil
+	}
+	size, err := treeBytes(root)
+	if err != nil {
+		return failf("measuring the run's copy of the game: %v", err)
+	}
+	if err := os.RemoveAll(root); err != nil {
+		return failf("removing the run's copy of the game: %v", err)
+	}
+	r.res.Removed = &Removal{Path: root, Bytes: size}
+	r.emit(Event{Step: "end", Phase: PhaseEnd, Detail: fmt.Sprintf("removed the run's copy of the game %s: %d bytes", root, size)})
+	return nil
+}
+
+// stepFailed reports whether the named step ran and failed.
+func (r *run) stepFailed(name string) bool {
+	for _, s := range r.res.Steps {
+		if s.Name == name && s.Error != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// treeBytes is the bytes the regular files under root hold. A link is never followed and counts for nothing.
+func treeBytes(root string) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			total += info.Size()
+		}
+		return nil
+	})
+	return total, err
+}

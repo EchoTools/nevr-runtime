@@ -61,6 +61,7 @@ type Config struct {
 	ProcRoot       string                                  // where the stop step reads processes; /proc when empty
 	Kill           func(pid int, sig syscall.Signal) error // how the stop step kills one of this copy's game processes; syscall.Kill when nil
 	Clock          Clock                                   // the waits of the scope and scenario steps; the system clock when Now is nil
+	KeepGame       bool                                    // -keep-game: the end step leaves the run's copy of the game in place
 }
 
 // CopyRoot is the directory that holds the run's copy of echovr/.

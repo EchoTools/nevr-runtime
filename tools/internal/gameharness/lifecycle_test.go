@@ -394,6 +394,7 @@ func TestAGreenRunRunsTheTenStepsInOrderAndLogsEachCommandBeforeItRuns(t *testin
 
 func TestTheCopyLeavesOutThePrefixAndTheInstallAndTheTemplateAreNotWritten(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	beforeInstall, beforeTemplate := digest(t, f.install), digest(t, f.tmpl)
 	res := f.execute()
 	if res.Verdict != VerdictGreen {
@@ -433,6 +434,7 @@ func TestTheFreeSpaceCheckNeedsMoreThanTwiceTheInstallWithoutItsPrefix(t *testin
 
 func TestMakeItSafeLeavesNoConfigPluginOrSignInInTheCopyAndListsWhatMoved(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests check the copy after the run; without it the copy is removed and the checks pass whatever the code does
 	res := f.execute()
 	if res.Verdict != VerdictGreen {
 		t.Fatalf("%+v", res)
@@ -470,6 +472,7 @@ func TestMakeItSafeLeavesNoConfigPluginOrSignInInTheCopyAndListsWhatMoved(t *tes
 
 func TestBugSplatIsAddedFromTheOriginalWhenTheInstallHasNone(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	res := f.execute()
 	b, err := os.ReadFile(filepath.Join(f.cfg.CopyRoot(), "echovr/bin/win10/BugSplat64.dll"))
 	if res.Verdict != VerdictGreen || err != nil || string(b) != "host" {
@@ -486,6 +489,7 @@ func TestBugSplatIsAddedFromTheOriginalWhenTheInstallHasNone(t *testing.T) {
 
 func TestThePrefixHoldsNoLinkIntoAHomeAndKeepsItsDevices(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	res := f.execute()
 	if res.Verdict != VerdictGreen {
 		t.Fatalf("%+v", res)
@@ -819,6 +823,7 @@ func TestAConfigMissingARequiredFieldIsAnErrorNotARun(t *testing.T) {
 func TestOnlyTheGameFolderIsMadeSafeInTheCopyStep(t *testing.T) {
 	// a failure of the copy step itself (after its copy) still leaves the game folder safe
 	g := newFixture(t)
+	g.cfg.KeepGame = true // these tests check the copy after the run; without it the copy is removed and the checks pass whatever the code does
 	g.cfg.FreeBytes = func(string) (uint64, error) { return plentyOfSpace, nil }
 	if err := os.Remove(filepath.Join(g.install, "bin/win10/BugSplat64.dll.gameorig")); err != nil {
 		t.Fatal(err)
@@ -904,6 +909,7 @@ func TestAnInstallThatHoldsTheGameUnderEchovrIsRefusedNamingTheLayout(t *testing
 
 func TestWithoutAPrefixTemplateTheRunMakesAFreshPrefixWithWinebootThenWaitsForItsServer(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	f.cfg.PrefixTemplate = ""
 	res := f.execute()
 	if res.Verdict != VerdictGreen {
@@ -962,6 +968,7 @@ func TestAFreshPrefixWithALinkIntoTheInstallEndsThePrefixStep(t *testing.T) {
 
 func TestALinkInsideTheCopyIsKept(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	f.execute()
 	got, err := os.Readlink(filepath.Join(f.cfg.CopyRoot(), "echovr/.wineprefix/drive_c/users/u/Inside"))
 	if err != nil || got != "../u2" {
@@ -1177,6 +1184,7 @@ func TestTheResultNamesTheHoldingDirectoryTheSeatRemoves(t *testing.T) {
 
 func TestAnInstallThatIsALinkIsCopiedFromWhereItPointsAndNothingIsWrittenThere(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	real := filepath.Join(f.work, "real-echovr")
 	if err := os.Rename(f.install, real); err != nil {
 		t.Fatal(err)
@@ -1268,6 +1276,7 @@ func TestAnAccountNameThatIsAPathAndAZeroUIDAreRefused(t *testing.T) {
 
 func TestAPrefixTemplateThatIsALinkIsCopiedFromWhereItPointsAndLeftAlone(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	real := filepath.Join(f.work, "template-real")
 	if err := os.Rename(f.tmpl, real); err != nil {
 		t.Fatal(err)
@@ -1332,6 +1341,7 @@ func TestAUserFolderOrDriveCThatLinksOutOfTheCopyIsRefusedAndNothingOutsideChang
 
 func TestAnInstallWhoseWineprefixIsALinkStillCopiesTheRestOfTheGame(t *testing.T) {
 	f := newFixture(t)
+	f.cfg.KeepGame = true // these tests read the copy the run made; its removal is tested in end_remove_test.go
 	game := f.install
 	aside := filepath.Join(f.work, "prefix-aside")
 	if err := os.Rename(filepath.Join(game, ".wineprefix"), aside); err != nil {

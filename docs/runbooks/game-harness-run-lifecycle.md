@@ -25,3 +25,8 @@
 <!-- moved from ADR 0052, lines 165-166 (Q3): step 6 procedure: copy logs out before removal -->
    6. *Record*: the run's main log and `_local/r14logs` are copied out of the copy before anything is removed, and the
       result (decision 3) is written from the copy of the log.
+
+Current step 6 (ADR 0052 amendment): the record step copies out the main logs, the crash reports under the nEVR root, the game's
+own crash folders (`_temp/crashes` in the game folder and in `bin/win10`, when the redirect is not installed), and the r14 logs
+(`_local/r14logs`, redirected under the nEVR root or, when the redirect is not installed, in the game folder). The end step then removes the copy, and a record step that fails keeps it. `result.json` names the removed copy
+(`removed_game`) or the reason it stayed (`game_kept`).

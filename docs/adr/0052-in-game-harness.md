@@ -39,7 +39,7 @@ Moved: `docs/runbooks/game-harness-run-lifecycle.md`.
 
    After every run the per-run store is copied back over the saved sign-in (the token rotates on every login), compared byte for byte, and removed. A failed write-back fails the run and keeps the per-run file, named, for a person.
 
-   The run copy is removed by the seat, by its exact path, under AGENTS.md 'Scratch is per agent', as a step after the harness; the harness deletes no tree.
+   The run copy is removed by the run's end step, not by the seat: the amendment below gives the rule.
 
 3. **Result and record.** One JSON document per run, `<work root>/game-harness/runs/<UTC stamp>-<scenario>/result.json`: scenario, build (`NEVR-BUILD` literal and sha256), copy path, `leaves-copy:` lines, user, start, end, verdict, each step, and per pass the values read, each with log file, line number and line. The run record (who, what, when, outcome) is written with `runlog.Invocation` (`tools/internal/runlog`) under `XDG_STATE_HOME=<work root>/game-harness/state`, not under `nevr-build`'s home; a record that cannot be opened or written fails the run (ADR 0044 rule 13). Each command to the control endpoint is recorded before it is sent and its reply after, so none reaches the game unrecorded (`tools/scenario/control.py` records only after the reply, M1.4).
 
@@ -67,6 +67,7 @@ Moved: `docs/runbooks/game-harness-run-lifecycle.md`.
 - **The refusal classification (#2923).** A timed-out step names a lobby refusal given by the service, and otherwise says whether the game was loading or stalled. The label names the timeout that ended the wait.
 - **`-config` and the wait budget.** `-config <file.yaml>` stages a game configuration for a run in a directory beside the runs, its path and sha256 recorded. `-wait-budget` is the timeout of each waiting step (`wait_log`, `expect_log`, `state_until`, and the join's invite create) that names none; 15 minutes by default.
 - **Scope of decision 6 (ruled 2026-11-27).** The amendment of ADR 0038 decision 2's counting covers the harness's own measurements only. ADR 0038 decision 2 is the rule for every other measurement.
+- **The run's copy of the game (default).** A run's end step removes its copy of the game, whatever the verdict, once the record step has copied out the main logs, the crash reports (the nEVR root's, and the game folder's own `_temp` crash folders), and the r14 logs (redirected, or in the game folder when the redirect is not installed). `result.json` and the launcher's log are outside the copy. `-keep-game` keeps the copy; so does a copy whose record or stop step failed. The removal and its bytes are in the result (`removed_game`) and in one end record; the reason a copy stayed is in `game_kept`.
 - **Open (the stock side of the B1 pair).** The stock start is not recorded: no run of the stock side (`tools/scenario/scenarios/b1_tac_mod.yaml` with its veil group off, as its header states) has been judged green, and no equipment-update line is written in its window. The select half has no stock source yet.
 
 ## Watch mode (acceptance 9)
