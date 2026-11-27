@@ -39,6 +39,9 @@ const (
 	testFileMode = 0o644
 	testExeMode  = 0o755
 	readableMode = 0o644
+	// groupSharedMode is the owner's secrets file: its group reads and writes it.
+	groupSharedMode = 0o660
+	unreadableMode  = 0o200
 )
 
 // fakeRunner is a Runner that starts nothing: it records each command, answers by name, and lets a handler stand in for the
@@ -578,17 +581,38 @@ func TestTheSignInIsCopiedInAtOwnerOnlyAndWrittenBackAndNeverLinked(t *testing.T
 	}
 }
 
-func TestASavedSignInOthersCanReadIsRefused(t *testing.T) {
+func TestASavedSignInItsGroupCanReadIsCopiedAtOwnerOnlyAndByteEqual(t *testing.T) {
 	f := newFixture(t)
-	if err := os.Chmod(f.cfg.SavedSignIn, readableMode); err != nil {
+	if err := os.Chmod(f.cfg.SavedSignIn, groupSharedMode); err != nil {
 		t.Fatal(err)
 	}
-	res := f.execute()
-	if res.FailedStep != "sign-in in" {
-		t.Fatalf("%+v", res)
+	var mode os.FileMode
+	var copied []byte
+	inner := f.runner.scope
+	f.runner.scope = func(c Cmd) (int, string) {
+		if info, err := os.Lstat(f.cfg.perRunSignIn()); err == nil {
+			mode = info.Mode().Perm()
+		}
+		copied, _ = os.ReadFile(f.cfg.perRunSignIn())
+		return inner(c)
 	}
-	if _, err := os.Stat(f.cfg.perRunSignIn()); err == nil {
-		t.Error("a per-run sign-in was made from a readable one")
+	res := f.execute()
+	if res.Steps[signInStep].Error != "" || mode != signInMode || string(copied) != "saved sign-in v1" {
+		t.Fatalf("sign-in in %+v; copy mode %o content %q", res.Steps[signInStep], mode, copied)
+	}
+}
+
+func TestASavedSignInThisAccountCannotReadIsRefused(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file whatever its mode")
+	}
+	f := newFixture(t)
+	if err := os.Chmod(f.cfg.SavedSignIn, unreadableMode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(f.cfg.SavedSignIn, signInMode) })
+	if res := f.execute(); res.FailedStep != "sign-in in" || !strings.Contains(res.Steps[signInStep].Error, "copying the sign-in in") {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps[signInStep])
 	}
 }
 

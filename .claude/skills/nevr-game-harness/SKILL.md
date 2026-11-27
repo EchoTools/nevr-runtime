@@ -104,10 +104,10 @@ log lines and its video, as the scenario defines them.
    `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus` before they run. Without the bus the build gate cannot read
    `nevr-builds.slice`, and its slot-build record carries no `peak_mib` or `anon_peak_mib`.
 3. The prefix, per run, before the first launch. `launch-client.sh` makes no prefix: it sets `WINEPREFIX` to the copy's
-   `echovr/.wineprefix` (`launch-client.sh:114`) and runs no `wineboot`. The prefix is the install's known-good template,
-   the install's `.wineprefix` (the path is the per-machine input `NEVR_INSTALL_PREFIX_TEMPLATE`, with no default; the run fails before launch with a line that names it when it is unset), not a fresh
-   `wineboot -i` prefix. The harness:
-   - copies the template into the run's copy with `rsync -a` (the source is read only; the copy is the run's);
+   `echovr/.wineprefix` (`launch-client.sh:114`) and runs no `wineboot`. With `-prefix <template>` the prefix is that
+   known-good template; without `-prefix` the harness makes a fresh one with `wineboot -i`, then `wineserver -w`, in the copy's
+   `echovr/.wineprefix`. The harness:
+   - copies the template, when one is given, into the run's copy (the source is read only; the copy is the run's);
    - removes the sign-in files the template holds (a sign-in of its own, which must not reach a run: a run's sign-in is the
      one step 5.4 copies in);
    - replaces each link under `drive_c/users/*/` (the template's Documents, Desktop, Downloads, Music, Pictures and Videos

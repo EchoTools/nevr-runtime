@@ -148,9 +148,10 @@ func (r *run) prefix() error {
 	return nil
 }
 
-// freshPrefix makes the copy's prefix with wineboot -i and waits for its Wine server to end, the commands of the fresh-prefix run
-// (x31/run-join.sh): `env -u DISPLAY -u WAYLAND_DISPLAY WINEPREFIX=<prefix> WINEDEBUG=-all wineboot -i`, then
-// `env WINEPREFIX=<prefix> wineserver -w`. Each goes through the run record.
+// freshPrefix makes the copy's prefix with wineboot -i and waits for its Wine server to end:
+// `env -u DISPLAY -u WAYLAND_DISPLAY WINEPREFIX=<prefix> WINEDEBUG=-all wineboot -i`, then `env WINEPREFIX=<prefix> wineserver -w`.
+// Each goes through the run record. ADR 0052 "M1.1 The copy and the prefix" measured wineboot -i making such a prefix, with no
+// link into the home; "The run prefix" compares it with the template.
 func (r *run) freshPrefix() error {
 	p := winePrefixVar + r.cfg.prefixOfCopy()
 	for _, c := range []Cmd{
@@ -168,14 +169,16 @@ func (r *run) freshPrefix() error {
 	return nil
 }
 
-// 4. Sign-in in: the saved sign-in copied, mode 0600, into a store that belongs to the run. The saved file is never linked.
+// 4. Sign-in in: the saved sign-in copied, mode 0600, into a store that belongs to the run. The saved file is never linked. The
+// saved file may be one its group can read (the owner's secrets file is mode 660, group-shared): the protection is on the copy,
+// which only this account can read; the launcher's own store check (check_stored_sign_in, 0600) is met by the copy.
 func (r *run) signInIn() error {
 	info, err := os.Lstat(r.cfg.SavedSignIn)
 	if err != nil {
 		return failf("the saved sign-in %s: %v", r.cfg.SavedSignIn, err)
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&groupOther != 0 {
-		return failf("the saved sign-in %s is not a regular file that only its owner can read (mode %s)", r.cfg.SavedSignIn, info.Mode())
+	if !info.Mode().IsRegular() {
+		return failf("the saved sign-in %s is not a regular file (mode %s): a link or a directory is never read through", r.cfg.SavedSignIn, info.Mode())
 	}
 	dst := r.cfg.perRunSignIn()
 	if err := os.MkdirAll(filepath.Dir(dst), dirMode); err != nil {

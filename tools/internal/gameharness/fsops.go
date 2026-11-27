@@ -16,7 +16,6 @@ import (
 const (
 	dirMode      = 0o700
 	signInMode   = 0o600
-	groupOther   = 0o077
 	holdingName  = "to-delete"
 	prefixName   = ".wineprefix"
 	signInPrefix = ".credentials.json"
