@@ -2,6 +2,7 @@ package gameharness
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,40 @@ func TestAnyOtherUnreadablePathFailsTheCopyNamingIt(t *testing.T) {
 				t.Fatalf("failed %q: %q skipped %v", res.FailedStep, res.Steps[copyStep].Error, res.Skipped)
 			}
 		})
+	}
+}
+
+func TestASkipTheRunRecordCannotHoldEndsTheRunAtCopyBeforeAnythingIsCopied(t *testing.T) {
+	f := newFixture(t)
+	local := filepath.Join(f.install, installLocalDir)
+	write(t, filepath.Join(local, "settings.cfg"), "owner only", testFileMode)
+	lockOut(t, local, testDirMode)
+	f.cfg.Log = func(e Event) error {
+		f.events = append(f.events, e)
+		if e.Phase == PhaseSkip {
+			return errors.New(recordFull)
+		}
+		return nil
+	}
+	res := f.execute()
+	if res.FailedStep != "copy" || res.RecordError != recordFull || res.Steps[copyStep].Error != recordFull {
+		t.Fatalf("failed %q record error %q copy %q", res.FailedStep, res.RecordError, res.Steps[copyStep].Error)
+	}
+	if _, err := os.Lstat(filepath.Join(f.cfg.CopyRoot(), "echovr")); !os.IsNotExist(err) {
+		t.Errorf("the install was copied after its skip could not be recorded: %v", err)
+	}
+}
+
+func TestALinkNamedLikeTheLocalFolderIsCopiedAsALinkNotLeftOut(t *testing.T) {
+	f := newFixture(t)
+	if err := os.Symlink("nowhere-in-the-install", filepath.Join(f.install, installLocalDir)); err != nil {
+		t.Fatal(err)
+	}
+	res := f.execute()
+	if len(res.Skipped) != 0 {
+		t.Fatalf("a link was left out by its name: %v", res.Skipped)
+	}
+	if target, err := os.Readlink(filepath.Join(f.cfg.CopyRoot(), "echovr", installLocalDir)); err != nil || target != "nowhere-in-the-install" {
+		t.Fatalf("the link in the copy: %q %v (failed step %q)", target, err, res.FailedStep)
 	}
 }

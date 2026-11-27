@@ -33,11 +33,22 @@ const (
 type unreadableSkips struct {
 	allowed map[string]bool // relative names, with / separators
 	skipped []string        // absolute paths, in the order they were first left out
+	rels    map[string]bool // the relative names of skipped
 }
 
-// skips reports whether the entry at p, rel from the walk's root, is an allowed path this account cannot read, and records it.
+// leftOut is the relative names this walk left out, for a later walk of the same tree that may leave out only those.
+func (u *unreadableSkips) leftOut() map[string]bool {
+	out := map[string]bool{}
+	for rel := range u.rels {
+		out[rel] = true
+	}
+	return out
+}
+
+// skips reports whether the entry at p, rel from the walk's root, is an allowed path this account cannot read, and records it. A
+// link is never left out by its name: the walk copies it as a link (AGENTS.md "Make it safe" keeps every link inside as a link).
 func (u *unreadableSkips) skips(rel, p string, d fs.DirEntry) bool {
-	if u == nil || !u.allowed[rel] {
+	if u == nil || !u.allowed[rel] || d.Type()&fs.ModeSymlink != 0 {
 		return false
 	}
 	mode := uint32(accessRead)
@@ -53,6 +64,10 @@ func (u *unreadableSkips) skips(rel, p string, d fs.DirEntry) bool {
 		}
 	}
 	u.skipped = append(u.skipped, p)
+	if u.rels == nil {
+		u.rels = map[string]bool{}
+	}
+	u.rels[rel] = true
 	return true
 }
 
