@@ -150,3 +150,21 @@ func TestALinkNamedLikeTheLocalFolderIsCopiedAsALinkNotLeftOut(t *testing.T) {
 		t.Fatalf("the link in the copy: %q %v (failed step %q)", target, err, res.FailedStep)
 	}
 }
+
+func TestALocalFolderThatTurnsUnreadableAfterTheMeasureFailsTheCopyNamingIt(t *testing.T) {
+	f := newFixture(t)
+	local := filepath.Join(f.install, installLocalDir)
+	write(t, filepath.Join(local, "settings.cfg"), "readable when measured", testFileMode)
+	free := f.cfg.FreeBytes
+	f.cfg.FreeBytes = func(p string) (uint64, error) { // the copy step asks between its measure and its copy
+		lockOut(t, local, testDirMode)
+		return free(p)
+	}
+	res := f.execute()
+	if res.FailedStep != "copy" || !strings.Contains(res.Steps[copyStep].Error, local) || len(res.Skipped) != 0 {
+		t.Fatalf("failed %q: %q skipped %v", res.FailedStep, res.Steps[copyStep].Error, res.Skipped)
+	}
+	if _, err := os.Lstat(filepath.Join(f.cfg.CopyRoot(), "echovr", installLocalDir, "settings.cfg")); !os.IsNotExist(err) {
+		t.Errorf("the folder's file is in the copy: %v", err)
+	}
+}
