@@ -74,8 +74,29 @@ func TestTheBindingIsInstalledBeforeTheFilterAndRemovedWithIt(t *testing.T) {
 		"for (int i = 0; i < 3; ++i) {",
 		"nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)",
 		"nevr_equipment_refire::SetSlotFilter(&FilterSlot)",
-		"nevr_combat_equipment::equip_init::Remove();")
+		"g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();")
 }
+
+// combat.equip_init is the one variable between the stock run and the feature run (ADR 0052 open point 4): the binding is
+// installed only when Start was given the key on, and the combat owner passes the key from its settings.
+func TestTheBindingIsInstalledOnlyWhenItsKeyIsOn(t *testing.T) {
+	t.Parallel()
+	src := code(t, veilnet)
+	ordered(t, "HookClassicSlots", body(t, src, "bool HookClassicSlots() {"),
+		"if (g_equip_init_wanted) {",
+		"nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)",
+		"g_equip_init_bound = true;")
+	if !strings.Contains(body(t, src, "bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init) {"),
+		"g_equip_init_wanted = equip_init;") {
+		t.Errorf("veilnet::Start does not record combat.equip_init: the binding would never follow the key")
+	}
+	if src := code(t, equipInitCombatCpp); !strings.Contains(src, "veilnet::Start(isServer, match, at(Group::kMedigun).on, at(Group::kEquipInit).on)") {
+		t.Errorf("combat.cpp does not pass combat.equip_init to veilnet::Start: the binding would not follow the key")
+	}
+}
+
+// The combat owner that starts veilnet (its settings and its feature lines).
+const equipInitCombatCpp = "src/runtime/combat/combat.cpp"
 
 // Teardown takes the filter off, commits the veilnet transaction, and only then removes the binding.
 func TestUninstallRemovesTheBindingAfterTheTransactionCommits(t *testing.T) {
@@ -83,5 +104,5 @@ func TestUninstallRemovesTheBindingAfterTheTransactionCommits(t *testing.T) {
 	ordered(t, "Uninstall", body(t, code(t, veilnet), "void Uninstall() {"),
 		"nevr_equipment_refire::SetSlotFilter(nullptr);",
 		"DetourTransactionCommit();",
-		"\n    nevr_combat_equipment::equip_init::Remove();")
+		"\n    g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();")
 }

@@ -27,6 +27,7 @@
 
 #include "core/nevr_config.h"
 #include "core/logging.h"
+#include "runtime/combat/combat_settings.h"
 
 namespace {
 
@@ -468,6 +469,16 @@ TEST(NevrConfig, DiagnosticsFrameStatsIsAKnownKey) {
   EXPECT_EQ(cfg.UnknownKeyCount(), 0u);
   const std::vector<std::string> known = nevr::KnownConfigKeyPaths();
   EXPECT_NE(std::find(known.begin(), known.end(), "diagnostics.frame_stats"), known.end());
+}
+
+// #2876 (B1): every combat group's switch (runtime/combat/combat_settings.h) is a known key, so a config that sets one has no
+// unknown key. A group missing from the list is counted as unknown, and its reader never sees it.
+TEST(NevrConfig, EveryCombatGroupSwitchIsAKnownKey) {
+  const std::vector<std::string> known = nevr::KnownConfigKeyPaths();
+  for (const auto& spec : nevr_combat::kGroups) {
+    const std::string path = std::string("combat.") + spec.key;
+    EXPECT_NE(std::find(known.begin(), known.end(), path), known.end()) << path;
+  }
 }
 
 // `update` is a top-level section: `update.enabled` and `update.channel` (core/update/policy.h) are known keys, any other key under it

@@ -155,6 +155,9 @@ bool g_match_control = false;                   // nEVR port: combat.match_contr
 bool g_quick_exit = false;                      // nEVR port: the clean exit is in place
 bool g_dispatch_hooked = false;                 // nEVR port: HookDispatch succeeded
 bool g_slots_hooked = false;                    // nEVR port: HookClassicSlots succeeded
+// #2876 (B1): combat.equip_init. Wanted: Start was given it on. Bound: the port's binding is installed (HookClassicSlots).
+bool g_equip_init_wanted = false;
+bool g_equip_init_bound = false;
 
 struct Shared {
     volatile LONG tokens;
@@ -2215,13 +2218,17 @@ bool HookClassicSlots() {
         if (!g_real_slot[i]) { for (auto &f : g_real_slot) f = nullptr; return false; }
     }
     // #2876 (B1): the port's binding is the one owner of EquipInit's address (ADR 0039). It checks the pinned prologue, refuses
-    // an overlap, and hands each call's fact to OnEquipInit.
-    if (!nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)) {
-        for (auto &f : g_real_slot) f = nullptr;
-        return false;
+    // an overlap, and hands each call's fact to OnEquipInit. combat.equip_init off leaves EquipInit unhooked (ADR 0052
+    // open point 4).
+    if (g_equip_init_wanted) {
+        if (!nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)) {
+            for (auto &f : g_real_slot) f = nullptr;
+            return false;
+        }
+        g_equip_init_bound = true;
     }
     if (!nevr_equipment_refire::SetSlotFilter(&FilterSlot)) {
-        nevr_combat_equipment::equip_init::Remove();
+        g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();
         for (auto &f : g_real_slot) f = nullptr;
         return false;
     }
@@ -2730,7 +2737,7 @@ void Uninstall() {
     }
     DetourTransactionCommit();
     // #2876 (B1): the port's binding is EquipInit's one owner (ADR 0039); it is removed once the transaction has committed.
-    nevr_combat_equipment::equip_init::Remove();
+    g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();   // still bound when the detour could not be retired
     g_real_dispatch = nullptr; g_real_dce = nullptr; g_real_dce_inner = g_real_dce_inner2 = nullptr;
     g_real_setalpha = nullptr; g_real_settext = nullptr;
     g_real_apply_item = g_real_load_apply = nullptr;
@@ -2818,8 +2825,9 @@ int __cdecl VeilNet_MedigunAllowed() {
 // nEVR port: the plugin's exports and DllMain are replaced by these, which runtime/combat/combat.cpp calls. The server's
 // MEDIGUN answer is combat.medigun, not PowerBoost.ini [server] medigun; the clean exit is installed only when
 // combat.clean_exit is on (its default, as Cat installed it on every start).
-bool Start(bool is_server, bool match_control, bool medigun_server) {
+bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init) {
     g_match_control = match_control;
+    g_equip_init_wanted = equip_init;
     g_medigun_on_server = medigun_server;
     return Install(is_server);
 }
@@ -2832,6 +2840,7 @@ bool StartCleanExit() {
 bool Started() { return g_hooked; }
 
 bool MatchControlStarted() { return g_hooked && g_match_control && g_dispatch_hooked && g_slots_hooked; }
+bool EquipInitBound() { return g_equip_init_bound; }
 
 bool EventDispatchHooked() { return g_dispatch_hooked; }
 

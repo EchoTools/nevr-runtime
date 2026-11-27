@@ -100,6 +100,18 @@
    ]
   },
   {
+   "name": "walk-internal-combatwiring",
+   "globs": [
+    "src/runtime/**/*.cpp",
+    "src/runtime/**/*.h",
+    "src/combat/**/*.cpp",
+    "src/combat/**/*.h"
+   ],
+   "tests": [
+    "go:internal/combatwiring"
+   ]
+  },
+  {
    "name": "walk-internal-gameharness",
    "globs": [
     "tools/scenario/scenarios/*.yaml"

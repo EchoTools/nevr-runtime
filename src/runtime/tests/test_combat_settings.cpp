@@ -28,7 +28,7 @@ nevr_combat::Settings Read(const std::map<std::string, std::string>& file) {
   });
 }
 
-TEST(CombatSettings, TheDefaultsAreTheNineGroupTable) {
+TEST(CombatSettings, TheDefaultsAreTheGroupTable) {
   const nevr_combat::Settings s = Read({});
   EXPECT_TRUE(s.On(Group::kDrone));
   EXPECT_TRUE(s.On(Group::kOvercharge));
@@ -37,7 +37,19 @@ TEST(CombatSettings, TheDefaultsAreTheNineGroupTable) {
   EXPECT_TRUE(s.On(Group::kMatchControl));
   EXPECT_TRUE(s.On(Group::kBalance));
   EXPECT_TRUE(s.On(Group::kCleanExit));
+  EXPECT_TRUE(s.On(Group::kEquipInit));
   for (const auto& g : s.groups) EXPECT_EQ(g.source, Source::kDefault);
+}
+
+// #2876 (B1): combat.equip_init is its own switch, so the stock run differs from the feature run by that one key (ADR 0052 open
+// point 4): the match control and the veil stay on.
+TEST(CombatSettings, EquipInitIsOneSwitchAndNoOtherGroupFollowsIt) {
+  const nevr_combat::Settings s = Read({{"equip_init", "off"}});
+  EXPECT_FALSE(s.On(Group::kEquipInit));
+  EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kEquipInit)].source, Source::kConfig);
+  EXPECT_TRUE(s.On(Group::kVeil));
+  EXPECT_TRUE(s.On(Group::kMatchControl));
+  EXPECT_TRUE(s.On(Group::kCleanExit));
 }
 
 TEST(CombatSettings, ConfigTurnsAGroupOnOrOff) {

@@ -1,7 +1,7 @@
 {"component":"src/combat/team_ready/tests","dir":"src/combat/team_ready/tests"}
-{"file":"src/combat/team_ready/tests/team_ready_binding_test.cmake","tests":["gtest:test_team_ready_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/team_ready/tests/team_ready_binding_test.cmake","tests":["gtest:test_team_ready_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/team_ready/tests/team_ready_binding_test.cpp","tests":["build","gtest:test_team_ready_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/team_ready/tests/team_ready_rules_test.cmake","tests":["gtest:test_team_ready_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/team_ready/tests/team_ready_rules_test.cmake","tests":["gtest:test_team_ready_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/team_ready/tests/team_ready_rules_test.cpp","tests":["build","gtest:test_team_ready_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/team_ready/tests/team_ready_targets_test.cmake","tests":["gtest:test_team_ready_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/team_ready/tests/team_ready_targets_test.cmake","tests":["gtest:test_team_ready_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/team_ready/tests/team_ready_targets_test.cpp","tests":["build","gtest:test_team_ready_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

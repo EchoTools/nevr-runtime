@@ -174,7 +174,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
 
     const bool veilWanted = at(Group::kVeil).on && cells;
     const bool match = at(Group::kMatchControl).on && veilWanted;
-    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on);
+    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on, at(Group::kEquipInit).on);
     // The script guards read the tac mod VeilNet records from the player's profile update (equip_cell.h): with VeilNet off
     // nothing records it, so no guard would ever act.
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
@@ -197,6 +197,12 @@ void Install(std::uintptr_t gameBase, bool isServer) {
              : !veil              ? "combat_net_not_started"
              : !veilnet::EventDispatchHooked() ? "event_dispatch_not_hooked"
                                                : "slot_setter_filter_not_installed");
+  // #2876 (B1): the binding rides the match control's start; with combat.equip_init off nothing is installed and the stock
+  // EquipInit runs.
+  LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), veilnet::EquipInitBound(),
+           !veil                          ? "veilnet_not_started"
+           : !at(Group::kMatchControl).on ? "needs_combat.match_control"
+                                          : "binding_not_installed (see the lines above)");
 
     // PAUSE gives the players the pre-match spawn orbs, and the orbs say when the match is live (orb_pause.h): both go
     // through the RULES mailbox VeilNet's match control keeps, so they register with it.

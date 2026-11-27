@@ -14,6 +14,10 @@
 //   match control         combat.match_control   on (needs combat.veil: it rides the combat net)
 //   balance values        combat.balance         on
 //   clean exit            combat.clean_exit      on, as his loader always applies it (the TerminateProcess stub is never written while off)
+//   EquipInit             combat.equip_init      on: the port's binding of the game's EquipInit (the tac mod pick); off: EquipInit runs unhooked
+//                                                and LOADOUTS re-applies no rule to the local player's loadout and reads no local tac mod
+//                                                selection (setter changes are still filtered; ADR 0052 open point 4; needs match
+//                                                control, the binding rides it)
 //   unfinished / unsafe   (none)                 never: party guns, a client's own damage bonus, CombatBots
 
 #include <array>
@@ -22,8 +26,8 @@
 
 namespace nevr_combat {
 
-enum class Group : int { kDrone, kOvercharge, kMedigun, kVeil, kMatchControl, kBalance, kCleanExit };
-constexpr std::size_t kGroupCount = 7;
+enum class Group : int { kDrone, kOvercharge, kMedigun, kVeil, kMatchControl, kBalance, kCleanExit, kEquipInit };
+constexpr std::size_t kGroupCount = 8;
 
 struct GroupSpec {
   Group group;
@@ -40,6 +44,7 @@ inline constexpr std::array<GroupSpec, kGroupCount> kGroups = {{
     {Group::kMatchControl, "match_control", "match control terminals", true},
     {Group::kBalance, "balance", "balance values", true},
     {Group::kCleanExit, "clean_exit", "clean exit", true},
+    {Group::kEquipInit, "equip_init", "EquipInit (the tac mod pick)", true},
 }};
 
 /// Never on, whatever the config says, and why (logged once each at install).

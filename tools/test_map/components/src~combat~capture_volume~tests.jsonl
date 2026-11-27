@@ -1,5 +1,5 @@
 {"component":"src/combat/capture_volume/tests","dir":"src/combat/capture_volume/tests"}
 {"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_set_possession_test.cmake","tests":["gtest:test_capture_volume_set_possession","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_set_possession_test.cpp","tests":["gtest:test_capture_volume_set_possession","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_set_possession_test.cpp","tests":["gtest:test_capture_volume_set_possession","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_update_test.cmake","tests":["gtest:test_capture_volume_update","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_update_test.cpp","tests":["gtest:test_capture_volume_update","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/capture_volume/tests/cr15_net_capture_volume_cs_update_test.cpp","tests":["gtest:test_capture_volume_update","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

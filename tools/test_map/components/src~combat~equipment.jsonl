@@ -1,7 +1,7 @@
 {"component":"src/combat/equipment","dir":"src/combat/equipment"}
-{"file":"src/combat/equipment/equip_init.cpp","tests":["gtest:test_equip_init","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/equipment/equip_init.h","tests":["gtest:test_equip_init","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/equipment/equip_init_rules.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/equipment/equip_init_targets.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/equipment/equipment_update.h","tests":["gtest:test_equipment_update","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/equipment/equipment_update_targets.h","tests":["gtest:test_equipment_update_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equip_init.cpp","tests":["gtest:test_equip_init","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equip_init.h","tests":["gtest:test_equip_init","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equip_init_rules.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equip_init_targets.h","tests":["build","gtest:test_equip_init","gtest:test_equip_init_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equipment_update.h","tests":["gtest:test_equipment_update","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/equipment/equipment_update_targets.h","tests":["gtest:test_equipment_update_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

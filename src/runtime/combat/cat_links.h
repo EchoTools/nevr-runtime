@@ -27,13 +27,15 @@ std::uint64_t LocalWeapon();
 
 namespace nevr_combat::veilnet {
 /// UMBRAL VEIL and the combat net; the match control terminals with `match_control`; the server's MEDIGUN answer is
-/// `medigun_server`.
-bool Start(bool is_server, bool match_control, bool medigun_server);
+/// `medigun_server`; `equip_init` installs the port's EquipInit binding with the match control (combat.equip_init).
+bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init);
 /// The clean exit (Cat's TerminateProcess stub on the teardown call). True when it is in place.
 bool StartCleanExit();
 void Stop();
 bool Started();
 bool MatchControlStarted();
+/// The port's EquipInit binding is in place (combat.equip_init on, and the match control started).
+bool EquipInitBound();
 /// The event dispatch hooks (stations redraw, PAUSE, the map buttons) are in place.
 bool EventDispatchHooked();
 bool CleanExitInstalled();

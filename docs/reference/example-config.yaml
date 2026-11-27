@@ -174,7 +174,7 @@ graphics:
 # combat — the combat modules built into the Quest runtime, and EchoCombat built into the PC runtime
 #
 # Reader: src/quest/sentinel/quest_config.cpp (Quest), gated by src/quest/combat/combat_active.h; on PC, src/runtime/combat/combat.cpp
-# reads the EchoCombat keys below (drone ... clean_exit, settings) and nothing else of the section.
+# reads the EchoCombat keys below (drone ... equip_init, settings) and nothing else of the section.
 # ---------------------------------------------------------------------------
 
 combat:
@@ -439,6 +439,7 @@ combat:
   # match_control: false    # RULES, LOADOUTS, SERIES-10, PAUSE, MAP SWITCH (needs veil). Default: true.
   # balance: false          # Cat's weapon tuning merged into the stock mp_weapon_settings as it loads. Default: true.
   # clean_exit: false       # Ends the process at the engine teardown instead of running it (his quit-crash fix). Default: true.
+  # equip_init: false       # The tac mod pick from EquipInit (the port's binding, #2876), needs match_control. Off: EquipInit runs unhooked; LOADOUTS re-applies no rule to the local player's loadout, at init or on a rule change, and reads no local tac mod selection (setter changes are still filtered). Default: true.
   # settings:               # Cat's PowerBoost.ini values, <section>.<key>; a key left out takes the value his release ships
   #   buff:
   #     self_damage: 5
