@@ -25,12 +25,18 @@ type Expect struct {
 	Capture string
 	// Want, when set, is the number the pass must read. Nil reads the value without checking it.
 	Want *float64
+	// WantText, when set, makes the value a text: the capture is read as text and must equal WantText exactly (a tac mod's
+	// name is the value). Want and WantText are not both set.
+	WantText *string
 }
 
-// Check is one value a pass read: where it came from, and whether it matched Want (or had no Want).
+// Check is one value a pass read: where it came from, and whether it matched Want or WantText (or had neither).
 type Check struct {
 	Name  string        `json:"name"`
 	Value gamelog.Value `json:"value"`
+	// Text is the text a text value read, and WantText what it had to equal; both are empty for a number.
+	Text     string  `json:"text,omitempty"`
+	WantText *string `json:"want_text,omitempty"`
 	// Record is the message of the log record the value was read from, so the line is in the result and not only its place.
 	Record string   `json:"record"`
 	Want   *float64 `json:"want,omitempty"`
@@ -72,6 +78,17 @@ func ReadPass(window *gamelog.Log, expects []Expect) (PassResult, error) {
 		default:
 			return PassResult{}, fmt.Errorf("harness: %s: %d records in the pass match, at %s:%d and %s:%d; a value is read from one record",
 				e.Name, len(hits), hits[0].File, hits[0].Line, hits[1].File, hits[1].Line)
+		}
+		if e.Want != nil && e.WantText != nil {
+			return PassResult{}, fmt.Errorf("harness: %s: set Want or WantText, not both", e.Name)
+		}
+		if e.WantText != nil {
+			t, err := hits[0].Str(e.Capture)
+			if err != nil {
+				return PassResult{}, fmt.Errorf("harness: %s: %w", e.Name, err)
+			}
+			out.Checks = append(out.Checks, Check{Name: e.Name, Text: t.Text, WantText: e.WantText, Record: hits[0].Msg, OK: t.Text == *e.WantText})
+			continue
 		}
 		v, err := hits[0].Num(e.Capture)
 		if err != nil {
