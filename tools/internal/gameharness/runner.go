@@ -1,0 +1,85 @@
+package gameharness
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Cmd is one process a run starts.
+type Cmd struct {
+	Name string
+	Args []string
+	Dir  string
+	Env  []string // extra NAME=value entries, added to the Runner's own environment
+}
+
+// String is the command as one line, for the run's record.
+func (c Cmd) String() string {
+	parts := append([]string{}, c.Env...)
+	parts = append(parts, c.Name)
+	parts = append(parts, c.Args...)
+	return strings.Join(parts, " ")
+}
+
+// Runner starts processes. Run waits for the process and returns its exit code and combined output; a non-zero exit is not an
+// error, a process that could not be started is. Start leaves the process running (a display server).
+type Runner interface {
+	Run(c Cmd) (exit int, output string, err error)
+	Start(c Cmd) error
+}
+
+// Event is one line of a run's own log: a step or a command about to run (Phase start) or finished (Phase end).
+type Event struct {
+	Step    string
+	Phase   string // "start" or "end"
+	Command string // the command line when the event is about a command, else empty
+	Detail  string // an error, or what the step did
+}
+
+// Phases of an Event.
+const (
+	PhaseStart = "start"
+	PhaseEnd   = "end"
+)
+
+// StepResult is the record of one step.
+type StepResult struct {
+	Name     string   `json:"name"`
+	OK       bool     `json:"ok"`
+	Skipped  bool     `json:"skipped,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	Commands []string `json:"commands,omitempty"`
+}
+
+// Move is one file the make-safe step moved out of the copy.
+type Move struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// Result is what a run leaves: its verdict and the facts the steps established.
+type Result struct {
+	Verdict    string `json:"verdict"`
+	FailedStep string `json:"failed_step,omitempty"`
+	CopyPath   string `json:"copy_path"`
+	// Holding is the directory the make-safe moves went into; it holds sign-in copies, and the seat removes it with the copy.
+	Holding    string       `json:"holding"`
+	Steps      []StepResult `json:"steps"`
+	LeavesCopy []string     `json:"leaves_copy,omitempty"`
+	Moved      []Move       `json:"moved,omitempty"`
+	// SignInKept names the per-run sign-in file kept for a person when the write-back failed.
+	SignInKept string `json:"sign_in_kept,omitempty"`
+}
+
+// Verdicts of a run.
+const (
+	VerdictGreen = "green"
+	VerdictRed   = "red"
+)
+
+// stepError says which step failed and why.
+type stepError struct{ msg string }
+
+func (e *stepError) Error() string { return e.msg }
+
+func failf(format string, a ...any) error { return &stepError{fmt.Sprintf(format, a...)} }

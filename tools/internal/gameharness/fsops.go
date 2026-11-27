@@ -1,0 +1,273 @@
+package gameharness
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Modes of what the lifecycle makes.
+const (
+	dirMode      = 0o700
+	signInMode   = 0o600
+	groupOther   = 0o077
+	holdingName  = "to-delete"
+	prefixName   = ".wineprefix"
+	signInPrefix = ".credentials.json"
+)
+
+// copyTree copies src to dst: directories, regular files with their mode, and symbolic links as links (never followed). A path
+// whose relative name (from src) is in skip is left out with everything under it. dst must not exist. Any other kind of file is
+// an error.
+func copyTree(src, dst string, skip map[string]bool) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		if skip[filepath.ToSlash(rel)] {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.Mkdir(target, info.Mode().Perm()|dirMode)
+		case info.Mode()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		case info.Mode().IsRegular():
+			return copyFile(p, target, info.Mode().Perm())
+		}
+		return fmt.Errorf("%s is neither a directory, a file nor a link (%s)", p, info.Mode().Type())
+	})
+}
+
+func copyFile(src, dst string, mode fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// treeSize is the bytes of the regular files under root, not counting the paths in skip (relative to root).
+func treeSize(root string, skip map[string]bool) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		if skip[filepath.ToSlash(rel)] {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			total += info.Size()
+		}
+		return nil
+	})
+	return total, err
+}
+
+// Parts of a copy that makeSafe handles: the game folder (without its prefix), and the prefix.
+const (
+	partGame   = "game"
+	partPrefix = "prefix"
+)
+
+// makeSafe moves out of the copy what a run must not start with (AGENTS.md "The game install", "Make it safe"). For partGame: the
+// config files of _local, the files of bin/win10/plugins, and every sign-in file in the game folder (it runs before the prefix is copied in). For
+// partPrefix: the nevr root's config.yaml and runtime DLL, the files of its plugins directory, and every sign-in file in the
+// prefix. Each goes into holding under a flattened name; the list says where each went.
+func makeSafe(copyRoot, holding, part string) ([]Move, error) {
+	game := filepath.Join(copyRoot, "echovr")
+	prefix := filepath.Join(game, prefixName)
+	var candidates []string
+	add := func(p string) { candidates = append(candidates, p) }
+	walkRoot := game
+	if part == partGame {
+		add(filepath.Join(game, "_local", "config.yaml"))
+		add(filepath.Join(game, "_local", "config.json"))
+		addEntries(add, filepath.Join(game, "bin", "win10", "plugins"))
+	} else {
+		walkRoot = prefix
+		nevrRoots, _ := filepath.Glob(filepath.Join(prefix, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr"))
+		for _, nevrRoot := range nevrRoots {
+			add(filepath.Join(nevrRoot, "config.yaml"))
+			add(filepath.Join(nevrRoot, "nevr-runtime.dll"))
+			addEntries(add, filepath.Join(nevrRoot, "plugins"))
+		}
+	}
+	err := filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasPrefix(d.Name(), signInPrefix) {
+			add(p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(candidates)
+	var moves []Move
+	seen := map[string]bool{}
+	for _, p := range candidates {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		if err := resolvesInside(copyRoot, filepath.Dir(p)); err != nil {
+			return moves, fmt.Errorf("refusing to move %s: %w", p, err)
+		}
+		rel, _ := filepath.Rel(copyRoot, p)
+		to := filepath.Join(holding, strings.ReplaceAll(filepath.ToSlash(rel), "/", "_"))
+		if err := os.MkdirAll(holding, dirMode); err != nil {
+			return moves, err
+		}
+		if err := os.Rename(p, to); err != nil {
+			return moves, err
+		}
+		moves = append(moves, Move{From: p, To: to})
+	}
+	return moves, nil
+}
+
+// addEntries adds each entry of a directory, when it exists.
+func addEntries(add func(string), dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		add(filepath.Join(dir, e.Name()))
+	}
+}
+
+// emptyHomeLinks replaces each symbolic link directly under drive_c/users/<user>/ of the prefix whose target leaves the copy by an
+// empty directory, so a run writes into no home. It returns the links it replaced.
+func emptyHomeLinks(copyRoot string) ([]string, error) {
+	usersDir := filepath.Join(copyRoot, "echovr", prefixName, "drive_c", "users")
+	users, _ := filepath.Glob(filepath.Join(usersDir, "*"))
+	var replaced []string
+	for _, u := range users {
+		if err := resolvesInside(copyRoot, u); err != nil {
+			return replaced, fmt.Errorf("a user folder of the prefix: %w", err)
+		}
+		entries, err := os.ReadDir(u)
+		if err != nil {
+			return replaced, err
+		}
+		for _, e := range entries {
+			p := filepath.Join(u, e.Name())
+			if e.Type()&fs.ModeSymlink == 0 {
+				continue
+			}
+			target, err := os.Readlink(p)
+			if err != nil {
+				return replaced, err
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(u, target)
+			}
+			if inside(copyRoot, filepath.Clean(target)) {
+				continue
+			}
+			if err := os.Remove(p); err != nil {
+				return replaced, err
+			}
+			if err := os.Mkdir(p, dirMode); err != nil {
+				return replaced, err
+			}
+			replaced = append(replaced, p)
+		}
+	}
+	return replaced, nil
+}
+
+// inside reports whether p is root or under it, by path text.
+func inside(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// resolvesInside returns an error unless dir, with every link in it followed, is root or under root (root itself followed too).
+func resolvesInside(root, dir string) error {
+	r, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	d, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	if !inside(r, d) {
+		return fmt.Errorf("its directory %s resolves to %s, outside the copy", dir, d)
+	}
+	return nil
+}
+
+// linksInto returns the links under root whose target, with every link followed, is under src. A copy that holds one lets a
+// later step write into src.
+func linksInto(root, src string) ([]string, error) {
+	real, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return nil, err
+	}
+	var bad []string
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		t, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return nil // a link that does not resolve leads nowhere
+		}
+		if inside(real, t) {
+			rel, _ := filepath.Rel(root, p)
+			bad = append(bad, fmt.Sprintf("%s -> %s", rel, t))
+		}
+		return nil
+	})
+	return bad, err
+}

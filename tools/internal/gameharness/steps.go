@@ -1,0 +1,277 @@
+package gameharness
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// 1. Source: the install, read only. Nothing is written to it.
+func (r *run) source() error {
+	exe := filepath.Join(r.cfg.Install, gameDirName, filepath.FromSlash(exeRel))
+	info, err := os.Stat(exe)
+	if err != nil || !info.Mode().IsRegular() {
+		return failf("the install has no %s: %v", exeRel, err)
+	}
+	if r.cfg.PrefixTemplate == "" {
+		return failf("no prefix template is set (the per-machine input NEVR_INSTALL_PREFIX_TEMPLATE has no default)")
+	}
+	if st, err := os.Stat(r.cfg.PrefixTemplate); err != nil || !st.IsDir() {
+		return failf("the prefix template %s is not a directory: %v", r.cfg.PrefixTemplate, err)
+	}
+	return nil
+}
+
+// 2. Copy: the install without .wineprefix into the run's directory, then the make-safe moves and the BugSplat64.dll the launcher needs.
+func (r *run) copyInstall() error {
+	src, err := filepath.EvalSymlinks(filepath.Join(r.cfg.Install, gameDirName))
+	if err != nil {
+		return failf("resolving the install's %s: %v", gameDirName, err)
+	}
+	skip := map[string]bool{prefixName: true}
+	size, err := treeSize(src, skip)
+	if err != nil {
+		return failf("measuring the install: %v", err)
+	}
+	free, err := r.cfg.FreeBytes(r.cfg.WorkRoot)
+	if err != nil {
+		return failf("free space of %s: %v", r.cfg.WorkRoot, err)
+	}
+	if need := uint64(size) * copyHeadroomFactor; free <= need {
+		return failf("free space %d of %s is not above %d times the install without its prefix (%d bytes)", free, r.cfg.WorkRoot, copyHeadroomFactor, size)
+	}
+	dst := filepath.Join(r.cfg.CopyRoot(), gameDirName)
+	if err := os.MkdirAll(r.cfg.CopyRoot(), dirMode); err != nil {
+		return failf("making the run directory: %v", err)
+	}
+	if err := copyTree(src, dst, skip); err != nil {
+		return failf("copying the install: %v", err)
+	}
+	for _, from := range []string{r.cfg.Install, src} {
+		if bad, err := linksInto(r.cfg.CopyRoot(), from); err != nil || len(bad) > 0 {
+			return failf("the copy holds a link into the install (%v): %v", err, bad)
+		}
+	}
+	if err := resolvesInside(r.cfg.CopyRoot(), filepath.Join(dst, filepath.FromSlash(winBin))); err != nil {
+		return failf("a write into the copy would leave it: %v", err)
+	}
+	moves, err := makeSafe(r.cfg.CopyRoot(), filepath.Join(r.cfg.RunDir, holdingName), partGame)
+	r.res.Moved = append(r.res.Moved, moves...)
+	if err != nil {
+		return failf("make it safe: %v", err)
+	}
+	bin := filepath.Join(dst, filepath.FromSlash(winBin))
+	if _, err := os.Stat(filepath.Join(bin, bugSplat)); err != nil {
+		orig := filepath.Join(bin, bugSplatOriginal)
+		info, serr := os.Stat(orig)
+		if serr != nil {
+			return failf("the install has neither %s nor %s", bugSplat, bugSplatOriginal)
+		}
+		if err := copyFile(orig, filepath.Join(bin, bugSplat), info.Mode().Perm()); err != nil {
+			return failf("copying %s to %s: %v", bugSplatOriginal, bugSplat, err)
+		}
+	}
+	return nil
+}
+
+// 3. Prefix: the template into the copy, its sign-ins and config removed, its home links emptied, then run-copy.
+func (r *run) prefix() error {
+	game := filepath.Join(r.cfg.CopyRoot(), gameDirName)
+	template, err := filepath.EvalSymlinks(r.cfg.PrefixTemplate)
+	if err != nil {
+		return failf("resolving the prefix template: %v", err)
+	}
+	if err := copyTree(template, filepath.Join(game, prefixName), nil); err != nil {
+		return failf("copying the prefix template: %v", err)
+	}
+	realGame, err := filepath.EvalSymlinks(filepath.Join(r.cfg.Install, gameDirName))
+	if err != nil {
+		return failf("resolving the install's %s: %v", gameDirName, err)
+	}
+	for _, from := range []string{r.cfg.Install, realGame, r.cfg.PrefixTemplate} {
+		if bad, err := linksInto(r.cfg.CopyRoot(), from); err != nil || len(bad) > 0 {
+			return failf("the copy holds a link into %s (%v): %v", from, err, bad)
+		}
+	}
+	moves, err := makeSafe(r.cfg.CopyRoot(), filepath.Join(r.cfg.RunDir, holdingName), partPrefix)
+	r.res.Moved = append(r.res.Moved, moves...)
+	if err != nil {
+		return failf("make the prefix safe: %v", err)
+	}
+	if _, err := emptyHomeLinks(r.cfg.CopyRoot()); err != nil {
+		return failf("emptying the home links: %v", err)
+	}
+	c := Cmd{Name: r.cfg.RunCopy[0], Args: append(append([]string{}, r.cfg.RunCopy[1:]...), "-copy", r.cfg.CopyRoot(), "-src", r.cfg.Install, "-work-root", r.cfg.WorkRoot)}
+	exit, out, err := r.command(c)
+	if err != nil {
+		return failf("run-copy could not start: %v", err)
+	}
+	for _, ln := range strings.Split(out, "\n") {
+		if strings.HasPrefix(ln, leavesCopyPrefix) {
+			r.res.LeavesCopy = append(r.res.LeavesCopy, ln)
+		}
+	}
+	if exit != 0 {
+		return failf("run-copy exit %d: %s", exit, strings.TrimSpace(out))
+	}
+	devices := gameDirName + "/" + prefixName + "/" + dosdevices + "/"
+	for _, ln := range r.res.LeavesCopy {
+		link, _, _ := strings.Cut(strings.TrimPrefix(ln, leavesCopyPrefix), " -> ")
+		if !strings.HasPrefix(strings.TrimSpace(link), devices) {
+			return failf("a link leaves the copy that is not under %s: %s", devices, ln)
+		}
+	}
+	return nil
+}
+
+// 4. Sign-in in: the saved sign-in copied, mode 0600, into a store that belongs to the run. The saved file is never linked.
+func (r *run) signInIn() error {
+	info, err := os.Lstat(r.cfg.SavedSignIn)
+	if err != nil {
+		return failf("the saved sign-in %s: %v", r.cfg.SavedSignIn, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&groupOther != 0 {
+		return failf("the saved sign-in %s is not a regular file that only its owner can read (mode %s)", r.cfg.SavedSignIn, info.Mode())
+	}
+	dst := r.cfg.perRunSignIn()
+	if err := os.MkdirAll(filepath.Dir(dst), dirMode); err != nil {
+		return failf("making the per-run sign-in store: %v", err)
+	}
+	if err := copyFile(r.cfg.SavedSignIn, dst, signInMode); err != nil {
+		return failf("copying the sign-in in: %v", err)
+	}
+	r.signedIn = true
+	return nil
+}
+
+// ScopeCommand is the command that starts the game's launcher in its own scope on the run's display: the form for the account
+// the game runs as (cfg.RunAs empty) or the sudo form of another account's session. It is built here and run through the Runner.
+func (c Config) ScopeCommand() Cmd {
+	env := []string{
+		"NEVR_GAME_ROOT=" + c.CopyRoot(),
+		"NEVR_RUNTIME_WORK_ROOT=" + c.perRunWork(),
+		"NEVR_LAUNCH_LOCK=" + c.LaunchLock,
+	}
+	inner := append([]string{"env", "-u", "WAYLAND_DISPLAY"}, env...)
+	inner = append(inner, "DISPLAY="+c.Display, c.Launcher, "--creds", c.Account, "--game-arg", noAudio)
+	inner = append(inner, c.LauncherArgs...)
+	if c.RunAs == "" {
+		return Cmd{
+			Name: "systemd-run",
+			Args: append([]string{"--user", "--scope", "--slice=" + liveSlice}, inner...),
+			Env: []string{
+				fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", c.UID),
+				fmt.Sprintf("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%d/bus", c.UID),
+			},
+		}
+	}
+	// Another account's session: the scope starts in this session, sudo hands the game to the account, and DISPLAY is set after sudo.
+	return Cmd{Name: "systemd-run", Args: append([]string{"--user", "--scope", "--slice=" + liveSlice, "sudo", "-n", "-u", c.RunAs}, inner...)}
+}
+
+// 5. Scope and display: an Xvfb on the display when none runs, then the launcher in its scope. One game at a time is the launcher's lock.
+func (r *run) scope() error {
+	exit, _, err := r.command(Cmd{Name: "pgrep", Args: []string{"-f", "Xvfb " + regexp.QuoteMeta(r.cfg.Display) + "( |$)"}})
+	if err != nil {
+		return failf("looking for the display server: %v", err)
+	}
+	if exit != 0 {
+		c := Cmd{Name: "Xvfb", Args: []string{r.cfg.Display, "-screen", "0", xvfbScreen}}
+		r.cur.Commands = append(r.cur.Commands, c.String())
+		if r.cfg.Log != nil {
+			r.cfg.Log(Event{Step: r.cur.Name, Phase: PhaseStart, Command: c.String()})
+		}
+		if err := r.cfg.Runner.Start(c); err != nil {
+			return failf("starting the display server: %v", err)
+		}
+	}
+	exit, out, err := r.command(r.cfg.ScopeCommand())
+	if err != nil {
+		return failf("starting the game's scope: %v", err)
+	}
+	if exit != 0 {
+		return failf("the launcher exit %d: %s", exit, strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// 6. Record: the run's main log and the game's r14logs copied out of the copy before anything is removed.
+func (r *run) record() error {
+	game := filepath.Join(r.cfg.CopyRoot(), gameDirName)
+	out := filepath.Join(r.cfg.RunDir, evidenceName)
+	if err := os.MkdirAll(out, dirMode); err != nil {
+		return failf("making the evidence directory: %v", err)
+	}
+	mains, _ := filepath.Glob(filepath.Join(game, prefixName, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr", "logs", "*.jsonl"))
+	if len(mains) == 0 {
+		return failf("the copy holds no main log under the nevr root's logs folder")
+	}
+	for _, m := range mains {
+		info, err := os.Stat(m)
+		if err != nil {
+			return failf("reading %s: %v", m, err)
+		}
+		if err := copyFile(m, filepath.Join(out, filepath.Base(m)), info.Mode().Perm()); err != nil {
+			return failf("copying %s out: %v", m, err)
+		}
+	}
+	r14 := filepath.Join(game, "_local", "r14logs")
+	if st, err := os.Stat(r14); err == nil && st.IsDir() {
+		if err := copyTree(r14, filepath.Join(out, "r14logs"), nil); err != nil {
+			return failf("copying r14logs out: %v", err)
+		}
+	}
+	return nil
+}
+
+// 7. Sign-in out: the per-run store copied back over the saved sign-in, compared byte for byte, and the per-run file removed. A
+// failed write-back keeps the per-run file and names it.
+func (r *run) signInOut() error {
+	per := r.cfg.perRunSignIn()
+	fail := func(format string, a ...any) error {
+		r.res.SignInKept = per
+		return failf(format+"; the per-run file %s is kept for a person", append(a, per)...)
+	}
+	data, err := os.ReadFile(per)
+	if err != nil {
+		return fail("reading the per-run sign-in: %v", err)
+	}
+	if len(data) == 0 {
+		return fail("the per-run sign-in is empty, so it is not written over the saved one")
+	}
+	tmp := r.cfg.SavedSignIn + ".new"
+	if err := writeExclusive(tmp, data); err != nil {
+		return fail("writing the sign-in back to %s failed (a file that stands there, whoever made it, is left for a person to remove): %v", tmp, err)
+	}
+	if err := os.Rename(tmp, r.cfg.SavedSignIn); err != nil {
+		os.Remove(tmp)
+		return fail("replacing the saved sign-in: %v", err)
+	}
+	back, err := r.cfg.readFile()(r.cfg.SavedSignIn)
+	if err != nil || !bytes.Equal(back, data) {
+		return fail("the saved sign-in differs from the per-run file after the write-back (read error: %v)", err)
+	}
+	if err := os.Remove(per); err != nil {
+		return failf("removing the per-run sign-in %s: %v", per, err)
+	}
+	return nil
+}
+
+// writeExclusive makes a new file at mode 0600 and writes data to it; it fails when the path already exists.
+func writeExclusive(path string, data []byte) error {
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, signInMode)
+	if err != nil {
+		return err
+	}
+	if _, err := out.Write(data); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// 8. End: the harness removes nothing. The copy stays where it is, named in the result, and the seat removes it by its exact path.
+func (r *run) end() error { return nil }
