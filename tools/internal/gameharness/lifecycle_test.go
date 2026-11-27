@@ -1116,3 +1116,26 @@ func TestALinkIntoWhereALinkedEchovrPointsEndsThePrefixStepToo(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+func TestLinksIntoSeesADanglingLinkWhoseTextLandsInTheSourceAndAFollowedLoop(t *testing.T) {
+	root, src := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "echovr", "_local"), testDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(src, "not-there-yet"), filepath.Join(root, "echovr", "_local", "x.log")); err != nil {
+		t.Fatal(err)
+	}
+	bad, err := linksInto(root, src)
+	if err != nil || len(bad) != 1 || !strings.HasPrefix(bad[0], "echovr/_local/x.log -> ") {
+		t.Fatalf("%v, %v", bad, err)
+	}
+	if err := os.Symlink("b", filepath.Join(root, "a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a", filepath.Join(root, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := linksInto(root, src); err == nil {
+		t.Error("a loop of links was passed over")
+	}
+}

@@ -951,8 +951,9 @@ your seat name, for example `claude-main` or `codex`.
     directory inside the copy. That the runtime never writes through those links is not verified, so a
     run on the copy is isolated from the install, not from the rest of the filesystem. A line that
     resolves into the install or `$SRC` fails the check: `rm` that link, run the check again, and
-    only then start a run. A link whose target is empty is dangling and leaves nothing to write
-    through.
+    only then start a run. A dangling link leads where its text says (`open(2)` with `O_CREAT` on it
+    creates the file it names): `run-copy` follows its text (`tools/internal/linkreach`), refuses one that lands in
+    the install and lists one that leaves the copy, and an empty target in this check's output means the link is dangling, which run-copy reads from its text.
   - **Shape.** The scripts differ:
     - `launch-client.sh` needs `echovr/bin/win10/echovr.exe` and the original
       `echovr/bin/win10/BugSplat64.dll` (it saves and restores it and stops under `set -e` without

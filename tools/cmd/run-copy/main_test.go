@@ -203,3 +203,100 @@ func TestPlantedUnreadableSubtreeIsAFinding(t *testing.T) {
 		t.Fatalf("%d %s", code, out)
 	}
 }
+
+// A dangling link leads where its text says (#2918): a process that creates the file it names creates it there, so a link whose
+// text lands in the install is refused, whatever the target's state.
+func TestADanglingLinkWhoseTextLandsInTheInstallIsRefused(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(c, s string) (text, at string){
+		"absolute text": func(c, s string) (string, string) {
+			return filepath.Join(s, "not-there-yet"), filepath.Join(c, "echovr", "_local", "x.log")
+		},
+		"relative text": func(c, s string) (string, string) {
+			// from <copy>/echovr/_local up to <work>, then into the install
+			return filepath.Join("..", "..", "..", "install", "not-there-yet"), filepath.Join(c, "echovr", "_local", "x.log")
+		},
+		"through a link to an install directory": func(c, s string) (string, string) {
+			if err := os.Symlink(s, filepath.Join(c, "echovr", "inst")); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(c, "echovr", "inst", "not-there-yet"), filepath.Join(c, "echovr", "_local", "x.log")
+		},
+		"a chain of two dangling links": func(c, s string) (string, string) {
+			if err := os.MkdirAll(filepath.Join(c, "echovr", "_local"), dirPerm); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Join(s, "not-there-yet"), filepath.Join(c, "echovr", "_local", "second")); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(c, "echovr", "_local", "second"), filepath.Join(c, "echovr", "_local", "x.log")
+		},
+	}
+	for name, plant := range cases {
+		work, c, s := fixture(t)
+		text, at := plant(c, s)
+		if err := os.MkdirAll(filepath.Dir(at), dirPerm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(text, at); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := do(work, c, s); code != 1 || !strings.Contains(out, "resolves into the install") {
+			t.Errorf("%s: code %d: %s", name, code, out)
+		}
+	}
+}
+
+func TestADanglingLinkThatLeadsOutsideTheCopyIsListedAndOneThatStaysInsideIsNot(t *testing.T) {
+	t.Parallel()
+	work, c, s := fixture(t)
+	outside := filepath.Join(work, "elsewhere", "missing")
+	if err := os.Symlink(outside, filepath.Join(c, "echovr", "out")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing-inside", filepath.Join(c, "echovr", "in")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := do(work, c, s)
+	if code != 0 || !strings.Contains(out, "leaves-copy: echovr/out -> "+outside) || strings.Contains(out, "echovr/in ->") {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
+func TestALinkLoopIsAFindingAndNotASkippedLink(t *testing.T) {
+	t.Parallel()
+	work, c, s := fixture(t)
+	if err := os.Symlink("b", filepath.Join(c, "echovr", "a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a", filepath.Join(c, "echovr", "b")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := do(work, c, s); code != 1 || !strings.Contains(out, "unreadable link") {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
+// A Wine prefix's z: is a link to /, and a dangling link whose text goes through it, up and down into the install, lands in the
+// install although its text never names the install's path from the copy (the reviewer's case of #2918).
+func TestADanglingLinkThroughZColonAndUpIntoTheInstallIsRefused(t *testing.T) {
+	t.Parallel()
+	work, c, s := fixture(t)
+	devices := filepath.Join(c, "echovr", ".wineprefix", "dosdevices")
+	if err := os.MkdirAll(devices, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/", filepath.Join(devices, "z:")); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel("/", filepath.Join(s, "not-there-yet"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("z:/../"+rel, filepath.Join(devices, "x")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := do(work, c, s); code != 1 || !strings.Contains(out, "resolves into the install") {
+		t.Fatalf("%d %s", code, out)
+	}
+}

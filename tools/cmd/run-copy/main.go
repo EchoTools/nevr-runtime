@@ -9,9 +9,10 @@
 //     (echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr/config.yaml) exists, or a plugins directory (bin/win10/plugins, or the nevr root's
 //     in the Wine prefix) holds a file;
 //   - a symbolic link under the copy resolves into -src (the install the copy was made from), so a run could write
-//     through it; -src is required, because without it that check cannot run;
-//   - a path under echovr/ cannot be read (a directory it cannot list, a link it cannot resolve for a reason other than
-//     a missing target), because a sign-in file could be in it;
+//     through it, a dangling link included (it leads where its text says: creating the file it names creates it in the
+//     install); -src is required, because without it that check cannot run;
+//   - a path under echovr/ cannot be read (a directory it cannot list, a link that loops or cannot be read), because a
+//     sign-in file could be in it;
 //   - the copy is not under the work root (-work-root, else $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout).
 //
 // Links that leave the copy for other places (the Wine prefix's device and home links) are listed on standard output
@@ -21,7 +22,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/EchoTools/nevr-runtime/tools/internal/linkreach"
 	"github.com/EchoTools/nevr-runtime/tools/internal/runlog"
 	"github.com/EchoTools/nevr-runtime/tools/internal/runroot"
 )
@@ -128,10 +129,8 @@ func execute(args []string, getenv func(string) string, stdout, stderr io.Writer
 			bad = append(bad, "sign-in file "+rel)
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			t, err := filepath.EvalSymlinks(p)
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil // dangling: leaves nothing to write through
-			}
+			// A dangling link leads where its text says: open(2) with O_CREAT on it creates that file (#2918).
+			t, err := linkreach.Reach(p)
 			if err != nil {
 				bad = append(bad, fmt.Sprintf("unreadable link %s: %v", rel, err))
 				return nil

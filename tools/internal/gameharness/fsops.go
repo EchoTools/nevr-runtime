@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/linkreach"
 )
 
 // Modes of what the lifecycle makes.
@@ -259,9 +261,10 @@ func linksInto(root, src string) ([]string, error) {
 		if d.Type()&fs.ModeSymlink == 0 {
 			return nil
 		}
-		t, err := filepath.EvalSymlinks(p)
+		// A dangling link leads where its text says: creating the file it names creates it there (#2918).
+		t, err := linkreach.Reach(p)
 		if err != nil {
-			return nil // a link that does not resolve leads nowhere
+			return fmt.Errorf("the link %s cannot be followed: %w", p, err)
 		}
 		if inside(real, t) {
 			rel, _ := filepath.Rel(root, p)
