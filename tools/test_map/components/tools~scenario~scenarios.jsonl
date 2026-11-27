@@ -1,5 +1,6 @@
 {"component":"tools/scenario/scenarios","dir":"tools/scenario/scenarios"}
 {"file":"tools/scenario/scenarios/add_friend.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
+{"file":"tools/scenario/scenarios/b1_tac_mod.yaml","tests":["go:cmd/game-harness","go:internal/gameharness","pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/clear_after_ack.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/clear_new_unlocks.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/clear_superseded_by_add.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
