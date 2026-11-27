@@ -571,3 +571,27 @@ func TestAWaitBudgetMarksOnlyTheStepsItGivesAndKeepsAStepsOwnTimeout(t *testing.
 		t.Fatalf("the own-timeout step: %+v", got)
 	}
 }
+
+// TestTheCreateStepGetsTheWaitBudget: the join's create step is a waiting step, so the run's wait budget reaches it: its timeout is
+// the budget and it is marked as the budget's (the create's retry runs for that budget).
+func TestTheCreateStepGetsTheWaitBudget(t *testing.T) {
+	sc, err := gameharness.ParseScenario("name: t\njoin: invite\nsteps:\n  - name: a\n    wait_log: {pattern: x}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc = gameharness.WithJoin(sc)
+	applyWaitBudget(&sc, 900*time.Second)
+	found := false
+	for _, st := range sc.Steps {
+		if st.Kind != gameharness.KindInviteCreate {
+			continue
+		}
+		found = true
+		if st.Spec["timeout"] != int64(900) || !st.BudgetTimeout {
+			t.Fatalf("the create step: %+v", st)
+		}
+	}
+	if !found {
+		t.Fatal("the join has no create step")
+	}
+}

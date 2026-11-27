@@ -404,8 +404,8 @@ func (e *engine) do(s Step) (string, error) {
 		return e.expectLog(spec, diagnose)
 	case KindStateUntil:
 		return e.stateUntil(spec)
-	case KindInviteCode:
-		return e.inviteCode()
+	case KindInviteCreate:
+		return e.inviteCreate(spec)
 	case KindInject, KindFire:
 		save, _ := Substitute(s.Save, e.saved).(map[string]any)
 		return e.command(s.Kind, spec, save)

@@ -66,7 +66,8 @@ const (
 )
 
 // waitingKinds are the step kinds that read a timeout.
-var waitingKinds = map[string]bool{gameharness.KindWaitLog: true, gameharness.KindExpectLog: true, gameharness.KindStateUntil: true}
+var waitingKinds = map[string]bool{gameharness.KindWaitLog: true, gameharness.KindExpectLog: true, gameharness.KindStateUntil: true,
+	gameharness.KindInviteCreate: true}
 
 // applyWaitBudget gives every waiting step that has no timeout key of its own the budget, in whole seconds; a step's own timeout,
 // a null one included, is kept.
