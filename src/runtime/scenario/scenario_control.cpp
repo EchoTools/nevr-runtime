@@ -29,6 +29,7 @@
 #include "runtime/hook/process_memory.h"
 #include "runtime/lifecycle/config.h"
 #include "runtime/scenario/ability_probe.h"
+#include "runtime/scenario/tac_mod_select.h"
 #include "runtime/patch/invite_answer_apply.h"
 #include "runtime/patch/invite_service.h"
 #include "runtime/patch/invite_wizard.h"
@@ -803,6 +804,24 @@ nlohmann::json Handle(const std::string& line) {
       }
       if (done.wait_for(std::chrono::seconds(120)) != std::future_status::ready) {
         return Fail("no game frame tick ran ability_activate within 120 s");
+      }
+      const std::string why = done.get();
+      if (!why.empty()) return Fail(why);
+      return {{"ok", true}, {"sent", true}};
+    }
+    case nevr_scenario_protocol::Op::kSelectTacMod: {
+      // #2875 (brief 20): the tac mod slot is set by the game's own setter, on the game thread (OnFrame).
+      constexpr int kSelectWaitSeconds = 120;
+      auto request = std::make_shared<FireRequest>();
+      const std::uint64_t symbol = cmd.tacSymbol;
+      request->job = [symbol] { return nevr_scenario_tac_mod_select::SelectForTest(symbol); };
+      std::future<std::string> done = request->result.get_future();
+      {
+        std::lock_guard<std::mutex> lock(g_fireMutex);
+        g_fireQueue.push_back(request);
+      }
+      if (done.wait_for(std::chrono::seconds(kSelectWaitSeconds)) != std::future_status::ready) {
+        return Fail("no game frame tick ran select_tac_mod within " + std::to_string(kSelectWaitSeconds) + " s");
       }
       const std::string why = done.get();
       if (!why.empty()) return Fail(why);

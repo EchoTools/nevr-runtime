@@ -83,6 +83,7 @@ HandlerFn g_handler[kSlotCount] = {};
 NetGameFn g_netGame = nullptr;
 FindSlotFn g_findSlot = nullptr;
 bool g_installed = false;
+bool g_slotHooked[kSlotCount] = {};   // per slot: its own detour attached (SlotHooked, #2875)
 std::atomic<SlotFilter> g_filter{nullptr};
 
 std::mutex g_lock;
@@ -201,6 +202,7 @@ void Install(std::uintptr_t gameBase) {
   const auto hook = [&](std::size_t i, void* detour) {
     if (PatchDetour(&g_original[i], detour, kRows[i].name)) {
       ++installed;
+      g_slotHooked[i] = true;
       nevr_boot_log_tee::TeeFprintf("[NEVR.EQUIP] debug; equipment setter hook installed slot=%s va=0x%llx handler=0x%llx\n",
                                     SlotName(kRows[i].slot), static_cast<unsigned long long>(kRows[i].setterVa),
                                     static_cast<unsigned long long>(kRows[i].handlerVa));
@@ -226,6 +228,11 @@ bool SetSlotFilter(SlotFilter filter) {
 SetterFn OriginalSetter(int slot) {
   if (!g_installed || slot < 0 || slot >= static_cast<int>(kSlotCount)) return nullptr;
   return g_original[slot];
+}
+
+bool SlotHooked(int slot) {
+  if (slot < 0 || slot >= static_cast<int>(kSlotCount)) return false;
+  return g_slotHooked[slot];
 }
 
 void OnFrame() {

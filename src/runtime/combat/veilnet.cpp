@@ -81,6 +81,7 @@
 #include "runtime/lifecycle/arena_round_time.h"  // nEVR port (#2289): the stored session game type
 #include "runtime/hook/process_memory.h"  // nEVR port: byte patches recorded
 #include "runtime/hook/addresses.h"       // the owner-JSON setter and getter, and the net game's client lobby offsets
+#include "runtime/combat/local_equip.h"   // LocalEquipComponent and LocalEquipIndex, for the scenario's tac-mod selection op (#2875)
 #include "runtime/hook/prologue_head.h"   // the one EntryOk (the stock head, or a hook's jmp in front of it)
 #include "runtime/patch/ec_rules.h"  // nEVR port (#2358): the EC network rules, shared with the Quest
 #include "core/burst_then_count.h"   // nEVR port (#2358): the past-cap count's budget, as dronefix.cpp's (#2349)
@@ -2816,6 +2817,34 @@ void InstallQuickExit() {
 }
 
 } // namespace
+
+// The local player's equipment component and index, for the scenario's tac-mod selection op (runtime/scenario/tac_mod_select.cpp,
+// #2875). The component is 0 until EquipInit has run for this player (OnEquipInit sets it), and 0 again when the record is not
+// readable; the index is cs+0x130's low 16 bits, or kLocalNoPlayer when there is none.
+// LocalEntry's own check (its index is not FFFFh, its map and entries are non-null), read under EC_TRY as EnforceLocal reads
+// it. The record is returned only when that check passes: cs 0 and kLocalNoPlayer otherwise.
+static bool LocalEquipRecord(uint64_t *cs, uint32_t *index) {
+    const uint64_t c = g_equip_cs;
+    uint32_t idx = 0;
+    uint8_t *entry = nullptr;
+    bool ok = false;
+    EC_TRY { ok = LocalEntry(c, &idx, &entry); } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    *cs = ok ? c : 0;
+    *index = ok ? idx : kLocalNoPlayer;
+    return ok;
+}
+std::uint64_t LocalEquipComponent() {
+    uint64_t cs = 0;
+    uint32_t idx = 0;
+    LocalEquipRecord(&cs, &idx);
+    return cs;
+}
+std::uint32_t LocalEquipIndex() {
+    uint64_t cs = 0;
+    uint32_t idx = 0;
+    LocalEquipRecord(&cs, &idx);
+    return idx;
+}
 
 // PowerBoost.dll (client): may this player's MEDIGUN work here? Only on a server that allows it.
 int __cdecl VeilNet_MedigunAllowed() {

@@ -1,6 +1,9 @@
     # test_scenario_ui_text.cpp (#906, the ui_text fire action in runtime/scenario/scenario_protocol.h) and test_scenario_invite.cpp
     # (#1156, the invite fire actions) ride in this executable.
-    add_executable(test_scenario_early_quit tests/test_scenario_early_quit.cpp tests/test_scenario_ui_text.cpp tests/test_scenario_invite.cpp)
+    # test_scenario_select_tac_mod.cpp (the select_tac_mod op's parse) and test_tac_mod_select_rules.cpp (its rules, with
+    # scenario/tac_mod_select_rules.cpp) ride in it too (#2875, brief 20 B1 harness).
+    add_executable(test_scenario_early_quit tests/test_scenario_early_quit.cpp tests/test_scenario_ui_text.cpp tests/test_scenario_invite.cpp
+      tests/test_scenario_select_tac_mod.cpp tests/test_tac_mod_select_rules.cpp scenario/tac_mod_select_rules.cpp)
     set_target_properties(test_scenario_early_quit PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 

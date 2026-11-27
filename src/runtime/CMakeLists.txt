@@ -321,9 +321,9 @@ set_source_files_properties(ext/plugin_signature.cpp ext/plugin_tree.cpp ext/plu
 # on; `just verify` checks the release DLL carries none of its strings.
 option(NEVR_SCENARIO_CONTROL "Compile the scenario-test control endpoint into nevr-runtime.dll (test builds only)" OFF)
 if(NEVR_SCENARIO_CONTROL)
-  target_sources(nevr_runtime PRIVATE scenario/scenario_control.cpp scenario/ability_probe.cpp)
+  target_sources(nevr_runtime PRIVATE scenario/scenario_control.cpp scenario/ability_probe.cpp scenario/tac_mod_select.cpp scenario/tac_mod_select_rules.cpp)
   target_compile_definitions(nevr_runtime PRIVATE NEVR_SCENARIO_CONTROL=1)
-  set_source_files_properties(scenario/scenario_control.cpp scenario/ability_probe.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_source_files_properties(scenario/scenario_control.cpp scenario/ability_probe.cpp scenario/tac_mod_select.cpp scenario/tac_mod_select_rules.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
   message(STATUS "NEVR_SCENARIO_CONTROL=ON: nevr-runtime.dll carries the scenario control endpoint (test build)")
 endif()
 

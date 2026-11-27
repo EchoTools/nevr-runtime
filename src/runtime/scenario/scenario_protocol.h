@@ -4,7 +4,9 @@
 // (no game, no sockets) so every build's unit tests cover it, including builds where the control
 // endpoint itself is compiled out. See docs/design/2026-10-01-social-scenario-harness.md.
 
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -14,9 +16,14 @@
 
 namespace nevr_scenario_protocol {
 
+// select_tac_mod's symbol: "0x" and up to 16 hex digits (a CSymbol64).
+inline constexpr std::size_t kHexPrefixChars = 2;
+inline constexpr std::size_t kMaxHexSymbolChars = 18;
+inline constexpr int kHexBase = 16;
+
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod };
 
 struct Command {
   Op op = Op::kState;
@@ -41,6 +48,7 @@ struct Command {
   std::uint32_t inviteIndex = 0;   // fire respond_to_invite: the game's invite index (newest first)
   bool accept = false;
   bool active = true;  // ability_activate: the use's active flag
+  std::uint64_t tacSymbol = 0;  // select_tac_mod: the tac mod's CSymbol64 (scenario/tac_mod_select_rules.h)
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
 
@@ -243,6 +251,22 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
       return false;
     }
     cmd.active = !j.contains("active") || j["active"].get<bool>();
+  } else if (op == "select_tac_mod") {
+    // #2875 (brief 20, B1 harness): the local player's tac mod slot is set through the game's own setter (scenario/tac_mod_select.h).
+    cmd.op = Op::kSelectTacMod;
+    if (!j.contains("symbol") || !j["symbol"].is_string()) {
+      *error = "select_tac_mod needs a \"symbol\" string: a hex value such as \"0xe32dc7c9d4804fb5\"";
+      return false;
+    }
+    const std::string text = j["symbol"].get<std::string>();
+    char* end = nullptr;
+    const unsigned long long value = text.size() <= kMaxHexSymbolChars ? std::strtoull(text.c_str(), &end, kHexBase) : 0;
+    const bool hex = text.size() > kHexPrefixChars && text.compare(0, kHexPrefixChars, "0x") == 0 && end == text.c_str() + text.size();
+    if (!hex || value == 0) {
+      *error = "select_tac_mod's \"symbol\" must be a nonzero hex value of up to 16 digits, such as \"0xe32dc7c9d4804fb5\"";
+      return false;
+    }
+    cmd.tacSymbol = static_cast<std::uint64_t>(value);
   } else if (op == "inject") {
     const std::string msg = j.contains("msg") && j["msg"].is_string() ? j["msg"].get<std::string>() : "";
     if (msg == "PartyInviteNotify") {

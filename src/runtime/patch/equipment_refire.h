@@ -24,6 +24,10 @@ bool SetSlotFilter(SlotFilter filter);
 using SetterFn = void (*)(void* component, std::uint32_t handle, std::uint64_t value);
 SetterFn OriginalSetter(int slot);
 
+// True when this slot's own detour attached (the setter's pinned body matched and its hook went in), per slot, unlike
+// OriginalSetter, which is non-null when any slot is hooked. False for an unknown slot.
+bool SlotHooked(int slot);
+
 // Runs the re-fires that are due. Called every tick from the game loop's thread (frame/tick.cpp), because the handlers send
 // events into the game's scripts.
 void OnFrame();
