@@ -364,7 +364,7 @@ func TestStateUntilStopsOnAFatalLineAndOnAStateErrorAndAnUnknownCheck(t *testing
 	f := newFakeEnv(portLine + "[NEVR.FATAL] x\n")
 	f.replies = []map[string]any{okReply(nil)}
 	o, _ := runOne(t, f, stepOf(t, "state_until", "{party_joinable: true}"))
-	if !strings.HasPrefix(o.Detail, "the game logged a fatal line before the state held: [NEVR.FATAL] x") {
+	if !strings.HasPrefix(o.Detail, "the game logged a fatal line before /(?!)/: [NEVR.FATAL] x") {
 		t.Fatalf("%+v", o)
 	}
 	f = newFakeEnv(portLine)

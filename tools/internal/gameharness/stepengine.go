@@ -43,6 +43,10 @@ const (
 	secondsScale = 10.0
 )
 
+// stateWaitName is what a state_until step's fatal, stop and exit failures say they happened before. The Python runner's check() is a
+// wait for a pattern that matches nothing, and its failures name it; the text is kept so that a failure reads the same on both runners.
+const stateWaitName = "/(?!)/"
+
 // Results of a step.
 const (
 	StepPass = "PASS"
@@ -100,6 +104,9 @@ type StepEnv struct {
 	Clock  Clock
 	// Log records the endpoint's commands and replies (RecordedEndpoint); nil records nothing.
 	Log func(Event) error
+	// Progress is called with the index and the step just before each step runs (not for a step skipped after a failure); nil is
+	// not called. A command prints its progress here, and a test feeds the console the lines the game would write before the step.
+	Progress func(index int, step Step)
 }
 
 // StepOutcome is the result of one step.
@@ -132,10 +139,13 @@ func RunSteps(sc Scenario, env StepEnv) ([]StepOutcome, bool) {
 	e := &engine{env: env, saved: map[string]any{}}
 	out := make([]StepOutcome, 0, len(sc.Steps))
 	failed := false
-	for _, s := range sc.Steps {
+	for i, s := range sc.Steps {
 		if failed {
 			out = append(out, StepOutcome{Name: s.Name, Result: StepSkip})
 			continue
+		}
+		if env.Progress != nil {
+			env.Progress(i, s)
 		}
 		start := env.Clock.Now()
 		detail, err := e.do(s)
@@ -418,7 +428,7 @@ func (e *engine) stateUntil(spec map[string]any) (string, error) {
 	deadline := e.env.Clock.Now().Add(timeout)
 	detail := ""
 	for e.env.Clock.Now().Before(deadline) {
-		if err := e.check(e.mark, "the state held"); err != nil {
+		if err := e.check(e.mark, stateWaitName); err != nil {
 			return "", err
 		}
 		state, err := ep.Send(map[string]any{"op": "state"})
