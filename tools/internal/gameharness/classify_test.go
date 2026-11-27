@@ -179,12 +179,12 @@ func TestASuccessBeforeTheRefusalDoesNotCancelIt(t *testing.T) {
 	}
 }
 
-func TestARefusalStampedExactlyAtTheWaitsStartCountsAndOneANanosecondEarlierDoesNot(t *testing.T) {
+func TestARefusalStampedExactlyAtTheWaitsStartCountsAndAStartOneNanosecondAfterItDoesNot(t *testing.T) {
 	if o := timedOutFrom(t, runTwoConsole, runTwoRefusalAt); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
 		t.Fatalf("at the start: %q", o.Classification)
 	}
 	if o := timedOutFrom(t, runTwoConsole, runTwoRefusalAt.Add(time.Nanosecond)); strings.HasPrefix(o.Classification, "refused") {
-		t.Fatalf("a nanosecond before the start: %q", o.Classification)
+		t.Fatalf("a window start one nanosecond after the refusal: %q", o.Classification)
 	}
 }
 
