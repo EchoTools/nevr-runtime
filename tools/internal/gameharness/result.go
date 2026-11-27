@@ -161,6 +161,15 @@ func WriteResult(workRoot string, doc Document, start time.Time) (string, error)
 	if err := os.Mkdir(dir, resultDirMode); err != nil { // not MkdirAll: a directory or a link already there is another run's, never shared
 		return "", fmt.Errorf("the run directory of this scenario and second: %w", err)
 	}
+	return WriteResultIn(dir, doc)
+}
+
+// WriteResultIn writes the document as result.json in dir, the run's directory that Execute made (with Mkdir, so it is the run's
+// own), made with O_EXCL: a result is never written over another. It returns the path.
+func WriteResultIn(dir string, doc Document) (string, error) {
+	if !scenarioName.MatchString(doc.Scenario) {
+		return "", fmt.Errorf("a scenario name is letters, digits, _ and -: %q", doc.Scenario)
+	}
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return "", err

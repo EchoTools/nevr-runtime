@@ -155,6 +155,12 @@ func TestWriteResultMakesOneParsableFileUnderTheRunDirectoryAndNeverOverwrites(t
 	}
 }
 
+func TestWriteResultInRefusesAScenarioThatIsAPath(t *testing.T) {
+	if _, err := WriteResultIn(t.TempDir(), Document{Scenario: "../x"}); err == nil || !strings.Contains(err.Error(), "scenario") {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestWriteResultRefusesAScenarioThatIsAPath(t *testing.T) {
 	doc := Document{Scenario: "../escape"}
 	if _, err := WriteResult(t.TempDir(), doc, time.Now()); err == nil || !strings.Contains(err.Error(), "scenario") {

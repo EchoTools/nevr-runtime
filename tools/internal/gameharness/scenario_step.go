@@ -15,8 +15,6 @@ import (
 const (
 	// runLogGlob is the main log of a run (docs/standards/logging.md Rule 17: <nevr root>\logs\nevr-<UTC time>.jsonl).
 	runLogGlob = "nevr-*.jsonl"
-	// gameProcess is the game's process, which the stop step kills when it outlives its launcher.
-	gameProcess = "echovr.exe"
 	// stopTag and stopEvent mark a stop the host made: the NEVR.STOP line, and the game_stop record the host writes into the main
 	// log with the same facts (docs/standards/logging.md, "The NEVR.STOP line"; src/runtime/host/runtime_load.cpp EmitStopDiagnostic).
 	stopTag   = `"tag":"NEVR.STOP"`

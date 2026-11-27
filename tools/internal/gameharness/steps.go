@@ -160,8 +160,9 @@ func (c Config) ScopeCommand() Cmd {
 	inner = append(inner, c.LauncherArgs...)
 	if c.RunAs == "" {
 		return Cmd{
-			Name: "systemd-run",
-			Args: append([]string{"--user", "--scope", "--slice=" + liveSlice}, inner...),
+			Output: c.launcherLog(),
+			Name:   "systemd-run",
+			Args:   append([]string{"--user", "--scope", "--slice=" + liveSlice}, inner...),
 			Env: []string{
 				fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", c.UID),
 				fmt.Sprintf("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%d/bus", c.UID),
@@ -169,7 +170,17 @@ func (c Config) ScopeCommand() Cmd {
 		}
 	}
 	// Another account's session: the scope starts in this session, sudo hands the game to the account, and DISPLAY is set after sudo.
-	return Cmd{Name: "systemd-run", Args: append([]string{"--user", "--scope", "--slice=" + liveSlice, "sudo", "-n", "-u", c.RunAs}, inner...)}
+	return Cmd{Name: "systemd-run", Args: append([]string{"--user", "--scope", "--slice=" + liveSlice, "sudo", "-n", "-u", c.RunAs}, inner...),
+		Output: c.launcherLog()}
+}
+
+// launcherLog is the file in the run's directory the launcher's standard output and error go to, so a red run says why.
+func (c Config) launcherLog() string { return filepath.Join(c.RunDir, launcherLogName) }
+
+// prefixOfCopy is the Wine prefix of the run's copy, written as launch-client.sh sets WINEPREFIX ("$GAME_ROOT/echovr/.wineprefix",
+// GAME_ROOT the NEVR_GAME_ROOT this run passes).
+func (c Config) prefixOfCopy() string {
+	return c.CopyRoot() + "/" + gameDirName + "/" + prefixName
 }
 
 // 5. Scope and display: an Xvfb on the display when none runs, then the launcher started in its scope and left running, so the
@@ -191,6 +202,7 @@ func (r *run) scope() error {
 		return failf("starting the game's scope: %v", err)
 	}
 	r.launcher = p
+	r.res.LauncherLog = r.cfg.launcherLog()
 	return nil
 }
 

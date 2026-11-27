@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// outputMode is the mode of a started process's output file.
+const outputMode = 0o644
+
 // ExecRunner is the Runner that starts real processes with os/exec. A child's environment is this process's, then Env, then the
 // Cmd's own entries (a later entry of a name wins); Cmd.Dir is its working directory.
 type ExecRunner struct {
@@ -34,10 +37,19 @@ func (r ExecRunner) Run(c Cmd) (int, string, error) {
 }
 
 // Start starts the process in a process group of its own and returns once it has started. Its exit is collected in the
-// background, so it leaves no zombie, and the handle's Wait reads it.
+// background, so it leaves no zombie, and the handle's Wait reads it. With Cmd.Output set, its standard output and error go to that
+// file, made new.
 func (r ExecRunner) Start(c Cmd) (Proc, error) {
 	x := r.command(c)
 	x.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if c.Output != "" {
+		out, err := os.OpenFile(c.Output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, outputMode)
+		if err != nil {
+			return nil, err
+		}
+		defer out.Close() // the child holds its own copy of the descriptor once it has started
+		x.Stdout, x.Stderr = out, out
+	}
 	if err := x.Start(); err != nil {
 		return nil, err
 	}

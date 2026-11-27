@@ -26,6 +26,8 @@ const (
 	credsDirName       = "creds"
 	evidenceName       = "evidence"
 	runCopyBase        = "game"
+	launcherLogName    = "launcher.log"
+	procRoot           = "/proc"
 )
 
 // accountName is what an account name may be: the form tools/lib/game_install.sh creds_store_file accepts.
@@ -48,9 +50,11 @@ type Config struct {
 	LaunchLock     string   // the shared game-run lock file
 	Runner         Runner
 	FreeBytes      func(path string) (uint64, error)
-	ReadFile       func(path string) ([]byte, error) // reads the saved sign-in back for the byte comparison; os.ReadFile when nil
-	Log            func(Event) error                 // the run record: it is called before each step and command and after it; an error ends the run red (decision 3)
-	Scenario       *Scenario                         // the steps the scenario step runs against the game; nil launches and records only
+	ReadFile       func(path string) ([]byte, error)       // reads the saved sign-in back for the byte comparison; os.ReadFile when nil
+	Log            func(Event) error                       // the run record: it is called before each step and command and after it; an error ends the run red (decision 3)
+	Scenario       *Scenario                               // the steps the scenario step runs against the game; nil launches and records only
+	ProcRoot       string                                  // where the stop step reads processes; /proc when empty
+	Kill           func(pid int, sig syscall.Signal) error // how the stop step kills one of this copy's game processes; syscall.Kill when nil
 }
 
 // CopyRoot is the directory that holds the run's copy of echovr/.
@@ -153,8 +157,19 @@ func Execute(cfg Config) (Result, error) {
 	if cfg.RunAs == "" && cfg.UID <= 0 {
 		return Result{}, fmt.Errorf("gameharness: UID is the uid of the account the game runs as and must be positive")
 	}
-	if _, err := os.Lstat(cfg.RunDir); err == nil {
-		return Result{}, fmt.Errorf("gameharness: RunDir %s exists: a run starts in a directory of its own, and writes follow any link already there", cfg.RunDir)
+	if err := os.MkdirAll(filepath.Dir(cfg.RunDir), dirMode); err != nil {
+		return Result{}, fmt.Errorf("gameharness: making the directory of RunDir: %w", err)
+	}
+	// Mkdir, not MkdirAll: it fails when anything is already there, so two runs never share a directory and no write follows a link
+	// already in place.
+	if err := os.Mkdir(cfg.RunDir, dirMode); err != nil {
+		return Result{}, fmt.Errorf("gameharness: RunDir %s: a run starts in a directory of its own: %w", cfg.RunDir, err)
+	}
+	if cfg.ProcRoot == "" {
+		cfg.ProcRoot = procRoot
+	}
+	if cfg.Kill == nil {
+		cfg.Kill = syscall.Kill
 	}
 	if cfg.FreeBytes == nil {
 		cfg.FreeBytes = FreeBytesOf

@@ -1,13 +1,19 @@
 // Command game-harness runs one scenario against the PC client in a run's own copy of the install (ADR 0052, #2875).
 //
 //	game-harness -scenario <name or path> -install <dir> -prefix <dir> -account <name> -saved-sign-in <file>
-//	             [-work-root <dir>] [-display :101] [-launcher <path>] [-run-copy <command>] [-lock <file>] [-uid <n>] [-run-as <account>]
+//	             [-work-root <dir>] [-display :101] [-dll <BugSplat64.dll>] [-launcher <path>] [-run-copy <command>] [-lock <file>]
+//	             [-uid <n>] [-run-as <account>]
 //
 // -scenario is a name, resolved to tools/scenario/scenarios/<name>.yaml in this checkout, or a path to a scenario file. -install is
 // the pristine install root (the directory that holds echovr/); it is read only, and the command refuses before it touches anything
 // when it is missing, or when it or its echovr/ lies inside a checkout's echovr/ (the install is never a deploy target). The run's
-// directory is <work root>/game-harness/runs/<UTC stamp>-<scenario>/; the Result is written there as result.json, and the run's
-// record is <work root>/game-harness/state/nevr-runtime/game-harness.jsonl.
+// directory is <work root>/game-harness/runs/<UTC stamp>-<scenario>/; the result document (ADR 0052 decision 3: the scenario, the
+// runtime build's NEVR-BUILD literal and sha256, the user, the start and end in UTC, and the run's result) is written there as
+// result.json, and the run's record is <work root>/game-harness/state/nevr-runtime/game-harness.jsonl. -dll is the host the
+// launcher deploys (launch-client.sh --dll); the build is read from the nevr-runtime.dll beside it, before anything runs. The
+// game-run lock is the one every launcher shares, <work root>/launch-client.lock (tools/lib/game_install.sh
+// acquire_game_run_lock), passed to the launcher as NEVR_LAUNCH_LOCK. -display is :101 only: launch-client.sh sets DISPLAY=:101
+// itself.
 //
 // It prints the work root it uses, then one line "verdict=<green|red> run=<run directory>".
 //
@@ -15,7 +21,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,6 +28,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -43,12 +49,46 @@ const (
 	scenarioExt    = ".yaml"
 	launcherName   = "launch-client.sh"
 	runCopyRel     = "build/go-tools/run-copy"
-	lockRel        = "game-harness/launch.lock"
+	lockName       = "launch-client.lock"
 	gameDirName    = "echovr"
-	resultName     = "result.json"
-	runDirMode     = 0o755
-	resultFileMode = 0o644
+	dllRel         = "build/mingw-plugin-dev/bin/BugSplat64.dll"
+	runtimeDLLName = "nevr-runtime.dll"
+	// scenarioWaitBudget is the timeout of a waiting step (wait_log, expect_log, state_until) whose scenario gives it none. A match
+	// level loaded in 236,612 ms on the harness's machine and "to in game" came about 11 s after it (run
+	// 20261127T112333Z-b1-ingame-diag-try1), so the engine's own defaults (10 s for expect_log, 15 s for state_until) would fail a
+	// step that waits for in-game, and a wait_log with no timeout would wait as long as the game runs.
+	scenarioWaitBudget = 6 * time.Minute
 )
+
+// waitingKinds are the step kinds that read a timeout.
+var waitingKinds = map[string]bool{gameharness.KindWaitLog: true, gameharness.KindExpectLog: true, gameharness.KindStateUntil: true}
+
+// applyWaitBudget gives every waiting step that has no timeout key of its own the budget, in whole seconds; a step's own timeout,
+// a null one included, is kept.
+func applyWaitBudget(sc *gameharness.Scenario, budget time.Duration) {
+	for _, st := range sc.Steps {
+		if !waitingKinds[st.Kind] {
+			continue
+		}
+		if _, own := st.Spec["timeout"]; !own {
+			st.Spec["timeout"] = int64(budget / time.Second)
+		}
+	}
+}
+
+// loadScenario reads and parses a scenario file and applies the wait budget to it.
+func loadScenario(path string) (gameharness.Scenario, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return gameharness.Scenario{}, err
+	}
+	sc, err := gameharness.ParseScenario(string(src))
+	if err != nil {
+		return gameharness.Scenario{}, fmt.Errorf("%s: %w", path, err)
+	}
+	applyWaitBudget(&sc, scenarioWaitBudget)
+	return sc, nil
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
@@ -71,6 +111,7 @@ type options struct {
 	savedSignIn string
 	launcher    string
 	runCopy     []string
+	dll         string
 	lock        string
 	uid         int
 	runAs       string
@@ -91,12 +132,13 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.StringVar(&o.install, "install", "", "the pristine install root, the directory that holds echovr/ (required)")
 	fl.StringVar(&o.prefix, "prefix", "", "the known-good Wine prefix template (required)")
 	fl.StringVar(&o.workRoot, "work-root", "", "the work root (default $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout)")
-	fl.StringVar(&o.display, "display", defaultDisplay, "the X display the game runs on")
+	fl.StringVar(&o.display, "display", defaultDisplay, "the X display the game runs on: :101, the one launch-client.sh sets")
+	fl.StringVar(&o.dll, "dll", filepath.Join(co.top, dllRel), "the BugSplat64.dll the launcher deploys; nevr-runtime.dll beside it is the build")
 	fl.StringVar(&o.account, "account", "", "the sign-in's account name (required)")
 	fl.StringVar(&o.savedSignIn, "saved-sign-in", "", "the saved client sign-in file (required)")
 	fl.StringVar(&o.launcher, "launcher", filepath.Join(co.top, launcherName), "the launcher")
 	runCopy := fl.String("run-copy", filepath.Join(co.top, runCopyRel), "the run-copy command")
-	fl.StringVar(&o.lock, "lock", "", "the shared game-run lock (default <work root>/game-harness/launch.lock)")
+	fl.StringVar(&o.lock, "lock", "", "the shared game-run lock (default <work root>/launch-client.lock)")
 	fl.IntVar(&o.uid, "uid", uid, "the uid of the account the game runs as")
 	fl.StringVar(&o.runAs, "run-as", "", "the account the game runs as when it is not this one")
 	if err := fl.Parse(args); err != nil {
@@ -110,6 +152,9 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 			return options{}, fmt.Errorf("-%s is required", flagName)
 		}
 	}
+	if o.display != defaultDisplay {
+		return options{}, fmt.Errorf("-display %s: launch-client.sh sets DISPLAY=%s itself, so a run is on %s only", o.display, defaultDisplay, defaultDisplay)
+	}
 	var err error
 	if o.scenario, o.name, err = resolveScenario(co.top, *scenario); err != nil {
 		return options{}, err
@@ -122,13 +167,13 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 			return options{}, err
 		}
 	}
-	for _, p := range []*string{&o.install, &o.prefix, &o.workRoot, &o.savedSignIn, &o.launcher, &o.scenario} {
+	for _, p := range []*string{&o.install, &o.prefix, &o.workRoot, &o.savedSignIn, &o.launcher, &o.scenario, &o.dll} {
 		if *p, err = filepath.Abs(*p); err != nil {
 			return options{}, err
 		}
 	}
 	if o.lock == "" {
-		o.lock = filepath.Join(o.workRoot, lockRel)
+		o.lock = filepath.Join(o.workRoot, lockName)
 	}
 	return o, nil
 }
@@ -194,34 +239,13 @@ func runDir(workRoot string, start time.Time, scenario string) (string, error) {
 	return filepath.Join(gameharness.RunsDir(workRoot), name), nil
 }
 
-// config is the run's gameharness.Config, with the real Runner.
-func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error) gameharness.Config {
+// config is the run's gameharness.Config.
+func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error, runner gameharness.Runner) gameharness.Config {
 	return gameharness.Config{
 		Install: o.install, PrefixTemplate: o.prefix, WorkRoot: o.workRoot, RunDir: dir, SavedSignIn: o.savedSignIn,
-		Account: o.account, Launcher: o.launcher, RunCopy: o.runCopy, Display: o.display, RunAs: o.runAs, UID: o.uid,
-		LaunchLock: o.lock, Runner: gameharness.ExecRunner{}, Log: log, Scenario: sc,
+		Account: o.account, Launcher: o.launcher, LauncherArgs: []string{"--dll", o.dll}, RunCopy: o.runCopy, Display: o.display,
+		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc,
 	}
-}
-
-// writeResult writes the Result as result.json in the run's directory, never over another file.
-func writeResult(dir string, res gameharness.Result) (string, error) {
-	if err := os.MkdirAll(dir, runDirMode); err != nil {
-		return "", err
-	}
-	data, err := json.MarshalIndent(res, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, resultName)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, resultFileMode)
-	if err != nil {
-		return "", err
-	}
-	if _, err := f.Write(append(data, '\n')); err != nil {
-		f.Close()
-		return "", err
-	}
-	return path, f.Close()
 }
 
 // verdictLine is the line the command prints for a run.
@@ -259,50 +283,77 @@ func currentCheckout() (checkout, error) {
 	return checkout{top: top, main: filepath.Dir(common)}, nil
 }
 
-// execute parses, refuses what must not run, runs, and writes the result. It reads its environment only through getenv.
+// deps are what execute takes from the machine, so a test runs the command with no process and no git.
+type deps struct {
+	checkout    checkout
+	getenv      func(string) string
+	uid         int
+	user        string
+	now         func() time.Time
+	runner      gameharness.Runner
+	writeResult func(dir string, doc gameharness.Document) (string, error)
+	execute     func(gameharness.Config) (gameharness.Result, error)
+}
+
+// execute runs the command on this machine: the current checkout, the real Runner and clock. It reads its environment only
+// through getenv.
 func execute(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	co, err := currentCheckout()
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
 		return exitUsage
 	}
-	o, err := parseFlags(args, co, func() (string, error) { return runroot.WorkRoot(getenv) }, os.Getuid(), stderr)
+	name := getenv("USER")
+	if u, err := user.Current(); err == nil {
+		name = u.Username
+	}
+	return executeWith(args, deps{checkout: co, getenv: getenv, uid: os.Getuid(), user: name, now: time.Now,
+		runner: gameharness.ExecRunner{}, writeResult: gameharness.WriteResultIn, execute: gameharness.Execute}, stdout, stderr)
+}
+
+// executeWith parses, refuses what must not run, runs, and writes the result document.
+func executeWith(args []string, d deps, stdout, stderr io.Writer) int {
+	fail := func(code int, format string, a ...any) int {
+		fmt.Fprintf(stderr, toolName+": "+format+"\n", a...)
+		return code
+	}
+	co := d.checkout
+	o, err := parseFlags(args, co, func() (string, error) { return runroot.WorkRoot(d.getenv) }, d.uid, stderr)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
-		return exitUsage
+		return fail(exitUsage, "%v", err)
 	}
 	if err := refuseInstall(o.install, []string{co.main, co.top}); err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
-		return exitUsage
+		return fail(exitUsage, "%v", err)
 	}
-	src, err := os.ReadFile(o.scenario)
+	sc, err := loadScenario(o.scenario)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
-		return exitUsage
+		return fail(exitUsage, "%v", err)
 	}
-	sc, err := gameharness.ParseScenario(string(src))
+	build, err := gameharness.ReadBuild(filepath.Join(filepath.Dir(o.dll), runtimeDLLName))
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %s: %v\n", toolName, o.scenario, err)
-		return exitUsage
+		return fail(exitUsage, "the runtime build the launcher deploys: %v", err)
 	}
-	dir, err := runDir(o.workRoot, time.Now(), o.name)
+	start := d.now()
+	dir, err := runDir(o.workRoot, start, o.name)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
-		return exitUsage
+		return fail(exitUsage, "%v", err)
 	}
 	fmt.Fprintf(stdout, "work-root=%s\n", o.workRoot)
 	record, err := gameharness.OpenRecord(o.workRoot)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: the run record cannot be opened, so no run starts: %v\n", toolName, err)
-		return exitRed
+		return fail(exitRed, "the run record cannot be opened, so no run starts: %v", err)
 	}
 	defer record.Close()
-	res, err := gameharness.Execute(config(o, &sc, dir, gameharness.EventLogger(record)))
+	res, err := d.execute(config(o, &sc, dir, gameharness.EventLogger(record), d.runner))
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", toolName, err)
-		return exitUsage
+		return fail(exitUsage, "%v", err)
 	}
-	if _, err := writeResult(dir, res); err != nil {
+	doc, err := gameharness.NewDocument(gameharness.Meta{Scenario: o.name, Build: build, User: d.user, Start: start, End: d.now()}, res,
+		[]gameharness.PassRecord{})
+	if err == nil {
+		_, err = d.writeResult(dir, doc)
+	}
+	if err != nil {
 		fmt.Fprintf(stderr, "%s: writing the result: %v\n", toolName, err)
 		res.Verdict = gameharness.VerdictRed
 	}

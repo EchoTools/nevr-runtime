@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,6 +25,13 @@ const (
 	testHour     = 13
 	testMinute   = 4
 	testSecond   = 5
+	// readOnlyDirMode is a directory nothing can be made in.
+	readOnlyDirMode = 0o500
+	testUser        = "tester"
+	ownTimeout      = 5
+	// minimumBudget is a match level's measured load, 236,612 ms, and the 11 s to in game after it, rounded up.
+	minimumBudget = 6 * time.Minute
+	buildText     = "6.20.0-dev.1+abc 0123456789abcdef0123456789abcdef01234567"
 )
 
 func mkfile(t *testing.T, p string) {
@@ -103,7 +112,8 @@ func TestTheFlagsDefaultsComeFromTheCheckoutAndTheWorkRoot(t *testing.T) {
 	}
 	if o.display != ":101" || o.launcher != filepath.Join(co.top, "launch-client.sh") || o.uid != testUID || o.runAs != "" ||
 		strings.Join(o.runCopy, " ") != filepath.Join(co.top, "build/go-tools/run-copy") || o.workRoot != wr ||
-		o.lock != filepath.Join(wr, "game-harness/launch.lock") || o.name != "invite" {
+		o.lock != filepath.Join(wr, "launch-client.lock") || o.name != "invite" ||
+		o.dll != filepath.Join(co.top, "build/mingw-plugin-dev/bin/BugSplat64.dll") {
 		t.Fatalf("%+v", o)
 	}
 }
@@ -117,13 +127,24 @@ func TestAnArgumentAfterTheFlagsIsAUsageError(t *testing.T) {
 
 func TestAGivenWorkRootIsUsedAndTheDefaultIsNotAskedFor(t *testing.T) {
 	co := tempCheckout(t)
-	args := append(required(co), "-work-root", "/srv/wr", "-run-copy", "go -C tools run ./cmd/run-copy", "-uid", "7", "-display", ":7")
+	args := append(required(co), "-work-root", "/srv/wr", "-run-copy", "go -C tools run ./cmd/run-copy", "-uid", "7", "-dll", "b/BugSplat64.dll")
 	o, err := parseFlags(args, co, noWorkRoot, testUID, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.workRoot != "/srv/wr" || len(o.runCopy) != len(strings.Fields("go -C tools run ./cmd/run-copy")) || o.uid == testUID || o.display != ":7" {
+	if o.workRoot != "/srv/wr" || len(o.runCopy) != len(strings.Fields("go -C tools run ./cmd/run-copy")) || o.uid == testUID ||
+		!filepath.IsAbs(o.dll) || !strings.HasSuffix(o.dll, "/b/BugSplat64.dll") {
 		t.Fatalf("%+v", o)
+	}
+}
+
+func TestADisplayOtherThanTheOneTheLauncherSetsIsAUsageError(t *testing.T) {
+	co := tempCheckout(t)
+	if _, err := parseFlags(append(required(co), "-display", ":7"), co, noWorkRoot, testUID, io.Discard); err == nil || !strings.Contains(err.Error(), "DISPLAY=:101") {
+		t.Fatalf("err %v", err)
+	}
+	if o, err := parseFlags(append(required(co), "-display", ":101", "-work-root", "/srv/wr"), co, noWorkRoot, testUID, io.Discard); err != nil || o.display != ":101" {
+		t.Fatalf("%+v %v", o, err)
 	}
 }
 
@@ -171,19 +192,9 @@ func TestTheRunDirectoryIsTheUTCStampAndTheScenarioUnderGameHarnessRuns(t *testi
 	}
 }
 
-func TestTheResultIsWrittenOnceAndTheVerdictSetsTheLineAndTheExit(t *testing.T) {
+func TestTheVerdictSetsTheLineAndTheExit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "run")
 	green := gameharness.Result{Verdict: gameharness.VerdictGreen}
-	path, err := writeResult(dir, green)
-	if err != nil || path != filepath.Join(dir, "result.json") {
-		t.Fatalf("path %q err %v", path, err)
-	}
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `"verdict": "green"`) {
-		t.Errorf("result.json: %s", b)
-	}
-	if _, err := writeResult(dir, green); err == nil {
-		t.Error("a second result was written over the first")
-	}
 	red := gameharness.Result{Verdict: gameharness.VerdictRed}
 	if verdictLine(red, dir) != "verdict=red run="+dir || exitOf(red) != exitRed || exitOf(green) != exitGreen {
 		t.Errorf("%q %d %d", verdictLine(red, dir), exitOf(red), exitOf(green))
@@ -192,16 +203,203 @@ func TestTheResultIsWrittenOnceAndTheVerdictSetsTheLineAndTheExit(t *testing.T) 
 
 func TestTheConfigCarriesTheOptionsTheScenarioAndTheRealRunner(t *testing.T) {
 	o := options{install: "/i", prefix: "/p", workRoot: "/w", savedSignIn: "/s", account: "a", launcher: "/l", runCopy: []string{"/rc"},
-		display: ":9", runAs: "other", uid: testUID, lock: "/k"}
+		display: ":9", runAs: "other", uid: testUID, lock: "/k", dll: "/b/BugSplat64.dll"}
 	sc := &gameharness.Scenario{Name: "invite"}
-	c := config(o, sc, "/w/run", nil)
+	runner := &countingRunner{}
+	c := config(o, sc, "/w/run", nil, runner)
 	if c.Install != "/i" || c.PrefixTemplate != "/p" || c.WorkRoot != "/w" || c.RunDir != "/w/run" || c.SavedSignIn != "/s" || c.Account != "a" ||
 		c.Launcher != "/l" || c.RunCopy[0] != "/rc" || c.Display != ":9" || c.RunAs != "other" || c.UID != testUID || c.LaunchLock != "/k" ||
-		c.Scenario != sc {
+		c.Scenario != sc || c.Runner != runner || strings.Join(c.LauncherArgs, " ") != "--dll /b/BugSplat64.dll" {
 		t.Fatalf("%+v", c)
 	}
-	if _, ok := c.Runner.(gameharness.ExecRunner); !ok {
-		t.Fatalf("the Runner is %T, not the ExecRunner", c.Runner)
+	if !strings.Contains(c.ScopeCommand().String(), "NEVR_LAUNCH_LOCK=/k") {
+		t.Errorf("the launcher is not given the lock: %s", c.ScopeCommand().String())
+	}
+}
+
+// countingRunner is a Runner that starts nothing and counts what it was asked.
+type countingRunner struct{ runs, starts int }
+
+func (c *countingRunner) Run(gameharness.Cmd) (int, string, error) { c.runs++; return 0, "", nil }
+func (c *countingRunner) Start(gameharness.Cmd) (gameharness.Proc, error) {
+	c.starts++
+	return nil, errors.New("a test runner starts nothing")
+}
+
+// commandFixture is what executeWith needs on disk: an install with no game (so the run stops at its source step and starts
+// nothing), a prefix, a scenario file and a runtime build, under one temporary directory.
+type commandFixture struct {
+	root, workRoot string
+	runner         *countingRunner
+	args           []string
+	d              deps
+}
+
+func newCommandFixture(t *testing.T) *commandFixture {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &commandFixture{root: root, workRoot: filepath.Join(root, "wr"), runner: &countingRunner{}}
+	for _, d := range []string{filepath.Join(root, "install/echovr"), filepath.Join(root, "prefix"), filepath.Join(root, "checkout"), f.workRoot} {
+		if err := os.MkdirAll(d, testDirMode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scenario := filepath.Join(root, "probe.yaml")
+	if err := os.WriteFile(scenario, []byte("name: probe\nsteps:\n  - name: a\n    wait_log: {pattern: x}\n"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	dll := filepath.Join(root, "bin", "BugSplat64.dll")
+	mkfile(t, dll)
+	if err := os.WriteFile(filepath.Join(root, "bin", "nevr-runtime.dll"), []byte("MZ NEVR-BUILD "+buildText+"\x00 rest"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	f.args = []string{"-scenario", scenario, "-install", filepath.Join(root, "install"), "-prefix", filepath.Join(root, "prefix"),
+		"-account", "client", "-saved-sign-in", filepath.Join(root, "creds"), "-work-root", f.workRoot, "-dll", dll,
+		"-launcher", filepath.Join(root, "checkout", "launch-client.sh"), "-run-copy", filepath.Join(root, "run-copy")}
+	co := checkout{top: filepath.Join(root, "checkout"), main: filepath.Join(root, "checkout")}
+	at := time.Date(testYear, time.November, testDay, testHour, testMinute, testSecond, 0, time.UTC)
+	f.d = deps{checkout: co, getenv: func(string) string { return "" }, uid: testUID, user: testUser, now: func() time.Time { return at },
+		runner: f.runner, writeResult: gameharness.WriteResultIn, execute: gameharness.Execute}
+	return f
+}
+
+func TestTheResultDocumentCarriesTheScenarioTheBuildTheUserTheTimesAndTheResult(t *testing.T) {
+	f := newCommandFixture(t)
+	var stdout, stderr bytes.Buffer
+	code := executeWith(f.args, f.d, &stdout, &stderr)
+	dir := filepath.Join(f.workRoot, "game-harness/runs/20261127T130405Z-probe")
+	if code != exitRed || !strings.Contains(stdout.String(), "verdict=red run="+dir) || f.runner.starts != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q starts %d", code, stdout.String(), stderr.String(), f.runner.starts)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"scenario", "build", "user", "start", "end", "verdict", "failed_step", "steps", "passes"} {
+		if _, ok := doc[key]; !ok {
+			t.Errorf("result.json has no %q: %s", key, data)
+		}
+	}
+	build, _ := doc["build"].(map[string]any)
+	if doc["scenario"] != "probe" || doc["user"] != testUser || doc["start"] != "2026-11-27T13:04:05.000Z" || doc["failed_step"] != "source" ||
+		build["literal"] != "NEVR-BUILD "+buildText || build["sha256"] == "" {
+		t.Errorf("result.json: %s", data)
+	}
+}
+
+func TestARunRecordThatCannotBeOpenedIsRedAndStartsNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a directory whatever its mode")
+	}
+	f := newCommandFixture(t)
+	if err := os.Chmod(f.workRoot, readOnlyDirMode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(f.workRoot, testDirMode) })
+	var stdout, stderr bytes.Buffer
+	code := executeWith(f.args, f.d, &stdout, &stderr)
+	if code != exitRed || !strings.Contains(stderr.String(), "run record cannot be opened") || f.runner.starts+f.runner.runs != 0 {
+		t.Fatalf("exit %d stderr %q runner %+v", code, stderr.String(), f.runner)
+	}
+}
+
+func TestAResultThatCannotBeWrittenTurnsAGreenRunRed(t *testing.T) {
+	f := newCommandFixture(t)
+	f.d.execute = func(gameharness.Config) (gameharness.Result, error) {
+		return gameharness.Result{Verdict: gameharness.VerdictGreen}, nil
+	}
+	f.d.writeResult = func(string, gameharness.Document) (string, error) { return "", errors.New("disk full") }
+	var stdout, stderr bytes.Buffer
+	if code := executeWith(f.args, f.d, &stdout, &stderr); code != exitRed || !strings.Contains(stdout.String(), "verdict=red") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestTheRunIsGivenTheLoadedScenarioTheSharedLockAndTheRunDirectory(t *testing.T) {
+	f := newCommandFixture(t)
+	var got gameharness.Config
+	f.d.execute = func(c gameharness.Config) (gameharness.Result, error) {
+		got = c
+		return gameharness.Result{Verdict: gameharness.VerdictGreen}, os.MkdirAll(c.RunDir, testDirMode)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := executeWith(f.args, f.d, &stdout, &stderr); code != exitGreen {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+	if got.Scenario == nil || got.Scenario.Name != "probe" || got.Scenario.Steps[0].Spec["timeout"] != int64(scenarioWaitBudget/time.Second) ||
+		got.LaunchLock != filepath.Join(f.workRoot, "launch-client.lock") || got.RunDir != filepath.Join(f.workRoot, "game-harness/runs/20261127T130405Z-probe") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAResultThatCannotBeWrittenIsRedAndStartsNothing(t *testing.T) {
+	f := newCommandFixture(t)
+	f.d.writeResult = func(string, gameharness.Document) (string, error) { return "", errors.New("disk full") }
+	var stdout, stderr bytes.Buffer
+	code := executeWith(f.args, f.d, &stdout, &stderr)
+	if code != exitRed || !strings.Contains(stderr.String(), "writing the result: disk full") || !strings.Contains(stdout.String(), "verdict=red") ||
+		f.runner.starts != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q starts %d", code, stdout.String(), stderr.String(), f.runner.starts)
+	}
+}
+
+func TestAWaitingStepWithoutATimeoutGetsTheBudgetAndOneWithATimeoutKeepsIt(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.yaml")
+	src := "name: s\nsteps:\n  - name: in game\n    wait_log: {pattern: 'to in game'}\n  - name: own\n    expect_log: {pattern: x, timeout: 5}\n" +
+		"  - name: state\n    state_until: {party_joinable: true}\n  - name: no wait\n    fire: {action: a}\n"
+	if err := os.WriteFile(p, []byte(src), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := loadScenario(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := int64(scenarioWaitBudget / time.Second)
+	if budget < int64(minimumBudget/time.Second) {
+		t.Fatalf("the budget %d s is under the %s a match level takes to load and go in game", budget, minimumBudget)
+	}
+	got := []any{sc.Steps[0].Spec["timeout"], sc.Steps[1].Spec["timeout"], sc.Steps[2].Spec["timeout"], sc.Steps[3].Spec["timeout"]}
+	if fmt.Sprint(got) != fmt.Sprint([]any{budget, int64(ownTimeout), budget, nil}) {
+		t.Fatalf("timeouts %v", got)
+	}
+	if _, err := loadScenario(filepath.Join(t.TempDir(), "absent.yaml")); err == nil {
+		t.Error("a scenario file that does not exist loaded")
+	}
+	bad := filepath.Join(t.TempDir(), "bad.yaml")
+	if err := os.WriteFile(bad, []byte("name: bad\nsteps:\n  - name: a\n    no_such_kind: {}\n"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadScenario(bad); err == nil || !strings.Contains(err.Error(), bad) {
+		t.Errorf("a scenario that does not parse: %v", err)
+	}
+}
+
+func TestAScenarioThatDoesNotParseIsAUsageErrorBeforeAnythingRuns(t *testing.T) {
+	f := newCommandFixture(t)
+	if err := os.WriteFile(f.args[1], []byte("name: probe\nsteps:\n  - name: a\n    no_such_kind: {}\n"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := executeWith(f.args, f.d, &stdout, &stderr); code != exitUsage || stdout.Len() != 0 || f.runner.starts+f.runner.runs != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestARuntimeBuildWithoutItsLiteralIsAUsageErrorBeforeAnythingRuns(t *testing.T) {
+	f := newCommandFixture(t)
+	if err := os.WriteFile(filepath.Join(f.root, "bin", "nevr-runtime.dll"), []byte("MZ no literal"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := executeWith(f.args, f.d, &stdout, &stderr); code != exitUsage || stdout.Len() != 0 || !strings.Contains(stderr.String(), "runtime build") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -12,9 +14,30 @@ import (
 
 // Values of the stop step tests.
 const (
-	pkillFailed = 2
-	pkillLine   = "pkill -9 -f echovr.exe"
+	wineserverNoServer = 1
+	thisGame           = 100
+	otherPrefixGame    = 200
+	longerPrefixGame   = 300
+	notAGame           = 400
+	thisGameByName     = 500
+	unreadableGame     = 600
+	procFileMode       = 0o600
 )
+
+// wineserverLine is the stop step's wineserver command for the fixture's copy.
+func wineserverLine(f *fixture) string {
+	return winePrefixVar + f.cfg.prefixOfCopy() + " wineserver -k"
+}
+
+// addProc writes a process into the fixture's proc root: its command line and, unless environ is nil, its environment.
+func addProc(t *testing.T, f *fixture, pid int, argv []string, environ []string) {
+	t.Helper()
+	dir := filepath.Join(f.cfg.ProcRoot, strconv.Itoa(pid))
+	write(t, filepath.Join(dir, "cmdline"), strings.Join(argv, "\x00")+"\x00", procFileMode)
+	if environ != nil {
+		write(t, filepath.Join(dir, "environ"), strings.Join(environ, "\x00")+"\x00", procFileMode)
+	}
+}
 
 // withOrder makes the run's events and the fake processes' waits, signals and starts land in one list, in the order they happen.
 func withOrder(f *fixture) *[]string {
@@ -24,6 +47,8 @@ func withOrder(f *fixture) *[]string {
 		f.events = append(f.events, e)
 		if e.Command == "" {
 			*order = append(*order, "event "+e.Step+" "+e.Phase)
+		} else if e.Phase == PhaseStart {
+			*order = append(*order, "command "+e.Command)
 		}
 		return nil
 	}
@@ -76,11 +101,14 @@ func TestTheLauncherIsStartedAndNotWaitedForBeforeTheScenarioStep(t *testing.T) 
 	if got := fmt.Sprint(f.runner.launcher().waits); got != durations(launcherExitWait) {
 		t.Errorf("the launcher's waits %s, want only the stop step's", got)
 	}
+	if ws := indexOf(*order, "command "+wineserverLine(f)); ws < stop || ws > wait {
+		t.Errorf("wineserver -k at %d is not between the stop step's start %d and the launcher's wait %d: %v", ws, stop, wait, *order)
+	}
 }
 
 func TestALauncherThatExitsByItselfEndsTheStopWithoutASignal(t *testing.T) {
 	f := newFixture(t)
-	f.runner.pkillExit = pkillNoMatch // nothing left to kill is not a failure
+	f.runner.wineserverExit = wineserverNoServer // no server left to end is not a failure
 	res := f.execute()
 	l := f.runner.launcher()
 	if s := stopResult(t, res); !s.OK || res.Verdict != VerdictGreen || len(l.signals) != 0 || fmt.Sprint(l.waits) != durations(launcherExitWait) {
@@ -132,34 +160,127 @@ func TestTheStopStepRunsAfterAFailedScenario(t *testing.T) {
 	}
 }
 
-func TestThePkillIsRecordedOnTheStopStep(t *testing.T) {
+func TestTheWineServerOfThisCopysPrefixIsToldToEndAndRecorded(t *testing.T) {
 	f := newFixture(t)
+	if want := filepath.Join(f.cfg.CopyRoot(), "echovr", ".wineprefix"); f.cfg.prefixOfCopy() != want {
+		t.Fatalf("the copy's prefix is %q, want %q, the WINEPREFIX launch-client.sh sets from NEVR_GAME_ROOT", f.cfg.prefixOfCopy(), want)
+	}
 	res := f.execute()
-	if s := stopResult(t, res); strings.Join(s.Commands, ",") != pkillLine {
+	if s := stopResult(t, res); strings.Join(s.Commands, ",") != wineserverLine(f) {
 		t.Errorf("stop commands %v", s.Commands)
 	}
 	count := 0
 	for _, e := range f.events {
-		if e.Step == stopStepName && e.Command == pkillLine {
+		if e.Step == stopStepName && e.Command == wineserverLine(f) {
 			count++
 		}
 	}
 	if count != 1+1 {
-		t.Errorf("the pkill has %d events, want its start and its end: %+v", count, f.events)
+		t.Errorf("wineserver -k has %d events, want its start and its end: %+v", count, f.events)
 	}
 }
 
-func TestAPkillThatFailsFailsTheStop(t *testing.T) {
+func TestAWineServerThatCannotRunFailsTheStop(t *testing.T) {
 	f := newFixture(t)
-	f.runner.pkillExit = pkillFailed
-	res := f.execute()
-	if res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "pkill exit 2") {
+	f.runner.errOn = "wineserver"
+	if res := f.execute(); res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "wineserver -k could not run") {
 		t.Fatalf("%q %+v", res.FailedStep, stopResult(t, res))
 	}
+}
+
+func TestOnlyTheGamesWhoseWineprefixIsThisCopysAreKilled(t *testing.T) {
+	f := newFixture(t)
+	mine := winePrefixVar + f.cfg.prefixOfCopy()
+	game := []string{"/usr/bin/wine", "echovr.exe", "-windowed"}
+	addProc(t, f, thisGame, game, []string{"A=1", mine})
+	addProc(t, f, otherPrefixGame, game, []string{winePrefixVar + filepath.Join(f.work, "other-copy/echovr/.wineprefix")})
+	addProc(t, f, longerPrefixGame, game, []string{mine + "/sub"})
+	addProc(t, f, notAGame, []string{"grep", "echovr.exe"}, []string{mine})
+	addProc(t, f, thisGameByName, []string{`C:\echovr\bin\win10\echovr.exe`}, []string{mine})
+	addProc(t, f, unreadableGame, game, nil)
+	self := filepath.Join(f.cfg.ProcRoot, "self") // a name that is not a pid is not a process, whatever it holds
+	write(t, filepath.Join(self, "cmdline"), strings.Join(game, "\x00")+"\x00", procFileMode)
+	write(t, filepath.Join(self, "environ"), mine+"\x00", procFileMode)
+	res := f.execute()
+	want := []string{fmt.Sprintf("%d KILL", thisGame), fmt.Sprintf("%d KILL", thisGameByName)}
+	if fmt.Sprint(f.killed) != fmt.Sprint(want) || !stopResult(t, res).OK {
+		t.Fatalf("killed %v, want %v; stop %+v", f.killed, want, stopResult(t, res))
+	}
+	if !strings.Contains(strings.Join(stopResult(t, res).Commands, ","), fmt.Sprintf("kill -KILL %d", thisGame)) {
+		t.Errorf("the kill is not recorded: %v", stopResult(t, res).Commands)
+	}
+}
+
+func TestNothingIsKilledAndNoWineServerEndedWhenTheLauncherNeverStarted(t *testing.T) {
+	f := newFixture(t)
+	addProc(t, f, thisGame, []string{"wine", "echovr.exe"}, []string{winePrefixVar + f.cfg.prefixOfCopy()})
+	f.runner.errOn = "systemd-run"
+	res := f.execute()
+	if len(f.killed) != 0 || len(stopResult(t, res).Commands) != 0 {
+		t.Fatalf("killed %v stop %+v", f.killed, stopResult(t, res))
+	}
+	for _, c := range f.runner.cmds {
+		if c.Name == "wineserver" {
+			t.Errorf("wineserver -k ran for a launcher that never started: %v", c)
+		}
+	}
+}
+
+func TestAGameGoneBeforeItsKillIsNotAFailureAndAnotherKillErrorIs(t *testing.T) {
+	f := newFixture(t)
+	addProc(t, f, thisGame, []string{"wine", "echovr.exe"}, []string{winePrefixVar + f.cfg.prefixOfCopy()})
+	f.cfg.Kill = func(int, syscall.Signal) error { return syscall.ESRCH }
+	if res := f.execute(); !stopResult(t, res).OK {
+		t.Fatalf("a game that was gone failed the stop: %+v", stopResult(t, res))
+	}
 	g := newFixture(t)
-	g.runner.errOn = "pkill"
-	if res := g.execute(); res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "pkill could not run") {
+	addProc(t, g, thisGame, []string{"wine", "echovr.exe"}, []string{winePrefixVar + g.cfg.prefixOfCopy()})
+	g.cfg.Kill = func(int, syscall.Signal) error { return syscall.EPERM }
+	if res := g.execute(); res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "killing this copy's game") {
 		t.Fatalf("%q %+v", res.FailedStep, stopResult(t, res))
+	}
+}
+
+func TestAProcRootThatCannotBeListedFailsTheStop(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.ProcRoot = filepath.Join(f.work, "no-proc")
+	if res := f.execute(); res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "listing this copy's games") {
+		t.Fatalf("%q %+v", res.FailedStep, stopResult(t, res))
+	}
+}
+
+func TestASignalThatFindsTheGroupGoneAfterTheProcessExitedCountsAsDelivered(t *testing.T) {
+	f := newFixture(t)
+	f.runner.launcherProc = &fakeProc{goneAtSignal: true, signalErr: syscall.ESRCH}
+	res := f.execute()
+	if s := stopResult(t, res); !s.OK || fmt.Sprint(f.runner.launcher().signals) != fmt.Sprint([]os.Signal{syscall.SIGTERM}) {
+		t.Fatalf("stop %+v signals %v", s, f.runner.launcher().signals)
+	}
+	g := newFixture(t)
+	g.runner.launcherProc = &fakeProc{signalErr: syscall.ESRCH} // no group, and the process has not exited: a failure
+	if res := g.execute(); res.FailedStep != stopStepName || !strings.Contains(stopResult(t, res).Error, "the launcher: "+syscall.ESRCH.Error()) {
+		t.Fatalf("%q %+v", res.FailedStep, stopResult(t, res))
+	}
+}
+
+func TestTheLaunchersOutputGoesToLauncherLogInTheRunDirectory(t *testing.T) {
+	f := newFixture(t)
+	inner := f.runner.scope
+	f.runner.scope = func(c Cmd) (int, string) {
+		inner(c)
+		return launcherFailed, "ERROR: the login never came\n"
+	}
+	res := f.execute()
+	logPath := filepath.Join(f.cfg.RunDir, launcherLogName)
+	if b, err := os.ReadFile(logPath); err != nil || string(b) != "ERROR: the login never came\n" || res.LauncherLog != logPath {
+		t.Fatalf("%s: %q %v; result names %q", logPath, b, err, res.LauncherLog)
+	}
+	if !strings.HasSuffix(f.cfg.ScopeCommand().String(), " >"+logPath+" 2>&1") {
+		t.Errorf("the record does not say where the launcher's output went: %s", f.cfg.ScopeCommand().String())
+	}
+	f.cfg.RunAs = "nevr-build"
+	if f.cfg.ScopeCommand().Output != logPath {
+		t.Errorf("the sudo form's output is %q", f.cfg.ScopeCommand().Output)
 	}
 }
 
@@ -196,8 +317,8 @@ func TestASignalThatCannotBeSentFailsTheStopAndIsRecorded(t *testing.T) {
 	if !recorded {
 		t.Errorf("the failed signal is not in the record: %+v", f.events)
 	}
-	if strings.Join(stopResult(t, res).Commands, ",") != fmt.Sprintf("kill -TERM -%d,%s", f.runner.launcher().pid, pkillLine) {
-		t.Errorf("the pkill did not run after the failed signal: %v", stopResult(t, res).Commands)
+	if strings.Join(stopResult(t, res).Commands, ",") != wineserverLine(f)+","+fmt.Sprintf("kill -TERM -%d", f.runner.launcher().pid) {
+		t.Errorf("stop commands %v", stopResult(t, res).Commands)
 	}
 }
 
@@ -235,7 +356,7 @@ func TestALauncherThatCannotStartFailsTheScopeStepAndIsNotStopped(t *testing.T) 
 	if !recorded {
 		t.Errorf("the failed start is not recorded with its error: %+v", f.events)
 	}
-	if s := stopResult(t, res); !s.OK || strings.Join(s.Commands, ",") != pkillLine {
+	if s := stopResult(t, res); !s.OK || len(s.Commands) != 0 {
 		t.Errorf("the stop step after a launcher that never started: %+v", s)
 	}
 }

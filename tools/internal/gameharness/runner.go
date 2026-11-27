@@ -13,6 +13,9 @@ type Cmd struct {
 	Args []string
 	Dir  string
 	Env  []string // extra NAME=value entries, added to the Runner's own environment
+	// Output is a file a started process's standard output and error go to, made new (it must not exist); empty leaves them as the
+	// Runner has them.
+	Output string
 }
 
 // String is the command as one line, for the run's record.
@@ -20,6 +23,9 @@ func (c Cmd) String() string {
 	parts := append([]string{}, c.Env...)
 	parts = append(parts, c.Name)
 	parts = append(parts, c.Args...)
+	if c.Output != "" {
+		parts = append(parts, ">"+c.Output, "2>&1")
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -84,6 +90,8 @@ type Result struct {
 	SignInKept string `json:"sign_in_kept,omitempty"`
 	// RecordError is the first error the run record returned; the run is red at the step that was running.
 	RecordError string `json:"record_error,omitempty"`
+	// LauncherLog is the file the launcher's standard output and error went to, when it started.
+	LauncherLog string `json:"launcher_log,omitempty"`
 	// Outcomes are the scenario's steps, each with its result, when the run had a scenario.
 	Outcomes []StepOutcome `json:"outcomes,omitempty"`
 }

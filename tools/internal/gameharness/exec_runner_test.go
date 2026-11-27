@@ -148,3 +148,21 @@ func TestExecRunnerProcSignalReachesTheWholeGroup(t *testing.T) {
 		t.Fatalf("exit %d exited %v err %v, want the shell's own exit 0", exit, exited, err)
 	}
 }
+
+func TestExecRunnerStartSendsOutputAndErrorToANewFile(t *testing.T) {
+	linuxOnly(t)
+	out := filepath.Join(t.TempDir(), "launcher.log")
+	p, err := (ExecRunner{}).Start(Cmd{Name: "sh", Args: []string{"-c", "echo out; echo err >&2"}, Output: out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exited, err := p.Wait(longWait); !exited || err != nil {
+		t.Fatalf("exited %v err %v", exited, err)
+	}
+	if b, err := os.ReadFile(out); err != nil || string(b) != "out\nerr\n" {
+		t.Fatalf("%q %v", b, err)
+	}
+	if _, err := (ExecRunner{}).Start(Cmd{Name: "sh", Args: []string{"-c", "exit 0"}, Output: out}); err == nil {
+		t.Fatal("a second process wrote over the first one's output file")
+	}
+}

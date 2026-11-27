@@ -44,18 +44,18 @@ const (
 // fakeRunner is a Runner that starts nothing: it records each command, answers by name, and lets a handler stand in for the
 // game's effects. A started process is a fakeProc; the launcher's is launcherProc when a test sets one.
 type fakeRunner struct {
-	t            *testing.T
-	cmds         []Cmd
-	started      []Cmd
-	procs        []*fakeProc
-	pgrepExit    int
-	pkillExit    int
-	runCopy      func(Cmd) (int, string)
-	scope        func(Cmd) (int, string) // the launcher's effects when it starts; its exit is the launcher's exit code
-	launcherProc *fakeProc
-	order        *[]string // when set, each start, wait and signal is appended, beside the run's events
-	events       *[]Event
-	errOn        string // a command name whose Run or Start returns an error
+	t              *testing.T
+	cmds           []Cmd
+	started        []Cmd
+	procs          []*fakeProc
+	pgrepExit      int
+	wineserverExit int
+	runCopy        func(Cmd) (int, string)
+	scope          func(Cmd) (int, string) // the launcher's effects when it starts; its exit is the launcher's exit code
+	launcherProc   *fakeProc
+	order          *[]string // when set, each start, wait and signal is appended, beside the run's events
+	events         *[]Event
+	errOn          string // a command name whose Run or Start returns an error
 }
 
 func (f *fakeRunner) checkStartEvent(c Cmd) {
@@ -76,8 +76,8 @@ func (f *fakeRunner) Run(c Cmd) (int, string, error) {
 	switch {
 	case c.Name == "pgrep":
 		return f.pgrepExit, "", nil
-	case c.Name == "pkill":
-		return f.pkillExit, "", nil
+	case c.Name == "wineserver":
+		return f.wineserverExit, "", nil
 	case strings.HasSuffix(c.Name, "run-copy") || (len(c.Args) > 0 && strings.Contains(c.String(), " -copy ")):
 		if f.runCopy != nil {
 			exit, out := f.runCopy(c)
@@ -106,7 +106,13 @@ func (f *fakeRunner) Start(c Cmd) (Proc, error) {
 			p = f.launcherProc
 		}
 		if f.scope != nil {
-			p.exit, _ = f.scope(c)
+			var out string
+			p.exit, out = f.scope(c)
+			if c.Output != "" { // the launcher's own output, as ExecRunner sends it
+				if err := os.WriteFile(c.Output, []byte(out), testFileMode); err != nil {
+					f.t.Fatal(err)
+				}
+			}
 		}
 	}
 	f.procs = append(f.procs, p)
@@ -126,19 +132,20 @@ func (f *fakeRunner) launcher() *fakeProc {
 // fakeProc is a started process that records what it was asked. It exits when a Wait asks for exitsOnWait (a zero exitsOnWait
 // never exits by itself), or on the signal diesOn, or on SIGKILL.
 type fakeProc struct {
-	name        string
-	pid         int
-	exit        int
-	exited      bool
-	exitsOnWait time.Duration
-	diesOn      os.Signal
-	waits       []time.Duration
-	signals     []os.Signal
-	signalErr   error
-	waitErr     error
-	waitErrLate error // returned by every Wait after the first signal
-	unkillable  bool  // SIGKILL does not end it
-	order       *[]string
+	name         string
+	pid          int
+	exit         int
+	exited       bool
+	exitsOnWait  time.Duration
+	diesOn       os.Signal
+	waits        []time.Duration
+	signals      []os.Signal
+	signalErr    error
+	waitErr      error
+	waitErrLate  error // returned by every Wait after the first signal
+	unkillable   bool  // SIGKILL does not end it
+	goneAtSignal bool  // it exits just before a signal reaches it, so the signal finds no group (signalErr)
+	order        *[]string
 }
 
 func (p *fakeProc) Wait(d time.Duration) (int, bool, error) {
@@ -163,6 +170,9 @@ func (p *fakeProc) Signal(sig os.Signal) error {
 	if p.order != nil {
 		*p.order = append(*p.order, fmt.Sprintf("signal %s %s", p.name, sig))
 	}
+	if p.goneAtSignal {
+		p.exited = true
+	}
 	if p.signalErr != nil {
 		return p.signalErr
 	}
@@ -176,6 +186,7 @@ func (p *fakeProc) Pid() int { return p.pid }
 
 // fixture is a fake install, a prefix template, a saved sign-in and a run directory under one temporary work root.
 type fixture struct {
+	killed  []string // "<pid> <signal>" for each kill of a game process the stop step made
 	t       *testing.T
 	work    string
 	install string
@@ -244,6 +255,14 @@ func newFixture(t *testing.T) *fixture {
 		Runner: f.runner, FreeBytes: func(string) (uint64, error) { return plentyOfSpace, nil },
 	}
 	f.cfg.Log = func(e Event) error { f.events = append(f.events, e); return nil }
+	f.cfg.ProcRoot = filepath.Join(work, "proc") // no process: a test adds what it needs
+	if err := os.MkdirAll(f.cfg.ProcRoot, testDirMode); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg.Kill = func(pid int, sig syscall.Signal) error {
+		f.killed = append(f.killed, fmt.Sprintf("%d %s", pid, signalNames[sig]))
+		return nil
+	}
 	f.runner.runCopy = func(Cmd) (int, string) {
 		return 0, "leaves-copy: echovr/.wineprefix/dosdevices/z: -> /\n"
 	}
@@ -1156,6 +1175,14 @@ func TestARunDirThatAlreadyExistsIsRefused(t *testing.T) {
 	}
 	if _, err := Execute(f.cfg); err == nil {
 		t.Fatal("a run started in a directory that exists")
+	}
+}
+
+func TestTwoRunsWithOneRunDirTheSecondIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.execute()
+	if _, err := Execute(f.cfg); err == nil || !strings.Contains(err.Error(), "a directory of its own") {
+		t.Fatalf("the second run with the first's RunDir: %v", err)
 	}
 }
 
