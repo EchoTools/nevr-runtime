@@ -33,8 +33,11 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == storeName {
+		return runStore(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != composeName {
-		fmt.Fprintf(stderr, "usage: quest-apk %s --base <base.apk> --delta <delta.zip> --out <reference.apk>\n", composeName)
+		fmt.Fprintf(stderr, "usage: quest-apk %s --base <base.apk> --delta <delta.zip> --out <reference.apk> --pins <pins.cmake>\n       quest-apk %s --apk <store.apk> --obb <main.obb> --keystore <keystore> --shim <shim.so> --stock-pin <pin> --workdir <relative dir> --manifest <file> [--build]\n", composeName, storeName)
 		return exitUsage
 	}
 	flags := flag.NewFlagSet(composeName, flag.ContinueOnError)
