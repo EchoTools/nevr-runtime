@@ -1,4 +1,4 @@
-# nevr_build_info.cmake — generated/nevr_build_info.h for the Quest sentinel.
+# nevr_build_info.cmake — generated/nevr_build_info.h for the Quest sentinel and the PC build (the PC root calls it too).
 #
 # The version comes from git (set_project_version_from_git.cmake). The build carries no feature list: what the
 # sentinel does follows from the embedded service endpoints and keys and from config.yaml (docs/reference/example-config.yaml).

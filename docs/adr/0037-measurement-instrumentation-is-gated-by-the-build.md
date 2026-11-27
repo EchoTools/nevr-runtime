@@ -23,7 +23,7 @@ Code that looks like measurement but is product, in every build on purpose (rule
 
 ## Decision
 
-1. **Measurement instrumentation is code whose purpose is to answer a developer's question about the running game**: per-call timing, a hook installed only to count or time calls for a measurement, and per-call or per-request log lines added for one. It is compiled in or turned on only in a development build or behind a CMake option or preset that defaults to off: on Quest, `nevr_build::kIsDev` or such an option; on PC, such an option or preset (PC has no build-kind constant). A release build carries none of it.
+1. **Measurement instrumentation is code whose purpose is to answer a developer's question about the running game**: per-call timing, a hook installed only to count or time calls for a measurement, and per-call or per-request log lines added for one. It is compiled in or turned on only in a development build or behind a CMake option or preset that defaults to off: on Quest, `nevr_build::kIsDev` or such an option; on PC, such an option or preset, or `nevr_build::kIsDev` (the PC build defines it by the same rule). A release build carries none of it.
 
 2. **A release build** is an artifact the release recipes build for a tag (`just release-quest-apk`, `release-quest-variant-apk` and `release-quest-combat-apk`, through their shared body `_release-quest-apk`) or that `build.yml` builds from a release tag, as `cmake/nevr_build_info.cmake` reads a release tag (an rc tag included). Every other build is a development build.
 

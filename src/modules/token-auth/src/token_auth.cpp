@@ -7,7 +7,7 @@
 
 #include "token_auth.h"
 #include "device_flow_log_policy.h"
-#include "generated/nevr_build_info.h"  // kIsDev, the PC build's development flag (debt 7da)
+#include "generated/nevr_build_info.h"  // kIsDev, the PC build's development flag
 #include "core/curl_global.h"
 #include "device_poll_response.h"
 #include "off_thread_wait.h"
@@ -73,6 +73,7 @@ struct InternalDeviceAuthFlowOps {
     // #1532: a dedicated server with no auth.password signs in by device code. Only the server path sets these.
     bool serverSignIn = false;    // the flow may run in server mode (the guard in RunDeviceAuthFlow)
     bool showsCodeOnly = false;   // no browser opens: the code is printed on the console for the host
+    bool devBuild = false;        // the build's development flag: a release client's line gives the page only
     bool renewsExpiredCodes = false;  // the caller asks for a new code when one runs out (RunUntilApproved)
 };
 
@@ -379,6 +380,7 @@ bool DeviceAuth::RunDeviceAuthFlow(bool is_server, nevr_token_auth::AuthCancella
     ops.showsCodeOnly = is_server;
     ops.renewsExpiredCodes = is_server;
     ops.now = []() { return InternalDeviceAuthFlowOps::Clock::now(); };
+    ops.devBuild = nevr_build::kIsDev;
     ops.requestDeviceCode = [this]() { return RequestDeviceCode(); };
 #ifdef _WIN32
     ops.openBrowser = [](const std::string& url) {
@@ -452,8 +454,8 @@ bool DeviceAuth::RunDeviceAuthFlow(bool is_server, const InternalDeviceAuthFlowO
     core.max_consecutive_poll_errors = kMaxConsecutivePollErrors;
     core.shows_code_only = ops.showsCodeOnly;
     core.renews_expired_codes = ops.renewsExpiredCodes;
-    // The line carries the code on the server always, and on the client only in a development build (debt 7da).
-    core.log_code = nevr_token_auth::PcDeviceFlowLogsCode(is_server, nevr_build::kIsDev);
+    // The line carries the code on the server always, and on the client only in a development build.
+    core.log_code = nevr_token_auth::PcDeviceFlowLogsCode(is_server, ops.devBuild);
     core.log = [&ops](nevr::auth::LogLevel level, const std::string& message) {
         ops.log(nevr::auth::ToEchoLogLevel(level), message);
     };
@@ -757,6 +759,7 @@ DeviceAuthFlowResult RunDeviceAuthFlow(bool is_server, const DeviceAuthState& in
     ops.log = injected.log;
     ops.cancelled = injected.cancelled;
     ops.serverSignIn = injected.server_sign_in;
+    ops.devBuild = injected.dev_build;
     ops.showsCodeOnly = injected.server_sign_in;
     ops.renewsExpiredCodes = injected.server_sign_in;
 

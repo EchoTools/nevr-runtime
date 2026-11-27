@@ -105,8 +105,7 @@ TEST(CachedAuthTokenClaims, VarsDiscordIdTakesPrecedence) {
   EXPECT_EQ(token.GetDiscordId(), 42U);
 }
 
-// The PC device-flow line carries the code on the server in every build, and on the client only in a development build (debt 7da:
-// the Quest build's rule, now the PC client's too).
+// The PC device-flow line carries the code on the server in every build, and on the client only in a development build, the rule the Quest build already follows.
 TEST(PcDeviceFlowLogPolicy, ServerLogsTheCodeInEveryBuildAndTheClientFollowsTheDevelopmentFlag) {
   EXPECT_TRUE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/true, /*is_dev=*/false));
   EXPECT_TRUE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/true, /*is_dev=*/true));
@@ -823,6 +822,34 @@ TEST(DeviceAuthFlow, AFourCharacterDashlessCodeIsUsedAsIssued) {
   const auto shown = nevr::auth::SignInWaitingContent("https://echovrce.com/device", "K7RX");
   EXPECT_EQ(shown.code, "K7RX");
   EXPECT_NE(shown.instruction.find("echovrce.com/device"), std::string::npos);
+}
+
+// The PC client's line follows the build's development flag (the rule the Quest build uses); the server's line carries the code in
+// every build. The test hook injects the flag, so a release build's line is tested from a development test build.
+TEST(DeviceAuthFlow, ReleaseClientLogsThePageWithoutTheCodeAndTheBrowserStillGetsTheLink) {
+  FakeDeviceAuthFlow fake;
+  fake.code = "K7RX";
+  fake.poll_response = VerifiedPollResponse();
+  auto ops = fake.Ops();
+  ops.dev_build = false;
+  (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), ops);
+  EXPECT_EQ(fake.browser_url, "https://echovrce.com/device?code=K7RX");
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "browser open requested url=https://echovrce.com/device open_result=33"));
+  for (const auto& [level, message] : fake.logs) {
+    (void)level;
+    EXPECT_EQ(message.find("K7RX"), std::string::npos) << message;
+  }
+}
+
+TEST(DeviceAuthFlow, ReleaseServerStillLogsTheCode) {
+  FakeDeviceAuthFlow fake;
+  fake.code = "K7RX";
+  fake.poll_response = VerifiedPollResponse();
+  auto ops = fake.Ops();
+  ops.dev_build = false;
+  ops.server_sign_in = true;
+  (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(true, ExistingDeviceAuthState(), ops);
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "code shown url=https://echovrce.com/device?code=K7RX"));
 }
 
 TEST(DeviceAuthFlow, NoCodeIsReportedAndAServerShowsNothing) {

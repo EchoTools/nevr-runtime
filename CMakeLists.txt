@@ -49,7 +49,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/nevr_version_info.cmake")
 # them get them (cmake/nevr_build_identity.cmake), where those files are built.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/nevr_build_identity.cmake")
 
-# The PC build's development flag (debt 7da): the Quest rule (cmake/nevr_build_info.cmake) writes generated/nevr_build_info.h
+# The PC build's development flag: the Quest rule (cmake/nevr_build_info.cmake) writes generated/nevr_build_info.h
 # into the build tree, with kIsDev. Only the files that read kIsDev include it, so no other file is rebuilt for it.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/nevr_build_info.cmake")
 nevr_generate_build_info("${CMAKE_CURRENT_SOURCE_DIR}")

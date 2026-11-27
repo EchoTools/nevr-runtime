@@ -94,6 +94,9 @@ struct DeviceAuthFlowOps {
     std::function<void(const std::string& code, const std::string& login_url)> on_code_issued;  // optional
     std::function<void(nevr::auth::FlowEnd)> on_end;                                             // optional
     bool server_sign_in = false;  // a server with no password: the flow runs in server mode (#1532)
+    // The build's development flag: a release client's line gives the page without the code. Production sets it from the
+    // build; the tests set it, so a release build is tested from a development test build.
+    bool dev_build = true;
 };
 
 struct DeviceAuthFlowResult {

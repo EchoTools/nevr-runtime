@@ -488,7 +488,7 @@ TEST(flow_says_code_shown_when_the_platform_never_opens_a_browser) {
   CHECK(log.find("browser") == std::string::npos);
 }
 
-// The log_code flag governs the line on every platform (debt 7da: the PC client follows the development flag like the Quest build
+// The log_code flag governs the line on every platform (the PC client follows the development flag like the Quest build
 // does). A browser platform's release build logs the page without the code; the browser was still sent the full link.
 TEST(flow_logs_the_page_without_the_code_on_a_browser_platform_when_log_code_is_off) {
   FlowRig rig;
@@ -500,6 +500,7 @@ TEST(flow_logs_the_page_without_the_code_on_a_browser_platform_when_log_code_is_
   const std::string log = rig.log.All();
   CHECK(log.find("browser open requested url=https://x/device open_result=33 (accepted)") != std::string::npos);
   CHECK(log.find("SECRETCODE123") == std::string::npos);
+  CHECK(rig.opened_url == "https://x/device?code=SECRETCODE123");  // the browser still got the full link
 }
 
 TEST(flow_logs_the_full_link_on_a_browser_platform_when_log_code_is_on) {

@@ -60,9 +60,9 @@ struct DeviceFlowOps {
   // another device (Quest). The log then says "code shown", not "browser opening requested".
   bool shows_code_only = false;
   // Whether that platform's log line may carry the code (the full link). A Quest release build sets false (#2927): the code is
-  // the poll credential for its five minutes, so the line gives the page only. Every platform's line follows this (debt 7da:
-  // the PC client's release build sets it false too, and a browser platform's line then gives the page; the browser was still
-  // sent the full link).
+  // the poll credential for its five minutes, so the line gives the page only. Every platform's line follows this. The PC
+  // client's release build sets it false too, so a browser platform's line gives the page; the browser was still sent the
+  // full link.
   bool log_code = true;
   // Consecutive failed polls (timeout, transport error) the wait tolerates before it gives up; an
   // answered poll resets the run. The Windows module sets 5 (#202); 1 ends the wait on the first error.
