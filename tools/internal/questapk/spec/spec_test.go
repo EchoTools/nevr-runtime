@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,21 +14,32 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
 // The entry names and words the tests build their APKs from. The stamp and shim names are the package's own constants,
 // so a test and Check read the same entry.
 const (
-	testKind        = "spec-test-kind"
-	testKindDup     = "spec-test-duplicate"
-	testKindUnknown = "spec-test-never-registered"
-	heldEntry       = "assets/held.bin"
-	forbiddenEntry  = "lib/arm64-v8a/libforbidden.so"
-	libEntry        = "lib/arm64-v8a/libredirect.so"
-	stampObserve    = "observe"
-	stampCombat     = "combat"
-	testPin         = "REFERENCE_APK"
+	testKind          = "spec-test-kind"
+	testKindDup       = "spec-test-duplicate"
+	testKindUnknown   = "spec-test-never-registered"
+	testKindNoPackage = "spec-test-no-package"
+	heldEntry         = "assets/held.bin"
+	forbiddenEntry    = "lib/arm64-v8a/libforbidden.so"
+	libEntry          = "lib/arm64-v8a/libredirect.so"
+	stampObserve      = "observe"
+	stampCombat       = "combat"
+	testPin           = "REFERENCE_APK"
+	testPackage       = "com.example.spec.test"
+	otherPackage      = "com.example.spec.other"
+	// realBadgingLine is a trimmed fixture in aapt2's badging layout, not a line aapt2 printed: the handover combat APK's
+	// package name with only two of its fields (aapt2 prints versionName='4987566' and more on that line). The parse reads
+	// only name=, so the other fields do not change its result.
+	realBadgingLine = "package: name='com.readyatdawn.r15' versionCode='62000381' versionName=''"
+	realPackage     = "com.readyatdawn.r15"
+	badgingErrText  = "aapt2 dump badging: exit status 1: ERROR: no AndroidManifest.xml"
+	noPackageText   = "sdkVersion:'29'\ntargetSdkVersion:'29'\n"
 	baseName        = "base.apk"
 	apkName         = "signed.apk"
 	notZipText      = "this is not a zip archive"
@@ -44,12 +57,46 @@ const (
 	unregisteredMethod uint16 = 99
 )
 
+// fakeBadging is what the tests' readBadging returns for an APK path: the text, or the error. A path with no entry is an
+// error naming it, so a test that forgets its badging fails loudly instead of passing on a default.
+var fakeBadging sync.Map
+
+type badgingResult struct {
+	text string
+	err  error
+}
+
+// TestMain replaces readBadging, once for the whole package, with the lookup in fakeBadging: no test runs aapt2 through
+// Check, and no test reassigns the variable while another runs.
+func TestMain(m *testing.M) {
+	readBadging = func(apk string) (string, error) {
+		v, ok := fakeBadging.Load(apk)
+		if !ok {
+			return "", fmt.Errorf("the test gave no badging for %s", apk)
+		}
+		r := v.(badgingResult)
+		return r.text, r.err
+	}
+	os.Exit(m.Run())
+}
+
+// badgingFor is a badging text whose package line names pkg, in aapt2's layout.
+func badgingFor(pkg string) string {
+	return "package: name='" + pkg + "' versionCode='1' versionName=''\nsdkVersion:'29'\n"
+}
+
+// setBadging makes readBadging return text for apk.
+func setBadging(apk, text string) { fakeBadging.Store(apk, badgingResult{text: text}) }
+
+// setBadgingError makes readBadging fail with err for apk.
+func setBadgingError(apk string, err error) { fakeBadging.Store(apk, badgingResult{err: err}) }
+
 // markedShim is shim bytes holding the NUL-bounded observe mark.
 func markedShim() []byte {
 	return []byte("shim\x00nevr_observe_build\x00tail")
 }
 
-// writeAPK writes a zip at dir/apkName holding entries, and returns its path.
+// writeAPK writes a zip at dir/apkName holding entries, with badging naming testPackage, and returns its path.
 func writeAPK(t *testing.T, entries map[string][]byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), apkName)
@@ -73,6 +120,7 @@ func writeAPK(t *testing.T, entries map[string][]byte) string {
 	if err := f.Close(); err != nil {
 		t.Fatalf("file close: %v", err)
 	}
+	setBadging(path, badgingFor(testPackage))
 	return path
 }
 
@@ -85,6 +133,7 @@ func baseSpec(stamp string) Spec {
 		Libs:        []string{libEntry},
 		MustHold:    []string{heldEntry},
 		MustNotHold: []string{forbiddenEntry},
+		Package:     testPackage,
 	}
 }
 
@@ -225,8 +274,10 @@ func TestCheckOrdersRefusals(t *testing.T) {
 		StampEntry:     []byte(stampCombat),
 		ShimEntry:      []byte(plainShimText),
 	}
-	got := Check(baseSpec(stampObserve), writeAPK(t, entries))
-	want := []string{heldEntry, libEntry, forbiddenEntry, StampEntry, ShimEntry}
+	path := writeAPK(t, entries)
+	setBadging(path, badgingFor(otherPackage))
+	got := Check(baseSpec(stampObserve), path)
+	want := []string{heldEntry, libEntry, forbiddenEntry, manifestEntry, StampEntry, ShimEntry}
 	if len(got) != len(want) {
 		t.Fatalf("want %d refusals, got:\n%s", len(want), refusalsText(got))
 	}
@@ -308,6 +359,7 @@ func writeAPKWithRawEntry(t *testing.T, entries map[string][]byte, raw string, m
 	if err := f.Close(); err != nil {
 		t.Fatalf("file close: %v", err)
 	}
+	setBadging(path, badgingFor(testPackage))
 	return path
 }
 
@@ -661,4 +713,99 @@ func TestCheckShippedRefusesAnAbsentStamp(t *testing.T) {
 	if r.Entry != StampEntry || !strings.Contains(r.Reason, "missing") {
 		t.Errorf("want %s missing, got %s: %s", StampEntry, r.Entry, r.Reason)
 	}
+}
+
+// The package rule: a badging whose package is not the kind's is refused once, about the manifest, quoting both names.
+func TestCheckRefusesAnotherPackageQuotingBoth(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadging(path, badgingFor(otherPackage))
+	r := only(t, Check(baseSpec(stampCombat), path))
+	want := fmt.Sprintf("package is %q, the kind wants %q", otherPackage, testPackage)
+	if r.Entry != manifestEntry || r.Reason != want {
+		t.Errorf("got %s: %q, want %s: %q", r.Entry, r.Reason, manifestEntry, want)
+	}
+}
+
+// A badging that cannot be read is a refusal carrying the read's own error and the wanted package, never a pass.
+func TestCheckRefusesABadgingReadFailure(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadgingError(path, errors.New(badgingErrText))
+	r := only(t, Check(baseSpec(stampCombat), path))
+	for _, want := range []string{"package could not be read", badgingErrText, `"` + testPackage + `"`} {
+		if r.Entry != manifestEntry || !strings.Contains(r.Reason, want) {
+			t.Errorf("badging read failure: got %s: %q, want %s naming %s", r.Entry, r.Reason, manifestEntry, want)
+		}
+	}
+}
+
+// A badging with no package line is refused, not read as an empty package that some spec might want.
+func TestCheckRefusesABadgingWithNoPackageLine(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadging(path, noPackageText)
+	r := only(t, Check(baseSpec(stampCombat), path))
+	if r.Entry != manifestEntry || !strings.Contains(r.Reason, "no package line") {
+		t.Errorf("no package line: got %s: %q", r.Entry, r.Reason)
+	}
+}
+
+// The parse of a package line in aapt2's layout naming the handover combat APK's package (a trimmed fixture).
+func TestBadgingPackageReadsTheRealLine(t *testing.T) {
+	t.Parallel()
+	got, err := badgingPackage(realBadgingLine + "\n")
+	if err != nil || got != realPackage {
+		t.Errorf("badgingPackage(%q) = %q, %v; want %q", realBadgingLine, got, err, realPackage)
+	}
+	// The line is read where aapt2 puts it, among the others, not only as the first line.
+	got, err = badgingPackage(noPackageText + realBadgingLine + "\n")
+	if err != nil || got != realPackage {
+		t.Errorf("badgingPackage after other lines = %q, %v; want %q", got, err, realPackage)
+	}
+}
+
+// An input APK is not the one the headset installs: its package is not checked, and its badging is not read.
+func TestCheckInputSkipsThePackage(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadgingError(path, errors.New(badgingErrText))
+	if rs := Check(inputSpec(stampCombat), path); len(rs) != 0 {
+		t.Errorf("input APK refused on its package:\n%s", refusalsText(rs))
+	}
+}
+
+// A shipped Spec built without register, with no Package, is refused about the manifest even when the APK's badging
+// names an empty package and every other rule passes: an empty Package is never compared and passed.
+func TestCheckRefusesAShippedSpecWithNoPackage(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadging(path, badgingFor(""))
+	s := baseSpec(stampCombat)
+	s.Package = ""
+	r := only(t, Check(s, path))
+	if r.Entry != manifestEntry || !strings.Contains(r.Reason, "no package to check against") {
+		t.Errorf("a shipped spec with no Package: got %s: %q, want %s naming no package to check against", r.Entry,
+			r.Reason, manifestEntry)
+	}
+}
+
+func TestRegisterPanicsOnAnEmptyPackage(t *testing.T) {
+	t.Parallel()
+	s := baseSpec(stampCombat)
+	s.Kind = testKindNoPackage
+	s.Package = ""
+	defer func() {
+		p := recover()
+		if p == nil {
+			t.Fatal("register of a kind with no Package did not panic")
+		}
+		if msg, ok := p.(string); !ok || !strings.Contains(msg, testKindNoPackage) || !strings.Contains(msg, "no Package") {
+			t.Errorf("panic %v does not name the kind %s and its missing Package", p, testKindNoPackage)
+		}
+		if _, err := Get(testKindNoPackage); err == nil {
+			t.Errorf("a kind with no Package was registered")
+		}
+	}()
+	register(s)
 }

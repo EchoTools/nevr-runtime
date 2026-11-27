@@ -29,6 +29,18 @@ func stagedName(name string) string {
 	return name
 }
 
+// CombatRedirectLibraries are the APK entry names of the nine redirect libraries a combat build carries, in the order of
+// combatRedirectHashes: lib/arm64-v8a/lib<hash16>_nevr.so, the name stagedName gives each and the combat area's RedirectName
+// (src/quest/plugin/script_redirect.cpp) opens beside its own library. The Quest APK tool's combat spec reads them here, so
+// the Go list keeps one home.
+func CombatRedirectLibraries() []string {
+	out := make([]string, 0, len(combatRedirectHashes))
+	for _, h := range combatRedirectHashes {
+		out = append(out, abiDir+"/"+stagedName("lib"+h+".so"))
+	}
+	return out
+}
+
 // isAArch64SharedObject is a 64-bit little-endian ELF whose machine is AArch64.
 func isAArch64SharedObject(data []byte) bool {
 	return len(data) >= elfMinHeaderLen && bytes.HasPrefix(data, []byte("\x7fELF")) && data[4] == elfClass64 &&

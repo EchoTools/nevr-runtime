@@ -9,9 +9,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"regexp"
 	"sync"
 )
 
@@ -31,6 +34,40 @@ const (
 	observeMarkText = "nevr_observe_build"
 )
 
+// manifestEntry is the APK entry the package name is declared in; a package refusal is about it.
+const manifestEntry = "AndroidManifest.xml"
+
+// badgingPackageRE is the package line of `aapt2 dump badging`, `package: name='<package>' versionCode='...' ...`, at the
+// start of a line; its group is the package name.
+var badgingPackageRE = regexp.MustCompile(`(?m)^package: name='([^']*)'`)
+
+// readBadging returns the text `aapt2 dump badging <apk>` prints. It is a variable so the package's tests give Check
+// canned badging text and never depend on aapt2 or a real APK.
+var readBadging = aapt2Badging
+
+// aapt2Badging runs `aapt2 dump badging <apk>` and returns what it prints; a failed run is an error carrying aapt2's
+// stderr.
+func aapt2Badging(apk string) (string, error) {
+	out, err := exec.Command("aapt2", "dump", "badging", apk).Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) != 0 {
+			return "", fmt.Errorf("aapt2 dump badging %s: %w: %s", apk, err, bytes.TrimSpace(exitErr.Stderr))
+		}
+		return "", fmt.Errorf("aapt2 dump badging %s: %w", apk, err)
+	}
+	return string(out), nil
+}
+
+// badgingPackage is the package name on the package line of badging, or an error when badging has no package line.
+func badgingPackage(badging string) (string, error) {
+	m := badgingPackageRE.FindStringSubmatch(badging)
+	if m == nil {
+		return "", errors.New("the badging has no package line")
+	}
+	return m[1], nil
+}
+
 // observeMark is the NUL-bounded mark: 0x00 "nevr_observe_build" 0x00. The bounds keep a longer string that only
 // contains the text from counting as the mark.
 var observeMark = []byte("\x00" + observeMarkText + "\x00")
@@ -45,8 +82,13 @@ type Spec struct {
 	SwitchList  string   // the name of the kind's switch list, for the kind's build; Check does not read it
 	MustHold    []string // APK entry names the kind must hold
 	MustNotHold []string // APK entry names the kind must not hold
+	// Package is the package name a shipped APK of the kind must carry (its AndroidManifest.xml, read from aapt2's
+	// badging): a build with another package is refused by the headset as an incompatible update (incident I13: a combat
+	// APK carrying com.readyatdawn.afk). register refuses an empty one, and Check refuses it for a shipped kind.
+	Package string
 	// Input marks an APK the repack reads (the reference base), not one it ships: Check skips the stamp and the
-	// observe-shim rules for it, because the base carries no stamp. Every shipped kind leaves it false.
+	// observe-shim rules and the package rule for it, because the base carries no stamp and is not the APK the headset
+	// installs. Every shipped kind leaves it false.
 	Input bool
 }
 
@@ -62,9 +104,12 @@ var (
 	registry   = map[string]Spec{}
 )
 
-// register adds s under s.Kind. Each kind file calls register from its init(). A second registration of a kind panics:
-// two descriptions of one kind is a programming error that must stop the tool before it checks anything.
+// register adds s under s.Kind. Each kind file calls register from its init(). A second registration of a kind, or a
+// kind with no Package, panics: either is a programming error that must stop the tool before it checks anything.
 func register(s Spec) {
+	if s.Package == "" {
+		panic(fmt.Sprintf("questapk/spec: kind %q is registered with no Package", s.Kind))
+	}
 	registryMu.Lock()
 	defer registryMu.Unlock()
 	if _, ok := registry[s.Kind]; ok {
@@ -99,8 +144,8 @@ func readEntry(f *zip.File) ([]byte, error) {
 }
 
 // Check reads the signed APK at apk (a zip, read with archive/zip) and returns every refusal, in a fixed order: the
-// MustHold entries, then the Libs, then the MustNotHold entries, then the stamp, then the shim. An Input spec stops
-// after the MustNotHold entries.
+// MustHold entries, then the Libs, then the MustNotHold entries, then the package, then the stamp, then the shim. An
+// Input spec stops after the MustNotHold entries.
 func Check(s Spec, apk string) []Refusal {
 	zr, err := zip.OpenReader(apk)
 	if err != nil {
@@ -131,6 +176,18 @@ func Check(s Spec, apk string) []Refusal {
 	// An input APK is not a build of ours: it has no stamp and its shim is not ours to mark.
 	if s.Input {
 		return out
+	}
+	// A shipped kind with no Package has nothing to compare the APK's package with: a Spec built without register would
+	// otherwise pass a badging of `package: name=''`. The package is read from aapt2's badging; a badging that cannot be
+	// read is a refusal, never a pass.
+	if s.Package == "" {
+		out = append(out, refuse(manifestEntry, "the kind has no package to check against; a shipped kind must name its package"))
+	} else if badging, err := readBadging(apk); err != nil {
+		out = append(out, refuse(manifestEntry, fmt.Sprintf("package could not be read; the kind wants %q: %v", s.Package, err)))
+	} else if pkg, err := badgingPackage(badging); err != nil {
+		out = append(out, refuse(manifestEntry, fmt.Sprintf("package could not be read; the kind wants %q: %v", s.Package, err)))
+	} else if pkg != s.Package {
+		out = append(out, refuse(manifestEntry, fmt.Sprintf("package is %q, the kind wants %q", pkg, s.Package)))
 	}
 	if f, ok := entries[StampEntry]; !ok {
 		out = append(out, refuse(StampEntry, fmt.Sprintf("stamp entry missing from the APK; the kind wants %q", s.Stamp)))
