@@ -45,6 +45,8 @@ var goWalks = map[string]goWalk{
 	"cmd/one-home": {scanner: "one-home", why: "reads every tracked Markdown file"},
 	"cmd/comment-cites-commit": {globs: []string{"src/**/*.h", "src/**/*.hpp", "src/**/*.cpp", "src/**/*.cc", "src/**/*.c", "src/**/*.inc", "src/**/*.inl", "sdk/**/*.h", "sdk/**/*.hpp"},
 		why: "reads the comments of every tracked C-family source file under src/ and sdk/"},
+	"internal/patchwiring": {globs: []string{"CMakeLists.txt", "**/CMakeLists.txt", "**/*.cmake"},
+		why: "pch_skip_scope_test reads every CMakeLists.txt and *.cmake file of the tree for a test-side SKIP_PRECOMPILE_HEADERS source setter (#2903)"},
 	"internal/policy":      {scanner: "go-policy", why: "reads every tracked tools/*.py and tools/*.go"},
 	"internal/questwiring": {globs: []string{"**"}, why: "deleted_plugin_name_test reads every tracked file, and its other tests read src/quest, docs and tools/internal"},
 	"internal/treetests":   {why: "Discover reads the tracked files of the repository it is given (the basename and directory rules depend on all of them); its tests read only temporary repositories"},

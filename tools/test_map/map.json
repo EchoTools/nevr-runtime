@@ -100,6 +100,17 @@
    ]
   },
   {
+   "name": "walk-internal-patchwiring",
+   "globs": [
+    "CMakeLists.txt",
+    "**/CMakeLists.txt",
+    "**/*.cmake"
+   ],
+   "tests": [
+    "go:internal/patchwiring"
+   ]
+  },
+  {
    "name": "walk-internal-questwiring",
    "globs": [
     "**"
