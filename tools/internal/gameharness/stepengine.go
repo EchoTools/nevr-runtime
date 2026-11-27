@@ -152,7 +152,6 @@ func RunSteps(sc Scenario, env StepEnv) ([]StepOutcome, bool) {
 			env.Progress(i, s)
 		}
 		start := env.Clock.Now()
-		e.timedOut = false // each step's own: a timed-out step ends the run, so this only guards a caller that keeps going
 		detail, err := e.do(s)
 		o := StepOutcome{Name: s.Name, Result: StepPass, Detail: detail,
 			Seconds: roundSeconds(env.Clock.Now().Sub(start))}
