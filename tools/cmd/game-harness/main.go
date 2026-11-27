@@ -54,8 +54,8 @@ const (
 	dllRel         = "build/mingw-plugin-dev/bin/BugSplat64.dll"
 	runtimeDLLName = "nevr-runtime.dll"
 	// scenarioWaitBudget is the timeout of a waiting step (wait_log, expect_log, state_until) whose scenario gives it none. A match
-	// level loaded in 236,612 ms on the harness's machine and "to in game" came about 11 s after it (run
-	// 20261127T112333Z-b1-ingame-diag-try1), so the engine's own defaults (10 s for expect_log, 15 s for state_until) would fail a
+	// level takes about 236 s to load on the harness's machine and "to in game" follows about 11 s after the load, so the engine's
+	// own defaults (10 s for expect_log, 15 s for state_until) would fail a
 	// step that waits for in-game, and a wait_log with no timeout would wait as long as the game runs.
 	scenarioWaitBudget = 6 * time.Minute
 )
@@ -239,11 +239,19 @@ func runDir(workRoot string, start time.Time, scenario string) (string, error) {
 	return filepath.Join(gameharness.RunsDir(workRoot), name), nil
 }
 
+// launcherArgs are the launcher's arguments, in the order run_scenario.py launch passes them: the host to deploy, -mp (with
+// -windowed alone a client waits on the menu for a hand on Play, so no scenario that waits for in game can pass, #674) and
+// --require-in-game (the launcher then fails when the client never entered multiplayer). launch-client.sh adds -windowed itself
+// (game_args=(-windowed)).
+func launcherArgs(dll string) []string {
+	return []string{"--dll", dll, "--game-arg", "-mp", "--require-in-game"}
+}
+
 // config is the run's gameharness.Config.
 func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error, runner gameharness.Runner) gameharness.Config {
 	return gameharness.Config{
 		Install: o.install, PrefixTemplate: o.prefix, WorkRoot: o.workRoot, RunDir: dir, SavedSignIn: o.savedSignIn,
-		Account: o.account, Launcher: o.launcher, LauncherArgs: []string{"--dll", o.dll}, RunCopy: o.runCopy, Display: o.display,
+		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll), RunCopy: o.runCopy, Display: o.display,
 		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc,
 	}
 }

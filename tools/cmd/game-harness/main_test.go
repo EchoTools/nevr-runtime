@@ -57,7 +57,8 @@ func tempCheckout(t *testing.T) checkout {
 
 // required is every required flag with a value.
 func required(co checkout) []string {
-	return []string{"-scenario", "invite", "-install", "/srv/pristine", "-prefix", "/srv/prefix", "-account", "client", "-saved-sign-in", "/srv/creds/client"}
+	return []string{"-scenario", "invite", "-install", filepath.Join(co.top, "pristine-fixture"), "-prefix", filepath.Join(co.top, "prefix-fixture"),
+		"-account", "client", "-saved-sign-in", filepath.Join(co.top, "creds-fixture", "client")}
 }
 
 func noWorkRoot() (string, error) { return "", errors.New("the default work root was asked for") }
@@ -127,12 +128,13 @@ func TestAnArgumentAfterTheFlagsIsAUsageError(t *testing.T) {
 
 func TestAGivenWorkRootIsUsedAndTheDefaultIsNotAskedFor(t *testing.T) {
 	co := tempCheckout(t)
-	args := append(required(co), "-work-root", "/srv/wr", "-run-copy", "go -C tools run ./cmd/run-copy", "-uid", "7", "-dll", "b/BugSplat64.dll")
+	wr := filepath.Join(co.top, "wr-fixture")
+	args := append(required(co), "-work-root", wr, "-run-copy", "go -C tools run ./cmd/run-copy", "-uid", "7", "-dll", "b/BugSplat64.dll")
 	o, err := parseFlags(args, co, noWorkRoot, testUID, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.workRoot != "/srv/wr" || len(o.runCopy) != len(strings.Fields("go -C tools run ./cmd/run-copy")) || o.uid == testUID ||
+	if o.workRoot != wr || len(o.runCopy) != len(strings.Fields("go -C tools run ./cmd/run-copy")) || o.uid == testUID ||
 		!filepath.IsAbs(o.dll) || !strings.HasSuffix(o.dll, "/b/BugSplat64.dll") {
 		t.Fatalf("%+v", o)
 	}
@@ -143,7 +145,7 @@ func TestADisplayOtherThanTheOneTheLauncherSetsIsAUsageError(t *testing.T) {
 	if _, err := parseFlags(append(required(co), "-display", ":7"), co, noWorkRoot, testUID, io.Discard); err == nil || !strings.Contains(err.Error(), "DISPLAY=:101") {
 		t.Fatalf("err %v", err)
 	}
-	if o, err := parseFlags(append(required(co), "-display", ":101", "-work-root", "/srv/wr"), co, noWorkRoot, testUID, io.Discard); err != nil || o.display != ":101" {
+	if o, err := parseFlags(append(required(co), "-display", ":101", "-work-root", filepath.Join(co.top, "wr-fixture")), co, noWorkRoot, testUID, io.Discard); err != nil || o.display != ":101" {
 		t.Fatalf("%+v %v", o, err)
 	}
 }
@@ -209,7 +211,7 @@ func TestTheConfigCarriesTheOptionsTheScenarioAndTheRealRunner(t *testing.T) {
 	c := config(o, sc, "/w/run", nil, runner)
 	if c.Install != "/i" || c.PrefixTemplate != "/p" || c.WorkRoot != "/w" || c.RunDir != "/w/run" || c.SavedSignIn != "/s" || c.Account != "a" ||
 		c.Launcher != "/l" || c.RunCopy[0] != "/rc" || c.Display != ":9" || c.RunAs != "other" || c.UID != testUID || c.LaunchLock != "/k" ||
-		c.Scenario != sc || c.Runner != runner || strings.Join(c.LauncherArgs, " ") != "--dll /b/BugSplat64.dll" {
+		c.Scenario != sc || c.Runner != runner || strings.Join(c.LauncherArgs, " ") != "--dll /b/BugSplat64.dll --game-arg -mp --require-in-game" {
 		t.Fatalf("%+v", c)
 	}
 	if !strings.Contains(c.ScopeCommand().String(), "NEVR_LAUNCH_LOCK=/k") {

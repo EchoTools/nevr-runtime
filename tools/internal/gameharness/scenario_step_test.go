@@ -19,17 +19,11 @@ const (
 	olderBy        = time.Hour
 	closeWait      = 2 * time.Second
 	readyMarker    = "lobby ready marker"
-	gameUser       = "u"
 	noSuchLine     = "this line never appears"
 	stoppedLogLine = `{"tag":"NEVR.HOST","event":"game_stop","reason":"runtime_absent"}`
 	stopTagLogLine = `{"tag":"NEVR.STOP","event":"stop","stopped":true}`
 	recordFull     = "record full"
 )
-
-// logDirOf is the copy's nevr root logs folder of the fixture's Wine user.
-func logDirOf(f *fixture) string {
-	return filepath.Join(f.cfg.CopyRoot(), "echovr/.wineprefix/drive_c/users", gameUser, "AppData/Local/nevr/echovr/logs")
-}
 
 // scenarioOf parses an inline scenario.
 func scenarioOf(t *testing.T, src string) *Scenario {
@@ -60,22 +54,23 @@ func partyServer(t *testing.T) (port int, closed chan struct{}) {
 }
 
 // gameWrites makes the fixture's launcher leave the given main logs: an older file first, then the newest, both in the copy.
-func gameWrites(f *fixture, older, newest string) {
+// gameWrites makes the fixture's game write newest to the console log its launcher names, and other to a newer file beside it,
+// which no step may read.
+func gameWrites(f *fixture, other, newest string) {
 	inner := f.runner.scope
 	f.runner.scope = func(c Cmd) (int, string) {
 		exit, out := inner(c)
-		dir := logDirOf(f)
-		write(f.t, filepath.Join(dir, "nevr-1.jsonl"), older, testFileMode)
+		write(f.t, f.console, newest, testFileMode)
 		old := time.Now().Add(-olderBy)
-		if err := os.Chtimes(filepath.Join(dir, "nevr-1.jsonl"), old, old); err != nil {
+		if err := os.Chtimes(f.console, old, old); err != nil {
 			f.t.Fatal(err)
 		}
-		write(f.t, filepath.Join(dir, "nevr-2.jsonl"), newest, testFileMode)
+		write(f.t, filepath.Join(filepath.Dir(f.console), "console-2.log"), other, testFileMode)
 		return exit, out
 	}
 }
 
-func TestAScenarioRunsAgainstTheCopysNewestMainLogAndItsEndpointAndTheOutcomesAreInTheResult(t *testing.T) {
+func TestAScenarioRunsAgainstTheConsoleTheLauncherNamedAndItsEndpointAndTheOutcomesAreInTheResult(t *testing.T) {
 	f := newFixture(t)
 	port, closed := partyServer(t)
 	gameWrites(f, "old log, no marker\n", fmt.Sprintf("%s\n[NEVR.SCENARIO] control listening on 127.0.0.1:%d\n", readyMarker, port))
@@ -89,7 +84,7 @@ func TestAScenarioRunsAgainstTheCopysNewestMainLogAndItsEndpointAndTheOutcomesAr
 		t.Fatalf("outcomes %+v", res.Outcomes)
 	}
 	if res.Outcomes[0].Detail != readyMarker {
-		t.Errorf("the wait did not read the newest main log: %+v", res.Outcomes[0])
+		t.Errorf("the wait did not read the console the launcher named: %+v", res.Outcomes[0])
 	}
 	s := res.Steps[scenarioStep]
 	if s.Name != scenarioStepName || !s.OK || len(s.Commands) != 0 {
@@ -189,41 +184,6 @@ func TestHostHaltedNamesAStopLineOrAGameStopRecordAndNothingElse(t *testing.T) {
 		if got := hostHalted(&fakeConsole{text: text})(); got != want {
 			t.Errorf("%s: %q, want %q", text, got, want)
 		}
-	}
-}
-
-func TestLatestLogConsoleReadsTheNewestMainLogAndIsEmptyWithoutOne(t *testing.T) {
-	dir := t.TempDir()
-	c := LatestLogConsole{Dir: filepath.Join(dir, "*")}
-	if got := c.Text(); got != "" {
-		t.Fatalf("no log yet: %q", got)
-	}
-	write(t, filepath.Join(dir, "a", "nevr-1.jsonl"), "first", testFileMode)
-	old := time.Now().Add(-olderBy)
-	if err := os.Chtimes(filepath.Join(dir, "a", "nevr-1.jsonl"), old, old); err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(dir, "b", "nevr-2.jsonl"), "second", testFileMode)
-	write(t, filepath.Join(dir, "b", "other.jsonl"), "not a main log", testFileMode)
-	if err := os.Mkdir(filepath.Join(dir, "b", "nevr-9.jsonl"), testDirMode); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.Text(); got != "second" {
-		t.Fatalf("got %q, want the newest main log", got)
-	}
-}
-
-func TestLatestLogConsoleTakesTheLaterNameWhenTwoMainLogsHaveOneTime(t *testing.T) {
-	dir := t.TempDir()
-	at := time.Now().Add(-olderBy)
-	for _, name := range []string{"nevr-20300101T000002Z.jsonl", "nevr-20300101T000001Z.jsonl"} {
-		write(t, filepath.Join(dir, name), name, testFileMode)
-		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := (LatestLogConsole{Dir: dir}).Text(); got != "nevr-20300101T000002Z.jsonl" {
-		t.Fatalf("got %q", got)
 	}
 }
 

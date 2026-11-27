@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // 1. Source: the install, read only. Nothing is written to it.
@@ -203,7 +204,44 @@ func (r *run) scope() error {
 	}
 	r.launcher = p
 	r.res.LauncherLog = r.cfg.launcherLog()
-	return nil
+	return r.readConsolePath()
+}
+
+// consoleLine is the line launch-client.sh prints with its console log's path ("=== Console log: $CONSOLE_LOG ===").
+var consoleLine = regexp.MustCompile(`=== Console log: (\S+) ===`)
+
+// Waits of readConsolePath, from run_scenario.py launch.
+const (
+	// consoleLineWait is how long the launcher has to print its console line (run_scenario.py: deadline = time.monotonic() + 30).
+	consoleLineWait = 30 * time.Second
+	// consolePollInterval is how often launcher.log is read again (run_scenario.py: time.sleep(0.3)).
+	consolePollInterval = 300 * time.Millisecond
+)
+
+// readConsolePath reads the console log's path from the line the launcher prints into launcher.log, so the scenario reads this
+// run's console and no other file. A launcher that exits before it prints the line fails with its exit code; no line within
+// consoleLineWait fails too. Both name launcher.log.
+func (r *run) readConsolePath() error {
+	logPath := r.cfg.launcherLog()
+	deadline := r.cfg.Clock.Now().Add(consoleLineWait)
+	for {
+		out, _ := os.ReadFile(logPath) // not written yet reads as no line
+		if m := consoleLine.FindSubmatch(out); m != nil {
+			r.res.ConsoleLog = string(m[1])
+			return nil
+		}
+		exit, exited, err := r.launcher.Wait(0)
+		if err != nil {
+			return failf("waiting for the launcher: %v; see %s", err, logPath)
+		}
+		if exited {
+			return failf("the launcher exited (exit %d) before it printed its console log; see %s", exit, logPath)
+		}
+		if !r.cfg.Clock.Now().Before(deadline) {
+			return failf("the launcher printed no console log line within %s; see %s", consoleLineWait, logPath)
+		}
+		r.cfg.Clock.Sleep(consolePollInterval)
+	}
 }
 
 // start starts one process through the Runner and leaves it running, logging it before it starts and recording it on the step. A

@@ -55,6 +55,7 @@ type Config struct {
 	Scenario       *Scenario                               // the steps the scenario step runs against the game; nil launches and records only
 	ProcRoot       string                                  // where the stop step reads processes; /proc when empty
 	Kill           func(pid int, sig syscall.Signal) error // how the stop step kills one of this copy's game processes; syscall.Kill when nil
+	Clock          Clock                                   // the waits of the scope and scenario steps; the system clock when Now is nil
 }
 
 // CopyRoot is the directory that holds the run's copy of echovr/.
@@ -170,6 +171,9 @@ func Execute(cfg Config) (Result, error) {
 	}
 	if cfg.Kill == nil {
 		cfg.Kill = syscall.Kill
+	}
+	if cfg.Clock.Now == nil {
+		cfg.Clock = SystemClock()
 	}
 	if cfg.FreeBytes == nil {
 		cfg.FreeBytes = FreeBytesOf

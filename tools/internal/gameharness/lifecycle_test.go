@@ -50,6 +50,7 @@ type fakeRunner struct {
 	procs          []*fakeProc
 	pgrepExit      int
 	wineserverExit int
+	consoleLine    string // what the fake launcher prints after its own output, as launch-client.sh prints its console log's path
 	runCopy        func(Cmd) (int, string)
 	scope          func(Cmd) (int, string) // the launcher's effects when it starts; its exit is the launcher's exit code
 	launcherProc   *fakeProc
@@ -109,7 +110,7 @@ func (f *fakeRunner) Start(c Cmd) (Proc, error) {
 			var out string
 			p.exit, out = f.scope(c)
 			if c.Output != "" { // the launcher's own output, as ExecRunner sends it
-				if err := os.WriteFile(c.Output, []byte(out), testFileMode); err != nil {
+				if err := os.WriteFile(c.Output, []byte(out+f.consoleLine), testFileMode); err != nil {
 					f.t.Fatal(err)
 				}
 			}
@@ -186,6 +187,9 @@ func (p *fakeProc) Pid() int { return p.pid }
 
 // fixture is a fake install, a prefix template, a saved sign-in and a run directory under one temporary work root.
 type fixture struct {
+	console string // the console log the fake launcher names
+	now     time.Time
+	sleeps  []time.Duration
 	killed  []string // "<pid> <signal>" for each kill of a game process the stop step made
 	t       *testing.T
 	work    string
@@ -259,6 +263,10 @@ func newFixture(t *testing.T) *fixture {
 	if err := os.MkdirAll(f.cfg.ProcRoot, testDirMode); err != nil {
 		t.Fatal(err)
 	}
+	f.console = filepath.Join(work, "launcher-scratch", "console.log")
+	f.runner.consoleLine = "=== Console log: " + f.console + " ===\n"
+	f.now = time.Unix(0, 0)
+	f.cfg.Clock = Clock{Now: func() time.Time { return f.now }, Sleep: func(d time.Duration) { f.sleeps = append(f.sleeps, d); f.now = f.now.Add(d) }}
 	f.cfg.Kill = func(pid int, sig syscall.Signal) error {
 		f.killed = append(f.killed, fmt.Sprintf("%d %s", pid, signalNames[sig]))
 		return nil
@@ -498,7 +506,7 @@ func TestRunCopyRefusingTheCopyEndsTheRunAtPrefixAndSkipsTheLaterStepsButEnd(t *
 func TestALinkThatLeavesTheCopyOutsideDosdevicesFailsThePrefixStep(t *testing.T) {
 	f := newFixture(t)
 	f.runner.runCopy = func(Cmd) (int, string) {
-		return 0, "leaves-copy: /x/echovr/.wineprefix/drive_c/users/u/Documents -> /home/u/Documents\n"
+		return 0, "leaves-copy: /x/echovr/.wineprefix/drive_c/users/u/Documents -> " + filepath.Join(f.home, "Documents") + "\n"
 	}
 	res := f.execute()
 	if res.FailedStep != "prefix" || !strings.Contains(res.Steps[prefixStep].Error, dosdevices) {
@@ -935,7 +943,7 @@ func TestAnExistingTemporaryFileStopsTheWriteBackAndIsLeftAlone(t *testing.T) {
 func TestALeavesCopyLineIsJudgedByItsLinkNotByItsTarget(t *testing.T) {
 	f := newFixture(t)
 	f.runner.runCopy = func(Cmd) (int, string) {
-		return 0, "leaves-copy: echovr/.wineprefix/drive_c/users/u/AppData/x -> /home/other/.wine/dosdevices/c:/x\n"
+		return 0, "leaves-copy: echovr/.wineprefix/drive_c/users/u/AppData/x -> " + filepath.Join(f.home, "other/.wine/dosdevices/c:/x") + "\n"
 	}
 	if res := f.execute(); res.FailedStep != "prefix" {
 		t.Fatalf("%+v", res)

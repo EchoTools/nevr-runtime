@@ -3,8 +3,6 @@ package gameharness
 import (
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -13,8 +11,6 @@ import (
 
 // What the scenario step reads and asks.
 const (
-	// runLogGlob is the main log of a run (docs/standards/logging.md Rule 17: <nevr root>\logs\nevr-<UTC time>.jsonl).
-	runLogGlob = "nevr-*.jsonl"
 	// stopTag and stopEvent mark a stop the host made: the NEVR.STOP line, and the game_stop record the host writes into the main
 	// log with the same facts (docs/standards/logging.md, "The NEVR.STOP line"; src/runtime/host/runtime_load.cpp EmitStopDiagnostic).
 	stopTag   = `"tag":"NEVR.STOP"`
@@ -24,35 +20,6 @@ const (
 	// scenarioStepName names the step in the run.
 	scenarioStepName = "scenario"
 )
-
-// LatestLogConsole is a Console that reads, on each call, the newest nevr-*.jsonl file in Dir. Dir may be a glob pattern (the Wine
-// user's folder is the name of the account the game runs as, which the harness does not choose), and the newest file across every
-// directory it matches is read. Text is "" while there is no such file.
-type LatestLogConsole struct {
-	Dir string
-}
-
-// Text reads the newest main log.
-func (c LatestLogConsole) Text() string {
-	files, _ := filepath.Glob(filepath.Join(c.Dir, runLogGlob)) // a bad pattern matches nothing: the empty text, as before the game writes
-	newest, newestTime := "", int64(0)
-	for _, f := range files {
-		info, err := os.Stat(f)
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		if t := info.ModTime().UnixNano(); newest == "" || t > newestTime || (t == newestTime && f > newest) {
-			newest, newestTime = f, t
-		}
-	}
-	return FileConsole{Path: newest}.Text() // no file: FileConsole reads an empty path as the empty text
-}
-
-// RunLogDir is where the game in the run's copy writes its main log: the nevr root's logs folder of each Wine user in the copy's
-// prefix, as a glob (launch-client.sh: drive_c/users/$(id -un)/AppData/Local/nevr/echovr; the record step copies the same files).
-func (c Config) RunLogDir() string {
-	return filepath.Join(c.CopyRoot(), gameDirName, prefixName, "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr", "logs")
-}
 
 // hostHalted is the step engine's Halted for a console: the sentence when the host stopped the game, else "".
 func hostHalted(console Console) func() string {
@@ -77,7 +44,7 @@ func (r *run) scenario() error {
 	if r.cfg.Scenario == nil {
 		return nil
 	}
-	console := LatestLogConsole{Dir: r.cfg.RunLogDir()}
+	console := FileConsole{Path: r.res.ConsoleLog} // the path the launcher printed (the scope step)
 	var dialed []Endpoint
 	env := StepEnv{
 		Console: console,
@@ -90,7 +57,7 @@ func (r *run) scenario() error {
 		},
 		Alive:  r.gameAlive,
 		Halted: hostHalted(console),
-		Clock:  SystemClock(),
+		Clock:  r.cfg.Clock,
 	}
 	env.Log = func(e Event) error { // through emit, which records nothing when the Config has no Log
 		e.Step = scenarioStepName // the endpoint's commands are this step's, so a record that fails names it

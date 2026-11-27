@@ -90,6 +90,8 @@ type Result struct {
 	SignInKept string `json:"sign_in_kept,omitempty"`
 	// RecordError is the first error the run record returned; the run is red at the step that was running.
 	RecordError string `json:"record_error,omitempty"`
+	// ConsoleLog is the game's console log, the path the launcher printed.
+	ConsoleLog string `json:"console_log,omitempty"`
 	// LauncherLog is the file the launcher's standard output and error went to, when it started.
 	LauncherLog string `json:"launcher_log,omitempty"`
 	// Outcomes are the scenario's steps, each with its result, when the run had a scenario.

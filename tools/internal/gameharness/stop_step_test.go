@@ -272,7 +272,7 @@ func TestTheLaunchersOutputGoesToLauncherLogInTheRunDirectory(t *testing.T) {
 	}
 	res := f.execute()
 	logPath := filepath.Join(f.cfg.RunDir, launcherLogName)
-	if b, err := os.ReadFile(logPath); err != nil || string(b) != "ERROR: the login never came\n" || res.LauncherLog != logPath {
+	if b, err := os.ReadFile(logPath); err != nil || !strings.HasPrefix(string(b), "ERROR: the login never came\n") || res.LauncherLog != logPath {
 		t.Fatalf("%s: %q %v; result names %q", logPath, b, err, res.LauncherLog)
 	}
 	if !strings.HasSuffix(f.cfg.ScopeCommand().String(), " >"+logPath+" 2>&1") {
@@ -358,5 +358,121 @@ func TestALauncherThatCannotStartFailsTheScopeStepAndIsNotStopped(t *testing.T) 
 	}
 	if s := stopResult(t, res); !s.OK || len(s.Commands) != 0 {
 		t.Errorf("the stop step after a launcher that never started: %+v", s)
+	}
+}
+
+func TestTheConsoleIsThePathTheLauncherPrintedAndAFileBesideItIsNeverRead(t *testing.T) {
+	f := newFixture(t)
+	gameWrites(f, "marker of another run\n", readyMarker+"\n")
+	f.cfg.Scenario = scenarioOf(t, "name: t\nsteps:\n  - name: mine\n    expect_log: {pattern: '"+readyMarker+"', timeout: 0}\n"+
+		"  - name: other\n    expect_log: {pattern: 'marker of another run', timeout: 0}\n")
+	res := f.execute()
+	if res.ConsoleLog != f.console || res.Outcomes[0].Result != StepPass || res.Outcomes[1].Result != StepFail {
+		t.Fatalf("console %q outcomes %+v", res.ConsoleLog, res.Outcomes)
+	}
+}
+
+func TestAConsoleLinePrintedLateIsFoundByThePoll(t *testing.T) {
+	f := newFixture(t)
+	line := f.runner.consoleLine
+	f.runner.consoleLine = ""
+	sleep := f.cfg.Clock.Sleep
+	f.cfg.Clock.Sleep = func(d time.Duration) {
+		sleep(d)
+		if len(f.sleeps) == 1+1 {
+			out, err := os.OpenFile(f.cfg.launcherLog(), os.O_WRONLY|os.O_APPEND, testFileMode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprint(out, line)
+			out.Close()
+		}
+	}
+	res := f.execute()
+	if res.ConsoleLog != f.console || res.FailedStep != "" || fmt.Sprint(f.sleeps) != durations(consolePollInterval, consolePollInterval) {
+		t.Fatalf("console %q failed %q sleeps %v", res.ConsoleLog, res.FailedStep, f.sleeps)
+	}
+}
+
+func TestALauncherThatExitsBeforeItsConsoleLineFailsTheScopeStepWithItsExitCode(t *testing.T) {
+	f := newFixture(t)
+	f.runner.consoleLine = ""
+	f.runner.launcherProc = &fakeProc{exited: true}
+	inner := f.runner.scope
+	f.runner.scope = func(c Cmd) (int, string) { inner(c); return launcherFailed, "" } // the exit code the launcher left
+	res := f.execute()
+	e := res.Steps[scopeStep].Error
+	if res.FailedStep != "scope and display" || !strings.Contains(e, "exit 3") || !strings.Contains(e, f.cfg.launcherLog()) || len(f.sleeps) != 0 {
+		t.Fatalf("failed %q: %q sleeps %v", res.FailedStep, e, f.sleeps)
+	}
+	if s := stopResult(t, res); s.Skipped || len(s.Commands) == 0 {
+		t.Errorf("the stop step did not run after an early exit: %+v", s)
+	}
+}
+
+func TestNoConsoleLineWithinItsWaitFailsTheScopeStepNamingLauncherLog(t *testing.T) {
+	f := newFixture(t)
+	f.runner.consoleLine = ""
+	res := f.execute()
+	e := res.Steps[scopeStep].Error
+	if res.FailedStep != "scope and display" || !strings.Contains(e, "no console log line within "+consoleLineWait.String()) || !strings.Contains(e, f.cfg.launcherLog()) {
+		t.Fatalf("failed %q: %q", res.FailedStep, e)
+	}
+	total := time.Duration(0)
+	for _, d := range f.sleeps {
+		if d != consolePollInterval {
+			t.Fatalf("a poll slept %s", d)
+		}
+		total += d
+	}
+	if total < consoleLineWait || total > consoleLineWait+consolePollInterval {
+		t.Errorf("the poll slept %s in all, want %s", total, consoleLineWait)
+	}
+}
+
+func TestALauncherWaitThatFailsWhileReadingItsConsoleLineFailsTheScopeStep(t *testing.T) {
+	f := newFixture(t)
+	f.runner.consoleLine = ""
+	f.runner.launcherProc = &fakeProc{waitErr: errors.New("wait broke")}
+	if res := f.execute(); res.FailedStep != "scope and display" || !strings.Contains(res.Steps[scopeStep].Error, "waiting for the launcher: wait broke") {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps[scopeStep])
+	}
+}
+
+// pythonConsoleWait is run_scenario.py's wait for the console line (deadline = time.monotonic() + 30).
+const pythonConsoleWait = 30 * time.Second
+
+func TestTheConsoleLineWaitIsRunScenariosAndOnlyTheLaunchersOwnLineCounts(t *testing.T) {
+	if consoleLineWait != pythonConsoleWait {
+		t.Fatalf("consoleLineWait %s, want %s", consoleLineWait, pythonConsoleWait)
+	}
+	f := newFixture(t)
+	f.runner.consoleLine = "note: Console log: /decoy\n" + f.runner.consoleLine
+	if res := f.execute(); res.ConsoleLog != f.console {
+		t.Fatalf("console %q, want %q", res.ConsoleLog, f.console)
+	}
+}
+
+func TestTheScenarioWaitsOnTheRunsClock(t *testing.T) {
+	f := newFixture(t)
+	gameWrites(f, "old\n", "nothing\n")
+	f.cfg.Scenario = scenarioOf(t, "name: t\nsteps:\n  - name: absent\n    expect_log: {pattern: '"+noSuchLine+"', timeout: 1}\n")
+	f.execute()
+	polls := 0
+	for _, d := range f.sleeps {
+		if d == fatalPollInterval {
+			polls++
+		}
+	}
+	if polls == 0 {
+		t.Fatalf("the scenario's waits did not use the run's clock: %v", f.sleeps)
+	}
+}
+
+func TestAConfigWithoutAClockRunsOnTheSystemClock(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.Clock = Clock{}
+	if res := f.execute(); res.Verdict != VerdictGreen {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps)
 	}
 }
