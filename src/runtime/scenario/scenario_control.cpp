@@ -788,6 +788,12 @@ nlohmann::json Handle(const std::string& line) {
   std::string error;
   if (!nevr_scenario_protocol::ParseCommand(line, &cmd, &error)) return Fail(error);
   switch (cmd.op) {
+    case nevr_scenario_protocol::Op::kPassMark: {
+      // #2875 (brief 20, B1 harness): one Info line per pass boundary, written from the control thread; nothing per frame.
+      const std::string text = nevr_scenario_protocol::PassMarkerText(cmd.passEdge, cmd.passIndex);
+      Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] %s", text.c_str());
+      return {{"ok", true}, {"marked", text}};
+    }
     case nevr_scenario_protocol::Op::kState:
       return StateJson();
     case nevr_scenario_protocol::Op::kInviteAnswers:

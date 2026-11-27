@@ -23,7 +23,16 @@ inline constexpr int kHexBase = 16;
 
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark };
+// pass_mark (#2875, brief 20, B1 harness): a pass boundary, written as one line the harness reads. The index is bounded so a
+// bad request cannot write an absurd pass number.
+inline constexpr std::uint64_t kMaxPassIndex = 100000;
+
+// The line a pass_mark writes, after the tag: "pass start n=<k>" or "pass end n=<k>".
+inline std::string PassMarkerText(const std::string& edge, std::uint32_t n) {
+  return "pass " + edge + " n=" + std::to_string(n);
+}
+
 
 struct Command {
   Op op = Op::kState;
@@ -49,6 +58,8 @@ struct Command {
   bool accept = false;
   bool active = true;  // ability_activate: the use's active flag
   std::uint64_t tacSymbol = 0;  // select_tac_mod: the tac mod's CSymbol64 (scenario/tac_mod_select_rules.h)
+  std::string passEdge;            // pass_mark: "start" or "end"
+  std::uint32_t passIndex = 0;     // pass_mark: the pass's index, at most kMaxPassIndex
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
 
@@ -267,6 +278,21 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
       return false;
     }
     cmd.tacSymbol = static_cast<std::uint64_t>(value);
+  } else if (op == "pass_mark") {
+    // #2875 (brief 20, B1 harness): the pass boundary the harness reads; the line is written by the control endpoint.
+    cmd.op = Op::kPassMark;
+    const bool edgeKnown = j.contains("edge") && j["edge"].is_string() &&
+                           (j["edge"].get<std::string>() == "start" || j["edge"].get<std::string>() == "end");
+    if (!edgeKnown) {
+      *error = "pass_mark needs an \"edge\" of \"start\" or \"end\"";
+      return false;
+    }
+    if (!j.contains("n") || !j["n"].is_number_unsigned() || j["n"].get<std::uint64_t>() > kMaxPassIndex) {
+      *error = "pass_mark needs an \"n\": an unsigned integer up to " + std::to_string(kMaxPassIndex);
+      return false;
+    }
+    cmd.passEdge = j["edge"].get<std::string>();
+    cmd.passIndex = static_cast<std::uint32_t>(j["n"].get<std::uint64_t>());
   } else if (op == "inject") {
     const std::string msg = j.contains("msg") && j["msg"].is_string() ? j["msg"].get<std::string>() : "";
     if (msg == "PartyInviteNotify") {
