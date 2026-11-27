@@ -1,6 +1,7 @@
 package gameharness
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -134,8 +135,9 @@ func ParseScenario(src string) (Scenario, error) {
 
 // Substitute expands ${name} and $name in the strings of v (maps and lists too), as Python's string.Template.safe_substitute
 // does; a string that is exactly one ${name} keeps the variable's type, so `id: ${friend_id}` stays an integer. A name the
-// variables lack stays as written; `$$` becomes `$`. A variable that is not text, an integer or a boolean cannot go inside a
-// string here (Python would print its repr): that is left as written too.
+// variables lack stays as written; `$$` becomes `$`. A variable that is a list or a mapping cannot go inside a
+// string here (Python would print its repr, with the keys in the order they were added): that is left as written too. A number from
+// a saved reply and a null are written as Python's str() writes them.
 func Substitute(v any, vars map[string]any) any {
 	switch t := v.(type) {
 	case string:
@@ -181,7 +183,8 @@ func substituteString(s string, vars map[string]any) string {
 			i++
 			continue
 		}
-		if text, ok := inText(vars[name]); ok {
+		val, has := vars[name]
+		if text, ok := inText(val); has && ok {
 			b.WriteString(text)
 		} else {
 			b.WriteString(s[i:end])
@@ -227,6 +230,9 @@ func inText(v any) (string, bool) {
 			return "True", true
 		}
 		return "False", true
+	case float64, json.Number, nil:
+		// A reply field a fire step saved (the control endpoint's JSON, read with UseNumber), or a float in the file.
+		return pyStr(t), true
 	}
 	return "", false
 }

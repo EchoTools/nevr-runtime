@@ -311,9 +311,16 @@ func TestAStringThatIsExactlyOneVariableKeepsItsType(t *testing.T) {
 	}
 }
 
-func TestAVariableThatIsNotTextStaysAsWrittenInsideAString(t *testing.T) {
-	vars := map[string]any{"f": halfPlus, "m": map[string]any{"k": "v"}}
-	if got := Substitute("x ${f} $m", vars); got != "x ${f} $m" {
+func TestAListOrMappingVariableStaysAsWrittenInsideAString(t *testing.T) {
+	vars := map[string]any{"l": []any{int64(1)}, "m": map[string]any{"k": "v"}}
+	if got := Substitute("x ${l} $m", vars); got != "x ${l} $m" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestANumberFromAReplyOrANullIsWrittenAsPythonsStrWritesIt(t *testing.T) {
+	vars := map[string]any{"f": halfPlus, "whole": json.Number("77"), "frac": json.Number("1.50"), "nothing": nil}
+	if got := Substitute("a ${f} b $whole c ${frac} d $nothing e $absent", vars); got != "a 1.5 b 77 c 1.5 d None e $absent" {
 		t.Errorf("got %q", got)
 	}
 }

@@ -1,0 +1,2 @@
+{"component":"tools/internal/gameharness/testdata","dir":"tools/internal/gameharness/testdata"}
+{"file":"tools/internal/gameharness/testdata/statecheck.json","tests":["go:internal/gameharness","go:internal/questwiring"]}
