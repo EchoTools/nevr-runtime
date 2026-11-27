@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -156,6 +157,26 @@ class VcpkgRootTest(unittest.TestCase):
         self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), self.commit)
         self.assertEqual(git_head(a / "build/vcpkg-root"), self.commit)
 
+    def test_a_run_waits_while_another_holds_the_cache_lock(self):
+        a = self.checkout("a")
+        cache_dir = self.tmp / "work/vcpkg-cache"
+        cache_dir.mkdir(parents=True)
+        ready = self.tmp / "ready"
+        holder = subprocess.Popen(["flock", str(cache_dir / ".lock"), "-c", f"touch {ready}; sleep 5"])
+        try:
+            for _ in range(200):
+                if ready.exists():
+                    break
+                time.sleep(0.05)
+            self.assertTrue(ready.exists(), "the holder never took the lock")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                subprocess.run([str(a / "tools/vcpkg_root.sh")], env=self.fetch_env(), capture_output=True,
+                               text=True, timeout=2)
+        finally:
+            holder.wait(timeout=60)
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=self.fetch_env(), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_an_unreachable_repository_fails_naming_it_and_leaves_no_root(self):
         a = self.checkout("a")
         missing = str(self.tmp / "no-such-repo")
@@ -224,6 +245,53 @@ class VcpkgRootTest(unittest.TestCase):
         base = next(p for p in presets["configurePresets"] if p["name"] == "mingw-base")
         self.assertEqual(base["cacheVariables"]["VCPKG_MANIFEST_INSTALL"], "OFF")
         self.assertRegex(justfile, re.compile(r"worktree-setup:\n    tools/worktree-setup\.sh\n    tools/vcpkg_root\.sh"))
+
+
+def recipe_body(justfile, name):
+    """The body of a just recipe, by its header line (the lines indented under it, up to the next blank line)."""
+    m = re.search(r"^" + re.escape(name) + r"\b[^\n]*\n((?:[ \t]+.*\n|\n)*)", justfile, re.M)
+    assert m, f"justfile has no {name} recipe"
+    return m.group(1)
+
+
+class QuestVcpkgRootTest(unittest.TestCase):
+    """The Quest configure and the pin check read the vcpkg root through tools/vcpkg_root.sh when VCPKG_ROOT is unset (J1771)."""
+
+    def test_every_android_configure_recipe_exports_the_quest_vcpkg_root(self):
+        justfile = (REPO / "justfile").read_text()
+        for recipe in ("configure-android", "build-android-observe", "_quest-apk"):
+            with self.subTest(recipe=recipe):
+                body = recipe_body(justfile, recipe)
+                self.assertIn('vcpkg="$(just _quest-vcpkg-root)"', body)
+                self.assertIn('export VCPKG_ROOT="$vcpkg"', body)
+                self.assertLess(body.index('export VCPKG_ROOT="$vcpkg"'), body.index("cmake --preset"), recipe)
+                self.assertLess(body.index('vcpkg="$(just _quest-vcpkg-root)"'), body.index('export VCPKG_ROOT="$vcpkg"'), recipe)
+
+    def test_the_unset_helper_asks_for_the_android_root_by_name(self):
+        # A stub stands in for tools/vcpkg_root.sh in a copy of the justfile: the helper must pass the android root's name.
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            shutil.copy(REPO / "justfile", d / "justfile")
+            (d / "tools").mkdir()
+            stub = d / "tools/vcpkg_root.sh"
+            stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            stub.chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k != "VCPKG_ROOT"}
+            r = subprocess.run(["just", "--justfile", str(d / "justfile"), "--working-directory", str(d), "_quest-vcpkg-root"],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "vcpkg-root-android\n")
+
+    def test_the_pin_check_reads_the_quest_root_through_the_helper(self):
+        justfile = (REPO / "justfile").read_text()
+        self.assertIn('vcpkg_root="$(just _quest-vcpkg-root)"', recipe_body(justfile, "vcpkg-pin-check"))
+
+    def test_the_helper_prints_a_set_vcpkg_root_as_it_is(self):
+        env = {k: v for k, v in os.environ.items() if k != "VCPKG_ROOT"}
+        env["VCPKG_ROOT"] = "/nonexistent/vcpkg-override"
+        r = subprocess.run(["just", "_quest-vcpkg-root"], cwd=REPO, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "/nonexistent/vcpkg-override\n")
 
 
 if __name__ == "__main__":

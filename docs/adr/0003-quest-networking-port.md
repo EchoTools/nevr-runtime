@@ -1898,5 +1898,5 @@ social facade.
   binary serialization library with a server-parser round trip, an NDK transport dependency
   with certificate validation, and Bionic behavior. An unresolved fact is never filled from
   Windows offsets or method names.
-- `just build-android` needs `VCPKG_ROOT` because the Quest preset chainloads the vcpkg
+- `just build-android` needs a vcpkg checkout (`VCPKG_ROOT`, or the pinned one `tools/vcpkg_root.sh` fetches when it is unset) because the Quest preset chainloads the vcpkg
   toolchain.

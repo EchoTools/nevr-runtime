@@ -48,6 +48,11 @@ pinned_source() {
   [[ -n "$NEVR_RUNTIME_WORK_ROOT" ]] || { echo "vcpkg_root: VCPKG_ROOT is not set, and no work root is named to keep a vcpkg cache in: set VCPKG_ROOT to a vcpkg checkout, or NEVR_RUNTIME_WORK_ROOT" >&2; return 1; }
   # The checkout sits one level down, so the cache's README.md (work_dir, AGENTS.md) is beside it, not in it: vcpkg
   # tracks its own README.md at the root of its checkout, which work_dir would keep.
+  # One fetch or move at a time: every checkout shares this cache. The lock is a file in the cache directory, held until
+  # this function returns (its subshell exits).
+  mkdir -p "$NEVR_RUNTIME_WORK_ROOT/vcpkg-cache" || return 1
+  exec 8>"$NEVR_RUNTIME_WORK_ROOT/vcpkg-cache/.lock" || return 1
+  flock 8 || return 1
   cache="$NEVR_RUNTIME_WORK_ROOT/vcpkg-cache/vcpkg"
   head=$(git -C "$cache" rev-parse HEAD 2>/dev/null || true)
   if [[ "$head" != "$want" ]]; then

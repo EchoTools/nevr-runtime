@@ -198,12 +198,28 @@ clean:
 _require-ndk:
     @[ -n "${ANDROID_NDK_HOME:-}" ] || { just ndk-home >/dev/null || { echo "ANDROID_NDK_HOME is not set and the pinned NDK is not installed: run just toolchain-ndk (it installs the NDK r30 that tools/ndk.pin names under the work root), or set ANDROID_NDK_HOME to an NDK r30 directory" >&2; exit 1; }; }
 
+# The vcpkg root the Quest android presets read (src/quest/CMakePresets.json: $env{VCPKG_ROOT}, inherited by every android preset).
+# VCPKG_ROOT, when set, is that checkout (an override, as ANDROID_NDK_HOME is for the NDK); unset, it is this checkout's own
+# android root (build/vcpkg-root-android, its own root for the same reason as vcpkg-root-quest-host, #1408), fetched at the pin by
+# tools/vcpkg_root.sh (J1771). The configure recipes export it for their own command only.
+[private]
+_quest-vcpkg-root:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "${VCPKG_ROOT:-}" ]; then
+        printf '%s\n' "$VCPKG_ROOT"
+    else
+        "{{ justfile_directory() }}/tools/vcpkg_root.sh" vcpkg-root-android
+    fi
+
 # Configure the Android arm64-v8a build (NDK r30, API 26, static libc++)
 configure-android: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
     ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
     export ANDROID_NDK_HOME="$ndk"
+    vcpkg="$(just _quest-vcpkg-root)"
+    export VCPKG_ROOT="$vcpkg"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64
 
@@ -228,6 +244,8 @@ build-android-observe: _build-guard _require-ndk go-tools
     set -euo pipefail
     ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
     export ANDROID_NDK_HOME="$ndk"
+    vcpkg="$(just _quest-vcpkg-root)"
+    export VCPKG_ROOT="$vcpkg"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-observe)
     {{ gate }} cmake --build build/android-observe -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
@@ -663,7 +681,7 @@ package-dev store_apk=env("NEVR_STORE_APK"): go-tools
     echo "package-dev: LOCAL build of ${commit:0:7}: it stamps a DEVELOPMENT version, not a release (a release is a vX.Y.Z tag built by CI)" >&2
     out="build/package-dev/${commit:0:7}"
     # Windows DLL: its own build tree (build/mingw-dev).
-    # (The MinGW build uses this checkout's own vcpkg root; the Quest preset below needs VCPKG_ROOT.)
+    # (The MinGW build uses this checkout's own vcpkg root; the Quest preset below takes its root from _quest-vcpkg-root.)
     (
         unset VCPKG_ROOT
         just preset=mingw-dev _vcpkg-mingw
@@ -696,6 +714,8 @@ _quest-apk store_apk: _build-guard _require-ndk go-tools
     set -euo pipefail
     ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
     export ANDROID_NDK_HOME="$ndk"
+    vcpkg="$(just _quest-vcpkg-root)"
+    export VCPKG_ROOT="$vcpkg"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-dev)
     {{ gate }} cmake --build build/android-dev -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
@@ -4762,13 +4782,15 @@ verify-sign file:
 
 # --- Internal ---
 
-# Fail unless the vcpkg checkout at $VCPKG_ROOT is on the revision CI builds (.vcpkg-commit). Bumping that file is a
+# Fail unless the vcpkg checkout the Quest configure uses (VCPKG_ROOT, or the one tools/vcpkg_root.sh fetches at the pin when it is
+# unset: the helper then makes the pinned clone, so only the libCrypt32 check below can fail; a failed fetch stops the recipe) is on the revision
+# CI builds (.vcpkg-commit). Bumping that file is a
 # deliberate dependency upgrade: the vcpkg ports, and so the library versions, change with it.
 vcpkg-pin-check:
     #!/usr/bin/env bash
     set -euo pipefail
     want=$(tr -d '[:space:]' < "{{ justfile_directory() }}/.vcpkg-commit")
-    vcpkg_root="${VCPKG_ROOT:?vcpkg-pin-check: VCPKG_ROOT is not set; point it at a vcpkg checkout (https://github.com/microsoft/vcpkg)}"
+    vcpkg_root="$(just _quest-vcpkg-root)"
     have=$(git -C "$vcpkg_root" rev-parse HEAD)
     if [ "$have" != "$want" ]; then
         echo "vcpkg-pin-check: FAIL — $vcpkg_root is at $have, CI builds $want (.vcpkg-commit)." >&2

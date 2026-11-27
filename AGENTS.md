@@ -372,7 +372,7 @@ Set these in the shell, never as arguments (a passphrase on the command line sho
 
 ```sh
 export ANDROID_NDK_HOME=<NDK r30 directory>            # the one that holds toolchains/llvm (tools/ndk.pin; `just toolchain-ndk` installs it)
-export VCPKG_ROOT=<vcpkg checkout>
+export VCPKG_ROOT=<vcpkg checkout>                   # optional: unset, the Quest configure fetches the pinned vcpkg (tools/vcpkg_root.sh, J1771)
 export NEVR_STORE_APK=<unmodified store APK>         # release-quest-reference-apk takes NEVR_QUEST_REFERENCE_APK, the reference build (#1994)
 export NEVR_QUEST_KEYSTORE=<the persistent keystore file>
 export NEVR_QUEST_KEYSTORE_PASS=<its store passphrase>

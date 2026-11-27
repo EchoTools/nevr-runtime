@@ -31,7 +31,7 @@ The variant. Every release also gets an unlisted second APK, nevr-runtime-<tag>-
 from the release's own loader asset and stamped with the variant word `q15t` (docs/adr/0040 rule 1), which turns the combat area
 on (docs/adr/0046 rule 5), and published beside the main APK. It carries no plugin library: every combat module is the
 sentinel's own. `just release-quest-variant-apk` repacks the store game in the tag's worktree.
-The repack needs an Android NDK (ANDROID_NDK_HOME) and a vcpkg checkout (VCPKG_ROOT) because the variant_configure step runs
+The repack needs an Android NDK (ANDROID_NDK_HOME) and a vcpkg checkout (VCPKG_ROOT, or the pinned one `just configure-android` fetches when it is unset) because the variant_configure step runs
 `just configure-android` (justfile: `configure-android: _build-guard _require-ndk`), whose arm64-android ports of
 src/quest/vcpkg.json hold the nlohmann/json headers the repack's libr15 patcher is built with (the `json_trees` list in
 `android-repack-apk`); it also needs config/public-defaults.env in the checkout the timer runs from. A run that lacks one is
@@ -74,8 +74,8 @@ nothing else; only the failures after the newest one count toward the three. The
 variant_publish, and the GitHub token only to publish_apk and the dispatch: every other command gets an environment without them. The environment is
 the R2 credential (R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY), NEVR_RCLONE_REMOTE, RELEASE_PUBLIC_BASE,
 NEVR_QUEST_REFERENCE_APK (the reference build `just release-quest-reference-apk` repacks, #1994), NEVR_STORE_APK (the store APK the variant is
-repacked from, a file), ANDROID_NDK_HOME and VCPKG_ROOT (the Quest
-build); a missing one, an ANDROID_NDK_HOME that is not the pinned NDK r30 (its source.properties says another revision), a VCPKG_ROOT that is not a vcpkg checkout, and a checkout without
+repacked from, a file), ANDROID_NDK_HOME (the Quest
+build; VCPKG_ROOT is optional); a missing one, an ANDROID_NDK_HOME that is not the pinned NDK r30 (its source.properties says another revision), a VCPKG_ROOT that is set and is not a vcpkg checkout, and a checkout without
 config/public-defaults.env are refusals that name it. Nothing written is masked.
 """
 
@@ -105,10 +105,11 @@ from release_preflight import commit_of, parse_ls_remote  # noqa: E402 - the pre
 # NEVR_QUEST_REFERENCE_APK is the reference build the release APK is repacked from (`just release-quest-reference-apk`, #1994).
 # NEVR_STORE_APK is the store APK the variant is repacked from (`just release-quest-variant-apk`); it is read after the main release
 # is published, so a run without it is refused before that, as for the build inputs below.
-# ANDROID_NDK_HOME and VCPKG_ROOT are the inputs of the variant's configure step (`just configure-android`, which the repack's libr15
-# patcher build reads its nlohmann/json headers from): a run without them is refused before the main release is published, not after.
+# ANDROID_NDK_HOME is the input of the variant's configure step (`just configure-android`, which the repack's libr15
+# patcher build reads its nlohmann/json headers from): a run without ANDROID_NDK_HOME is refused before the main release is published, not after. VCPKG_ROOT is not an input here:
+# when it is unset, `just configure-android` fetches the pinned vcpkg itself (tools/vcpkg_root.sh, J1771).
 REQUIRED_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "RELEASE_PUBLIC_BASE",
-                "NEVR_RCLONE_REMOTE", "QUEST_RELEASE_SIGNER_REPO", "NEVR_QUEST_REFERENCE_APK", "NEVR_STORE_APK", "ANDROID_NDK_HOME", "VCPKG_ROOT")
+                "NEVR_RCLONE_REMOTE", "QUEST_RELEASE_SIGNER_REPO", "NEVR_QUEST_REFERENCE_APK", "NEVR_STORE_APK", "ANDROID_NDK_HOME")
 SECRET_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "NEVR_RCLONE_REMOTE")
 # What a set ANDROID_NDK_HOME / VCPKG_ROOT must hold for the Quest build to find it (src/quest/CMakePresets.json, the justfile's recipes).
 def read_pin_values(path: pathlib.Path) -> dict[str, str]:

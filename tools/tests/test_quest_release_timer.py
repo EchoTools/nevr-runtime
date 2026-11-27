@@ -2608,12 +2608,19 @@ class BuildInputs(TimerCase):
         return err.getvalue(), self.events()[1]
 
     def test_each_unset_build_variable_is_named(self) -> None:
-        for name in ("ANDROID_NDK_HOME", "VCPKG_ROOT"):
+        for name in ("ANDROID_NDK_HOME",):
             with self.subTest(name=name):
                 self.log.unlink(missing_ok=True)
                 stderr, record = self.refused({k: v for k, v in self.env.items() if k != name})
                 self.assertIn(f"refused: set {name}", stderr)
                 self.assertEqual((record["missing"], record["part"]), ([name], "main"))
+
+    def test_an_unset_vcpkg_root_is_not_refused_the_configure_resolves_it(self) -> None:
+        self.log.unlink(missing_ok=True)
+        fake = Fake(self.root)
+        env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
+        self.assertEqual(self.run_timer(fake, env=env), 0)
+        self.assertIn("variant_build", fake.steps())
 
     def test_an_empty_build_variable_is_unset(self) -> None:
         stderr, record = self.refused({**self.env, "ANDROID_NDK_HOME": ""})
@@ -2690,7 +2697,7 @@ class BuildInputs(TimerCase):
         self.assertEqual(timer.build_input_problems(self.env), [])
 
     def test_a_refusal_is_not_counted_toward_the_three_tries(self) -> None:
-        env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
+        env = {k: v for k, v in self.env.items() if k != "NEVR_STORE_APK"}
         for _ in range(4):
             self.assertEqual(self.run_timer(Fake(self.root), env=env), 1)
         self.assertEqual([e for e in self.events() if e["event"] == "failed"], [])
