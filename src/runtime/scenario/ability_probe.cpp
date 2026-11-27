@@ -153,23 +153,29 @@ void EquipmentHook(void* component, const void* smsg) {
 }  // namespace
 
 void Install() {
-  if (!g_isServer) {
-    Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] ability probe: client, nothing hooked (op ability_activate sends a use)");
-    return;
-  }
-  g_slotOf = reinterpret_cast<SlotOfFn>(Checked(kPcTargets.slotOfActor, nevr_peer_message::kPcSlotOfActorPrologue, "slot lookup"));
+  // The equipment update probe runs on the client too (#2875, brief 20 U5): the client's own line is the stock value a run with
+  // the veil group off reads, since the release line writes no selection line then. The server-only probes stay on the server:
+  // the slot lookup and the AbilityActivateCB probe read server state.
+  constexpr int kClientHooks = 1;  // the equipment update probe
+  constexpr int kServerHooks = 2;  // the equipment update probe and the AbilityActivateCB probe
   int hooked = 0;
-  if (void* fn = Checked(kPcTargets.abilityActivateCallback, nevr_peer_message::kPcAbilityActivateCallbackPrologue,
-                         "AbilityActivateCB")) {
-    g_activateOriginal = reinterpret_cast<CallbackFn>(fn);
-    if (PatchDetour(&g_activateOriginal, reinterpret_cast<PVOID>(&ActivateHook), "scenario AbilityActivateCB probe")) ++hooked;
+  int wanted = kClientHooks;
+  if (g_isServer) {
+    g_slotOf = reinterpret_cast<SlotOfFn>(Checked(kPcTargets.slotOfActor, nevr_peer_message::kPcSlotOfActorPrologue, "slot lookup"));
+    wanted = kServerHooks;
+    if (void* fn = Checked(kPcTargets.abilityActivateCallback, nevr_peer_message::kPcAbilityActivateCallbackPrologue,
+                           "AbilityActivateCB")) {
+      g_activateOriginal = reinterpret_cast<CallbackFn>(fn);
+      if (PatchDetour(&g_activateOriginal, reinterpret_cast<PVOID>(&ActivateHook), "scenario AbilityActivateCB probe")) ++hooked;
+    }
   }
   if (void* fn = Checked(kPcTargets.receiveEquipmentUpdate, nevr_peer_message::kPcReceiveEquipmentUpdatePrologue,
                          "ReceivePlayerEquipmentUpdate")) {
     g_equipmentOriginal = reinterpret_cast<ReceiveEquipmentFn>(fn);
     if (PatchDetour(&g_equipmentOriginal, reinterpret_cast<PVOID>(&EquipmentHook), "scenario equipment update probe")) ++hooked;
   }
-  Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] ability probe: server, %d of 2 read-only hooks installed", hooked);
+  Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] ability probe: %s, %d of %d read-only hooks installed",
+      g_isServer ? "server" : "client", hooked, wanted);
 }
 
 std::string SendActivateForTest(bool active) {
