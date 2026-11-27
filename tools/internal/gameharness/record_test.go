@@ -128,11 +128,9 @@ func TestARecordThatFailsMidRunStopsTheLaterStepsButWritesTheSignInBack(t *testi
 	if skipped["sign-in out"] || skipped["record"] {
 		t.Error("the steps that put things back were skipped")
 	}
-	if len(f.runner.cmds) > 1 {
-		for _, c := range f.runner.cmds {
-			if c.Name == "systemd-run" {
-				t.Errorf("the scope command ran: %v", c)
-			}
+	for _, c := range f.runner.started {
+		if c.Name == "systemd-run" {
+			t.Errorf("the scope command ran: %v", c)
 		}
 	}
 	if b, _ := os.ReadFile(f.cfg.SavedSignIn); string(b) != "saved sign-in v1" {
@@ -265,7 +263,7 @@ func TestACommandWhoseStartRecordFailsIsNotRunInAStepThatStartsThings(t *testing
 	if res.FailedStep != "scope and display" || !strings.Contains(res.Steps[scopeStep].Error, "not started") {
 		t.Fatalf("%+v", res)
 	}
-	for _, c := range f.runner.cmds {
+	for _, c := range f.runner.started {
 		if c.Name == "systemd-run" {
 			t.Errorf("the game was started although its start record failed: %s", c.String())
 		}
@@ -304,7 +302,7 @@ func TestARecordFailureInALaterStepDoesNotReplaceTheStepThatFailed(t *testing.T)
 	}
 	f.runner.events = nil
 	res := f.execute()
-	if res.FailedStep != "scope and display" || res.RecordError != "disk full" {
+	if res.FailedStep != stopStepName || res.RecordError != "disk full" {
 		t.Fatalf("FailedStep %q RecordError %q", res.FailedStep, res.RecordError)
 	}
 }

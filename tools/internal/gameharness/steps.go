@@ -172,30 +172,45 @@ func (c Config) ScopeCommand() Cmd {
 	return Cmd{Name: "systemd-run", Args: append([]string{"--user", "--scope", "--slice=" + liveSlice, "sudo", "-n", "-u", c.RunAs}, inner...)}
 }
 
-// 5. Scope and display: an Xvfb on the display when none runs, then the launcher in its scope. One game at a time is the launcher's lock.
+// 5. Scope and display: an Xvfb on the display when none runs, then the launcher started in its scope and left running, so the
+// scenario step drives the game while it runs; the stop step ends it. One game at a time is the launcher's lock.
 func (r *run) scope() error {
 	exit, _, err := r.command(Cmd{Name: "pgrep", Args: []string{"-f", "Xvfb " + regexp.QuoteMeta(r.cfg.Display) + "( |$)"}})
 	if err != nil {
 		return failf("looking for the display server: %v", err)
 	}
 	if exit != 0 {
-		c := Cmd{Name: "Xvfb", Args: []string{r.cfg.Display, "-screen", "0", xvfbScreen}}
-		r.cur.Commands = append(r.cur.Commands, c.String())
-		if r.emit(Event{Step: r.cur.Name, Phase: PhaseStart, Command: c.String()}) {
-			return r.refused(c.String())
-		}
-		if err := r.cfg.Runner.Start(c); err != nil {
+		p, err := r.start(Cmd{Name: "Xvfb", Args: []string{r.cfg.Display, "-screen", "0", xvfbScreen}})
+		if err != nil {
 			return failf("starting the display server: %v", err)
 		}
+		r.display = p
 	}
-	exit, out, err := r.command(r.cfg.ScopeCommand())
+	p, err := r.start(r.cfg.ScopeCommand())
 	if err != nil {
 		return failf("starting the game's scope: %v", err)
 	}
-	if exit != 0 {
-		return failf("the launcher exit %d: %s", exit, strings.TrimSpace(out))
-	}
+	r.launcher = p
 	return nil
+}
+
+// start starts one process through the Runner and leaves it running, logging it before it starts and recording it on the step. A
+// process whose start cannot be recorded is not started.
+func (r *run) start(c Cmd) (Proc, error) {
+	line := c.String()
+	r.cur.Commands = append(r.cur.Commands, line)
+	if r.emit(Event{Step: r.cur.Name, Phase: PhaseStart, Command: line}) {
+		return nil, r.refused(line)
+	}
+	p, err := r.cfg.Runner.Start(c)
+	e := Event{Step: r.cur.Name, Phase: PhaseEnd, Command: line}
+	if err != nil {
+		e.Err = err.Error()
+	} else {
+		e.Detail = fmt.Sprintf("started pid %d", p.Pid())
+	}
+	r.emit(e)
+	return p, err
 }
 
 // 6. Record: the run's main log and the game's r14logs copied out of the copy before anything is removed.

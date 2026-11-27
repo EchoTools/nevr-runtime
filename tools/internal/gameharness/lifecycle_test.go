@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // Counts and sizes a test names.
@@ -19,14 +21,16 @@ const (
 	fixtureUID       = 4242
 	runCopyFailed    = 1
 	launcherFailed   = 3
-	stepCount        = 9
+	stepCount        = 10
+	signalledExit    = -1
 	plentyOfSpace    = 1 << 40
 	scopeFlagCount   = 3
 	copyStep         = 1
 	prefixStep       = 2
-	signInOutStep    = 7
+	signInOutStep    = 8
 	signInStep       = 3
 	scopeStep        = 4
+	stopStep         = 6
 )
 
 // Modes of the files a test makes.
@@ -38,41 +42,45 @@ const (
 )
 
 // fakeRunner is a Runner that starts nothing: it records each command, answers by name, and lets a handler stand in for the
-// game's effects.
+// game's effects. A started process is a fakeProc; the launcher's is launcherProc when a test sets one.
 type fakeRunner struct {
-	t         *testing.T
-	cmds      []Cmd
-	started   []Cmd
-	pgrepExit int
-	runCopy   func(Cmd) (int, string)
-	scope     func(Cmd) (int, string)
-	events    *[]Event
-	errOn     string // a command name whose Run returns an error
+	t            *testing.T
+	cmds         []Cmd
+	started      []Cmd
+	procs        []*fakeProc
+	pgrepExit    int
+	pkillExit    int
+	runCopy      func(Cmd) (int, string)
+	scope        func(Cmd) (int, string) // the launcher's effects when it starts; its exit is the launcher's exit code
+	launcherProc *fakeProc
+	order        *[]string // when set, each start, wait and signal is appended, beside the run's events
+	events       *[]Event
+	errOn        string // a command name whose Run or Start returns an error
 }
 
-func (f *fakeRunner) Run(c Cmd) (int, string, error) {
-	f.cmds = append(f.cmds, c)
+func (f *fakeRunner) checkStartEvent(c Cmd) {
 	if f.events != nil {
 		last := (*f.events)[len(*f.events)-1]
 		if last.Phase != PhaseStart || last.Command != c.String() {
 			f.t.Errorf("command %q reached the Runner with no start event before it (last event %+v)", c.String(), last)
 		}
 	}
+}
+
+func (f *fakeRunner) Run(c Cmd) (int, string, error) {
+	f.cmds = append(f.cmds, c)
+	f.checkStartEvent(c)
 	if f.errOn != "" && c.Name == f.errOn {
 		return 0, "", errors.New("could not start " + c.Name)
 	}
 	switch {
 	case c.Name == "pgrep":
 		return f.pgrepExit, "", nil
+	case c.Name == "pkill":
+		return f.pkillExit, "", nil
 	case strings.HasSuffix(c.Name, "run-copy") || (len(c.Args) > 0 && strings.Contains(c.String(), " -copy ")):
 		if f.runCopy != nil {
 			exit, out := f.runCopy(c)
-			return exit, out, nil
-		}
-		return 0, "", nil
-	case c.Name == "systemd-run":
-		if f.scope != nil {
-			exit, out := f.scope(c)
 			return exit, out, nil
 		}
 		return 0, "", nil
@@ -81,10 +89,90 @@ func (f *fakeRunner) Run(c Cmd) (int, string, error) {
 	return 0, "", nil
 }
 
-func (f *fakeRunner) Start(c Cmd) error {
+func (f *fakeRunner) Start(c Cmd) (Proc, error) {
 	f.started = append(f.started, c)
+	f.checkStartEvent(c)
+	if f.order != nil {
+		*f.order = append(*f.order, "start "+c.Name)
+	}
+	if f.errOn != "" && c.Name == f.errOn {
+		return nil, errors.New("could not start " + c.Name)
+	}
+	p := &fakeProc{name: c.Name, pid: len(f.started), exitsOnWait: termWait, order: f.order}
+	if c.Name == "systemd-run" {
+		p.exitsOnWait = launcherExitWait
+		if f.launcherProc != nil {
+			f.launcherProc.name, f.launcherProc.pid, f.launcherProc.order = c.Name, p.pid, f.order
+			p = f.launcherProc
+		}
+		if f.scope != nil {
+			p.exit, _ = f.scope(c)
+		}
+	}
+	f.procs = append(f.procs, p)
+	return p, nil
+}
+
+// launcher is the launcher's fakeProc, or nil when none started.
+func (f *fakeRunner) launcher() *fakeProc {
+	for _, p := range f.procs {
+		if p.name == "systemd-run" {
+			return p
+		}
+	}
 	return nil
 }
+
+// fakeProc is a started process that records what it was asked. It exits when a Wait asks for exitsOnWait (a zero exitsOnWait
+// never exits by itself), or on the signal diesOn, or on SIGKILL.
+type fakeProc struct {
+	name        string
+	pid         int
+	exit        int
+	exited      bool
+	exitsOnWait time.Duration
+	diesOn      os.Signal
+	waits       []time.Duration
+	signals     []os.Signal
+	signalErr   error
+	waitErr     error
+	waitErrLate error // returned by every Wait after the first signal
+	unkillable  bool  // SIGKILL does not end it
+	order       *[]string
+}
+
+func (p *fakeProc) Wait(d time.Duration) (int, bool, error) {
+	p.waits = append(p.waits, d)
+	if p.order != nil {
+		*p.order = append(*p.order, fmt.Sprintf("wait %s %s", p.name, d))
+	}
+	if p.waitErr != nil {
+		return 0, false, p.waitErr
+	}
+	if p.waitErrLate != nil && len(p.signals) > 0 {
+		return 0, false, p.waitErrLate
+	}
+	if p.exitsOnWait != 0 && d == p.exitsOnWait {
+		p.exited = true
+	}
+	return p.exit, p.exited, nil
+}
+
+func (p *fakeProc) Signal(sig os.Signal) error {
+	p.signals = append(p.signals, sig)
+	if p.order != nil {
+		*p.order = append(*p.order, fmt.Sprintf("signal %s %s", p.name, sig))
+	}
+	if p.signalErr != nil {
+		return p.signalErr
+	}
+	if (sig == syscall.SIGKILL && !p.unkillable) || (p.diesOn != nil && sig == p.diesOn) {
+		p.exited, p.exit = true, signalledExit
+	}
+	return nil
+}
+
+func (p *fakeProc) Pid() int { return p.pid }
 
 // fixture is a fake install, a prefix template, a saved sign-in and a run directory under one temporary work root.
 type fixture struct {
@@ -218,13 +306,13 @@ func stepNames(r Result) []string {
 	return out
 }
 
-func TestAGreenRunRunsTheNineStepsInOrderAndLogsEachCommandBeforeItRuns(t *testing.T) {
+func TestAGreenRunRunsTheTenStepsInOrderAndLogsEachCommandBeforeItRuns(t *testing.T) {
 	f := newFixture(t)
 	res := f.execute()
 	if res.Verdict != VerdictGreen || res.FailedStep != "" {
 		t.Fatalf("verdict %q failed step %q: %+v", res.Verdict, res.FailedStep, res.Steps)
 	}
-	want := []string{"source", "copy", "prefix", "sign-in in", "scope and display", "scenario", "record", "sign-in out", "end"}
+	want := []string{"source", "copy", "prefix", "sign-in in", "scope and display", "scenario", "stop the game", "record", "sign-in out", "end"}
 	if got := stepNames(res); strings.Join(got, ",") != strings.Join(want, ",") || len(res.Steps) != stepCount {
 		t.Fatalf("steps = %v, want %v", got, want)
 	}
@@ -476,7 +564,7 @@ func TestAFailedWriteBackFailsTheRunAndKeepsThePerRunFileNamed(t *testing.T) {
 	}
 }
 
-func TestAFailedLauncherIsRedAtTheScopeStepAndTheRecordAndTheSignInBackStillRun(t *testing.T) {
+func TestAFailedLauncherIsRedAtTheStopStepAndTheRecordAndTheSignInBackStillRun(t *testing.T) {
 	f := newFixture(t)
 	inner := f.runner.scope
 	f.runner.scope = func(c Cmd) (int, string) {
@@ -484,7 +572,7 @@ func TestAFailedLauncherIsRedAtTheScopeStepAndTheRecordAndTheSignInBackStillRun(
 		return launcherFailed, "ABORT: a run holds the lock\n"
 	}
 	res := f.execute()
-	if res.Verdict != VerdictRed || res.FailedStep != "scope and display" {
+	if res.Verdict != VerdictRed || res.FailedStep != stopStepName || !strings.Contains(res.Steps[stopStep].Error, "the launcher exit 3") {
 		t.Fatalf("%+v", res)
 	}
 	for _, s := range res.Steps {
@@ -537,13 +625,13 @@ func TestTheScopeCommandForTheAccountItselfAndForAnotherSessionsSudo(t *testing.
 func TestTheDisplayServerStartsOnlyWhenNoneRuns(t *testing.T) {
 	f := newFixture(t)
 	f.execute()
-	if len(f.runner.started) != 0 {
+	if len(f.runner.started) != 1 || f.runner.started[0].Name != "systemd-run" {
 		t.Errorf("Xvfb started with one running: %v", f.runner.started)
 	}
 	g := newFixture(t)
 	g.runner.pgrepExit = 1
 	g.execute()
-	if len(g.runner.started) != 1 || g.runner.started[0].Name != "Xvfb" || g.runner.started[0].Args[0] != ":101" {
+	if len(g.runner.started) != 1+1 || g.runner.started[0].Name != "Xvfb" || g.runner.started[0].Args[0] != ":101" {
 		t.Errorf("started = %v", g.runner.started)
 	}
 }
@@ -625,7 +713,7 @@ func TestTheFirstFailedStepIsTheOneNamedEvenWhenALaterOneFailsToo(t *testing.T) 
 		return launcherFailed, "no\n"
 	}
 	res := f.execute()
-	if res.FailedStep != "scope and display" {
+	if res.FailedStep != stopStepName {
 		t.Fatalf("FailedStep = %q, want the first failure", res.FailedStep)
 	}
 	if res.Steps[signInOutStep].OK {

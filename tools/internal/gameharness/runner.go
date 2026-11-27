@@ -2,7 +2,9 @@ package gameharness
 
 import (
 	"fmt"
+	"os"
 	"strings"
+	"time"
 )
 
 // Cmd is one process a run starts.
@@ -22,10 +24,20 @@ func (c Cmd) String() string {
 }
 
 // Runner starts processes. Run waits for the process and returns its exit code and combined output; a non-zero exit is not an
-// error, a process that could not be started is. Start leaves the process running (a display server).
+// error, a process that could not be started is. Start leaves the process running (a display server, the game's launcher) and
+// returns its handle.
 type Runner interface {
 	Run(c Cmd) (exit int, output string, err error)
-	Start(c Cmd) error
+	Start(c Cmd) (Proc, error)
+}
+
+// Proc is a process Start left running, in a process group of its own.
+type Proc interface {
+	// Wait waits at most d for the process to exit; exited is false when d passed first. A zero d only asks.
+	Wait(d time.Duration) (exit int, exited bool, err error)
+	// Signal sends sig to the process's group, so what the process started is signalled with it.
+	Signal(sig os.Signal) error
+	Pid() int
 }
 
 // Event is one line of a run's own log: a step or a command about to run (Phase start) or finished (Phase end).

@@ -14,17 +14,16 @@ import (
 
 // Values of the scenario step tests.
 const (
-	scenarioStep    = 5
-	twoOutcomes     = 2
-	olderBy         = time.Hour
-	closeWait       = 2 * time.Second
-	readyMarker     = "lobby ready marker"
-	gameUser        = "u"
-	noSuchLine      = "this line never appears"
-	stoppedLogLine  = `{"tag":"NEVR.HOST","event":"game_stop","reason":"runtime_absent"}`
-	stopTagLogLine  = `{"tag":"NEVR.STOP","event":"stop","stopped":true}`
-	recordFull      = "record full"
-	pgrepGameAnswer = "pgrep -f echovr.exe"
+	scenarioStep   = 5
+	twoOutcomes    = 2
+	olderBy        = time.Hour
+	closeWait      = 2 * time.Second
+	readyMarker    = "lobby ready marker"
+	gameUser       = "u"
+	noSuchLine     = "this line never appears"
+	stoppedLogLine = `{"tag":"NEVR.HOST","event":"game_stop","reason":"runtime_absent"}`
+	stopTagLogLine = `{"tag":"NEVR.STOP","event":"stop","stopped":true}`
+	recordFull     = "record full"
 )
 
 // logDirOf is the copy's nevr root logs folder of the fixture's Wine user.
@@ -93,8 +92,11 @@ func TestAScenarioRunsAgainstTheCopysNewestMainLogAndItsEndpointAndTheOutcomesAr
 		t.Errorf("the wait did not read the newest main log: %+v", res.Outcomes[0])
 	}
 	s := res.Steps[scenarioStep]
-	if s.Name != scenarioStepName || !s.OK || strings.Join(s.Commands, ",") != pgrepGameAnswer {
-		t.Errorf("the scenario step %+v, want OK with the one liveness check %q", s, pgrepGameAnswer)
+	if s.Name != scenarioStepName || !s.OK || len(s.Commands) != 0 {
+		t.Errorf("the scenario step %+v, want OK and no command of its own", s)
+	}
+	if l := f.runner.launcher(); l == nil || len(l.waits) == 0 || l.waits[0] != 0 {
+		t.Errorf("the scenario did not ask the launcher whether the game runs: %+v", l)
 	}
 	sawCommand := false
 	for _, e := range f.events {
@@ -145,7 +147,7 @@ func TestARunWithoutAScenarioHasAScenarioStepThatDoesNothing(t *testing.T) {
 
 func TestAScenarioWaitEndsWhenTheGameIsGone(t *testing.T) {
 	f := newFixture(t)
-	f.runner.pgrepExit = 1 // no echovr.exe (and no Xvfb, which the fake starts without starting anything)
+	f.runner.launcherProc = &fakeProc{exited: true} // the launcher has exited: the game it ran is gone
 	gameWrites(f, "old\n", "the game wrote and left\n")
 	f.cfg.Scenario = scenarioOf(t, "name: t\nsteps:\n  - name: forever\n    wait_log: {pattern: '"+noSuchLine+"'}\n")
 	res := f.execute()

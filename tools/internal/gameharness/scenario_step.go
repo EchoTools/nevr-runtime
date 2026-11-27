@@ -15,7 +15,7 @@ import (
 const (
 	// runLogGlob is the main log of a run (docs/standards/logging.md Rule 17: <nevr root>\logs\nevr-<UTC time>.jsonl).
 	runLogGlob = "nevr-*.jsonl"
-	// gameProcess is the process pgrep looks for to tell that the game still runs.
+	// gameProcess is the game's process, which the stop step kills when it outlives its launcher.
 	gameProcess = "echovr.exe"
 	// stopTag and stopEvent mark a stop the host made: the NEVR.STOP line, and the game_stop record the host writes into the main
 	// log with the same facts (docs/standards/logging.md, "The NEVR.STOP line"; src/runtime/host/runtime_load.cpp EmitStopDiagnostic).
@@ -67,11 +67,11 @@ func hostHalted(console Console) func() string {
 	}
 }
 
-// gameAlive asks the Runner, through the run's record, whether an echovr.exe process exists: pgrep's exit 0 means it does. A pgrep
-// that cannot start, or whose record cannot be written, is not taken as a running game, so the wait ends.
+// gameAlive reports that the launcher the scope step started has not exited (run_scenario.py alive(): launcher.poll() is None). The
+// launcher outlives the game it starts and stops, and an echovr.exe that is not up yet is not a game that is gone.
 func (r *run) gameAlive() bool {
-	exit, _, err := r.command(Cmd{Name: "pgrep", Args: []string{"-f", gameProcess}})
-	return err == nil && exit == 0
+	_, exited, err := r.launcher.Wait(0)
+	return err == nil && !exited
 }
 
 // scenario runs the Config's scenario, when there is one, and keeps each step's outcome in the result.

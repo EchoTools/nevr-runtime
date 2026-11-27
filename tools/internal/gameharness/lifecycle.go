@@ -86,6 +86,8 @@ type run struct {
 	res      Result
 	signedIn bool // the per-run sign-in exists
 	cur      *StepResult
+	launcher Proc // the game's launcher the scope step started, else nil
+	display  Proc // the display server this run started, else nil
 }
 
 type step struct {
@@ -167,6 +169,7 @@ func Execute(cfg Config) (Result, error) {
 		{name: "sign-in in", do: (*run).signInIn},
 		{name: "scope and display", do: (*run).scope},
 		{name: scenarioStepName, do: (*run).scenario},
+		{name: stopStepName, always: true, do: (*run).stopGame},
 		{name: "record", always: true, do: (*run).record},
 		{name: "sign-in out", always: true, do: (*run).signInOut},
 		{name: "end", always: true, do: (*run).end},
