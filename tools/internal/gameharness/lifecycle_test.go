@@ -2,6 +2,7 @@ package gameharness
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -46,6 +47,7 @@ type fakeRunner struct {
 	runCopy   func(Cmd) (int, string)
 	scope     func(Cmd) (int, string)
 	events    *[]Event
+	errOn     string // a command name whose Run returns an error
 }
 
 func (f *fakeRunner) Run(c Cmd) (int, string, error) {
@@ -55,6 +57,9 @@ func (f *fakeRunner) Run(c Cmd) (int, string, error) {
 		if last.Phase != PhaseStart || last.Command != c.String() {
 			f.t.Errorf("command %q reached the Runner with no start event before it (last event %+v)", c.String(), last)
 		}
+	}
+	if f.errOn != "" && c.Name == f.errOn {
+		return 0, "", errors.New("could not start " + c.Name)
 	}
 	switch {
 	case c.Name == "pgrep":
@@ -150,7 +155,7 @@ func newFixture(t *testing.T) *fixture {
 		RunCopy: []string{"go", "-C", "tools", "run", "./cmd/run-copy"}, Display: ":101", UID: fixtureUID, LaunchLock: filepath.Join(work, "game-run.lock"),
 		Runner: f.runner, FreeBytes: func(string) (uint64, error) { return plentyOfSpace, nil },
 	}
-	f.cfg.Log = func(e Event) { f.events = append(f.events, e) }
+	f.cfg.Log = func(e Event) error { f.events = append(f.events, e); return nil }
 	f.runner.runCopy = func(Cmd) (int, string) {
 		return 0, "leaves-copy: echovr/.wineprefix/dosdevices/z: -> /\n"
 	}
@@ -776,11 +781,12 @@ func TestMakeSafeRefusesToMoveThroughALinkThatLeavesTheCopy(t *testing.T) {
 func TestASignInInThatFailsLeavesTheSavedSignInAsItWas(t *testing.T) {
 	f := newFixture(t)
 	inner := f.cfg.Log
-	f.cfg.Log = func(e Event) {
-		inner(e)
+	f.cfg.Log = func(e Event) error {
+		err := inner(e)
 		if e.Step == "sign-in in" && e.Phase == PhaseStart && e.Command == "" {
 			write(t, f.cfg.perRunSignIn(), "stale", signInMode) // a file already stands where the per-run sign-in goes
 		}
+		return err
 	}
 	res := f.execute()
 	if res.FailedStep != "sign-in in" {

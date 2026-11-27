@@ -49,7 +49,7 @@ type Config struct {
 	Runner         Runner
 	FreeBytes      func(path string) (uint64, error)
 	ReadFile       func(path string) ([]byte, error) // reads the saved sign-in back for the byte comparison; os.ReadFile when nil
-	Log            func(Event)
+	Log            func(Event) error                 // the run record: it is called before each step and command and after it; an error ends the run red (decision 3)
 }
 
 // CopyRoot is the directory that holds the run's copy of echovr/.
@@ -93,27 +93,46 @@ type step struct {
 	do     func(*run) error
 }
 
-func (r *run) logStep(name, phase, detail string) {
-	if r.cfg.Log != nil {
-		r.cfg.Log(Event{Step: name, Phase: phase, Detail: detail})
+// emit sends an event to the run record. The first record that cannot be written ends the run red at the step that was running
+// (ADR 0052 decision 3, ADR 0044 rule 13): the steps that put things back still run, and the later ones are skipped.
+func (r *run) emit(e Event) (failed bool) {
+	if r.cfg.Log == nil {
+		return false
 	}
+	err := r.cfg.Log(e)
+	if err != nil && r.res.RecordError == "" {
+		r.res.RecordError = err.Error()
+		if r.res.FailedStep == "" {
+			r.res.FailedStep = e.Step
+			r.res.Verdict = VerdictRed
+		}
+	}
+	return err != nil
+}
+
+// refused is the error of a command whose start could not be recorded: no command starts unrecorded. (The steps that put things
+// back run no command.)
+func (r *run) refused(command string) error {
+	return failf("not started, its record could not be written: %s", command)
+}
+
+func (r *run) logStep(name, phase, errText string) {
+	r.emit(Event{Step: name, Phase: phase, Err: errText})
 }
 
 // command runs one command through the Runner, logging it before and after, and records it on the step.
 func (r *run) command(c Cmd) (int, string, error) {
 	line := c.String()
 	r.cur.Commands = append(r.cur.Commands, line)
-	if r.cfg.Log != nil {
-		r.cfg.Log(Event{Step: r.cur.Name, Phase: PhaseStart, Command: line})
+	if r.emit(Event{Step: r.cur.Name, Phase: PhaseStart, Command: line}) {
+		return 0, "", r.refused(line)
 	}
 	exit, out, err := r.cfg.Runner.Run(c)
-	if r.cfg.Log != nil {
-		d := fmt.Sprintf("exit %d", exit)
-		if err != nil {
-			d = err.Error()
-		}
-		r.cfg.Log(Event{Step: r.cur.Name, Phase: PhaseEnd, Command: line, Detail: d})
+	e := Event{Step: r.cur.Name, Phase: PhaseEnd, Command: line, Detail: fmt.Sprintf("exit %d", exit)}
+	if err != nil {
+		e.Detail, e.Err = "", err.Error()
 	}
+	r.emit(e)
 	return exit, out, err
 }
 
@@ -153,13 +172,17 @@ func Execute(cfg Config) (Result, error) {
 	r.res.Verdict = VerdictGreen
 	for _, s := range steps {
 		sr := StepResult{Name: s.name}
-		runnable := r.res.FailedStep == "" || (s.always && r.signedIn) || (s.name == "end")
-		if !runnable {
+		if !r.mayRun(s) {
 			sr.Skipped = true
 			r.res.Steps = append(r.res.Steps, sr)
 			continue
 		}
 		r.logStep(s.name, PhaseStart, "")
+		if !r.mayRun(s) { // the run record failed on this very start: the step does not begin
+			sr.Skipped, sr.Error = true, "the run record could not be written: "+r.res.RecordError
+			r.res.Steps = append(r.res.Steps, sr)
+			continue
+		}
 		r.cur = &sr
 		err := r.guarded(s.do)
 		sr.OK = err == nil
@@ -174,6 +197,12 @@ func Execute(cfg Config) (Result, error) {
 		r.res.Steps = append(r.res.Steps, sr)
 	}
 	return r.res, nil
+}
+
+// mayRun reports whether a step may begin: nothing has failed, or it is a step that puts things back (once the sign-in is in), or
+// it is the end.
+func (r *run) mayRun(s step) bool {
+	return r.res.FailedStep == "" || (s.always && r.signedIn) || s.name == "end"
 }
 
 // guarded runs a step and turns a panic (a Runner that panics) into the step's error, so the steps that put things back still run.

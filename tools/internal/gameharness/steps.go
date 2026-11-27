@@ -181,8 +181,8 @@ func (r *run) scope() error {
 	if exit != 0 {
 		c := Cmd{Name: "Xvfb", Args: []string{r.cfg.Display, "-screen", "0", xvfbScreen}}
 		r.cur.Commands = append(r.cur.Commands, c.String())
-		if r.cfg.Log != nil {
-			r.cfg.Log(Event{Step: r.cur.Name, Phase: PhaseStart, Command: c.String()})
+		if r.emit(Event{Step: r.cur.Name, Phase: PhaseStart, Command: c.String()}) {
+			return r.refused(c.String())
 		}
 		if err := r.cfg.Runner.Start(c); err != nil {
 			return failf("starting the display server: %v", err)

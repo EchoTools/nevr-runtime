@@ -33,7 +33,8 @@ type Event struct {
 	Step    string
 	Phase   string // "start" or "end"
 	Command string // the command line when the event is about a command, else empty
-	Detail  string // an error, or what the step did
+	Detail  string // what happened that is not a failure: "exit 0"
+	Err     string // why it failed, else empty
 }
 
 // Phases of an Event.
@@ -69,6 +70,8 @@ type Result struct {
 	Moved      []Move       `json:"moved,omitempty"`
 	// SignInKept names the per-run sign-in file kept for a person when the write-back failed.
 	SignInKept string `json:"sign_in_kept,omitempty"`
+	// RecordError is the first error the run record returned; the run is red at the step that was running.
+	RecordError string `json:"record_error,omitempty"`
 }
 
 // Verdicts of a run.
