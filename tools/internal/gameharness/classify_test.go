@@ -3,6 +3,7 @@ package gameharness
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // consoleOf is a console whose NetGame line and last line carry the game's timestamps.
@@ -107,17 +108,54 @@ func TestTheScenarioStepsErrorSaysWhichKindOfTimeoutItWas(t *testing.T) {
 // runTwoRefusal is the bridge's line from run 2's console.
 const runTwoRefusal = "2026-11-27T13:09:40.694Z info [NEVR.WS] lobby session failure conn=2 code=6 reason=lobby_no_crossplay group=C67FA242-31D8-4CB1-937A-AD6763343E21 message_bytes=64 party_id=none party_size=0 party_leader=no last_request=find last_request_age_ms=402 request_outstanding=yes"
 
-func TestARefusalAfterTheLastStateChangeIsNamedBeforeAnyStallOrLoad(t *testing.T) {
-	console := "2026-11-27T13:01:00.000Z info [EVR] [NETGAME] NetGame switching state (from loading global, to lobby)\n" +
-		runTwoRefusal + "\n2026-11-27T13:09:41.000Z info [NEVR.PERF] frame\n"
-	if o := timedOut(t, console); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
+// runTwoConsole is run 2's console around its refusal: the client reached the lobby, the service refused its find, and the
+// client fell back to logged in.
+const runTwoConsole = "2026-11-27T13:09:39.477Z info [EVR] [NETGAME] NetGame switching state (from loading global, to lobby)\n" +
+	runTwoRefusal + "\n" +
+	"2026-11-27T13:09:40.783Z warn [EVR] [NSLOBBY] received lobby session failure\n" +
+	"2026-11-27T13:09:40.937Z info [EVR] [NETGAME] NetGame switching state (from lobby, to logged in)\n"
+
+// timedOutFrom is timedOut with the wait started at start on the engine's clock.
+func timedOutFrom(t *testing.T, console string, start time.Time) StepOutcome {
+	t.Helper()
+	f := newFakeEnv(console)
+	f.now = start
+	o, ok := runOne(t, f, stepOf(t, KindWaitLog, "{pattern: 'to in game', timeout: 0}"))
+	if ok || o.Result != StepFail {
+		t.Fatalf("the step did not fail: %+v", o)
+	}
+	return o
+}
+
+// beforeRunTwo is a wait start before run 2's refusal; afterRunTwo one after it.
+var (
+	beforeRunTwo = mustTime("2026-11-27T13:00:00Z")
+	afterRunTwo  = mustTime("2026-11-27T13:09:41Z")
+)
+
+func mustTime(text string) time.Time {
+	t, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func TestARefusalInTheWaitWithNoSuccessAfterItIsNamedBeforeAnyStallOrLoad(t *testing.T) {
+	if o := timedOutFrom(t, runTwoConsole, beforeRunTwo); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
 		t.Fatalf("%q", o.Classification)
 	}
 }
 
-func TestARefusalBeforeTheLastStateChangeIsNotNamed(t *testing.T) {
-	console := runTwoRefusal + "\n" + consoleOf("2026-11-27T13:10:00.000Z", "2026-11-27T13:10:10.000Z")
-	if o := timedOut(t, console); o.Classification != "budget exhausted while still loading (state loading level)" {
+func TestARefusalThatASuccessFollowsIsNotNamed(t *testing.T) {
+	console := runTwoConsole + "2026-11-27T13:09:45.000Z info [NEVR.WS] lobby session success conn=2 lobby=ABC group=DEF\n"
+	if o := timedOutFrom(t, console, beforeRunTwo); !strings.HasPrefix(o.Classification, "budget exhausted while still loading") {
+		t.Fatalf("%q", o.Classification)
+	}
+}
+
+func TestARefusalStampedBeforeTheWaitStartedIsNotCounted(t *testing.T) {
+	if o := timedOutFrom(t, runTwoConsole, afterRunTwo); !strings.HasPrefix(o.Classification, "budget exhausted while still loading") {
 		t.Fatalf("%q", o.Classification)
 	}
 }
@@ -126,7 +164,7 @@ func TestARefusalWithoutAParseableTimestampIsNotNamed(t *testing.T) {
 	console := consoleOf("2026-11-27T13:01:00.000Z", "2026-11-27T13:09:41.000Z") +
 		"2026-13-45T99:99:99.000Z info [NEVR.WS] lobby session failure conn=2 code=6 reason=lobby_no_crossplay\n" +
 		"[NEVR.WS] lobby session failure conn=2 code=8 reason=lobby_full\n2026-11-27T13:09:42.000Z info [NEVR.PERF] frame\n"
-	if o := timedOut(t, console); !strings.HasPrefix(o.Classification, "stalled since") {
+	if o := timedOutFrom(t, console, beforeRunTwo); !strings.HasPrefix(o.Classification, "stalled since") {
 		t.Fatalf("%q", o.Classification)
 	}
 }
