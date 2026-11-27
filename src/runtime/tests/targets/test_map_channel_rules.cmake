@@ -3,7 +3,8 @@
 
     add_executable(test_map_channel_rules ${_map_channel_rules_test_sources})
 
-    set_source_files_properties(${_map_channel_rules_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_map_channel_rules PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_include_directories(test_map_channel_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

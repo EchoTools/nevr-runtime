@@ -1,8 +1,8 @@
     # telemetry_events_test.cpp: the events a telemetry frame finds by comparing two snapshots (server/telemetry_events.h) and the game
     # status symbols' mapping (server/telemetry_game_status.h).
     add_executable(test_telemetry_events tests/telemetry_events_test.cpp)
+    set_target_properties(test_telemetry_events PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/telemetry_events_test.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_telemetry_events PRIVATE -Werror)
 

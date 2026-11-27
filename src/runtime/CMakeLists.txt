@@ -633,7 +633,7 @@ if(BUILD_TESTING)
     set_target_properties(nevr_export_trace_fixture PROPERTIES PREFIX "" OUTPUT_NAME "pnsrad"
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/export-trace-fixture"
       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/export-trace-fixture")
-    set_source_files_properties(tests/export_trace_fixture.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(nevr_export_trace_fixture PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 
     if(MINGW)
@@ -684,7 +684,7 @@ if(BUILD_TESTING)
     # the role and flags, the owner's context and its ticks, the started record, and what Shutdown drops. Links the real
     # combat_host_windows.cpp (nevr_combat); the broadcast calls and Log() are defined by the test.
     add_executable(test_combat_edge tests/combat_edge_test.cpp combat/combat_edge.cpp)
-    set_source_files_properties(tests/combat_edge_test.cpp combat/combat_edge.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_combat_edge PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     target_compile_options(test_combat_edge PRIVATE -Werror)
     target_include_directories(test_combat_edge PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_combat_edge PRIVATE GTest::gtest GTest::gtest_main nevr_combat nlohmann_json::nlohmann_json nevr_api
@@ -695,8 +695,7 @@ if(BUILD_TESTING)
     # The combat module's write gate (runtime/combat/write_gate.h): a write that overlaps a range the runtime hooked
     # (HookGuard) or wrote (ProcessMemcpy) is refused. Links the real guard and the real Log().
     add_executable(test_combat_write_gate tests/test_combat_write_gate.cpp combat/write_gate.cpp hook/hook_guard.cpp)
-    set_source_files_properties(tests/test_combat_write_gate.cpp combat/write_gate.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_combat_write_gate PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     target_compile_definitions(test_combat_write_gate PRIVATE NEVR_TEST_HOOKS)
     target_include_directories(test_combat_write_gate PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_combat_write_gate PRIVATE GTest::gtest GTest::gtest_main nevr_core)
@@ -706,8 +705,7 @@ if(BUILD_TESTING)
     # filters run in order for one call, a drop stops the rest, and a second detour on the spawn is still refused by the gate.
     add_executable(test_combat_bullet_spawn tests/test_combat_bullet_spawn.cpp combat/bullet_spawn_hook.cpp combat/write_gate.cpp
       hook/hook_guard.cpp log/boot_log_tee.cpp)
-    set_source_files_properties(tests/test_combat_bullet_spawn.cpp combat/bullet_spawn_hook.cpp combat/write_gate.cpp
-      hook/hook_guard.cpp log/boot_log_tee.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_combat_bullet_spawn PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     target_compile_definitions(test_combat_bullet_spawn PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
     target_include_directories(test_combat_bullet_spawn PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_combat_bullet_spawn PRIVATE GTest::gtest GTest::gtest_main minhook nevr_core)
@@ -718,8 +716,7 @@ if(BUILD_TESTING)
     # the settings reads, against the real HookGuard, write gate and MinHook, on hand-assembled targets.
     add_executable(test_combat_cat_compat tests/test_combat_cat_compat.cpp combat/cat_compat.cpp combat/write_gate.cpp
       hook/hook_guard.cpp log/boot_log_tee.cpp)
-    set_source_files_properties(tests/test_combat_cat_compat.cpp combat/cat_compat.cpp combat/write_gate.cpp
-      hook/hook_guard.cpp log/boot_log_tee.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_combat_cat_compat PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     target_compile_definitions(test_combat_cat_compat PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
     target_include_directories(test_combat_cat_compat PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(test_combat_cat_compat PRIVATE GTest::gtest GTest::gtest_main minhook nevr_core
@@ -752,10 +749,6 @@ if(BUILD_TESTING)
       test_plugin_partial_init_fail test_plugin_info_keeper test_plugin_logging_a test_plugin_logging_b
       test_plugin_level test_plugin_resources
       test_plugin_nevr_exports test_plugin_deprecated_exports)
-
-    # The guard the test uses to remove its own copies (RemoveCopies), on the Win32 implementation.
-    set_source_files_properties(../core/owned_remove_win32.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-
 
     # The runtime tests that compile no Windows header: one fragment per target in tests/native/ (its CMakeLists.txt says
     # how). Here they build for MinGW and `just test-auth-unit` runs them under Wine; the root CMakeLists.txt's

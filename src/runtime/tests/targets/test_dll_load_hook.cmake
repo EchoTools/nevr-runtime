@@ -1,8 +1,7 @@
     # DllLoadHook load-filter test (#361): the real LoadLibrary hooks under MinHook.
     add_executable(test_dll_load_hook tests/test_dll_load_hook.cpp hook/dll_load_hook.cpp hook/hook_guard.cpp log/boot_log_tee.cpp)
+    set_target_properties(test_dll_load_hook PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_dll_load_hook.cpp hook/dll_load_hook.cpp hook/hook_guard.cpp log/boot_log_tee.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_dll_load_hook PRIVATE NEVR_USE_MINHOOK NEVR_DLL_LOAD_HOOK_TESTING NEVR_TEST_HOOKS)
 

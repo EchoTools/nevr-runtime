@@ -1,7 +1,7 @@
     # The CDN's PC edge (src/cdn/env_windows.cpp) on a temp directory: files, SHA-256, device facts and the clock. No network.
     add_executable(test_env_windows tests/test_env_windows.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp")
+    set_target_properties(test_env_windows PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_env_windows.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_env_windows PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

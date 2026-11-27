@@ -1,9 +1,8 @@
     add_executable(test_websocket_frame
       tests/test_websocket_frame.cpp
       server/websocket_frame.cpp)
+    set_target_properties(test_websocket_frame PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_websocket_frame.cpp server/websocket_frame.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_websocket_frame PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

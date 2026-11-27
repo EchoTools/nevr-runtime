@@ -3,9 +3,8 @@
     add_executable(test_nevr_root
       tests/test_nevr_root.cpp
       lifecycle/nevr_root_move.cpp)
+    set_target_properties(test_nevr_root PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_nevr_root.cpp lifecycle/nevr_root_move.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_nevr_root PRIVATE NEVR_TEST_HOOKS)
 

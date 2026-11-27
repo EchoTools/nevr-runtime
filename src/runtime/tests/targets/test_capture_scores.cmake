@@ -1,8 +1,7 @@
     # #600: the RULES page's starting scores on the capture points (runtime/combat/capture_scores.h), on two fake scripts.
     add_executable(test_capture_scores tests/test_capture_scores.cpp combat/capture_scores.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_capture_scores PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_capture_scores.cpp combat/capture_scores.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_capture_scores PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

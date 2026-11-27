@@ -5,7 +5,8 @@
 
     add_executable(test_map_hold ${_map_hold_test_sources})
 
-    set_source_files_properties(${_map_hold_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_map_hold PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_compile_definitions(test_map_hold PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

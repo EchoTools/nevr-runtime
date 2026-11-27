@@ -10,13 +10,8 @@
       tests/test_bridge_policy.cpp
       lifecycle/service_map.cpp
       lifecycle/service_redirect.cpp)
+    set_target_properties(test_service_map PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(
-      tests/test_service_map.cpp
-      tests/test_bridge_policy.cpp
-      lifecycle/service_map.cpp
-      lifecycle/service_redirect.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_service_map PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

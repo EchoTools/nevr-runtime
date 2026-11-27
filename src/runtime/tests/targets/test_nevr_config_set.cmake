@@ -1,7 +1,7 @@
     # NevrConfig::Set (#2060): the first config.yaml writer, tested only through the interface. Same link as test_nevr_config.
     add_executable(test_nevr_config_set tests/test_nevr_config_set.cpp)
+    set_target_properties(test_nevr_config_set PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_nevr_config_set.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_nevr_config_set PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

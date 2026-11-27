@@ -1,9 +1,8 @@
     # #2242 (H-DOTT): the DOT FIELD remote trigger script's dispatch and next-node hooks (runtime/combat/dot_trigger.h),
     # on a fake copy of the detonator script.
     add_executable(test_dot_trigger tests/test_dot_trigger.cpp combat/dot_trigger.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_dot_trigger PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_dot_trigger.cpp combat/dot_trigger.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_dot_trigger PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

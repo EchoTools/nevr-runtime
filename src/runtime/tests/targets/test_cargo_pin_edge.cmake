@@ -15,7 +15,8 @@
 
     add_executable(test_cargo_pin_edge ${_cargo_pin_edge_sources})
 
-    set_source_files_properties(${_cargo_pin_edge_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_cargo_pin_edge PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_include_directories(test_cargo_pin_edge PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

@@ -1,8 +1,8 @@
     # The stub LibOVRPlatform64_1.dll (src/libovr-stub): loaded under Wine, its export table held to exports.def (copied beside the test)
     # and the answers pnsovr.dll branches on.
     add_executable(test_libovr_stub tests/test_libovr_stub.cpp)
+    set_target_properties(test_libovr_stub PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_libovr_stub.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_libovr_stub PRIVATE -Werror)
 

@@ -2,10 +2,8 @@
     # `just test-auth-unit` loop runs it with no recipe change.
     add_executable(test_messages tests/test_messages.cpp tests/test_lobby_settings_relay.cpp server/messages.cpp
       server/session_success_dispatch.cpp server/lobby_settings_relay.cpp)
+    set_target_properties(test_messages PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_messages.cpp tests/test_lobby_settings_relay.cpp server/messages.cpp
-      server/session_success_dispatch.cpp server/lobby_settings_relay.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_messages PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

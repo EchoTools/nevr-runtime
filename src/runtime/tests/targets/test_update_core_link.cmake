@@ -2,8 +2,8 @@
     # system libraries nevr-runtime.dll links.
     if(NEVR_UPDATE_CORE_ENABLED)
       add_executable(test_update_core_link tests/test_update_core_link.cpp)
+      set_target_properties(test_update_core_link PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-      set_source_files_properties(tests/test_update_core_link.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
       target_include_directories(test_update_core_link PRIVATE ${CMAKE_SOURCE_DIR})
 

@@ -1,8 +1,7 @@
     # #593: Log() routes by boot phase. Links the real Log() (nevr_core) and the real boot tee.
     add_executable(test_boot_log_routing tests/test_boot_log_routing.cpp log/boot_log_tee.cpp)
+    set_target_properties(test_boot_log_routing PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_boot_log_routing.cpp log/boot_log_tee.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_boot_log_routing PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

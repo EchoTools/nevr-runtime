@@ -1,8 +1,8 @@
     # The host's sixteen export thunks: the shipped file (host/runtime_exports.cpp) is one of the host units the
     # library holds, and the test pulls it from there.
     add_executable(test_host_exports tests/test_host_exports.cpp)
+    set_target_properties(test_host_exports PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_host_exports.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_host_exports PRIVATE -Werror)
 

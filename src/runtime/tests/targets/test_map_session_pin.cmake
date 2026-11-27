@@ -2,8 +2,8 @@
     # (the registration does not carry them yet: KNOWN-WRONG #2796). The pure part is core/map_session_pin.cpp, in nevr_core;
     # the byte-identical login check reads the real login_profile.cpp.
     add_executable(test_map_session_pin tests/test_map_session_pin.cpp compat/login_profile.cpp)
+    set_target_properties(test_map_session_pin PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_map_session_pin.cpp compat/login_profile.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_map_session_pin PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

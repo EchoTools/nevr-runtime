@@ -1,9 +1,8 @@
     # #1139: the two observer hooks and Poll under MinHook, against a fake image with the real prologues at their RVAs.
     add_executable(test_render_config_hook tests/test_render_config_hook.cpp patch/render_config.cpp
       patch/render_config_hook.cpp patch/gpu_score.cpp hook/hook_guard.cpp log/runtime_adapter_note.cpp)
+    set_target_properties(test_render_config_hook PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_render_config_hook.cpp patch/render_config.cpp
-      patch/render_config_hook.cpp patch/gpu_score.cpp hook/hook_guard.cpp log/runtime_adapter_note.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_render_config_hook PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS
       NEVR_RENDER_CONFIG_TESTING)

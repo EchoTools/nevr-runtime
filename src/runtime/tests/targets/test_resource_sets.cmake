@@ -7,10 +7,8 @@
       "${CMAKE_SOURCE_DIR}/src/core/resource_set_registry.cpp"
       "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp"
       "${CMAKE_SOURCE_DIR}/src/quest/data/sha256.cpp")
+    set_target_properties(test_resource_sets PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_resource_sets.cpp "${CMAKE_SOURCE_DIR}/src/core/resource_set_registry.cpp"
-      "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp" "${CMAKE_SOURCE_DIR}/src/quest/data/sha256.cpp"
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_resource_sets PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

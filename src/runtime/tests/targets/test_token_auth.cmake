@@ -3,9 +3,8 @@
     # network-facing token-auth module or a live Nakama service.
     add_executable(test_token_auth
       tests/test_token_auth.cpp)
+    set_target_properties(test_token_auth PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_token_auth.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_token_auth PRIVATE NEVR_TEST_HOOKS)
 

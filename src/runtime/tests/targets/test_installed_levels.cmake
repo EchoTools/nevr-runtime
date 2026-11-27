@@ -4,9 +4,8 @@
       server/installed_levels.cpp
       server/registration_envelope.cpp
       patch/asset_registry.cpp)
+    set_target_properties(test_installed_levels PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_installed_levels.cpp server/installed_levels.cpp server/registration_envelope.cpp
-      patch/asset_registry.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_installed_levels PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

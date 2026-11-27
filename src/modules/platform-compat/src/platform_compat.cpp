@@ -12,6 +12,10 @@
  *   - CoCreateInstance (ole32): logs the MSXML6 XMLHTTP CLSID and passes it through to the system object
  */
 
+// The project's precompiled header comes first, as the module always had it: the file uses windows.h and winsock2.h
+// through it. It is named here so that the file no longer depends on being force-included (#2903).
+#include "core/pch.h"
+
 #include <windows.h>
 
 #define SECURITY_WIN32

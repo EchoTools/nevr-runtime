@@ -6,7 +6,8 @@
 
     add_executable(test_config_alias_hook ${_config_alias_hook_test_sources})
 
-    set_source_files_properties(${_config_alias_hook_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_config_alias_hook PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_compile_definitions(test_config_alias_hook PRIVATE NEVR_CONFIG_ALIAS_HOOK_TESTING)
 

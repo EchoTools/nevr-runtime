@@ -1,8 +1,7 @@
     # #600: the podium terminal's RULES button in Combat (runtime/combat/rules_button.h), on a fake podium script.
     add_executable(test_rules_button tests/test_rules_button.cpp combat/rules_button.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_rules_button PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_rules_button.cpp combat/rules_button.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_rules_button PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

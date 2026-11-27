@@ -7,9 +7,8 @@
       server/websocket_frame.cpp
       log/url_diagnostics.cpp
       server/websocket_client.cpp)
+    set_target_properties(test_protobuf_transport PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_protobuf_transport.cpp tests/test_registration_roundtrip.cpp server/registration_envelope.cpp server/installed_levels.cpp server/protobuf_transport.cpp log/url_diagnostics.cpp server/websocket_client.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_protobuf_transport PRIVATE NEVR_TEST_HOOKS)
 

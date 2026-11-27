@@ -7,7 +7,8 @@
 
     add_executable(test_map_scripts ${_map_scripts_test_sources})
 
-    set_source_files_properties(${_map_scripts_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_map_scripts PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_compile_definitions(test_map_scripts PRIVATE NEVR_USE_MINHOOK)
 

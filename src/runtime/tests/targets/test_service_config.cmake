@@ -10,21 +10,10 @@
       lifecycle/service_redirect.cpp
       lifecycle/stable_string_pool.cpp
       ext/plugin_load_plan.cpp)
+    set_target_properties(test_service_config PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_service_config PRIVATE NEVR_TEST_HOOKS)
 
-    set_source_files_properties(
-      tests/test_service_config.cpp
-      tests/test_stable_string_pool.cpp
-      tests/test_config_yaml_choice.cpp
-      lifecycle/cli_reject.cpp
-      lifecycle/config_yaml_source.cpp
-      lifecycle/service_config.cpp
-      lifecycle/service_map.cpp
-      lifecycle/service_redirect.cpp
-      lifecycle/stable_string_pool.cpp
-      ext/plugin_load_plan.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_service_config PRIVATE
       ${CMAKE_SOURCE_DIR}/src

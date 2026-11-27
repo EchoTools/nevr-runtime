@@ -8,10 +8,8 @@
       server/websocket_client.cpp
       server/websocket_frame.cpp
       log/url_diagnostics.cpp)
+    set_target_properties(test_session_unregister PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_session_unregister.cpp tests/test_registration_answer.cpp server/session_unregister.cpp server/server_context.cpp
-      server/protobuf_transport.cpp log/url_diagnostics.cpp server/websocket_client.cpp server/websocket_frame.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_session_unregister PRIVATE NEVR_TEST_HOOKS)
 

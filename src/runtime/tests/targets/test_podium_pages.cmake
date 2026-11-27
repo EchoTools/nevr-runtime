@@ -1,9 +1,8 @@
     # #2242 (H-POD-a): the podium terminal's rules page 2 (runtime/combat/podium_pages.h): the page logic, and the six rows
     # installed through the script hook table on a fake terminal image (MinHook, the prologue check, Rule 6 on a refusal).
     add_executable(test_podium_pages tests/test_podium_pages.cpp combat/podium_pages.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_podium_pages PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_podium_pages.cpp combat/podium_pages.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_podium_pages PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

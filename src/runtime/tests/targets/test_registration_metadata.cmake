@@ -2,9 +2,8 @@
     # module's features and the plugin level registrations stood in for.
     add_executable(test_registration_metadata tests/test_registration_metadata.cpp server/registration_metadata.cpp
       server/installed_levels.cpp)
+    set_target_properties(test_registration_metadata PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_registration_metadata.cpp server/registration_metadata.cpp
-      server/installed_levels.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_registration_metadata PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

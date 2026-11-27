@@ -3,9 +3,8 @@
     # loader-lock probe and the real Log().
     add_executable(test_content_pack tests/test_content_pack.cpp content/content_json.cpp content/content_pack.cpp
       host/file_digest.cpp hook/dll_load_hook.cpp hook/hook_guard.cpp log/boot_log_tee.cpp)
+    set_target_properties(test_content_pack PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_content_pack.cpp content/content_json.cpp content/content_pack.cpp host/file_digest.cpp
-      hook/dll_load_hook.cpp hook/hook_guard.cpp log/boot_log_tee.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_content_pack PRIVATE NEVR_USE_MINHOOK)
 

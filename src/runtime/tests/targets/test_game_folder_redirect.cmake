@@ -2,10 +2,8 @@
     # process, with an install and an nEVR root of the test's own under the run root.
     add_executable(test_game_folder_redirect tests/test_game_folder_redirect.cpp
                    ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
+    set_target_properties(test_game_folder_redirect PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_game_folder_redirect.cpp
-                                ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp
-                                PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_game_folder_redirect PRIVATE NEVR_USE_MINHOOK)
 

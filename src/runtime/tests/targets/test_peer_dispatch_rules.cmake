@@ -1,8 +1,8 @@
     # peer_dispatch_rules_test.cpp (brief 10 G1a, header-only compat/peer_dispatch_rules.h and the typed envelope codec of
     # compat/peer_message_rules.h): the handler table for plugin messages on the game's broadcaster, and the bound of a typed body.
     add_executable(test_peer_dispatch_rules tests/peer_dispatch_rules_test.cpp)
+    set_target_properties(test_peer_dispatch_rules PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/peer_dispatch_rules_test.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_peer_dispatch_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

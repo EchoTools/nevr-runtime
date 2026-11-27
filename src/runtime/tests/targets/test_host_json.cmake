@@ -1,6 +1,6 @@
     add_executable(test_host_json tests/test_host_json.cpp)
+    set_target_properties(test_host_json PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_host_json.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_host_json PRIVATE -Werror)
 

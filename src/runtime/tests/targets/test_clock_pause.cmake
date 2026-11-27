@@ -1,8 +1,7 @@
     # #600: Combat's clocks and PAUSE (runtime/combat/clock_pause.h), 15 hooks on a fake game-mode script.
     add_executable(test_clock_pause tests/test_clock_pause.cpp combat/clock_pause.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_clock_pause PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_clock_pause.cpp combat/clock_pause.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_clock_pause PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

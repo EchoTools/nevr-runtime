@@ -1,8 +1,8 @@
     # The CDN settings read from config.yaml (cdn/cdn_config.h, the one reader the PC and the Quest share): header-only over
     # nevr_config, so it links nevr_core and yaml-cpp only.
     add_executable(test_cdn_config tests/test_cdn_config.cpp)
+    set_target_properties(test_cdn_config PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_cdn_config.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_cdn_config PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

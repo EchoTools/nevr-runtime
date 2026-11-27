@@ -1,8 +1,8 @@
     # peer_message_rules_test.cpp (#2365, header-only compat/peer_message_rules.h): the codec of nEVR's control messages on
     # the game's broadcaster and each rule that refuses one.
     add_executable(test_peer_message_rules tests/peer_message_rules_test.cpp)
+    set_target_properties(test_peer_message_rules PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/peer_message_rules_test.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_peer_message_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

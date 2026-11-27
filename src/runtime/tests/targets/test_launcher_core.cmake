@@ -1,8 +1,8 @@
     # The server launcher's helpers (launcher/launcher_core.h, header-only): the argument quoting held to CommandLineToArgvW,
     # the logs folder listing and the run-log follower. main() stays in the launcher; this is the part that decides.
     add_executable(test_launcher_core tests/test_launcher_core.cpp)
+    set_target_properties(test_launcher_core PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_launcher_core.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_launcher_core PRIVATE -Werror)
 

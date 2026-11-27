@@ -2,11 +2,10 @@
       tests/test_social_facade.cpp
       patch/social_facade_object.cpp
       compat/social_names.cpp)
+    set_target_properties(test_social_facade PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_social_facade PRIVATE NEVR_TEST_HOOKS NEVR_USE_MINHOOK)
 
-    set_source_files_properties(tests/test_social_facade.cpp patch/social_facade_object.cpp compat/social_names.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_social_facade PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

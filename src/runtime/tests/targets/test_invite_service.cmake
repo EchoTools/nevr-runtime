@@ -1,7 +1,7 @@
     # #1156, docs/adr/0017: the invite service (patch/invite_service.cpp): config key, address check, transport and worker.
     add_executable(test_invite_service tests/test_invite_service.cpp patch/invite_service.cpp patch/invite_transport_curl.cpp)
+    set_target_properties(test_invite_service PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_invite_service.cpp patch/invite_service.cpp patch/invite_transport_curl.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_invite_service PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

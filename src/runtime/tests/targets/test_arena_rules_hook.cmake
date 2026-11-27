@@ -2,9 +2,8 @@
     # sets arena.round_time (lifecycle/arena_rules_hook.cpp).
     add_executable(test_arena_rules_hook tests/test_arena_rules_hook.cpp lifecycle/arena_rules_hook.cpp
       lifecycle/arena_round_time.cpp)
+    set_target_properties(test_arena_rules_hook PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_arena_rules_hook.cpp lifecycle/arena_rules_hook.cpp
-      lifecycle/arena_round_time.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_arena_rules_hook PRIVATE NEVR_ARENA_ROUND_TIME_TESTING)
 

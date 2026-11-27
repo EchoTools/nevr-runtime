@@ -1,9 +1,8 @@
     # #1774 P13: the allow_incoming detour on CBroadcaster::Initialize, under MinHook on a 15-parameter stand-in.
     add_executable(test_broadcaster_allow_incoming tests/test_broadcaster_allow_incoming.cpp
       patch/broadcaster_allow_incoming.cpp log/boot_log_tee.cpp)
+    set_target_properties(test_broadcaster_allow_incoming PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_broadcaster_allow_incoming.cpp patch/broadcaster_allow_incoming.cpp
-      log/boot_log_tee.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_broadcaster_allow_incoming PRIVATE NEVR_USE_MINHOOK)
 

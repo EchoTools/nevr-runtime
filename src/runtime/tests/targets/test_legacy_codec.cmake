@@ -4,9 +4,8 @@
       tests/test_legacy_codec.cpp
       compat/legacy_codec.cpp
       compat/evr_codec.cpp)
+    set_target_properties(test_legacy_codec PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_legacy_codec.cpp compat/legacy_codec.cpp compat/evr_codec.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_legacy_codec PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

@@ -1,8 +1,8 @@
     # The PC half of the published plugin SDK (sdk/include/nevr/pc/: safe_memory.h, hook_manager.h, nevr_common.h), on pages and
     # files the test makes, under real MinHook. No game image.
     add_executable(test_sdk_pc_headers tests/test_sdk_pc_headers.cpp)
+    set_target_properties(test_sdk_pc_headers PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_sdk_pc_headers.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_sdk_pc_headers PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

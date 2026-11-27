@@ -4,8 +4,7 @@
       tests/engine_pending_test.cpp
       ${CMAKE_SOURCE_DIR}/src/core/update/engine_start.cpp
       ${CMAKE_SOURCE_DIR}/src/core/update/names.cpp)
-    set_source_files_properties(tests/engine_pending_test.cpp ${CMAKE_SOURCE_DIR}/src/core/update/engine_start.cpp
-      ${CMAKE_SOURCE_DIR}/src/core/update/names.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(engine_pending_test PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     target_compile_options(engine_pending_test PRIVATE -Werror)
     target_include_directories(engine_pending_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(engine_pending_test PRIVATE GTest::gtest GTest::gtest_main nlohmann_json::nlohmann_json)

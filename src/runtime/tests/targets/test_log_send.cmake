@@ -2,8 +2,8 @@
     # "Send log", and the service answers with a short code. Header only; the files are real files in a scratch folder and the
     # answers come from a fake POST.
     add_executable(test_log_send tests/test_log_send.cpp)
+    set_target_properties(test_log_send PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_log_send.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_log_send PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

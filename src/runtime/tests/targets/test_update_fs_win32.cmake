@@ -2,8 +2,8 @@
     add_executable(test_update_fs_win32
       tests/test_update_fs_win32.cpp
       lifecycle/update_fs_win32.cpp)
+    set_target_properties(test_update_fs_win32 PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_update_fs_win32.cpp lifecycle/update_fs_win32.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_update_fs_win32 PRIVATE -Werror)
 

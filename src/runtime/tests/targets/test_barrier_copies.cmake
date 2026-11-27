@@ -1,9 +1,8 @@
     # #2242 (H-BARR): the barrier copies' value sites through the script hook table (runtime/combat/barrier_copies.h),
     # on a fake copy image holding the stock bytes at each site.
     add_executable(test_barrier_copies tests/test_barrier_copies.cpp combat/barrier_copies.cpp hook/script_hooks.cpp hook/hook_guard.cpp)
+    set_target_properties(test_barrier_copies PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_barrier_copies.cpp combat/barrier_copies.cpp hook/script_hooks.cpp hook/hook_guard.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_barrier_copies PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

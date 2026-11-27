@@ -4,9 +4,8 @@
       tests/test_export_trace.cpp
       hook/export_trace_thunk.cpp
       hook/export_tracer.cpp)
+    set_target_properties(test_export_trace PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_export_trace.cpp hook/export_trace_thunk.cpp hook/export_tracer.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_export_trace PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

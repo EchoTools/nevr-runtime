@@ -98,8 +98,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The table, the winner rule, the snapshot cap and the revalidated sublevel set, with Log() captured through the boot
   # sink and operator new counted. No game state.
   add_executable(test_config_alias "${CMAKE_CURRENT_LIST_DIR}/tests/config_alias_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/config_alias_test.cpp"
-    PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_config_alias PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_config_alias PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_config_alias PRIVATE GTest::gtest GTest::gtest_main nevr_core)
   gtest_discover_tests(test_config_alias DISCOVERY_MODE PRE_TEST)
@@ -111,8 +110,7 @@ if(BUILD_TESTING AND GTest_FOUND)
     "${CMAKE_CURRENT_LIST_DIR}/script_image_rules.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/script_image_rules_elf.cpp")
   add_executable(test_script_image_rules ${_maps_rules_test_sources})
-  set_source_files_properties(${_maps_rules_test_sources}
-    PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_script_image_rules PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_script_image_rules PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_script_image_rules PRIVATE GTest::gtest GTest::gtest_main)
   gtest_discover_tests(test_script_image_rules DISCOVERY_MODE PRE_TEST)
@@ -120,7 +118,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The shared decisions of a map's script claim (ADR 0048 decisions 6, 7 and 10): the argument, size, digest and claim refusals
   # in their order, and the token each image-rule refusal reports. Header-only and pure; no file, no Win32, no Log().
   add_executable(test_map_script_check "${CMAKE_CURRENT_LIST_DIR}/tests/map_script_check_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_script_check_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_script_check PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_script_check PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_map_script_check PRIVATE GTest::gtest GTest::gtest_main)
   gtest_discover_tests(test_map_script_check DISCOVERY_MODE PRE_TEST)
@@ -129,7 +127,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # signature the minisign tool made with a key made for the test (tests/vectors/maps/minisign). Reads only tests/vectors/maps;
   # no network, no game file.
   add_executable(test_map_manifest "${CMAKE_CURRENT_LIST_DIR}/tests/map_manifest_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_manifest_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_manifest PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_compile_definitions(test_map_manifest PRIVATE NEVR_MAP_VECTORS="${CMAKE_SOURCE_DIR}/tests/vectors/maps")
   target_include_directories(test_map_manifest PRIVATE "${CMAKE_SOURCE_DIR}/src" "${_maps_monocypher_dir}")
   target_link_libraries(test_map_manifest PRIVATE GTest::gtest GTest::gtest_main nevr_core nlohmann_json::nlohmann_json)
@@ -138,7 +136,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The cache index: its JSON round trip with per-guild floors, and its read bound from the device's memory, over the shared
   # fake Env (src/quest/tests/cdn_fake_env.h).
   add_executable(test_map_index "${CMAKE_CURRENT_LIST_DIR}/tests/map_index_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_index_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_index PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_index PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_map_index PRIVATE GTest::gtest GTest::gtest_main nevr_core nlohmann_json::nlohmann_json)
   gtest_discover_tests(test_map_index DISCOVERY_MODE PRE_TEST)
@@ -146,7 +144,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The recipe rebuild over the shared fake Env and its MapFs (quest/tests/cdn_fake_env.h, map_fake_fs.h), a fake install, zstd
   # to read the merged set back and the SDK's set parser; the shared recipe vectors are read from the source tree.
   add_executable(test_map_derive "${CMAKE_CURRENT_LIST_DIR}/tests/map_derive_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_derive_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_derive PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_derive PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_compile_definitions(test_map_derive PRIVATE NEVR_RECIPE_VECTORS="${CMAKE_SOURCE_DIR}/tests/vectors/maps/recipes")
   target_link_libraries(test_map_derive PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk
@@ -156,7 +154,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The fetch, the mount and the request queue over the shared fake Env and its MapFs, a scripted server, a recording Mounter and
   # Deriver, and the real parsers fed group manifests the test signs with fixed-seed keys. No network, no Win32, no game file.
   add_executable(test_map_run "${CMAKE_CURRENT_LIST_DIR}/tests/map_run_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_run_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_run PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_run PRIVATE "${CMAKE_SOURCE_DIR}/src" "${_maps_monocypher_dir}")
   target_link_libraries(test_map_run PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk
     nlohmann_json::nlohmann_json)
@@ -165,7 +163,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The owner's version rules end to end: the request entry, the worker's hot mount and the session pin's decision, on the same
   # Test edge as test_map_run.
   add_executable(test_map_request "${CMAKE_CURRENT_LIST_DIR}/tests/map_request_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_request_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_request PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_request PRIVATE "${CMAKE_SOURCE_DIR}/src" "${_maps_monocypher_dir}")
   target_link_libraries(test_map_request PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk
     nlohmann_json::nlohmann_json)
@@ -177,8 +175,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # compiled into this test, as test_cargo_session_pin does.
   add_executable(test_map_session_pin_core "${CMAKE_CURRENT_LIST_DIR}/tests/map_session_pin_test.cpp"
     "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_session_pin_test.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp"
-    PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_session_pin_core PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_session_pin_core PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_map_session_pin_core PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk
     nlohmann_json::nlohmann_json)
@@ -187,7 +184,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # The combat level class rule shared with the Quest (core/combat_level_class.h): each id by the CSymbol64 of its name, in the
   # map-switch order, which the Quest's membership test does not pin.
   add_executable(test_combat_level_class "${CMAKE_CURRENT_LIST_DIR}/tests/combat_level_class_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/combat_level_class_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_combat_level_class PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_combat_level_class PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_combat_level_class PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk)
   gtest_discover_tests(test_combat_level_class DISCOVERY_MODE PRE_TEST)
@@ -197,8 +194,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # not link (the runtime does).
   add_executable(test_cargo_session_pin "${CMAKE_CURRENT_LIST_DIR}/tests/test_cargo_session_pin.cpp"
     "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/test_cargo_session_pin.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp"
-    PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_cargo_session_pin PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_cargo_session_pin PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_cargo_session_pin PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk)
   gtest_discover_tests(test_cargo_session_pin DISCOVERY_MODE PRE_TEST)
@@ -206,7 +202,7 @@ if(BUILD_TESTING AND GTest_FOUND)
   # Same-owner replace (core/map_swap.h; ADR 0048 decision 3) over the shared fake Env (quest/tests/cdn_fake_env.h, the edge the
   # other core map tests use): the decision, the swap, the deferral, the restart and the version order that refuses a rollback.
   add_executable(test_map_swap "${CMAKE_CURRENT_LIST_DIR}/tests/map_swap_test.cpp")
-  set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/tests/map_swap_test.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+  set_target_properties(test_map_swap PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
   target_include_directories(test_map_swap PRIVATE "${CMAKE_SOURCE_DIR}/src")
   target_link_libraries(test_map_swap PRIVATE GTest::gtest GTest::gtest_main nevr_core nevr::plugin_sdk
     nlohmann_json::nlohmann_json)

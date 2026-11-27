@@ -4,9 +4,8 @@
       ext/plugin_trust.cpp
       ext/plugin_signature.cpp
       ext/plugin_pins.cpp)
+    set_target_properties(test_plugin_trust PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_plugin_trust.cpp ext/plugin_trust.cpp ext/plugin_signature.cpp ext/plugin_pins.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_plugin_trust PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

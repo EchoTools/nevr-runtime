@@ -5,10 +5,8 @@
       tests/test_asset_cache.cpp
       patch/asset_cache.cpp
       "${CMAKE_SOURCE_DIR}/src/core/owned_remove_win32.cpp")
+    set_target_properties(test_asset_cache PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_asset_cache.cpp patch/asset_cache.cpp
-      "${CMAKE_SOURCE_DIR}/src/core/owned_remove_win32.cpp"
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_asset_cache PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

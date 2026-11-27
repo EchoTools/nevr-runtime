@@ -92,6 +92,7 @@
       # #741: plugin_loader registers its load filter with the hook.
       hook/dll_load_hook.cpp
     )
+    set_target_properties(test_behavioral PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_behavioral PRIVATE NEVR_TEST_HOOKS NEVR_USE_MINHOOK)
 
@@ -101,44 +102,6 @@
 
     # Disable PCH — the test has its own stub headers and must not depend on
     # the nevr_runtime precompiled header (which pulls in MinHook, etc.).
-    set_source_files_properties(
-      "${CMAKE_SOURCE_DIR}/src/core/system_info.cpp"
-      "${CMAKE_SOURCE_DIR}/src/core/build_identity.cpp"
-      tests/test_behavioral.cpp
-      tests/test_resource_override.cpp
-      tests/resource_sets_test.cpp
-      "${CMAKE_SOURCE_DIR}/src/quest/data/sha256.cpp"
-      tests/test_provider_name_redirect.cpp
-      tests/plugin_broadcast_stub.cpp
-      patch/asset_cache.cpp
-      patch/resource_override.cpp
-      patch/netgun_bullets.cpp
-      patch/netgun_bullet_ids.cpp
-      patch/xpid_patch.cpp
-      patch/provider_name_redirect.cpp
-      ext/plugin_loader.cpp
-      ext/plugin_manifest.cpp
-      patch/asset_registry.cpp
-      patch/plugin_assets.cpp
-      ext/plugin_signature.cpp
-      ext/plugin_pins.cpp
-      ext/plugin_tree.cpp
-      ext/plugin_trust.cpp
-      ext/module_loader.cpp
-      log/url_diagnostics.cpp
-      compat/ws_bridge.cpp
-      compat/session_router.cpp
-      compat/ws_session_transport.cpp
-      compat/login_profile.cpp
-      compat/evr_codec.cpp
-      compat/self_check.cpp
-      server/serverdb_uri.cpp
-      hook/symbol_corpus.cpp
-      log/symcache_data.cpp
-      hook/hook_liveness.cpp
-      hook/dll_load_hook.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON
-    )
 
     target_include_directories(test_behavioral PRIVATE
       ${CMAKE_SOURCE_DIR}/src

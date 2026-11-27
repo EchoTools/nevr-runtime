@@ -3,13 +3,8 @@
     add_executable(test_platform_compat_createdir tests/test_platform_compat_createdir.cpp
                    ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/platform_compat.cpp
                    ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
+    set_target_properties(test_platform_compat_createdir PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    # platform_compat.cpp includes <windows.h> first and relies on the module's precompiled header (src/core/pch.h), as the module does.
-    set_source_files_properties(tests/test_platform_compat_createdir.cpp
-                                ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp
-                                PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-
-    target_precompile_headers(test_platform_compat_createdir PRIVATE "${CMAKE_SOURCE_DIR}/src/core/pch.h")
 
     target_compile_definitions(test_platform_compat_createdir PRIVATE NEVR_USE_MINHOOK NEVR_MODULE_EXPORTS)
 

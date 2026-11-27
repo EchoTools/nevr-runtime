@@ -1,9 +1,8 @@
     # #600: the equipment station's grid hooks (runtime/combat/station_cells.h), on a fake station script.
     add_executable(test_station_cells tests/test_station_cells.cpp combat/station_cells.cpp hook/script_hooks.cpp
       hook/hook_guard.cpp)
+    set_target_properties(test_station_cells PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_station_cells.cpp combat/station_cells.cpp hook/script_hooks.cpp
-      hook/hook_guard.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_station_cells PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

@@ -9,12 +9,8 @@
       lifecycle/update_run.cpp
       ${CMAKE_SOURCE_DIR}/src/core/update/names.cpp
       ${CMAKE_SOURCE_DIR}/src/core/update/engine_start.cpp)
+    set_target_properties(test_update_worker PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_update_worker.cpp ${CMAKE_SOURCE_DIR}/src/core/update/policy.cpp
-      ${CMAKE_SOURCE_DIR}/src/core/update/engine_check.cpp ${CMAKE_SOURCE_DIR}/src/core/update/worker.cpp
-      lifecycle/update_fs_win32.cpp lifecycle/update_run.cpp ${CMAKE_SOURCE_DIR}/src/core/update/names.cpp
-      ${CMAKE_SOURCE_DIR}/src/core/update/engine_start.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_update_worker PRIVATE -Werror)
 

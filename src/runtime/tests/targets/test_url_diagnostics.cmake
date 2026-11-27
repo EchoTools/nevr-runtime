@@ -7,10 +7,8 @@
       tests/test_game_data_notice.cpp
       log/url_diagnostics.cpp
       log/runtime_adapter_note.cpp)
+    set_target_properties(test_url_diagnostics PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_url_diagnostics.cpp tests/test_gpu_hung_notice.cpp
-      tests/test_game_data_notice.cpp log/url_diagnostics.cpp log/runtime_adapter_note.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_url_diagnostics PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

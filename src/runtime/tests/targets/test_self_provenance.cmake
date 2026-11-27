@@ -4,9 +4,8 @@
       tests/test_self_provenance.cpp
       ext/self_provenance.cpp
       ext/plugin_signature.cpp)
+    set_target_properties(test_self_provenance PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_self_provenance.cpp ext/self_provenance.cpp ext/plugin_signature.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_self_provenance PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

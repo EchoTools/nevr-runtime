@@ -1,8 +1,8 @@
     # #2242 (H-WALL-a): the UMBRAL VEIL wall's decision, renew rule and checked global-length patch (runtime/combat/wall_script.h),
     # on buffers and a fake script image. Pure apart from the Log() call on a refused patch (nevr_core).
     add_executable(test_wall_script tests/test_wall_script.cpp combat/wall_script.cpp)
+    set_target_properties(test_wall_script PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_wall_script.cpp combat/wall_script.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_wall_script PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

@@ -7,9 +7,8 @@
       server/websocket_client.cpp
       server/websocket_frame.cpp
       log/url_diagnostics.cpp)
+    set_target_properties(test_websocket_client_auth PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_websocket_client_auth.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_websocket_client_auth PRIVATE NEVR_TEST_HOOKS)
 

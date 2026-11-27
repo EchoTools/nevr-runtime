@@ -1,8 +1,8 @@
     # peer_message_test.cpp (#2365): the PC half (compat/peer_message.cpp) against a fake game context, a fake broadcaster and a
     # fake GetAuthorityPeer: when it listens, who it greets and answers, what it refuses and logs.
     add_executable(test_peer_message tests/peer_message_test.cpp compat/peer_message.cpp)
+    set_target_properties(test_peer_message PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/peer_message_test.cpp compat/peer_message.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_options(test_peer_message PRIVATE -Werror)
 

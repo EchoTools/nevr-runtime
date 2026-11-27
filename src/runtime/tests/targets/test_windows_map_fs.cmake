@@ -6,7 +6,8 @@
 
     add_executable(test_windows_map_fs ${_windows_map_fs_test_sources})
 
-    set_source_files_properties(${_windows_map_fs_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_windows_map_fs PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_include_directories(test_windows_map_fs PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

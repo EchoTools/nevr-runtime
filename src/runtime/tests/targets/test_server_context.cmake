@@ -2,9 +2,8 @@
     add_executable(test_server_context
       tests/test_server_context.cpp
       server/server_context.cpp)
+    set_target_properties(test_server_context PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_server_context.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_server_context PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

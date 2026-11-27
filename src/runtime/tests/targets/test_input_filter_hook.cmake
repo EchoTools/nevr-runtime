@@ -2,9 +2,8 @@
     # game image holding the wrapper's real 55 bytes at their real RVA, and the slot it jumps through.
     add_executable(test_input_filter_hook tests/test_input_filter_hook.cpp patch/input_filter_hook.cpp hook/hook_guard.cpp
       log/boot_log_tee.cpp)
+    set_target_properties(test_input_filter_hook PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_input_filter_hook.cpp patch/input_filter_hook.cpp hook/hook_guard.cpp
-      log/boot_log_tee.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_compile_definitions(test_input_filter_hook PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 

@@ -6,7 +6,8 @@
 
     add_executable(test_stock_source ${_stock_source_test_sources})
 
-    set_source_files_properties(${_stock_source_test_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_target_properties(test_stock_source PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+
 
     target_include_directories(test_stock_source PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

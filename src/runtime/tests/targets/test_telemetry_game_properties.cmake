@@ -1,8 +1,8 @@
     # Telemetry property keys pinned to the CSymbol64 of their names, and the getters' owner and key (#915);
     # the game's state symbols to the telemetry status enum (#921).
     add_executable(test_telemetry_game_properties tests/test_telemetry_game_properties.cpp)
+    set_target_properties(test_telemetry_game_properties PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_telemetry_game_properties.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_telemetry_game_properties PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

@@ -4,9 +4,8 @@
     add_executable(test_crash_send
       tests/test_crash_send.cpp
       ${CMAKE_SOURCE_DIR}/src/core/crash_report.cpp)
+    set_target_properties(test_crash_send PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
-    set_source_files_properties(tests/test_crash_send.cpp ${CMAKE_SOURCE_DIR}/src/core/crash_report.cpp
-      PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
     target_include_directories(test_crash_send PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
