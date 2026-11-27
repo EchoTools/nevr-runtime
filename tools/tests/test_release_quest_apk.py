@@ -67,8 +67,10 @@ class ReleaseQuestApk(unittest.TestCase):
         self.assertIn('--version "$version"', body)
 
     def test_the_repack_names_its_variant_before_the_baseline_runtime_parameter(self):
-        """`runtime` is the last parameter (the baseline runtime, empty for the file beside the shim); `variant` is the one before it."""
-        self.assertTrue(recipe("android-repack-apk").splitlines()[0].split(":")[0].rstrip().endswith('variant="" runtime=""'))
+        """The parameters end `variant`, `runtime` (the baseline runtime, empty for the file beside the shim), `default_on`.
+        `default_on` was added after `runtime` (4be30c90f); no caller passes it by position, so it takes its default `source`.
+        A word moved after `runtime` breaks this line, and so does a `default_on` moved before `runtime` (#2931, debt 7bx)."""
+        self.assertTrue(recipe("android-repack-apk").splitlines()[0].split(":")[0].rstrip().endswith('variant="" runtime="" default_on="source"'))
 
     def test_every_recipe_that_repacks_an_apk_passes_a_variant_word(self):
         """#2170: the repack has 13 parameters before `variant` and every call in the justfile gives all 14 (the 15th, `runtime`, defaults to the file beside the shim), so none leaves the word
@@ -82,6 +84,9 @@ class ReleaseQuestApk(unittest.TestCase):
         for number, args in calls:
             self.assertIn(len(args), (14, 15), f"justfile:{number} passes {len(args)} of the repack's 14 arguments (15 with `runtime`): {args}")
             self.assertIn(args[13], ("", "$variant"), f"justfile:{number} passes the variant word {args[13]!r}")
+            if len(args) == 15 and args[14] != "":
+                # A call that names a baseline runtime must name the variant word in its own place, before it (#2931).
+                self.assertEqual(args[13], "$variant", f"justfile:{number} names a runtime and not the variant word: {args}")
 
     def test_the_release_repack_is_given_the_baseline_runtime_and_refuses_without_it(self):
         """The shim maps libnevr-runtime.so from the APK, and the repack's stage-runtime refuses without one. The release asset is the
