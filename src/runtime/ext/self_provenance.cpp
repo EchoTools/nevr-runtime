@@ -4,29 +4,14 @@
 
 namespace nevr_self_provenance {
 
-namespace {
-
-// A development version is <next>-dev.N+sha (cmake/set_project_version_from_git.cmake); only a CI build on a release tag
-// carries plain X.Y.Z, and only that build is signed by the release pipeline.
-bool IsDevVersion(std::string_view projectVersion) {
-  return projectVersion.find("-dev") != std::string_view::npos;
-}
-
-}  // namespace
-
-Result Decide(std::string_view projectVersion, bool devBuild, const nevr_plugin_signature::Verdict& verdict) {
+Result Decide(std::string_view projectVersion, bool buildIsDev, const nevr_plugin_signature::Verdict& verdict) {
   Result result;
   result.version = std::string(projectVersion);
-  const bool devVersion = IsDevVersion(projectVersion);
-  if (devBuild || devVersion) {
+  // The build-kind flag (nevr_build::kIsDev, cmake/nevr_build_info.cmake) is the one rule for dev. The version string is
+  // recorded, not read: a dev build always has a -dev. version, so reading the string as well would be a second rule.
+  if (buildIsDev) {
     result.word = "dev";
-    if (devVersion && devBuild) {
-      result.reason = "dev version and dev build";
-    } else if (devVersion) {
-      result.reason = "dev version";
-    } else {
-      result.reason = "dev build";
-    }
+    result.reason = "dev build";
     return result;
   }
   if (verdict.accepted()) {
@@ -38,7 +23,7 @@ Result Decide(std::string_view projectVersion, bool devBuild, const nevr_plugin_
   return result;
 }
 
-Result CheckOwnModule(std::string_view projectVersion, bool devBuild, const nevr_plugin_signature::Policy& policy,
+Result CheckOwnModule(std::string_view projectVersion, bool buildIsDev, const nevr_plugin_signature::Policy& policy,
                       int64_t nowUnix) {
   // The address of this function names the module it is compiled into: the runtime DLL in a game, the test binary in a test.
   HMODULE self = nullptr;
@@ -47,7 +32,7 @@ Result CheckOwnModule(std::string_view projectVersion, bool devBuild, const nevr
     nevr_plugin_signature::Verdict verdict;
     verdict.reason = nevr_plugin_signature::Reason::Unreadable;
     verdict.detail = "module handle error=" + std::to_string(GetLastError());
-    return Decide(projectVersion, devBuild, verdict);
+    return Decide(projectVersion, buildIsDev, verdict);
   }
   wchar_t path[MAX_PATH * 4];
   const DWORD pathLength = GetModuleFileNameW(self, path, static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
@@ -55,7 +40,7 @@ Result CheckOwnModule(std::string_view projectVersion, bool devBuild, const nevr
     nevr_plugin_signature::Verdict verdict;
     verdict.reason = nevr_plugin_signature::Reason::Unreadable;
     verdict.detail = "module path error=" + std::to_string(GetLastError());
-    return Decide(projectVersion, devBuild, verdict);
+    return Decide(projectVersion, buildIsDev, verdict);
   }
   // FILE_SHARE_READ: the loader holds this file open for reading, and a reader does not take the loader's lock.
   HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -63,11 +48,11 @@ Result CheckOwnModule(std::string_view projectVersion, bool devBuild, const nevr
     nevr_plugin_signature::Verdict verdict;
     verdict.reason = nevr_plugin_signature::Reason::Unreadable;
     verdict.detail = "open error=" + std::to_string(GetLastError());
-    return Decide(projectVersion, devBuild, verdict);
+    return Decide(projectVersion, buildIsDev, verdict);
   }
   const nevr_plugin_signature::Verdict verdict = nevr_plugin_signature::VerifyPluginFile(file, policy, nowUnix);
   CloseHandle(file);
-  return Decide(projectVersion, devBuild, verdict);
+  return Decide(projectVersion, buildIsDev, verdict);
 }
 
 }  // namespace nevr_self_provenance

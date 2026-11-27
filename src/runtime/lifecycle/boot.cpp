@@ -52,6 +52,7 @@
 #include "runtime/ext/plugin_loader.h"
 #include "runtime/ext/plugin_trust.h"
 #include "runtime/ext/self_provenance.h"
+#include "generated/nevr_build_info.h"  // nevr_build::kIsDev, the build-kind rule
 #include "extension/module_interface.h"
 #include "modules/platform-compat/src/platform_compat.h"  // #575: InstallEarlyFileHooks, before PreprocessCommandLine
 
@@ -941,7 +942,7 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
   {
     const nevr_build_identity::Info& buildId = nevr_build_identity::Get();
     const nevr_self_provenance::Result provenance = nevr_self_provenance::CheckOwnModule(
-        buildId.project_version, nevr_plugin_trust::IsDevBuild(), nevr_plugin_trust::ProductionPolicy(),
+        buildId.project_version, nevr_build::kIsDev, nevr_plugin_trust::ProductionPolicy(),
         static_cast<int64_t>(std::time(nullptr)));
     nevr_build_identity::SetProvenance(provenance.word);
     Log(EchoVR::LogLevel::Info, "[NEVR.BOOT] runtime provenance=%s version=%s reason=\"%s\"", provenance.word,

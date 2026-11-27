@@ -1,4 +1,4 @@
-    # self_provenance tests (#842, ADR 0010 section 1): the label for a signed release, an unsigned build and a dev version,
+    # self_provenance tests (#842, ADR 0010 section 1): the label for a signed release, an unsigned build and a development build,
     # and the module's own file read through the verifier. Compiles the decision and the verifier only, no game.
     add_executable(test_self_provenance
       tests/test_self_provenance.cpp

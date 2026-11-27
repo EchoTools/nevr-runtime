@@ -21,18 +21,18 @@ struct Result {
   // The word the boot log carries and nevr_build_identity::Provenance holds: "signed-release", "self-built" or "dev".
   const char* word = "unchecked";
   std::string version;  // the build's own version string (nevr_build_identity project_version)
-  std::string reason;   // empty for a signed release; else why it is not one (a Verdict's Describe(), or "dev version")
+  std::string reason;   // empty for a signed release; else why it is not one (a Verdict's Describe(), or "dev build")
 };
 
-// Pure: the label for a build with this version, whether it is a dev build (plugin_trust IsDevBuild), and the verdict of
-// the verifier on its own file. A dev version or a dev build is "dev" whatever the signature says. A release version whose
-// file the verifier accepts is "signed-release". Anything else is "self-built", with the verdict as the reason (Unsigned,
-// SubjectMismatch, MissingEku, ChainStatus, ...).
-Result Decide(std::string_view projectVersion, bool devBuild, const nevr_plugin_signature::Verdict& verdict);
+// Pure: the label for a build with this version, whether it is a development build (the build-kind flag,
+// nevr_build::kIsDev), and the verdict of the verifier on its own file. A development build is "dev" whatever the signature
+// says; the version string does not decide it. A release build whose file the verifier accepts is "signed-release". Anything
+// else is "self-built", with the verdict as the reason (Unsigned, SubjectMismatch, MissingEku, ChainStatus, ...).
+Result Decide(std::string_view projectVersion, bool buildIsDev, const nevr_plugin_signature::Verdict& verdict);
 
 // Verifies the module this function lives in (its own file, opened read-only with FILE_SHARE_READ) under `policy`, then
 // returns Decide over the verdict. A file that cannot be opened is "self-built" with reason "Unreadable".
-Result CheckOwnModule(std::string_view projectVersion, bool devBuild, const nevr_plugin_signature::Policy& policy,
+Result CheckOwnModule(std::string_view projectVersion, bool buildIsDev, const nevr_plugin_signature::Policy& policy,
                       int64_t nowUnix);
 
 }  // namespace nevr_self_provenance
