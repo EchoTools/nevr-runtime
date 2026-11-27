@@ -8,6 +8,7 @@
 {"file":"tools/scenario/scenarios/friend_changes.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/friend_presence.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/invite.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
+{"file":"tools/scenario/scenarios/join_in_game.yaml","tests":["go:cmd/game-harness","go:internal/gameharness","pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/party_data.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/party_data_receive.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/party_invite_accept.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}

@@ -152,6 +152,9 @@ def load_scenario(path: pathlib.Path) -> dict:
     unsupported = [k for k in ("server", "peers", "friends", "met") if k in data]
     if unsupported:
         raise ValueError(f"{path}: {', '.join(unsupported)} not supported: scenarios run against the production login")
+    if "join" in data:
+        # The invite join's steps are made by the game-harness command (ADR 0052, #2875); this runner has none.
+        raise ValueError(f"{path}: join not supported here: run it with the game-harness command, which makes the join")
     return {"name": data["name"], "description": data.get("description", ""), "steps": steps}
 
 

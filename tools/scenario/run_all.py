@@ -4,7 +4,8 @@
 Each scenario runs exactly as `run_scenario.py` runs it (its own client launch, event-driven waits,
 its own run folder); the suite's folder holds one sub-folder per scenario plus `suite.md` and
 `suite.json`. Every `*.yaml` in tools/scenario/scenarios/ is in the suite, so a new scenario cannot
-be left out by forgetting a list. Exit 0 only if every scenario passed.
+be left out by forgetting a list, except one that declares a join: the game-harness command runs those. Exit 0 only if
+every scenario in the suite passed.
 docs/design/2026-10-01-social-scenario-harness.md
 """
 
@@ -12,6 +13,7 @@ import argparse
 import datetime
 import json
 import pathlib
+import re
 import sys
 import time
 
@@ -19,6 +21,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import run_scenario  # noqa: E402
 
 SCENARIOS = pathlib.Path(__file__).resolve().parent / "scenarios"
+# A scenario that declares a join (`join:` at the top level) is run by the game-harness command, which makes the join's steps
+# (ADR 0052, #2875). The Python runner has none, so the suite skips such a file and says so.
+JOIN_KEY = re.compile(r"^join:", re.MULTILINE)
+
+
+def runnable(path: pathlib.Path) -> bool:
+    """True unless the scenario declares a join, which only the game-harness command runs."""
+    return JOIN_KEY.search(path.read_text()) is None
 
 
 def suite_table(rows: list[dict]) -> str:
@@ -36,7 +46,11 @@ def main(argv: list[str]) -> int:
                         help="passed to every scenario run: a config.json whose directory holds config.yaml (#708)")
     args = parser.parse_args(argv)
 
-    scenarios = sorted(SCENARIOS.glob("*.yaml"))
+    every = sorted(SCENARIOS.glob("*.yaml"))
+    for path in every:
+        if not runnable(path):
+            print(f"suite: skipped {path.stem}: it declares a join, which the game-harness command runs", flush=True)
+    scenarios = [path for path in every if runnable(path)]
     if not scenarios:
         print(f"ERROR: no scenarios in {SCENARIOS}", file=sys.stderr)
         return run_scenario.REFUSED_EXIT

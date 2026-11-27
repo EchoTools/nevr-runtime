@@ -161,6 +161,24 @@ func sameDetail(py, got string) bool {
 	return da.Decode(&a) == nil && db.Decode(&b) == nil && atEnd(da) && atEnd(db) && reflect.DeepEqual(a, b)
 }
 
+// portedFiles are the scenario files the port proof covers. A file that declares a join (join_in_game.yaml) has no Python run to
+// replay: the Python runner has no join, and that file is the game-harness command's own smoke test (ADR 0052, #2875). Every
+// other file is ported.
+func portedFiles(t *testing.T, files []string) []string {
+	t.Helper()
+	var ported []string
+	for _, f := range files {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains("\n"+string(text), "\njoin:") {
+			ported = append(ported, f)
+		}
+	}
+	return ported
+}
+
 func TestEveryScenarioRunsOnCannedLogsAsThePythonRunnerRan(t *testing.T) {
 	data, err := os.ReadFile("testdata/portproof.json")
 	if err != nil {
@@ -169,8 +187,11 @@ func TestEveryScenarioRunsOnCannedLogsAsThePythonRunnerRan(t *testing.T) {
 	var all []canonScenario
 	decodeNumbers(t, data, &all)
 	files, err := filepath.Glob(filepath.Join(scenarioDir, "*.yaml"))
-	if err != nil || len(files) != len(all) {
-		t.Fatalf("%d scenario files, %d canned scenarios (%v)", len(files), len(all), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ported := portedFiles(t, files); len(ported) != len(all) {
+		t.Fatalf("%d ported scenario files, %d canned scenarios", len(ported), len(all))
 	}
 	runs, compared, diverged := 0, 0, 0
 	for _, c := range all {

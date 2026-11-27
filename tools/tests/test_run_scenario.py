@@ -481,3 +481,51 @@ class WorkRootAtUseTest(unittest.TestCase):
         self.assertTrue(calls)
         scenario_folder = pathlib.Path(calls[0][calls[0].index("--out") + 1])
         self.assertEqual(scenario_folder.parent.parent, root / "scenario-runs")
+
+
+class JoinSkipTest(unittest.TestCase):
+    """The suite skips a scenario that declares a join: the Python runner has none, the game-harness command makes it."""
+
+    def test_a_scenario_that_declares_a_join_is_not_runnable_here(self):
+        import run_all
+        with tempfile.TemporaryDirectory() as tmp:
+            joined = pathlib.Path(tmp) / "join_in_game.yaml"
+            joined.write_text("name: j\njoin: invite\nsteps: []\n")
+            plain = pathlib.Path(tmp) / "invite_plain.yaml"
+            plain.write_text("name: p\nsteps: []\n# join: a comment, not a key\n")
+            indented = pathlib.Path(tmp) / "indented.yaml"
+            indented.write_text("name: i\nsteps:\n  - name: a\n    join: x\n")
+            self.assertFalse(run_all.runnable(joined))
+            self.assertTrue(run_all.runnable(plain))
+            self.assertTrue(run_all.runnable(indented))
+
+    def test_the_python_runner_refuses_a_scenario_that_declares_a_join(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "join_in_game.yaml"
+            path.write_text("name: j\njoin: invite\nsteps:\n  - name: a\n    wait_log: {pattern: a}\n")
+            with self.assertRaisesRegex(ValueError, "join not supported"):
+                run_scenario.load_scenario(path)
+
+    def test_the_suite_leaves_a_join_scenario_out_and_says_so(self):
+        import io
+        import run_all
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            folder = root / "scenarios"
+            folder.mkdir()
+            (folder / "join_in_game.yaml").write_text("name: j\njoin: invite\nsteps: []\n")
+            (folder / "plain.yaml").write_text("name: p\nsteps: []\n")
+            calls = []
+
+            def fake_main(argv):
+                calls.append(argv)
+                return 0
+
+            with mock.patch.dict(os.environ, {"NEVR_RUNTIME_WORK_ROOT": str(root)}), \
+                    mock.patch.object(run_all, "SCENARIOS", folder), \
+                    mock.patch.object(run_scenario, "main", fake_main), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                run_all.main(["--dll", str(root / "BugSplat64.dll")])
+            self.assertEqual([pathlib.Path(argv[0]).name for argv in calls], ["plain.yaml"])
+            self.assertIn("suite: skipped join_in_game: it declares a join", stdout.getvalue())

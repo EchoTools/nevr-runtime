@@ -1,0 +1,12 @@
+# The invite join and nothing after it (ADR 0052, #2875). The game-harness command prepends the join: it waits for the client to
+# log in, creates an invite, resolves it and waits for the service to grant the join. This scenario then waits for the client to
+# be in game and passes there. It names no fire and no party, so it is the command's smoke test.
+# The Python runner has no join: run_scenario.py refuses a scenario that declares one, and tools/scenario/run_all.py skips it.
+# This file is run by the game-harness command alone. The join creates its invite for combat, capture, map 1 (join.go), so the
+# step names the state the join reaches, not the social lobby that invite.yaml waits for.
+name: join_in_game
+join: invite
+description: the invite join reaches in game; the join is the scenario's whole setup (the command's smoke test)
+steps:
+  - name: client is in game after the invite join
+    wait_log: {pattern: 'NetGame switching state \(from ready for game, to in game\)'}
