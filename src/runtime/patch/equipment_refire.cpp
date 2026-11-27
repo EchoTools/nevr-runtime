@@ -12,6 +12,9 @@
 
 #include "abi/echovr.h"
 #include "core/logging.h"
+#ifdef NEVR_SCENARIO_CONTROL
+#include "runtime/scenario/setter_probe_live.h"  // B1's stock side (#2875): a read-only probe, scenario builds only
+#endif
 #include "nevr/pc/nevr_common.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/patching.h"
@@ -139,6 +142,11 @@ struct PcEnv {
 
 template <std::size_t I>
 void SetterHook(void* component, std::uint32_t handle, std::uint64_t value) {
+#ifdef NEVR_SCENARIO_CONTROL
+  // The probe runs first, on the value the game sent: it reads the local player's index and logs one line for this machine's
+  // player's tac mod. It changes nothing and does not call the original; the call below is unchanged (#2875).
+  if (kRows[I].slot == Slot::kTacMod) nevr_scenario_setter_probe_live::OnTacModSetLive(component, handle, value);
+#endif
   if (const SlotFilter filter = g_filter.load(std::memory_order_acquire)) value = filter(static_cast<int>(I), component, handle, value);
   PcEnv env;
   OnSetter(env, g_tracker, kRows[I].slot, reinterpret_cast<std::uintptr_t>(component), handle, value, g_isServer != FALSE,

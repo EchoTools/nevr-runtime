@@ -104,6 +104,8 @@ class Wiring(unittest.TestCase):
         body = " ".join(body.split())
         want = (
             "void SetterHook(void* component, std::uint32_t handle, std::uint64_t value) { "
+            # #2875 (B1): the scenario-only probe, compiled out of a release build, ahead of the filter; the original call below is unchanged
+            "#ifdef NEVR_SCENARIO_CONTROL if (kRows[I].slot == Slot::kTacMod) nevr_scenario_setter_probe_live::OnTacModSetLive(component, handle, value); #endif "
             # #2242: the one filter the combat module's LOADOUTS rides (SetSlotFilter), ahead of the tracking
             "if (const SlotFilter filter = g_filter.load(std::memory_order_acquire)) value = filter(static_cast<int>(I), component, handle, value); "
             "PcEnv env; "

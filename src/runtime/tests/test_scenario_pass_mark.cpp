@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "runtime/scenario/local_equip_read.h"
+#include "runtime/scenario/local_setter_probe.h"
 #include "runtime/scenario/scenario_protocol.h"
 
 namespace proto = nevr_scenario_protocol;
@@ -214,4 +215,89 @@ TEST(LocalEquipRead, TheReadOpParsesItsPhaseAndRefusesAMissingOne) {
   EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"read_local_equip"})", &cmd, &error));
   EXPECT_NE(error.find("phase"), std::string::npos) << error;
   EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"read_local_equip","phase":"a b"})", &cmd, &error));
+}
+
+namespace {
+
+// Fake memory: the 32-bit words at component+0x130 for each component (absent components are unreadable).
+struct FakeComponents {
+  std::map<std::uint64_t, std::uint32_t> indexWord;
+  bool Read(std::uint64_t address, std::uint32_t* out) const {
+    for (const auto& c : indexWord) {
+      if (address == c.first + 0x130) {  // the game's own offset (veilnet.cpp LocalEntry), pinned here, not taken from the header
+        *out = c.second;
+        return true;
+      }
+    }
+    return false;
+  }
+};
+
+struct Probe {
+  std::vector<std::string> lines;
+  bool Call(const FakeComponents& mem, std::uint64_t component, std::uint32_t handle, std::uint64_t value) {
+    return nevr_scenario_setter_probe::OnTacModSet(
+        [&](std::uint64_t address, std::uint32_t* out) { return mem.Read(address, out); },
+        [](std::uint64_t) { return std::string("UMBRAL VEIL (smoke)"); },
+        [&](const std::string& line) { lines.push_back(line); }, component, handle, value);
+  }
+};
+
+constexpr std::uint64_t kComponentA = 0x1000;
+constexpr std::uint64_t kComponentB = 0x2000;
+
+}  // namespace
+
+TEST(SetterProbe, LocalSetWritesOneLineWithTheValueName) {
+  FakeComponents mem;
+  mem.indexWord[kComponentA] = 0x00000003;  // local index 3
+  Probe p;
+  EXPECT_TRUE(p.Call(mem, kComponentA, 0x00020003, 0xe32dc7c9d4804fb5ull));
+  ASSERT_EQ(p.lines.size(), 1u);
+  EXPECT_EQ(p.lines[0], "[NEVR.SCENARIO] local tac mod set value=UMBRAL VEIL (smoke) component=0x0000000000001000");
+}
+
+TEST(SetterProbe, ACallForAnotherPlayerWritesNothing) {
+  FakeComponents mem;
+  mem.indexWord[kComponentA] = 0x00000003;
+  Probe p;
+  EXPECT_FALSE(p.Call(mem, kComponentA, 0x00020004, 0xe32dc7c9d4804fb5ull));  // sparse index 4, the local one is 3
+  EXPECT_TRUE(p.lines.empty());
+}
+
+TEST(SetterProbe, AComponentWithNoLocalPlayerWritesNothing) {
+  FakeComponents mem;
+  mem.indexWord[kComponentA] = 0x0000ffff;  // FFFFh: no player in this component
+  Probe p;
+  EXPECT_FALSE(p.Call(mem, kComponentA, 0x0000ffff, 0xe32dc7c9d4804fb5ull));
+  EXPECT_TRUE(p.lines.empty());
+}
+
+TEST(SetterProbe, AnUnreadableComponentWritesNothing) {
+  FakeComponents mem;  // kComponentB is not in the map: its index word cannot be read
+  Probe p;
+  EXPECT_FALSE(p.Call(mem, kComponentB, 0x00000000, 0xe32dc7c9d4804fb5ull));  // handle 0: a zero word would match it if read were ignored
+  EXPECT_TRUE(p.lines.empty());
+}
+
+TEST(SetterProbe, ANullComponentWritesNothing) {
+  FakeComponents mem;
+  mem.indexWord[0] = 0x00000003;  // even a readable word at 0x130 does not make the null component a player's
+  Probe p;
+  EXPECT_FALSE(p.Call(mem, 0, 0x00000003, 0xe32dc7c9d4804fb5ull));
+  EXPECT_TRUE(p.lines.empty());
+}
+
+TEST(SetterProbe, EachLocalCallWritesItsOwnLine) {
+  FakeComponents mem;
+  mem.indexWord[kComponentA] = 0x00000003;
+  Probe p;
+  EXPECT_TRUE(p.Call(mem, kComponentA, 0x00020003, 1));
+  EXPECT_TRUE(p.Call(mem, kComponentA, 0x00010003, 2));  // a different generation of the same sparse index is the same player
+  EXPECT_EQ(p.lines.size(), 2u);
+}
+
+TEST(SetterProbe, TheHandlesGenerationIsIgnored) {
+  EXPECT_TRUE(nevr_scenario_setter_probe::IsLocalSet(0x00000003, 0x7fff0003));
+  EXPECT_FALSE(nevr_scenario_setter_probe::IsLocalSet(0x00000003, 0x00030004));
 }

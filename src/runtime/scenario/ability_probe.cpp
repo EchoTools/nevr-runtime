@@ -1,4 +1,6 @@
 // ability_probe.cpp: see ability_probe.h. Test builds only.
+#include "runtime/scenario/local_setter_probe.h"
+#include "runtime/scenario/setter_probe_live.h"
 #include "runtime/scenario/ability_probe.h"
 
 #include <array>
@@ -220,3 +222,34 @@ bool ReadLocalEquipForTest(const std::string& phase, std::string* tacText, std::
 }
 
 }  // namespace nevr_ability_probe
+
+namespace nevr_scenario_setter_probe_live {
+namespace {
+
+// A read that is refused for memory the process cannot read (the same check the probe's Reader makes).
+struct GuardedRead {
+  bool operator()(std::uintptr_t address, void* out, std::size_t size) const {
+    if (!nevr_crash_recovery::IsReadableMemory(reinterpret_cast<const void*>(address), size)) return false;
+    std::memcpy(out, reinterpret_cast<const void*>(address), size);
+    return true;
+  }
+};
+
+}  // namespace
+
+void OnTacModSetLive(void* component, std::uint32_t handle, std::uint64_t value) {
+  nevr_scenario_setter_probe::OnTacModSet(
+      [](std::uint64_t address, std::uint32_t* out) {
+        GuardedRead read;
+        return read(static_cast<std::uintptr_t>(address), out, sizeof *out);
+      },
+      [](std::uint64_t v) {
+        char text[96];
+        EchoVR::FormatSymbolId(text, sizeof text, v);
+        return std::string(text);
+      },
+      [](const std::string& line) { Log(EchoVR::LogLevel::Info, "%s", line.c_str()); },
+      static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(component)), handle, value);
+}
+
+}  // namespace nevr_scenario_setter_probe_live
