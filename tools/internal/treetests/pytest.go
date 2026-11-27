@@ -13,6 +13,7 @@ var definesPytest = regexp.MustCompile(`(?m)^\s*(async\s+)?def\s+test\w*\s*\(|^c
 // pyModule is a tools module a test can import: its file, and the pattern that finds an import of it in a text.
 type pyModule struct {
 	file string
+	stem string // every alternative of re spells it, so a text without it matches none
 	re   *regexp.Regexp
 }
 
@@ -37,6 +38,7 @@ func pyModules(tracked []string) map[string]pyModule {
 		q := regexp.QuoteMeta(stem)
 		mods[stem] = pyModule{
 			file: f,
+			stem: stem,
 			re:   regexp.MustCompile(`(?m)(^|\n)\s*(import|from)\s+(\w+\.)*` + q + `\b|import_module\(['"]` + q + `['"]|\b` + q + `\.py\b`),
 		}
 	}
@@ -45,6 +47,9 @@ func pyModules(tracked []string) map[string]pyModule {
 
 // importsStem reports whether a Python text imports the module stem: import stem, from stem import, or a dotted form of either.
 func importsStem(text, stem string) bool {
+	if !strings.Contains(text, stem) {
+		return false // the pattern spells the stem, so a text without it imports nothing named so (and the compile is skipped)
+	}
 	return regexp.MustCompile(`(?m)^\s*(import|from)\s+(\w+\.)*` + regexp.QuoteMeta(stem) + `\b`).MatchString(text)
 }
 
@@ -90,7 +95,7 @@ func coverText(text, id string, tracked []string, mods map[string]pyModule, cov 
 		cov.add(h, id)
 	}
 	for _, m := range mods {
-		if m.re.MatchString(text) {
+		if strings.Contains(text, m.stem) && m.re.MatchString(text) {
 			cov.add(m.file, id)
 		}
 	}
