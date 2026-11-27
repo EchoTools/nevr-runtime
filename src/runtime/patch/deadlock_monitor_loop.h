@@ -16,4 +16,13 @@ void RunLoop(const std::int32_t* running, std::uint32_t* lastBeat, SleepFn&& sle
   }
 }
 
+/// The install check's decision (deadlock_monitor.cpp reads the vtable slot and passes its value here): does the slot
+/// name the thread procedure? The loader writes an absolute pointer as the link-time VA only when the image is at its
+/// preferred base; at any other base (ASLR) it writes base + (VA - preferred base). The slot names the procedure when it
+/// holds the procedure's address at imageBase.
+constexpr bool VtableSlotNamesThreadProc(std::uint64_t slot, std::uint64_t imageBase, std::uint64_t procVa,
+                                         std::uint64_t preferredBase) {
+  return slot == imageBase + (procVa - preferredBase);
+}
+
 }  // namespace nevr_deadlock_monitor

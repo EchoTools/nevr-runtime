@@ -56,4 +56,34 @@ TEST(DeadlockMonitorLoop, ClearedRunningFlagEndsTheLoopWithoutAPass) {
   EXPECT_EQ(h.lastBeat, 5U);
 }
 
+// The install check (patch/deadlock_monitor.cpp) reads the vtable slot as the loader wrote it. On disk the slot holds the
+// link-time VA; the loader adds the load delta to it when the image is not at its preferred base (ASLR).
+constexpr std::uint64_t kPreferredBase = 0x140000000ULL;
+constexpr std::uint64_t kThreadProcVa = 0x1401D3850ULL;
+// The base the v3 crash report implies: its program counter 0x7FF6EAD238BD less the RVA 0x1D38BD of the stock monitor.
+constexpr std::uint64_t kMovedBase = 0x7FF6EAB50000ULL;
+// One offset past the thread procedure: a slot that names a different function.
+constexpr std::uint64_t kOtherFunctionOffset = 0x10ULL;
+
+TEST(DeadlockMonitorVtableSlot, AnAslrLoadedSlotNamesTheProcedure) {
+  // The slot the loader wrote at a moved base: base + (VA - preferred base). The install must accept it.
+  EXPECT_TRUE(nevr_deadlock_monitor::VtableSlotNamesThreadProc(kMovedBase + (kThreadProcVa - kPreferredBase), kMovedBase,
+                                                               kThreadProcVa, kPreferredBase));
+}
+
+TEST(DeadlockMonitorVtableSlot, AtThePreferredBaseTheSlotHoldsTheLinkTimeVa) {
+  EXPECT_TRUE(nevr_deadlock_monitor::VtableSlotNamesThreadProc(kThreadProcVa, kPreferredBase, kThreadProcVa,
+                                                               kPreferredBase));
+}
+
+TEST(DeadlockMonitorVtableSlot, AMovedImageWhoseSlotWasNotRelocatedDoesNotNameTheProcedure) {
+  // A slot that still holds the link-time VA in an image loaded elsewhere was not written by the loader for that base.
+  EXPECT_FALSE(nevr_deadlock_monitor::VtableSlotNamesThreadProc(kThreadProcVa, kMovedBase, kThreadProcVa, kPreferredBase));
+}
+
+TEST(DeadlockMonitorVtableSlot, ASlotNamingAnotherFunctionDoesNotNameTheProcedure) {
+  EXPECT_FALSE(nevr_deadlock_monitor::VtableSlotNamesThreadProc(
+      kMovedBase + (kThreadProcVa + kOtherFunctionOffset - kPreferredBase), kMovedBase, kThreadProcVa, kPreferredBase));
+}
+
 }  // namespace

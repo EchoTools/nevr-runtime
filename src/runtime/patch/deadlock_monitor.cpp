@@ -97,10 +97,14 @@ VOID PatchDeadlockMonitor() {
   void* slotAddress = nevr::ResolveVA_Checked(base, kThreadProcVtableSlotVA);
   std::uint64_t slot = 0;
   if (slotAddress != nullptr) std::memcpy(&slot, slotAddress, sizeof(slot));
-  if (slot != kThreadProcVA) {
+  // The loader wrote the slot for the base this image loaded at: the link-time VA only at the preferred base, otherwise
+  // base + (VA - preferred base). It is compared with that, never with the link-time VA alone (#2671).
+  if (!nevr_deadlock_monitor::VtableSlotNamesThreadProc(slot, base, kThreadProcVA,
+                                                        nevr::ECHOVR_DEFAULT_IMAGE_BASE)) {
+    const std::uint64_t loadedProc = base + (kThreadProcVA - nevr::ECHOVR_DEFAULT_IMAGE_BASE);
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.PATCH] deadlock monitor hook skipped reason=vtable_slot_mismatch va=0x%llX expected=0x%llX actual=0x%llX",
-        static_cast<unsigned long long>(kThreadProcVtableSlotVA), static_cast<unsigned long long>(kThreadProcVA),
+        static_cast<unsigned long long>(kThreadProcVtableSlotVA), static_cast<unsigned long long>(loadedProc),
         static_cast<unsigned long long>(slot));
     return;
   }
