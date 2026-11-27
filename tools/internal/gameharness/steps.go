@@ -10,15 +10,14 @@ import (
 	"time"
 )
 
-// 1. Source: the install, read only. Nothing is written to it.
+// 1. Source: the install, read only. Nothing is written to it. The install is the game directory itself (AGENTS.md "Your game
+// install": SRC, the directory that holds bin/win10/echovr.exe).
 func (r *run) source() error {
-	exe := filepath.Join(r.cfg.Install, gameDirName, filepath.FromSlash(exeRel))
-	info, err := os.Stat(exe)
-	if err != nil || !info.Mode().IsRegular() {
-		return failf("the install has no %s: %v", exeRel, err)
+	if err := InstallLayout(r.cfg.Install); err != nil {
+		return failf("%v", err)
 	}
 	if r.cfg.PrefixTemplate == "" {
-		return failf("no prefix template is set (the per-machine input NEVR_INSTALL_PREFIX_TEMPLATE has no default)")
+		return nil // the prefix step makes a fresh prefix
 	}
 	if st, err := os.Stat(r.cfg.PrefixTemplate); err != nil || !st.IsDir() {
 		return failf("the prefix template %s is not a directory: %v", r.cfg.PrefixTemplate, err)
@@ -26,11 +25,24 @@ func (r *run) source() error {
 	return nil
 }
 
+// InstallLayout checks that install is the game directory: it holds bin/win10/echovr.exe itself. A directory that holds the game
+// under echovr/ is the layout of a copy, not of an install, and is named in the error.
+func InstallLayout(install string) error {
+	if info, err := os.Stat(filepath.Join(install, filepath.FromSlash(exeRel))); err == nil && info.Mode().IsRegular() {
+		return nil
+	}
+	hint := ""
+	if _, err := os.Stat(filepath.Join(install, gameDirName, filepath.FromSlash(exeRel))); err == nil {
+		hint = fmt.Sprintf("; it holds %s/%s, the layout of a copy: name %s itself", gameDirName, exeRel, filepath.Join(install, gameDirName))
+	}
+	return fmt.Errorf("the install %s has no %s: the install is the game directory, the one that holds %s directly%s", install, exeRel, exeRel, hint)
+}
+
 // 2. Copy: the install without .wineprefix into the run's directory, then the make-safe moves and the BugSplat64.dll the launcher needs.
 func (r *run) copyInstall() error {
-	src, err := filepath.EvalSymlinks(filepath.Join(r.cfg.Install, gameDirName))
+	src, err := filepath.EvalSymlinks(r.cfg.Install)
 	if err != nil {
-		return failf("resolving the install's %s: %v", gameDirName, err)
+		return failf("resolving the install: %v", err)
 	}
 	skip := map[string]bool{prefixName: true}
 	size, err := treeSize(src, skip)
@@ -78,21 +90,29 @@ func (r *run) copyInstall() error {
 	return nil
 }
 
-// 3. Prefix: the template into the copy, its sign-ins and config removed, its home links emptied, then run-copy.
+// 3. Prefix: the template into the copy, or a fresh prefix made with wineboot -i when no template is set; then its sign-ins and
+// config removed, its home links emptied, then run-copy.
 func (r *run) prefix() error {
-	game := filepath.Join(r.cfg.CopyRoot(), gameDirName)
-	template, err := filepath.EvalSymlinks(r.cfg.PrefixTemplate)
+	from := []string{r.cfg.Install}
+	if r.cfg.PrefixTemplate == "" {
+		if err := r.freshPrefix(); err != nil {
+			return err
+		}
+	} else {
+		template, err := filepath.EvalSymlinks(r.cfg.PrefixTemplate)
+		if err != nil {
+			return failf("resolving the prefix template: %v", err)
+		}
+		if err := copyTree(template, r.cfg.prefixOfCopy(), nil); err != nil {
+			return failf("copying the prefix template: %v", err)
+		}
+		from = append(from, r.cfg.PrefixTemplate)
+	}
+	realGame, err := filepath.EvalSymlinks(r.cfg.Install)
 	if err != nil {
-		return failf("resolving the prefix template: %v", err)
+		return failf("resolving the install: %v", err)
 	}
-	if err := copyTree(template, filepath.Join(game, prefixName), nil); err != nil {
-		return failf("copying the prefix template: %v", err)
-	}
-	realGame, err := filepath.EvalSymlinks(filepath.Join(r.cfg.Install, gameDirName))
-	if err != nil {
-		return failf("resolving the install's %s: %v", gameDirName, err)
-	}
-	for _, from := range []string{r.cfg.Install, realGame, r.cfg.PrefixTemplate} {
+	for _, from := range append(from, realGame) {
 		if bad, err := linksInto(r.cfg.CopyRoot(), from); err != nil || len(bad) > 0 {
 			return failf("the copy holds a link into %s (%v): %v", from, err, bad)
 		}
@@ -123,6 +143,26 @@ func (r *run) prefix() error {
 		link, _, _ := strings.Cut(strings.TrimPrefix(ln, leavesCopyPrefix), " -> ")
 		if !strings.HasPrefix(strings.TrimSpace(link), devices) {
 			return failf("a link leaves the copy that is not under %s: %s", devices, ln)
+		}
+	}
+	return nil
+}
+
+// freshPrefix makes the copy's prefix with wineboot -i and waits for its Wine server to end, the commands of the fresh-prefix run
+// (x31/run-join.sh): `env -u DISPLAY -u WAYLAND_DISPLAY WINEPREFIX=<prefix> WINEDEBUG=-all wineboot -i`, then
+// `env WINEPREFIX=<prefix> wineserver -w`. Each goes through the run record.
+func (r *run) freshPrefix() error {
+	p := winePrefixVar + r.cfg.prefixOfCopy()
+	for _, c := range []Cmd{
+		{Name: "env", Args: []string{"-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", p, wineDebugOff, "wineboot", "-i"}},
+		{Name: "env", Args: []string{p, "wineserver", "-w"}},
+	} {
+		exit, out, err := r.command(c)
+		if err != nil {
+			return failf("making a fresh prefix, %s could not run: %v", c.String(), err)
+		}
+		if exit != 0 {
+			return failf("making a fresh prefix, %s exit %d: %s", c.String(), exit, strings.TrimSpace(out))
 		}
 	}
 	return nil

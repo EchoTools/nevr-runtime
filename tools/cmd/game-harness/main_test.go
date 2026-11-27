@@ -57,7 +57,7 @@ func tempCheckout(t *testing.T) checkout {
 
 // required is every required flag with a value.
 func required(co checkout) []string {
-	return []string{"-scenario", "invite", "-install", filepath.Join(co.top, "pristine-fixture"), "-prefix", filepath.Join(co.top, "prefix-fixture"),
+	return []string{"-scenario", "invite", "-install", filepath.Join(co.top, "pristine-fixture"),
 		"-account", "client", "-saved-sign-in", filepath.Join(co.top, "creds-fixture", "client")}
 }
 
@@ -156,33 +156,76 @@ func TestAMissingInstallIsRefused(t *testing.T) {
 	}
 }
 
-func TestAnInstallInsideACheckoutsEchovrIsRefusedAsWrittenAndThroughItsLink(t *testing.T) {
+// mkGame makes dir a game directory: it holds bin/win10/echovr.exe.
+func mkGame(t *testing.T, dir string) {
+	t.Helper()
+	mkfile(t, filepath.Join(dir, "bin", "win10", "echovr.exe"))
+}
+
+func TestAnInstallInsideACheckoutOrWhereItsEchovrPointsIsRefused(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	owners := filepath.Join(root, "owners-install")
 	co := filepath.Join(root, "checkout")
-	for _, d := range []string{filepath.Join(owners, "sub"), co, filepath.Join(root, "pristine/echovr"), filepath.Join(root, "holder")} {
-		if err := os.MkdirAll(d, testDirMode); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mkGame(t, owners)
+	mkGame(t, filepath.Join(owners, "sub"))
+	mkGame(t, filepath.Join(co, "game-in-checkout"))
+	mkGame(t, filepath.Join(root, "pristine"))
 	if err := os.Symlink(owners, filepath.Join(co, "echovr")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(owners, filepath.Join(root, "holder", "echovr")); err != nil {
-		t.Fatal(err)
-	}
-	for _, refused := range []string{filepath.Join(co, "echovr", "sub"), owners, filepath.Join(root, "holder")} {
+	for _, refused := range []string{filepath.Join(co, "echovr", "sub"), owners, filepath.Join(co, "game-in-checkout")} {
 		if err := refuseInstall(refused, []string{co}); err == nil || !strings.Contains(err.Error(), "never a deploy target") {
 			t.Errorf("%s: err %v", refused, err)
 		}
 	}
-	for _, kept := range []string{filepath.Join(root, "pristine"), root} { // a pristine copy, and a directory above the linked install
-		if err := refuseInstall(kept, []string{co}); err != nil {
-			t.Errorf("%s, not inside the checkout's echovr/, was refused: %v", kept, err)
-		}
+	if err := refuseInstall(filepath.Join(root, "pristine"), []string{co}); err != nil {
+		t.Errorf("a game directory outside the checkout was refused: %v", err)
+	}
+	coLink, gameLink := filepath.Join(root, "checkout-link"), filepath.Join(root, "game-link")
+	if err := os.Symlink(co, coLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(co, "game-in-checkout"), gameLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := refuseInstall(filepath.Join(co, "game-in-checkout"), []string{coLink}); err == nil {
+		t.Error("an install inside a checkout named through a link was accepted")
+	}
+	if err := refuseInstall(gameLink, []string{co}); err == nil {
+		t.Error("an install that is a link into a checkout was accepted")
+	}
+}
+
+func TestAnInstallThatHoldsTheGameDirectlyIsAcceptedAndOneWithOnlyEchovrUnderItIsRefusedNamingTheLayout(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	game := filepath.Join(root, "ready-at-dawn-echo-arena")
+	mkGame(t, game)
+	if err := refuseInstall(game, nil); err != nil {
+		t.Fatalf("the game directory was refused: %v", err)
+	}
+	holder := filepath.Join(root, "holder")
+	mkGame(t, filepath.Join(holder, "echovr"))
+	err = refuseInstall(holder, nil)
+	if err == nil || !strings.Contains(err.Error(), "the install is the game directory") || !strings.Contains(err.Error(), filepath.Join(holder, "echovr")) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestPrefixIsOptionalAndStaysEmptyWhenNotGiven(t *testing.T) {
+	co := tempCheckout(t)
+	o, err := parseFlags(required(co), co, func() (string, error) { return filepath.Join(co.top, "wr-fixture"), nil }, testUID, io.Discard)
+	if err != nil || o.prefix != "" {
+		t.Fatalf("prefix %q err %v", o.prefix, err)
+	}
+	o, err = parseFlags(append(required(co), "-prefix", "tmpl"), co, func() (string, error) { return filepath.Join(co.top, "wr-fixture"), nil }, testUID, io.Discard)
+	if err != nil || !filepath.IsAbs(o.prefix) {
+		t.Fatalf("prefix %q err %v", o.prefix, err)
 	}
 }
 
@@ -228,8 +271,8 @@ func (c *countingRunner) Start(gameharness.Cmd) (gameharness.Proc, error) {
 	return nil, errors.New("a test runner starts nothing")
 }
 
-// commandFixture is what executeWith needs on disk: an install with no game (so the run stops at its source step and starts
-// nothing), a prefix, a scenario file and a runtime build, under one temporary directory.
+// commandFixture is what executeWith needs on disk: an install with the game but no BugSplat64.dll (so the run stops at its copy
+// step and starts nothing), a prefix, a scenario file and a runtime build, under one temporary directory.
 type commandFixture struct {
 	root, workRoot string
 	runner         *countingRunner
@@ -244,7 +287,8 @@ func newCommandFixture(t *testing.T) *commandFixture {
 		t.Fatal(err)
 	}
 	f := &commandFixture{root: root, workRoot: filepath.Join(root, "wr"), runner: &countingRunner{}}
-	for _, d := range []string{filepath.Join(root, "install/echovr"), filepath.Join(root, "prefix"), filepath.Join(root, "checkout"), f.workRoot} {
+	mkGame(t, filepath.Join(root, "install"))
+	for _, d := range []string{filepath.Join(root, "prefix"), filepath.Join(root, "checkout"), f.workRoot} {
 		if err := os.MkdirAll(d, testDirMode); err != nil {
 			t.Fatal(err)
 		}
@@ -290,7 +334,7 @@ func TestTheResultDocumentCarriesTheScenarioTheBuildTheUserTheTimesAndTheResult(
 		}
 	}
 	build, _ := doc["build"].(map[string]any)
-	if doc["scenario"] != "probe" || doc["user"] != testUser || doc["start"] != "2026-11-27T13:04:05.000Z" || doc["failed_step"] != "source" ||
+	if doc["scenario"] != "probe" || doc["user"] != testUser || doc["start"] != "2026-11-27T13:04:05.000Z" || doc["failed_step"] != "copy" ||
 		build["literal"] != "NEVR-BUILD "+buildText || build["sha256"] == "" {
 		t.Errorf("result.json: %s", data)
 	}

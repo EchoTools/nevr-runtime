@@ -27,6 +27,7 @@ const (
 	evidenceName       = "evidence"
 	runCopyBase        = "game"
 	launcherLogName    = "launcher.log"
+	wineDebugOff       = "WINEDEBUG=-all"
 	procRoot           = "/proc"
 )
 
@@ -35,8 +36,8 @@ var accountName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 
 // Config is what one run needs. Every path is absolute.
 type Config struct {
-	Install        string // the install root, the directory that holds echovr/ (read only)
-	PrefixTemplate string // the known-good Wine prefix to copy (read only)
+	Install        string // the install: the game directory, the one that holds bin/win10/echovr.exe (read only)
+	PrefixTemplate string // the known-good Wine prefix to copy (read only); empty makes a fresh prefix with wineboot -i
 	WorkRoot       string // the work root the copy sits under
 	RunDir         string // this run's directory: <work root>/<seat>/runs/<UTC stamp>
 	SavedSignIn    string // the saved client sign-in file; written back after the run

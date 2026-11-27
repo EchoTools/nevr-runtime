@@ -50,7 +50,9 @@ type fakeRunner struct {
 	procs          []*fakeProc
 	pgrepExit      int
 	wineserverExit int
-	consoleLine    string // what the fake launcher prints after its own output, as launch-client.sh prints its console log's path
+	winebootExit   int
+	wineboot       func(Cmd) // what wineboot -i leaves in the prefix
+	consoleLine    string    // what the fake launcher prints after its own output, as launch-client.sh prints its console log's path
 	runCopy        func(Cmd) (int, string)
 	scope          func(Cmd) (int, string) // the launcher's effects when it starts; its exit is the launcher's exit code
 	launcherProc   *fakeProc
@@ -79,6 +81,13 @@ func (f *fakeRunner) Run(c Cmd) (int, string, error) {
 		return f.pgrepExit, "", nil
 	case c.Name == "wineserver":
 		return f.wineserverExit, "", nil
+	case c.Name == "env" && strings.Contains(c.String(), " wineboot -i"):
+		if f.wineboot != nil {
+			f.wineboot(c)
+		}
+		return f.winebootExit, "", nil
+	case c.Name == "env" && strings.Contains(c.String(), " wineserver -w"):
+		return 0, "", nil
 	case strings.HasSuffix(c.Name, "run-copy") || (len(c.Args) > 0 && strings.Contains(c.String(), " -copy ")):
 		if f.runCopy != nil {
 			exit, out := f.runCopy(c)
@@ -218,7 +227,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t: t, work: work, install: filepath.Join(work, "install"), tmpl: filepath.Join(work, "template"), home: filepath.Join(work, "home")}
-	game := filepath.Join(f.install, "echovr")
+	game := f.install
 	write(t, filepath.Join(game, "bin/win10/echovr.exe"), strings.Repeat("x", installFileBytes), testExeMode)
 	write(t, filepath.Join(game, "bin/win10/BugSplat64.dll.gameorig"), "host", testFileMode)
 	write(t, filepath.Join(game, "bin/win10/plugins/old.dll"), "plugin", testFileMode)
@@ -265,6 +274,21 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.console = filepath.Join(work, "launcher-scratch", "console.log")
 	f.runner.consoleLine = "=== Console log: " + f.console + " ===\n"
+	f.runner.wineboot = func(Cmd) { // a fresh prefix: the user folder with its link into the home, and the device link to /
+		users := filepath.Join(f.cfg.prefixOfCopy(), "drive_c/users/u")
+		if err := os.MkdirAll(users, testDirMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(f.home, "Documents"), filepath.Join(users, "Documents")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(f.cfg.prefixOfCopy(), "dosdevices"), testDirMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("/", filepath.Join(f.cfg.prefixOfCopy(), "dosdevices/z:")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.now = time.Unix(0, 0)
 	f.cfg.Clock = Clock{Now: func() time.Time { return f.now }, Sleep: func(d time.Duration) { f.sleeps = append(f.sleeps, d); f.now = f.now.Add(d) }}
 	f.cfg.Kill = func(pid int, sig syscall.Signal) error {
@@ -449,7 +473,7 @@ func TestBugSplatIsAddedFromTheOriginalWhenTheInstallHasNone(t *testing.T) {
 		t.Fatalf("verdict %q, read %q, %v", res.Verdict, b, err)
 	}
 	g := newFixture(t)
-	if err := os.Remove(filepath.Join(g.install, "echovr/bin/win10/BugSplat64.dll.gameorig")); err != nil {
+	if err := os.Remove(filepath.Join(g.install, "bin/win10/BugSplat64.dll.gameorig")); err != nil {
 		t.Fatal(err)
 	}
 	if res := g.execute(); res.FailedStep != "copy" {
@@ -714,7 +738,7 @@ func TestOnlyTheGameFolderIsMadeSafeInTheCopyStep(t *testing.T) {
 	// a failure of the copy step itself (after its copy) still leaves the game folder safe
 	g := newFixture(t)
 	g.cfg.FreeBytes = func(string) (uint64, error) { return plentyOfSpace, nil }
-	if err := os.Remove(filepath.Join(g.install, "echovr/bin/win10/BugSplat64.dll.gameorig")); err != nil {
+	if err := os.Remove(filepath.Join(g.install, "bin/win10/BugSplat64.dll.gameorig")); err != nil {
 		t.Fatal(err)
 	}
 	res := g.execute()
@@ -762,18 +786,95 @@ func TestASavedSignInThatIsADirectoryIsRefusedAsNotAFile(t *testing.T) {
 	}
 }
 
-func TestAMissingPrefixTemplateOrGameEndsTheRunAtSource(t *testing.T) {
+func TestAPrefixTemplateThatIsNotADirectoryOrAMissingGameEndsTheRunAtSource(t *testing.T) {
 	f := newFixture(t)
-	f.cfg.PrefixTemplate = ""
-	if res := f.execute(); res.FailedStep != "source" || !strings.Contains(res.Steps[0].Error, "NEVR_INSTALL_PREFIX_TEMPLATE") {
+	f.cfg.PrefixTemplate = filepath.Join(f.work, "no-template")
+	if res := f.execute(); res.FailedStep != "source" || !strings.Contains(res.Steps[0].Error, "is not a directory") {
 		t.Fatalf("%+v", res)
 	}
 	g := newFixture(t)
-	if err := os.Remove(filepath.Join(g.install, "echovr/bin/win10/echovr.exe")); err != nil {
+	if err := os.Remove(filepath.Join(g.install, "bin/win10/echovr.exe")); err != nil {
 		t.Fatal(err)
 	}
-	if res := g.execute(); res.FailedStep != "source" {
+	if res := g.execute(); res.FailedStep != "source" || !strings.Contains(res.Steps[0].Error, "the install is the game directory") {
 		t.Fatalf("%+v", res)
+	}
+}
+
+func TestAnInstallThatHoldsTheGameUnderEchovrIsRefusedNamingTheLayout(t *testing.T) {
+	f := newFixture(t)
+	nested := filepath.Join(f.work, "holder")
+	if err := os.MkdirAll(nested, testDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(f.install, filepath.Join(nested, "echovr")); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg.Install = nested
+	res := f.execute()
+	if e := res.Steps[0].Error; res.FailedStep != "source" || !strings.Contains(e, "the layout of a copy") || !strings.Contains(e, filepath.Join(nested, "echovr")) {
+		t.Fatalf("%q: %q", res.FailedStep, e)
+	}
+	if err := InstallLayout(filepath.Join(nested, "echovr")); err != nil {
+		t.Errorf("the game directory itself was refused: %v", err)
+	}
+}
+
+func TestWithoutAPrefixTemplateTheRunMakesAFreshPrefixWithWinebootThenWaitsForItsServer(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.PrefixTemplate = ""
+	res := f.execute()
+	if res.Verdict != VerdictGreen {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps)
+	}
+	p := winePrefixVar + f.cfg.prefixOfCopy()
+	want := []string{"env -u DISPLAY -u WAYLAND_DISPLAY " + p + " WINEDEBUG=-all wineboot -i", "env " + p + " wineserver -w"}
+	if got := res.Steps[prefixStep].Commands; len(got) < len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("prefix commands %v, want %v first", got, want)
+	}
+	if _, err := os.Lstat(filepath.Join(f.cfg.prefixOfCopy(), "drive_c/users/u/Documents")); err != nil {
+		t.Fatalf("the fresh prefix: %v", err)
+	}
+	if info, _ := os.Lstat(filepath.Join(f.cfg.prefixOfCopy(), "drive_c/users/u/Documents")); info.Mode()&os.ModeSymlink != 0 {
+		t.Error("the fresh prefix's home link was left")
+	}
+	if b, _ := os.ReadFile(filepath.Join(f.home, "Documents/keep.txt")); string(b) != "home file" {
+		t.Errorf("the home was written: %q", b)
+	}
+}
+
+func TestAWinebootThatFailsOrCannotRunFailsThePrefixStep(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.PrefixTemplate = ""
+	f.runner.winebootExit = launcherFailed
+	if res := f.execute(); res.FailedStep != "prefix" || !strings.Contains(res.Steps[prefixStep].Error, "wineboot -i exit 3") {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps[prefixStep])
+	}
+	for _, c := range f.runner.cmds {
+		if strings.Contains(c.String(), "wineserver -w") {
+			t.Errorf("wineserver -w ran after wineboot failed: %s", c.String())
+		}
+	}
+	g := newFixture(t)
+	g.cfg.PrefixTemplate = ""
+	g.runner.errOn = "env"
+	if res := g.execute(); res.FailedStep != "prefix" || !strings.Contains(res.Steps[prefixStep].Error, "could not run") {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps[prefixStep])
+	}
+}
+
+func TestAFreshPrefixWithALinkIntoTheInstallEndsThePrefixStep(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.PrefixTemplate = ""
+	inner := f.runner.wineboot
+	f.runner.wineboot = func(c Cmd) {
+		inner(c)
+		if err := os.Symlink(filepath.Join(f.install, "bin"), filepath.Join(f.cfg.prefixOfCopy(), "alias")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := f.execute(); res.FailedStep != "prefix" || !strings.Contains(res.Steps[prefixStep].Error, "link into") {
+		t.Fatalf("%q %+v", res.FailedStep, res.Steps[prefixStep])
 	}
 }
 
@@ -838,7 +939,7 @@ func TestFreeBytesOfReadsTheFileSystemOfAPath(t *testing.T) {
 
 func TestALinkIntoTheInstallEndsTheCopyStepAndNothingIsMovedOutOfTheInstall(t *testing.T) {
 	f := newFixture(t)
-	game := filepath.Join(f.install, "echovr")
+	game := f.install
 	if err := os.Rename(filepath.Join(game, "_local"), filepath.Join(game, "reallocal")); err != nil {
 		t.Fatal(err)
 	}
@@ -992,13 +1093,13 @@ func TestTheResultNamesTheHoldingDirectoryTheSeatRemoves(t *testing.T) {
 	}
 }
 
-func TestAnInstallWhoseEchovrIsALinkIsCopiedFromWhereItPointsAndNothingIsWrittenThere(t *testing.T) {
+func TestAnInstallThatIsALinkIsCopiedFromWhereItPointsAndNothingIsWrittenThere(t *testing.T) {
 	f := newFixture(t)
 	real := filepath.Join(f.work, "real-echovr")
-	if err := os.Rename(filepath.Join(f.install, "echovr"), real); err != nil {
+	if err := os.Rename(f.install, real); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(f.install, "echovr")); err != nil {
+	if err := os.Symlink(real, f.install); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(real, "bin/win10/BugSplat64.dll.gameorig")); err != nil {
@@ -1021,7 +1122,7 @@ func TestAnInstallWhoseEchovrIsALinkIsCopiedFromWhereItPointsAndNothingIsWritten
 func TestABinFolderThatLinksOutOfTheCopyEndsTheCopyStepBeforeAnyWriteThroughIt(t *testing.T) {
 	f := newFixture(t)
 	outside := filepath.Join(f.work, "outside-bin")
-	win10 := filepath.Join(f.install, "echovr/bin/win10")
+	win10 := filepath.Join(f.install, "bin/win10")
 	if err := os.Rename(win10, outside); err != nil {
 		t.Fatal(err)
 	}
@@ -1149,7 +1250,7 @@ func TestAUserFolderOrDriveCThatLinksOutOfTheCopyIsRefusedAndNothingOutsideChang
 
 func TestAnInstallWhoseWineprefixIsALinkStillCopiesTheRestOfTheGame(t *testing.T) {
 	f := newFixture(t)
-	game := filepath.Join(f.install, "echovr")
+	game := f.install
 	aside := filepath.Join(f.work, "prefix-aside")
 	if err := os.Rename(filepath.Join(game, ".wineprefix"), aside); err != nil {
 		t.Fatal(err)
@@ -1204,13 +1305,13 @@ func TestTreeSizeCountsWhatFollowsASkippedFile(t *testing.T) {
 	}
 }
 
-func TestALinkIntoWhereALinkedEchovrPointsEndsTheCopyStep(t *testing.T) {
+func TestALinkIntoWhereALinkedInstallPointsEndsTheCopyStep(t *testing.T) {
 	f := newFixture(t)
 	real := filepath.Join(f.work, "real-echovr")
-	if err := os.Rename(filepath.Join(f.install, "echovr"), real); err != nil {
+	if err := os.Rename(f.install, real); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(f.install, "echovr")); err != nil {
+	if err := os.Symlink(real, f.install); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(real, "bin"), filepath.Join(real, "alias")); err != nil {
@@ -1222,13 +1323,13 @@ func TestALinkIntoWhereALinkedEchovrPointsEndsTheCopyStep(t *testing.T) {
 	}
 }
 
-func TestALinkIntoWhereALinkedEchovrPointsEndsThePrefixStepToo(t *testing.T) {
+func TestALinkIntoWhereALinkedInstallPointsEndsThePrefixStepToo(t *testing.T) {
 	f := newFixture(t)
 	real := filepath.Join(f.work, "real-echovr")
-	if err := os.Rename(filepath.Join(f.install, "echovr"), real); err != nil {
+	if err := os.Rename(f.install, real); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(f.install, "echovr")); err != nil {
+	if err := os.Symlink(real, f.install); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(real, "bin"), filepath.Join(f.tmpl, "alias")); err != nil {

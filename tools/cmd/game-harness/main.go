@@ -1,12 +1,14 @@
 // Command game-harness runs one scenario against the PC client in a run's own copy of the install (ADR 0052, #2875).
 //
-//	game-harness -scenario <name or path> -install <dir> -prefix <dir> -account <name> -saved-sign-in <file>
-//	             [-work-root <dir>] [-display :101] [-dll <BugSplat64.dll>] [-launcher <path>] [-run-copy <command>] [-lock <file>]
+//	game-harness -scenario <name or path> -install <dir> -account <name> -saved-sign-in <file>
+//	             [-prefix <dir>] [-work-root <dir>] [-display :101] [-dll <BugSplat64.dll>] [-launcher <path>] [-run-copy <command>] [-lock <file>]
 //	             [-uid <n>] [-run-as <account>]
 //
 // -scenario is a name, resolved to tools/scenario/scenarios/<name>.yaml in this checkout, or a path to a scenario file. -install is
-// the pristine install root (the directory that holds echovr/); it is read only, and the command refuses before it touches anything
-// when it is missing, or when it or its echovr/ lies inside a checkout's echovr/ (the install is never a deploy target). The run's
+// the game directory (AGENTS.md "Your game install": SRC, the directory that holds bin/win10/echovr.exe); it is read only, and the
+// command refuses before it touches anything when it is missing, when it does not hold bin/win10/echovr.exe directly, or when it
+// lies inside a checkout or inside where a checkout's echovr/ link points (the install is never a deploy target). -prefix is a
+// known-good Wine prefix template to copy; without it the run makes a fresh prefix with wineboot -i. The run's
 // directory is <work root>/game-harness/runs/<UTC stamp>-<scenario>/; the result document (ADR 0052 decision 3: the scenario, the
 // runtime build's NEVR-BUILD literal and sha256, the user, the start and end in UTC, and the run's result) is written there as
 // result.json, and the run's record is <work root>/game-harness/state/nevr-runtime/game-harness.jsonl. -dll is the host the
@@ -129,8 +131,8 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.SetOutput(stderr)
 	o := options{}
 	scenario := fl.String("scenario", "", "a scenario name (tools/scenario/scenarios/<name>.yaml) or a scenario file")
-	fl.StringVar(&o.install, "install", "", "the pristine install root, the directory that holds echovr/ (required)")
-	fl.StringVar(&o.prefix, "prefix", "", "the known-good Wine prefix template (required)")
+	fl.StringVar(&o.install, "install", "", "the game directory, the one that holds bin/win10/echovr.exe (required)")
+	fl.StringVar(&o.prefix, "prefix", "", "a known-good Wine prefix template to copy; empty makes a fresh prefix with wineboot -i")
 	fl.StringVar(&o.workRoot, "work-root", "", "the work root (default $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout)")
 	fl.StringVar(&o.display, "display", defaultDisplay, "the X display the game runs on: :101, the one launch-client.sh sets")
 	fl.StringVar(&o.dll, "dll", filepath.Join(co.top, dllRel), "the BugSplat64.dll the launcher deploys; nevr-runtime.dll beside it is the build")
@@ -147,7 +149,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	if fl.NArg() != 0 {
 		return options{}, fmt.Errorf("unexpected arguments: %v", fl.Args())
 	}
-	for flagName, v := range map[string]string{"scenario": *scenario, "install": o.install, "prefix": o.prefix, "account": o.account, "saved-sign-in": o.savedSignIn} {
+	for flagName, v := range map[string]string{"scenario": *scenario, "install": o.install, "account": o.account, "saved-sign-in": o.savedSignIn} {
 		if v == "" {
 			return options{}, fmt.Errorf("-%s is required", flagName)
 		}
@@ -168,6 +170,9 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 		}
 	}
 	for _, p := range []*string{&o.install, &o.prefix, &o.workRoot, &o.savedSignIn, &o.launcher, &o.scenario, &o.dll} {
+		if *p == "" {
+			continue // an optional path that is not given (-prefix) stays empty
+		}
 		if *p, err = filepath.Abs(*p); err != nil {
 			return options{}, err
 		}
@@ -192,32 +197,34 @@ func resolveScenario(top, value string) (path, name string, err error) {
 	return path, strings.TrimSuffix(filepath.Base(path), scenarioExt), nil
 }
 
-// refuseInstall refuses an install that does not exist, or one that is (or whose echovr/ is) inside the echovr/ of a checkout,
-// compared both as written and with links resolved: a checkout's echovr/ may be a link to the owner's install, which no run uses.
+// refuseInstall refuses an install that does not exist, one that is not the game directory (gameharness.InstallLayout), and one
+// that lies inside a checkout or inside where a checkout's echovr/ link points, compared as written and with links resolved: the
+// install is never a deploy target, and a checkout's echovr/ may be a link to it.
 func refuseInstall(install string, checkouts []string) error {
 	info, err := os.Stat(install)
 	if err != nil || !info.IsDir() {
 		return fmt.Errorf("-install %s is not a directory: %v", install, err)
 	}
+	if err := gameharness.InstallLayout(install); err != nil {
+		return fmt.Errorf("-install: %v", err)
+	}
 	var forbidden []string
-	for _, c := range checkouts {
-		e := filepath.Join(c, gameDirName)
-		forbidden = append(forbidden, e)
-		if r, err := filepath.EvalSymlinks(e); err == nil {
+	for _, c := range checkouts { // resolved, so a checkout reached through a link is the same checkout
+		if r, err := filepath.EvalSymlinks(c); err == nil {
+			forbidden = append(forbidden, r)
+		}
+		if r, err := filepath.EvalSymlinks(filepath.Join(c, gameDirName)); err == nil {
 			forbidden = append(forbidden, r)
 		}
 	}
-	var candidates []string
-	for _, p := range []string{install, filepath.Join(install, gameDirName)} {
-		candidates = append(candidates, p)
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			candidates = append(candidates, r)
-		}
+	candidates := []string{install}
+	if r, err := filepath.EvalSymlinks(install); err == nil {
+		candidates = append(candidates, r)
 	}
 	for _, c := range candidates {
 		for _, f := range forbidden {
 			if within(c, f) {
-				return fmt.Errorf("-install %s lies inside %s, a checkout's echovr/: the install is never a deploy target; use a pristine copy under the work root", install, f)
+				return fmt.Errorf("-install %s lies inside %s, a checkout or where its echovr/ points: the install is never a deploy target", install, f)
 			}
 		}
 	}
