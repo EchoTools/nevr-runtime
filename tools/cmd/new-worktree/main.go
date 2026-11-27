@@ -61,13 +61,30 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	})
 }
 
-func execute(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	fl := flag.NewFlagSet("new-worktree", flag.ContinueOnError)
+// newFlagSet is the flag set of this build: the names a caller may pass, and where their values go.
+func newFlagSet(stderr io.Writer) (fl *flag.FlagSet, repo, base, purpose *string) {
+	fl = flag.NewFlagSet("new-worktree", flag.ContinueOnError)
 	fl.SetOutput(stderr)
-	repo := fl.String("repo", ".", "a checkout of the repository")
-	base := fl.String("base", "origin/main", "the commit the branch is cut from: origin/main, or a local branch or commit (the release line)")
-	purpose := fl.String("purpose", "", "what the worktree is for (default: work on <branch>)")
+	repo = fl.String("repo", ".", "a checkout of the repository")
+	base = fl.String("base", "origin/main", "the commit the branch is cut from: origin/main, or a local branch or commit (the release line)")
+	purpose = fl.String("purpose", "", "what the worktree is for (default: work on <branch>)")
+	return fl, repo, base, purpose
+}
+
+// definedFlags lists the flags of this build, each with its dash, in the flag package's lexical order.
+func definedFlags(fl *flag.FlagSet) string {
+	var names []string
+	fl.VisitAll(func(f *flag.Flag) { names = append(names, "-"+f.Name) })
+	return strings.Join(names, ", ")
+}
+
+func execute(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	fl, repo, base, purpose := newFlagSet(stderr)
 	if err := fl.Parse(args); err != nil {
+		// A flag this build does not define comes from a build of another checkout (#2929): name the flags this one has.
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintf(stderr, "new-worktree: this build defines %s; a flag another checkout's build defines runs from that checkout\n", definedFlags(fl))
+		}
 		return exitUsage
 	}
 	if fl.NArg() != 1 {

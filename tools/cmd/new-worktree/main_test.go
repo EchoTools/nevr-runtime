@@ -331,3 +331,57 @@ func TestABaseThatIsNotACommitIsRefusedBeforeAnyWrite(t *testing.T) {
 		t.Fatalf("a branch was made: %s", out)
 	}
 }
+
+// The help flag is not an unknown flag: it prints the usage and the defined flags, with no note about another build.
+func TestTheHelpFlagDoesNotBlameAnotherBuild(t *testing.T) {
+	code, _, errs := call(t, map[string]string{}, "-h")
+	if code != exitUsage || strings.Contains(errs, "this build defines") {
+		t.Fatalf("exit %d, stderr %q: want the usage with no note about another build", code, errs)
+	}
+}
+
+// A flag this build does not define is named, and the flags it does define are listed, so the caller can see that the
+// build comes from another checkout (#2929) instead of reading only a bare flag error.
+func TestAnUnknownFlagNamesTheFlagsThisBuildDefines(t *testing.T) {
+	code, _, errs := call(t, map[string]string{}, "-no-such-flag", "seat-c/9-slug")
+	if code != exitUsage || !strings.Contains(errs, "this build defines -base, -purpose, -repo") {
+		t.Fatalf("exit %d, stderr %q: want the defined flags named", code, errs)
+	}
+}
+
+// Every flag a document names on a `just new-worktree` line is a flag this build defines, so no document promises a flag
+// that the build the recipe runs does not have (#2929). The documents are read from the checkout the test runs in.
+func TestEveryFlagADocumentedUsageNamesIsDefinedByThisBuild(t *testing.T) {
+	fl, _, _, _ := newFlagSet(new(bytes.Buffer))
+	defined := map[string]bool{}
+	for _, name := range strings.Split(definedFlags(fl), ", ") {
+		defined[name] = true
+	}
+	root := filepath.Join("..", "..", "..")
+	named := 0
+	for _, doc := range []string{"AGENTS.md", "RELEASING.md", "justfile"} {
+		data, err := os.ReadFile(filepath.Join(root, doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			i := strings.Index(line, "just new-worktree")
+			if i < 0 {
+				continue
+			}
+			for _, tok := range strings.Fields(line[i:]) {
+				tok = strings.Trim(tok, "[]`();,.:")
+				if len(tok) < 2 || !strings.HasPrefix(tok, "-") || strings.HasPrefix(tok, "--") {
+					continue
+				}
+				named++
+				if !defined[tok] {
+					t.Errorf("%s names %s on a new-worktree line, and this build does not define it: %q", doc, tok, line)
+				}
+			}
+		}
+	}
+	if named == 0 {
+		t.Fatal("no document names a flag on a new-worktree line: the check would pass on nothing")
+	}
+}
