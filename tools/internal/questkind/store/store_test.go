@@ -129,6 +129,21 @@ func TestCheckInputsRefusesAMissingInputAndNamesIt(t *testing.T) {
 	}
 }
 
+// A clean clone that lacks the OBB is told which file, which pin and which sha256 it needs (ADR 0054 decision 3).
+func TestCheckInputsRefusesAMissingOBBAndNamesItsPinAndSha(t *testing.T) {
+	in := fixture(t)
+	in.OBB = filepath.Join(t.TempDir(), "absent.obb")
+	_, err := CheckInputs(in)
+	if err == nil {
+		t.Fatal("CheckInputs accepted an OBB that does not exist")
+	}
+	for _, want := range []string{in.OBB, in.StockPin, sha256Hex([]byte(obbContent))} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
 func TestCheckInputsRefusesAnAPKThatIsNotAZip(t *testing.T) {
 	in := fixture(t)
 	in.APK = writeBytes(t, t.TempDir(), apkName, []byte(notAZip))

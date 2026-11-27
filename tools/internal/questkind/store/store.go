@@ -102,6 +102,9 @@ func CheckInputs(in Inputs) (Manifest, error) {
 		{"shim", in.Shim, false},
 	} {
 		rec, err := record(input.path)
+		if err != nil && input.name == "obb" {
+			return Manifest{}, fmt.Errorf("obb input %s: the stock pin %s expects sha256 %s: %w", input.path, in.StockPin, wantOBB, err)
+		}
 		if err != nil {
 			return Manifest{}, fmt.Errorf("%s input %s: %w", input.name, input.path, err)
 		}

@@ -118,6 +118,12 @@ func TestVerifyRefusesAMissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("Verify accepted a file that does not exist")
 	}
+	// A clean clone that lacks the file is told which file, which pin and which sha256 it needs.
+	for _, want := range []string{missing, pinnedName, greetingSha} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
 }
 
 // Both inputs fail. An implementation that reports the last failure, or every failure, names otherName too and fails here.

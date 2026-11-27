@@ -73,7 +73,7 @@ func Verify(pins Pins, name, path string) error {
 	}
 	got, err := sha256File(path)
 	if err != nil {
-		return fmt.Errorf("%s (pin %s): %w", path, name, err)
+		return fmt.Errorf("%s: pin %s expects sha256 %s: %w", path, name, want, err)
 	}
 	if got != want {
 		return fmt.Errorf("%s: pin %s expects sha256 %s, the file's sha256 is %s", path, name, want, got)
