@@ -49,7 +49,7 @@ func TestNumberingTable(t *testing.T) {
 		{"5.6.1-dev.0+3a35e0b", "50601000"},
 		{"5.6.1-dev.1+3a35e0b", "50601001"},
 		{"5.6.1-dev.37+3a35e0b", "50601037"},
-		{"5.6.1-dev.998+3a35e0b", "50601998"},
+		{"5.6.1-dev.990+3a35e0b", "50601990"},
 		{"5.6.1", "50601999"},
 		{"5.7.0-dev.1+abcdef0", "50700001"},
 		{"5.7.0", "50700999"},
@@ -59,8 +59,8 @@ func TestNumberingTable(t *testing.T) {
 		{"5.0.0-dev.0+abcdef0", "50000000"},
 		{"5.99.99", "59999999"},
 		{"209.0.0", "2090000999"},
-		{"209.99.98-dev.998+abcdef0", "2099998998"},
-		{"209.99.99-dev.998+abcdef0", "2099999998"},
+		{"209.99.98-dev.990+abcdef0", "2099998990"},
+		{"209.99.99-dev.990+abcdef0", "2099999990"},
 		{"209.99.99", "2099999999"},
 	}
 	for _, row := range table {
@@ -115,7 +115,7 @@ func TestTheLargestCodeIs209_99_99(t *testing.T) {
 // TestSemverPrecedenceIsCodePrecedence: semver item 11 is the order the codes must keep.
 func TestSemverPrecedenceIsCodePrecedence(t *testing.T) {
 	t.Parallel()
-	order := []string{"5.6.0", "5.6.1-dev.1+aaaaaaa", "5.6.1-dev.2+bbbbbbb", "5.6.1-dev.10+ccccccc", "5.6.1-dev.998+ccccccc",
+	order := []string{"5.6.0", "5.6.1-dev.1+aaaaaaa", "5.6.1-dev.2+bbbbbbb", "5.6.1-dev.10+ccccccc", "5.6.1-dev.990+ccccccc",
 		"5.6.1", "5.7.0-dev.1+ddddddd", "5.7.0", "6.0.0-dev.3+eeeeeee", "6.0.0"}
 	prev := -1
 	for _, v := range order {
@@ -171,7 +171,7 @@ func TestASuffixOtherThanTheTwoBasesIsRefused(t *testing.T) {
 // TestRefusals: every string the rule does not accept.
 func TestRefusals(t *testing.T) {
 	t.Parallel()
-	for _, bad := range []string{"", "5.6", "5.6.0.1", "v5.6.0", "5.6.0-rc.1", "5.6.0-dev.1", "5.6.0-dev.+abcdef0", "05.6.0",
+	for _, bad := range []string{"", "5.6", "5.6.0.1", "v5.6.0", "5.6.0-rc.9", "5.6.0-dev.1", "5.6.0-dev.+abcdef0", "05.6.0",
 		"5.6.0-dev.01+abcdef0", "5.6.0-dev.1+XYZ", "-1.0.0", "5.6.0 ", "5.6.1-dev.1+abcdef0\n"} {
 		t.Run(bad, func(t *testing.T) {
 			t.Parallel()
@@ -189,9 +189,9 @@ func TestEachPartIsRefusedJustAboveItsLimitAndNamed(t *testing.T) {
 		{"210.0.0", "major 210 is above 209"},
 		{"5.100.0", "minor 100 is above 99"},
 		{"5.6.100", "patch 100 is above 99"},
-		{"5.6.1-dev.999+abcdef0", "development distance N 999 is above 998"},
-		{"5.6.1-dev.1000+abcdef0", "development distance N 1000 is above 998"},
-		{"5.6.1-dev.99999+abcdef0", "development distance N 99999 is above 998"},
+		{"5.6.1-dev.999+abcdef0", "development distance N 999 is above 990"},
+		{"5.6.1-dev.1000+abcdef0", "development distance N 1000 is above 990"},
+		{"5.6.1-dev.99999+abcdef0", "development distance N 99999 is above 990"},
 		{"999.0.0", "major 999 is above 209"},
 	}
 	for _, c := range cases {
@@ -208,20 +208,28 @@ func TestEachPartIsRefusedJustAboveItsLimitAndNamed(t *testing.T) {
 // TestEachPartIsAcceptedAtItsLimit.
 func TestEachPartIsAcceptedAtItsLimit(t *testing.T) {
 	t.Parallel()
-	for _, v := range []string{"209.0.0", "5.99.0", "5.0.99", "5.6.1-dev.998+abcdef0", "5.6.1-dev.0+abcdef0"} {
+	for _, v := range []string{"209.0.0", "5.99.0", "5.0.99", "5.6.1-dev.990+abcdef0", "5.6.1-dev.0+abcdef0"} {
 		if _, err := VersionCodeFor(v); err != nil {
 			t.Fatalf("%s: %v", v, err)
 		}
 	}
 }
 
-// TestAReleaseAndTheDevSlotDoNotCollide: dev N tops out at 998 so slot 999 is only ever a release.
+// TestAReleaseAndTheDevSlotDoNotCollide: dev N tops out at 990, so the candidate slots 991 to 998 (rc.1 to rc.8) sit between
+// the last development build and the release (slot 999), and every candidate sorts after every development build (#2808).
 func TestAReleaseAndTheDevSlotDoNotCollide(t *testing.T) {
 	t.Parallel()
-	dev, _ := VersionCodeFor("5.6.1-dev.998+abcdef0")
-	rel, _ := VersionCodeFor("5.6.1")
-	if dev >= rel {
-		t.Fatalf("dev.998 %d is not below the release %d", dev, rel)
+	order := []string{"5.6.1-dev.990+abcdef0", "5.6.1-rc.1", "5.6.1-rc.8", "5.6.1"}
+	prev := -1
+	for _, v := range order {
+		code, err := VersionCodeFor(v)
+		if err != nil {
+			t.Fatalf("%s: %v", v, err)
+		}
+		if code <= prev {
+			t.Fatalf("%s (%d) does not sort after the one before it (%d)", v, code, prev)
+		}
+		prev = code
 	}
 }
 
@@ -236,7 +244,7 @@ func TestWarningsStartOnePastTheThresholdAndNameTheFieldAndLimit(t *testing.T) {
 		t.Fatalf("901: %v", w)
 	}
 	contains(t, w[0], "development distance N 901")
-	contains(t, w[0], "998")
+	contains(t, w[0], "990")
 	if w := FieldWarnings("5.90.0"); len(w) != 0 {
 		t.Fatalf("minor 90 warned: %v", w)
 	}
@@ -283,7 +291,7 @@ func TestFieldProblemsNameEveryPartOutOfRangeNotOnlyTheFirst(t *testing.T) {
 			t.Errorf("no problem names %q", field)
 		}
 	}
-	if p := FieldProblems("209.99.99-dev.998+abcdef0"); len(p) != 0 {
+	if p := FieldProblems("209.99.99-dev.990+abcdef0"); len(p) != 0 {
 		t.Fatalf("the limits themselves: %v", p)
 	}
 }
