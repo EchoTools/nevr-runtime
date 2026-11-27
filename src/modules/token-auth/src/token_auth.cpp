@@ -6,6 +6,8 @@
  * parents, so the N94 verify sensor pins those nine lines at Debug instead. */
 
 #include "token_auth.h"
+#include "device_flow_log_policy.h"
+#include "generated/nevr_build_info.h"  // kIsDev, the PC build's development flag (debt 7da)
 #include "core/curl_global.h"
 #include "device_poll_response.h"
 #include "off_thread_wait.h"
@@ -450,6 +452,8 @@ bool DeviceAuth::RunDeviceAuthFlow(bool is_server, const InternalDeviceAuthFlowO
     core.max_consecutive_poll_errors = kMaxConsecutivePollErrors;
     core.shows_code_only = ops.showsCodeOnly;
     core.renews_expired_codes = ops.renewsExpiredCodes;
+    // The line carries the code on the server always, and on the client only in a development build (debt 7da).
+    core.log_code = nevr_token_auth::PcDeviceFlowLogsCode(is_server, nevr_build::kIsDev);
     core.log = [&ops](nevr::auth::LogLevel level, const std::string& message) {
         ops.log(nevr::auth::ToEchoLogLevel(level), message);
     };

@@ -488,10 +488,24 @@ TEST(flow_says_code_shown_when_the_platform_never_opens_a_browser) {
   CHECK(log.find("browser") == std::string::npos);
 }
 
-TEST(flow_logs_the_full_link_on_a_browser_platform_whatever_log_code_says) {
+// The log_code flag governs the line on every platform (debt 7da: the PC client follows the development flag like the Quest build
+// does). A browser platform's release build logs the page without the code; the browser was still sent the full link.
+TEST(flow_logs_the_page_without_the_code_on_a_browser_platform_when_log_code_is_off) {
   FlowRig rig;
   rig.code_only = false;  // a browser platform: the link is opened, not shown
-  rig.log_code = false;   // the Quest release flag must not change a browser platform's line (#2927)
+  rig.log_code = false;   // a release build: the line gives the page only
+  rig.polls = {Poll(nevr_token_auth::DevicePollStatus::Verified)};
+  const DeviceFlowResult r = RunDeviceCodeFlow(rig.Ops(), "https://x/device");
+  CHECK(r.verified);
+  const std::string log = rig.log.All();
+  CHECK(log.find("browser open requested url=https://x/device open_result=33 (accepted)") != std::string::npos);
+  CHECK(log.find("SECRETCODE123") == std::string::npos);
+}
+
+TEST(flow_logs_the_full_link_on_a_browser_platform_when_log_code_is_on) {
+  FlowRig rig;
+  rig.code_only = false;
+  rig.log_code = true;  // a development build: the line carries the code
   rig.polls = {Poll(nevr_token_auth::DevicePollStatus::Verified)};
   const DeviceFlowResult r = RunDeviceCodeFlow(rig.Ops(), "https://x/device");
   CHECK(r.verified);

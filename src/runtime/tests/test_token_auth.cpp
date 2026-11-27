@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "modules/token-auth/src/device_flow_log_policy.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -101,6 +103,15 @@ TEST(CachedAuthTokenClaims, VarsDiscordIdTakesPrecedence) {
   token.token = MakeJwt("eyJ2cnMiOnsiZGlkIjoiNDIifSwiZXhwIjo0MTAyNDQ0ODAwfQ");
 
   EXPECT_EQ(token.GetDiscordId(), 42U);
+}
+
+// The PC device-flow line carries the code on the server in every build, and on the client only in a development build (debt 7da:
+// the Quest build's rule, now the PC client's too).
+TEST(PcDeviceFlowLogPolicy, ServerLogsTheCodeInEveryBuildAndTheClientFollowsTheDevelopmentFlag) {
+  EXPECT_TRUE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/true, /*is_dev=*/false));
+  EXPECT_TRUE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/true, /*is_dev=*/true));
+  EXPECT_TRUE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/false, /*is_dev=*/true));
+  EXPECT_FALSE(nevr_token_auth::PcDeviceFlowLogsCode(/*is_server=*/false, /*is_dev=*/false));
 }
 
 TEST(CachedAuthTokenClaims, InvalidPayloadReturnsEmptyClaims) {

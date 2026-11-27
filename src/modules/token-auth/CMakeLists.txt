@@ -19,6 +19,7 @@ add_library(nevr_token_auth STATIC
 target_compile_definitions(nevr_token_auth PRIVATE NEVR_MODULE_EXPORTS)
 
 target_include_directories(nevr_token_auth PRIVATE
+    ${CMAKE_BINARY_DIR}  # generated/nevr_build_info.h (debt 7da)
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/runtime
 )
@@ -42,6 +43,7 @@ if(BUILD_TESTING)
     )
 
     target_include_directories(nevr_token_auth_test_hooks PRIVATE
+        ${CMAKE_BINARY_DIR}  # generated/nevr_build_info.h (debt 7da)
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/runtime
     )
