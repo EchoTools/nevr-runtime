@@ -354,7 +354,7 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 						text += " ; scanners " + strings.Join(names, ", ") + ": " + strings.Join(scanned, " ")
 						tests = append(append([]string(nil), found...), scanned...)
 					}
-					changes = append(changes, change{path: p, component: component, text: text, tests: tests, fromBase: fromBase})
+					changes = append(changes, change{path: p, component: component, text: text, tests: tests})
 					continue
 				case ok:
 					changes = append(changes, change{path: p, component: lk.Component.Name, text: describe(lk) + " + discovered from the tree", tests: append(append([]string(nil), lk.Tests...), found...), fromBase: fromBase})
