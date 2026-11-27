@@ -360,7 +360,7 @@ just proto                     # Regenerate protobuf from BSR (requires buf CLI)
 just worktree-setup            # Make a fresh git worktree buildable (copies extern/ and gen/ from the build checkout, the git-ignored inputs from the main checkout, and stops without a build checkout; seeds build/<preset> from the build checkout's, whatever commit it was built at; a refused seed stops it)
 just install-hooks             # Once per clone: link the tracked post-checkout hook so a new linked worktree gets the files .worktreeinclude lists (.mcp.json, .claude/settings.local.json)
 just release-preflight           # Refuse unless this clone is exactly origin/main: no local-only tag, no uncommitted or untracked change, nothing unpushed, not behind (read-only; run before any release step)
-just package-dev                 # LOCAL dev package from a clean tree: Windows zip + Quest APK in build/package-dev/<sha>/, stamped -dev (a release is only a CI build of a v<x.y.z> tag; never tags or publishes); the Quest APK is signed with the keystore file `NEVR_QUEST_KEYSTORE` names (passphrase in `NEVR_QUEST_KEYSTORE_PASS`)
+just package-dev                 # LOCAL dev package from a clean tree: Windows zip + Quest APK in build/package-dev/<sha>/, stamped -dev (a release is only a CI build of a v<x.y.z> tag; never tags or publishes); the Quest APK is signed with the keystore file `NEVR_QUEST_KEYSTORE` names; its passphrase is the file `<keystore>.pass` beside it (mode 0600, owned by the signer, ADR 0053), and `NEVR_QUEST_KEYSTORE_PASS` is the fallback, read only while no such file exists
 just reap-merged         # Dry run: worktrees whose work has landed and the proofs each passes or fails; add --apply to remove them (skill: merge-cleanup)
 just sign               # Code-sign all DLLs/EXEs in dist/ (requires certs/)
 just generate-certs     # Generate CA hierarchy for code signing
@@ -368,14 +368,15 @@ just generate-certs     # Generate CA hierarchy for code signing
 
 ### Quest APK
 
-Set these in the shell, never as arguments (a passphrase on the command line shows in `ps`):
+Set these in the shell, never as arguments (a passphrase on the command line shows in `ps`). The passphrase is a file beside the keystore (ADR 0053), not a variable: write it there, mode 0600, owned by you; the variable is the fallback:
 
 ```sh
 export ANDROID_NDK_HOME=<NDK r30 directory>            # the one that holds toolchains/llvm (tools/ndk.pin; `just toolchain-ndk` installs it)
 export VCPKG_ROOT=<vcpkg checkout>                   # optional: unset, the Quest configure fetches the pinned vcpkg (tools/vcpkg_root.sh, J1771)
 export NEVR_STORE_APK=<unmodified store APK>         # release-quest-reference-apk takes NEVR_QUEST_REFERENCE_APK, the reference build (#1994)
 export NEVR_QUEST_KEYSTORE=<the persistent keystore file>
-export NEVR_QUEST_KEYSTORE_PASS=<its store passphrase>
+# the passphrase: write it to <keystore>.pass beside the keystore (mode 0600, owned by you; ADR 0053). The file wins.
+export NEVR_QUEST_KEYSTORE_PASS=<its store passphrase>   # the fallback: read only when no <keystore>.pass exists
 ```
 
 The build also needs `config/public-defaults.env` (`just worktree-setup` copies it from the main checkout, and warns when the main checkout lacks it; or copy `config/public-defaults.env.example`) and an nlohmann/json include tree, which `just preset=mingw-dev _vcpkg-mingw` installs. The repack needs `unzip patchelf zip zipalign apksigner aapt2 readelf nm keytool python3` on PATH.
