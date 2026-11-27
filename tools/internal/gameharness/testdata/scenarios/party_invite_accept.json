@@ -1,0 +1,134 @@
+{
+ "description": "deliver a party invite, accept it through the respond-to-invite node's handler, see the join go out and a join failure come back",
+ "name": "party_invite_accept",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "save": {
+     "party_before": "party.id"
+    },
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": "${party_id}"
+   },
+   "name": "an invite arrives (PartyInviteNotify)"
+  },
+  {
+   "name": "the invite is in the game's invite list",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "accept fired through the respond-to-invite node's handler"
+  },
+  {
+   "diagnose": [
+    "slot=73 ",
+    "party join party=",
+    "session event .*partyjoinerror"
+   ],
+   "expect_log": {
+    "pattern": "party accept index=0 party=${party_id}",
+    "timeout": 10
+   },
+   "name": "game called slot 73 AcceptInvite on the invite's party"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=7 gate=1",
+    "timeout": 10
+   },
+   "name": "the game's accept gate allowed the join"
+  },
+  {
+   "expect_log": {
+    "pattern": "game->server conn=1 PartyInviteResponse payload_bytes=\\d+ param=1",
+    "timeout": 10
+   },
+   "name": "an accepting PartyInviteResponse left the game"
+  },
+  {
+   "name": "the invite left the list",
+   "state_until": {
+    "invite_count": 0,
+    "timeout": 15
+   }
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "the join went out, and the game kept its party"
+  },
+  {
+   "inject": {
+    "code": 1,
+    "msg": "PartyJoinFailure",
+    "party": "${party_id}"
+   },
+   "name": "the server refuses (PartyJoinFailure, unknown party)"
+  },
+  {
+   "name": "the game got JoinFailed with not found",
+   "wait_log": {
+    "pattern": "party callback index=2 arg=1 bound=1",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "the join ended",
+   "state_until": {
+    "party_joining": false,
+    "timeout": 15
+   }
+  },
+  {
+   "name": "still in the same party",
+   "state_until": {
+    "equals": "${party_before}",
+    "path": "party.id",
+    "timeout": 15
+   }
+  },
+  {
+   "name": "and it is joinable again",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 15
+   }
+  }
+ ],
+ "vars": {
+  "inviter_id": 1000000000000000004,
+  "party_id": 777000000000001
+ }
+}

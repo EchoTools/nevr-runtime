@@ -1,0 +1,124 @@
+{
+ "description": "inject a member's party data; see the member join with its headset named, then leave",
+ "name": "party_data_receive",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "json": {
+     "headsettype": 2,
+     "lobbyid": "00000000-0000-0000-0000-000000000000",
+     "lobbytype": 2,
+     "matchtype": -1,
+     "offline": false,
+     "team": 65535
+    },
+    "member": "${member_id}",
+    "msg": "PartyDataNotify"
+   },
+   "name": "a member's data arrives (SNSPartyDataNotify)"
+  },
+  {
+   "expect_log": {
+    "pattern": "party data received party=\\d+ member=${member_id} seq=1 bytes=\\d+ keys=6 headsettype=2 outcome=member_added",
+    "timeout": 10
+   },
+   "name": "the bridge read it and added the member"
+  },
+  {
+   "expect_log": {
+    "pattern": "party data loaded member id=${member_id} bytes=\\d+",
+    "timeout": 10
+   },
+   "name": "the data was loaded into the member's JSON"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=9 arg=1 bound=1",
+    "timeout": 10
+   },
+   "name": "MemberJoined callback ran for index 1"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NETGAME\\] '[^']+' joined party \\(Rift S\\)",
+    "timeout": 10
+   },
+   "name": "the game named the member's headset"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=10 arg=1 bound=1",
+    "timeout": 10
+   },
+   "name": "MemberUpdated callback ran for index 1"
+  },
+  {
+   "name": "two members",
+   "state_until": {
+    "party_members": 2,
+    "timeout": 15
+   }
+  },
+  {
+   "inject": {
+    "json": {
+     "lobbyid": "00000000-0000-0000-0000-000000000000"
+    },
+    "member": 0,
+    "msg": "PartyDataNotify"
+   },
+   "name": "the party's data, to its leader"
+  },
+  {
+   "expect_log": {
+    "pattern": "party data received party=\\d+ member=0 .*outcome=own_ignored",
+    "timeout": 10
+   },
+   "name": "the leader keeps its own"
+  },
+  {
+   "inject": {
+    "member": "${member_id}",
+    "msg": "PartyLeaveNotify"
+   },
+   "name": "the member leaves (PartyLeaveNotify)"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=11 id=${member_id} bound=1",
+    "timeout": 10
+   },
+   "name": "MemberLeft callback ran for the member"
+  },
+  {
+   "name": "one member again",
+   "state_until": {
+    "party_members": 1,
+    "timeout": 15
+   }
+  }
+ ],
+ "vars": {
+  "member_id": 1000000000000000009
+ }
+}

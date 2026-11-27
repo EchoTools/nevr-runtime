@@ -1,0 +1,101 @@
+{
+ "description": "write a member string and a party string through the game's own nodes; see each shared with the server",
+ "name": "party_data",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "fire": {
+    "action": "set_party_member_string",
+    "key": "scenariomember",
+    "value": "membervalue"
+   },
+   "name": "write a member string"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=30 name=MemberDataWritable call=\\d+ args=\\S+,0,",
+    "timeout": 10
+   },
+   "name": "slot 30 MemberDataWritable gave the local member's data"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party data share scope=member party=\\d+ bytes=\\d+",
+    "timeout": 10
+   },
+   "name": "the member data was shared"
+  },
+  {
+   "expect_log": {
+    "pattern": "party data \\(member\\): 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "the request left for the server"
+  },
+  {
+   "name": "what was shared is the game's own JSON with the key",
+   "state_until": {
+    "contains": "\"scenariomember\"",
+    "path": "party.last_shared",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "set_party_string",
+    "key": "scenarioparty",
+    "value": "partyvalue"
+   },
+   "name": "write a party string"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party data share scope=party party=\\d+ bytes=\\d+",
+    "timeout": 10
+   },
+   "name": "the party data was shared"
+  },
+  {
+   "name": "what was shared is the game's party JSON with the key",
+   "state_until": {
+    "contains": "\"scenarioparty\"",
+    "path": "party.last_shared",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "shared, so the party data is no longer marked written",
+   "state_until": {
+    "equals": false,
+    "path": "party.share_dirty",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "the game is still running its frames",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 10
+   }
+  }
+ ]
+}

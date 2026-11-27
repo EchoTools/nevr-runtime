@@ -1,0 +1,70 @@
+{
+ "description": "make a friend invitable through the bridge, fire the friend row's invite handler, see PartyInviteRequest leave",
+ "name": "invite",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "party exists and is joinable",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "id": "${friend_id}",
+    "msg": "FriendStatusNotify",
+    "status": 0
+   },
+   "name": "friend made online through the bridge (FriendStatusNotify)"
+  },
+  {
+   "name": "friend is invitable (the + on the row)",
+   "state_until": {
+    "friend_invitable": "${friend_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "action": "friend_invite",
+    "user": "OVR-ORG-${friend_id}"
+   },
+   "name": "invite fired through the friend row's own handler"
+  },
+  {
+   "diagnose": [
+    "session event .*partyinvite",
+    "session event .*0x267b06d41014c304",
+    "session event .*0xf8856ed68e71cdbf"
+   ],
+   "expect_log": {
+    "pattern": "slot=8 name=SendInvite",
+    "timeout": 10
+   },
+   "name": "game called the facade's SendInvite slot"
+  },
+  {
+   "expect_log": {
+    "pattern": "game->server conn=1 PartyInviteRequest payload_bytes=40 target=${friend_id}",
+    "timeout": 10
+   },
+   "name": "PartyInviteRequest left the game with the right target"
+  }
+ ],
+ "vars": {
+  "friend_id": 1000000000000000001
+ }
+}

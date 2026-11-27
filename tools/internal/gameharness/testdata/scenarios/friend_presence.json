@@ -1,0 +1,76 @@
+{
+ "description": "inject a friend's presence; see the status text and joinable party in the friends slots",
+ "name": "friend_presence",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "inject": {
+    "id": "${friend_id}",
+    "msg": "FriendStatusNotify",
+    "status": 0
+   },
+   "name": "a friend comes online (FriendStatusNotify)"
+  },
+  {
+   "inject": {
+    "id": "${friend_id}",
+    "msg": "FriendPresenceNotify",
+    "party": 777000000000051,
+    "text": "Public Arena Match"
+   },
+   "name": "the friend's presence arrives (in a public arena match, in a joinable party)"
+  },
+  {
+   "expect_log": {
+    "pattern": "friend presence account=${friend_id} party=777000000000051 joinable=1 text=\"Public Arena Match\"",
+    "timeout": 10
+   },
+   "name": "the bridge read it"
+  },
+  {
+   "name": "the friends slots report it",
+   "state_until": {
+    "friend": {
+     "id": "${friend_id}",
+     "party": 777000000000051,
+     "text": "Public Arena Match"
+    },
+    "timeout": 10
+   }
+  },
+  {
+   "inject": {
+    "id": "${friend_id}",
+    "msg": "FriendPresenceNotify",
+    "text": "In Main Menu"
+   },
+   "name": "the friend moves to the main menu, no joinable party"
+  },
+  {
+   "name": "the slots follow",
+   "state_until": {
+    "friend": {
+     "id": "${friend_id}",
+     "party": 0,
+     "text": "In Main Menu"
+    },
+    "timeout": 10
+   }
+  }
+ ],
+ "vars": {
+  "friend_id": 1000000000000000012
+ }
+}

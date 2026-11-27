@@ -1,0 +1,51 @@
+{
+ "description": "disable and re-enable a social feature through its node; see the game's feature mask follow",
+ "name": "social_features",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "fire": {
+    "action": "enable_social_feature",
+    "enable": false,
+    "feature": 1
+   },
+   "name": "disable feature 1 (mask 2)"
+  },
+  {
+   "name": "mask bit 2 is clear",
+   "state_until": {
+    "bits_clear": 2,
+    "path": "game.social_features",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "enable_social_feature",
+    "enable": true,
+    "feature": 1
+   },
+   "name": "enable feature 1"
+  },
+  {
+   "name": "mask bit 2 is set",
+   "state_until": {
+    "bits_set": 2,
+    "path": "game.social_features",
+    "timeout": 10
+   }
+  }
+ ]
+}

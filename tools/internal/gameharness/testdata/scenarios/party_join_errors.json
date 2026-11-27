@@ -1,0 +1,371 @@
+{
+ "description": "accept an invite and refuse the join with each failure code; see the game's matching onpartyjoinerror event",
+ "name": "party_join_errors",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000011
+   },
+   "name": "code 1: an invite arrives"
+  },
+  {
+   "name": "code 1: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 1: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 1: the join went out"
+  },
+  {
+   "inject": {
+    "code": 1,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000011
+   },
+   "name": "code 1: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 1: the game raised onpartyjoinerrornotfound",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrornotfound\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 1: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000012
+   },
+   "name": "code 2: an invite arrives"
+  },
+  {
+   "name": "code 2: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 2: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 2: the join went out"
+  },
+  {
+   "inject": {
+    "code": 2,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000012
+   },
+   "name": "code 2: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 2: the game raised onpartyjoinerrorlocked",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrorlocked\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 2: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000013
+   },
+   "name": "code 3: an invite arrives"
+  },
+  {
+   "name": "code 3: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 3: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 3: the join went out"
+  },
+  {
+   "inject": {
+    "code": 3,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000013
+   },
+   "name": "code 3: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 3: the game raised onpartyjoinerrornopermission",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrornopermission\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 3: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000014
+   },
+   "name": "code 5: an invite arrives"
+  },
+  {
+   "name": "code 5: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 5: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 5: the join went out"
+  },
+  {
+   "inject": {
+    "code": 5,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000014
+   },
+   "name": "code 5: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 5: the game raised onpartyjoinerrorfull",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrorfull\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 5: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000015
+   },
+   "name": "code 6: an invite arrives"
+  },
+  {
+   "name": "code 6: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 6: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 6: the join went out"
+  },
+  {
+   "inject": {
+    "code": 6,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000015
+   },
+   "name": "code 6: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 6: the game raised onpartyjoinerrorversion",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrorversion\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 6: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "inviter": "${inviter_id}",
+    "msg": "PartyInviteNotify",
+    "party": 777000000000016
+   },
+   "name": "code 9: an invite arrives"
+  },
+  {
+   "name": "code 9: the invite is listed",
+   "state_until": {
+    "invite_count": 1,
+    "invite_sender": "${inviter_id}",
+    "timeout": 15
+   }
+  },
+  {
+   "fire": {
+    "accept": true,
+    "action": "respond_to_invite",
+    "index": 0
+   },
+   "name": "code 9: accept"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] party join: 1 request\\(s\\) sent",
+    "timeout": 10
+   },
+   "name": "code 9: the join went out"
+  },
+  {
+   "inject": {
+    "code": 9,
+    "msg": "PartyJoinFailure",
+    "party": 777000000000016
+   },
+   "name": "code 9: the server refuses"
+  },
+  {
+   "diagnose": [
+    "party callback index=2 ",
+    "Party join failed"
+   ],
+   "name": "code 9: the game raised onpartyjoinerrorunknown",
+   "wait_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onpartyjoinerrorunknown\\b",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "code 9: back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  }
+ ],
+ "vars": {
+  "inviter_id": 1000000000000000006
+ }
+}

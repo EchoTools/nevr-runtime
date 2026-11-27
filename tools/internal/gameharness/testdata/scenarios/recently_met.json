@@ -1,0 +1,144 @@
+{
+ "description": "refresh the recently-met list through the game's node; see an unanswered refresh end, then an injected list in the slots",
+ "name": "recently_met",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "fire": {
+    "action": "refresh_recently_met"
+   },
+   "name": "refresh through the game's node"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] recently met refresh: request sent",
+    "timeout": 10
+   },
+   "name": "the request left"
+  },
+  {
+   "name": "the refresh ended, so slot 56 stops reporting busy (read here as the node polls it)",
+   "state_until": {
+    "equals": false,
+    "path": "recently_met.refreshing",
+    "timeout": 15
+   }
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] recently met list count=\\d+|\\[NEVR\\.SOCIAL\\] recently met refresh: no answer within 5 s",
+    "timeout": 5
+   },
+   "name": "with the server's list, or why it has none"
+  },
+  {
+   "inject": {
+    "msg": "RecentlyMetListResponse",
+    "users": [
+     {
+      "id": 1000000000000000011,
+      "name": "Offline Olly"
+     },
+     {
+      "id": 1000000000000000012,
+      "name": "Online Ona",
+      "online": true,
+      "party": 777,
+      "text": "Public Arena Match"
+     }
+    ]
+   },
+   "name": "the server's list arrives"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] recently met list count=2 online=1",
+    "timeout": 10
+   },
+   "name": "the bridge read it"
+  },
+  {
+   "name": "two people",
+   "state_until": {
+    "equals": 2,
+    "path": "recently_met.count",
+    "timeout": 10
+   }
+  },
+  {
+   "name": "the online person first",
+   "state_until": {
+    "equals": "Online Ona",
+    "path": "recently_met.users.0.name",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "shown online (slot 63)",
+   "state_until": {
+    "equals": 2,
+    "path": "recently_met.users.0.status",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "with their presence text (slot 64)",
+   "state_until": {
+    "equals": "Public Arena Match",
+    "path": "recently_met.users.0.text",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "their party can be joined (slots 66/67)",
+   "state_until": {
+    "equals": 777,
+    "path": "recently_met.users.0.party",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "and they can be invited to ours (slot 65)",
+   "state_until": {
+    "equals": true,
+    "path": "recently_met.users.0.invitable",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the offline person after, shown offline",
+   "state_until": {
+    "equals": 0,
+    "path": "recently_met.users.1.status",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "and not invitable",
+   "state_until": {
+    "equals": false,
+    "path": "recently_met.users.1.invitable",
+    "timeout": 5
+   }
+  }
+ ]
+}

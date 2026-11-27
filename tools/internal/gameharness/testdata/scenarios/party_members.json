@@ -1,0 +1,96 @@
+{
+ "description": "a member joins the game's party and leaves it again; see the callbacks, the game's own lines and the member count",
+ "name": "party_members",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "inject": {
+    "member": "${member_id}",
+    "msg": "PartyJoinNotify"
+   },
+   "name": "a member joins (PartyJoinNotify)"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=9 arg=1 bound=1",
+    "timeout": 10
+   },
+   "name": "MemberJoined callback ran for index 1"
+  },
+  {
+   "diagnose": [
+    "session event .*partymember",
+    "slot=26 "
+   ],
+   "expect_log": {
+    "pattern": "\\[NETGAME\\] '[^']+' joined party",
+    "timeout": 10
+   },
+   "name": "the game logged the join"
+  },
+  {
+   "expect_log": {
+    "pattern": "party name lookup requested account=${member_id} sent=1",
+    "timeout": 10
+   },
+   "name": "the bridge asked for the member's display name"
+  },
+  {
+   "name": "two members",
+   "state_until": {
+    "party_members": 2,
+    "timeout": 15
+   }
+  },
+  {
+   "inject": {
+    "member": "${member_id}",
+    "msg": "PartyLeaveNotify"
+   },
+   "name": "the member leaves (PartyLeaveNotify)"
+  },
+  {
+   "expect_log": {
+    "pattern": "party callback index=11 id=${member_id} bound=1",
+    "timeout": 10
+   },
+   "name": "MemberLeft callback ran for the member"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NETGAME\\] '[^']+' left party",
+    "timeout": 10
+   },
+   "name": "the game logged the leave"
+  },
+  {
+   "name": "one member again",
+   "state_until": {
+    "party_members": 1,
+    "timeout": 15
+   }
+  }
+ ],
+ "vars": {
+  "member_id": 1000000000000000007
+ }
+}

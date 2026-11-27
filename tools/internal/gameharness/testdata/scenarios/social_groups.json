@@ -1,0 +1,54 @@
+{
+ "description": "see the social groups arrive and re-select the active one through the set-active node",
+ "name": "social_groups",
+ "steps": [
+  {
+   "name": "the server's groups arrived",
+   "wait_log": {
+    "pattern": "\\[SOCIALGROUPS\\] Social lobby group info received"
+   }
+  },
+  {
+   "name": "an active group is named",
+   "wait_log": {
+    "pattern": "\\[SOCIALGROUPS\\] active group = \\S+",
+    "timeout": 30
+   }
+  },
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game holds its groups",
+   "state_until": {
+    "bits_clear": 0,
+    "path": "game.social_group_count",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "social_groups_set_active",
+    "index": "current"
+   },
+   "name": "re-select the active group"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] social group set active index=\\d+ of [1-9]\\d*",
+    "timeout": 10
+   },
+   "name": "the node's path ran for the active index"
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "description": "write a text into the menu through the UI text writer; a request for a missing actor is dropped with its cause",
+ "name": "ui_text",
+ "steps": [
+  {
+   "name": "client reached the main menu (logged in)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from logging in, to logged in\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the writer pinned the three game functions",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.UI\\] text writer ready game_space=ok find_canvas=ok set_text=ok(_detoured)?",
+    "timeout": 5
+   }
+  },
+  {
+   "fire": {
+    "action": "ui_text",
+    "actor": "0xad97e58a7b13425f",
+    "element": "0xa8452de53657bd6e",
+    "text": "PR-C TEST"
+   },
+   "name": "write the ENTER CODE heading"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.UI\\] text written actor=0xad97e58a7b13425f element=0xa8452de53657bd6e bytes=9 attempts=\\d+",
+    "timeout": 30
+   },
+   "name": "the game accepted it"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.UI\\] text first write thread=(\\d+) game_loop_thread=\\1",
+    "timeout": 5
+   },
+   "name": "it was written on the game-loop thread"
+  },
+  {
+   "fire": {
+    "action": "ui_text",
+    "actor": "0x00000000deadbeef",
+    "element": "0xa8452de53657bd6e",
+    "text": "NOBODY"
+   },
+   "name": "ask for an actor that is in no gamespace"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.UI\\] text waiting actor=0x00000000deadbeef element=0xa8452de53657bd6e bytes=6 attempts=1 outcome=no_actor",
+    "timeout": 10
+   },
+   "name": "the first miss names the cause"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.UI\\] text probe space=0 gs=0x[0-9a-f]+ table=0x[0-9a-f]+ names=0x[0-9a-f]+ count=\\d+ read=1",
+    "timeout": 5
+   },
+   "name": "every gamespace's actor table was readable"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.UI\\] text dropped actor=0x00000000deadbeef element=0xa8452de53657bd6e bytes=6 attempts=\\d+ reason=no_actor",
+    "timeout": 45
+   },
+   "name": "it is dropped with its cause after the give-up time"
+  }
+ ]
+}

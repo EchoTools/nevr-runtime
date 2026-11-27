@@ -1,0 +1,71 @@
+{
+ "description": "fire the party-join node with a party id; see the join request and the server's answer",
+ "name": "party_join_by_id",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "fire": {
+    "action": "party_join",
+    "party": "${party_id}"
+   },
+   "name": "join party P"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=2 name=JoinInternal call=",
+    "timeout": 10
+   },
+   "name": "slot 2 JoinInternal reached"
+  },
+  {
+   "expect_log": {
+    "pattern": "game->server conn=\\d+ PartyJoinRequest payload_bytes=\\d+",
+    "timeout": 10
+   },
+   "name": "PartyJoinRequest left the game"
+  },
+  {
+   "expect_log": {
+    "pattern": "server->game conn=\\d+ PartyJoinFailure payload_bytes=9",
+    "timeout": 30
+   },
+   "name": "the server refused (unknown party)"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NETGAME\\] Party join failed: not found",
+    "timeout": 10
+   },
+   "name": "the game showed not found"
+  },
+  {
+   "name": "back in a party of its own",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  }
+ ],
+ "vars": {
+  "party_id": 777000000000031
+ }
+}

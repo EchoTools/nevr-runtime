@@ -1,0 +1,95 @@
+{
+ "description": "mute and unmute the local user, then another user; see the flag, the events and the mute list",
+ "name": "voip_mute",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "fire": {
+    "action": "voip_mute_self",
+    "mute": true
+   },
+   "name": "mute"
+  },
+  {
+   "expect_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onvoipmuted\\b",
+    "timeout": 10
+   },
+   "name": "the game raised onvoipmuted"
+  },
+  {
+   "name": "the self-muted flag is set",
+   "state_until": {
+    "equals": true,
+    "path": "game.self_muted",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "voip_mute_self",
+    "mute": false
+   },
+   "name": "unmute"
+  },
+  {
+   "expect_log": {
+    "pattern": "session event #\\d+ id=0x[0-9a-f]+ delegate_onvoipunmuted\\b",
+    "timeout": 10
+   },
+   "name": "the game raised onvoipunmuted"
+  },
+  {
+   "name": "the self-muted flag is clear",
+   "state_until": {
+    "equals": false,
+    "path": "game.self_muted",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "voip_mute_user",
+    "mute": true,
+    "user": "OVR-ORG-1000000000000000010"
+   },
+   "name": "mute a user (synthetic)"
+  },
+  {
+   "name": "the user is in the game's mute list",
+   "state_until": {
+    "contains": 1000000000000000010,
+    "path": "game.muted_users",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "voip_mute_user",
+    "mute": false,
+    "user": "OVR-ORG-1000000000000000010"
+   },
+   "name": "unmute the user"
+  },
+  {
+   "name": "the user left the mute list",
+   "state_until": {
+    "lacks": 1000000000000000010,
+    "path": "game.muted_users",
+    "timeout": 10
+   }
+  }
+ ]
+}

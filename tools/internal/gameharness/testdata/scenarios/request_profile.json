@@ -1,0 +1,60 @@
+{
+ "description": "fire the request-profile node for another player; see the request go out and the profile come back",
+ "name": "request_profile",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "fire": {
+    "action": "refresh_recently_met"
+   },
+   "name": "refresh the recently-met list through the game's node"
+  },
+  {
+   "name": "the server's list has people in it",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SOCIAL\\] recently met list count=[1-9]\\d*",
+    "timeout": 20
+   }
+  },
+  {
+   "fire": {
+    "action": "request_profile",
+    "user": "other"
+   },
+   "name": "request that player's profile",
+   "save": {
+    "other_user": "user"
+   }
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[PROFILE\\] Getting other user ${other_user}'s profile|Profile received for '${other_user}'",
+    "timeout": 10
+   },
+   "name": "the game asked for that player's profile (or had it cached)"
+  },
+  {
+   "diagnose": [
+    "\\\\[PROFILE\\\\]",
+    "OtherUserProfile"
+   ],
+   "expect_log": {
+    "pattern": "\\[NETGAME\\] Profile received for '${other_user}'",
+    "timeout": 30
+   },
+   "name": "that player's profile arrived"
+  }
+ ]
+}

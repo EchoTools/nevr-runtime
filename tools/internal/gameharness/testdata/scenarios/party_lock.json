@@ -1,0 +1,125 @@
+{
+ "description": "lock the game's party through the lock node, see the server lock it, unlock it; set the join policy and back",
+ "name": "party_lock",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "fire": {
+    "action": "party_lock",
+    "lock": true
+   },
+   "name": "lock it"
+  },
+  {
+   "name": "the host's party is no longer joinable",
+   "state_until": {
+    "party_joinable": false,
+    "timeout": 10
+   }
+  },
+  {
+   "expect_log": {
+    "pattern": "game->server conn=\\d+ PartyLockRequest",
+    "timeout": 10
+   },
+   "name": "PartyLockRequest left the game"
+  },
+  {
+   "diagnose": [
+    "PartyLock",
+    "PartyUnlock"
+   ],
+   "name": "the server locked it",
+   "state_until": {
+    "equals": true,
+    "path": "party.locked",
+    "timeout": 30
+   }
+  },
+  {
+   "fire": {
+    "action": "party_lock",
+    "lock": false
+   },
+   "name": "unlock it"
+  },
+  {
+   "expect_log": {
+    "pattern": "game->server conn=\\d+ PartyUnlockRequest",
+    "timeout": 10
+   },
+   "name": "PartyUnlockRequest left the game"
+  },
+  {
+   "name": "the server unlocked it",
+   "state_until": {
+    "equals": false,
+    "path": "party.locked",
+    "timeout": 30
+   }
+  },
+  {
+   "name": "joinable again",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "set_join_policy",
+    "policy": 0
+   },
+   "name": "join policy invite-only"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=16 name=SetJoinPolicy call=",
+    "timeout": 10
+   },
+   "name": "slot 16 SetJoinPolicy reached"
+  },
+  {
+   "name": "the policy is invite-only",
+   "state_until": {
+    "equals": 0,
+    "path": "party.join_policy",
+    "timeout": 10
+   }
+  },
+  {
+   "fire": {
+    "action": "set_join_policy",
+    "policy": 3
+   },
+   "name": "join policy back to everyone"
+  },
+  {
+   "name": "the policy is everyone",
+   "state_until": {
+    "equals": 3,
+    "path": "party.join_policy",
+    "timeout": 10
+   }
+  }
+ ]
+}

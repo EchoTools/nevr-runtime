@@ -1,0 +1,104 @@
+{
+ "description": "fire each mode of the invite-users node; see each reach its social slot",
+ "name": "party_ui_buttons",
+ "steps": [
+  {
+   "name": "client is in the social lobby (level loaded, in game)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from ready for game, to in game\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "name": "the game has its own party",
+   "state_until": {
+    "party_joinable": true,
+    "timeout": 60
+   }
+  },
+  {
+   "fire": {
+    "action": "invite_users",
+    "mode": 0
+   },
+   "name": "mode 0 (invitable users)"
+  },
+  {
+   "diagnose": [
+    "session event .*partyinviteerror"
+   ],
+   "expect_log": {
+    "pattern": "slot=38 name=OpenSendInviteUI call=",
+    "timeout": 10
+   },
+   "name": "slot 38 reached"
+  },
+  {
+   "fire": {
+    "action": "invite_users",
+    "mode": 1
+   },
+   "name": "mode 1 without a user"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=40 name=OpenNewSendInviteUI call=",
+    "timeout": 10
+   },
+   "name": "slot 40 reached"
+  },
+  {
+   "fire": {
+    "action": "invite_users",
+    "mode": 1,
+    "user": "${user}"
+   },
+   "name": "mode 1 with a user"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=39 name=OpenNewSendInviteUI\\(target\\) call=",
+    "timeout": 10
+   },
+   "name": "slot 39 reached with the user"
+  },
+  {
+   "fire": {
+    "action": "invite_users",
+    "mode": 2
+   },
+   "name": "mode 2 without a user"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=43 name=OpenPartyUI call=",
+    "timeout": 10
+   },
+   "name": "slot 43 reached"
+  },
+  {
+   "fire": {
+    "action": "invite_users",
+    "mode": 2,
+    "user": "${user}"
+   },
+   "name": "mode 2 with a user"
+  },
+  {
+   "expect_log": {
+    "pattern": "slot=42 name=OpenPartyUI\\(target\\) call=",
+    "timeout": 10
+   },
+   "name": "slot 42 reached with the user"
+  }
+ ],
+ "vars": {
+  "user": "OVR-ORG-1000000000000000009"
+ }
+}

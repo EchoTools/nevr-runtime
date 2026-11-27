@@ -1,0 +1,67 @@
+{
+ "description": "add one item so an update is in flight, fire the clear before the ack, and see that the clear is sent after the ack",
+ "name": "clear_while_update_in_flight",
+ "steps": [
+  {
+   "name": "client is logged in (the clear needs the NetGame and the loaded profile, not a lobby)",
+   "wait_log": {
+    "pattern": "NetGame switching state \\(from logging in, to logged in\\)"
+   }
+  },
+  {
+   "name": "control endpoint is up",
+   "wait_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] control listening on 127\\.0\\.0\\.1:\\d+",
+    "timeout": 5
+   }
+  },
+  {
+   "fire": {
+    "action": "add_new_unlocks",
+    "item": "0x81869f816d19265b"
+   },
+   "name": "add one item, so update A goes out"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] add_new_unlocks item=0x81869f816d19265b count_before=\\d+ count_after=\\d+",
+    "timeout": 10
+   },
+   "name": "the add ran"
+  },
+  {
+   "fire": {
+    "action": "clear_new_unlocks"
+   },
+   "name": "fire the clear before the ack"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NEVR\\.SCENARIO\\] clear_new_unlocks count_before=\\d+ count_after=0 user=present dirty_flags_before=0x[0-9a-f]+ dirty_flags_after=0x[0-9a-f]+",
+    "timeout": 10
+   },
+   "name": "the clear ran"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NSUSER\\] profile update succeeded",
+    "timeout": 30
+   },
+   "name": "the service acknowledged update A"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NSUSER\\] sent profile update: ",
+    "timeout": 30
+   },
+   "name": "a send follows the ack (fails without the fix)"
+  },
+  {
+   "expect_log": {
+    "pattern": "\\[NSUSER\\] profile update succeeded",
+    "timeout": 30
+   },
+   "name": "the service acknowledged the clear's update"
+  }
+ ]
+}
