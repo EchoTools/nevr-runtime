@@ -24,5 +24,6 @@
 {"file":"tools/scenario/scenarios/request_profile.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/social_features.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/social_groups.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
+{"file":"tools/scenario/scenarios/u5_local_equipment.yaml","tests":["go:internal/gameharness"]}
 {"file":"tools/scenario/scenarios/ui_text.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}
 {"file":"tools/scenario/scenarios/voip_mute.yaml","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_run_scenario","pytest:test_scenario_recipe_args","pytest:test_smoke_sync"]}

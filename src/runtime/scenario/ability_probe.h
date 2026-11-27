@@ -25,4 +25,8 @@ void Install();
 /// own send. "" when sent, else why not.
 std::string SendActivateForTest(bool active);
 
+/// Game thread: logs the local player's tac mod as the game's own record holds it (#2875, U5), under the read's phase label,
+/// and returns the tac mod's text (its corpus name, or the hex form). False with why when there is no readable local record.
+bool ReadLocalEquipForTest(const std::string& phase, std::string* tacText, std::string* why);
+
 }  // namespace nevr_ability_probe

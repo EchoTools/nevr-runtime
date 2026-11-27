@@ -837,6 +837,29 @@ nlohmann::json Handle(const std::string& line) {
       if (!why.empty()) return Fail(why);
       return {{"ok", true}, {"sent", true}};
     }
+    case nevr_scenario_protocol::Op::kReadLocalEquip: {
+      // #2875 (U5): the client's own tac-mod record, read on the game thread; the reply carries the tac mod's text.
+      constexpr int kReadWaitSeconds = 120;
+      auto request = std::make_shared<FireRequest>();
+      auto tacText = std::make_shared<std::string>();
+      const std::string phase = cmd.localPhase;
+      request->job = [phase, tacText] {
+        std::string why;
+        if (!nevr_ability_probe::ReadLocalEquipForTest(phase, tacText.get(), &why)) return why;
+        return std::string();
+      };
+      std::future<std::string> done = request->result.get_future();
+      {
+        std::lock_guard<std::mutex> lock(g_fireMutex);
+        g_fireQueue.push_back(request);
+      }
+      if (done.wait_for(std::chrono::seconds(kReadWaitSeconds)) != std::future_status::ready) {
+        return Fail("no game frame tick ran read_local_equip within " + std::to_string(kReadWaitSeconds) + " s");
+      }
+      const std::string why = done.get();
+      if (!why.empty()) return Fail(why);
+      return {{"ok", true}, {"phase", phase}, {"tac_mod", *tacText}};
+    }
     case nevr_scenario_protocol::Op::kInjectFriendStatus: {
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] inject FriendStatusNotify id=%llu status=%u",
           static_cast<unsigned long long>(cmd.friendId), static_cast<unsigned>(cmd.status));

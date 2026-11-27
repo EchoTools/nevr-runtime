@@ -1,0 +1,22 @@
+# The client's own tac-mod record (U5, #2875): the veil on, the invite join (the game-harness command makes it, join: invite), the
+# local record read before any selection, UMBRAL VEIL selected through the game's own setter (select_tac_mod), and the record read
+# again. The probe logs each read as "local equipment record: role=client phase=<label> tac_mod=<text> source=local record"; the
+# tac mod is printed by its corpus name, or as hex when the corpus has none (0xe32dc7c9d4804fb5 has none).
+name: u5_local_equipment
+join: invite
+description: the veil-on invite join; the client's own tac-mod record read before and after UMBRAL VEIL is selected
+steps:
+  - name: client is in game after the invite join
+    wait_log: {pattern: 'NetGame switching state \(from ready for game, to in game\)'}
+  - name: control endpoint is up
+    wait_log: {pattern: '\[NEVR\.SCENARIO\] control listening on 127\.0\.0\.1:\d+', timeout: 5}
+  - name: the local record before any selection
+    op: {name: read_local_equip, phase: before}
+    save: {before_tac: tac_mod}
+  - name: UMBRAL VEIL selected through the game's own setter
+    op: {name: select_tac_mod, symbol: '0xe32dc7c9d4804fb5'}
+  - name: the local record after the selection
+    op: {name: read_local_equip, phase: after}
+    save: {after_tac: tac_mod}
+  - name: the record holds UMBRAL VEIL after the selection
+    expect_log: {pattern: 'local equipment record: role=client phase=after tac_mod=0xe32dc7c9d4804fb5 source=local record', timeout: 10}

@@ -18,6 +18,8 @@
 #include "runtime/lifecycle/config.h"  // g_pGame
 #include "runtime/lifecycle/readable_memory.h"
 #include "runtime/patch/equipment_refire_rules.h"
+#include "runtime/combat/local_equip.h"
+#include "runtime/scenario/local_equip_read.h"
 
 namespace nevr_ability_probe {
 namespace {
@@ -202,6 +204,19 @@ std::string SendActivateForTest(bool active) {
   Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] ability activate sent handle=0x%08x active=%u peer=%llu flags=0x%llx (the game's own send)",
       handle, msg[1], static_cast<unsigned long long>(peer), static_cast<unsigned long long>(flagWord));
   return "";
+}
+
+bool ReadLocalEquipForTest(const std::string& phase, std::string* tacText, std::string* why) {
+  const std::uint64_t component = nevr_combat::veilnet::LocalEquipComponent();
+  const std::uint32_t index = nevr_combat::veilnet::LocalEquipIndex();
+  std::uint64_t tac = 0;
+  if (!nevr_scenario_local_equip::LocalTacMod(Reader{}, component, index, &tac, why)) return false;
+  char text[96];
+  EchoVR::FormatSymbolId(text, sizeof text, tac);
+  *tacText = text;
+  Log(EchoVR::LogLevel::Info, "%s",
+      nevr_scenario_local_equip::LocalEquipLine(g_isServer ? "server" : "client", phase, *tacText).c_str());
+  return true;
 }
 
 }  // namespace nevr_ability_probe

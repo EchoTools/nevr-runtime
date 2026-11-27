@@ -23,7 +23,7 @@ inline constexpr int kHexBase = 16;
 
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip };
 // pass_mark (#2875, brief 20, B1 harness): a pass boundary, written as one line the harness reads. The index is bounded so a
 // bad request cannot write an absurd pass number.
 inline constexpr std::uint64_t kMaxPassIndex = 100000;
@@ -31,6 +31,17 @@ inline constexpr std::uint64_t kMaxPassIndex = 100000;
 // The line a pass_mark writes, after the tag: "pass start n=<k>" or "pass end n=<k>".
 inline std::string PassMarkerText(const std::string& edge, std::uint32_t n) {
   return "pass " + edge + " n=" + std::to_string(n);
+}
+
+// read_local_equip's phase label (#2875, U5): 1 to 32 letters, digits or underscores, so the logged line has one shape.
+inline constexpr std::size_t kMaxPhaseChars = 32;
+inline bool IsPhaseLabel(const std::string& label) {
+  if (label.empty() || label.size() > kMaxPhaseChars) return false;
+  for (const char c : label) {
+    const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    if (!plain) return false;
+  }
+  return true;
 }
 
 struct Command {
@@ -59,6 +70,7 @@ struct Command {
   std::uint64_t tacSymbol = 0;  // select_tac_mod: the tac mod's CSymbol64 (scenario/tac_mod_select_rules.h)
   std::string passEdge;            // pass_mark: "start" or "end"
   std::uint32_t passIndex = 0;     // pass_mark: the pass's index, at most kMaxPassIndex
+  std::string localPhase;          // read_local_equip: the read's label (IsPhaseLabel), e.g. before or after
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
 
@@ -292,6 +304,15 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
     }
     cmd.passEdge = j["edge"].get<std::string>();
     cmd.passIndex = static_cast<std::uint32_t>(j["n"].get<std::uint64_t>());
+  } else if (op == "read_local_equip") {
+    // #2875 (U5): the client's own tac-mod record, read on the game thread and logged under its phase label.
+    cmd.op = Op::kReadLocalEquip;
+    const bool labelled = j.contains("phase") && j["phase"].is_string() && IsPhaseLabel(j["phase"].get<std::string>());
+    if (!labelled) {
+      *error = "read_local_equip needs a \"phase\" label of 1 to 32 letters, digits or underscores";
+      return false;
+    }
+    cmd.localPhase = j["phase"].get<std::string>();
   } else if (op == "inject") {
     const std::string msg = j.contains("msg") && j["msg"].is_string() ? j["msg"].get<std::string>() : "";
     if (msg == "PartyInviteNotify") {
