@@ -73,8 +73,16 @@ func TestTheRepackNeverGeneratesAKeyAndSignsThroughTheKeystoreScript(t *testing.
 	if !strings.Contains(body, "tools/quest_keystore.sh") {
 		t.Error("android-repack-apk does not sign through tools/quest_keystore.sh")
 	}
-	if !strings.Contains(body, "--ks-pass env:") {
-		t.Error("android-repack-apk does not read the passphrase from the environment")
+	// The passphrase reaches apksigner by file (the private copy) or by environment, never as a literal argument.
+	if !strings.Contains(body, `file:$NEVR_QUEST_KS_PASS_FILE`) || !strings.Contains(body, `env:NEVR_QUEST_KS_PASS`) {
+		t.Error("android-repack-apk does not name both passphrase sources (the file copy and the environment fallback)")
+	}
+	if !strings.Contains(body, `--ks-pass "$pass"`) {
+		t.Error("android-repack-apk does not pass the chosen source to apksigner")
+	}
+	// The file form leaves --key-pass out: one file cannot give two passwords, and apksigner takes the keystore's for the key.
+	if !strings.Contains(body, `keyargs=()`) {
+		t.Error("android-repack-apk does not leave --key-pass out in the file form")
 	}
 }
 

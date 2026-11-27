@@ -1,15 +1,17 @@
 // Command quest-keystore holds the Quest APK signing key for one command at a time. tools/quest_keystore.sh is the
 // entry a person or a recipe runs: it builds this command and runs it, so the binary is never stale (ADR 0044, rule 7).
 //
-//	quest-keystore with <command...>   run the command with NEVR_QUEST_KS, NEVR_QUEST_KS_ALIAS and NEVR_QUEST_KS_PASS set
+//	quest-keystore with <command...>   run the command with NEVR_QUEST_KS, NEVR_QUEST_KS_ALIAS and the passphrase set: NEVR_QUEST_KS_PASS_FILE (the file form) or NEVR_QUEST_KS_PASS
 //	quest-keystore fingerprint         print the signer's SHA-256 as lower-case hex with no colons, and nothing else on stdout
-//	quest-keystore check               exit 0, silently, when NEVR_QUEST_KEYSTORE opens with NEVR_QUEST_KEYSTORE_PASS
+//	quest-keystore check               exit 0, silently, when NEVR_QUEST_KEYSTORE opens with its passphrase (the file or NEVR_QUEST_KEYSTORE_PASS)
 //
-// The keystore is the file NEVR_QUEST_KEYSTORE names and its passphrase is NEVR_QUEST_KEYSTORE_PASS. The key is never
-// generated here, and the passphrase is never an argument: keytool and apksigner read it from the environment
-// (-storepass:env, --ks-pass env:). `with` copies the keystore into a mode-600 file in a mode-700 directory (on tmpfs
-// when XDG_RUNTIME_DIR is not usable), runs the command, and shreds the copy and removes the directory on every exit
-// path, including SIGINT, SIGTERM and SIGHUP, which it passes to the command first.
+// The keystore is the file NEVR_QUEST_KEYSTORE names. Its passphrase is the file beside it, <keystore>.pass, which must be
+// mode 0600 or stricter and owned by the signing account (ADR 0053); when that file does not exist, the passphrase is
+// NEVR_QUEST_KEYSTORE_PASS, the fallback. The key is never generated here, and the passphrase is never an argument:
+// keytool and apksigner read it from the file (-storepass:file, --ks-pass file:) or from the environment (-storepass:env,
+// --ks-pass env:). `with` copies the keystore, and the passphrase file when there is one, into mode-600 files in a
+// mode-700 directory (on tmpfs when XDG_RUNTIME_DIR is not usable), runs the command, and shreds the copies and removes
+// the directory on every exit path, including SIGINT, SIGTERM and SIGHUP, which it passes to the command first.
 //
 // Exit codes: `with` returns the command's own status, or 128 plus the signal that stopped it; 1 a refusal (the reason
 // is printed, and no command runs); 2 a usage error; 126 a command that cannot run; 127 a command that is not found;
@@ -23,12 +25,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -68,6 +72,12 @@ const (
 	accessWrite    = 2 // W_OK in unistd.h
 	withMinArgs    = 2 // "with" and at least one word of the command
 	execBits       = 0o111
+	// The passphrase file beside the keystore (ADR 0053): its name suffix, the name of its private copy, the variable
+	// that names the copy for the signing command, and the permission bits a passphrase file must not have.
+	passFileSuffix = ".pass"
+	passFileName   = "quest-signing-keystore.pass"
+	envKSPassFile  = "NEVR_QUEST_KS_PASS_FILE"
+	groupOtherBits = 0o077
 )
 
 // usageText is what a usage error prints. The entry point is the script, so that is the name it shows.
@@ -75,7 +85,8 @@ const usageText = `usage: tools/quest_keystore.sh with <command...>
        tools/quest_keystore.sh fingerprint
        tools/quest_keystore.sh check
 
-environment: NEVR_QUEST_KEYSTORE (path to the keystore file), NEVR_QUEST_KEYSTORE_PASS (its passphrase)
+environment: NEVR_QUEST_KEYSTORE (path to the keystore file); its passphrase is the file <keystore>.pass (mode 0600 or
+stricter, owned by you), or else NEVR_QUEST_KEYSTORE_PASS (the fallback, until the readers of that variable are gone)
 `
 
 var sha256Line = regexp.MustCompile(sha256Pattern)
@@ -165,45 +176,102 @@ func (a *app) infof(event, format string, args ...any) {
 	a.log.Info(event)
 }
 
-// inputs returns the keystore path and its passphrase, or the refusal that names the variable to set.
-func (a *app) inputs() (string, string, error) {
+// passSource is where the keystore's passphrase comes from: the passphrase file beside the keystore (file, checked), or
+// the environment variable (env). Exactly one is set. The file takes precedence when it exists (ADR 0053).
+type passSource struct {
+	file string
+	env  string
+}
+
+// inputs returns the keystore path and where its passphrase comes from, or the refusal that names what to set.
+func (a *app) inputs() (string, passSource, error) {
 	ks := a.getenv(envKeystore)
 	if ks == "" {
-		return "", "", refusal{"config", fmt.Sprintf("%s is not set: set it to the path of the Quest signing keystore file (the one persistent key; it is never generated here)", envKeystore)}
+		return "", passSource{}, refusal{"config", fmt.Sprintf("%s is not set: set it to the path of the Quest signing keystore file (the one persistent key; it is never generated here)", envKeystore)}
 	}
 	if !readableFile(ks) {
-		return "", "", refusal{"unreadable", fmt.Sprintf("%s=%s is not a readable file", envKeystore, ks)}
+		return "", passSource{}, refusal{"unreadable", fmt.Sprintf("%s=%s is not a readable file", envKeystore, ks)}
+	}
+	pf := ks + passFileSuffix
+	_, err := os.Lstat(pf)
+	switch {
+	case err == nil:
+		if err := checkPassFile(pf, os.Getuid()); err != nil {
+			return "", passSource{}, err
+		}
+		return ks, passSource{file: pf}, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", passSource{}, refusal{"passfile", fmt.Sprintf("%s cannot be examined: %v", pf, err)}
 	}
 	pass := a.getenv(envPass)
 	if pass == "" {
-		return "", "", refusal{"config", fmt.Sprintf("%s is not set: set it to the keystore's passphrase (it is read from the environment, never from an argument)", envPass)}
+		return "", passSource{}, refusal{"config", fmt.Sprintf("%s is not set, and there is no passphrase file %s: write the passphrase to that file (mode 0600, owned by you), or set %s (the fallback); it is never an argument", envPass, pf, envPass)}
 	}
-	return ks, pass, nil
+	return ks, passSource{env: pass}, nil
 }
 
-// openCheck opens the keystore at path with the passphrase; a wrong passphrase or a missing alias is the refusal.
-func (a *app) openCheck(path, pass string) error {
-	kt, ok := lookPath(keytoolName, a.getenv(envPath))
+// checkPassFile refuses a passphrase file that is not a regular file, that any group or other account can read, or that
+// uid does not own. It never changes the file: a wrong file is named, and the person fixes it.
+func checkPassFile(path string, uid int) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return refusal{"passfile", fmt.Sprintf("%s cannot be read: %v", path, err)}
+	}
+	if !info.Mode().IsRegular() {
+		return refusal{"passfile", fmt.Sprintf("%s is not a regular file (a link or a directory is refused)", path)}
+	}
+	if perm := info.Mode().Perm(); perm&groupOtherBits != 0 {
+		return refusal{"passfile", fmt.Sprintf("%s has mode %04o: it must be 0600 or stricter, with no group or other permission bits", path, int(perm))}
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return refusal{"keytool", "keytool is required to validate the keystore"}
+		return refusal{"passfile", fmt.Sprintf("%s: its owner cannot be read, so it is refused", path)}
 	}
-	cmd := &exec.Cmd{
-		Path: kt,
-		Args: []string{keytoolName, "-list", "-keystore", path, "-alias", alias, "-storepass:env", envKSPass},
-		Env:  setEnv(a.environ, envKSPass, pass),
-	}
-	if err := cmd.Run(); err != nil {
-		return refusal{"open", fmt.Sprintf("%s cannot be opened with %s (wrong passphrase, or no alias %s)", envKeystore, envPass, alias)}
+	if int(st.Uid) != uid {
+		return refusal{"passfile", fmt.Sprintf("%s is owned by uid %d, not by the signing account (uid %d)", path, st.Uid, uid)}
 	}
 	return nil
 }
 
+// keytoolPass is the keytool argument that gives the passphrase, and the environment the command needs for it: the file
+// form names the file; the environment form names the variable and sets it for the command.
+func keytoolPass(src passSource, environ []string) ([]string, []string) {
+	if src.file != "" {
+		// The file form takes no variable: the passphrase of the file is in no environment the command gets.
+		return []string{"-storepass:file", src.file}, dropEnv(environ, envPass, envKSPass)
+	}
+	return []string{"-storepass:env", envKSPass}, setEnv(environ, envKSPass, src.env)
+}
+
+// openCheck opens the keystore at path with the passphrase; a wrong passphrase or a missing alias is the refusal.
+func (a *app) openCheck(path string, src passSource) error {
+	kt, ok := lookPath(keytoolName, a.getenv(envPath))
+	if !ok {
+		return refusal{"keytool", "keytool is required to validate the keystore"}
+	}
+	pass, env := keytoolPass(src, a.environ)
+	args := append([]string{keytoolName, "-list", "-keystore", path, "-alias", alias}, pass...)
+	cmd := &exec.Cmd{Path: kt, Args: args, Env: env}
+	if err := cmd.Run(); err != nil {
+		return refusal{"open", fmt.Sprintf("%s cannot be opened with %s (wrong passphrase, or no alias %s)", envKeystore, passSourceName(src), alias)}
+	}
+	return nil
+}
+
+// passSourceName names where the passphrase came from, for a message: the variable, or the file. Never the passphrase.
+func passSourceName(src passSource) string {
+	if src.file != "" {
+		return "the passphrase file " + src.file
+	}
+	return envPass
+}
+
 func (a *app) check() int {
-	ks, pass, err := a.inputs()
+	ks, src, err := a.inputs()
 	if err != nil {
 		return a.fail(err)
 	}
-	if err := a.openCheck(ks, pass); err != nil {
+	if err := a.openCheck(ks, src); err != nil {
 		return a.fail(err)
 	}
 	a.infof("keystore_opens", "keystore opens alias=%s", alias)
@@ -216,7 +284,7 @@ func (a *app) fingerprint() int {
 	if err != nil {
 		return a.fail(err)
 	}
-	fp, err := a.signerSHA256(key.path, key.pass)
+	fp, err := a.signerSHA256(key.path, key.source())
 	if err != nil || fp == "" {
 		return a.fail(refusal{"fingerprint", "could not read a SHA-256 fingerprint from the keystore"})
 	}
@@ -226,16 +294,14 @@ func (a *app) fingerprint() int {
 
 // signerSHA256 is the first SHA-256 line of keytool's listing, read the way the script read it: the text after the
 // first ": ", with its colons and white space removed, in lower case. keytool's standard error is discarded.
-func (a *app) signerSHA256(path, pass string) (string, error) {
+func (a *app) signerSHA256(path string, src passSource) (string, error) {
 	kt, ok := lookPath(keytoolName, a.getenv(envPath))
 	if !ok {
 		return "", refusal{"keytool", "keytool is required to validate the keystore"}
 	}
-	cmd := &exec.Cmd{
-		Path: kt,
-		Args: []string{keytoolName, "-list", "-keystore", path, "-alias", alias, "-storepass:env", envKSPass},
-		Env:  setEnv(a.environ, envKSPass, pass),
-	}
+	pass, env := keytoolPass(src, a.environ)
+	args := append([]string{keytoolName, "-list", "-keystore", path, "-alias", alias}, pass...)
+	cmd := &exec.Cmd{Path: kt, Args: args, Env: env}
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
@@ -331,30 +397,57 @@ func exitStatus(err error) int {
 	return exitRefused
 }
 
-// keyCopy is the private copy of the keystore for one run: its directory, and the file in it.
+// keyCopy is the private copy of the keystore and, in the file form, of its passphrase file. pass is set in the
+// environment form; passPath is set in the file form. Both are inside dir, which cleanup removes.
 type keyCopy struct {
-	dir, path, pass string
+	dir, path, pass, passPath string
 }
 
-// environment is the command's environment: the caller's, with the three NEVR_QUEST_KS* variables set.
+// source is the passphrase source the copy's commands use: the private passphrase copy, or the environment value.
+func (k *keyCopy) source() passSource {
+	if k == nil {
+		return passSource{}
+	}
+	if k.passPath != "" {
+		return passSource{file: k.passPath}
+	}
+	return passSource{env: k.pass}
+}
+
+// environment is the command's environment: the caller's, with the NEVR_QUEST_KS* variables set. The file form names
+// the private passphrase copy in NEVR_QUEST_KS_PASS_FILE; the environment form sets NEVR_QUEST_KS_PASS.
 func (k *keyCopy) environment(environ []string) []string {
 	if k == nil {
 		return environ
 	}
-	env := setEnv(environ, envKS, k.path)
+	if k.passPath != "" {
+		// The file form: the caller's passphrase variables are removed, so the command holds the passphrase in no variable.
+		env := dropEnv(environ, envPass, envKSPass)
+		env = setEnv(env, envKS, k.path)
+		env = setEnv(env, envKSAlias, alias)
+		return setEnv(env, envKSPassFile, k.passPath)
+	}
+	// The environment form: a caller's file name is removed, so the recipe never reads a stale copy.
+	env := dropEnv(environ, envKSPassFile)
+	env = setEnv(env, envKS, k.path)
 	env = setEnv(env, envKSAlias, alias)
 	return setEnv(env, envKSPass, k.pass)
 }
 
-// cleanup shreds the copy and removes its directory. It runs on every exit path, as a defer.
+// cleanup shreds the copies and removes its directory. It runs on every exit path, as a defer.
 func (k *keyCopy) cleanup(a *app) {
 	if k == nil || k.dir == "" {
 		return
 	}
-	if _, err := os.Stat(k.path); err == nil {
-		// shred -u, and a plain remove when shred is not available or fails: the key file never stays.
-		if !shred(a, k.path) {
-			_ = os.Remove(k.path)
+	for _, path := range []string{k.path, k.passPath} {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
+			// shred -u, and a plain remove when shred is not available or fails: no copy of a secret stays.
+			if !shred(a, path) {
+				_ = os.Remove(path)
+			}
 		}
 	}
 	_ = os.RemoveAll(k.dir)
@@ -373,7 +466,7 @@ func shred(a *app, path string) bool {
 // materialize copies the keystore into a private file and checks the copy opens. The returned copy is never nil, and
 // the caller always runs its cleanup, so a failed copy leaves no file behind.
 func (a *app) materialize() (*keyCopy, error) {
-	ks, pass, err := a.inputs()
+	ks, src, err := a.inputs()
 	if err != nil {
 		return &keyCopy{}, err
 	}
@@ -389,14 +482,23 @@ func (a *app) materialize() (*keyCopy, error) {
 	if err != nil {
 		return &keyCopy{}, refusal{"tmpdir", fmt.Sprintf("cannot create a private temporary directory under %s", base)}
 	}
-	key := &keyCopy{dir: dir, path: filepath.Join(dir, keyFileName), pass: pass}
+	key := &keyCopy{dir: dir, path: filepath.Join(dir, keyFileName), pass: src.env}
 	if err := os.Chmod(dir, keyDirMode); err != nil {
 		return key, refusal{"tmpdir", fmt.Sprintf("cannot make the private temporary directory %s private", dir)}
 	}
 	if err := copyFile(ks, key.path); err != nil {
 		return key, refusal{"copy", fmt.Sprintf("cannot copy %s into a private file", envKeystore)}
 	}
-	if err := a.openCheck(key.path, pass); err != nil {
+	openSrc := src
+	if src.file != "" {
+		// The passphrase file is copied as the keystore is: a private mode-600 copy, shredded with the rest.
+		key.passPath = filepath.Join(dir, passFileName)
+		if err := copyFile(src.file, key.passPath); err != nil {
+			return key, refusal{"copy", fmt.Sprintf("cannot copy the passphrase file %s into a private file", src.file)}
+		}
+		openSrc = passSource{file: key.passPath}
+	}
+	if err := a.openCheck(key.path, openSrc); err != nil {
 		return key, err
 	}
 	a.infof("keystore_ready", "keystore ready alias=%s", alias)
@@ -479,6 +581,18 @@ func envLookup(environ []string) func(string) string {
 		}
 		return value
 	}
+}
+
+// dropEnv is environ without the named variables.
+func dropEnv(environ []string, keys ...string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		if k, _, ok := strings.Cut(kv, "="); ok && slices.Contains(keys, k) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
 }
 
 // setEnv returns environ with key set to value, the old entries for key removed.

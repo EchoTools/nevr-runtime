@@ -571,9 +571,12 @@ android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.s
     ( cd "$work/manifest" && zip -q -X "$unsigned" AndroidManifest.xml )
     # 5. page-align uncompressed .so, then sign (v2/v3) — align BEFORE sign.
     # The key is a private tmpfs copy for this one command, shredded when it returns; the passphrase
-    # reaches apksigner through the environment (`env:`), never through its command line.
+    # reaches apksigner through the passphrase file's private copy (`file:`, ADR 0053), or through the environment
+    # (`env:`) when there is no file, never through its command line. With the file, --key-pass is left out: apksigner then
+    # takes the keystore's password for the key; the passphrase file holds one line, and apksigner would read a second
+    # password from a line that is not there.
     zipalign -p -f 4 "$unsigned" "$aligned"
-    tools/quest_keystore.sh with bash -c 'exec apksigner sign --ks "$NEVR_QUEST_KS" --ks-key-alias "$NEVR_QUEST_KS_ALIAS" --ks-pass env:NEVR_QUEST_KS_PASS --key-pass env:NEVR_QUEST_KS_PASS --out "$1" "$2"' _ "$signed" "$aligned"
+    tools/quest_keystore.sh with bash -c 'pass="env:NEVR_QUEST_KS_PASS"; keyargs=(--key-pass "$pass"); [ -z "${NEVR_QUEST_KS_PASS_FILE:-}" ] || { pass="file:$NEVR_QUEST_KS_PASS_FILE"; keyargs=(); }; exec apksigner sign --ks "$NEVR_QUEST_KS" --ks-key-alias "$NEVR_QUEST_KS_ALIAS" --ks-pass "$pass" "${keyargs[@]}" --out "$1" "$2"' _ "$signed" "$aligned"
     verified=$(apksigner verify --print-certs "$signed")
     printf '%s\n' "$verified" | sed -n 1p
     # The code Android will compare is read back from the SIGNED APK by aapt2, not taken from what was written.
