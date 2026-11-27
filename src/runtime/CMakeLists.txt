@@ -442,8 +442,8 @@ if(MINGW)
   # the client-mode window-not-rendering bug.
   target_link_options(nevr_host PRIVATE -Wl,--image-base=0x180000000)
 endif()
-# The runtime is loaded from the host's directory at the rendezvous, never linked: build it with the host so a
-# build tree always holds the matched pair.
+# The host loads the runtime from the nEVR root at the rendezvous (%LOCALAPPDATA%\nevr\echovr, or an absolute NEVR_ROOT in a
+# development build), never from the host's own directory. It is never linked: build it with the host so a build tree holds the matched pair.
 add_dependencies(nevr_host nevr_runtime)
 
 # XPID patch unit tests — validates byte constants and address sanity.
