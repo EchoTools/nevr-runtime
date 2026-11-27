@@ -770,6 +770,23 @@ quest-combat-pack:
 quest-autopilot-run route *args:
     python3 tools/quest_autopilot_run.py --route "{{ route }}" {{ args }}
 
+# tools/cmd/quest-run launch makes the headset act as worn (Meta's proximity broadcast), force-stops the game, clears logcat and
+# starts it with the command line in the launch intent's `args` extra (default `-mp`), and returns when the lobby line appears in
+# logcat, when Horizon OS blocks the launch (the screen and the window state are saved), or at the timeout. Arguments go to the
+# tool (`just quest-run --serial S --args "-mp -gametype echo_combat_private" --apk FILE`); `build/go-tools/quest-run probe|stop|auth`
+# are its other commands (#1202, docs/reference/quest-unattended-run.md).
+# One unattended launch on the attached Quest, nobody wearing the headset and no controller held.
+[positional-arguments]
+quest-run *args: go-tools
+    build/go-tools/quest-run launch "$@"
+
+# tools/cmd/quest-run pull saves the run's log (the newest nevr-<timestamp>.jsonl of the game's log folder) and the final logcat
+# into the run folder the last `just quest-run` made.
+# The second command of the unattended run: the run's log over adb.
+[positional-arguments]
+quest-log *args: go-tools
+    build/go-tools/quest-run pull "$@"
+
 # The Quest APK of a RELEASE, the default (docs/adr/0047-arena-is-the-default-build-and-combat-is-opted-into.md): the store APK
 # repacked with the release's own loader asset and nothing else, stamped `arena`, so it carries no combat: none of the reference
 # build's entries (its libvrapi.so runtime included), no script library, no game-data pack, and the folded combat modules do not

@@ -11,8 +11,9 @@ Status: Proposed. Tracking issue: #1202.
 
 The route has not yet run on a headset. One fact is measured: on a Quest 2 (Horizon OS, Android 14) with no controller
 connected, the system refuses to start the game (`RequiresControllersLaunchInterceptor`; see "Starting and stopping a
-run"). Every other statement below about the headset, the controllers, the proximity sensor or OVR Metrics is a
-prediction, and the "Predictions" table is what the first headset run checks.
+run"). The launch alone, without the route, is measured too (the last list of "Starting and stopping a run"). Every other
+statement below about the headset, the controllers, the proximity sensor or OVR Metrics is a prediction, and the
+"Predictions" table is what the first headset run checks.
 
 ## Context
 
@@ -160,6 +161,17 @@ plugins:
   `route_end` arrived and every hand the route drives has a non-zero `frames_driven`. `just quest-autopilot-run <route>`
   runs it. The routes the repo ships are in `tools/quest_autopilot_routes/` (`lobby_loop.txt`: walk, turn, walk back
   and turn, 120 s), and `just test-quest-autopilot` parses each one.
+- **The launch without the route** is `tools/cmd/quest-run` (`just quest-run` starts the game and returns at the lobby,
+  `just quest-log` pulls the run's log; `docs/reference/quest-unattended-run.md` lists its commands and files). It uses the same
+  two Meta broadcasts and the same `am start` as the runner above, installs nothing unless it is given an APK, and sets no
+  Horizon OS property. Measured on one Quest 2 (Android 14) with nobody wearing it:
+  - the game reached the lobby in each of three timed launches (77, 20 and about 17 seconds), with `CL Args:` showing the
+    command line passed in the `args` extra;
+  - one launch was held by the system (`Launch is blocked because: a Reprojected OS dialog is currently showing`; the window
+    state named `UnOfficialAppDialogActivity`), and the next launch, about twenty seconds later, was not;
+  - the controllers' state was not recorded in those runs, so they do not contradict the refusal measured above (no
+    controller connected), and they do not show that a launch with none connected works. The case with the controllers off
+    is still to be measured, with `dumpsys input` saved first.
 
 ### Logging
 

@@ -23,6 +23,7 @@
 {"file":"docs/reference/pnsrad-load-boundary.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/post-sysnet-path.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/quest-game-ndk.md","none":"documentation: only the scanners read it"}
+{"file":"docs/reference/quest-unattended-run.md","tests":["go:cmd/quest-run"]}
 {"file":"docs/reference/registration-harness.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/remote-log-set-evrid.md","none":"documentation: only the scanners read it"}
 {"file":"docs/reference/service-contracts.md","none":"documentation: only the scanners read it"}

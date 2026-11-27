@@ -23,7 +23,7 @@
 {"file":"docs/adr/0022-render-config-log.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0023-core-install-method.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0024-pc-self-update.md","tests":["go:cmd/standards-audit","go:internal/policy","go:internal/updatewiring","pytest:test_adr_numbers"]}
-{"file":"docs/adr/0025-quest-autopilot-route.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
+{"file":"docs/adr/0025-quest-autopilot-route.md","tests":["go:cmd/quest-run","go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0026-quest-without-pnsovr.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0027-structured-logging.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}
 {"file":"docs/adr/0028-game-derived-packs-on-the-cdn.md","tests":["go:cmd/standards-audit","go:internal/policy","pytest:test_adr_numbers"]}

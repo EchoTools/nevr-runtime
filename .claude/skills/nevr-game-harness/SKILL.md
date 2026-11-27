@@ -26,6 +26,7 @@ and the scenario file's parts) and `docs/design/2026-10-01-social-scenario-harne
 | 7 Record | Who, what, when, outcome; a record that cannot be written fails the run | ADR 0044 rule 13 (`tools/internal/runlog`) |
 | 8 Video | Every run records its display; a video and its run text (`<stamp>-<label>.txt`) sit beside it | Section 8; ADR 0052 "Recording every run" |
 | 9 Hands | Bit 20 of the game flags stays set; the hand path's tests of it are patched in stages, the poses and grips come from scenario ops | Section 9; ADR 0052 "The input path"; B008 row 7bn |
+| 10 Quest | A Quest run starts with `just quest-run`, ends with `just quest-log`, and needs nobody in the headset; a headset that is a person's is used only with its owner's agreement | Section 10; `docs/reference/quest-unattended-run.md` |
 
 ## 1. Write the scenario
 
@@ -208,6 +209,16 @@ never shipped):
   crashes the render passes (the runs are listed in ADR 0052, "The input path").
 - Leave alone the mouse bindings (`0x140A00110`, `0x140A7B5A0`), the bit-23, bit-24 and bit-31 tests, and `fcn.140744A00`'s
   copies of the bit.
+
+## 10. A Quest run
+
+The harness above is the PC client under Wine. A Quest build is run on a headset over adb: `just quest-run` starts the game with
+nobody wearing the headset and returns at the lobby, and `just quest-log` pulls the run's log (`tools/cmd/quest-run`,
+`docs/reference/quest-unattended-run.md` is the one home of its commands, files, exit codes and what is measured). The
+rest of this file holds: a scenario's value comes from a line the game or runtime already writes, the program's own log is read
+first, and the run's record is kept. What differs: the Quest run log is `nevr-<timestamp>.jsonl` in the game's log folder on the
+headset, a logcat dump taken after the run may have lost the game's lines (read the stream `quest-run launch` keeps), and a run
+on a person's headset starts only with its owner's agreement.
 
 ## Not known yet
 
