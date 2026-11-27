@@ -82,6 +82,8 @@
 #include "runtime/hook/process_memory.h"  // nEVR port: byte patches recorded
 #include "runtime/hook/addresses.h"       // the owner-JSON setter and getter, and the net game's client lobby offsets
 #include "runtime/combat/local_equip.h"   // LocalEquipComponent and LocalEquipIndex, for the scenario's tac-mod selection op (#2875)
+#include "runtime/combat/pass_edge.h"     // PassEdge, the scenario's pass records (#2876)
+#include "runtime/combat/pass_records.h"  // the per-pass counts and the two lines' text (#2876)
 #include "runtime/hook/prologue_head.h"   // the one EntryOk (the stock head, or a hook's jmp in front of it)
 #include "runtime/patch/ec_rules.h"  // nEVR port (#2358): the EC network rules, shared with the Quest
 #include "core/burst_then_count.h"   // nEVR port (#2358): the past-cap count's budget, as dronefix.cpp's (#2349)
@@ -2271,7 +2273,7 @@ void TacModsFor(bool server_has_it) {
 // Watches this machine's veil uses (client), says hello (client), shows / hides the new
 // tac mods (client) and logs what the barrier walls decided (both).
 // A tac mod picked (FilterSlot, OnEquipInit) hands the selected tac mod to Tick here, so the hook itself never logs;
-// Tick writes the "selected:" line. One producer, one consumer.
+// Tick writes the "tac mod picked:" line. One producer, one consumer.
 volatile LONG64 g_selected_pending = 0;
 
 // A tac mod put in the local player's slot (FilterSlot) or read from the local record's tac mod slot (OnEquipInit): the selection the tac mod guard reads.
@@ -2385,7 +2387,8 @@ DWORD WINAPI Tick(LPVOID) {
             }
         }
         LONG64 selected = InterlockedExchange64(&g_selected_pending, 0);
-        if (selected) Log("selected: %s", TacMod((uint64_t)selected));
+        // #2876 (B1): a change of the selection; the "selected:" line is the pass end's (PassEdge), one per pass
+        if (selected) Log("tac mod picked: %s", TacMod((uint64_t)selected));
         LONG v = g_shared->veils, b = g_shared->barriers;
         if (v != seen_veils) { seen_veils = v; Log("a barrier wall took a token: UMBRAL VEIL (%ld so far)", v); }
         if (b != seen_barriers) { seen_barriers = b; Log("a barrier wall found no token: energy barrier (%ld so far)", b); }
@@ -2844,6 +2847,39 @@ std::uint32_t LocalEquipIndex() {
     uint32_t idx = 0;
     LocalEquipRecord(&cs, &idx);
     return idx;
+}
+
+// The scenario's pass edge (pass_edge.h, #2876): the counters Tick's use watcher reads and the equip cell's skip counter, read at
+// each edge; the counts are their differences (pass_records.h), so the log cap (kInfoCap) cannot change them. From the control
+// thread, once per pass; g_pass_lock keeps two control connections from interleaving one pass.
+static SRWLOCK g_pass_lock = SRWLOCK_INIT;
+static nevr_combat::pass_records::Pass g_pass;
+
+static nevr_combat::pass_records::Counters PassCounters() {
+    nevr_combat::pass_records::Counters c;
+    for (size_t k = 0; k < nevr_combat::pass_records::kUseTypes; ++k)
+        c.uses[k] = ecr::Load32(g_page + ecr::UseOf(static_cast<int>(k)));
+    c.skips = ecr::Load32(g_base + EQUIP_RVA + nevr_combat::kEquipSkipsOffset);
+    c.selected = ecr::Load64(g_page + ecr::kEquipSel);
+    return c;
+}
+
+bool PassEdge(bool start) {
+    if (!g_hooked) return false;                       // the veil group is off: no counters of ours to read
+    AcquireSRWLockExclusive(&g_pass_lock);
+    const nevr_combat::pass_records::Counters now = PassCounters();
+    std::optional<nevr_combat::pass_records::Record> record;
+    if (start) g_pass.Start(now);
+    else record = g_pass.End(now);
+    ReleaseSRWLockExclusive(&g_pass_lock);
+    if (start) return true;
+    if (!record) {
+        LogWarning("pass end with no pass start: no pass records written (the counts need the counters at the pass start)");
+        return false;
+    }
+    Log("%s", nevr_combat::pass_records::SelectedText(TacMod(record->selected)).c_str());
+    Log("%s", nevr_combat::pass_records::CountsText(*record).c_str());
+    return true;
 }
 
 // PowerBoost.dll (client): may this player's MEDIGUN work here? Only on a server that allows it.

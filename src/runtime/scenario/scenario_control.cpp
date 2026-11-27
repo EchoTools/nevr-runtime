@@ -28,6 +28,7 @@
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/process_memory.h"
 #include "runtime/lifecycle/config.h"
+#include "runtime/combat/pass_edge.h"
 #include "runtime/scenario/ability_probe.h"
 #include "runtime/scenario/tac_mod_select.h"
 #include "runtime/patch/invite_answer_apply.h"
@@ -791,8 +792,11 @@ nlohmann::json Handle(const std::string& line) {
     case nevr_scenario_protocol::Op::kPassMark: {
       // #2875 (brief 20, B1 harness): one Info line per pass boundary, written from the control thread; nothing per frame.
       const std::string text = nevr_scenario_protocol::PassMarkerText(cmd.passEdge, cmd.passIndex);
+      // #2876 (B1 items 2 and 7): the pass edge first, so at the end its "selected:" line and counts line fall inside the pass's
+      // window, before the "pass end" marker. pass_edge: whether the edge was taken (PassEdge's return).
+      const bool edgeTaken = nevr_combat::veilnet::PassEdge(cmd.passEdge == "start");
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] %s", text.c_str());
-      return {{"ok", true}, {"marked", text}};
+      return {{"ok", true}, {"marked", text}, {"pass_edge", edgeTaken}};
     }
     case nevr_scenario_protocol::Op::kState:
       return StateJson();
