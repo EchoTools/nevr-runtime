@@ -59,6 +59,16 @@ Moved: `docs/runbooks/game-harness-run-lifecycle.md`.
 
    When this ADR is accepted, AGENTS.md 'The game install' and 'Client login test mechanics' name this procedure as the harness's, so the two documents do not disagree.
 
+## Amendment: step kinds, the join, the create retry, the wait
+
+- **Step kinds (decision 1): six, not five.** `op` sends one named control op with its fields (`op: {name: <op>, ...}`, #2875). The other five are `wait_log`, `expect_log`, `state_until`, `inject` and `fire`. `op`, `inject` and `fire` send control commands to the game; `wait_log` and `expect_log` only read the log, and `state_until` only asks the control endpoint for its state.
+- **The join (decision 2).** A scenario header `join: invite` (the only value accepted) makes the harness wait for the logged-in line, create an invite, resolve it and wait for the service's grant, before the scenario's own steps. A join-declared scenario is launched without `-mp` (#2875).
+- **The create retry (#2919).** The invite create is sent again every 30 s while the service answers `503 unavailable`, for the run's wait budget. A try starts only before the budget ends. The endpoint hands each answer over once, so the answers waiting before a send are read first. Any other answer ends the step at once. When no try can start, the step is red and names the 503 on every try.
+- **The refusal classification (#2923).** A timed-out step names a lobby refusal given by the service, and otherwise says whether the game was loading or stalled. The label names the timeout that ended the wait.
+- **`-config` and the wait budget.** `-config <file.yaml>` stages a game configuration for a run in a directory beside the runs, its path and sha256 recorded. `-wait-budget` is the timeout of each waiting step (`wait_log`, `expect_log`, `state_until`, and the join's invite create) that names none; 15 minutes by default.
+- **Scope of decision 6 (ruled 2026-11-27).** The amendment of ADR 0038 decision 2's counting covers the harness's own measurements only. ADR 0038 decision 2 is the rule for every other measurement.
+- **Open (the stock side of the B1 pair).** The stock start is not recorded: no run of the stock side (`tools/scenario/scenarios/b1_tac_mod.yaml` with its veil group off, as its header states) has been judged green, and no equipment-update line is written in its window. The select half has no stock source yet.
+
 ## Watch mode (acceptance 9)
 
 The same scenario, run unattended, is shown on the owner's main display (his sway session). One command starts it and it runs as `nevr-build`; the display is set up and recorded here, not worked around by running as the owner's account.
