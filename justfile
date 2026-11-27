@@ -187,19 +187,23 @@ clean:
 
 # --- Android / Quest (arm64-v8a) ---
 # Self-contained NDK sub-project at src/quest (root CMake is MinGW-only).
-# NDK: r30 (tools/ndk.pin); ANDROID_NDK_HOME must name its directory (no default: a recipe that needs it stops at _require-ndk).
+# NDK: r30 (tools/ndk.pin). A recipe that needs the NDK takes its directory from `just ndk-home` (the pinned install under the
+# work root); ANDROID_NDK_HOME, when set, overrides that directory.
 # The Quest configure lines pass the ccache launcher in every checkout. src/quest/CMakeLists.txt maps the repository root to "."
 # and the build tree to "build" (-ffile-prefix-map, #658), so no object carries a checkout's directory and a cached object is the one
 # a fresh compile would write from any worktree.
 
-# Stop with the fix when ANDROID_NDK_HOME is not set (it is read at run time, so recipes that do not need the NDK never ask for it)
+# Stop with the fix when neither ANDROID_NDK_HOME nor the pinned install is there (it is read at run time, so recipes that do not
+# need the NDK never ask for it)
 _require-ndk:
-    @[ -n "${ANDROID_NDK_HOME:-}" ] || { echo "ANDROID_NDK_HOME is not set: set it to the Android NDK r30 directory (the one that holds toolchains/llvm; run: just toolchain-ndk, which installs it)" >&2; exit 1; }
+    @[ -n "${ANDROID_NDK_HOME:-}" ] || { just ndk-home >/dev/null || { echo "ANDROID_NDK_HOME is not set and the pinned NDK is not installed: run just toolchain-ndk (it installs the NDK r30 that tools/ndk.pin names under the work root), or set ANDROID_NDK_HOME to an NDK r30 directory" >&2; exit 1; }; }
 
 # Configure the Android arm64-v8a build (NDK r30, API 26, static libc++)
 configure-android: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
+    export ANDROID_NDK_HOME="$ndk"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64
 
@@ -222,11 +226,13 @@ verbose-build-android: configure-android go-tools
 build-android-observe: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
+    export ANDROID_NDK_HOME="$ndk"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-observe)
     {{ gate }} cmake --build build/android-observe -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
     objects=$(python3 tools/quest_link_objects.py build/android-observe sentinel/libovrplatformloader.so)
-    tools/check_quest_static_init.sh "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-observe/sentinel/libovrplatformloader.so $objects
+    tools/check_quest_static_init.sh "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-observe/sentinel/libovrplatformloader.so $objects
     just _check-quest-runtime-library build/android-observe
 
 # The Quest runtime library (libnevr-runtime.so, src/quest/sentinel/CMakeLists.txt, target nevr_quest_runtime) has no load-time
@@ -238,7 +244,8 @@ build-android-observe: _build-guard _require-ndk go-tools
 _check-quest-runtime-library build_dir: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
-    llvm_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
+    llvm_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
     so="{{ build_dir }}/sentinel/libnevr-runtime.so"
     # The assignment is the command, so a failed listing stops the recipe; an empty object list is a failure, not a pass.
     objects=$(python3 tools/quest_link_objects.py "{{ build_dir }}" sentinel/libnevr-runtime.so)
@@ -259,11 +266,12 @@ _check-quest-runtime-library build_dir: go-tools
 check-android-static-init: build-android
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
     # The object list is what the linker was given (build.ninja's link statement and the in-tree
     # archives it links), not what `find` sees: tools/quest_link_objects.py. A failure there stops
     # the recipe (the assignment is the command), so an empty list can never pass the check.
     objects=$(python3 tools/quest_link_objects.py build/android-arm64 sentinel/libovrplatformloader.so)
-    tools/check_quest_static_init.sh "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-arm64/sentinel/libovrplatformloader.so $objects
+    tools/check_quest_static_init.sh "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-arm64/sentinel/libovrplatformloader.so $objects
     just _check-quest-runtime-library build/android-arm64
 
 # Run the Quest .so ground-truth (ELF-shape) tests
@@ -344,6 +352,7 @@ quest-reference-base apk out label="Echo VR": go-tools
 android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.so" workdir="build/android-arm64/repack" plugin="" version="" extra_rows="" patcher="" json_include="" plugin_early="" plugin_off="" pack="" pack_meta="" extra_libs="" variant="" runtime="" default_on="source": go-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home 2>/dev/null || true)}"
     root="$(pwd)"
     apk="{{ apk }}"; shim="{{ shim }}"; plugin="{{ plugin }}"; version="{{ version }}"
     extra_rows="{{ extra_rows }}"; patcher="{{ patcher }}"; json_include="{{ json_include }}"
@@ -404,7 +413,7 @@ android-repack-apk apk shim="build/android-arm64/sentinel/libovrplatformloader.s
         IFS=: read -r -a plugins <<<"$plugin"
         # The plugin libraries are read with the NDK's llvm-nm when ANDROID_NDK_HOME names one, else with the llvm-nm on PATH.
         llvm_bin=""
-        [ -z "${ANDROID_NDK_HOME:-}" ] || llvm_bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+        [ -z "$ndk" ] || llvm_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
         if [ -z "$llvm_bin" ] || [ ! -x "$llvm_bin/llvm-nm" ]; then llvm_bin="$(dirname "$(command -v llvm-nm || true)")"; fi
         seen_names=" "
         for p in "${plugins[@]}"; do
@@ -685,11 +694,13 @@ package-dev store_apk=env("NEVR_STORE_APK"): go-tools
 _quest-apk store_apk: _build-guard _require-ndk go-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
+    export ANDROID_NDK_HOME="$ndk"
     launcher="${CMAKE_CXX_COMPILER_LAUNCHER:-}"
     (cd src/quest && CMAKE_C_COMPILER_LAUNCHER="$launcher" CMAKE_CXX_COMPILER_LAUNCHER="$launcher" {{ gate }} cmake --preset android-arm64-dev)
     {{ gate }} cmake --build build/android-dev -j "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
     objects=$(python3 tools/quest_link_objects.py build/android-dev sentinel/libovrplatformloader.so)
-    tools/check_quest_static_init.sh "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-dev/sentinel/libovrplatformloader.so $objects
+    tools/check_quest_static_init.sh "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" build/android-dev/sentinel/libovrplatformloader.so $objects
     just _check-quest-runtime-library build/android-dev
     just android-repack-apk "{{ store_apk }}" build/android-dev/sentinel/libovrplatformloader.so build/android-dev/repack "" "" "" "" "" "" "" "" "" "" ""
 
@@ -705,17 +716,32 @@ quest-autopilot-apk store_apk=env("NEVR_STORE_APK"): build-android
 # with it, so a build that is compared with them uses it: the combat script libraries (build-quest-combat-libs). Downloads the
 # archive once, verifies its sha256 and sha1, gates on the pinned `clang --version` line, and installs under
 # $XDG_CACHE_HOME/nevr-runtime/toolchain (else ~/.cache), outside the checkout, shared by every worktree. A repeat run re-verifies.
-# The sentinel and the plugins build with the r30 NDK (tools/ndk.pin) that ANDROID_NDK_HOME names.
+# The sentinel and the plugins build with the r30 NDK (tools/ndk.pin), found by `just ndk-home` unless ANDROID_NDK_HOME overrides it.
 
 # Install the game's NDK (r21b, pinned in tools/game_ndk.pin) outside the checkout, verified; a repeat run re-verifies
 toolchain-r21b:
     python3 -I tools/install_game_ndk.py
 
 # The Quest build's NDK, r30, pinned in tools/ndk.pin: the sentinel, the Quest plugins and the Quest tests build with it, and
-# ANDROID_NDK_HOME names the directory this installs (`python3 -I tools/install_game_ndk.py --pin tools/ndk.pin --print-dir`).
+# `just ndk-home` names the directory this installs, under the work root: `python3 -I tools/install_game_ndk.py --pin tools/ndk.pin --root <work root>/toolchain --print-dir`.
 # The same installer and checks as toolchain-r21b; the game's r21b stays for the byte-for-byte builds.
 toolchain-ndk:
-    python3 -I tools/install_game_ndk.py --pin tools/ndk.pin
+    #!/usr/bin/env bash
+    set -euo pipefail
+    . tools/lib/work_root.sh
+    : "${NEVR_RUNTIME_WORK_ROOT:?no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says how one is found)}"
+    python3 -I tools/install_game_ndk.py --pin tools/ndk.pin --root "$NEVR_RUNTIME_WORK_ROOT/toolchain"
+
+# The directory of the pinned NDK (tools/ndk.pin), installed by `just toolchain-ndk` under the work root: printed, after a
+# check that it holds the pin's source.properties. A recipe that needs the NDK takes this unless ANDROID_NDK_HOME is set.
+ndk-home:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    . tools/lib/work_root.sh
+    : "${NEVR_RUNTIME_WORK_ROOT:?no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says how one is found)}"
+    dir="$(python3 -I tools/install_game_ndk.py --pin tools/ndk.pin --root "$NEVR_RUNTIME_WORK_ROOT/toolchain" --print-dir)"
+    [ -f "$dir/source.properties" ] || { echo "ndk-home: the pinned NDK is not installed at $dir: run just toolchain-ndk" >&2; exit 1; }
+    printf '%s\n' "$dir"
 
 # The combat script libraries: each library in the libsrc directory NEVR_COMBAT_LIBSRC names (no default; no line of it is
 # copied into this repository) is compiled by src/quest/combat_libs on the game's NDK, r21b (tools/game_ndk.pin; installed by
@@ -2113,6 +2139,7 @@ test-quest-tls: _vcpkg-quest-host _run-root-tool go-tools
 test-quest-hooks json_include="": _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    ndk="${ANDROID_NDK_HOME:-$(just ndk-home)}"
     # nlohmann::json comes from the tools/quest-host-deps manifest (as in quest-patcher); pass json_include to use another header tree.
     attach_json="{{ json_include }}"
     [ -n "$attach_json" ] || attach_json="build/quest-host-vcpkg/x64-linux/include"
@@ -2177,7 +2204,7 @@ test-quest-hooks json_include="": _vcpkg-quest-host go-tools
     [ "$empty_rc" -ne 0 ] && grep -qF "the file is empty" "$extra/empty.log" || { echo "test-quest-hooks: FAIL - the generator did not refuse an empty extra-rows file" >&2; cat "$extra/empty.log" >&2; exit 1; }
     # The toast presenter and the permission request against a fake JNI (#807, #947): jni.h is the NDK's own; the recipe stops when
     # it is absent.
-    jni="${ANDROID_NDK_HOME:?test-quest-hooks: ANDROID_NDK_HOME is not set (the toast test needs jni.h from the NDK)}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
+    jni="${ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/jni.h"
     [ -f "$jni" ] || { echo "test-quest-hooks: FAIL: $jni not found (the toast test needs jni.h from the NDK)" >&2; exit 1; }
     (cd src/quest && {{ gate }} cmake --build --preset quest-host-hooks-jni && {{ gate }} ctest --preset quest-host-hooks-jni)
 
