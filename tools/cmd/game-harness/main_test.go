@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -308,8 +310,8 @@ func TestAJoinDeclaredScenarioLoadsWithTheJoinStepsFirstAndOneWithoutLoadsAsWrit
 
 func TestTheLauncherGetsMpUnlessTheScenarioDeclaresAJoin(t *testing.T) {
 	o := options{dll: "/b/BugSplat64.dll"}
-	plain := config(o, &gameharness.Scenario{Name: "s"}, "/w/run", nil, &countingRunner{})
-	joined := config(o, &gameharness.Scenario{Name: "s", Join: gameharness.JoinInvite}, "/w/run", nil, &countingRunner{})
+	plain := config(o, &gameharness.Scenario{Name: "s"}, "/w/run", nil, &countingRunner{}, "")
+	joined := config(o, &gameharness.Scenario{Name: "s", Join: gameharness.JoinInvite}, "/w/run", nil, &countingRunner{}, "")
 	if got := strings.Join(plain.LauncherArgs, " "); got != "--dll /b/BugSplat64.dll --game-arg -mp --require-in-game" {
 		t.Errorf("without a join: %s", got)
 	}
@@ -323,7 +325,7 @@ func TestTheConfigCarriesTheOptionsTheScenarioAndTheRealRunner(t *testing.T) {
 		display: ":9", runAs: "other", uid: testUID, lock: "/k", dll: "/b/BugSplat64.dll"}
 	sc := &gameharness.Scenario{Name: "invite"}
 	runner := &countingRunner{}
-	c := config(o, sc, "/w/run", nil, runner)
+	c := config(o, sc, "/w/run", nil, runner, "")
 	if c.Install != "/i" || c.PrefixTemplate != "/p" || c.WorkRoot != "/w" || c.RunDir != "/w/run" || c.SavedSignIn != "/s" || c.Account != "a" ||
 		c.Launcher != "/l" || c.RunCopy[0] != "/rc" || c.Display != ":9" || c.RunAs != "other" || c.UID != testUID || c.LaunchLock != "/k" ||
 		c.Scenario != sc || c.Runner != runner || strings.Join(c.LauncherArgs, " ") != "--dll /b/BugSplat64.dll --game-arg -mp --require-in-game" {
@@ -593,5 +595,79 @@ func TestTheCreateStepGetsTheWaitBudget(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the join has no create step")
+	}
+}
+
+// The launcher is given --config only when the run was given a configuration (#2875, the -config flag).
+func TestTheLauncherGetsTheConfigOnlyWhenGivenOne(t *testing.T) {
+	plain := launcherArgs("/d/BugSplat64.dll", false, "")
+	for i, a := range plain {
+		if a == "--config" {
+			t.Fatalf("no configuration given, yet the launcher args name --config at %d: %v", i, plain)
+		}
+	}
+	withConfig := launcherArgs("/d/BugSplat64.dll", true, "/w/configs/run/config.json")
+	found := false
+	for i := 0; i+1 < len(withConfig); i++ {
+		if withConfig[i] == "--config" && withConfig[i+1] == "/w/configs/run/config.json" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the launcher args %v do not carry --config with the staged config.json", withConfig)
+	}
+}
+
+// A -config file that is missing refuses the run before the game starts (#2875, the -config flag).
+func TestAConfigFlagNamingAMissingFileRefusesBeforeTheGameStarts(t *testing.T) {
+	f := newCommandFixture(t)
+	f.args = append(f.args, "-config", filepath.Join(t.TempDir(), "no-such.yaml"))
+	var stdout, stderr bytes.Buffer
+	code := executeWith(f.args, f.d, &stdout, &stderr)
+	if code != exitRed || !strings.Contains(stderr.String(), "-config file is refused") {
+		t.Fatalf("exit %d stderr %q: want a red refusal naming the -config file", code, stderr.String())
+	}
+	if f.runner.starts != 0 || f.runner.runs != 0 {
+		t.Fatalf("a refused -config started the game: starts %d runs %d", f.runner.starts, f.runner.runs)
+	}
+}
+
+// A -config file that exists is staged beside an empty config.json in the configs directory, its sha256 is in the run's record and
+// its document, and the document carries no contents (#2875, the -config flag).
+func TestAConfigFlagIsStagedRecordedByItsShaAndNeverItsContents(t *testing.T) {
+	f := newCommandFixture(t)
+	const text = "version: 1\ncombat:\n  veil: off\n"
+	src := filepath.Join(t.TempDir(), "veil-off.yaml")
+	if err := os.WriteFile(src, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.args = append(f.args, "-config", src)
+	var stdout, stderr bytes.Buffer
+	_ = executeWith(f.args, f.d, &stdout, &stderr)
+	staged := filepath.Join(f.workRoot, "game-harness", "configs", "20261127T130405Z-probe")
+	got, err := os.ReadFile(filepath.Join(staged, "config.yaml"))
+	if err != nil || string(got) != text {
+		t.Fatalf("the staged config.yaml = %q, %v; want the given bytes", got, err)
+	}
+	if fi, err := os.Stat(filepath.Join(staged, "config.json")); err != nil || fi.Size() != 0 {
+		t.Fatalf("the staged config.json: %v, %v; want an empty file", fi, err)
+	}
+	sum := sha256.Sum256([]byte(text))
+	data, err := os.ReadFile(filepath.Join(f.workRoot, "game-harness", "runs", "20261127T130405Z-probe", "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), hex.EncodeToString(sum[:])) || !strings.Contains(string(data), `"config"`) {
+		t.Fatalf("the result document does not record the config's sha256: %s", data)
+	}
+	if strings.Contains(string(data), "veil: off") {
+		t.Fatalf("the result document carries the config's contents: %s", data)
+	}
+	record, err := os.ReadFile(filepath.Join(f.workRoot, "game-harness", "state", "nevr-runtime", "game-harness.jsonl"))
+	if err != nil || !strings.Contains(string(record), "config") || !strings.Contains(string(record), hex.EncodeToString(sum[:])) {
+		t.Fatalf("the run record does not name the config and its sha256: %s %v", record, err)
+	}
+	if strings.Contains(string(record), "veil: off") {
+		t.Fatalf("the run record carries the config's contents: %s", record)
 	}
 }

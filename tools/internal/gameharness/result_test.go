@@ -292,3 +292,34 @@ func TestReadBuildRefusesALiteralThatIsNotUTF8(t *testing.T) {
 		t.Fatal("a literal that is not UTF-8 was taken")
 	}
 }
+
+// The config a run was given is recorded by its path and sha256, never its contents (#2875, the -config flag).
+func TestTheDocumentRecordsTheConfigPathAndShaNotItsContents(t *testing.T) {
+	m := meta()
+	m.Config = &ConfigRecord{Path: "/x/veil-off.yaml", SHA256: "ab"}
+	doc, err := NewDocument(m, Result{Verdict: VerdictGreen}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"config":{"path":"/x/veil-off.yaml","sha256":"ab"}`) {
+		t.Fatalf("the document does not record the config: %s", body)
+	}
+}
+
+func TestTheDocumentHasNoConfigKeyWithoutOne(t *testing.T) {
+	doc, err := NewDocument(meta(), Result{Verdict: VerdictGreen}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), `"config"`) {
+		t.Fatalf("a document without a config has a config key: %s", body)
+	}
+}

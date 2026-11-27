@@ -111,6 +111,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 // options are the parsed flags, every default filled in.
 type options struct {
 	scenario    string // the scenario file
+	configFile  string // the game configuration yaml the run reads (the -config flag), empty for the default
 	name        string // the scenario's name, for the run directory
 	install     string
 	prefix      string
@@ -148,6 +149,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.StringVar(&o.savedSignIn, "saved-sign-in", "", "the saved client sign-in file (required)")
 	fl.StringVar(&o.launcher, "launcher", filepath.Join(co.top, launcherName), "the launcher")
 	runCopy := fl.String("run-copy", filepath.Join(co.top, runCopyRel), "the run-copy command")
+	fl.StringVar(&o.configFile, "config", "", "a game configuration yaml the run reads (the launcher's config.yaml beside a config.json); staged in a directory beside the runs, its path and sha256 recorded, never its contents")
 	fl.StringVar(&o.lock, "lock", "", "the shared game-run lock (default <work root>/launch-client.lock)")
 	fl.IntVar(&o.uid, "uid", uid, "the uid of the account the game runs as")
 	fl.StringVar(&o.runAs, "run-as", "", "the account the game runs as when it is not this one")
@@ -262,19 +264,22 @@ func runDir(workRoot string, start time.Time, scenario string) (string, error) {
 // on Play, so no scenario that waits for in game can pass, #674) unless the scenario declares a join, which puts the client in
 // its party itself, and --require-in-game (the launcher then fails when the client never entered multiplayer). launch-client.sh
 // adds -windowed itself (game_args=(-windowed)).
-func launcherArgs(dll string, join bool) []string {
+func launcherArgs(dll string, join bool, configJSON string) []string {
 	args := []string{"--dll", dll}
 	if !join {
 		args = append(args, "--game-arg", "-mp")
+	}
+	if configJSON != "" {
+		args = append(args, "--config", configJSON)
 	}
 	return append(args, "--require-in-game")
 }
 
 // config is the run's gameharness.Config.
-func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error, runner gameharness.Runner) gameharness.Config {
+func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error, runner gameharness.Runner, configJSON string) gameharness.Config {
 	return gameharness.Config{
 		Install: o.install, PrefixTemplate: o.prefix, WorkRoot: o.workRoot, RunDir: dir, SavedSignIn: o.savedSignIn,
-		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll, sc != nil && sc.Join != ""), RunCopy: o.runCopy, Display: o.display,
+		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll, sc != nil && sc.Join != "", configJSON), RunCopy: o.runCopy, Display: o.display,
 		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc,
 	}
 }
@@ -375,11 +380,24 @@ func executeWith(args []string, d deps, stdout, stderr io.Writer) int {
 		return fail(exitRed, "the run record cannot be opened, so no run starts: %v", err)
 	}
 	defer record.Close()
-	res, err := d.execute(config(o, &sc, dir, gameharness.EventLogger(record), d.runner))
+	var cfgRecord *gameharness.ConfigRecord
+	configJSON := ""
+	if o.configFile != "" {
+		staged := filepath.Join(gameharness.ConfigsDir(o.workRoot), filepath.Base(dir))
+		jsonPath, rec, err := gameharness.StageConfig(o.configFile, staged)
+		if err != nil {
+			return fail(exitRed, "the -config file is refused, so no run starts: %v", err)
+		}
+		configJSON, cfgRecord = jsonPath, &rec
+		if err := gameharness.EventLogger(record)(gameharness.Event{Step: "config", Phase: gameharness.PhaseEnd, Detail: "config " + rec.Path + " sha256=" + rec.SHA256}); err != nil {
+			return fail(exitRed, "the run record cannot be written, so no run starts: %v", err)
+		}
+	}
+	res, err := d.execute(config(o, &sc, dir, gameharness.EventLogger(record), d.runner, configJSON))
 	if err != nil {
 		return fail(exitUsage, "%v", err)
 	}
-	doc, err := gameharness.NewDocument(gameharness.Meta{Scenario: o.name, Build: build, User: d.user, Start: start, End: d.now()}, res,
+	doc, err := gameharness.NewDocument(gameharness.Meta{Scenario: o.name, Build: build, User: d.user, Start: start, End: d.now(), Config: cfgRecord}, res,
 		[]gameharness.PassRecord{})
 	if err == nil {
 		_, err = d.writeResult(dir, doc)

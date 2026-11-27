@@ -102,6 +102,8 @@ type Meta struct {
 	User     string
 	Start    time.Time
 	End      time.Time
+	// Config is the configuration the run was given (the -config flag), nil when it was given none.
+	Config *ConfigRecord
 }
 
 // Document is the result of one run: result.json (ADR 0052 decision 3).
@@ -113,6 +115,8 @@ type Document struct {
 	End      string `json:"end"`
 	Result
 	Passes []PassRecord `json:"passes"`
+	// Config is the configuration the run was given: its path and sha256, never its contents. Absent without the -config flag.
+	Config *ConfigRecord `json:"config,omitempty"`
 }
 
 // NewDocument joins the lifecycle's result and the passes. The verdict is red when the lifecycle is, or when a pass is; the failed
@@ -122,7 +126,7 @@ func NewDocument(meta Meta, res Result, passes []PassRecord) (Document, error) {
 		return Document{}, fmt.Errorf("a scenario name is letters, digits, _ and -: %q", meta.Scenario)
 	}
 	doc := Document{
-		Scenario: meta.Scenario, Build: meta.Build, User: meta.User, Result: res, Passes: passes,
+		Scenario: meta.Scenario, Build: meta.Build, User: meta.User, Result: res, Passes: passes, Config: meta.Config,
 		Start: meta.Start.UTC().Format(timeLayout), End: meta.End.UTC().Format(timeLayout),
 	}
 	for _, p := range passes {
