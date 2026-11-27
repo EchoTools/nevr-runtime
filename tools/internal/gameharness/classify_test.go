@@ -168,3 +168,32 @@ func TestARefusalWithoutAParseableTimestampIsNotNamed(t *testing.T) {
 		t.Fatalf("%q", o.Classification)
 	}
 }
+
+// runTwoRefusalAt is the stamp of run 2's refusal line.
+var runTwoRefusalAt = mustTime("2026-11-27T13:09:40.694Z")
+
+func TestASuccessBeforeTheRefusalDoesNotCancelIt(t *testing.T) {
+	console := "2026-11-27T13:09:30.000Z info [NEVR.WS] lobby session success conn=2 lobby=ABC group=DEF\n" + runTwoConsole
+	if o := timedOutFrom(t, console, beforeRunTwo); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
+		t.Fatalf("%q", o.Classification)
+	}
+}
+
+func TestARefusalStampedExactlyAtTheWaitsStartCountsAndOneANanosecondEarlierDoesNot(t *testing.T) {
+	if o := timedOutFrom(t, runTwoConsole, runTwoRefusalAt); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
+		t.Fatalf("at the start: %q", o.Classification)
+	}
+	if o := timedOutFrom(t, runTwoConsole, runTwoRefusalAt.Add(time.Nanosecond)); strings.HasPrefix(o.Classification, "refused") {
+		t.Fatalf("a nanosecond before the start: %q", o.Classification)
+	}
+}
+
+func TestARefusalInTheWaitIsNamedOverAStall(t *testing.T) {
+	console := runTwoConsole + "2026-11-27T13:20:00.000Z info [NEVR.PERF] frame\n" // the last state change is now 10 minutes old
+	if o := timedOutFrom(t, console, beforeRunTwo); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
+		t.Fatalf("%q", o.Classification)
+	}
+	if o := timedOutFrom(t, console, afterRunTwo); !strings.HasPrefix(o.Classification, "stalled since") {
+		t.Fatalf("the same console without the refusal in the wait: %q", o.Classification)
+	}
+}
