@@ -588,6 +588,7 @@ class ProductionSteps final : public Steps {
     nevr::quest_auth::QuestAuthConfig authConfig;
     authConfig.base_url = cfg.httpUri.text;
     authConfig.http_key = cfg.httpKey.text;
+    authConfig.log_device_code = nevr_quest::integration::DeviceCodeLogEnabled();  // #2927: a development build only
     // Construction (curl, the CA directories) and Start run on their own thread: the constructor
     // never waits on either.
     rt.authThread = std::thread([authConfig] {

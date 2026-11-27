@@ -122,36 +122,18 @@ bool FileCredentialStore::Save(const CachedAuthToken& auth) {
   return true;
 }
 
-FileLinkPresenter::FileLinkPresenter(std::string path, nevr::auth::LogSink log)
-    : path_(std::move(path)), log_(std::move(log)) {}
-
-std::string FormatLoginPrompt(const LoginPrompt& prompt) {
-  char when[32] = "unknown";
-  const time_t t = static_cast<time_t>(prompt.expires_unix);
-  tm utc{};
-  if (gmtime_r(&t, &utc) != nullptr) std::strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%SZ", &utc);
-  return "URL: " + prompt.url + "\nCode: " + prompt.code +
-         "\nOpen the URL on a phone or computer, sign in with Discord and enter the code (or open " + prompt.link +
-         " , which has it filled in).\nExpires: " + when + " (unix " + std::to_string(prompt.expires_unix) + ")\n";
-}
+FileLinkPresenter::FileLinkPresenter(std::string path, nevr::auth::LogSink log, bool logCode)
+    : path_(std::move(path)), log_(std::move(log)), logCode_(logCode) {}
 
 intptr_t FileLinkPresenter::Present(const LoginPrompt& prompt) {
-  std::string error;
-  std::string warning;
-  std::string body = FormatLoginPrompt(prompt);
-  const bool written = !path_.empty() && AtomicWrite(path_, body, error, warning);
-  nevr::auth::WipeSecret(body);  // the file is the copy the player reads
-  if (!written) {
-    // The device code never goes to a log (the sink can be durable): it is also the poll
-    // credential for its five minutes. The verification page is not secret.
-    Emit(log_, LogLevel::Error,
-         LoginPromptLogLine("file", "write_failed",
-                            {{"path", path_},
-                             {"url", prompt.url},
-                             {"why", path_.empty() ? std::string("no path") : error}}));
-    return 0;
+  // #2927: no device_login.txt is written. A stale one from an older build goes, so an old code does not stay on the headset.
+  if (!path_.empty() && ::unlink(path_.c_str()) != 0 && errno != ENOENT) {
+    Emit(log_, LogLevel::Warning, "[NEVR.AUTH] could not remove a stale login link file path=" + path_ +
+                                      " error=" + std::strerror(errno));
   }
-  Emit(log_, LogLevel::Info, LoginPromptLogLine("file", "written", {{"path", path_}}));
+  nlohmann::json fields = {{"url", prompt.url}, {"expires_unix", prompt.expires_unix}};
+  if (logCode_) fields["code"] = prompt.code;  // a development build only (the constructor's flag)
+  Emit(log_, LogLevel::Info, LoginPromptLogLine("file", "shown", fields));
   return nevr::auth::kBrowserOpenAcceptedAbove + 1;
 }
 

@@ -560,6 +560,7 @@ TEST(questtokenauth_publishes_the_sign_in_prompt_on_the_prompt_board) {
   config.http_key = "k";
   config.files_dir = FreshDir("auth-prompt-files");
   config.ca_dirs = {Fix().android_dir};
+  config.log_device_code = true;  // #2927: a development build; the file mechanism's record then carries the code
   auto auth = QuestTokenAuth::Create(config, logs.Sink());
   CHECK(auth != nullptr);
   if (!auth) return;
@@ -587,6 +588,73 @@ TEST(questtokenauth_publishes_the_sign_in_prompt_on_the_prompt_board) {
     at = end + 1;
   }
   CHECK(published);
+  // #2927: the flag reaches the file presenter: its shown record carries the code (a development build).
+  bool fileRecordHasCode = false;
+  for (size_t at = 0; at < logs.text.size();) {
+    const size_t end = logs.text.find('\n', at);
+    const std::string line = logs.text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    fileRecordHasCode = fileRecordHasCode || (line.find(R"("mechanism":"file")") != std::string::npos &&
+                                              line.find(R"("code":"ABCD-EFGH")") != std::string::npos);
+    if (end == std::string::npos) break;
+    at = end + 1;
+  }
+  CHECK(fileRecordHasCode);
+  // ... and the device flow's line carries the full link (the session's copy of the flag).
+  CHECK(logs.text.find("code shown url=") != std::string::npos);
+  CHECK(logs.text.find("?code=ABCD-EFGH") != std::string::npos);
+}
+
+TEST(questtokenauth_default_config_logs_no_code_in_the_prompt_record_or_the_flow_line) {
+  namespace board = nevr::quest_auth::prompt_board;
+  using nevr::quest_auth::QuestAuthConfig;
+  using nevr::quest_auth::QuestTokenAuth;
+  board::Withdraw();
+  Server server(&Fix().leaf, 0, /*stall=*/false, R"({"code":"ABCD-EFGH"})");
+  Logs logs;
+  QuestAuthConfig config;
+  config.base_url = "https://localhost:" + std::to_string(server.Port());
+  config.http_key = "k";
+  config.files_dir = FreshDir("auth-prompt-default-files");
+  config.ca_dirs = {Fix().android_dir};
+  auto auth = QuestTokenAuth::Create(config, logs.Sink());
+  CHECK(auth != nullptr);
+  if (!auth) return;
+  const std::function<bool()> shown = [] {
+    char text[board::kCapacity + 1];
+    board::Mode mode = board::Mode::kNotice;
+    return board::Read(text, sizeof(text), &mode, nullptr) == board::ReadResult::kCopied &&
+           mode == board::Mode::kPrompt && std::string(text).find("ABCD-EFGH") != std::string::npos;
+  };
+  auth->Start();
+  CHECK(WaitUntil(shown, 20000));
+  CHECK(auth->Get().readiness == nevr::quest_auth::Readiness::AwaitingUser);
+  auth->Stop();
+  char after[board::kCapacity + 1];
+  CHECK(board::Read(after, sizeof(after), nullptr, nullptr) == board::ReadResult::kEmpty);  // withdrawn on Stop
+  // #2927, the release default: no line that the file mechanism or the flow writes carries the code. (The poll answer's own
+  // log line is not checked here: it is a separate finding, and this test is about the presenter and the flow line.)
+  bool fileRecord = false;
+  bool fileRecordHasCode = false;
+  bool flowLineHasCode = false;
+  bool flowLine = false;
+  for (size_t at = 0; at < logs.text.size();) {
+    const size_t end = logs.text.find('\n', at);
+    const std::string line = logs.text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    if (line.find(R"("mechanism":"file")") != std::string::npos) {
+      fileRecord = true;
+      fileRecordHasCode = fileRecordHasCode || line.find("ABCD-EFGH") != std::string::npos;
+    }
+    if (line.find("code shown url=") != std::string::npos) {
+      flowLine = true;
+      flowLineHasCode = flowLineHasCode || line.find("ABCD-EFGH") != std::string::npos;
+    }
+    if (end == std::string::npos) break;
+    at = end + 1;
+  }
+  CHECK(fileRecord);
+  CHECK(!fileRecordHasCode);
+  CHECK(flowLine);
+  CHECK(!flowLineHasCode);
 }
 
 TEST(interrupt_during_a_stalled_request_returns_promptly) {

@@ -417,6 +417,7 @@ struct FlowRig {
   bool cancel = false;
   bool renews = false;
   bool code_only = false;
+  bool log_code = true;  // DeviceFlowOps::log_code (the Quest release build sets it false)
   uint64_t poll_takes_s = 0;  // how long each poll request takes on the fake clock
   intptr_t browser = 33;
   int ui = 1;
@@ -447,6 +448,7 @@ struct FlowRig {
     o.log = log.Sink();
     o.renews_expired_codes = renews;
     o.shows_code_only = code_only;
+    o.log_code = log_code;
     return o;
   }
 };
@@ -471,6 +473,17 @@ TEST(flow_says_code_shown_when_the_platform_never_opens_a_browser) {
   CHECK(log.find("Device authorization started; code shown") != std::string::npos);
   CHECK(log.find("code shown url=https://x/device?code=SECRETCODE123 open_result=33 (shown)") != std::string::npos);
   CHECK(log.find("browser") == std::string::npos);
+}
+
+TEST(flow_logs_the_full_link_on_a_browser_platform_whatever_log_code_says) {
+  FlowRig rig;
+  rig.code_only = false;  // a browser platform: the link is opened, not shown
+  rig.log_code = false;   // the Quest release flag must not change a browser platform's line (#2927)
+  rig.polls = {Poll(nevr_token_auth::DevicePollStatus::Verified)};
+  const DeviceFlowResult r = RunDeviceCodeFlow(rig.Ops(), "https://x/device");
+  CHECK(r.verified);
+  const std::string log = rig.log.All();
+  CHECK(log.find("browser open requested url=https://x/device?code=SECRETCODE123 open_result=33 (accepted)") != std::string::npos);
 }
 
 TEST(flow_says_the_code_was_not_shown_when_the_platform_could_not_show_it) {
@@ -616,6 +629,13 @@ SessionConfig TestConfig() {
   return c;
 }
 
+// #2927: a development build's configuration, where the sign-in code goes to the log.
+SessionConfig DevConfig() {
+  SessionConfig c = TestConfig();
+  c.log_device_code = true;
+  return c;
+}
+
 void DeviceHandler(FakeHttp& http, int pending_polls, uint64_t access_exp, const std::string& code = "DEVCODE") {
   auto polls = std::make_shared<std::atomic<int>>(0);
   http.handler = [=](const std::string& endpoint, const std::string&) -> HttpResponse {
@@ -636,7 +656,7 @@ TEST(session_device_login_succeeds_publishes_the_token_and_persists_only_the_ref
   FakePresenter presenter;
   LogCapture log;
   DeviceHandler(http, 2, kT0 + 3600);
-  Session s(TestConfig(), http, clock, store, presenter, log.Sink());
+  Session s(DevConfig(), http, clock, store, presenter, log.Sink());
   s.Start();
   clock.Allow(3);  // three 3-second poll waits
   CHECK(WaitUntil([&] { return s.Get().readiness == Readiness::Ready; }));
@@ -678,7 +698,7 @@ TEST(session_poll_line_reports_a_server_error_status_and_no_unknown_status_warni
     }
     return Status(404);
   };
-  Session s(TestConfig(), http, clock, store, presenter, log.Sink());
+  Session s(DevConfig(), http, clock, store, presenter, log.Sink());
   s.Start();
   clock.Allow(3);
   CHECK(WaitUntil([&] { return s.Get().readiness == Readiness::Ready; }));
@@ -965,27 +985,15 @@ LoginPrompt SamplePrompt() {
   return p;
 }
 
-TEST(link_file_holds_url_code_instructions_and_expiry_and_is_cleared) {
+TEST(a_login_prompt_writes_no_file_and_logs_the_page_and_expiry_not_the_code) {
   const std::string dir = TempDir();
   const std::string path = JoinPath(dir, "device_login.txt");
   LogCapture log;
   FileLinkPresenter p(path, log.Sink());
   CHECK(p.Present(SamplePrompt()) > kBrowserOpenAcceptedAbove);
-  struct stat st {};
-  CHECK_EQ(::stat(path.c_str(), &st), 0);
-  CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0600);
-  std::ifstream in(path);
-  std::vector<std::string> lines;
-  for (std::string l; std::getline(in, l);) lines.push_back(l);
-  CHECK_EQ(lines.size(), size_t(4));
-  CHECK_EQ(lines[0], std::string("URL: https://login.test/device"));
-  CHECK_EQ(lines[1], std::string("Code: ABCD-EFGH"));
-  CHECK(lines[2].find("sign in with Discord") != std::string::npos);
-  CHECK(lines[2].find("https://login.test/device?code=ABCD-EFGH") != std::string::npos);
-  CHECK_EQ(lines[3], std::string("Expires: 2027-01-15T08:05:00Z (unix 1800000300)"));
-  // One Info JSON line: that it was written, and where. Never the code.
-  CHECK_EQ(log.Count(LogLevel::Info, R"({"event":"login_prompt","mechanism":"file","path":")" + path +
-                                         R"(","result":"written"})"),
+  CHECK(!std::filesystem::exists(path));  // #2927: no device_login.txt is written
+  // One Info JSON line: the page, the expiry and the result; the code is not in it (the default is a release build).
+  CHECK_EQ(log.Count(LogLevel::Info, R"({"event":"login_prompt","expires_unix":1800000300,"mechanism":"file","result":"shown","url":"https://login.test/device"})"),
            size_t(1));
   CHECK(log.All().find("ABCD-EFGH") == std::string::npos);
   p.Clear();
@@ -993,34 +1001,42 @@ TEST(link_file_holds_url_code_instructions_and_expiry_and_is_cleared) {
   p.Clear();  // idempotent
 }
 
-TEST(link_file_replaces_a_stale_file_and_a_new_code_replaces_the_old_one) {
+TEST(a_development_build_logs_the_code_and_a_release_build_does_not) {
+  const std::string dir = TempDir();
+  const std::string path = JoinPath(dir, "device_login.txt");
+  LogCapture dev;
+  FileLinkPresenter developmentBuild(path, dev.Sink(), /*logCode=*/true);
+  CHECK(developmentBuild.Present(SamplePrompt()) > kBrowserOpenAcceptedAbove);
+  CHECK_EQ(dev.Count(LogLevel::Info, R"({"code":"ABCD-EFGH","event":"login_prompt","expires_unix":1800000300,"mechanism":"file","result":"shown","url":"https://login.test/device"})"),
+           size_t(1));
+  LogCapture release;
+  FileLinkPresenter releaseBuild(path, release.Sink(), /*logCode=*/false);
+  CHECK(releaseBuild.Present(SamplePrompt()) > kBrowserOpenAcceptedAbove);
+  CHECK(release.All().find("ABCD-EFGH") == std::string::npos);  // a release build never writes the code
+  CHECK_EQ(release.Count(LogLevel::Info, R"({"event":"login_prompt","expires_unix":1800000300,"mechanism":"file","result":"shown","url":"https://login.test/device"})"),
+           size_t(1));
+  developmentBuild.Clear();
+}
+
+TEST(a_stale_link_path_that_cannot_be_removed_is_warned_about_and_the_prompt_is_still_shown) {
+  const std::string dir = TempDir();
+  const std::string path = JoinPath(dir, "device_login.txt");
+  std::filesystem::create_directory(path);  // unlink on a directory fails: the warning path
+  LogCapture log;
+  FileLinkPresenter p(path, log.Sink());
+  CHECK(p.Present(SamplePrompt()) > kBrowserOpenAcceptedAbove);
+  CHECK_EQ(log.Count(LogLevel::Warning, "could not remove a stale login link file"), size_t(1));
+  CHECK_EQ(log.Count(LogLevel::Info, R"("result":"shown")"), size_t(1));
+  std::filesystem::remove(path);
+}
+
+TEST(a_stale_link_file_from_an_older_build_is_removed_when_a_prompt_is_shown) {
   const std::string dir = TempDir();
   const std::string path = JoinPath(dir, "device_login.txt");
   std::ofstream(path) << "URL: old\nCode: DEAD-CODE\n";
   FileLinkPresenter p(path, nullptr);
   CHECK(p.Present(SamplePrompt()) > kBrowserOpenAcceptedAbove);
-  std::ifstream first(path);
-  std::string text((std::istreambuf_iterator<char>(first)), std::istreambuf_iterator<char>());
-  CHECK(text.find("DEAD-CODE") == std::string::npos);
-  CHECK(text.find("ABCD-EFGH") != std::string::npos);
-  LoginPrompt next = SamplePrompt();
-  next.code = "WXYZ-1234";
-  next.link = next.url + "?code=" + next.code;
-  CHECK(p.Present(next) > kBrowserOpenAcceptedAbove);
-  std::ifstream second(path);
-  std::string text2((std::istreambuf_iterator<char>(second)), std::istreambuf_iterator<char>());
-  CHECK(text2.find("ABCD-EFGH") == std::string::npos);
-  CHECK(text2.find("WXYZ-1234") != std::string::npos);
-}
-
-TEST(an_unwritable_link_directory_is_an_error_that_names_the_page_but_never_the_code) {
-  LogCapture log;
-  FileLinkPresenter p("/proc/nevr-no-such-dir/device_login.txt", log.Sink());
-  CHECK_EQ(p.Present(SamplePrompt()), intptr_t(0));  // not delivered by this mechanism
-  CHECK_EQ(log.Count(LogLevel::Error, R"("mechanism":"file","path":"/proc/nevr-no-such-dir/device_login.txt","result":"write_failed","url":"https://login.test/device")"),
-           size_t(1));
-  CHECK(log.All().find("ABCD-EFGH") == std::string::npos);  // the code is a credential: no log line carries it
-  CHECK_EQ(log.Count(LogLevel::Info, R"("result":"written")"), size_t(0));
+  CHECK(!std::filesystem::exists(path));  // the old code does not linger on the headset
 }
 
 // ---------------------------------------------------------------- in-game prompt (#239)
@@ -1112,7 +1128,7 @@ TEST(session_device_login_with_a_four_character_code_presents_it_and_logs_it_in_
   FakePresenter presenter;
   LogCapture log;
   DeviceHandler(http, 1, kT0 + 3600, "K7RX");
-  Session s(TestConfig(), http, clock, store, presenter, log.Sink());
+  Session s(DevConfig(), http, clock, store, presenter, log.Sink());
   s.Start();
   clock.Allow(2);
   CHECK(WaitUntil([&] { return s.Get().readiness == Readiness::Ready; }));
@@ -1268,11 +1284,13 @@ TEST(while_the_player_is_asked_to_sign_in_the_game_text_holds_the_current_code_a
   CHECK(mode == prompt_board::Mode::kNotice);
   CHECK_EQ(BoardTitle(), std::string(kSignedInTitle));
   CHECK(!std::filesystem::exists(JoinPath(dir, "device_login.txt")));
-  CHECK(log.All().find("FIRSTCODE") != std::string::npos);
-  CHECK(log.All().find("SECONDCODE") != std::string::npos);
+  // #2927: a release build's log carries no code, from the presenter or from the device flow's line.
+  CHECK(log.All().find("FIRSTCODE") == std::string::npos);
+  CHECK(log.All().find("SECONDCODE") == std::string::npos);
+  CHECK(log.All().find("code shown url=https://login.test/device open_result=") != std::string::npos);
   CHECK_EQ(log.Count(LogLevel::Info, R"("what":"code")"), size_t(2));
   CHECK_EQ(log.Count(LogLevel::Info, R"("what":"signed_in")"), size_t(1));
-  CHECK_EQ(log.Count(LogLevel::Info, R"("mechanism":"file","path")"), size_t(2));
+  CHECK_EQ(log.Count(LogLevel::Info, R"("mechanism":"file","result":"shown")"), size_t(2));  // #2927: shown, no file
   s.Stop();
   prompt_board::Withdraw();
 }
@@ -1765,8 +1783,8 @@ TEST(session_an_expired_device_code_is_replaced_and_the_prompt_stays_up_until_th
   CHECK_EQ(clock.Sleeps(), 3);
   CHECK_EQ(log.Count(LogLevel::Info, "the device code ran out without a sign-in; requesting a new one (code 2 of 6)"),
            size_t(1));
-  CHECK(log.All().find("FIRSTCODE") != std::string::npos);
-  CHECK(log.All().find("SECONDCODE") != std::string::npos);
+  CHECK(log.All().find("FIRSTCODE") == std::string::npos);  // #2927: a release build's log carries no code
+  CHECK(log.All().find("SECONDCODE") == std::string::npos);
   s.Stop();
 }
 

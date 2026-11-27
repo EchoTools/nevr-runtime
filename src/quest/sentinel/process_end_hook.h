@@ -17,7 +17,7 @@
  *      does not return in time is left behind;
  *   3. ends the process with _exit(0), as libr15's own failure paths end it with exit(0). _exit runs no static
  *      destructors: our threads and leaked objects are live.
- * The state our Quest code saves (the credential cache, device_login.txt) is written by AtomicWrite
+ * The state our Quest code saves (the credential cache) is written by AtomicWrite
  * (auth/atomic_write.cpp: temp file, fsync, rename, directory fsync), so a process ended mid-write leaves the
  * previous file whole; process_end_hook_test.cpp ends a process under a writer 60 times to show it.
  *

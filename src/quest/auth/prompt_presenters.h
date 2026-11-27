@@ -2,8 +2,8 @@
 // How a Quest player is told where to sign in (issue #239). QuestTokenAuth hands every prompt to
 // a FanOutPresenter that tries each mechanism independently, so no single one has to work:
 //
-//   file             device_login.txt under the external files dir (FileLinkPresenter,
-//                    file_store.h).
+//   file             the run log's login_prompt record, result "shown" (FileLinkPresenter,
+//                    file_store.h). No file is written (#2927).
 //   game_error_text  the game's login-error screen: the text is published on the prompt board
 //                    (prompt_board.h); the sentinel's hooks (src/quest/sentinel/login_prompt_hook.h)
 //                    write it over the game's message when a local login failure happens while the

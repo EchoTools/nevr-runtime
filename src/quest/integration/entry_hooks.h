@@ -109,6 +109,9 @@ bool InstallPluginMainLevel() noexcept;
 // includes callback_thunk.h. No counters. A development build only (`PnsProviderEnabled` is nevr_build::kIsDev, defined in
 // entry.cpp, which includes the generated nevr_build_info.h). True when all four libr15 slots hold their thunks.
 bool PnsProviderEnabled() noexcept;
+// The sign-in code in the run log (#2927): nevr_build::kIsDev, defined in entry.cpp (which includes the generated nevr_build_info.h).
+// A development build only; a release build never logs the code.
+bool DeviceCodeLogEnabled() noexcept;
 bool InstallPnsProviderHook() noexcept;
 
 // The gate on the folded combat modules (#2170, combat/combat_active.h): called once the configuration is resolved, with the

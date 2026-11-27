@@ -8,6 +8,7 @@ SessionConfig MakeSessionConfig(const QuestAuthConfig& c) {
   s.base_url = c.base_url;
   s.http_key = c.http_key;
   s.login_url = c.login_url;
+  s.log_device_code = c.log_device_code;
   return s;
 }
 
@@ -29,7 +30,7 @@ QuestTokenAuth::QuestTokenAuth(QuestAuthConfig config, nevr::auth::LogSink log)
     : log_(log),
       http_(config.ca_dirs, log),
       store_(CredentialsPath(config, log), log),
-      file_presenter_(JoinPath(config.files_dir, kLoginLinkFileName), log),
+      file_presenter_(JoinPath(config.files_dir, kLoginLinkFileName), log, config.log_device_code),
       game_presenter_(log),
       presenter_({{"file", &file_presenter_}, {"game_error_text", &game_presenter_}}, log),
       session_(MakeSessionConfig(config), http_, clock_, store_, presenter_, log) {}

@@ -466,6 +466,7 @@ Session::DeviceResult Session::RunDeviceCode(CachedAuthToken& out) {
   ops.log = [this](LogLevel l, const std::string& m) { Log(l, m); };
   ops.renews_expired_codes = true;  // RunDeviceLogin answers a code that runs out with a new one
   ops.shows_code_only = true;       // Quest never opens a browser: the sign-in screen shows the code (#621)
+  ops.log_code = config_.log_device_code;  // #2927: a Quest release build's log gives the page, not the code
 
   const nevr::auth::DeviceFlowResult flow = nevr::auth::RunDeviceCodeFlow(ops, config_.login_url);
   if (!flow.verified) return device_result_;

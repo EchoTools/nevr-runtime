@@ -14,9 +14,9 @@
 - The refresh token is written to `/data/user/<uid / 100000>/<package>/files/.credentials.json`,
   the package taken from `/proc/self/cmdline`, because `/sdcard` does not enforce file modes. The
   write is a fresh exclusive temp file, fsync, rename, directory fsync; a read refuses a symlink.
-  If the directory cannot be derived the login runs without persisting and says so. Only the
-  login link (`device_login.txt`, under `/sdcard/Android/data/com.readyatdawn.r15/files/`) is on
-  external storage.
+  If the directory cannot be derived the login runs without persisting and says so. No sign-in link
+  is written to external storage (#2927): the page, the expiry and, in a development build only, the
+  code go to the run log.
 
 <!-- moved from ADR 0003, lines 67-104 (Q3): Session failure-handling state machine (retry schedule, kMaxUnansweredCodes 6, texts): reference -->
 - `Session` does the login on a worker thread named `nevr-auth`, so `Start()` never blocks the

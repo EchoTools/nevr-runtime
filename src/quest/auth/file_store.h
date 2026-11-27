@@ -39,27 +39,21 @@ class FileCredentialStore : public CredentialStore {
   nevr::auth::LogSink log_;
 };
 
-// Writes what a person holding the headset needs to `<dir>/device_login.txt`, replacing any file left by
-// an earlier session, and removes it when the login ends. Four lines:
-//   URL: <verification page>
-//   Code: <code>
-//   <one line of instructions, with the direct link that has the code filled in>
-//   Expires: <UTC time> (unix <seconds>)
-// One JSON line per attempt, {"event":"login_prompt","mechanism":"file","result":"written",
-// "path":...} at Info. If the directory is not writable, the line says "write_failed" with the
-// reason and the verification page at Error, and Present returns 0 (not delivered). No line ever
-// carries the code: it is also the poll credential while it lives. The file itself stays on
-// /sdcard, readable by apps with storage access, until the login ends, or, if the process dies
-// first, until the next start (Session::Run clears it).
+// The "file" mechanism of the sign-in prompt (#2927): no file is written. Present removes a stale device_login.txt
+// left by an older build, so an old code does not stay on the headset, and logs one Info JSON line,
+// {"event":"login_prompt","mechanism":"file","result":"shown","url":...,"expires_unix":...}. The code is added to
+// that line only when `logCode` is set: a development build (nevr_build::kIsDev, set by the caller) logs it; a
+// release build never does, because the code is the poll credential for its five minutes (session.cpp).
 class FileLinkPresenter : public LinkPresenter {
  public:
-  FileLinkPresenter(std::string path, nevr::auth::LogSink log);
+  FileLinkPresenter(std::string path, nevr::auth::LogSink log, bool logCode = false);
   intptr_t Present(const LoginPrompt& prompt) override;
   void Clear() override;
 
  private:
   std::string path_;
   nevr::auth::LogSink log_;
+  bool logCode_;
 };
 
 std::string JoinPath(const std::string& dir, const std::string& name);

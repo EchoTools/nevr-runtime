@@ -29,6 +29,9 @@ struct QuestAuthConfig {
   std::string credentials_dir;
   std::string login_url = kDefaultLoginUrl;
   std::vector<std::string> ca_dirs = AndroidCaDirs();
+  // #2927: the sign-in code goes to the run log in a development build only. The caller sets it from nevr_build::kIsDev; a
+  // release build never logs the code (the file mechanism, file_store.h).
+  bool log_device_code = false;
 };
 
 class QuestTokenAuth {
@@ -59,7 +62,7 @@ class QuestTokenAuth {
   CurlHttpClient http_;
   FileCredentialStore store_;
   // The player is told where to sign in by every mechanism at once (prompt_presenters.h):
-  // device_login.txt (and logcat when that cannot be written) and the game's login-error text.
+  // the run log's login_prompt record (#2927: no file is written) and the game's login-error text.
   FileLinkPresenter file_presenter_;
   GameTextPresenter game_presenter_;
   FanOutPresenter presenter_;

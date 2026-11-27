@@ -44,10 +44,12 @@ DeviceFlowResult RunFlow(const DeviceFlowOps& ops, const std::string& login_url,
   const intptr_t browserResult = ops.open_browser(full_url);
   // The log says where the browser was sent, with the full code, and what the open returned
   // (ShellExecute reports success above 32). The code lives five minutes and a headless server's
-  // log is the only place its host can read it; tokens are never logged.
+  // log is the only place its host can read it; tokens are never logged. A platform that shows the
+  // code and turns log_code off (a Quest release build) gets the page without the code.
+  const std::string logged_url = (ops.shows_code_only && !ops.log_code) ? login_url : full_url;
   log(LogLevel::Info,
       std::string(ops.shows_code_only ? "[NEVR.AUTH] code shown url=" : "[NEVR.AUTH] browser open requested url=") +
-          full_url + " open_result=" + std::to_string(browserResult) +
+          logged_url + " open_result=" + std::to_string(browserResult) +
           (browserResult <= kBrowserOpenAcceptedAbove ? (ops.shows_code_only ? " (not shown)" : " (failed)")
                                                       : (ops.shows_code_only ? " (shown)" : " (accepted)")));
   int uiResult = 1;

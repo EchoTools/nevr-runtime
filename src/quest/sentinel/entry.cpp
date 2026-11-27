@@ -287,6 +287,8 @@ bool ArmClockLevelsHook(bool countersRegistered, bool overrideOn) noexcept {
 // The rad provider in pnsovr's place (#1220): development builds only. A refused install is logged by GotHook and by the
 // hook's own line, and leaves the game's provider in place.
 bool PnsProviderEnabled() noexcept { return nevr_build::kIsDev; }
+// The sign-in code goes to the run log in a development build only (#2927).
+bool DeviceCodeLogEnabled() noexcept { return nevr_build::kIsDev; }
 bool InstallPnsProviderHook() noexcept { return nevr_quest::pns_provider::Install(); }
 
 // The CREATE GAME and JOIN VIA CODE cards (#966): a data-slot hook on the streaming reader's read-finished callback. A

@@ -1,7 +1,7 @@
 <!-- moved from ADR 0003, lines 120-124 (Q3): mechanism/log-line table: reference -->
 | Mechanism | What the player gets | Line |
 | --- | --- | --- |
-| `file` | `device_login.txt` (URL, code, instructions, expiry) under the external files dir | `written` / `write_failed` (with the page URL, not the code) |
+| `file` | no file (#2927): the page URL and the expiry; the code only in a development build (`nevr_build::kIsDev`) | `shown` (a stale `device_login.txt` from an older build is removed) |
 | `game_error_text` | the prompt as the game's own login-error screen | `published` (`what`: `code`, `signed_in`, `timed_out`, `no_code_shown`) / `refused` / `withdrawn` |
 
 

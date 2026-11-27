@@ -6,8 +6,8 @@ headset asks you to sign in to EchoVRCE with a short code.
 This applies to Quest builds whose sentinel starts NEVR token auth (`QuestTokenAuth`); the sentinel
 built from `src/quest/sentinel/` on its own does not, and shows the game's own login error instead.
 That the game's login error screen displays the sign-in text has not been confirmed on a headset;
-in those builds `device_login.txt` (below) holds the same page and code whether or not the screen
-shows them.
+in those builds the run log holds the page and the expiry (below) whether or not the screen shows
+the code.
 
 ## What you see
 
@@ -20,10 +20,11 @@ and enter the code XXXX
 Each code lasts 5 minutes, then a new one is issued.
 ```
 
-The same page and code are in `device_login.txt` in the game's files folder on the headset,
-`/sdcard/Android/data/com.readyatdawn.r15/files/device_login.txt`, with a link that has the code
-filled in and the time the code expires (UTC). You can read it with a file browser on the headset
-or with `adb pull`.
+No file is written to the headset (#2927). The run log carries one bare JSON record per code shown,
+`{"event":"login_prompt","mechanism":"file","result":"shown",...}`, with the page URL and `expires_unix`
+(it has no `[NEVR.AUTH]` tag). A
+development build also writes the code in that record; a release build never does. It is the
+sentinel's run log, the file the other records go to (docs/standards/logging.md, Rule 17).
 
 ## What to do
 

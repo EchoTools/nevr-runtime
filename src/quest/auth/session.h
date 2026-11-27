@@ -123,6 +123,7 @@ struct SessionConfig {
   std::string base_url;   // nakama HTTP base, no trailing slash
   std::string http_key;
   std::string login_url;  // page the player opens, without the code
+  bool log_device_code = false;  // #2927: whether the code may go to the log (a development build; see DeviceFlowOps::log_code)
   int refresh_attempts = 3;
   std::chrono::seconds refresh_retry_pause{2};
   std::chrono::seconds background_period{60};

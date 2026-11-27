@@ -59,6 +59,9 @@ struct DeviceFlowOps {
   // True when the platform never opens a browser: the sign-in screen shows the code and the player types it on
   // another device (Quest). The log then says "code shown", not "browser opening requested".
   bool shows_code_only = false;
+  // Whether that platform's log line may carry the code (the full link). A Quest release build sets false (#2927): the code is
+  // the poll credential for its five minutes, so the line gives the page only. A browser platform ignores this.
+  bool log_code = true;
   // Consecutive failed polls (timeout, transport error) the wait tolerates before it gives up; an
   // answered poll resets the run. The Windows module sets 5 (#202); 1 ends the wait on the first error.
   unsigned max_consecutive_poll_errors = 1;
