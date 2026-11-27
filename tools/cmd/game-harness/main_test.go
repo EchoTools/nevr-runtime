@@ -281,6 +281,18 @@ func TestTheVerdictSetsTheLineAndTheExit(t *testing.T) {
 	}
 }
 
+func TestTheLauncherGetsMpUnlessTheScenarioDeclaresAJoin(t *testing.T) {
+	o := options{dll: "/b/BugSplat64.dll"}
+	plain := config(o, &gameharness.Scenario{Name: "s"}, "/w/run", nil, &countingRunner{})
+	joined := config(o, &gameharness.Scenario{Name: "s", Join: gameharness.JoinInvite}, "/w/run", nil, &countingRunner{})
+	if got := strings.Join(plain.LauncherArgs, " "); got != "--dll /b/BugSplat64.dll --game-arg -mp --require-in-game" {
+		t.Errorf("without a join: %s", got)
+	}
+	if got := strings.Join(joined.LauncherArgs, " "); got != "--dll /b/BugSplat64.dll --require-in-game" {
+		t.Errorf("with a join: %s", got)
+	}
+}
+
 func TestTheConfigCarriesTheOptionsTheScenarioAndTheRealRunner(t *testing.T) {
 	o := options{install: "/i", prefix: "/p", workRoot: "/w", savedSignIn: "/s", account: "a", launcher: "/l", runCopy: []string{"/rc"},
 		display: ":9", runAs: "other", uid: testUID, lock: "/k", dll: "/b/BugSplat64.dll"}

@@ -254,19 +254,23 @@ func runDir(workRoot string, start time.Time, scenario string) (string, error) {
 	return filepath.Join(gameharness.RunsDir(workRoot), name), nil
 }
 
-// launcherArgs are the launcher's arguments, in the order run_scenario.py launch passes them: the host to deploy, -mp (with
-// -windowed alone a client waits on the menu for a hand on Play, so no scenario that waits for in game can pass, #674) and
-// --require-in-game (the launcher then fails when the client never entered multiplayer). launch-client.sh adds -windowed itself
-// (game_args=(-windowed)).
-func launcherArgs(dll string) []string {
-	return []string{"--dll", dll, "--game-arg", "-mp", "--require-in-game"}
+// launcherArgs are the launcher's arguments: the host to deploy, -mp (with -windowed alone a client waits on the menu for a hand
+// on Play, so no scenario that waits for in game can pass, #674) unless the scenario declares a join, which puts the client in
+// its party itself, and --require-in-game (the launcher then fails when the client never entered multiplayer). launch-client.sh
+// adds -windowed itself (game_args=(-windowed)).
+func launcherArgs(dll string, join bool) []string {
+	args := []string{"--dll", dll}
+	if !join {
+		args = append(args, "--game-arg", "-mp")
+	}
+	return append(args, "--require-in-game")
 }
 
 // config is the run's gameharness.Config.
 func config(o options, sc *gameharness.Scenario, dir string, log func(gameharness.Event) error, runner gameharness.Runner) gameharness.Config {
 	return gameharness.Config{
 		Install: o.install, PrefixTemplate: o.prefix, WorkRoot: o.workRoot, RunDir: dir, SavedSignIn: o.savedSignIn,
-		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll), RunCopy: o.runCopy, Display: o.display,
+		Account: o.account, Launcher: o.launcher, LauncherArgs: launcherArgs(o.dll, sc != nil && sc.Join != ""), RunCopy: o.runCopy, Display: o.display,
 		RunAs: o.runAs, UID: o.uid, LaunchLock: o.lock, Runner: runner, Log: log, Scenario: sc,
 	}
 }
