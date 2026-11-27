@@ -19,12 +19,12 @@ const (
 	fixtureUID       = 4242
 	runCopyFailed    = 1
 	launcherFailed   = 3
-	stepCount        = 8
+	stepCount        = 9
 	plentyOfSpace    = 1 << 40
 	scopeFlagCount   = 3
 	copyStep         = 1
 	prefixStep       = 2
-	signInOutStep    = 6
+	signInOutStep    = 7
 	signInStep       = 3
 	scopeStep        = 4
 )
@@ -218,13 +218,13 @@ func stepNames(r Result) []string {
 	return out
 }
 
-func TestAGreenRunRunsTheEightStepsInOrderAndLogsEachCommandBeforeItRuns(t *testing.T) {
+func TestAGreenRunRunsTheNineStepsInOrderAndLogsEachCommandBeforeItRuns(t *testing.T) {
 	f := newFixture(t)
 	res := f.execute()
 	if res.Verdict != VerdictGreen || res.FailedStep != "" {
 		t.Fatalf("verdict %q failed step %q: %+v", res.Verdict, res.FailedStep, res.Steps)
 	}
-	want := []string{"source", "copy", "prefix", "sign-in in", "scope and display", "record", "sign-in out", "end"}
+	want := []string{"source", "copy", "prefix", "sign-in in", "scope and display", "scenario", "record", "sign-in out", "end"}
 	if got := stepNames(res); strings.Join(got, ",") != strings.Join(want, ",") || len(res.Steps) != stepCount {
 		t.Fatalf("steps = %v, want %v", got, want)
 	}

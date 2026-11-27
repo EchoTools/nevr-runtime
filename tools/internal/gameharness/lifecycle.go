@@ -50,6 +50,7 @@ type Config struct {
 	FreeBytes      func(path string) (uint64, error)
 	ReadFile       func(path string) ([]byte, error) // reads the saved sign-in back for the byte comparison; os.ReadFile when nil
 	Log            func(Event) error                 // the run record: it is called before each step and command and after it; an error ends the run red (decision 3)
+	Scenario       *Scenario                         // the steps the scenario step runs against the game; nil launches and records only
 }
 
 // CopyRoot is the directory that holds the run's copy of echovr/.
@@ -136,7 +137,7 @@ func (r *run) command(c Cmd) (int, string, error) {
 	return exit, out, err
 }
 
-// Execute runs the eight steps of ADR 0052 decision 2 in order. A step that fails ends the run red with that step named; the
+// Execute runs the steps of ADR 0052 decision 2 in order, with the scenario step (decision 1) after the scope. A step that fails ends the run red with that step named; the
 // steps that put things back (record, sign-in out) still run when the sign-in is in. The returned error is only for a Config that
 // cannot start a run at all.
 func Execute(cfg Config) (Result, error) {
@@ -165,6 +166,7 @@ func Execute(cfg Config) (Result, error) {
 		{name: "prefix", do: (*run).prefix},
 		{name: "sign-in in", do: (*run).signInIn},
 		{name: "scope and display", do: (*run).scope},
+		{name: scenarioStepName, do: (*run).scenario},
 		{name: "record", always: true, do: (*run).record},
 		{name: "sign-in out", always: true, do: (*run).signInOut},
 		{name: "end", always: true, do: (*run).end},

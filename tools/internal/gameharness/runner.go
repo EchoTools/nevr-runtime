@@ -72,6 +72,8 @@ type Result struct {
 	SignInKept string `json:"sign_in_kept,omitempty"`
 	// RecordError is the first error the run record returned; the run is red at the step that was running.
 	RecordError string `json:"record_error,omitempty"`
+	// Outcomes are the scenario's steps, each with its result, when the run had a scenario.
+	Outcomes []StepOutcome `json:"outcomes,omitempty"`
 }
 
 // Verdicts of a run.
