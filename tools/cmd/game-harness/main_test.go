@@ -281,6 +281,31 @@ func TestTheVerdictSetsTheLineAndTheExit(t *testing.T) {
 	}
 }
 
+func TestAJoinDeclaredScenarioLoadsWithTheJoinStepsFirstAndOneWithoutLoadsAsWritten(t *testing.T) {
+	dir := t.TempDir()
+	own := "steps:\n  - name: own\n    wait_log: {pattern: 'to in game'}\n"
+	for name, header := range map[string]string{"plain": "name: s\n", "joined": "name: s\njoin: invite\n"} {
+		p := filepath.Join(dir, name+".yaml")
+		if err := os.WriteFile(p, []byte(header+own), testFileMode); err != nil {
+			t.Fatal(err)
+		}
+		sc, err := loadScenario(p, defaultWaitBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if name == "joined" {
+			want += len(gameharness.JoinSteps())
+		}
+		if len(sc.Steps) != want || sc.Steps[len(sc.Steps)-1].Name != "own" {
+			t.Errorf("%s: %d steps, last %q", name, len(sc.Steps), sc.Steps[len(sc.Steps)-1].Name)
+		}
+		if name == "joined" && sc.Steps[0].Spec["timeout"] != int64(defaultWaitBudget/time.Second) {
+			t.Errorf("the join's first wait has no budget: %v", sc.Steps[0].Spec)
+		}
+	}
+}
+
 func TestTheLauncherGetsMpUnlessTheScenarioDeclaresAJoin(t *testing.T) {
 	o := options{dll: "/b/BugSplat64.dll"}
 	plain := config(o, &gameharness.Scenario{Name: "s"}, "/w/run", nil, &countingRunner{})

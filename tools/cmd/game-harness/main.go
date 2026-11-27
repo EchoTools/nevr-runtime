@@ -91,6 +91,7 @@ func loadScenario(path string, budget time.Duration) (gameharness.Scenario, erro
 	if err != nil {
 		return gameharness.Scenario{}, fmt.Errorf("%s: %w", path, err)
 	}
+	sc = gameharness.WithJoin(sc) // a declared join's steps come first and get the budget like the scenario's own
 	applyWaitBudget(&sc, budget)
 	return sc, nil
 }
