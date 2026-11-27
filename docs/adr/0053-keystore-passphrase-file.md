@@ -1,80 +1,40 @@
+---
+# atwd read contract
+read: whole
+read_via: cat docs/adr/0053-keystore-passphrase-file.md
+audience: all
+---
+
 # ADR 0053: the Quest signing keystore's passphrase is read from a file, not from an environment variable
 
-Status: accepted for the file form, built (tools/cmd/quest-keystore, the signing recipe in the
-justfile). The environment variable stays as the fallback until its last reader is gone; the last step of the "Plan"
-below removes it.
+Status: accepted for the file form, built (tools/cmd/quest-keystore, the signing recipe in the justfile). NEVR_QUEST_KEYSTORE_PASS stays as the fallback until its last reader is gone (Decision 5).
 
-## Read for this record
+Moved: `docs/audits/2026-11-27-quest-keystore-host-state.md`.
 
-| Path | Read |
-| --- | --- |
-| `docs/adr/0044-tools-and-tests-are-go.md` | the tool rules: Go, the recipe-first rule |
-| `tools/cmd/quest-keystore/main.go` | the `with` command, the mode-600 copy, the environment list, the input handling |
-| `tools/quest_keystore.sh` | the shell wrapper that names `NEVR_QUEST_KEYSTORE_PASS` |
-| `justfile` (the signing recipe) | the signing command, which read `--ks-pass env:NEVR_QUEST_KS_PASS` before this ADR |
-| Host state, read with `stat` only (no content): the keystore file, its directory | the file is owned by the signing account, mode 660; its directory is owned by root, mode 2770, group write |
+The Quest APK is signed with one persistent key: NEVR_QUEST_KEYSTORE (path), passphrase NEVR_QUEST_KEYSTORE_PASS, passed as keytool -storepass:env and apksigner --ks-pass env:NEVR_QUEST_KS_PASS.
 
-## Context
+Reasons: (1) the passphrase is a per-machine input (AGENTS.md "Nothing that only one machine has"): the tool reads it from the file beside the keystore, or from the fallback variable, and refuses, naming both, when neither is there (tools/cmd/quest-keystore/main.go); (2) an environment variable is inherited by every child process, so the passphrase would be in the environment of every command the signing step starts; the file form (apksigner --ks-pass file:) keeps it out.
 
-The Quest APK is signed with one persistent key. Its path is in `NEVR_QUEST_KEYSTORE` and its passphrase is in
-`NEVR_QUEST_KEYSTORE_PASS`. The passphrase reaches `keytool` and `apksigner` through the environment: `keytool -storepass:env`
-and `apksigner --ks-pass env:NEVR_QUEST_KS_PASS`. `tools/cmd/quest-keystore` copies the keystore into a mode-600 file in a
-mode-700 directory and runs the signing command with the environment list it is given.
+apksigner --ks-pass accepts pass:, env:, file: and stdin (https://developer.android.com/tools/apksigner); keytool accepts -storepass:file. A file: source is in no process's environment and no argument list.
 
-Two things make the variable a problem. First, a fresh clone must build with no variable set in its shell
-(AGENTS.md "the fresh clone"; the fresh-clone run of the APK construction tool, which set none). Second, an environment
-variable is inherited by every child process, and the passphrase is then present in the environment of every command the
-signing step starts.
+1. The passphrase is <keystore>.pass beside the keystore, read via apksigner --ks-pass file:<path> and keytool -storepass:file <path>; never an argument, never an environment variable of the signing step (except the fallback, 5).
 
-apksigner documents its passphrase sources as `pass:`, `env:`, `file:` and `stdin` (the apksigner manual,
-https://developer.android.com/tools/apksigner, option `--ks-pass`). `file:` names a file that holds the passphrase; it is
-not in any process's environment and not in its argument list. keytool documents `-storepass:file` for the same purpose.
+2. The tool refuses the passphrase file unless it is a regular file, mode 0600 or stricter (no group or other bit), owned by the account that runs the signing step; the refusal names the file and its mode.
 
-## Decision
+3. `quest-keystore with` copies the passphrase file into its mode-700 directory as a mode-600 file, sets NEVR_QUEST_KS_PASS_FILE to the copy's path, and removes the copy when the command ends, as the keystore copy is.
 
-1. The passphrase is a file beside the keystore, named `<keystore>.pass`. The signing step reads it through
-   `apksigner --ks-pass file:<path>` and `keytool -storepass:file <path>`. The passphrase is never an argument and never
-   an environment variable of the signing step.
-2. The tool refuses the passphrase file unless it is a regular file, its mode has no group or other permission bits
-   (mode 0600 or stricter), and its owner is the account that runs the signing step. The refusal names the file and the
-   mode it has.
-3. `quest-keystore with` copies the passphrase file into its mode-700 directory, as a mode-600 file, and runs the command
-   with that copy's path in `NEVR_QUEST_KS_PASS_FILE`. The copy is removed when the command ends, as the keystore copy is.
-4. The signing recipes pass `--ks-pass file:$NEVR_QUEST_KS_PASS_FILE`, and leave `--key-pass` out: the passphrase file
-   holds one line, and apksigner, given no key password, takes the keystore's password for the key (its own help text).
-5. Fallback: `NEVR_QUEST_KEYSTORE_PASS` is still read while any reader of it remains (a `git grep` of the tree is the
-   check). When the grep is empty, the piece that empties it removes the fallback in the same change. Until then the
-   environment variable works as it does today, and the file takes precedence when both are present.
+4. The signing recipes pass --ks-pass file:$NEVR_QUEST_KS_PASS_FILE and omit --key-pass: the file holds one line, and apksigner with no key password uses the keystore's password for the key (apksigner help text).
 
-## Where the file lives, and who owns the directory
+5. Fallback: NEVR_QUEST_KEYSTORE_PASS is read while any reader of it remains (check: git grep of the tree). The file takes precedence when both are present. The change that empties the grep removes the fallback.
 
-The keystore's directory is owned by root (mode 2770, setgid, group write). The keystore file is owned by the signing
-account (mode 660). The passphrase file is written once, by a person, beside the keystore; the tool only reads it. The
-tool does not check the directory: it checks the file (regular file, no group or other bit, owned by the signing account)
-and refuses otherwise, naming the file. The directory's owner and mode are a fact of this host, recorded here so that the
-next person does not assume the signing account owns it. The keystore file's own mode (660) is outside this decision: it
-is readable by its group, and a separate change would have to narrow it.
+The tool only reads the passphrase file; it checks the file (regular, no group or other bit, owned by the signing account), not its directory, and refuses otherwise, naming the file.
 
-## Departures from the apksigner and keytool documentation
+The file is beside the keystore, not in a secret store: the repo has no secret store, and a per-machine path is an input (AGENTS.md "Nothing that only one machine has").
 
-- The file is beside the keystore, not in a secret store: the repo has no secret store, and a per-machine path is an input
-  (AGENTS.md "Nothing that only one machine has").
-- The refusal rule (no group or other bit) is stricter than apksigner's, which reads the file without checking its mode.
-- The fallback to the environment variable is a departure from the "no variable" acceptance until the readers are gone.
+The refusal rule is stricter than apksigner, which reads the file without checking its mode.
 
-## Consequences
+With no passphrase file and no NEVR_QUEST_KEYSTORE_PASS, signing is refused, naming the file and the fallback variable; with no NEVR_QUEST_KEYSTORE it is refused, naming that variable (tools/cmd/quest-keystore/main.go). That is intended.
 
-- A fresh clone that has no passphrase file cannot sign: the signing recipes refuse, naming the file they need. That is the
-  intended behaviour; the signed repack is not part of the fresh-clone acceptance until the file exists.
-- A passphrase file in the wrong mode is refused, not repaired. The tool never changes a file's mode.
+A passphrase file in the wrong mode is refused, not repaired; the tool never changes a file's mode.
 
-## Plan
-
-1. This ADR (docs only).
-2. The file form in `tools/cmd/quest-keystore`: the refusal of a file whose mode or owner is wrong, a test for each
-   refusal and for the accepted 0600 file, a test that `with` copies the file to a mode-600 copy and removes it.
-3. The signing recipes use `file:`; the fallback stays; a fake apksigner records the argument it received.
-4. The fresh-clone check: the signed repack runs with the file present and the variable absent, in an `env -i` shell.
-5. The fallback is removed when the `git grep` of the readers is empty, in its own piece.
-
-Each step is its own change with its own test, reviewed on its own.
+Acceptance: the signed repack runs with the passphrase file present and NEVR_QUEST_KEYSTORE_PASS unset (NEVR_QUEST_KEYSTORE still set).

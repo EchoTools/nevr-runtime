@@ -1,0 +1,20 @@
+<!-- moved from ADR 0027, lines 528-546 (Q3): Sources table with quoted passages backing the STANDARD tags -->
+## Sources
+
+| Name | URL | The passage relied on |
+| --- | --- | --- |
+| OTel | https://opentelemetry.io/docs/specs/otel/logs/data-model/ | Body: "a human-readable string message ... or it can be a structured data"; Attributes: "Additional information about the specific event occurrence"; EventName: "SHOULD uniquely identify the event structure (both attributes and body)"; SeverityText: "the original string representation of the severity as it is known at the source" |
+| slog | https://pkg.go.dev/log/slog | "TextHandler output is a sequence of key=value pairs, easily and unambiguously parsed by machine"; JSONHandler "output is line-delimited JSON"; the `Kind` constants (`KindInt64`, `KindUint64`, `KindFloat64`, `KindBool`, `KindString`, ...); `LogValuer`: "the Value returned from its LogValue method is used for logging" |
+| zap | https://pkg.go.dev/go.uber.org/zap | "Structured context as strongly typed Field values"; the Logger "allocates far less, but it only supports structured logging"; sampling "after the first 100 log entries with the same level and message in the same second" |
+| CLEF | https://github.com/serilog/serilog-formatting-compact | reified properties `@t`, `@m`, `@mt`, `@l`, `@x`, `@i`; "Any JSON property on the payload object is assumed to be a regular property of the event"; `@@` escaping of a user property that starts with `@` |
+| messagetemplates | https://messagetemplates.org/ | "it is possible to treat the template as an event type"; "the template itself is captured, along with property values" |
+| journald fields | https://www.freedesktop.org/software/systemd/man/latest/systemd.journal-fields.html | `MESSAGE=`: "is not supposed to be parsed for metadata"; `MESSAGE_ID=`: "for recognizing certain message types"; "Fields prefixed with an underscore are trusted fields ... that cannot be altered by client code" |
+| journald.conf | https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html | `SystemMaxUse=` defaults; "only archived files are deleted"; `RateLimitIntervalSec=`: "A message about the number of dropped messages is generated"; `MaxRetentionSec=` default 0 |
+| TraceLogging | https://learn.microsoft.com/en-us/windows/win32/tracelogging/trace-logging-about | "decoded without a manifest"; "Structured data: named fields with types"; events "include the event strings (provider name, event name, and field names) inside each event" |
+| TraceLoggingWrite | https://learn.microsoft.com/en-us/windows/win32/api/traceloggingprovider/nf-traceloggingprovider-traceloggingwrite | eventName: "This must be a string literal and not a variable"; arguments "will be evaluated if and only if the event is enabled" |
+| RFC 8259 | https://www.rfc-editor.org/rfc/rfc8259 | section 6: integers in [-(2**53)+1, (2**53)-1] are interoperable; "Infinity and NaN ... are not permitted"; section 8.1: "MUST be encoded using UTF-8" |
+| protobuf JSON | https://protobuf.dev/programming-guides/json/ | int64, fixed64, uint64: "JSON value will be a decimal string"; float and double: "NaN", "Infinity", "-Infinity" |
+| SetConsoleOutputCP | https://learn.microsoft.com/en-us/windows/console/setconsoleoutputcp | "A console uses its output code page to translate the character values written by the various output functions into the images displayed in the console window" |
+| spdlog | https://github.com/gabime/spdlog | "Feature-rich formatting, using the excellent fmt library"; MDC: "key-value pairs (string values) in thread local storage" |
+| tracing | https://docs.rs/tracing/latest/tracing/ | "Structured fields on spans and events are specified using the syntax field_name = field_value"; target defaults to "the module path where the macro was invoked" |
+| NDK logging | https://developer.android.com/ndk/reference/group/logging | `__android_log_write`: "Writes the constant string text to the main log buffer, with priority prio ... and tag tag" |

@@ -6,7 +6,7 @@ Per-load counts are **not measured** (see "Counts: not measured"). The choice am
 
 Upstream is `kotorvr/echoquest-combat` at `c5a67e8`. Paths written `echoquest-combat:<path>` are in that clone; every other path is in
 this repository. ReVault: project `echovr`, binary `libr15.so`, sha256 `8dd9a961...1d8b20`, build ID `b243509c...5230`, VA = ELF + 0x100000.
-The build ID is the stock one (`src/quest/sentinel/pinned_targets.h:34`). The table at `docs/adr/0003-quest-networking-port.md:772` lists
+The build ID is the stock one (`src/quest/sentinel/pinned_targets.h:34`). The table in `docs/reference/quest-pinned-artifact.md` lists
 the same sha256 and build ID for a local repack.
 
 ## What the lines are
