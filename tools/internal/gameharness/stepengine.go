@@ -200,6 +200,24 @@ func lineTime(line string) (time.Time, bool) {
 	return t, err == nil
 }
 
+// lobbyRefusal is the bridge's record of a lobby session failure (docs/standards/logging.md Rule 16).
+var lobbyRefusal = regexp.MustCompile(`\[NEVR\.WS\] lobby session failure .*\bcode=(\d+) reason=(\S+)`)
+
+// refusalSince is the last lobby session failure whose timestamp is at or after since: the service refused what the client
+// asked for after its last state change. A failure line whose timestamp does not parse is not one.
+func refusalSince(lines []string, since time.Time) (code, reason string, ok bool) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		m := lobbyRefusal.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		if at, _ := lineTime(lines[i]); !at.Before(since) { // a timestamp that does not parse is the zero time, before any change
+			return m[1], m[2], true
+		}
+	}
+	return "", "", false
+}
+
 // classifyTimeout says, for a waiting step that ran out of time, whether the game was still changing state (the budget ran out
 // while it loaded) or had stopped (stalled): the last NetGame state change against the last console line, by the game's own
 // timestamps.
@@ -218,6 +236,9 @@ func classifyTimeout(text string) string {
 		changed, ok := lineTime(lines[i])
 		if !ok { // a state line with a timestamp is itself a timestamped line, so the last one is known
 			return fmt.Sprintf("last state %s; the console carries no timestamps to tell a stall from a slow load", m[1])
+		}
+		if code, reason, ok := refusalSince(lines, changed); ok {
+			return fmt.Sprintf("refused by the service: code=%s reason=%s", code, reason)
 		}
 		if last.Sub(changed) <= stallWindow {
 			return fmt.Sprintf("budget exhausted while still loading (state %s)", m[1])

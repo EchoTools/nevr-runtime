@@ -103,3 +103,30 @@ func TestTheScenarioStepsErrorSaysWhichKindOfTimeoutItWas(t *testing.T) {
 		t.Fatalf("%q: %q", res.FailedStep, e)
 	}
 }
+
+// runTwoRefusal is the bridge's line from run 2's console.
+const runTwoRefusal = "2026-11-27T13:09:40.694Z info [NEVR.WS] lobby session failure conn=2 code=6 reason=lobby_no_crossplay group=C67FA242-31D8-4CB1-937A-AD6763343E21 message_bytes=64 party_id=none party_size=0 party_leader=no last_request=find last_request_age_ms=402 request_outstanding=yes"
+
+func TestARefusalAfterTheLastStateChangeIsNamedBeforeAnyStallOrLoad(t *testing.T) {
+	console := "2026-11-27T13:01:00.000Z info [EVR] [NETGAME] NetGame switching state (from loading global, to lobby)\n" +
+		runTwoRefusal + "\n2026-11-27T13:09:41.000Z info [NEVR.PERF] frame\n"
+	if o := timedOut(t, console); o.Classification != "refused by the service: code=6 reason=lobby_no_crossplay" {
+		t.Fatalf("%q", o.Classification)
+	}
+}
+
+func TestARefusalBeforeTheLastStateChangeIsNotNamed(t *testing.T) {
+	console := runTwoRefusal + "\n" + consoleOf("2026-11-27T13:10:00.000Z", "2026-11-27T13:10:10.000Z")
+	if o := timedOut(t, console); o.Classification != "budget exhausted while still loading (state loading level)" {
+		t.Fatalf("%q", o.Classification)
+	}
+}
+
+func TestARefusalWithoutAParseableTimestampIsNotNamed(t *testing.T) {
+	console := consoleOf("2026-11-27T13:01:00.000Z", "2026-11-27T13:09:41.000Z") +
+		"2026-13-45T99:99:99.000Z info [NEVR.WS] lobby session failure conn=2 code=6 reason=lobby_no_crossplay\n" +
+		"[NEVR.WS] lobby session failure conn=2 code=8 reason=lobby_full\n2026-11-27T13:09:42.000Z info [NEVR.PERF] frame\n"
+	if o := timedOut(t, console); !strings.HasPrefix(o.Classification, "stalled since") {
+		t.Fatalf("%q", o.Classification)
+	}
+}
