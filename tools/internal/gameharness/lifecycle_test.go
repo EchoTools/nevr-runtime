@@ -602,6 +602,42 @@ func TestASavedSignInItsGroupCanReadIsCopiedAtOwnerOnlyAndByteEqual(t *testing.T
 	}
 }
 
+func TestTheWriteBackKeepsTheSavedSignInsModeAndBytes(t *testing.T) {
+	for _, mode := range []os.FileMode{groupSharedMode, signInMode} {
+		f := newFixture(t)
+		if err := os.Chmod(f.cfg.SavedSignIn, mode); err != nil {
+			t.Fatal(err)
+		}
+		res := f.execute()
+		info, err := os.Lstat(f.cfg.SavedSignIn)
+		if err != nil || res.Steps[signInOutStep].Error != "" || info.Mode().Perm() != mode {
+			t.Fatalf("mode %o: after the run %v %v, sign-in out %q", mode, info, err, res.Steps[signInOutStep].Error)
+		}
+		if b, _ := os.ReadFile(f.cfg.SavedSignIn); string(b) != "saved sign-in v2" {
+			t.Errorf("mode %o: the saved sign-in is %q after the write-back", mode, b)
+		}
+	}
+}
+
+func TestCopyFileRefusesALinkOrADirectoryWhereTheFileWas(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	write(t, real, "secret", signInMode)
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(link, filepath.Join(dir, "out-link"), signInMode); err == nil {
+		t.Error("a link was read through")
+	}
+	if err := copyFile(dir, filepath.Join(dir, "out-dir"), signInMode); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Errorf("a directory was copied: %v", err)
+	}
+	if err := copyFile(real, filepath.Join(dir, "out-real"), signInMode); err != nil {
+		t.Errorf("a regular file was refused: %v", err)
+	}
+}
+
 func TestASavedSignInThisAccountCannotReadIsRefused(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a file whatever its mode")

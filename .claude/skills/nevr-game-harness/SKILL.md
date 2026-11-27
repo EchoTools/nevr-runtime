@@ -115,7 +115,8 @@ log lines and its video, as the scenario defines them.
      is not a tree delete;
    - checks that no link leaves the copy except under `dosdevices` (`run-copy`'s `leaves-copy:` lines, kept in the
      record). Whether `dosdevices/z:` stays is the harness ADR's decision (#2875).
-   Why the template works is not isolated; its measured differences from a fresh prefix are in ADR 0052 ("The run prefix").
+   A fresh prefix is the default; whether it or the template crashes less is not measured. The measured differences are in
+   ADR 0052 ("The run prefix").
    The driver that does this is scratch and not in the repo yet (#2875).
 4. The sign-ins. The saved sign-ins, the server's and the client's, are kept under nevr-runtime-test's `secrets` in
    the work root (`nevr-build` can read and write each. A `nevr-build` session checks it with `test -r` and `test -w` itself;
@@ -227,7 +228,7 @@ Each answer is recorded, when found, in the harness ADR (#2875), and this skill 
 | Question | Status |
 | --- | --- |
 | Whether the hand's grip and trigger reach the fire path under `vr_hands` (its container lookup, `FUN_14049D990`, is not traced to its writer), and which hand index is the left one (section 9) | Not known: untested; stage 1 shows both hands |
-| Why the install's `.wineprefix` template works, and whether a fresh prefix crashes: the crash was reported, not measured by the seat | Not known: the measured differences are in ADR 0052 ("The run prefix"); the run that decides it is not run |
+| Whether a fresh prefix (the default) or the install's `.wineprefix` template (`-prefix`) crashes less: a crash was reported, not measured by the seat | Not known: the measured differences are in ADR 0052 ("The run prefix"); the run that decides it is not run |
 | Whether a `-windowed` round spawns the hands and weapon, so whether any input there can fire | Not known |
 | The `-gametype` text that starts a combat match with `-offline -level mpl_combat_dyson` | Not known |
 | The terminal and lobby the combat scenario uses, and N | Not decided |
@@ -245,7 +246,7 @@ Each answer is recorded, when found, in the harness ADR (#2875), and this skill 
 | The must-fail check done by mutating the port only | A wrong expected value, run, shown red (step 4) |
 | The game run as the seat, or with `DISPLAY` set before `sudo` | `sudo -n -u nevr-build env -u WAYLAND_DISPLAY DISPLAY=:101` inside the scope (step 5) |
 | A prefix whose `drive_c/users` folders link into a home | Replace each link with an empty directory before the first launch (step 5) |
-| A fresh `wineboot -i` prefix per run, in place of the install's template | The template, copied per run, sign-ins removed, links replaced (step 5.3) |
+| A prefix carried over from an earlier run | A new prefix per run: fresh with `wineboot -i` by default, or the template with `-prefix`, sign-ins removed, links replaced (step 5.3) |
 | A run with no video, or a recorder that failed without a line | The `ERROR` line in the driver's log and the run directory's README; the run's text says there is no video (section 8) |
 | The run copy or prefix removed by the harness, or kept until the commit lands | It ends with its run; the scratch rule removes it, by exact path (step 5) |
 | A device code asked for when a sign-in fails, or a sign-in printed or left in a run directory | A failed sign-in is a finding; sign-ins go back to `secrets` (step 5) |

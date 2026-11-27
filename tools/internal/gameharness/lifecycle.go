@@ -2,6 +2,7 @@ package gameharness
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -91,9 +92,11 @@ type run struct {
 	cfg      Config
 	res      Result
 	signedIn bool // the per-run sign-in exists
-	cur      *StepResult
-	launcher Proc // the game's launcher the scope step started, else nil
-	display  Proc // the display server this run started, else nil
+	// savedMode is the saved sign-in's mode when the run read it; the write-back keeps it.
+	savedMode fs.FileMode
+	cur       *StepResult
+	launcher  Proc // the game's launcher the scope step started, else nil
+	display   Proc // the display server this run started, else nil
 }
 
 type step struct {

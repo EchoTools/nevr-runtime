@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/linkreach"
 )
@@ -60,12 +61,17 @@ func copyTree(src, dst string, skip map[string]bool) error {
 	})
 }
 
+// copyFile copies the regular file src to a new file dst made with mode. src is opened without following a link (O_NOFOLLOW) and
+// must be a regular file once open, so a link or a directory put where a checked file was is refused, not read through.
 func copyFile(src, dst string, mode fs.FileMode) error {
-	in, err := os.Open(src)
+	in, err := os.OpenFile(src, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file once open (%v)", src, err)
+	}
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err

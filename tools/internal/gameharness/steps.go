@@ -180,6 +180,7 @@ func (r *run) signInIn() error {
 	if err != nil {
 		return failf("the saved sign-in %s: %v", r.cfg.SavedSignIn, err)
 	}
+	r.savedMode = info.Mode().Perm() // the write-back gives the saved file this mode again
 	if !info.Mode().IsRegular() {
 		return failf("the saved sign-in %s is not a regular file (mode %s): a link or a directory is never read through", r.cfg.SavedSignIn, info.Mode())
 	}
@@ -356,6 +357,16 @@ func (r *run) signInOut() error {
 	tmp := r.cfg.SavedSignIn + ".new"
 	if err := writeExclusive(tmp, data); err != nil {
 		return fail("writing the sign-in back to %s failed (a file that stands there, whoever made it, is left for a person to remove): %v", tmp, err)
+	}
+	// Written owner-only, then given the mode the saved file had (the owner's secrets file is group-shared), so the bytes are never
+	// readable by more than the saved file allows.
+	if err := os.Chmod(tmp, r.savedMode); err != nil {
+		os.Remove(tmp)
+		return fail("giving %s the saved sign-in's mode %o: %v", tmp, r.savedMode, err)
+	}
+	if info, err := os.Lstat(tmp); err != nil || info.Mode().Perm() != r.savedMode {
+		os.Remove(tmp)
+		return fail("%s does not have the saved sign-in's mode %o (%v)", tmp, r.savedMode, err)
 	}
 	if err := os.Rename(tmp, r.cfg.SavedSignIn); err != nil {
 		os.Remove(tmp)
