@@ -16,10 +16,12 @@ const (
 	KindStateUntil = "state_until"
 	KindInject     = "inject"
 	KindFire       = "fire"
+	// KindOp sends one named control op with its fields (#2875, the B1 harness): the Python runner has no such kind.
+	KindOp = "op"
 )
 
 // StepKinds is every kind a step may have, in the runner's order.
-var StepKinds = []string{KindWaitLog, KindExpectLog, KindStateUntil, KindInject, KindFire}
+var StepKinds = []string{KindWaitLog, KindExpectLog, KindStateUntil, KindInject, KindFire, KindOp}
 
 // unsupportedTop are the top-level keys the Python runner refuses: scenarios run against the production login.
 var unsupportedTop = []string{"server", "peers", "friends", "met"}

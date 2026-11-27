@@ -50,6 +50,14 @@ class LoadScenarioTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_scenario.load_scenario(path)
 
+    def test_an_op_step_is_refused_as_an_unknown_kind(self):
+        # The Go runner has the op step (#2875); this runner has none, so a scenario with one stops before any launch.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "op.yaml"
+            path.write_text("name: op\nsteps:\n  - name: a\n    op: {name: select_tac_mod, symbol: '0x1'}\n")
+            with self.assertRaisesRegex(ValueError, "exactly one of"):
+                run_scenario.load_scenario(path)
+
     def test_local_server_keys_are_rejected(self):
         for key in ("server: local", "peers: [1]", "friends: [1]", "met: [1]"):
             with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:

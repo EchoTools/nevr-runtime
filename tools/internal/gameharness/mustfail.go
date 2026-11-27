@@ -67,8 +67,8 @@ type MustFailVariant struct {
 	Scenario Scenario
 }
 
-// hasExpectation reports whether a step has an expected value a copy can change: a pattern to find or a state to hold. An inject
-// or a fire expects nothing of the game, so it has no copy.
+// hasExpectation reports whether a step has an expected value a copy can change: a pattern to find or a state to hold. An inject,
+// a fire or an op expects nothing of the game, so it has no copy.
 func hasExpectation(s Step) bool {
 	switch s.Kind {
 	case KindWaitLog, KindExpectLog, KindStateUntil:

@@ -409,6 +409,9 @@ func (e *engine) do(s Step) (string, error) {
 	case KindInject, KindFire:
 		save, _ := Substitute(s.Save, e.saved).(map[string]any)
 		return e.command(s.Kind, spec, save)
+	case KindOp:
+		save, _ := Substitute(s.Save, e.saved).(map[string]any)
+		return e.operation(spec, save)
 	}
 	return "", stepFail("the step kind %q is not one of %s", s.Kind, strings.Join(StepKinds, ", "))
 }
@@ -564,29 +567,51 @@ func (e *engine) stateUntil(spec map[string]any) (string, error) {
 	return "", stepFail("condition not met: %s; %s", detail, e.summary(e.mark))
 }
 
+// command sends a fire or inject step: the spec's keys are the command's fields, and the step's kind is its op.
 func (e *engine) command(kind string, spec, save map[string]any) (string, error) {
+	return e.send(kind, spec, save)
+}
+
+// operation sends an op step: the spec's name is the control op to send, and its other keys are that op's fields. A refused op
+// is red, naming the op (#2875, the B1 harness's select_tac_mod).
+func (e *engine) operation(spec, save map[string]any) (string, error) {
+	name, _ := spec["name"].(string)
+	if name == "" {
+		return "", stepFail("an op step needs a name: the control op to send")
+	}
+	fields := map[string]any{}
+	for k, v := range spec {
+		if k != "name" {
+			fields[k] = v
+		}
+	}
+	return e.send(name, fields, save)
+}
+
+// send runs one control command: its op and its fields, the reply's ok, and the save of the reply's fields.
+func (e *engine) send(op string, fields, save map[string]any) (string, error) {
 	ep, err := e.controlEndpoint()
 	if err != nil {
 		return "", err
 	}
 	command := map[string]any{}
-	for k, v := range spec {
+	for k, v := range fields {
 		command[k] = v
 	}
-	command["op"] = kind
+	command["op"] = op
 	e.mark = len(e.env.Console.Text())
 	reply, err := ep.Send(command)
 	if err != nil {
 		return "", stepFail("%v", err)
 	}
 	if ok, _ := reply["ok"].(bool); !ok {
-		return "", stepFail("%s failed: %s", kind, pyStr(reply["error"]))
+		return "", stepFail("%s failed: %s", op, pyStr(reply["error"]))
 	}
 	for name, field := range save {
 		f := pyStr(field)
 		v, present := reply[f]
 		if !present {
-			return "", stepFail("%s reply has no %s to save as %s: %s", kind, pyRepr(f), name, cut(replyJSON(reply), detailLimit))
+			return "", stepFail("%s reply has no %s to save as %s: %s", op, pyRepr(f), name, cut(replyJSON(reply), detailLimit))
 		}
 		e.saved[name] = v
 	}
