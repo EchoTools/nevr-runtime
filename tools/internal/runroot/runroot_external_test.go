@@ -12,9 +12,9 @@ import (
 	"github.com/EchoTools/nevr-runtime/tools/internal/testkit"
 )
 
-// The default is the sibling nevr-runtime-work of the main checkout, from the main checkout and from a linked
-// worktree of it: git-common-dir names the main checkout's .git in both, so every worktree of one clone agrees.
-func TestWorkRootIsTheSiblingOfTheMainCheckoutFromMainAndFromAWorktree(t *testing.T) {
+// The default does not depend on the checkout: from the main checkout, from a linked worktree of it and from a directory
+// in no checkout it is the same $XDG_CACHE_HOME/nevr-runtime-work, so a clone anywhere names one per-user root.
+func TestWorkRootIsTheSameCacheRootFromMainAWorktreeAndOutside(t *testing.T) {
 	env := testkit.Env(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -28,10 +28,15 @@ func TestWorkRootIsTheSiblingOfTheMainCheckoutFromMainAndFromAWorktree(t *testin
 	testkit.Git(t, env, main, "commit", "-q", "--allow-empty", "-m", "one")
 	linked := filepath.Join(base, "linked")
 	testkit.Git(t, env, main, "worktree", "add", "-q", "-b", "side", linked, "HEAD")
-	want := filepath.Join(base, "nevr-runtime-work")
-	for _, dir := range []string{main, linked} {
+	outside := filepath.Join(base, "outside")
+	if err := os.Mkdir(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(base, "cache")
+	want := filepath.Join(cache, "nevr-runtime-work")
+	for _, dir := range []string{main, linked, outside} {
 		t.Chdir(dir)
-		got, err := runroot.WorkRoot(func(k string) string { return map[string]string{"HOME": "/h"}[k] })
+		got, err := runroot.WorkRoot(func(k string) string { return map[string]string{"HOME": "/h", "XDG_CACHE_HOME": cache}[k] })
 		if err != nil || got != want {
 			t.Errorf("from %s: got %q, %v; want %q", dir, got, err, want)
 		}

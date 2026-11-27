@@ -4,7 +4,7 @@
 //	suite-run -recipe <name> -- <command> [args...]
 //
 // It appends a suite_start record to <work root>/test-runs/suite-run.jsonl (the work root is $NEVR_RUNTIME_WORK_ROOT, else
-// nevr-runtime-work beside the main checkout), runs the command with NEVR_SUITE_RECIPE=<name> and NEVR_SUITE_PARENT=<this run's id> in its
+// $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work), runs the command with NEVR_SUITE_RECIPE=<name> and NEVR_SUITE_PARENT=<this run's id> in its
 // environment, appends a suite_end record with its exit code and duration, and exits with the command's code. The
 // whole-suite recipes (verify, test-full, test-tools with no argument naming a file, test-auth-unit with no binary and
 // no GTEST_FILTER) start themselves again through it unless NEVR_SUITE_RECIPE already names them.

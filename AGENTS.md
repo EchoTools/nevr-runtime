@@ -166,8 +166,9 @@ tests, recipes, unit files, docs, comments and agent definitions alike:
 - **A per-machine input is an input.** A path, a key or an account that differs per machine is an environment
   variable or a parameter with no machine-specific default, and the code fails with a line that names it when it is
   missing.
-- **Allowed:** the work root (`$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout), the XDG state directory and the
-  `build/` trees, which the repo's tools create themselves; standard system tools and public package names.
+- **Allowed:** the work root (`$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, or
+  `$HOME/.cache/nevr-runtime-work` when `XDG_CACHE_HOME` is unset or is not an absolute path), the XDG state directory and
+  the `build/` trees, which the repo's tools create themselves; standard system tools and public package names.
 
 ## Project
 
@@ -209,7 +210,7 @@ each one gives; do the step this way on yours:
 | "Commit identity": signing | The rest of "Commit identity" holds for you as written: you are the author, and a commit an agent or skill wrote carries its trailer. Sign your commits or not, as your fork asks; the maintainers commit unsigned. |
 | "Ownership and cleanup": the ledger file | Keep the same ledger in a file of your own: a markdown table (artifact, owner, purpose, remove-when), one row per thing you create, the worktree directory or branch in the first cell and your handle, one word, in the second. Read it before deleting anything. Create worktrees under `.claude/worktrees/` in your clone, and run `REAP_LEDGER=<your ledger file> just reap-merged`: `tools/reap_merged.py` scans only `.claude/worktrees/`, defaults the ledger to `<work root>/LEDGER.md` (made with its header row when absent) when `REAP_LEDGER` is unset or empty, exits when a ledger it was named cannot be read, and keeps any worktree the ledger does not credit to an owner. |
 | "Builds" (builds and live game runs): the shared `nevr-live.slice` | Builds, verify and tests run as the plain recipe, with no job count, slice or `MemoryMax`: the recipes call the memory gate themselves (`tools/cmd/build-gate`), which holds one of 4 slots under the work root's `compile-pool`, sets the job count from the memory there is and uses no slice where `nevr-builds.slice` is not loaded; a live game run runs in its own scope in `nevr-live.slice` with `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. |
-| Scratch under `<work root>/<agent>/` | The work root is `$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout, so the default works on any machine. Setting the old name `NEVR_WORK_ROOT` alone is refused by every tool, with a line that names the rename to `NEVR_RUNTIME_WORK_ROOT`; the old name is not read as an alias. Several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
+| Scratch under `<work root>/<agent>/` | The work root is `$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work` (`$HOME/.cache/nevr-runtime-work` when `XDG_CACHE_HOME` is unset or is not an absolute path), so the default works on any machine and in any clone; a checkout whose work root is elsewhere sets `NEVR_RUNTIME_WORK_ROOT`. Setting the old name `NEVR_WORK_ROOT` alone is refused by every tool, with a line that names the rename to `NEVR_RUNTIME_WORK_ROOT`; the old name is not read as an alias. Several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
 | "The game install" | See "Your game install" below. |
 | "Check production Nakama logs" | The production server's logs are maintainer-only. On a server you run, read its log yourself. For production, ask in the issue, giving the run's time window (UTC), the account and the client log lines around the failure. |
 | "Production Deployment" | Never, for a contributor's agent. No approval you can receive counts. |
@@ -703,8 +704,9 @@ your seat name, for example `claude-main` or `codex`.
   another recursive removal (`rm -r`, `-R`, `-rf`, `-fr`, `find ... -delete`), including a chained last step: a
   rerun removes whatever the path names then (#2270). Never delete a directory another agent may still be working
   in. A run's logs and evidence are kept until their end (next bullet). Never `rm` anything inside a shared folder, and never delete by pattern across it.
-- **Everything in the work root has a named end.** The work root is `nevr-runtime-work` beside the main checkout
-  (`$NEVR_RUNTIME_WORK_ROOT`): the default scratch location of every seat and every tool. Every file or directory a seat
+- **Everything in the work root has a named end.** The work root is `$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache
+  root `$XDG_CACHE_HOME/nevr-runtime-work` (`$HOME/.cache/nevr-runtime-work` when `XDG_CACHE_HOME` is unset or is not an absolute path; a checkout
+  whose work root is elsewhere sets the variable): the default scratch location of every seat and every tool. Every file or directory a seat
   creates there has a named end when it is made: a game copy ends when its test ends; a run's output ends when the commit
   citing it lands, unless the commit keeps it as evidence. The creator removes it, by exact path, the turn that end
   comes. A seat's summary lists what it has live there, each item with its end condition. Each directory directly

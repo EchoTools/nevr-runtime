@@ -12,7 +12,9 @@ import run_scenario  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO / "tools" / "scenario"
-WORK_ROOT_VARIABLES = ("NEVR_RUNTIME_WORK_ROOT", "NEVR_WORK_ROOT")
+# The variables a work root is named from (tools/work_root.py): the override, the old name, and the per-user cache root's
+# XDG_CACHE_HOME and HOME. A run with none of them has no work root to name.
+WORK_ROOT_VARIABLES = ("NEVR_RUNTIME_WORK_ROOT", "NEVR_WORK_ROOT", "XDG_CACHE_HOME", "HOME")
 SUBPROCESS_TIMEOUT_SECONDS = 120
 # A refusal exits at once; a control that sent its command would wait for a reply that never comes.
 REFUSAL_WAIT_SECONDS = 20

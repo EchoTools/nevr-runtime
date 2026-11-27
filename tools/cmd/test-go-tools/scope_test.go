@@ -86,10 +86,10 @@ func TestGoTestKeepsItsScratchWorkRootApartFromTheCallersRealOne(t *testing.T) {
 	}
 }
 
-// #2813: with no NEVR_RUNTIME_WORK_ROOT the runner names the default work root, beside the checkout it runs in, and that
-// root is the scope go test gets. Not parallel: it changes the working directory to a throwaway checkout, as
-// TestWithNoLogDirOrWorkRootTheDefaultIsBesideTheCheckout does.
-func TestWithNoWorkRootGoTestsScopeIsTheDefaultWorkRootBesideTheCheckout(t *testing.T) {
+// #2813: with no NEVR_RUNTIME_WORK_ROOT the runner names the default work root, the per-user cache root
+// ($XDG_CACHE_HOME/nevr-runtime-work), and that root is the scope go test gets. Not parallel: it changes the working
+// directory to a throwaway checkout, as TestWithNoLogDirOrWorkRootTheDefaultIsTheCacheRoot does.
+func TestWithNoWorkRootGoTestsScopeIsTheDefaultWorkRootInTheCache(t *testing.T) {
 	f := testkit.Fake(t, "go", testkit.SafeDirectoryRootEnv)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -110,8 +110,8 @@ func TestWithNoWorkRootGoTestsScopeIsTheDefaultWorkRootBesideTheCheckout(t *test
 	if len(calls) != 1 {
 		t.Fatalf("go was called %d times, want 1", len(calls))
 	}
-	want := filepath.Join(base, "nevr-runtime-work")
+	want := filepath.Join(testkit.Getenv(env)("XDG_CACHE_HOME"), "nevr-runtime-work")
 	if got := calls[0].Env[testkit.SafeDirectoryRootEnv]; got != want {
-		t.Errorf("go test's %s = %q, want the default work root beside the checkout, %q", testkit.SafeDirectoryRootEnv, got, want)
+		t.Errorf("go test's %s = %q, want the default work root in the per-user cache, %q", testkit.SafeDirectoryRootEnv, got, want)
 	}
 }

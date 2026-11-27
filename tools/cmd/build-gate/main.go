@@ -7,9 +7,9 @@
 // has that slice loaded), gets a job count sized from the memory there is (CMAKE_BUILD_PARALLEL_LEVEL, VCPKG_MAX_CONCURRENCY,
 // GOMAXPROCS, GOFLAGS=-p=<n>) and leaves one line in <work root>/logs/slot-build.jsonl when it ends (event build: exit, wall
 // time, the edges ninja ran, the objects it compiled, ccache hits and misses, peak_mib, anon_peak_mib; record.go). SIGINT, SIGTERM and SIGHUP go to the command. A light command (commit-evidence,
-// test-map) takes no slot. The work root is -work-root, else $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main
-// checkout of the directory the gate runs in, else beside the main checkout of the checkout this binary was built in (it sits at
-// <checkout>/build/go-tools/build-gate, so a wrapper started from any directory still finds the pool), else it fails naming
+// test-map) takes no slot. The work root is -work-root, else runroot.WorkRoot's ($NEVR_RUNTIME_WORK_ROOT, else the per-user
+// cache root $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work), which does not depend on the directory the
+// gate runs in, so a wrapper started from any directory finds the same pool; with none of them it fails naming
 // NEVR_RUNTIME_WORK_ROOT.
 //
 // A gate started by a gated command passes straight through: it is inside nevr-builds.slice, or a process above it holds a
@@ -21,53 +21,30 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/buildgate"
 	"github.com/EchoTools/nevr-runtime/tools/internal/runroot"
 )
 
 func main() {
-	cwd, _ := os.Getwd()
-	exe, _ := os.Executable()
-	os.Exit(run(os.Args[1:], os.Getenv, os.Stderr, gate, where{cwd: cwd, exe: exe}))
+	os.Exit(run(os.Args[1:], os.Getenv, os.Stderr, gate))
 }
 
-// where is what the work root is looked for from: the directory the gate runs in and the path of its own binary, which
-// `just go-tools` puts at <checkout>/build/go-tools/build-gate.
-type where struct{ cwd, exe string }
-
-// binaryCheckoutDepth is how many directories up from the binary the checkout is: build/go-tools/build-gate.
-const binaryCheckoutDepth = 3
-
-// workRoot is the -work-root flag; else $NEVR_RUNTIME_WORK_ROOT; else beside the main checkout of the directory the gate runs in;
-// else beside the main checkout of the checkout this binary was built in (so a wrapper started from any directory finds the
-// pool); else an error that names NEVR_RUNTIME_WORK_ROOT.
-func workRoot(flagValue string, getenv func(string) string, at where) (string, error) {
+// workRoot is the -work-root flag, else runroot.WorkRoot (the override, else the per-user cache root, else an error that
+// names NEVR_RUNTIME_WORK_ROOT).
+func workRoot(flagValue string, getenv func(string) string) (string, error) {
 	if flagValue != "" {
 		return flagValue, nil
 	}
-	root, err := runroot.WorkRootIn(at.cwd, getenv)
-	if err == nil || !errors.Is(err, runroot.ErrNotCheckout) || at.exe == "" {
-		return root, err
-	}
-	checkout := at.exe
-	for i := 0; i < binaryCheckoutDepth; i++ {
-		checkout = filepath.Dir(checkout)
-	}
-	if fromBinary, ferr := runroot.WorkRootIn(checkout, getenv); ferr == nil {
-		return fromBinary, nil
-	}
-	return "", err
+	return runroot.WorkRoot(getenv)
 }
 
 // run parses the command line and hands the command to gated, which is the real gate in a build and a stub in a test.
-func run(args []string, getenv func(string) string, stderr io.Writer, gated func(buildgate.Options, []string) int, at where) int {
+func run(args []string, getenv func(string) string, stderr io.Writer, gated func(buildgate.Options, []string) int) int {
 	flags := flag.NewFlagSet(buildgate.Tool, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	debug := flags.Bool("debug", false, "write the line of a nested pass-through")
@@ -80,7 +57,7 @@ func run(args []string, getenv func(string) string, stderr io.Writer, gated func
 		fmt.Fprintf(stderr, "%s: usage: %s [-debug] [-work-root <dir>] [--] <command> [args...]\n", buildgate.Tool, buildgate.Tool)
 		return buildgate.ExitUsage
 	}
-	root, err := workRoot(*rootFlag, getenv, at)
+	root, err := workRoot(*rootFlag, getenv)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: FAIL no work root for the slots and the record: %v\n", buildgate.Tool, err)
 		return buildgate.ExitNoWorkRoot

@@ -65,7 +65,7 @@ does not override a separate failure record.
 only appears in the ~30 s periodic `hook_liveness` report, hence the window.
 
 Artifacts (`stdout.txt`, `windows.txt`, `results.txt`, the probe output) go to
-`winvm-<timestamp>/` in the work root (`$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout), or `--out`.
+`winvm-<timestamp>/` in the work root (`$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else `$HOME/.cache/nevr-runtime-work`), or `--out`.
 
 ## Pitfalls
 

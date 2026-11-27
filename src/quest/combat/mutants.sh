@@ -29,7 +29,7 @@ list="$here/mutants.d/$module.sh"
 [ -f "$list" ] || { echo "mutants.sh: no mutant list for '$module' ($list)" >&2; exit 2; }
 build="$root/build/quest-host-combat"
 [ -f "$build/build.ninja" ] || { echo "mutants.sh: $build is not configured; run 'just test-quest-combat $module' first" >&2; exit 2; }
-# The work root is tools/lib/work_root.sh's (NEVR_RUNTIME_WORK_ROOT, else the nevr-runtime-work beside the main checkout).
+# The work root is tools/lib/work_root.sh's (NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work).
 # shellcheck source=../../../tools/lib/work_root.sh
 source "$root/tools/lib/work_root.sh"
 backup="$(mktemp -d "${NEVR_RUNTIME_WORK_ROOT:?no work root: set NEVR_RUNTIME_WORK_ROOT (tools/lib/work_root.sh says why)}/combat-mutants.XXXXXX")" || exit 2

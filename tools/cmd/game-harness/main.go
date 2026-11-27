@@ -142,7 +142,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	scenario := fl.String("scenario", "", "a scenario name (tools/scenario/scenarios/<name>.yaml) or a scenario file")
 	fl.StringVar(&o.install, "install", "", "the game directory, the one that holds bin/win10/echovr.exe (required)")
 	fl.StringVar(&o.prefix, "prefix", "", "a known-good Wine prefix template to copy; empty makes a fresh prefix with wineboot -i")
-	fl.StringVar(&o.workRoot, "work-root", "", "the work root (default $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout)")
+	fl.StringVar(&o.workRoot, "work-root", "", "the work root (default $NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work)")
 	fl.StringVar(&o.display, "display", defaultDisplay, "the X display the game runs on: :101, the one launch-client.sh sets")
 	fl.StringVar(&o.dll, "dll", filepath.Join(co.top, dllRel), "the BugSplat64.dll the launcher deploys; nevr-runtime.dll beside it is the build")
 	fl.StringVar(&o.account, "account", "", "the sign-in's account name (required)")

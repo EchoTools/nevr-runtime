@@ -119,7 +119,7 @@ Exit code: pytest's. Exceptions, each loud on stderr:
 
 Usage: run_tool_tests.py [pytest args...]   (default: -q tools/tests)
 Log directory: $NEVR_TEST_LOG_DIR, else test-runs/tools-tests in the work root (tools/work_root.py:
-$NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout).
+$NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work).
 """
 import ctypes
 import datetime

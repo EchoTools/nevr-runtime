@@ -14,7 +14,7 @@ has the same path and the same inputs on every build, so the cache hits.
                                           first time; refuses when the checkout is dirty
 
 The path is $NEVR_BUILD_CHECKOUT, else <work root>/build-checkout/nevr-runtime (the work root is tools/work_root.py's:
-$NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout). Every build recipe's guard and the Quest launcher
+$NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work). Every build recipe's guard and the Quest launcher
 decision read it from here, so there is one rule.
 """
 import argparse

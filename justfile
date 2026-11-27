@@ -51,8 +51,8 @@ export CCACHE_BASEDIR := `dirname "$(dirname "$(git rev-parse --path-format=abso
 # CI's own cap (build.yml sets CCACHE_MAXSIZE) holds in its verify step. A copy of this justfile with no tools/ directory
 # evaluates with 60G, because ccache rejects an empty CCACHE_MAXSIZE.
 export CCACHE_MAXSIZE := env("CCACHE_MAXSIZE", if path_exists(justfile_directory() / "tools/ccache.conf") == "true" { shell('sed -n "s/^max_size *= *//p" "$1"', justfile_directory() / "tools/ccache.conf") } else { "60G" })
-# The cache directory is <work root>/ccache (the work root is tools/lib/work_root.sh's: NEVR_RUNTIME_WORK_ROOT, else the
-# nevr-runtime-work beside the main checkout); CCACHE_DIR names another. The backtick runs only when CCACHE_DIR is unset.
+# The cache directory is <work root>/ccache (the work root is tools/lib/work_root.sh's: NEVR_RUNTIME_WORK_ROOT, else
+# $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work); CCACHE_DIR names another. The backtick runs only when CCACHE_DIR is unset.
 # CCACHE_CONFIGPATH is passed the justfile's CCACHE_DIR as an argument: a backtick sees only the process environment, where an
 # unexported CCACHE_DIR is empty, and the config would then stay in the worktree.
 export CCACHE_DIR := if env("CCACHE_DIR", "") == "" { `. tools/lib/work_root.sh && work_root_path` / "ccache" } else { env("CCACHE_DIR") }

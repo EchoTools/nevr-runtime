@@ -117,7 +117,7 @@ owner wants all of them, so the order is build order, not a cut line.
 `just scenario-all` builds the scenario preset and runs every scenario in `tools/scenario/scenarios/`
 unattended, one client at a time, and prints one PASS/FAIL table (`tools/scenario/run_all.py`;
 suite.md and suite.json in the suite folder). It waits for 4096 MiB of free GPU memory and for the
-previous wineserver to exit before each launch. Every scenario passes on a clean run (16/16); each suite folder is under `scenario-runs/` in the work root (`NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout).
+previous wineserver to exit before each launch. Every scenario passes on a clean run (16/16); each suite folder is under `scenario-runs/` in the work root (`NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else `$HOME/.cache/nevr-runtime-work`).
 The scenarios cover rows 1-9, 11-13, 17-20 and 26-28 (`invite`, `add_friend`, `friend_changes`,
 `party_invite_accept`, `party_invite_dismiss`, `party_invite_join`, `party_join_errors`,
 `party_members`, `party_join_by_id`, `party_lock`, `party_ui_buttons`, `party_data`, `social_groups`,

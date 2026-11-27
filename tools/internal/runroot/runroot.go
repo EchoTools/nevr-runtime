@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -28,7 +27,10 @@ import (
 const (
 	envWorkRoot    = "NEVR_RUNTIME_WORK_ROOT"
 	envOldWorkRoot = "NEVR_WORK_ROOT"
-	checkoutRoot   = "nevr-runtime-work"
+	envCacheHome   = "XDG_CACHE_HOME"
+	envHome        = "HOME"
+	homeCacheDir   = ".cache"
+	rootName       = "nevr-runtime-work"
 	runRoots       = "run-roots"
 
 	// The README texts. The root's purpose and removed strings are the ones tools/work_root.py holds.
@@ -65,28 +67,13 @@ var (
 	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}-\d{8}T\d{6}Z-\d+$`)
 )
 
-// WorkRoot is $NEVR_RUNTIME_WORK_ROOT, else the nevr-runtime-work directory beside the main checkout: the parent of
-// `git rev-parse --path-format=absolute --git-common-dir`, so <main checkout>/../nevr-runtime-work, the same from every
-// worktree of one clone. It reads the environment through getenv, so a test can supply its own. The old name
-// NEVR_WORK_ROOT alone is refused with the rename, and outside a checkout with no override it is an error: a tool does
-// not guess a home directory. The default is read from the current directory's checkout.
+// WorkRoot is $NEVR_RUNTIME_WORK_ROOT, else the per-user cache root $XDG_CACHE_HOME/nevr-runtime-work, else
+// $HOME/.cache/nevr-runtime-work (an XDG_CACHE_HOME that is not an absolute path is ignored, as the XDG Base Directory
+// specification says). The default does not depend on the checkout or the current directory, so every clone and
+// worktree of one user names the same root; a checkout whose work root is elsewhere sets NEVR_RUNTIME_WORK_ROOT. It reads
+// the environment through getenv, so a test can supply its own. The old name NEVR_WORK_ROOT alone is refused with the
+// rename, and with neither an absolute XDG_CACHE_HOME nor a HOME there is no default and it is an error.
 func WorkRoot(getenv func(string) string) (string, error) {
-	return WorkRootIn("", getenv)
-}
-
-// ErrNotCheckout is what WorkRootIn's error is (errors.Is) when there is no override and dir is not inside a git checkout.
-var ErrNotCheckout = errors.New("not a git checkout")
-
-// notCheckoutError carries WorkRoot's message for that case and answers errors.Is(err, ErrNotCheckout).
-type notCheckoutError struct{ msg string }
-
-func (e notCheckoutError) Error() string        { return e.msg }
-func (e notCheckoutError) Is(target error) bool { return target == ErrNotCheckout }
-
-// WorkRootIn is WorkRoot with the default read from the checkout that holds dir (the current directory's when dir is empty): a
-// tool that is started from a directory outside any checkout, and knows a checkout of its own (the one it was built in), asks
-// again with that directory.
-func WorkRootIn(dir string, getenv func(string) string) (string, error) {
 	if v := getenv(envWorkRoot); v != "" {
 		return v, nil
 	}
@@ -94,15 +81,14 @@ func WorkRootIn(dir string, getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("%s is set and %s is not: the variable was renamed to %s; set %s and unset %s",
 			envOldWorkRoot, envWorkRoot, envWorkRoot, envWorkRoot, envOldWorkRoot)
 	}
-	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
-		return "", notCheckoutError{fmt.Sprintf("%s is not set and this is not a git checkout, so there is no default work root: set %s",
-			envWorkRoot, envWorkRoot)}
+	if cache := getenv(envCacheHome); filepath.IsAbs(cache) {
+		return filepath.Join(cache, rootName), nil
 	}
-	common := strings.TrimSpace(string(out))
-	return filepath.Join(filepath.Dir(filepath.Dir(common)), checkoutRoot), nil
+	if home := getenv(envHome); home != "" {
+		return filepath.Join(home, homeCacheDir, rootName), nil
+	}
+	return "", fmt.Errorf("%s is not set and there is neither an absolute %s nor a %s, so there is no default work root: set %s",
+		envWorkRoot, envCacheHome, envHome, envWorkRoot)
 }
 
 // Make creates <workRoot>/run-roots/<label>-<now in UTC, YYYYMMDDTHHMMSSZ>-<pid> and returns its path as made (not

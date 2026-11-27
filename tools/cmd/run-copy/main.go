@@ -13,7 +13,7 @@
 //     install); -src is required, because without it that check cannot run;
 //   - a path under echovr/ cannot be read (a directory it cannot list, a link that loops or cannot be read), because a
 //     sign-in file could be in it;
-//   - the copy is not under the work root (-work-root, else $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout).
+//   - the copy is not under the work root (-work-root, else $NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work).
 //
 // Links that leave the copy for other places (the Wine prefix's device and home links) are listed on standard output
 // as "leaves-copy: <link> -> <target>" for the run's record and are not failures, as the AGENTS.md text says.

@@ -67,7 +67,7 @@ func ensure(t *testing.T, env ...string) run {
 	script := "source " + filepath.Join(root, "tools/lib/work_root.sh") + "; source " + filepath.Join(root, "tools/lib/wine_prefix.sh") +
 		`; wine_prefix_ensure; rc=$?; echo "WP=$(env | sed -n 's/^WINEPREFIX=//p')"; exit $rc`
 	cmd := exec.Command("bash", "-c", script)
-	cmd.Dir = dir // not a git checkout, so work_root.sh has no default root of its own
+	cmd.Dir = dir // not a git checkout (the work root does not depend on one: it is the override, else the per-user cache root)
 	cmd.Env = append([]string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + home, "FAKE_COUNT=" + count,
 		"GIT_CEILING_DIRECTORIES=" + dir}, env...)
 	var so, se strings.Builder
@@ -186,7 +186,8 @@ func TestMarkedPrefixThatLostZIsBroken(t *testing.T) {
 }
 
 func TestNoWorkRootNamesTheVariable(t *testing.T) {
-	r := ensure(t)
+	// An empty HOME and no XDG_CACHE_HOME leave work_root.sh no per-user cache root to default to (the last HOME wins).
+	r := ensure(t, "HOME=")
 	if r.code == 0 || !strings.Contains(r.err, "no wine prefix: WINEPREFIX is not set and NEVR_RUNTIME_WORK_ROOT is empty") || r.count != 0 {
 		t.Fatalf("code=%d count=%d err=%q", r.code, r.count, r.err)
 	}

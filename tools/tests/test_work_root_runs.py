@@ -96,9 +96,11 @@ SHELL_LIB = REPO / "tools" / "lib" / "work_root.sh"
 
 
 class WorkRootDefaultTests(unittest.TestCase):
-    """The default work root is the sibling `nevr-runtime-work` of the main checkout, from the main checkout and from a
-    linked worktree of it; it is never under a home directory; the override wins; the old variable name is refused with
-    the rename; the shell and the Python answer agree."""
+    """The default work root is the per-user cache root: $XDG_CACHE_HOME/nevr-runtime-work, else
+    $HOME/.cache/nevr-runtime-work (a relative XDG_CACHE_HOME is ignored, as the XDG Base Directory specification says).
+    It is the same from the main checkout, a linked worktree and a directory in no checkout, and never beside the main
+    checkout; the override wins; the old variable name is refused with the rename; with no root to name the tool stops
+    naming the variable; the shell and the Python answer agree."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -107,18 +109,26 @@ class WorkRootDefaultTests(unittest.TestCase):
         self.main.mkdir()
         self.home = self.base / "home"
         self.home.mkdir()
-        self.expected = self.base / "nevr-runtime-work"
+        self.cache = self.base / "cache"
+        self.outside = self.base / "outside"
+        self.outside.mkdir()
+        self.home_root = self.home / ".cache" / "nevr-runtime-work"
+        self.cache_root = self.cache / "nevr-runtime-work"
+        self.beside = self.base / "nevr-runtime-work"
         self.git(self.main, "init", "-q", "-b", "main")
         self.git(self.main, "commit", "-q", "--allow-empty", "-m", "one")
         self.linked = self.base / "linked"
         self.git(self.main, "worktree", "add", "-q", "-b", "side", str(self.linked), "HEAD")
+        self.places = (self.main, self.linked, self.outside)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def env(self, **extra: str) -> dict:
+    def env(self, drop: tuple = (), **extra: str) -> dict:
         env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.home), **HERMETIC_GIT}
         env.update(extra)
+        for key in drop:
+            env.pop(key, None)
         return env
 
     def git(self, cwd: pathlib.Path, *args: str) -> None:
@@ -126,55 +136,78 @@ class WorkRootDefaultTests(unittest.TestCase):
                               env=self.env(), check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
 
-    def python_root(self, cwd: pathlib.Path, **extra: str) -> subprocess.CompletedProcess:
+    def python_root(self, cwd: pathlib.Path, drop: tuple = (), **extra: str) -> subprocess.CompletedProcess:
         code = f"import sys; sys.path.insert(0, {str(REPO / 'tools')!r}); import work_root; print(work_root.work_root())"
-        return subprocess.run([sys.executable, "-c", code], cwd=cwd, env=self.env(**extra), capture_output=True,
+        return subprocess.run([sys.executable, "-c", code], cwd=cwd, env=self.env(drop, **extra), capture_output=True,
                               text=True, check=False)
 
-    def shell_root(self, cwd: pathlib.Path, **extra: str) -> subprocess.CompletedProcess:
+    def shell_root(self, cwd: pathlib.Path, drop: tuple = (), **extra: str) -> subprocess.CompletedProcess:
         return subprocess.run(["bash", "-c", '. "$1"; work_root_path', "_", str(SHELL_LIB)], cwd=cwd,
-                              env=self.env(**extra), capture_output=True, text=True, check=False)
+                              env=self.env(drop, **extra), capture_output=True, text=True, check=False)
 
-    def test_the_default_from_the_main_checkout_is_the_sibling_directory(self) -> None:
-        done = self.python_root(self.main)
-        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(self.expected)), done.stderr)
+    def assert_root(self, done: subprocess.CompletedProcess, want) -> None:
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(want)), done.stderr)
 
-    def test_the_default_from_a_linked_worktree_is_the_same_directory(self) -> None:
-        done = self.python_root(self.linked)
-        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(self.expected)), done.stderr)
+    def test_the_default_is_under_the_home_cache_from_every_place(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            for cwd in self.places:
+                with self.subTest(reader=reader.__name__, cwd=str(cwd)):
+                    self.assert_root(reader(cwd), self.home_root)
 
-    def test_no_home_directory_is_in_the_default(self) -> None:
-        for cwd in (self.main, self.linked):
-            done = self.python_root(cwd)
-            self.assertNotIn(str(self.home), done.stdout, "the default names the home directory")
+    def test_the_default_is_under_the_xdg_cache_home_when_it_is_set(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            for cwd in self.places:
+                with self.subTest(reader=reader.__name__, cwd=str(cwd)):
+                    self.assert_root(reader(cwd, XDG_CACHE_HOME=str(self.cache)), self.cache_root)
 
-    def test_the_override_wins_over_the_checkout(self) -> None:
-        done = self.python_root(self.main, NEVR_RUNTIME_WORK_ROOT="/x/root")
-        self.assertEqual((done.returncode, done.stdout.strip()), (0, "/x/root"), done.stderr)
+    def test_trailing_slashes_give_the_path_the_go_reader_prints(self) -> None:
+        # Go's filepath.Join drops trailing slashes (runroot TestWorkRootDropsTrailingSlashes pins the same strings), so
+        # every reader prints one string for one directory, with no "//".
+        for reader in (self.python_root, self.shell_root):
+            with self.subTest(reader=reader.__name__, base="XDG_CACHE_HOME"):
+                self.assert_root(reader(self.main, XDG_CACHE_HOME=str(self.cache) + "//"), self.cache_root)
+            with self.subTest(reader=reader.__name__, base="HOME"):
+                self.assert_root(reader(self.main, HOME=str(self.home) + "/"), self.home_root)
+
+    def test_a_relative_xdg_cache_home_is_ignored(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            with self.subTest(reader=reader.__name__):
+                self.assert_root(reader(self.main, XDG_CACHE_HOME="rel/cache"), self.home_root)
+
+    def test_the_default_is_never_beside_the_main_checkout(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            for cwd in (self.main, self.linked):
+                with self.subTest(reader=reader.__name__, cwd=str(cwd)):
+                    self.assertNotEqual(reader(cwd).stdout.strip(), str(self.beside))
+
+    def test_with_no_root_to_name_it_fails_and_names_the_variable(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            with self.subTest(reader=reader.__name__):
+                done = reader(self.main, drop=("HOME",))
+                self.assertNotEqual(done.returncode, 0, "no override, no cache directory and no HOME must be an error")
+                self.assertIn(RENAME_FRAGMENT, done.stderr)
+
+    def test_the_override_wins_over_the_default(self) -> None:
+        for reader in (self.python_root, self.shell_root):
+            with self.subTest(reader=reader.__name__):
+                self.assert_root(reader(self.main, NEVR_RUNTIME_WORK_ROOT="/x/root", XDG_CACHE_HOME=str(self.cache)),
+                                 "/x/root")
+
+    def test_the_environment_a_caller_names_is_the_one_read(self) -> None:
+        # work_root(environ) names the root another process will see (run_tool_tests.py builds its children's
+        # environment): the default comes from that environment, not from this process's.
+        got = work_root.work_root({"HOME": "/named/home"})
+        self.assertEqual(got, pathlib.Path("/named/home/.cache/nevr-runtime-work"))
+        got = work_root.work_root({"HOME": "/named/home", "XDG_CACHE_HOME": "/named/cache"})
+        self.assertEqual(got, pathlib.Path("/named/cache/nevr-runtime-work"))
 
     def test_the_old_name_alone_is_refused_and_the_message_names_the_rename(self) -> None:
-        done = self.python_root(self.main, NEVR_WORK_ROOT="/x/old")
-        self.assertNotEqual(done.returncode, 0, "the old variable alone must not pick a root")
-        self.assertIn(RENAME_FRAGMENT, done.stderr)
-        self.assertIn("renamed", done.stderr)
-
-    def test_outside_a_checkout_without_an_override_it_fails_and_names_the_variable(self) -> None:
-        done = self.python_root(self.base)
-        self.assertNotEqual(done.returncode, 0, "no checkout and no override must be an error, not a home directory")
-        self.assertIn(RENAME_FRAGMENT, done.stderr)
-
-    def test_the_shell_answers_what_python_answers_from_both_places(self) -> None:
-        for cwd in (self.main, self.linked):
-            py = self.python_root(cwd)
-            sh = self.shell_root(cwd)
-            self.assertEqual((sh.returncode, sh.stdout.strip()), (0, py.stdout.strip()), sh.stderr)
-
-    def test_the_shell_override_wins_and_the_old_name_is_refused(self) -> None:
-        sh = self.shell_root(self.main, NEVR_RUNTIME_WORK_ROOT="/x/root")
-        self.assertEqual((sh.returncode, sh.stdout.strip()), (0, "/x/root"), sh.stderr)
-        old = self.shell_root(self.main, NEVR_WORK_ROOT="/x/old")
-        self.assertNotEqual(old.returncode, 0)
-        self.assertIn(RENAME_FRAGMENT, old.stderr)
+        for reader in (self.python_root, self.shell_root):
+            with self.subTest(reader=reader.__name__):
+                done = reader(self.main, NEVR_WORK_ROOT="/x/old")
+                self.assertNotEqual(done.returncode, 0, "the old variable alone must not pick a root")
+                self.assertIn(RENAME_FRAGMENT, done.stderr)
+                self.assertIn("renamed", done.stderr)
 
 
 if __name__ == "__main__":

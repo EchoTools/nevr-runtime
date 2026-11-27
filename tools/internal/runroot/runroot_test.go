@@ -340,8 +340,8 @@ func envOf(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-func TestWorkRootOverrideWinsOverTheCheckout(t *testing.T) {
-	got, err := WorkRoot(envOf(map[string]string{"NEVR_RUNTIME_WORK_ROOT": "/x/root", "HOME": "/h"}))
+func TestWorkRootOverrideWinsOverTheDefault(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"NEVR_RUNTIME_WORK_ROOT": "/x/root", "XDG_CACHE_HOME": "/c", "HOME": "/h"}))
 	if err != nil || got != "/x/root" {
 		t.Errorf("override: got %q, %v", got, err)
 	}
@@ -354,11 +354,54 @@ func TestWorkRootRefusesTheOldNameAloneAndNamesTheRename(t *testing.T) {
 	}
 }
 
-// Outside a checkout, with no override, there is no default: the tool stops and does not guess a home directory.
-func TestWorkRootOutsideACheckoutWithoutAnOverrideIsAnError(t *testing.T) {
+// With no override the default is the per-user cache root: $XDG_CACHE_HOME/nevr-runtime-work.
+func TestWorkRootDefaultIsUnderTheXdgCacheHome(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"XDG_CACHE_HOME": "/c/cache", "HOME": "/h"}))
+	if err != nil || got != "/c/cache/nevr-runtime-work" {
+		t.Errorf("got %q, %v; want /c/cache/nevr-runtime-work", got, err)
+	}
+}
+
+// Without XDG_CACHE_HOME the cache root is $HOME/.cache, as the XDG Base Directory specification defaults it.
+func TestWorkRootDefaultIsUnderTheHomeCacheWithoutXdgCacheHome(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"HOME": "/h"}))
+	if err != nil || got != "/h/.cache/nevr-runtime-work" {
+		t.Errorf("got %q, %v; want /h/.cache/nevr-runtime-work", got, err)
+	}
+}
+
+// Trailing slashes on a base are dropped, so the root is one string for one directory: the shell and Python readers print
+// the same (tools/tests/test_work_root_runs.py test_trailing_slashes_give_the_path_the_go_reader_prints).
+func TestWorkRootDropsTrailingSlashes(t *testing.T) {
+	if got, err := WorkRoot(envOf(map[string]string{"XDG_CACHE_HOME": "/c/cache//", "HOME": "/h"})); err != nil || got != "/c/cache/nevr-runtime-work" {
+		t.Errorf("XDG_CACHE_HOME with trailing slashes: got %q, %v; want /c/cache/nevr-runtime-work", got, err)
+	}
+	if got, err := WorkRoot(envOf(map[string]string{"HOME": "/h/"})); err != nil || got != "/h/.cache/nevr-runtime-work" {
+		t.Errorf("HOME with a trailing slash: got %q, %v; want /h/.cache/nevr-runtime-work", got, err)
+	}
+}
+
+// A relative XDG_CACHE_HOME is invalid by the XDG specification and is ignored: the default falls back to $HOME/.cache.
+func TestWorkRootIgnoresARelativeXdgCacheHome(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"XDG_CACHE_HOME": "rel/cache", "HOME": "/h"}))
+	if err != nil || got != "/h/.cache/nevr-runtime-work" {
+		t.Errorf("got %q, %v; want /h/.cache/nevr-runtime-work", got, err)
+	}
+}
+
+// The default does not depend on the directory it is asked from: outside any checkout it is the same root.
+func TestWorkRootDefaultOutsideACheckoutIsTheCacheRoot(t *testing.T) {
 	t.Chdir(t.TempDir())
 	got, err := WorkRoot(envOf(map[string]string{"HOME": "/h"}))
-	if err == nil {
-		t.Errorf("no checkout and no override: want an error, got %q", got)
+	if err != nil || got != "/h/.cache/nevr-runtime-work" {
+		t.Errorf("got %q, %v; want /h/.cache/nevr-runtime-work", got, err)
+	}
+}
+
+// With no override, no absolute XDG_CACHE_HOME and no HOME there is no default: the error names the variable that settles it.
+func TestWorkRootWithoutAnyRootIsAnErrorNamingTheVariable(t *testing.T) {
+	got, err := WorkRoot(envOf(map[string]string{"XDG_CACHE_HOME": "rel"}))
+	if err == nil || !strings.Contains(err.Error(), "NEVR_RUNTIME_WORK_ROOT") {
+		t.Errorf("no root: want an error naming NEVR_RUNTIME_WORK_ROOT, got %q, %v", got, err)
 	}
 }

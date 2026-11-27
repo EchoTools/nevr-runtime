@@ -210,7 +210,9 @@ class VcpkgRootTest(unittest.TestCase):
     def test_no_work_root_and_no_vcpkg_root_fails_naming_both(self):
         a = self.checkout("a")
         env = self.fetch_env()
-        del env["NEVR_RUNTIME_WORK_ROOT"]
+        # No root to name: no override and no per-user cache root (XDG_CACHE_HOME, else HOME; tools/lib/work_root.sh).
+        for name in ("NEVR_RUNTIME_WORK_ROOT", "XDG_CACHE_HOME", "HOME"):
+            env.pop(name, None)
         r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("VCPKG_ROOT is not set", r.stderr)

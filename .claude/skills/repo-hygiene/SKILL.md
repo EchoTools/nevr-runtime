@@ -35,7 +35,7 @@ Decide what a thing is for, whose it is and when it goes when you create it, not
 - **Anything private about a person** (family words, messages, photos) never goes on an issue, in a commit or in scratch.
   Leave it where its owner keeps it.
 - **Worktrees** are made by `just new-worktree <seat>/<slug>` under `.claude/worktrees/`, locked, with a ledger row.
-  **Scratch** is under `<work root>/<seat>/` (the work root is `$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout), never
+  **Scratch** is under `<work root>/<seat>/` (the work root is `$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else `$HOME/.cache/nevr-runtime-work`), never
   `/tmp`, never the repo, never another seat's directory. A directory directly under the work root carries a `README.md`
   saying what it is for, whose it is and when it is removed.
 - **Every other thing** (a build tree, a game copy, a run's output, a stash, an issue) gets a row in the ledger

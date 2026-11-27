@@ -371,20 +371,26 @@ RENAME_FRAGMENT = "NEVR_RUNTIME_WORK_ROOT"
 
 
 class WorkRootDefaultWiringTest(unittest.TestCase):
-    """The default work root and the ccache directory under it: one rule, from any checkout of the clone (the sibling of the
-    main checkout), with the override first, the old name refused with the rename, and the cache's umask group-readable."""
+    """The default work root and the ccache directory under it: one rule, from any checkout of the clone (the per-user cache
+    root, $XDG_CACHE_HOME/nevr-runtime-work), with the override first, the old name refused with the rename, and the cache's
+    umask group-readable."""
 
     def setUp(self):
         self.world = World(self)
-        self.sibling = Path(os.path.realpath(self.world.tmp)) / "nevr-runtime-work"
+        self.cache = Path(os.path.realpath(self.world.tmp)) / "cache"
+        self.default_root = self.cache / "nevr-runtime-work"
 
     def evaluate(self, name, **env_extra):
         return run(["just", "--evaluate", name], ROOT, env_extra)
 
-    def test_the_build_checkout_default_is_the_sibling_of_the_main_checkout_without_a_home_directory(self):
-        done = run([sys.executable, "-I", str(TOOL), "path"], self.world.main)
+    def test_the_build_checkout_default_is_under_the_per_user_cache_root(self):
+        done = run([sys.executable, "-I", str(TOOL), "path"], self.world.main, {"XDG_CACHE_HOME": str(self.cache)})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.strip(), str(self.sibling / "build-checkout" / "nevr-runtime"), done.stderr)
+        self.assertEqual(done.stdout.strip(), str(self.default_root / "build-checkout" / "nevr-runtime"), done.stderr)
+
+    def test_the_ccache_directory_default_follows_the_per_user_cache_root(self):
+        done = self.evaluate("CCACHE_DIR", CCACHE_DIR="", XDG_CACHE_HOME=str(self.cache))
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, str(self.default_root / "ccache")), done.stderr)
 
     def test_the_ccache_directory_defaults_under_the_work_root(self):
         done = self.evaluate("CCACHE_DIR", CCACHE_DIR="", NEVR_RUNTIME_WORK_ROOT="/w/root")

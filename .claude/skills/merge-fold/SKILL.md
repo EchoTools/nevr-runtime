@@ -9,12 +9,12 @@ Folds one reviewed piece into the local `release/v6.20.0`, one piece per batch, 
 the fold procedure, and the batch record format is the one in batch 064's
 `BATCH.md` under the work root.
 
-`<work root>` is `$NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout (AGENTS.md "Working
+`<work root>` is `$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else `$HOME/.cache/nevr-runtime-work` (AGENTS.md "Working
 practices"). `<release worktree>` is the linked worktree that has `release/v6.20.0` checked out (`git worktree list`).
 `<batch>` is the batch worktree of step 2.
 
 The steps below are run by `.claude/skills/merge-fold/fold.sh`: `fold.sh <batch N> <piece tip> <review file> <foreman>`.
-Its machine inputs are the work root (`NEVR_RUNTIME_WORK_ROOT`, else `nevr-runtime-work` beside the main checkout) and an
+Its machine inputs are the work root (`NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else `$HOME/.cache/nevr-runtime-work`) and an
 optional notifier (`FOLD_NOTIFY`, a command run as `<notifier> <mailbox> <message>`; unset, nothing is sent), and the
 extra notification mailboxes (`FOLD_NOTIFY_TO`, space-separated). Two switches exist for hand-made batches: `FOLD_RESUME=1`
 skips the worktree and the replay (they were done by hand), and the CODE build is not switchable: it runs for every CODE batch.

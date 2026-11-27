@@ -768,7 +768,8 @@ func TestDefaultTreesAreTheBuildCheckoutTheMainCheckoutAndTheRepo(t *testing.T) 
 	}{
 		{[]string{"NEVR_BUILD_CHECKOUT=/co"}, []string{filepath.Join("/co", "build"), filepath.Join(notRepo, "build")}},
 		{[]string{"NEVR_RUNTIME_WORK_ROOT=/w"}, []string{filepath.Join("/w", "build-checkout", "nevr-runtime", "build"), filepath.Join(notRepo, "build")}},
-		// No row for the default work root: it is the sibling of the checkout the tool runs in, which runroot's tests own.
+		// No row for the default work root: it is the per-user cache root ($XDG_CACHE_HOME/nevr-runtime-work, else
+		// $HOME/.cache/nevr-runtime-work), which runroot's tests own.
 	}
 	for _, c := range cases {
 		// Only PATH from the hermetic environment: testkit.Env sets NEVR_RUNTIME_WORK_ROOT, which the HOME case must not have.

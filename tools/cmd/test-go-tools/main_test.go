@@ -474,9 +474,10 @@ func TestAGoKilledBySignalIsAFailureWithAnExitCode(t *testing.T) {
 	}
 }
 
-// Not parallel: it changes the working directory to a throwaway checkout, whose sibling is the default work root, so the
-// run's streams land there and never in the real work root.
-func TestWithNoLogDirOrWorkRootTheDefaultIsBesideTheCheckout(t *testing.T) {
+// Not parallel: it changes the working directory to a throwaway checkout. The default work root is the per-user cache root
+// of the test's own environment ($XDG_CACHE_HOME/nevr-runtime-work, a directory below t.TempDir()), so the run's streams
+// land there and never in the real work root, and not beside the checkout.
+func TestWithNoLogDirOrWorkRootTheDefaultIsTheCacheRoot(t *testing.T) {
 	f := testkit.Fake(t, "go")
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -493,9 +494,12 @@ func TestWithNoLogDirOrWorkRootTheDefaultIsBesideTheCheckout(t *testing.T) {
 	if code := run(t.Context(), nil, testkit.Getenv(env), strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	files, _ := filepath.Glob(filepath.Join(base, "nevr-runtime-work", "test-runs", "tools-tests", "*-go.jsonl"))
+	files, _ := filepath.Glob(filepath.Join(testkit.Getenv(env)("XDG_CACHE_HOME"), "nevr-runtime-work", "test-runs", "tools-tests", "*-go.jsonl"))
 	if len(files) != 1 {
-		t.Errorf("streams under the sibling nevr-runtime-work/test-runs/tools-tests = %v", files)
+		t.Errorf("streams under $XDG_CACHE_HOME/nevr-runtime-work/test-runs/tools-tests = %v", files)
+	}
+	if beside, _ := filepath.Glob(filepath.Join(base, "nevr-runtime-work")); len(beside) != 0 {
+		t.Errorf("a work root was made beside the checkout: %v", beside)
 	}
 }
 

@@ -1,10 +1,11 @@
 """The work root: where every tool of this repository keeps what it writes outside the checkout.
 
-The root is $NEVR_RUNTIME_WORK_ROOT, else `nevr-runtime-work` beside the main checkout: the parent of
-`git rev-parse --path-format=absolute --git-common-dir`, so `<main checkout>/../nevr-runtime-work`, the same
-directory from every worktree of one clone. It is never under a home directory. Outside a checkout with no override
-there is no default, and the tool stops (WorkRootUnknown). The old name NEVR_WORK_ROOT alone is refused, with the
-rename. The shell side is tools/lib/work_root.sh, the Go side tools/internal/runroot (WorkRoot); each language has
+The root is $NEVR_RUNTIME_WORK_ROOT, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, else
+`$HOME/.cache/nevr-runtime-work` (an XDG_CACHE_HOME that is not an absolute path is ignored, as the XDG Base Directory
+specification says). The default does not depend on the checkout, so it is the same from every clone and worktree; a
+checkout whose work root is elsewhere sets NEVR_RUNTIME_WORK_ROOT. With no override and neither an absolute
+XDG_CACHE_HOME nor a HOME there is no default, and the tool stops (WorkRootUnknown). The old name NEVR_WORK_ROOT alone
+is refused, with the rename. The shell side is tools/lib/work_root.sh, the Go side tools/internal/runroot (WorkRoot); each language has
 one definition of this rule, and tests/test_work_root_runs.py checks that the shell and this module agree.
 
 A directory a tool creates under the root carries a README.md saying what it is for, whose it is and
@@ -31,26 +32,24 @@ ROOT_REMOVED = "each item when its named end comes; its creator removes it that 
 
 
 class WorkRootUnknown(RuntimeError):
-    """The work root cannot be named: no override, no git checkout to take the default from, or the old variable alone."""
+    """The work root cannot be named: no override and no cache directory to take the default from, or the old variable
+    alone."""
 
 
-def _checkout_root() -> pathlib.Path:
-    """The default: the sibling of the main checkout. git-common-dir is the main checkout's .git in every worktree of the
-    clone, so its grandparent's sibling is the same directory from each of them."""
-    try:
-        done = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                              capture_output=True, text=True, check=False)
-    except OSError as err:
-        raise WorkRootUnknown(f"{ENV_VAR} is not set and git cannot be run ({err}): set {ENV_VAR}") from err
-    if done.returncode != 0:
-        raise WorkRootUnknown(f"{ENV_VAR} is not set and this is not a git checkout, so there is no default work root: "
-                              f"set {ENV_VAR}")
-    common = pathlib.Path(done.stdout.strip())
-    return common.parent.parent / ROOT_NAME
+def _cache_root(environ) -> pathlib.Path:
+    """The default: the per-user cache root. $XDG_CACHE_HOME when it is an absolute path, else $HOME/.cache."""
+    cache = environ.get("XDG_CACHE_HOME", "")
+    if os.path.isabs(cache):
+        return pathlib.Path(cache) / ROOT_NAME
+    home = environ.get("HOME", "")
+    if home:
+        return pathlib.Path(home) / ".cache" / ROOT_NAME
+    raise WorkRootUnknown(f"{ENV_VAR} is not set and there is neither an absolute XDG_CACHE_HOME nor a HOME, so there is no "
+                          f"default work root: set {ENV_VAR}")
 
 
 def work_root(environ=None) -> pathlib.Path:
-    """$NEVR_RUNTIME_WORK_ROOT, else the sibling nevr-runtime-work of the main checkout. Read on every call, so a test can
+    """$NEVR_RUNTIME_WORK_ROOT, else the per-user cache root (_cache_root). Read on every call, so a test can
     set the variable. The old name alone is refused, because a stale shell would otherwise pick another root silently.
     `environ` is the environment the variables are read from (os.environ when None): a caller that builds another
     process's environment names the root that process will see."""
@@ -62,7 +61,7 @@ def work_root(environ=None) -> pathlib.Path:
     if environ.get(OLD_ENV_VAR):
         raise WorkRootUnknown(f"{OLD_ENV_VAR} is set and {ENV_VAR} is not: the variable was renamed to {ENV_VAR}; "
                               f"set {ENV_VAR} and unset {OLD_ENV_VAR}")
-    return _checkout_root()
+    return _cache_root(environ)
 
 
 def _owner() -> str:

@@ -9,7 +9,7 @@
 // is abandoned" (the base as given),
 // sets branch.<branch>.description to that reason, and appends one row (artifact, owner, purpose, remove-when) to the
 // ledger. The owner is the branch's first path component. The ledger is $REAP_LEDGER, else <work root>/LEDGER.md (the
-// work root is $NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout) when REAP_LEDGER is unset or empty, made with its header
+// work root is $NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work) when REAP_LEDGER is unset or empty, made with its header
 // row when absent; a ledger named by $REAP_LEDGER that does not exist is refused, as tools/reap_merged.py refuses it. -repo names any
 // checkout of the repository (default the current directory); the worktree goes under the main checkout.
 //

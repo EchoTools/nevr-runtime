@@ -1189,7 +1189,8 @@ class RunToolTestsRecord(unittest.TestCase):
         result = subprocess.run([sys.executable, str(SCRIPT), "-q", "-p", "no:cacheprovider", str(self.suite)],
                                 capture_output=True, text=True, cwd=elsewhere, timeout=120,
                                 env=self.env(self.logs, NEVR_TEST_LOG_DIR=None, NEVR_RUNTIME_WORK_ROOT=None,
-                                             NEVR_WORK_ROOT=None, GIT_CEILING_DIRECTORIES=str(self.root)))
+                                             NEVR_WORK_ROOT=None, HOME=None, XDG_CACHE_HOME=None,
+                                             GIT_CEILING_DIRECTORIES=str(self.root)))
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertNotIn("Traceback (most recent call last):", result.stderr)
         self.assertIn("test-tools: FAIL no log directory: NEVR_RUNTIME_WORK_ROOT is not set", result.stderr)

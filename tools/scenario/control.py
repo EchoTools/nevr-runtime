@@ -6,7 +6,7 @@ would send (docs/design/2026-10-01-social-features-test-plan.md, "In-game: party
 The game (a mingw-scenario build only) logs its port at start:
     [NEVR.SCENARIO] control listening on 127.0.0.1:<port> (test build only)
 Pass that port, or a game log to read it from. Every command and reply is printed and appended, with a
-UTC timestamp, to control-log.jsonl in the work root ($NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout).
+UTC timestamp, to control-log.jsonl in the work root ($NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work).
 
     tools/scenario/control.py --port 38015 '{"op":"inject","msg":"PartyJoinFailure","party":0,"code":5}'
     tools/scenario/control.py --log path/to/console.log '{"op":"fire","action":"party_join_failed_callback","code":2}'

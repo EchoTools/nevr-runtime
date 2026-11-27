@@ -4,11 +4,16 @@
 # Stops at the first red gate and leaves the batch worktree in place as evidence (invariant 6).
 # Local only: never a push, never just land, fast-forward only (invariant 1).
 set -u
-# Machine inputs: the work root (NEVR_RUNTIME_WORK_ROOT, else nevr-runtime-work beside the main checkout) and the release
+# Machine inputs: the work root (NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work) and the release
 # worktree (the one with release/v6.20.0 checked out). The optional FOLD_NOTIFY names a notifier run as
 # <notifier> <mailbox> <message>; unset, nothing is sent. FOLD_NOTIFY_TO adds mailboxes (space-separated) to the foreman.
-MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-W=${NEVR_RUNTIME_WORK_ROOT:-$(dirname "$MAIN_CHECKOUT")/nevr-runtime-work}
+# The work root is tools/lib/work_root.sh's, the one shell definition of the rule, read from this script's own tree
+# (<tree>/.claude/skills/merge-fold/fold.sh), not from the tree of the directory it is started in. Sourcing it names the
+# root in NEVR_RUNTIME_WORK_ROOT, or leaves that empty after saying why on stderr; the reason is not repeated here.
+WORK_ROOT_LIB=$(dirname "$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")")/tools/lib/work_root.sh
+[ -f "$WORK_ROOT_LIB" ] || { echo "fold.sh: $WORK_ROOT_LIB is missing, so the work root cannot be named" >&2; exit 2; }
+W=$(. "$WORK_ROOT_LIB" && printf '%s' "$NEVR_RUNTIME_WORK_ROOT")
+[ -n "$W" ] || exit 2
 REL=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/release\/v6.20.0$/{print w}')
 [ -n "$REL" ] || { echo "fold.sh: no worktree has release/v6.20.0 checked out" >&2; exit 2; }
 # Single source: the procedure runs only from the release worktree's copy, so its records name the copy that ran.
