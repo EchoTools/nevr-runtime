@@ -16,16 +16,23 @@ SCRIPT = REPO / "tools/vcpkg_root.sh"
 
 
 def copy_script_with_lib(src, dst):
-    """Copy a tool script and the lib/owned.sh it sources, beside it under dst's lib/ (the script sources it by path)."""
+    """Copy a tool script and the lib/ files it sources (owned.sh, work_root.sh), beside it under dst's lib/."""
     dst = pathlib.Path(dst)
     shutil.copy(src, dst)
     (dst.parent / "lib").mkdir(exist_ok=True)
-    shutil.copy(REPO / "tools/lib/owned.sh", dst.parent / "lib/owned.sh")
+    for lib in ("owned.sh", "work_root.sh"):
+        shutil.copy(REPO / "tools/lib" / lib, dst.parent / "lib" / lib)
 
 
 def git(*args, cwd):
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=cwd,
                    check=True, capture_output=True, text=True)
+
+
+def git_head(path):
+    """The commit a checkout is at, or None when path is not a git checkout."""
+    r = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 class VcpkgRootTest(unittest.TestCase):
@@ -36,6 +43,7 @@ class VcpkgRootTest(unittest.TestCase):
         self.source.mkdir()
         git("init", "-q", cwd=self.source)
         (self.source / "vcpkg").write_text("#!/bin/sh\nexit 0\n")
+        (self.source / "README.md").write_text("upstream readme\n")
         (self.source / "vcpkg").chmod(0o755)
         git("add", "-A", cwd=self.source)
         git("commit", "-q", "-m", "pin", cwd=self.source)
@@ -84,12 +92,91 @@ class VcpkgRootTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("not a vcpkg checkout", r.stderr)
 
-    def test_an_unset_vcpkg_root_fails_naming_it(self):
+    def fetch_env(self, **extra):
+        """No VCPKG_ROOT and no NEVR_VCPKG_SOURCE: the pinned commit comes from NEVR_VCPKG_URL into the work root's cache."""
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("VCPKG_ROOT", "NEVR_VCPKG_SOURCE", "NEVR_VCPKG_URL", "NEVR_RUNTIME_WORK_ROOT", "NEVR_WORK_ROOT")}
+        env["NEVR_RUNTIME_WORK_ROOT"] = str(self.tmp / "work")
+        env["NEVR_VCPKG_URL"] = str(self.source)
+        env.update(extra)
+        return env
+
+    def test_an_unset_vcpkg_root_fetches_the_pinned_commit_into_the_work_root_cache(self):
         a = self.checkout("a")
-        env = {k: v for k, v in os.environ.items() if k not in ("VCPKG_ROOT", "NEVR_VCPKG_SOURCE")}
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=self.fetch_env(), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, f"{a.resolve() / 'build/vcpkg-root'}\n")
+        self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), self.commit)
+        self.assertEqual(git_head(a / "build/vcpkg-root"), self.commit)
+        self.assertTrue(os.access(a / "build/vcpkg-root/vcpkg", os.X_OK))
+        self.assertEqual((a / "build/vcpkg-root/README.md").read_text(), "upstream readme\n")
+        self.assertEqual((self.tmp / "work/vcpkg-cache/vcpkg/README.md").read_text(), "upstream readme\n")
+        # AGENTS.md: a directory directly under the work root carries a README saying what it is for and when it goes.
+        readme = (self.tmp / "work/vcpkg-cache/README.md").read_text()
+        self.assertIn("vcpkg cache", readme)
+        self.assertIn("Removed:", readme)
+
+    def test_the_cache_is_kept_and_moved_to_a_new_pin_without_a_second_clone(self):
+        a = self.checkout("a")
+        env = self.fetch_env()
+        first = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        marker = self.tmp / "work/vcpkg-cache/vcpkg/cache-marker"
+        marker.write_text("kept")
+        again = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(marker.read_text(), "kept")
+        (self.source / "vcpkg-next.txt").write_text("next\n")
+        git("add", "-A", cwd=self.source)
+        git("commit", "-q", "-m", "next", cwd=self.source)
+        next_commit = git_head(self.source)
+        (a / ".vcpkg-commit").write_text(next_commit + "\n")
+        moved = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(moved.returncode, 0, moved.stderr)
+        self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), next_commit)
+        self.assertEqual(git_head(a / "build/vcpkg-root"), next_commit)
+        self.assertEqual(marker.read_text(), "kept")
+
+    def test_a_fetch_that_fails_against_an_existing_cache_stops_and_moves_nothing(self):
+        a = self.checkout("a")
+        env = self.fetch_env()
+        first = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        (self.source / "vcpkg-next.txt").write_text("next\n")
+        git("add", "-A", cwd=self.source)
+        git("commit", "-q", "-m", "next", cwd=self.source)
+        next_commit = git_head(self.source)
+        (a / ".vcpkg-commit").write_text(next_commit + "\n")
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=self.fetch_env(NEVR_VCPKG_URL=str(self.tmp / "gone")),
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(f"cannot fetch vcpkg {next_commit}", r.stderr)
+        # The fetch failure is the last thing the script says: it stops there, and does not go on to a checkout.
+        self.assertTrue(r.stderr.strip().splitlines()[-1].startswith("vcpkg_root: cannot fetch vcpkg"), r.stderr)
+        self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), self.commit)
+        self.assertEqual(git_head(a / "build/vcpkg-root"), self.commit)
+
+    def test_an_unreachable_repository_fails_naming_it_and_leaves_no_root(self):
+        a = self.checkout("a")
+        missing = str(self.tmp / "no-such-repo")
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=self.fetch_env(NEVR_VCPKG_URL=missing),
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cannot fetch vcpkg", r.stderr)
+        self.assertIn(missing, r.stderr)
+        self.assertNotIn("is not a vcpkg checkout", r.stderr)
+        self.assertFalse((a / "build/vcpkg-root").exists())
+        self.assertFalse((self.tmp / "work/vcpkg-cache/vcpkg").exists())
+        self.assertEqual(list((self.tmp / "work/vcpkg-cache").glob("vcpkg.new.*")), [])
+
+    def test_no_work_root_and_no_vcpkg_root_fails_naming_both(self):
+        a = self.checkout("a")
+        env = self.fetch_env()
+        del env["NEVR_RUNTIME_WORK_ROOT"]
         r = subprocess.run([str(a / "tools/vcpkg_root.sh")], env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("VCPKG_ROOT is not set", r.stderr)
+        self.assertIn("NEVR_RUNTIME_WORK_ROOT", r.stderr)
         self.assertFalse((a / "build/vcpkg-root").exists())
 
     def run_named(self, checkout, *args):
