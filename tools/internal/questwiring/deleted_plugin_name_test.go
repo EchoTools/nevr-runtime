@@ -68,6 +68,13 @@ var deletedPluginAllowed = map[string][]allowance{
 	"docs/adr/0049-release-load-check.md": {
 		{"_" + deletedWord + ".so", "the script-redirect libraries' name tail inside the APKs released at v6.17.0, which the ADR's check and fixtures name"},
 	},
+	"tools/internal/loadcheck/redirect.go": {
+		{"\"" + deletedWord + "\"", "the variant stamp the packaging writes into the APK, quoted (ADR 0040 rule 1, RELEASING.md 'The variant APK'): a live name on players' devices and in the release's APK name, which the load check reads"},
+	},
+	"tools/internal/loadcheck/redirect_test.go": {
+		{"\"" + deletedWord + "\"", "the variant stamp, quoted, that the rule's fixtures write (the same live name as redirect.go)"},
+		{"_" + deletedWord + ".so", "the script-redirect tail inside the released APKs, which the fixtures write (the docs/adr/0049 entry above names it)"},
+	},
 	// One entry per file. A change that keeps a name adds its entry above this line.
 }
 

@@ -14,6 +14,7 @@
 
 #include "hook_log.h"
 #include "quest/combat/script_redirect_list.h"
+#include "quest/combat/script_redirect_literal.h"
 #include "quest/plugin/script_redirect.h"
 #include "quest/tests/test_check.h"
 
@@ -136,10 +137,21 @@ void TheShippedInstallAsksTheHostRegistry() {
 
 }  // namespace
 
+// The literal the registering image carries (ADR 0049, D3): the load check reads the tail and the hashes from this library's bytes,
+// so the literal is pinned here as bytes, not as the function that builds it.
+void ImageCarriesTheLiteralTheCheckReads() {
+  std::string want(1, '\0');
+  want += "NEVR-SCRIPT-REDIRECT _nevr.so 37f88adb0d8066f7,3c11128c3bd783dd,4b65d1b009973281,6a0f689e5b91c666,80461e04c6d82c21,812075466da9e147,954c89b6c61625f6,a5c64faa725f2334,ac4cd8e0a786d5c5";
+  want.push_back('\0');
+  const std::string got(sr::kLiteral.data(), sr::kLiteral.size());
+  QCHECK(got == want);
+}
+
 int main() {
   ARegisteredRedirectAsksOnceForTheNineAndSaysSo();
   ARefusalIsNotInstalledAndNamesTheRegistrysAnswer();
   TheShippedInstallAsksTheHostRegistry();
+  ImageCarriesTheLiteralTheCheckReads();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "combat_script_redirect_test: %d check(s) failed\n", quest_test::Failures());
     return 1;

@@ -31,6 +31,9 @@
 
 namespace nevr_quest::script_redirect {
 
+// The tail every redirect library name ends in. The literal the registering image carries names it (ADR 0049, rule D3).
+inline constexpr char kRedirectTail[] = "_nevr.so";  // with its NUL
+
 inline constexpr std::uint32_t kMaxEntries = 16;
 // lib<16 hex>_nevr.so is 27 bytes; the buffer the handler uses is this size.
 inline constexpr std::size_t kNameCapacity = 64;

@@ -1,6 +1,7 @@
 #include "quest/combat/script_redirect.h"
 
 #include "quest/combat/script_redirect_list.h"
+#include "quest/combat/script_redirect_literal.h"
 #include "quest/plugin/script_redirect.h"
 #include "quest/sentinel/hook_log.h"
 
@@ -9,6 +10,15 @@ namespace nevr_quest::combat::script_redirect {
 namespace {
 constexpr const char kOwner[] = "combat";
 }  // namespace
+
+// The literal the registering image carries (ADR 0049, rule D3). Nothing in the sentinel names it, so it carries `used` and `retain`
+// the way observe_marker.cpp's mark does: `retain` keeps it through the linker's --gc-sections, `used` through the compiler's own
+// dead-data pass. Clang has `retain`; the other compilers keep `used` alone (they do not build the sentinel).
+#if defined(__clang__)
+__attribute__((used, retain)) constexpr auto kRegisteringImageLiteral = kLiteral;
+#else
+__attribute__((used)) constexpr auto kRegisteringImageLiteral = kLiteral;
+#endif
 
 ModuleResult Install(RegisterFn reg) noexcept {
   const NevrScriptRedirectResult result =

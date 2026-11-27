@@ -9,7 +9,7 @@ import (
 )
 
 // #2189: the redirected script library's name is built in one language and parsed in another, and its suffix is spelled in three
-// places that no compiler compares: the C++ that builds the name (kTail in src/quest/plugin/script_redirect.cpp), the Python that
+// places that no compiler compares: the C++ that builds the name (kRedirectTail in src/quest/plugin/script_redirect.h, which script_redirect.cpp includes), the Python that
 // stages the library under that name (redirectSuffix in tools/internal/questrepack/consts.go), and the justfile glob that collects the
 // staged name into the APK (the android-repack-apk recipe). A rename in one place alone passes every test on its own side and
 // breaks the redirect on a device, because the producer and the consumer no longer agree on the name. This test requires the three
@@ -19,13 +19,14 @@ import (
 
 const (
 	redirectCppFile    = "src/quest/plugin/script_redirect.cpp"
+	redirectTailFile   = "src/quest/plugin/script_redirect.h"
 	redirectSuffixFile = "tools/internal/questrepack/consts.go"
 	redirectJustfile   = "justfile"
 	redirectHostTest   = "src/quest/tests/script_redirect_test.cpp"
 )
 
 var (
-	redirectTailRE   = regexp.MustCompile(`static constexpr char kTail\[\] = "([^"]*)";`)
+	redirectTailRE   = regexp.MustCompile(`inline constexpr char kRedirectTail\[\] = "([^"]*)";`)
 	redirectHashRE   = regexp.MustCompile(`constexpr std::size_t kHashDigits = (\d+);`)
 	redirectSuffixRE = regexp.MustCompile(`(?m)^\s*redirectSuffix\s+= "([^"]*)"$`)
 	redirectGlobRE   = regexp.MustCompile(`lib\?{16}(_[A-Za-z0-9]+\.so)`)
@@ -67,7 +68,8 @@ func TestTheRedirectedLibraryNameSuffixIsTheSameInEveryPlace(t *testing.T) {
 	just := read(t, redirectJustfile)
 	host := read(t, redirectHostTest)
 
-	tail := findRedirectOne(t, redirectCppFile, cpp, redirectTailRE, "kTail, the C++ tail of a redirected name")
+	header := read(t, redirectTailFile)
+	tail := findRedirectOne(t, redirectTailFile, header, redirectTailRE, "kRedirectTail, the C++ tail of a redirected name")
 	hashDigits := findRedirectOne(t, redirectCppFile, cpp, redirectHashRE, "kHashDigits, the hex digits of the stock hash")
 	pySuffix := findRedirectOne(t, redirectSuffixFile, py, redirectSuffixRE, "redirectSuffix, the producer's suffix")
 	glob := findRedirectOne(t, redirectJustfile, just, redirectGlobRE, "the staged-name glob's literal tail")
@@ -75,7 +77,7 @@ func TestTheRedirectedLibraryNameSuffixIsTheSameInEveryPlace(t *testing.T) {
 
 	cppTail := tail.groups[1]
 	if !strings.HasSuffix(cppTail, ".so") {
-		t.Errorf("%s: kTail %q does not end in .so", tail.at(), cppTail)
+		t.Errorf("%s: kRedirectTail %q does not end in .so", tail.at(), cppTail)
 	}
 	if !strings.HasSuffix(glob.groups[1], ".so") {
 		t.Errorf("%s: the glob tail %q does not end in .so", glob.at(), glob.groups[1])
@@ -85,7 +87,7 @@ func TestTheRedirectedLibraryNameSuffixIsTheSameInEveryPlace(t *testing.T) {
 	pyName := pySuffix.groups[1]
 
 	if cppSuffix != pyName {
-		t.Errorf("the consumer and the producer name different suffixes: kTail at %s is %q, redirectSuffix at %s is %q; "+
+		t.Errorf("the consumer and the producer name different suffixes: kRedirectTail at %s is %q, redirectSuffix at %s is %q; "+
 			"the staged library is then not the one the device opens", tail.at(), cppSuffix, pySuffix.at(), pyName)
 	}
 	if globSuffix != pyName {

@@ -75,8 +75,7 @@ NevrScriptRedirectResult Refuse(NevrScriptRedirectResult result, const char* who
 
 bool RedirectName(std::uint64_t hash, char* out, std::size_t cap) noexcept {
   static constexpr char kHex[] = "0123456789abcdef";
-  static constexpr char kTail[] = "_nevr.so";  // with its NUL
-  const std::size_t length = 3 + kHashDigits + sizeof kTail - 1;
+  const std::size_t length = 3 + kHashDigits + sizeof kRedirectTail - 1;
   if (out == nullptr || cap < length + 1) return false;
   out[0] = 'l';
   out[1] = 'i';
@@ -84,7 +83,7 @@ bool RedirectName(std::uint64_t hash, char* out, std::size_t cap) noexcept {
   for (std::size_t i = 0; i < kHashDigits; ++i) {
     out[3 + i] = kHex[(hash >> (60 - 4 * i)) & 0xFu];
   }
-  std::memcpy(out + 3 + kHashDigits, kTail, sizeof kTail);
+  std::memcpy(out + 3 + kHashDigits, kRedirectTail, sizeof kRedirectTail);
   return true;
 }
 
