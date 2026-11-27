@@ -42,6 +42,9 @@ type Step struct {
 	Save map[string]any
 	// Diagnose is an expect_log step's patterns to look for in the log when the expected one is missing.
 	Diagnose []string
+	// BudgetTimeout is set on a waiting step whose timeout is the run's wait budget (applyWaitBudget gives it), not one the step
+	// names: a timeout's classification says which of the two ended the wait.
+	BudgetTimeout bool
 }
 
 // Scenario is a loaded scenario file.

@@ -555,3 +555,19 @@ func TestTheCommandRefusesAMissingInstallBeforeItWritesAnything(t *testing.T) {
 		t.Fatalf("the work root was written: %v", err)
 	}
 }
+
+// TestAWaitBudgetMarksOnlyTheStepsItGivesAndKeepsAStepsOwnTimeout: a step with no timeout key gets the budget and is marked, so
+// its timeout is named as the budget's; a step's own timeout is kept and not marked.
+func TestAWaitBudgetMarksOnlyTheStepsItGivesAndKeepsAStepsOwnTimeout(t *testing.T) {
+	sc := gameharness.Scenario{Steps: []gameharness.Step{
+		{Name: "no timeout", Kind: gameharness.KindWaitLog, Spec: map[string]any{"pattern": "x"}},
+		{Name: "own timeout", Kind: gameharness.KindStateUntil, Spec: map[string]any{"party_joinable": true, "timeout": int64(60)}},
+	}}
+	applyWaitBudget(&sc, 900*time.Second)
+	if got := sc.Steps[0]; got.Spec["timeout"] != int64(900) || !got.BudgetTimeout {
+		t.Fatalf("the budget step: %+v", got)
+	}
+	if got := sc.Steps[1]; got.Spec["timeout"] != int64(60) || got.BudgetTimeout {
+		t.Fatalf("the own-timeout step: %+v", got)
+	}
+}

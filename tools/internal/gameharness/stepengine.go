@@ -115,8 +115,9 @@ type StepOutcome struct {
 	Result  string  `json:"result"`
 	Seconds float64 `json:"seconds"`
 	Detail  string  `json:"detail,omitempty"`
-	// Classification, for a step that failed because its timeout passed: whether the game was still changing state or had
-	// stalled (classifyTimeout). It is apart from Detail, which is the Python runner's text, byte for byte.
+	// Classification, for a step that failed because its timeout passed: a service refusal named during the wait, or which timeout
+	// ended the wait and the last NetGame state change (classifyTimeout: after a change in the last minute, or stalled). It is apart
+	// from Detail, which is the Python runner's text, byte for byte.
 	Classification string `json:"classification,omitempty"`
 }
 
@@ -158,7 +159,7 @@ func RunSteps(sc Scenario, env StepEnv) ([]StepOutcome, bool) {
 		if err != nil {
 			o.Result, o.Detail, failed = StepFail, err.Error(), true
 			if e.timedOut {
-				o.Classification = classifyTimeout(env.Console.Text(), start)
+				o.Classification = classifyTimeout(env.Console.Text(), start, s, e.saved)
 			}
 		}
 		out = append(out, o)
@@ -181,7 +182,7 @@ func cut(s string, n int) string {
 func (e *engine) alive() bool { return e.env.Alive == nil || e.env.Alive() }
 
 // stallWindow is how long after the last NetGame state change the console may go on before a timeout reads as a stall: a state
-// change in the last minute of the console means the game was still moving when the budget ran out.
+// change in the last minute of the console is labelled as a change in that window when the timeout ran out; an older one is a stall.
 const stallWindow = 60 * time.Second
 
 // consoleTime is the game's own timestamp at the start of a console line (2026-11-27T12:42:06.544Z).
@@ -225,11 +226,12 @@ func refusalSince(lines []string, since time.Time) (code, reason string, ok bool
 	return "", "", false
 }
 
-// classifyTimeout says, for a waiting step that ran out of time, whether the service refused the client during the wait
-// (refusalSince, stepStart the wait's start), else whether the game was still changing state (the budget ran out while it loaded)
-// or had stopped (stalled): the last NetGame state change against the last console line, by the game's own
-// timestamps.
-func classifyTimeout(text string, stepStart time.Time) string {
+// classifyTimeout says, for a waiting step s that ran out of time, whether the service refused the client during the wait
+// (refusalSince, stepStart the wait's start), else which timeout ended it (timeoutWho) and either the last NetGame state change
+// was in the last minute of the console (saved: the run's variables, which the step's timeout may name) or the game had stopped
+// (stalled): the last state change against the last console line, by the game's own timestamps. "still loading" is said only for
+// a state whose name says loading.
+func classifyTimeout(text string, stepStart time.Time, s Step, saved map[string]any) string {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if code, reason, ok := refusalSince(lines, stepStart); ok {
 		return fmt.Sprintf("refused by the service: code=%s reason=%s", code, reason)
@@ -239,6 +241,7 @@ func classifyTimeout(text string, stepStart time.Time) string {
 	for i := len(lines) - 1; i >= 0 && !haveLast; i-- {
 		last, haveLast = lineTime(lines[i])
 	}
+	who := timeoutWho(s, saved)
 	for i := len(lines) - 1; i >= 0; i-- {
 		m := stateTo.FindStringSubmatch(lines[i])
 		if m == nil {
@@ -249,11 +252,28 @@ func classifyTimeout(text string, stepStart time.Time) string {
 			return fmt.Sprintf("last state %s; the console carries no timestamps to tell a stall from a slow load", m[1])
 		}
 		if last.Sub(changed) <= stallWindow {
-			return fmt.Sprintf("budget exhausted while still loading (state %s)", m[1])
+			if strings.Contains(m[1], "loading") {
+				return fmt.Sprintf("%s while still loading (state %s)", who, m[1])
+			}
+			return fmt.Sprintf("%s after a state change in the last minute (state %s)", who, m[1])
 		}
 		return fmt.Sprintf("stalled since %s in state %s", changed.UTC().Format(time.RFC3339Nano), m[1])
 	}
 	return "no state change logged"
+}
+
+// timeoutWho names the timeout that ended a waiting step: the run's wait budget when applyWaitBudget gave the step it, else the
+// step's own timeout (the default one when the step names none), with its length in seconds. The length is the timeout the engine
+// waited on: the step's spec with the saved variables substituted, as do substitutes it.
+func timeoutWho(s Step, saved map[string]any) string {
+	seconds := "default"
+	if v, ok := s.Spec["timeout"]; ok {
+		seconds = pyStr(Substitute(v, saved)) + " s"
+	}
+	if s.BudgetTimeout {
+		return fmt.Sprintf("the wait budget (%s) ran out", seconds)
+	}
+	return fmt.Sprintf("the step's own timeout (%s) ran out", seconds)
 }
 
 // summary is the game's last NetGame state and its last warnings and errors after start, for a failure report.

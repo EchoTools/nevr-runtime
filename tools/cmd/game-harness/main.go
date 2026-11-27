@@ -71,12 +71,14 @@ var waitingKinds = map[string]bool{gameharness.KindWaitLog: true, gameharness.Ki
 // applyWaitBudget gives every waiting step that has no timeout key of its own the budget, in whole seconds; a step's own timeout,
 // a null one included, is kept.
 func applyWaitBudget(sc *gameharness.Scenario, budget time.Duration) {
-	for _, st := range sc.Steps {
+	for i := range sc.Steps {
+		st := &sc.Steps[i]
 		if !waitingKinds[st.Kind] {
 			continue
 		}
 		if _, own := st.Spec["timeout"]; !own {
 			st.Spec["timeout"] = int64(budget / time.Second)
+			st.BudgetTimeout = true
 		}
 	}
 }
