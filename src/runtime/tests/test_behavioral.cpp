@@ -3898,6 +3898,12 @@ constexpr uint32_t kBytes = 16;
 constexpr uint32_t kLimit = 64;  // kCdnReadLogLimit in plugin_assets.cpp
 constexpr uint32_t kReads = kLimit + 3;
 constexpr char kNameText[] = "name=0x5c0de00000000012";
+constexpr std::size_t kHexTextBytes = 19;  // "0x" + 16 hex digits + NUL
+std::string HexText(uint64_t value) {
+  char text[kHexTextBytes];
+  std::snprintf(text, sizeof(text), "0x%016llx", static_cast<unsigned long long>(value));
+  return text;
+}
 
 std::unique_ptr<nevr_shadow::Shadow> OneRecordShadow() {
   nevr_shadow::Input input;
@@ -3999,6 +4005,145 @@ TEST_F(PluginResourceSetTest, TheCdnRequestLinesAreBoundedPerProcessAndTheLimitI
   for (uint32_t i = 0; i < kReads; ++i) nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
   EXPECT_EQ(InfoLinesWith("cdn_request name=0x5c0de00000000012"), static_cast<std::size_t>(kLimit));
   EXPECT_EQ(InfoLinesWith("cdn_request log limit reached limit=64; later reads are not logged"), 1u);
+  nevr::assets::ResetCdnForTest();
+}
+
+// #2671, the unit that carries a failed read's explanation past the log bound: the failure line names, for each of the name's two
+// reads, the thread, the pin, the copy that answered, the bytes handed to the game and the answer, from the resolver's record of
+// that name. The record is kept whether or not its cdn_request line was written.
+TEST_F(PluginResourceSetTest, TheFailureLineNamesTheReadsEachIndexLastHad) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
+  const std::string tid = std::to_string(GetCurrentThreadId());
+  const std::string line = nevr::assets::CdnServedFailureLine(
+      "Failed to serialize resource (type: 'CGTextureResource', name: '0x5c0de00000000012')");
+  EXPECT_NE(line.find("index0_thread=" + tid + " index0_pin=stored index0_source=published index0_answer=cdn index0_bytes=16"),
+            std::string::npos)
+      << line;
+  EXPECT_NE(line.find("index1_thread=" + tid + " index1_pin=found index1_source=pinned index1_answer=cdn index1_bytes=16"),
+            std::string::npos)
+      << line;
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, AnIndexThatWasNeverReadIsNamedNone) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);  // index 1 never happens
+  const std::string line = nevr::assets::CdnServedFailureLine(
+      "Failed to serialize resource (type: 'CGTextureResource', name: '0x5c0de00000000012')");
+  EXPECT_NE(line.find("index1_thread=none index1_pin=none index1_source=none index1_answer=none index1_bytes=0"), std::string::npos)
+      << line;
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, ANameWhoseReadsAreAllStockIsNotNamedInTheFailureLine) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);  // nothing published: stock
+  nevr::assets::PublishCdnShadow(shadow.get());
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);  // the stock pair: stock
+  EXPECT_TRUE(nevr::assets::CdnServedFailureLine(
+                  "Failed to serialize resource (type: 'CGTextureResource', name: '0x5c0de00000000012')")
+                  .empty())
+      << "no read of this name was answered from the CDN, so its failure is not the CDN's";
+  nevr::assets::ResetCdnForTest();
+}
+
+// #2877 review F1: one name, two types. A failure line names each index's read with that read's type, so a reader can tell the reads
+// of the failed type from the reads of another type of the same name.
+TEST_F(PluginResourceSetTest, TheFailureLineNamesTheTypeOfEachRead) {
+  using namespace cdn_read_hook_test;
+  constexpr uint64_t kTypeB = 0x5C0DE00000000021ULL;
+  nevr_shadow::Input input;
+  nevr_shadow::Record first;
+  first.type = kType;
+  first.name = kName;
+  first.size = kBytes;
+  first.alignment = 1;
+  nevr_shadow::Record second;
+  second.type = kTypeB;
+  second.name = kName;
+  second.size = kBytes;
+  second.alignment = 1;
+  second.offset_in_chunk = kBytes;  // laid out after the first record, not over it
+  input.records.push_back(first);
+  input.records.push_back(second);
+  input.chunks.push_back(nevr_shadow::Chunk{0, 0, kBytes + kBytes, kBytes + kBytes});
+  input.handles.push_back(1);
+  std::unique_ptr<nevr_shadow::Shadow> shadow;
+  ASSERT_EQ(nevr_shadow::Shadow::Build(input, &shadow), nevr_shadow::Status::kOk);
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);
+  nevr::assets::CallRequestHookForTest(&callers, kTypeB, kName, 1);
+  const std::string tid = std::to_string(GetCurrentThreadId());
+  const std::string line = nevr::assets::CdnServedFailureLine(
+      ("Failed to serialize resource (type: 'CGTextureResource', name: '" + HexText(kName) + "')").c_str());
+  EXPECT_NE(line.find("index0_type=" + HexText(kType) + " index0_thread=" + tid), std::string::npos) << line;
+  EXPECT_NE(line.find("index1_type=" + HexText(kTypeB) + " index1_thread=" + tid), std::string::npos) << line;
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, AStockSecondReadIsNamedStockBesideAServedFirstRead) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  int callers = 0;
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);  // nothing published: index 0 stores a stock pin
+  nevr::assets::PublishCdnShadow(shadow.get());
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);  // the stock pair: index 1 is stock
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);  // a later index 0 stores the published pin, and is served
+  const std::string tid = std::to_string(GetCurrentThreadId());
+  const std::string line = nevr::assets::CdnServedFailureLine(
+      "Failed to serialize resource (type: 'CGTextureResource', name: '0x5c0de00000000012')");
+  EXPECT_NE(line.find("index0_thread=" + tid + " index0_pin=stored index0_source=published index0_answer=cdn index0_bytes=16"),
+            std::string::npos)
+      << line;
+  EXPECT_NE(line.find("index1_thread=" + tid + " index1_pin=found index1_source=pinned index1_answer=stock index1_bytes=0"),
+            std::string::npos)
+      << line;
+  nevr::assets::ResetCdnForTest();
+}
+
+TEST_F(PluginResourceSetTest, TheFailureLineCarriesTheLastReadEvenPastTheLogBound) {
+  using namespace cdn_read_hook_test;
+  auto shadow = OneRecordShadow();
+  nevr::assets::ResetCdnForTest();
+  nevr::assets::SetRequestOriginalForTest(&RecordingRequest);
+  nevr::assets::PublishCdnShadow(shadow.get());
+  ClearTestLogs();
+  int callers = 0;
+  for (uint32_t i = 0; i < kReads; ++i) nevr::assets::CallRequestHookForTest(&callers, kType, kName, 1);
+  // A read past the bound that differs from the rest: index 0 stores a pin. Only a record kept past the bound shows it.
+  nevr::assets::CallRequestHookForTest(&callers, kType, kName, 0);
+  EXPECT_EQ(InfoLinesWith("cdn_request name=0x5c0de00000000012"), static_cast<std::size_t>(kLimit))
+      << "the per-read lines stop at the bound";
+  const std::string tid = std::to_string(GetCurrentThreadId());
+  const std::string line = nevr::assets::CdnServedFailureLine(
+      "Failed to serialize resource (type: 'CGTextureResource', name: '0x5c0de00000000012')");
+  EXPECT_NE(line.find("index0_thread=" + tid + " index0_pin=stored index0_source=published index0_answer=cdn index0_bytes=16"),
+            std::string::npos)
+      << "the failure line has the index-0 read past the bound: " << line;
+  EXPECT_NE(line.find("index1_thread=" + tid + " index1_pin=missing index1_source=published index1_answer=cdn index1_bytes=16"),
+            std::string::npos)
+      << "the failure line still has the last read, past the bound: " << line;
   nevr::assets::ResetCdnForTest();
 }
 
@@ -9495,9 +9640,11 @@ constexpr char kGameSerializeFailure[] =
 constexpr char kGameSerializeFailureOther[] = "Failed to serialize resource (type: 'CGTextureResource', name: 'other_name')";
 constexpr char kGameDdsLoadFailure[] = "Failed for load DDS data for texture 'ui_mnu_news_latest' (E_FAIL)";
 constexpr char kServedFailureLine[] =
-    "[NEVR.CDN] cdn_served_failed name=ui_mnu_news_latest hash=0x4bc2590a55dc5b9e type=CGTextureResource consequence=\"a resource "
-    "this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) with a stock read of the same "
-    "name\"";
+    "[NEVR.CDN] cdn_served_failed name=ui_mnu_news_latest hash=0x4bc2590a55dc5b9e type=CGTextureResource "
+    "index0_type=none index0_thread=none index0_pin=none index0_source=none index0_answer=none index0_bytes=0 "
+    "index1_type=none index1_thread=none index1_pin=none index1_source=none index1_answer=none index1_bytes=0 consequence=\"a name "
+    "this runtime served from the CDN has a resource that failed to create; each index field is the name's last read at that index, "
+    "of the type its type field names, which may not be the failed type\"";
 // Select only compares the pointer it returns; the shadow itself is never read by these tests.
 int g_standIn = 0;
 const nevr_shadow::Shadow* StandIn() { return reinterpret_cast<const nevr_shadow::Shadow*>(&g_standIn); }
@@ -9584,9 +9731,11 @@ TEST(CdnReadLog, AHexNamedFailureIsMatchedByTheSymbolItNamesAndCarriesIt) {
   constexpr char kHexFailure[] =
       "[EVR] Failed to serialize resource (type: 'CGLightMapResource', name: '0x1A6CA7CFC25A4940')";
   constexpr char kHexServedFailureLine[] =
-      "[NEVR.CDN] cdn_served_failed name=0x1A6CA7CFC25A4940 hash=0x1a6ca7cfc25a4940 type=CGLightMapResource consequence=\"a resource "
-      "this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) with a stock read of the same "
-      "name\"";
+      "[NEVR.CDN] cdn_served_failed name=0x1A6CA7CFC25A4940 hash=0x1a6ca7cfc25a4940 type=CGLightMapResource "
+      "index0_type=none index0_thread=none index0_pin=none index0_source=none index0_answer=none index0_bytes=0 "
+      "index1_type=none index1_thread=none index1_pin=none index1_source=none index1_answer=none index1_bytes=0 consequence=\"a name "
+      "this runtime served from the CDN has a resource that failed to create; each index field is the name's last read at that index, "
+      "of the type its type field names, which may not be the failed type\"";
   EXPECT_TRUE(nevr::assets::CdnServedFailureLine(kHexFailure).empty()) << "a name this runtime did not serve is not matched";
   nevr::assets::NoteCdnServed(kHexNamed);
   EXPECT_EQ(nevr::assets::CdnServedFailureLine(kHexFailure), kHexServedFailureLine);

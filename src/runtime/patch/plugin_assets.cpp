@@ -22,7 +22,7 @@
 #include <cstring>
 #include <mutex>
 #include <set>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 
 #include <winsock2.h>
@@ -114,7 +114,7 @@ nevr_cdn::Resolver& CdnResolver() noexcept {
 std::atomic<bool> g_cdnServedSaid{false};
 
 // #2671: the CDN read log and the served-name registry. A read of a CDN-held name is one INFO line, bounded per process by the
-// budget; the failure line for a served name is CdnServedFailureLine's, which builtin_filter.cpp emits. The served names are a set
+// budget; the failure line for a served name is CdnServedFailureLine's, which builtin_filter.cpp emits. The served names are a map
 // under a mutex: a new name allocates once, and a read takes the lock to note or look up its name.
 // The read log is bounded per process: kCdnReadLogLimit lines, then one Info line says the limit was reached. The volume is fixed, so
 // the lines are Info (the logging standard's tie-break: when in doubt, one level higher). DEBUG is off at the default level, so a
@@ -126,10 +126,27 @@ constexpr std::size_t kHexNameLength = 18;  // "0x" + 16 hex digits, the form th
 constexpr std::size_t kHexNamePrefix = 2;
 constexpr unsigned kHexDigitBits = 4;
 constexpr int kHexLetterBase = 10;
-// The names the CDN served in this process. A set: the number of served names is bounded by the records of the published set, so no
-// literal caps it, and each name is noted once.
+// The resolver's record of each texture name in this process: whether the CDN answered a read of it, and the last read at each of its two
+// indexes (index 0 and index 1), so a failure line can name them without a per-read line past the log's bound. A map from name to its
+// record. Its entries are the names of the sets published in this process (a stock read of a name a published set holds makes one
+// too), with a fixed two slots each, so no literal caps it. A slot is per name, not per type: it holds the last read of any type of the
+// name, and says which type that was.
+constexpr std::size_t kReadSlots = 2;
+struct ReadSlot {
+    bool seen = false;
+    uint64_t type = 0;
+    unsigned long thread_id = 0;
+    const char* pin = "none";
+    const char* source = "none";
+    bool stock = false;
+    uint32_t bytes = 0;
+};
+struct ServedName {
+    bool served = false;  // a read of this name was answered from the CDN's set
+    ReadSlot slots[kReadSlots];
+};
 std::mutex g_servedMutex;
-std::unordered_set<uint64_t> g_servedNames;
+std::unordered_map<uint64_t, ServedName> g_servedNames;
 std::atomic<bool> g_cdnReadLimitSaid{false};
 
 CdnReadBudget& CdnReadLogBudget() noexcept {
@@ -160,15 +177,23 @@ bool ParseHexName(const std::string& text, uint64_t* value) noexcept {
     return true;
 }
 
+// Keeps the read as the last one at its index for its name. Only indexes 0 and 1 are kept (a texture's two reads); other indexes
+// are not. Not bounded by the log's budget: the failure line reads these records, and a failed read may be past the budget.
+void RecordReadSlot(uint64_t nameKey, uint64_t index, const CdnReadRecord& record) {
+    if (nameKey == 0 || index >= kReadSlots) return;
+    std::lock_guard<std::mutex> lock(g_servedMutex);
+    ReadSlot& slot = g_servedNames[nameKey].slots[index];
+    slot.seen = true;
+    slot.type = record.type;
+    slot.thread_id = record.thread_id;
+    slot.pin = record.pin;
+    slot.source = record.source;
+    slot.stock = record.stock;
+    slot.bytes = record.bytes;
+}
+
 void NoteCdnRead(uint64_t typeKey, uint64_t nameKey, uint64_t index, const nevr_cdn::SelectReport& report, bool stock,
                  uint32_t bytes, uint64_t ret) {
-    if (!CdnReadLogBudget().Take()) {
-        if (!g_cdnReadLimitSaid.exchange(true, std::memory_order_relaxed)) {
-            Log(EchoVR::LogLevel::Info, "[NEVR.CDN] cdn_request log limit reached limit=%u; later reads are not logged",
-                kCdnReadLogLimit);
-        }
-        return;
-    }
     CdnReadRecord record;
     record.type = typeKey;
     record.name = nameKey;
@@ -180,6 +205,14 @@ void NoteCdnRead(uint64_t typeKey, uint64_t nameKey, uint64_t index, const nevr_
     record.stock = stock;
     record.bytes = bytes;
     record.ret = ret;
+    RecordReadSlot(nameKey, index, record);
+    if (!CdnReadLogBudget().Take()) {
+        if (!g_cdnReadLimitSaid.exchange(true, std::memory_order_relaxed)) {
+            Log(EchoVR::LogLevel::Info, "[NEVR.CDN] cdn_request log limit reached limit=%u; later reads are not logged",
+                kCdnReadLogLimit);
+        }
+        return;
+    }
     Log(EchoVR::LogLevel::Info, "%s", FormatCdnRead(record).c_str());
 }
 
@@ -420,13 +453,14 @@ void PublishCdnShadow(const nevr_shadow::Shadow* shadow) noexcept { CdnResolver(
 void NoteCdnServed(uint64_t name) noexcept {
     if (name == 0) return;
     std::lock_guard<std::mutex> lock(g_servedMutex);
-    g_servedNames.insert(name);
+    g_servedNames[name].served = true;
 }
 
 bool CdnServedName(uint64_t name) noexcept {
     if (name == 0) return false;
     std::lock_guard<std::mutex> lock(g_servedMutex);
-    return g_servedNames.find(name) != g_servedNames.end();
+    const auto found = g_servedNames.find(name);
+    return found != g_servedNames.end() && found->second.served;
 }
 
 const char* CdnPinWord(nevr_cdn::SelectReport::Pin pin) noexcept {
@@ -455,6 +489,26 @@ std::string FormatCdnRead(const CdnReadRecord& record) {
     return line;
 }
 
+// The value as 0x and 16 hex digits: the form the failure line uses for keys and hashes.
+std::string Hex64(uint64_t value) {
+    char text[kHashTextBytes];
+    std::snprintf(text, sizeof(text), "0x%016llx", static_cast<unsigned long long>(value));
+    return text;
+}
+
+// One index's read fields for the failure line: its type key, the thread, the pin, the copy that answered, the answer and the bytes.
+// An index that was never read is named none, with bytes 0.
+std::string SlotFields(std::size_t index, const ReadSlot& slot) {
+    const std::string key = "index" + std::to_string(index) + "_";
+    if (!slot.seen) {
+        return key + "type=none " + key + "thread=none " + key + "pin=none " + key + "source=none " + key + "answer=none " + key +
+               "bytes=0";
+    }
+    return key + "type=" + Hex64(slot.type) + " " + key + "thread=" + std::to_string(slot.thread_id) + " " + key + "pin=" + slot.pin +
+           " " + key + "source=" + slot.source + " " + key + "answer=" + (slot.stock ? "stock" : "cdn") + " " + key + "bytes=" +
+           std::to_string(slot.bytes);
+}
+
 std::string CdnServedFailureLine(const char* game_line) {
     static constexpr char kFailurePrefix[] = "Failed to serialize resource (type: '";
     static constexpr char kNameMarker[] = ", name: '";
@@ -472,13 +526,19 @@ std::string CdnServedFailureLine(const char* game_line) {
     const std::string name(nameBegin, static_cast<std::size_t>(nameEnd - nameBegin));
     uint64_t hash = 0;
     if (!ParseHexName(name, &hash)) hash = EchoVR::CSymbol64Hash(name.c_str());
-    if (!CdnServedName(hash)) return {};
+    ServedName snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_servedMutex);
+        const auto found = g_servedNames.find(hash);
+        if (found == g_servedNames.end() || !found->second.served) return {};
+        snapshot = found->second;
+    }
     const std::string type(typeBegin, static_cast<std::size_t>(typeEnd - typeBegin));
-    char hashText[kHashTextBytes];
-    std::snprintf(hashText, sizeof(hashText), "0x%016llx", static_cast<unsigned long long>(hash));
-    return "[NEVR.CDN] cdn_served_failed name=" + name + " hash=" + hashText + " type=" + type +
-           " consequence=\"a resource this runtime served from the CDN failed to create; compare its cdn_request lines (pin and set) "
-           "with a stock read of the same name\"";
+    const std::string hashText = Hex64(hash);
+    return "[NEVR.CDN] cdn_served_failed name=" + name + " hash=" + hashText + " type=" + type + " " +
+           SlotFields(0, snapshot.slots[0]) + " " + SlotFields(1, snapshot.slots[1]) +
+           " consequence=\"a name this runtime served from the CDN has a resource that failed to create; each index field is the name's "
+           "last read at that index, of the type its type field names, which may not be the failed type\"";
 }
 
 bool EnsureResolverHook() {
