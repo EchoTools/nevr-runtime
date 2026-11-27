@@ -55,11 +55,14 @@ const (
 	gameDirName    = "echovr"
 	dllRel         = "build/mingw-plugin-dev/bin/BugSplat64.dll"
 	runtimeDLLName = "nevr-runtime.dll"
-	// scenarioWaitBudget is the timeout of a waiting step (wait_log, expect_log, state_until) whose scenario gives it none. A match
-	// level takes about 236 s to load on the harness's machine and "to in game" follows about 11 s after the load, so the engine's
-	// own defaults (10 s for expect_log, 15 s for state_until) would fail a
-	// step that waits for in-game, and a wait_log with no timeout would wait as long as the game runs.
-	scenarioWaitBudget = 6 * time.Minute
+	// defaultWaitBudget is -wait-budget's default: the timeout of a waiting step (wait_log, expect_log, state_until) whose scenario
+	// gives it none. A match level takes about 236 s to load on the harness's machine and "to in game" follows about 11 s after the
+	// load, and a run whose client stayed loading the level for a whole 6-minute budget was still loading, so the engine's own
+	// defaults (10 s for expect_log, 15 s for state_until) would fail a step that waits for in-game, and a wait_log with no timeout
+	// would wait as long as the game runs.
+	defaultWaitBudget = 15 * time.Minute
+	// minWaitBudget is the smallest -wait-budget: a step's timeout is whole seconds.
+	minWaitBudget = time.Second
 )
 
 // waitingKinds are the step kinds that read a timeout.
@@ -79,7 +82,7 @@ func applyWaitBudget(sc *gameharness.Scenario, budget time.Duration) {
 }
 
 // loadScenario reads and parses a scenario file and applies the wait budget to it.
-func loadScenario(path string) (gameharness.Scenario, error) {
+func loadScenario(path string, budget time.Duration) (gameharness.Scenario, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return gameharness.Scenario{}, err
@@ -88,7 +91,7 @@ func loadScenario(path string) (gameharness.Scenario, error) {
 	if err != nil {
 		return gameharness.Scenario{}, fmt.Errorf("%s: %w", path, err)
 	}
-	applyWaitBudget(&sc, scenarioWaitBudget)
+	applyWaitBudget(&sc, budget)
 	return sc, nil
 }
 
@@ -114,6 +117,7 @@ type options struct {
 	launcher    string
 	runCopy     []string
 	dll         string
+	waitBudget  time.Duration // the timeout of a scenario step that names none
 	lock        string
 	uid         int
 	runAs       string
@@ -143,6 +147,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.StringVar(&o.lock, "lock", "", "the shared game-run lock (default <work root>/launch-client.lock)")
 	fl.IntVar(&o.uid, "uid", uid, "the uid of the account the game runs as")
 	fl.StringVar(&o.runAs, "run-as", "", "the account the game runs as when it is not this one")
+	fl.DurationVar(&o.waitBudget, "wait-budget", defaultWaitBudget, "the timeout of a scenario step that names none (at least 1s)")
 	if err := fl.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -153,6 +158,9 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 		if v == "" {
 			return options{}, fmt.Errorf("-%s is required", flagName)
 		}
+	}
+	if o.waitBudget < minWaitBudget {
+		return options{}, fmt.Errorf("-wait-budget %s: a step's timeout is whole seconds, so the budget is at least %s", o.waitBudget, minWaitBudget)
 	}
 	if o.display != defaultDisplay {
 		return options{}, fmt.Errorf("-display %s: launch-client.sh sets DISPLAY=%s itself, so a run is on %s only", o.display, defaultDisplay, defaultDisplay)
@@ -340,7 +348,7 @@ func executeWith(args []string, d deps, stdout, stderr io.Writer) int {
 	if err := refuseInstall(o.install, []string{co.main, co.top}); err != nil {
 		return fail(exitUsage, "%v", err)
 	}
-	sc, err := loadScenario(o.scenario)
+	sc, err := loadScenario(o.scenario, o.waitBudget)
 	if err != nil {
 		return fail(exitUsage, "%v", err)
 	}

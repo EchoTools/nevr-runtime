@@ -31,7 +31,10 @@ const (
 	ownTimeout      = 5
 	// minimumBudget is a match level's measured load, 236,612 ms, and the 11 s to in game after it, rounded up.
 	minimumBudget = 6 * time.Minute
-	buildText     = "6.20.0-dev.1+abc 0123456789abcdef0123456789abcdef01234567"
+	// fifteenMinutes is the -wait-budget default; twentyMinutes is a value a run passes.
+	fifteenMinutes = 15 * time.Minute
+	twentyMinutes  = 20 * time.Minute
+	buildText      = "6.20.0-dev.1+abc 0123456789abcdef0123456789abcdef01234567"
 )
 
 func mkfile(t *testing.T, p string) {
@@ -217,6 +220,38 @@ func TestAnInstallThatHoldsTheGameDirectlyIsAcceptedAndOneWithOnlyEchovrUnderItI
 	}
 }
 
+func TestTheWaitBudgetIsFifteenMinutesUnlessTheFlagSaysOtherwise(t *testing.T) {
+	co := tempCheckout(t)
+	wr := func() (string, error) { return filepath.Join(co.top, "wr-fixture"), nil }
+	o, err := parseFlags(required(co), co, wr, testUID, io.Discard)
+	if err != nil || o.waitBudget != fifteenMinutes {
+		t.Fatalf("default %s %v, want %s", o.waitBudget, err, fifteenMinutes)
+	}
+	o, err = parseFlags(append(required(co), "-wait-budget", "20m"), co, wr, testUID, io.Discard)
+	if err != nil || o.waitBudget != twentyMinutes {
+		t.Fatalf("-wait-budget 20m gave %s %v", o.waitBudget, err)
+	}
+	for _, bad := range []string{"0s", "-5m", "500ms", "soon"} {
+		if _, err := parseFlags(append(required(co), "-wait-budget", bad), co, wr, testUID, io.Discard); err == nil {
+			t.Errorf("-wait-budget %s was accepted", bad)
+		}
+	}
+}
+
+func TestTheFlagsBudgetReachesTheStepsWithoutATimeoutOfTheirOwn(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.yaml")
+	if err := os.WriteFile(p, []byte("name: s\nsteps:\n  - name: a\n    wait_log: {pattern: x}\n  - name: b\n    expect_log: {pattern: y, timeout: 5}\n"), testFileMode); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := loadScenario(p, twentyMinutes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc.Steps[0].Spec["timeout"] != int64(twentyMinutes/time.Second) || sc.Steps[1].Spec["timeout"] != int64(ownTimeout) {
+		t.Fatalf("timeouts %v %v", sc.Steps[0].Spec["timeout"], sc.Steps[1].Spec["timeout"])
+	}
+}
+
 func TestPrefixIsOptionalAndStaysEmptyWhenNotGiven(t *testing.T) {
 	co := tempCheckout(t)
 	o, err := parseFlags(required(co), co, func() (string, error) { return filepath.Join(co.top, "wr-fixture"), nil }, testUID, io.Discard)
@@ -379,9 +414,25 @@ func TestTheRunIsGivenTheLoadedScenarioTheSharedLockAndTheRunDirectory(t *testin
 	if code := executeWith(f.args, f.d, &stdout, &stderr); code != exitGreen {
 		t.Fatalf("exit %d stdout %q stderr %q", code, stdout.String(), stderr.String())
 	}
-	if got.Scenario == nil || got.Scenario.Name != "probe" || got.Scenario.Steps[0].Spec["timeout"] != int64(scenarioWaitBudget/time.Second) ||
+	if got.Scenario == nil || got.Scenario.Name != "probe" || got.Scenario.Steps[0].Spec["timeout"] != int64(defaultWaitBudget/time.Second) ||
 		got.LaunchLock != filepath.Join(f.workRoot, "launch-client.lock") || got.RunDir != filepath.Join(f.workRoot, "game-harness/runs/20261127T130405Z-probe") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestTheRunsScenarioCarriesTheWaitBudgetTheFlagGave(t *testing.T) {
+	f := newCommandFixture(t)
+	var got gameharness.Config
+	f.d.execute = func(c gameharness.Config) (gameharness.Result, error) {
+		got = c
+		return gameharness.Result{Verdict: gameharness.VerdictGreen}, os.MkdirAll(c.RunDir, testDirMode)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := executeWith(append(f.args, "-wait-budget", "20m"), f.d, &stdout, &stderr); code != exitGreen {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	if got.Scenario == nil || got.Scenario.Steps[0].Spec["timeout"] != int64(twentyMinutes/time.Second) {
+		t.Fatalf("%+v", got.Scenario)
 	}
 }
 
@@ -403,11 +454,11 @@ func TestAWaitingStepWithoutATimeoutGetsTheBudgetAndOneWithATimeoutKeepsIt(t *te
 	if err := os.WriteFile(p, []byte(src), testFileMode); err != nil {
 		t.Fatal(err)
 	}
-	sc, err := loadScenario(p)
+	sc, err := loadScenario(p, defaultWaitBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	budget := int64(scenarioWaitBudget / time.Second)
+	budget := int64(defaultWaitBudget / time.Second)
 	if budget < int64(minimumBudget/time.Second) {
 		t.Fatalf("the budget %d s is under the %s a match level takes to load and go in game", budget, minimumBudget)
 	}
@@ -415,14 +466,14 @@ func TestAWaitingStepWithoutATimeoutGetsTheBudgetAndOneWithATimeoutKeepsIt(t *te
 	if fmt.Sprint(got) != fmt.Sprint([]any{budget, int64(ownTimeout), budget, nil}) {
 		t.Fatalf("timeouts %v", got)
 	}
-	if _, err := loadScenario(filepath.Join(t.TempDir(), "absent.yaml")); err == nil {
+	if _, err := loadScenario(filepath.Join(t.TempDir(), "absent.yaml"), defaultWaitBudget); err == nil {
 		t.Error("a scenario file that does not exist loaded")
 	}
 	bad := filepath.Join(t.TempDir(), "bad.yaml")
 	if err := os.WriteFile(bad, []byte("name: bad\nsteps:\n  - name: a\n    no_such_kind: {}\n"), testFileMode); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadScenario(bad); err == nil || !strings.Contains(err.Error(), bad) {
+	if _, err := loadScenario(bad, defaultWaitBudget); err == nil || !strings.Contains(err.Error(), bad) {
 		t.Errorf("a scenario that does not parse: %v", err)
 	}
 }

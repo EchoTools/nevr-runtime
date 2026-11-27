@@ -115,6 +115,9 @@ type StepOutcome struct {
 	Result  string  `json:"result"`
 	Seconds float64 `json:"seconds"`
 	Detail  string  `json:"detail,omitempty"`
+	// Classification, for a step that failed because its timeout passed: whether the game was still changing state or had
+	// stalled (classifyTimeout). It is apart from Detail, which is the Python runner's text, byte for byte.
+	Classification string `json:"classification,omitempty"`
 }
 
 // stepFailure is why a step failed.
@@ -130,6 +133,7 @@ type engine struct {
 	endpoint Endpoint
 	mark     int
 	saved    map[string]any
+	timedOut bool // the step that just ran failed because its timeout passed
 }
 
 // RunSteps runs the scenario's steps in order and returns each one's outcome and whether all passed. The first failing step
@@ -153,6 +157,9 @@ func RunSteps(sc Scenario, env StepEnv) ([]StepOutcome, bool) {
 			Seconds: roundSeconds(env.Clock.Now().Sub(start))}
 		if err != nil {
 			o.Result, o.Detail, failed = StepFail, err.Error(), true
+			if e.timedOut {
+				o.Classification = classifyTimeout(env.Console.Text())
+			}
 		}
 		out = append(out, o)
 	}
@@ -172,6 +179,53 @@ func cut(s string, n int) string {
 }
 
 func (e *engine) alive() bool { return e.env.Alive == nil || e.env.Alive() }
+
+// stallWindow is how long after the last NetGame state change the console may go on before a timeout reads as a stall: a state
+// change in the last minute of the console means the game was still moving when the budget ran out.
+const stallWindow = 60 * time.Second
+
+// consoleTime is the game's own timestamp at the start of a console line (2026-11-27T12:42:06.544Z).
+var consoleTime = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)`)
+
+// stateTo is the state a NetGame switching state line goes to.
+var stateTo = regexp.MustCompile(`NetGame switching state \(from [^)]*, to ([^)]*)\)`)
+
+// lineTime is the timestamp at the start of a console line, if it has one.
+func lineTime(line string) (time.Time, bool) {
+	m := consoleTime.FindStringSubmatch(line)
+	if m == nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339Nano, m[1])
+	return t, err == nil
+}
+
+// classifyTimeout says, for a waiting step that ran out of time, whether the game was still changing state (the budget ran out
+// while it loaded) or had stopped (stalled): the last NetGame state change against the last console line, by the game's own
+// timestamps.
+func classifyTimeout(text string) string {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	var last time.Time
+	haveLast := false
+	for i := len(lines) - 1; i >= 0 && !haveLast; i-- {
+		last, haveLast = lineTime(lines[i])
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		m := stateTo.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		changed, ok := lineTime(lines[i])
+		if !ok || !haveLast {
+			return fmt.Sprintf("last state %s; the console carries no timestamps to tell a stall from a slow load", m[1])
+		}
+		if last.Sub(changed) <= stallWindow {
+			return fmt.Sprintf("budget exhausted while still loading (state %s)", m[1])
+		}
+		return fmt.Sprintf("stalled since %s in state %s", changed.UTC().Format(time.RFC3339Nano), m[1])
+	}
+	return "no state change logged"
+}
 
 // summary is the game's last NetGame state and its last warnings and errors after start, for a failure report.
 func (e *engine) summary(start int) string {
@@ -338,6 +392,7 @@ func (e *engine) waitLog(spec map[string]any) (string, error) {
 		return "", err
 	}
 	if loc == nil {
+		e.timedOut = true
 		return "", stepFail("no line matching /%s/ within %s s; %s", pattern, pyStr(spec["timeout"]), e.summary(0))
 	}
 	return cut(text[loc[0]:loc[1]], detailLimit), nil
@@ -386,6 +441,7 @@ func (e *engine) expectLog(spec map[string]any, diagnose []any) (string, error) 
 		}
 		why += "; instead: " + strings.Join(found, " | ")
 	}
+	e.timedOut = true
 	return "", stepFail("%s; %s", why, e.summary(e.mark))
 }
 
@@ -453,6 +509,7 @@ func (e *engine) stateUntil(spec map[string]any) (string, error) {
 		}
 		e.env.Clock.Sleep(statePollInterval)
 	}
+	e.timedOut = true
 	return "", stepFail("condition not met: %s; %s", detail, e.summary(e.mark))
 }
 

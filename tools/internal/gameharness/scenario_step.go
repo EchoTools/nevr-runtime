@@ -78,6 +78,9 @@ func (r *run) scenario() error {
 	}
 	for _, o := range outcomes {
 		if o.Result == StepFail {
+			if o.Classification != "" {
+				return failf("the scenario step %q failed: %s; %s", o.Name, o.Classification, o.Detail)
+			}
 			return failf("the scenario step %q failed: %s", o.Name, o.Detail)
 		}
 	}
