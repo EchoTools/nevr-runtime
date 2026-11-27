@@ -697,6 +697,28 @@ func TestTheScopeCommandForTheAccountItselfAndForAnotherSessionsSudo(t *testing.
 	}
 }
 
+func TestTheLaunchersWorkRootIsTheRunsAndItsStoreIsThePerRunCopy(t *testing.T) {
+	f := newFixture(t)
+	c := f.cfg.ScopeCommand()
+	line := c.String()
+	root := ""
+	for _, arg := range c.Args {
+		if v, ok := strings.CutPrefix(arg, "NEVR_RUNTIME_WORK_ROOT="); ok {
+			root = v
+		}
+	}
+	if root == "" || strings.Contains(line, " NEVR_WORK_ROOT=") {
+		t.Fatalf("the launcher's work root is not NEVR_RUNTIME_WORK_ROOT alone:\n%s", line)
+	}
+	// tools/lib/game_install.sh creds_store_file: "$NEVR_RUNTIME_WORK_ROOT/creds/$account/.credentials.json"
+	if store := root + "/creds/" + f.cfg.Account + "/.credentials.json"; f.cfg.perRunSignIn() != store {
+		t.Errorf("the per-run copy %s is not the launcher's store %s", f.cfg.perRunSignIn(), store)
+	}
+	if !strings.Contains(line, " --creds "+f.cfg.Account+" ") {
+		t.Errorf("the launcher is not told to use the store: %s", line)
+	}
+}
+
 func TestTheDisplayServerStartsOnlyWhenNoneRuns(t *testing.T) {
 	f := newFixture(t)
 	f.execute()

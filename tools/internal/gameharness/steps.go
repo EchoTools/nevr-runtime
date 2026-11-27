@@ -169,7 +169,10 @@ func (r *run) freshPrefix() error {
 	return nil
 }
 
-// 4. Sign-in in: the saved sign-in copied, mode 0600, into a store that belongs to the run. The saved file is never linked. The
+// 4. Sign-in in: the saved sign-in copied, mode 0600, into a store that belongs to the run: perRunSignIn,
+// <RunDir>/wr/creds/<account>/.credentials.json, the store launch-client.sh --creds reads (tools/lib/game_install.sh
+// creds_store_file, with the NEVR_RUNTIME_WORK_ROOT=<RunDir>/wr that ScopeCommand passes), checks for 0600 and links into the
+// game's nevr root before the game starts. The saved file is never linked. The
 // saved file may be one its group can read (the owner's secrets file is mode 660, group-shared): the protection is on the copy,
 // which only this account can read; the launcher's own store check (check_stored_sign_in, 0600) is met by the copy.
 func (r *run) signInIn() error {
