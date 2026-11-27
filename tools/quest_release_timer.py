@@ -31,7 +31,7 @@ The variant. Every release also gets an unlisted second APK, nevr-runtime-<tag>-
 from the release's own loader asset and stamped with the variant word `q15t` (docs/adr/0040 rule 1), which turns the combat area
 on (docs/adr/0046 rule 5), and published beside the main APK. It carries no plugin library: every combat module is the
 sentinel's own. `just release-quest-variant-apk` repacks the store game in the tag's worktree.
-The repack needs an Android NDK (ANDROID_NDK_HOME) and a vcpkg checkout (VCPKG_ROOT, or the pinned one `just configure-android` fetches when it is unset) because the variant_configure step runs
+The repack needs an Android NDK (ANDROID_NDK_HOME) and a vcpkg checkout (VCPKG_ROOT, or NEVR_VCPKG_SOURCE, or the pinned one this run fetches before the main release when neither is set) because the variant_configure step runs
 `just configure-android` (justfile: `configure-android: _build-guard _require-ndk`), whose arm64-android ports of
 src/quest/vcpkg.json hold the nlohmann/json headers the repack's libr15 patcher is built with (the `json_trees` list in
 `android-repack-apk`); it also needs config/public-defaults.env in the checkout the timer runs from. A run that lacks one is
@@ -106,11 +106,18 @@ from release_preflight import commit_of, parse_ls_remote  # noqa: E402 - the pre
 # NEVR_STORE_APK is the store APK the variant is repacked from (`just release-quest-variant-apk`); it is read after the main release
 # is published, so a run without it is refused before that, as for the build inputs below.
 # ANDROID_NDK_HOME is the input of the variant's configure step (`just configure-android`, which the repack's libr15
-# patcher build reads its nlohmann/json headers from): a run without ANDROID_NDK_HOME is refused before the main release is published, not after. VCPKG_ROOT is not an input here:
-# when it is unset, `just configure-android` fetches the pinned vcpkg itself (tools/vcpkg_root.sh, J1771).
+# patcher build reads its nlohmann/json headers from): a run without ANDROID_NDK_HOME is refused before the main release is published, not after. VCPKG_ROOT is not required: when it is
+# unset, the run fetches the pinned vcpkg first (`tools/vcpkg_root.sh --cache`), and refuses before the main release if that fails.
 REQUIRED_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "RELEASE_PUBLIC_BASE",
                 "NEVR_RCLONE_REMOTE", "QUEST_RELEASE_SIGNER_REPO", "NEVR_QUEST_REFERENCE_APK", "NEVR_STORE_APK", "ANDROID_NDK_HOME")
 SECRET_ENV = ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "NEVR_RCLONE_REMOTE")
+
+
+def child_env(env: dict[str, str]) -> dict[str, str]:
+    """What a command the timer starts gets: the environment without the R2 credential and the GitHub token (RELEASING.md)."""
+    return {k: v for k, v in env.items() if k not in SECRET_ENV and k != "GH_TOKEN"}
+
+
 # What a set ANDROID_NDK_HOME / VCPKG_ROOT must hold for the Quest build to find it (src/quest/CMakePresets.json, the justfile's recipes).
 def read_pin_values(path: pathlib.Path) -> dict[str, str]:
     """The KEY=value lines of a pin file (tools/ndk.pin); comments and blank lines are skipped."""
@@ -127,6 +134,7 @@ NDK_RELEASE = NDK_PIN["NDK_RELEASE"]  # r30
 NDK_REVISION = NDK_PIN["NDK_REVISION"]  # the Pkg.Revision the NDK's source.properties must carry
 NDK_FILES = ("build/cmake/android.toolchain.cmake", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm")
 VCPKG_FILE = "scripts/buildsystems/vcpkg.cmake"
+VCPKG_CACHE_TIMEOUT_SECONDS = 1800  # the first fetch clones the whole vcpkg repository; a later one fetches only the pin
 PUBLIC_DEFAULTS = "config/public-defaults.env"  # in the checkout the timer runs from: `just worktree-setup` copies it into the tag's worktree
 VARIANT = "q15t"
 # The arena APK (#2298): the store APK with the release's loader and no combat, listed in the manifest as the kind quest-apk-arena. It goes
@@ -186,6 +194,24 @@ def ndk_revision(ndk: pathlib.Path) -> str | None:
         return None
     found = re.search(r"^Pkg\.Revision[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.MULTILINE)
     return found.group(1) if found else None
+
+
+def vcpkg_cache_problems(env: dict[str, str]) -> list[tuple[str, str]]:
+    """With VCPKG_ROOT and NEVR_VCPKG_SOURCE unset, the variant's configure builds from the pinned vcpkg that tools/vcpkg_root.sh
+    fetches (J1771). This
+    fetches it here, before the main release, so a fetch that fails refuses the run instead of failing the variant after the
+    release is published (debt 7cq). The problem is the script's last line on standard error."""
+    script = repo_path(env) / "tools" / "vcpkg_root.sh"
+    try:
+        done = subprocess.run([str(script), "--cache"], env=child_env(env), capture_output=True, text=True,
+                              timeout=VCPKG_CACHE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [("VCPKG_ROOT", f"VCPKG_ROOT is not set, and the pinned vcpkg could not be fetched ({exc})")]
+    if done.returncode != 0:
+        lines = done.stderr.strip().splitlines()
+        why = lines[-1] if lines else f"exit {done.returncode}"
+        return [("VCPKG_ROOT", f"VCPKG_ROOT is not set, and the pinned vcpkg could not be fetched ({why})")]
+    return []
 
 
 def build_input_problems(env: dict[str, str]) -> list[tuple[str, str]]:
@@ -258,7 +284,7 @@ class Timer:
         self.signer_repo = pathlib.Path(env["QUEST_RELEASE_SIGNER_REPO"])  # REQUIRED_ENV: main() refuses a run without it
         self.work = work_root(env)
         # What every command gets. The R2 credential and the GitHub token are added by the one or two steps that use them.
-        self.child = {k: v for k, v in env.items() if k not in SECRET_ENV and k != "GH_TOKEN"}
+        self.child = child_env(env)
         self.part = "main"  # what a failure now belongs to: the main release, or the variant that follows it
         self.main_done = False  # the tag's history has `main_complete`: only the variant is left, whatever beta lists
 
@@ -820,6 +846,8 @@ def main(argv: list[str], env: dict[str, str], runner: Runner = subprocess_runne
             return 0
         missing = [name for name in REQUIRED_ENV if not env.get(name)]
         invalid = build_input_problems(env)
+        if not env.get("VCPKG_ROOT") and not env.get("NEVR_VCPKG_SOURCE"):  # a set source is the checkout the configure uses
+            invalid = [*invalid, *vcpkg_cache_problems(env)]
         if missing or invalid:
             parts = ([f"set {', '.join(missing)}"] if missing else []) + [sentence for _, sentence in invalid]
             log.event("refused", missing=[*missing, *(name for name, _ in invalid)], part="main")

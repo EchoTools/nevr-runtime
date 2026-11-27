@@ -157,6 +157,23 @@ class VcpkgRootTest(unittest.TestCase):
         self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), self.commit)
         self.assertEqual(git_head(a / "build/vcpkg-root"), self.commit)
 
+    def test_the_cache_mode_prints_the_cache_at_the_pin_and_makes_no_root(self):
+        a = self.checkout("a")
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh"), "--cache"], env=self.fetch_env(), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, f"{self.tmp / 'work/vcpkg-cache/vcpkg'}\n")
+        self.assertEqual(git_head(self.tmp / "work/vcpkg-cache/vcpkg"), self.commit)
+        self.assertFalse((a / "build").exists())
+
+    def test_the_cache_mode_fails_with_the_fetch_message_and_prints_nothing_when_the_repository_is_missing(self):
+        a = self.checkout("a")
+        r = subprocess.run([str(a / "tools/vcpkg_root.sh"), "--cache"],
+                           env=self.fetch_env(NEVR_VCPKG_URL=str(self.tmp / "no-such-repo")), capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cannot fetch vcpkg", r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertFalse((a / "build").exists())
+
     def test_a_run_waits_while_another_holds_the_cache_lock(self):
         a = self.checkout("a")
         cache_dir = self.tmp / "work/vcpkg-cache"

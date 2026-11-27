@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import quest_release_timer as timer  # noqa: E402
 
 TAG = "v5.17.0"
+SCRIPT_MODE = 0o755  # the stub tools/vcpkg_root.sh the fake checkout runs is executable
 SECRETS = {
     "R2_ENDPOINT": "https://sentinel-endpoint.invalid",
     "R2_BUCKET": "sentinel-bucket",
@@ -223,6 +224,11 @@ class TimerCase(unittest.TestCase):
             path = self.root / directory / file
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("")
+        stub = self.root / "repo" / "tools" / "vcpkg_root.sh"  # the preflight's fetch (`--cache`): a stand-in, fetching nothing
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text('#!/bin/sh\nif [ -n "$FAKE_VCPKG_ENV_OUT" ]; then env > "$FAKE_VCPKG_ENV_OUT"; fi\n'
+                        'if [ -n "$FAKE_VCPKG_FETCH_FAILS" ]; then echo "vcpkg_root: cannot fetch vcpkg for the test" >&2; exit 1; fi\necho "$0"\n')
+        stub.chmod(SCRIPT_MODE)
         (self.root / "store.apk").write_bytes(b"store apk")  # NEVR_STORE_APK: the variant recipe repacks it (a file, not a directory)
         (self.root / "ndk" / "source.properties").write_text(NDK_PROPERTIES)
         self.log = self.root / "state" / "nevr-runtime" / "quest-release-timer.jsonl"
@@ -236,6 +242,7 @@ class TimerCase(unittest.TestCase):
         exclude.parent.mkdir(parents=True, exist_ok=True)
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("/config/public-defaults.env\n")
+            handle.write("/tools/vcpkg_root.sh\n")  # the preflight's stand-in (setUp): an untracked file would dirty the checkout
 
     def run_timer(self, fake: Fake, *args: str, env: dict | None = None) -> int:
         """The timer needs `--tag`; a test that names none is about TAG."""
@@ -2615,12 +2622,51 @@ class BuildInputs(TimerCase):
                 self.assertIn(f"refused: set {name}", stderr)
                 self.assertEqual((record["missing"], record["part"]), ([name], "main"))
 
-    def test_an_unset_vcpkg_root_is_not_refused_the_configure_resolves_it(self) -> None:
+    def test_an_unset_vcpkg_root_is_fetched_before_the_main_release_and_the_run_proceeds(self) -> None:
         self.log.unlink(missing_ok=True)
         fake = Fake(self.root)
         env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
         self.assertEqual(self.run_timer(fake, env=env), 0)
         self.assertIn("variant_build", fake.steps())
+
+    def test_the_preflight_fetch_gets_no_release_credential_or_token(self) -> None:
+        # RELEASING.md: only the publish steps get the R2 credential and the GitHub token; the fetch is not one of them.
+        self.log.unlink(missing_ok=True)
+        out = self.root / "fetch-env.txt"
+        env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
+        env.update({"GH_TOKEN": TOKEN, "FAKE_VCPKG_ENV_OUT": str(out)})
+        self.assertEqual(self.run_timer(Fake(self.root), env=env), 0)
+        names = {line.split("=", 1)[0] for line in out.read_text().splitlines()}
+        self.assertIn("FAKE_VCPKG_ENV_OUT", names, "the stand-in ran and wrote its environment")
+        for secret in (*timer.SECRET_ENV, "GH_TOKEN"):
+            self.assertNotIn(secret, names, f"the fetch was given {secret}")
+
+    def test_a_set_vcpkg_root_is_used_as_it_is_and_no_fetch_is_made(self) -> None:
+        # debt 7cq: the preflight fetches only when VCPKG_ROOT is unset; a set one is the checkout the configure uses.
+        self.log.unlink(missing_ok=True)
+        fake = Fake(self.root)
+        self.assertEqual(self.run_timer(fake, env={**self.env, "FAKE_VCPKG_FETCH_FAILS": "1"}), 0)
+        self.assertIn("variant_build", fake.steps())
+
+    def test_a_set_vcpkg_root_source_is_used_as_it_is_and_no_fetch_is_made(self) -> None:
+        # debt 7cq: NEVR_VCPKG_SOURCE names the checkout the configure builds from (tools/vcpkg_root.sh), so no fetch is made for it.
+        self.log.unlink(missing_ok=True)
+        fake = Fake(self.root)
+        env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
+        env.update({"NEVR_VCPKG_SOURCE": str(self.root / "vcpkg"), "FAKE_VCPKG_FETCH_FAILS": "1"})
+        self.assertEqual(self.run_timer(fake, env=env), 0)
+        self.assertIn("variant_build", fake.steps())
+
+    def test_an_unset_vcpkg_root_whose_fetch_fails_is_refused_before_the_main_release(self) -> None:
+        # debt 7cq: the fetch the variant would make after publication runs first, so its failure refuses the run before any step.
+        env = {k: v for k, v in self.env.items() if k != "VCPKG_ROOT"}
+        env["FAKE_VCPKG_FETCH_FAILS"] = "1"
+        stderr, record = self.refused(env)
+        self.assertIn("VCPKG_ROOT", stderr)
+        self.assertIn("could not be fetched", stderr)
+        self.assertIn("cannot fetch vcpkg for the test", stderr)
+        self.assertEqual(record["missing"], ["VCPKG_ROOT"])
+        self.assertEqual(record["part"], "main")
 
     def test_an_empty_build_variable_is_unset(self) -> None:
         stderr, record = self.refused({**self.env, "ANDROID_NDK_HOME": ""})

@@ -76,6 +76,13 @@ pinned_source() {
   printf '%s\n' "$cache"
 }
 
+# --cache: the shared cache at the pin, for a caller that needs only the fetch (the release timer's preflight, debt 7cq).
+# It prints the cache's path, or fails with pinned_source's message; it makes nothing else.
+if [[ "${1:-}" == --cache ]]; then
+  pinned_source "$want" || exit 1
+  exit 0
+fi
+
 if [[ "$have" != "$want" ]]; then
   if [[ -z "$source_root" ]]; then
     source_root=$(pinned_source "$want") || exit 1
