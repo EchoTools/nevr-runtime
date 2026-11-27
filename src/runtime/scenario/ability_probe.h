@@ -2,7 +2,7 @@
 // design's first check). Never in a release build: every line it writes carries [NEVR.SCENARIO], which
 // tools/verify_scenario_control_absent.py refuses in a release DLL.
 //
-// On a server it hooks, read-only, the game's receiver of SR15NetAbilityActivate (CR15NetGame::AbilityActivateCB, echovr.exe
+// On a server it hooks, read-only (a client hooks only the equipment update receiver, see Install), the game's receiver of SR15NetAbilityActivate (CR15NetGame::AbilityActivateCB, echovr.exe
 // 0x140150f50) and of SR15NetPlayerEquipmentUpdate (ReceivePlayerEquipmentUpdate 0x140d37300), logs what each received
 // and calls the game's function unchanged. For each use it resolves the user handle the way the callback does
 // (NetGame+0x138/+0x13a) and reads that player's equipment record +0x20 (the selected tac mod).
@@ -17,7 +17,8 @@
 
 namespace nevr_ability_probe {
 
-/// Installs the server's read-only hooks (a client installs nothing). Boot, after the game's first original call.
+/// Installs the read-only hooks of this role: on the server AbilityActivateCB and the equipment update, on the client the
+/// equipment update. Boot, after the game's first original call.
 void Install();
 
 /// Client, game thread: sends one SR15NetAbilityActivate {local handle, active} to the authority peer through the game's

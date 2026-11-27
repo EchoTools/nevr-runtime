@@ -984,6 +984,6 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
 
 #ifdef NEVR_SCENARIO_CONTROL
   nevr_scenario_control::Start();  // test builds only (mingw-scenario preset)
-  nevr_ability_probe::Install();   // #2365: test builds only; the server's read-only probe of the stock tac-mod use
+  nevr_ability_probe::Install();   // #2365: test builds only; the read-only probe of the stock tac-mod use (server: two hooks; client: the equipment one)
 #endif
 }
