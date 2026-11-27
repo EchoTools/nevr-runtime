@@ -2,10 +2,12 @@ package gameharness
 
 import "fmt"
 
-// The invite join (a scenario's `join: invite`): before the scenario's own steps, the client makes an invite through the
-// service, reads the code from the service's answer, resolves it, and waits for the service to grant the join: the steps of a
-// measured join that reached in game (join_test.go's fixtures name the runs). The steps are made here, not read from a
-// scenario file, so the files the Python runner reads stay as they are.
+// The invite join (a scenario's `join: invite`): before the scenario's own steps, the client waits until it has logged in,
+// makes an invite through the service, reads the code from the service's answer, resolves it, and waits for the service to
+// grant the join: the steps of a measured join that reached in game (join_test.go's fixtures name the runs). The create is
+// sent only after the logged-in line: run 20261127T150834Z-invite-join sent it before that line and was answered 503, and
+// the measured join 20261127T101723Z-rel-windowed-join sent it after the line and was answered 200. The steps are made here,
+// not read from a scenario file, so the files the Python runner reads stay as they are.
 
 // The invite create's arguments, those of that join.
 const (
@@ -19,9 +21,12 @@ const (
 const (
 	// KindInviteCode is the join's own step kind: it asks the control endpoint for the invite answers and keeps the create's
 	// code. It is not a kind a scenario file may use.
-	KindInviteCode  = "invite_code"
-	inviteCodeVar   = "invite_code"
-	joinGrantedStep = "the service granted the join"
+	KindInviteCode   = "invite_code"
+	inviteCodeVar    = "invite_code"
+	joinGrantedStep  = "the service granted the join"
+	joinLoggedInStep = "the client is logged in"
+	// joinLoggedInPattern is the game's line once the client logged in (NetGame's state change, from logging in to logged in).
+	joinLoggedInPattern = `NetGame switching state \(from logging in, to logged in\)`
 )
 
 // JoinSteps are the steps of an invite join, in order.
@@ -29,6 +34,7 @@ func JoinSteps() []Step {
 	return []Step{
 		{Name: "control endpoint is up", Kind: KindWaitLog,
 			Spec: map[string]any{"pattern": `\[NEVR\.SCENARIO\] control listening on 127\.0\.0\.1:\d+`}},
+		{Name: joinLoggedInStep, Kind: KindWaitLog, Spec: map[string]any{"pattern": joinLoggedInPattern}},
 		{Name: "invite created (fire invite_create)", Kind: KindFire, Spec: map[string]any{
 			"action": "invite_create", "expires": inviteExpires, "experience": inviteExperience, "mode": inviteMode,
 			"map": int64(inviteMap)}},

@@ -16,6 +16,9 @@ const (
 	unavailableAnswerLine = "2026-11-27T13:05:59.108Z warn [NEVR.INVITE] answer op=create status=503 latency_ms=154 result=unavailable\n"
 	// joinedLine is the bridge's line once the join was granted (20261127T101723Z-rel-windowed-join game-log.jsonl).
 	joinedLine = "2026-11-27T10:19:55.215Z info [NEVR.WS] lobby session success conn=2 lobby=2C57345E-BCF0-4857-B180-3349ADA01884 group=C67FA242-31D8-4CB1-937A-AD6763343E21 party_id=none party_size=0 party_leader=no last_request=join last_request_age_ms=202 request_outstanding=yes\n"
+	// loggedInLine is the game's line once the client logged in, before the create that measured join sent
+	// (20261127T101723Z-rel-windowed-join game-log.jsonl).
+	loggedInLine = "2026-11-27T10:18:29.985Z info [EVR] [NETGAME] NetGame switching state (from logging in, to logged in)\n"
 	// joinCode is the code the create answered with (20261127T101723Z-rel-windowed-join control-log.jsonl).
 	joinCode = "WGJ4Z"
 	// unavailableStatus is the 503 answer's status (20261127T130452Z-b1-pm-veilon2 control-log.jsonl).
@@ -48,7 +51,7 @@ func joinedScenario() Scenario {
 }
 
 func TestAnInviteJoinCreatesReadsTheCodeResolvesItAndWaitsForTheGrantBeforeTheScenariosSteps(t *testing.T) {
-	f := newFakeEnv(portLine + createAnswerLine)
+	f := newFakeEnv(portLine + loggedInLine + createAnswerLine)
 	answers := answersReply(okCreateAnswer())
 	// a later answer of another op is not the create's
 	answers["answers"] = append(answers["answers"].([]any), map[string]any{"op": "resolve", "result": "ok", "sent": true, "status": json.Number("200")})
@@ -81,7 +84,7 @@ func TestAnInviteJoinCreatesReadsTheCodeResolvesItAndWaitsForTheGrantBeforeTheSc
 }
 
 func TestAnInviteCreateTheServiceAnswers503IsRedNamingInviteCreateAndThe503(t *testing.T) {
-	f := newFakeEnv(portLine + unavailableAnswerLine)
+	f := newFakeEnv(portLine + loggedInLine + unavailableAnswerLine)
 	f.replies = []map[string]any{postedReply(), answersReply(unavailableCreateAnswer())}
 	out, ok := RunSteps(joinedScenario(), f.env())
 	failed := failedOutcome(out)
@@ -96,8 +99,32 @@ func TestAnInviteCreateTheServiceAnswers503IsRedNamingInviteCreateAndThe503(t *t
 	}
 }
 
+// TestTheInviteCreateIsNotSentBeforeTheClientLoggedIn: run 20261127T150834Z-invite-join sent the create before the client had
+// logged in, and the service answered 503. With no logged-in line the join waits for one and sends no create; the game's exit
+// (the alive flag at the third poll) ends the login step red. The replies are queued so that a create sent without the login
+// step gets its answers and the test reports that create.
+func TestTheInviteCreateIsNotSentBeforeTheClientLoggedIn(t *testing.T) {
+	f := newFakeEnv(portLine)
+	f.replies = []map[string]any{postedReply(), answersReply(okCreateAnswer()), postedReply()}
+	f.onSleep = func(n int) {
+		if n == 3 {
+			f.alive = false
+		}
+	}
+	out, ok := RunSteps(joinedScenario(), f.env())
+	for _, c := range f.sent {
+		if c["action"] == "invite_create" {
+			t.Errorf("the create went out before the client logged in: %v", c)
+		}
+	}
+	failed := failedOutcome(out)
+	if ok || failed == nil || failed.Name != joinLoggedInStep {
+		t.Fatalf("%+v", out)
+	}
+}
+
 func TestAJoinTheServiceRefusesIsRedNamingTheRefusal(t *testing.T) {
-	f := newFakeEnv(portLine + createAnswerLine)
+	f := newFakeEnv(portLine + loggedInLine + createAnswerLine)
 	f.replies = []map[string]any{postedReply(), answersReply(okCreateAnswer()), postedReply()}
 	f.onSleep = func(n int) {
 		if n == 1 {
@@ -118,7 +145,7 @@ func TestInviteAnswersWithNoCreateOrARefusedQueryAreRed(t *testing.T) {
 		"no create answer": {"ok": true, "answers": []any{}},
 		"a refused query":  {"ok": false, "error": "the invite service is off"},
 	} {
-		f := newFakeEnv(portLine + createAnswerLine)
+		f := newFakeEnv(portLine + loggedInLine + createAnswerLine)
 		f.replies = []map[string]any{postedReply(), reply}
 		out, ok := RunSteps(joinedScenario(), f.env())
 		failed := failedOutcome(out)
