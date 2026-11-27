@@ -733,7 +733,7 @@ TEST(session_poll_line_reports_a_server_error_status_and_no_unknown_status_warni
   CHECK(WaitUntil([&] { return s.Get().readiness == Readiness::Ready; }));
   const std::string all = log.All();
   CHECK(all.find("poll #1 http=503 status=pending") != std::string::npos);
-  CHECK(all.find("unknown status") == std::string::npos);
+  CHECK(all.find("does not know") == std::string::npos);
   CHECK(all.find("?code=DEVCODE") != std::string::npos);
   s.Stop();
 }

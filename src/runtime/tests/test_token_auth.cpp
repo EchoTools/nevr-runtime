@@ -867,8 +867,9 @@ TEST(DeviceAuthFlow, NoCodeIsReportedAndAServerShowsNothing) {
 }
 
 // The wait used to be silent while the server answered "pending": a loop that polls and is told pending
-// could not be told from one that does not run (#397).
-TEST(DeviceAuthFlow, EveryPollIsOneInfoLineWithHttpCodeStatusAndTheBody) {
+// could not be told from one that does not run (#397). The line carries no response body (logging
+// standard, Rule 4): an expired answer's body can echo the device code, the poll credential.
+TEST(DeviceAuthFlow, EveryPollIsOneInfoLineWithHttpCodeAndStatusAndNoBody) {
   FakeDeviceAuthFlow fake;
   nevr_token_auth::DevicePollResponse pending =
       nevr_token_auth::ParseDevicePollResponse("{\"status\":\"authorization_pending\"}");
@@ -882,13 +883,77 @@ TEST(DeviceAuthFlow, EveryPollIsOneInfoLineWithHttpCodeStatusAndTheBody) {
   (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
 
   EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info,
-                     "poll #1 http=200 status=pending server_status=\"authorization_pending\" "
-                     "body=\"{\"status\":\"authorization_pending\"}\""));
+                     "poll #1 http=200 status=pending server_status=\"authorization_pending\""));
   EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "poll #2 http=200 status=pending"));
   EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info,
-                     "poll #3 http=200 status=expired server_status=\"expired\" "
-                     "body=\"{\"status\":\"expired\",\"code\":\"" + fake.code + "\"}\""));
-  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "unknown status"));
+                     "poll #3 http=200 status=expired server_status=\"expired\""));
+  // No response body is logged, whatever the status: the expired body above carries the device code.
+  // The check is on the poll lines only: the browser-open line logs its own link by design.
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Info, "body="));
+  for (const auto& entry : fake.logs) {
+    if (entry.second.find("poll #") != std::string::npos) {
+      EXPECT_EQ(entry.second.find(fake.code), std::string::npos) << entry.second;
+    }
+  }
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "does not know"));
+}
+
+// An answer that is not pending logs its HTTP code and its status, never the text the server sent.
+TEST(DeviceAuthFlow, AnErrorAnswerLogsItsStatusNotItsBody) {
+  FakeDeviceAuthFlow fake;
+  nevr_token_auth::DevicePollResponse error = nevr_token_auth::ParseDevicePollResponse("{\"error\":\"server_fault\"}");
+  error.http_code = 500;
+  error.body_prefix = "{\"error\":\"SECRET-ERROR-BODY\"}";
+  nevr_token_auth::DevicePollResponse expired = nevr_token_auth::ParseDevicePollResponse("{\"status\":\"expired\"}");
+  expired.http_code = 200;
+  fake.poll_sequence = {error, expired};
+  (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
+
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "poll #1 http=500 status=error"));
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Info, "SECRET-ERROR-BODY"));
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Info, "body="));
+}
+
+// The server's status word is remote text (logging standard, Rule 4). A word this build does not know is logged by
+// its length only, so no text the server sent reaches the poll line or the warning, and a control character cannot
+// start a second line.
+TEST(DeviceAuthFlow, AnUnknownServerStatusIsLoggedByLengthNotByText) {
+  FakeDeviceAuthFlow fake;
+  const std::string word = "SECRET-STATUS-WORD\nSECOND-LINE";
+  nevr_token_auth::DevicePollResponse odd = nevr_token_auth::ParseDevicePollResponse("{\"status\":\"weird\"}");
+  odd.http_code = 200;
+  odd.server_status = word;
+  nevr_token_auth::DevicePollResponse expired = nevr_token_auth::ParseDevicePollResponse("{\"status\":\"expired\"}");
+  expired.http_code = 200;
+  fake.poll_sequence = {odd, expired};
+  (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
+
+  const std::string length = std::to_string(word.size());
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info,
+                     "poll #1 http=200 status=pending server_status=\"unrecognised\" server_status_len=" + length));
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Warning, "server_status_len=" + length));
+  for (const auto& entry : fake.logs) {
+    EXPECT_EQ(entry.second.find("SECRET-STATUS-WORD"), std::string::npos) << entry.second;
+    EXPECT_EQ(entry.second.find("SECOND-LINE"), std::string::npos) << entry.second;
+  }
+}
+
+// The parser returns an error answer before it reads the status word (device_poll_response.cpp), so an error answer
+// carries none, whatever its body says. The warning says the answer is treated as pending, so it is for a pending
+// answer only: an answered error must not warn, and the word in its body must not reach the log.
+TEST(DeviceAuthFlow, AnAnsweredErrorCarriesNoStatusWordAndDoesNotWarn) {
+  FakeDeviceAuthFlow fake;
+  nevr_token_auth::DevicePollResponse error = nevr_token_auth::ParseDevicePollResponse(
+      "{\"error\":\"server_fault\",\"status\":\"SECRET-STATUS-WORD\"}");
+  error.http_code = 200;
+  nevr_token_auth::DevicePollResponse expired = nevr_token_auth::ParseDevicePollResponse("{\"status\":\"expired\"}");
+  expired.http_code = 200;
+  fake.poll_sequence = {error, expired};
+  (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
+
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "poll #1 http=200 status=error server_status=\"\""));
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "does not know"));
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Info, "SECRET-STATUS-WORD"));
 }
 
 TEST(DeviceAuthFlow, AnUnknownStatusIsAWarningAndStillPending) {
@@ -899,7 +964,8 @@ TEST(DeviceAuthFlow, AnUnknownStatusIsAWarningAndStillPending) {
   nevr_token_auth::DevicePollResponse expired = nevr_token_auth::ParseDevicePollResponse("{\"status\":\"expired\"}");
   fake.poll_sequence = {odd, expired};
   (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
-  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Warning, "poll answered an unknown status \"weird\""));
+  EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Warning,
+                     "poll answered a status this build does not know, \"unrecognised\" server_status_len=5"));
   EXPECT_EQ(fake.poll_calls, 2) << "an unknown status is treated as pending: the loop goes on";
   EXPECT_TRUE(nevr_token_auth::IsKnownPollStatus("authorization_pending"));
   EXPECT_TRUE(nevr_token_auth::IsKnownPollStatus("verified"));
@@ -948,7 +1014,7 @@ TEST(DeviceAuthFlow, ASynthesizedPendingIsNotAnUnknownStatus) {
   fake.poll_sequence = {outage, expired};
   (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
   EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "poll #1 http=503 status=pending"));
-  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "unknown status"));
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "does not know"));
 }
 
 // #404 review: the window can appear after the caller gave up waiting for it, and then nothing closed it.
@@ -970,11 +1036,12 @@ TEST(DeviceAuthFlow, ATransportFailureIsLoggedAsHttpNoneNotSilence) {
   FakeDeviceAuthFlow fake;  // default response: Error, http_code 0
   (void)nevr_token_auth::test_hook::RunDeviceAuthFlow(false, ExistingDeviceAuthState(), fake.Ops());
   EXPECT_TRUE(LogHas(fake, EchoVR::LogLevel::Info, "poll #1 http=none status=error"));
-  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "unknown status")) << "an error is not an unknown status";
+  EXPECT_FALSE(LogHas(fake, EchoVR::LogLevel::Warning, "does not know"))
+      << "an error is not a status this build does not know";
 }
 
-// The poll body is logged as the server sent it for every answer but a verified one (#2927). Control characters become '.'
-// so one body is one line; the cap is the log line's own.
+// The parsed answer keeps its body, capped at the line length and sanitised; no log line writes it (#2927).
+// Control characters become '.' so the kept body is one line.
 TEST(PollBodyPrefix, IsTheBodyAsSentCappedAtTheLineLength) {
   EXPECT_EQ(nevr_token_auth::PollBodyPrefix("{\"code\":\"SECRET-1\",\"status\":\"x\"}"),
             "{\"code\":\"SECRET-1\",\"status\":\"x\"}");

@@ -11,6 +11,13 @@ struct WipeOnExit {
   ~WipeOnExit() { WipeSecret(secret); }
 };
 
+// The server's status word is remote text (logging standard, Rule 4). A word the poll endpoint is known to send,
+// or an empty one, is logged as it is; any other word is logged by its length only.
+std::string LoggedServerStatus(const std::string& status) {
+  if (status.empty() || nevr_token_auth::IsKnownPollStatus(status)) return "\"" + status + "\"";
+  return "\"unrecognised\" server_status_len=" + std::to_string(status.size());
+}
+
 // The loop. `end` is set on every path that follows a code request; it stays empty when the flow could
 // not start at all (an operation missing), which on_end is not told about.
 DeviceFlowResult RunFlow(const DeviceFlowOps& ops, const std::string& login_url, std::optional<FlowEnd>& end) {
@@ -103,18 +110,18 @@ DeviceFlowResult RunFlow(const DeviceFlowOps& ops, const std::string& login_url,
     const nevr_token_auth::DevicePollResponse response = ops.poll(code);
     {
       // One Info line per poll (#397): the wait is otherwise silent, and a loop that polls and is told
-      // "pending" cannot be told from one that does not run. A verified answer's body is never logged (it is the credential).
+      // "pending" cannot be told from one that does not run. No response body is logged (logging standard,
+      // Rule 4): a body can echo the device code, which is the poll credential.
       static const char* const kNames[] = {"pending", "verified", "expired", "error"};
       log(LogLevel::Info,
           "[NEVR.AUTH] poll #" + std::to_string(++pollsSent) + " http=" +
               (response.http_code != 0 ? std::to_string(response.http_code) : std::string("none")) +
-              " status=" + kNames[static_cast<int>(response.status)] + " server_status=\"" +
-              response.server_status + "\" body=\"" +
-              (response.status == nevr_token_auth::DevicePollStatus::Verified ? std::string() : response.body_prefix) + "\"");
+              " status=" + kNames[static_cast<int>(response.status)] + " server_status=" +
+              LoggedServerStatus(response.server_status));
       if (response.status == nevr_token_auth::DevicePollStatus::Pending && response.answered &&
           !nevr_token_auth::IsKnownPollStatus(response.server_status)) {
-        log(LogLevel::Warning, "[NEVR.AUTH] poll answered an unknown status \"" + response.server_status +
-                                   "\"; treating it as pending");
+        log(LogLevel::Warning, "[NEVR.AUTH] poll answered a status this build does not know, " +
+                                   LoggedServerStatus(response.server_status) + "; treating it as pending");
       }
     }
     // The server deletes a verified code when it answers this poll, so a "verified" that arrives
