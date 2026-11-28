@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0035-every-shipped-file-and-reconstruction-traces-to-its-source.md
 audience: all
 areas: [release-packaging, quest-libr15-patch]
-summary: Shipped files are to get a source class in a tracked manifest; reconstructions, an index row (#2011); neither is built.
+summary: Shipped files are to get a source class in a tracked manifest (#2011), reconstructions an index row; neither is built.
 ---
 
 # ADR 0035: every file we ship and every reconstruction we make traces to its source

@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0014-quest-vulkan-extension-window.md
 audience: all
 areas: [render, quest-hooks]
-summary: GOT hooks reorder the device extension list so the names the game requires sit inside the 128 entries it reads.
+summary: If the driver lists over 128, GOT hooks move required device extensions into the part the game reads; unseen on Quest 3.
 ---
 
 # ADR 0014: the device extensions the game requires stay inside the list it reads

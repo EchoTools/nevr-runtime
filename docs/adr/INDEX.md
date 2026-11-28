@@ -8,24 +8,24 @@ One section per area: its description, then each ADR that lists the area in its 
 
 The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the game's call path.
 
-- [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
-- [ADR 0004](0004-quest-verification-regime.md): Quest hook lifecycle and pinned-binary hash tests run offline; the callback, fixture and Bionic tests are not built.
+- [ADR 0003](0003-quest-networking-port.md): Login profile, EVR codec and redirect policy are shared by PC and Quest; PC session routing has its own copy by default.
+- [ADR 0004](0004-quest-verification-regime.md): Mostly unbuilt; lifecycle, redirect-vector and source-parity tests run offline; no fixture, callback or Bionic tests.
 - [ADR 0006](0006-quest-hardware-dump.md): An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
-- [ADR 0007](0007-quest-obb-mount-skip.md): Every Quest launch answers the refused OBB mount at once through GOT hooks, with no feature flag.
+- [ADR 0007](0007-quest-obb-mount-skip.md): GOT hooks answer the refused OBB mount at once on each launch with an OBB file, no flag; not yet seen on a headset.
 - [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot permission request and waits up to 30 s only if storage is needed; not yet seen on a headset.
-- [ADR 0014](0014-quest-vulkan-extension-window.md): GOT hooks reorder the device extension list so the names the game requires sit inside the 128 entries it reads.
-- [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
-- [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when the game's android_main returns.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
+- [ADR 0014](0014-quest-vulkan-extension-window.md): If the driver lists over 128, GOT hooks move required device extensions into the part the game reads; unseen on Quest 3.
+- [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is a config key and in-game control applied by GOT hooks, default stock; unseen on a headset.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
+- [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when it returns; not yet observed on a headset.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to drop libpnsovr; libr15's provider calls would be answered on its side, on libpnsrad.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; plugin hooks are Quest dev-only.
 
 ## quest-libr15-patch
 
 libr15.so patched on the host at build time; the sentinel writes no code page at run time.
 
 - [ADR 0021](0021-quest-libr15-patched-at-build-time.md): libr15.so is proposed to be patched once on the host at build time; at run time the sentinel would write only data.
-- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest; reconstructions, an index row (#2011); neither is built.
+- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest (#2011), reconstructions an index row; neither is built.
 
 ## quest-plugins
 
@@ -38,18 +38,18 @@ The Quest plugin loader, its packaged-plugin manifest, and the plugins built for
 
 The Quest client's connection to the service: config redirect, loopback bridge, token auth and the login request.
 
-- [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
-- [ADR 0004](0004-quest-verification-regime.md): Quest hook lifecycle and pinned-binary hash tests run offline; the callback, fixture and Bionic tests are not built.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
+- [ADR 0003](0003-quest-networking-port.md): Login profile, EVR codec and redirect policy are shared by PC and Quest; PC session routing has its own copy by default.
+- [ADR 0004](0004-quest-verification-regime.md): Mostly unbuilt; lifecycle, redirect-vector and source-parity tests run offline; no fixture, callback or Bionic tests.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to drop libpnsovr; libr15's provider calls would be answered on its side, on libpnsrad.
 
 ## quest-data-step
 
 How the Quest game gets its _data: the OBB skip, the storage permission, the first-run data step, packs in the APK.
 
-- [ADR 0007](0007-quest-obb-mount-skip.md): Every Quest launch answers the refused OBB mount at once through GOT hooks, with no feature flag.
+- [ADR 0007](0007-quest-obb-mount-skip.md): GOT hooks answer the refused OBB mount at once on each launch with an OBB file, no flag; not yet seen on a headset.
 - [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot permission request and waits up to 30 s only if storage is needed; not yet seen on a headset.
 - [ADR 0011](0011-quest-game-data-first-run.md): Superseded by ADR 0013 for who fetches; describes the development build's _data fetch and its floor message.
-- [ADR 0013](0013-quest-game-data-from-the-launcher.md): Players get Quest game data from Echo Launcher; only development builds fetch it, and a release shows a message.
+- [ADR 0013](0013-quest-game-data-from-the-launcher.md): Game data comes from Echo Launcher; only dev builds fetch it; a release requests a message no known presenter draws.
 - [ADR 0029](0029-quest-bundled-content-pack.md): A Quest variant APK is proposed to carry a game-data pack that the first-run data step places, manifest last.
 - [ADR 0042](0042-quest-store-variant-built-from-store-apk-and-obb.md): The Quest store variant is proposed to be built from the store APK and OBB in cached steps checked against pins.
 
@@ -57,10 +57,10 @@ How the Quest game gets its _data: the OBB skip, the storage permission, the fir
 
 Combat on Quest: the modules folded into the runtime, the combat build, the combat core's Quest edge.
 
-- [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code via the hook manager; logic shared with PC in src/combat; off in the arena default build.
-- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
+- [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code via the hook manager, PC-shared logic in src/combat; folded modules are off in arena.
+- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest recipe; combat builds only by name, yet the release's quest-apk is still the reference build.
 - [ADR 0050](0050-combat-message-schema.md): Fifteen typed message ids and their PC registration are built; the Quest edge and the datagram replacement are not.
-- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
+- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.
 
 ## quest-build-variant
 
@@ -70,16 +70,16 @@ Which Quest APK kind and variant a build is, how it is stamped, and how it is bu
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
 - [ADR 0042](0042-quest-store-variant-built-from-store-apk-and-obb.md): The Quest store variant is proposed to be built from the store APK and OBB in cached steps checked against pins.
-- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted to build every Quest APK kind; only its compose and store kinds are built (#2943).
+- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest recipe; combat builds only by name, yet the release's quest-apk is still the reference build.
+- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted for every Quest APK kind; built are its compose and store subcommands and unused specs.
 
 ## quest-maps-cdn
 
 Resources served on Quest from the CDN cache and the maps channel, through the game's own resolver.
 
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
-- [ADR 0048](0048-custom-maps-channel.md): Custom maps come from a CDN as content-addressed pieces under one signed manifest per lobby group.
+- [ADR 0048](0048-custom-maps-channel.md): With maps.base_url set, custom maps come from a CDN as hashed pieces under one signed manifest per lobby group.
 
 ## pc-host-runtime
 
@@ -99,7 +99,7 @@ PC self-update: the runtime stages a verified release, the host swaps it in at t
 
 Signed-only plugins: the Authenticode check of a plugin and of the runtime against the release signer's pins.
 
-- [ADR 0010](0010-signed-plugins-only.md): A run started with -require-signed-plugins loads only plugins signed by the release-signer pipeline.
+- [ADR 0010](0010-signed-plugins-only.md): A -require-signed-plugins run refuses plugins release-signer did not sign, with listed gaps; a default run warns.
 - [ADR 0012](0012-static-install-root.md): The install folder is proposed to hold only static files; runtime, plugins and state go in %LOCALAPPDATA%\nevr\echovr.
 
 ## pc-cdn-content
@@ -107,22 +107,22 @@ Signed-only plugins: the Authenticode check of a plugin and of the runtime again
 Content served on PC: content packs in the nevr root and CDN cargo, kept off release pages.
 
 - [ADR 0005](0005-cosmetics-cdn-format.md): Superseded by ADR 0045; cosmetics were to ship as .evrp packages listed in a JSON manifest on a CDN.
-- [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived content packs are proposed to live on the CDN and in the signed manifest only; the runtime serves one.
+- [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived packs are proposed to live on the CDN and in the signed manifest only; the runtime serves an installed one.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
 
 ## pc-maps
 
 The custom-map channel: signed per-group manifests, content-addressed pieces, and what a client or server mounts.
 
-- [ADR 0048](0048-custom-maps-channel.md): Custom maps come from a CDN as content-addressed pieces under one signed manifest per lobby group.
+- [ADR 0048](0048-custom-maps-channel.md): With maps.base_url set, custom maps come from a CDN as hashed pieces under one signed manifest per lobby group.
 
 ## pc-combat
 
 Combat on PC: the EchoCombat port in the runtime and the combat core shared with Quest.
 
-- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
+- [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest recipe; combat builds only by name, yet the release's quest-apk is still the reference build.
 - [ADR 0050](0050-combat-message-schema.md): Fifteen typed message ids and their PC registration are built; the Quest edge and the datagram replacement are not.
-- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
+- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.
 - [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
 ## pc-game-server
@@ -131,7 +131,7 @@ The dedicated game server: ServerDB registration and its token, and what a serve
 
 - [ADR 0001](0001-serverdb-token-auth.md): A game server registers on the route ChooseServerDbRoute picks, with a token re-acquired for every registration.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
-- [ADR 0048](0048-custom-maps-channel.md): Custom maps come from a CDN as content-addressed pieces under one signed manifest per lobby group.
+- [ADR 0048](0048-custom-maps-channel.md): With maps.base_url set, custom maps come from a CDN as hashed pieces under one signed manifest per lobby group.
 
 ## plugin-sdk
 
@@ -139,49 +139,49 @@ The published plugin and module C ABI, its SDK headers, and the two plugin loade
 
 - [ADR 0019](0019-quest-plugin-loader.md): Quest plugins are proposed as shared objects in the APK, pinned to libr15 build IDs, hooking only through the host.
 - [ADR 0025](0025-quest-autopilot-route.md): A dev-only host input filter on vrapi_GetCurrentInputState is proposed to let the autopilot plugin drive a route.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; plugin hooks are Quest dev-only.
 - [ADR 0043](0043-nevr-is-the-plugin-abi-prefix.md): Nevr is the prefix of the plugin and module C ABI; Nvr stays a deprecated alias that both loaders accept.
 
 ## social
 
 Friends, party, lobby join and invite codes, on PC and Quest.
 
-- [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
+- [ADR 0003](0003-quest-networking-port.md): Login profile, EVR codec and redirect policy are shared by PC and Quest; PC session routing has its own copy by default.
 - [ADR 0017](0017-invite-codes-for-the-create-game-wizard.md): The game service is proposed to issue and resolve invite codes; a runtime hook would carry the wizard's clicks and join.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to drop libpnsovr; libr15's provider calls would be answered on its side, on libpnsrad.
 
 ## render
 
 What the game renders and at what size, on PC and Quest: render configuration, texture quality, device extensions.
 
-- [ADR 0014](0014-quest-vulkan-extension-window.md): GOT hooks reorder the device extension list so the names the game requires sit inside the 128 entries it reads.
-- [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
+- [ADR 0014](0014-quest-vulkan-extension-window.md): If the driver lists over 128, GOT hooks move required device extensions into the part the game reads; unseen on Quest 3.
+- [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is a config key and in-game control applied by GOT hooks, default stock; unseen on a headset.
 - [ADR 0022](0022-render-config-log.md): One render_config line is proposed for the first frame and for each change, recording what PC and Quest render.
 
 ## headset-profiles
 
 Headset identity, the settings each headset gets, workarounds keyed on a condition, controllers by profile.
 
-- [ADR 0031](0031-headset-identity-and-settings-profiles.md): One identity step is proposed to name the headset, and one table of match rules and rows holds each headset's settings.
+- [ADR 0031](0031-headset-identity-and-settings-profiles.md): One identity step and one headset table are proposed; a partial Quest table exists, and PC has no table.
 - [ADR 0032](0032-workarounds-test-the-condition.md): A workaround is proposed to turn on when the condition it fixes is observed, never because the headset's name matches.
-- [ADR 0033](0033-controllers-by-interaction-profile.md): Controller differences are proposed to be handled by OpenXR interaction profile in the VrApi layer, not above it.
+- [ADR 0033](0033-controllers-by-interaction-profile.md): Quest controller fixes are proposed for the VrApi layer by interaction profile; interim fixes above it are KNOWN-WRONG.
 
 ## hook-rules
 
 How a game function is changed on either platform: one hook manager, the hot-path rule, one owner, no socket hooks.
 
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; plugin hooks are Quest dev-only.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
-- [ADR 0038](0038-hot-path-rule.md): A measured call rate per frame decides; a non-hot function is hooked; a hot one gets one full replacement, never a hook.
+- [ADR 0038](0038-hot-path-rule.md): Calls per frame decide; a hot function gets one tested full replacement, a non-hot one a hook unless over 10 us.
 - [ADR 0039](0039-one-owner-per-game-behaviour.md): Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
-- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
+- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.
 
 ## logging
 
 What a run writes about itself on PC and Quest: the structured log, its records, diagnostic dumps, the log upload.
 
 - [ADR 0006](0006-quest-hardware-dump.md): An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
 - [ADR 0022](0022-render-config-log.md): One render_config line is proposed for the first frame and for each change, recording what PC and Quest render.
 - [ADR 0027](0027-structured-logging.md): Log(level, tag, event, fields) is proposed to write one JSON record per line, each field its own key, on PC and Quest.
 - [ADR 0030](0030-player-log-upload.md): A player's tap is proposed to upload the current and previous session logs and show a short code to post.
@@ -198,7 +198,7 @@ Crash capture on PC and Quest: the minidump, the readable crash report and its d
 
 The Luau scripting VM and the host API scripts reach.
 
-- [ADR 0016](0016-luau-for-scripting.md): Luau, interpreter only, with upstream's sandbox and one sandbox thread per script, is the scripting VM.
+- [ADR 0016](0016-luau-for-scripting.md): Luau, interpreter only, with upstream's sandbox and one sandbox thread per script, is the prototype's scripting VM.
 
 ## installer
 
@@ -211,13 +211,13 @@ The core install method: the Rust installer, its C ABI and CLI, and the platform
 
 What a release ships and how: every shipped file traced to its source, packaging checks, signing.
 
-- [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived content packs are proposed to live on the CDN and in the signed manifest only; the runtime serves one.
-- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest; reconstructions, an index row (#2011); neither is built.
+- [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived packs are proposed to live on the CDN and in the signed manifest only; the runtime serves an installed one.
+- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest (#2011), reconstructions an index row; neither is built.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
 - [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
 - [ADR 0053](0053-keystore-passphrase-file.md): The Quest keystore passphrase is a mode-0600 file beside the keystore; NEVR_QUEST_KEYSTORE_PASS remains the fallback.
-- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted to build every Quest APK kind; only its compose and store kinds are built (#2943).
+- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted for every Quest APK kind; built are its compose and store subcommands and unused specs.
 
 ## load-check
 
@@ -236,7 +236,7 @@ Unattended in-game runs: the in-game harness, its scenarios, and the Quest autop
 
 How native code is built: CMake presets and toolchain files, recipes that dispatch, cached host-tool steps.
 
-- [ADR 0041](0041-native-code-is-built-by-cmake.md): Native code is proposed to be compiled and linked by CMake targets from presets and toolchain files; recipes dispatch.
+- [ADR 0041](0041-native-code-is-built-by-cmake.md): Native code is proposed to be built only by CMake presets and toolchain files, with recipes that only dispatch.
 - [ADR 0042](0042-quest-store-variant-built-from-store-apk-and-obb.md): The Quest store variant is proposed to be built from the store APK and OBB in cached steps checked against pins.
 
 ## tooling-go
@@ -257,4 +257,4 @@ Names in the tree: the naming standard and the Nevr prefix of the published ABI.
 How work is recorded: a prediction row written before a run, and a departure written as a debt row.
 
 - [ADR 0036](0036-predict-before-every-headset-run.md): A headset or client run is proposed to be read against a row with H, Predict, Refuted if, Then and Test written first.
-- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
+- [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.

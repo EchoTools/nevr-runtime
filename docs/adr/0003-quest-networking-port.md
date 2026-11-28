@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0003-quest-networking-port.md
 audience: all
 areas: [quest-auth-login, social, quest-hooks]
-summary: Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
+summary: Login profile, EVR codec and redirect policy are shared by PC and Quest; PC session routing has its own copy by default.
 ---
 
 # ADR 0003: Quest networking shares the PCVR protocol core and differs only in adapters

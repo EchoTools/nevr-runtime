@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0020-quest-process-end.md
 audience: all
 areas: [quest-hooks]
-summary: A GOT hook on android_main ends the Quest process with _exit when the game's android_main returns.
+summary: A GOT hook on android_main ends the Quest process with _exit when it returns; not yet observed on a headset.
 ---
 
 # ADR 0020: the Quest process ends when the game's android_main returns

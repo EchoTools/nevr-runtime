@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0013-quest-game-data-from-the-launcher.md
 audience: all
 areas: [quest-data-step]
-summary: Players get Quest game data from Echo Launcher; only development builds fetch it, and a release shows a message.
+summary: Game data comes from Echo Launcher; only dev builds fetch it; a release requests a message no known presenter draws.
 ---
 
 # ADR 0013: Quest game data comes from Echo Launcher; the runtime fetches it in development builds only

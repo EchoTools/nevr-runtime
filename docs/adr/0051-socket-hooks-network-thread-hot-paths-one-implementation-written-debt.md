@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md
 audience: all
 areas: [hook-rules, pc-combat, quest-combat, docs-process]
-summary: No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
+summary: Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.
 ---
 
 # ADR 0051: no socket hooks, no loading on the network thread, hot paths reconstructed, one implementation, departures written as debt

@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0031-headset-identity-and-settings-profiles.md
 audience: all
 areas: [headset-profiles]
-summary: One identity step is proposed to name the headset, and one table of match rules and rows holds each headset's settings.
+summary: One identity step and one headset table are proposed; a partial Quest table exists, and PC has no table.
 ---
 
 # ADR 0031: one step names the headset, and one table holds the settings each headset gets

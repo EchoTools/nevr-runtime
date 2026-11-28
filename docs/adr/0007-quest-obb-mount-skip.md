@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0007-quest-obb-mount-skip.md
 audience: all
 areas: [quest-data-step, quest-hooks]
-summary: Every Quest launch answers the refused OBB mount at once through GOT hooks, with no feature flag.
+summary: GOT hooks answer the refused OBB mount at once on each launch with an OBB file, no flag; not yet seen on a headset.
 ---
 
 # ADR 0007: Quest OBB mount skip

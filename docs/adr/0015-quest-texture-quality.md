@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0015-quest-texture-quality.md
 audience: all
 areas: [render, quest-hooks]
-summary: Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
+summary: Quest texture quality is a config key and in-game control applied by GOT hooks, default stock; unseen on a headset.
 ---
 
 # ADR 0015: Quest texture quality is a config key and an in-game control, applied by GOT hooks

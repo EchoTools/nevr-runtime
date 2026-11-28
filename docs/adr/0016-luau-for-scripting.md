@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0016-luau-for-scripting.md
 audience: all
 areas: [scripting]
-summary: Luau, interpreter only, with upstream's sandbox and one sandbox thread per script, is the scripting VM.
+summary: Luau, interpreter only, with upstream's sandbox and one sandbox thread per script, is the prototype's scripting VM.
 ---
 
 # ADR 0016: Luau is the scripting VM

@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0028-game-derived-packs-on-the-cdn.md
 audience: all
 areas: [pc-cdn-content, release-packaging]
-summary: Game-derived content packs are proposed to live on the CDN and in the signed manifest only; the runtime serves one.
+summary: Game-derived packs are proposed to live on the CDN and in the signed manifest only; the runtime serves an installed one.
 ---
 
 # ADR 0028: game-derived content packs live on the CDN and in the signed manifest, never on a release page; the runtime serves one once it is installed

@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0034-one-hook-manager-per-process.md
 audience: all
 areas: [hook-rules, quest-hooks, plugin-sdk]
-summary: One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
+summary: One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; plugin hooks are Quest dev-only.
 ---
 
 # ADR 0034: one hook manager per process owns every hooked slot, and plugins hook through it

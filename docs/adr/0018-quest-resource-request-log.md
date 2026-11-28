@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0018-quest-resource-request-log.md
 audience: all
 areas: [quest-hooks, logging, quest-maps-cdn]
-summary: A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
+summary: A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
 ---
 
 # ADR 0018: a log of every resource request the Quest game makes

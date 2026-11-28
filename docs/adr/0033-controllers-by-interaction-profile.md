@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0033-controllers-by-interaction-profile.md
 audience: all
 areas: [headset-profiles]
-summary: Controller differences are proposed to be handled by OpenXR interaction profile in the VrApi layer, not above it.
+summary: Quest controller fixes are proposed for the VrApi layer by interaction profile; interim fixes above it are KNOWN-WRONG.
 ---
 
 # ADR 0033: controllers are mapped by OpenXR interaction profile inside the VrApi layer, not by controller model above it

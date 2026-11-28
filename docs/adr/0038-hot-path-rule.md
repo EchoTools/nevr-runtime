@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0038-hot-path-rule.md
 audience: all
 areas: [hook-rules]
-summary: A measured call rate per frame decides; a non-hot function is hooked; a hot one gets one full replacement, never a hook.
+summary: Calls per frame decide; a hot function gets one tested full replacement, a non-hot one a hook unless over 10 us.
 ---
 
 # ADR 0038: a measured cost per frame decides between a hook, a full replacement and a checked byte patch
