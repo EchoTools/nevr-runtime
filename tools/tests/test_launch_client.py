@@ -1168,6 +1168,31 @@ class VerifyServerTest(unittest.TestCase):
         self.assertIn("config              = offline", result.stdout)
         self.assertIn("counts read from    = ", result.stdout)
 
+    def test_a_game_argument_reaches_the_game_command_line(self):
+        # The PC server smoke's port is a stock game argument (-port 8010, nevr-pm 13:34): --game-arg ARG appends it
+        # to echovr.exe's command line after the flag set's own arguments, and the run's context names the arguments.
+        args_file = self.tmp / "wine-args.txt"
+        result = subprocess.run(self.command() + ["--game-arg", "-port", "--game-arg", "8010"],
+                                env=dict(self.env, FAKE_WINE_ARGS=str(args_file)), cwd=self.checkout,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(args_file.read_text().strip().endswith("-server -headless -no-console -port 8010"),
+                        args_file.read_text())
+        context = (self.tmp / "server-runs/run1/context.txt").read_text()
+        self.assertIn("args=-server -headless -no-console -port 8010", context)
+
+    def test_a_game_argument_without_a_value_is_refused(self):
+        result = subprocess.run(self.command() + ["--game-arg"], env=self.env, cwd=self.checkout,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--game-arg needs one game argument", result.stderr)
+
+    def test_an_argument_that_is_not_a_game_argument_is_refused(self):
+        result = subprocess.run(self.command() + ["-port", "8010"], env=self.env, cwd=self.checkout,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("unknown argument: -port", result.stderr)
+
     def test_an_install_config_run_must_log_in(self):
         # With the install's own config.yaml the run is a login run: a log without LOGIN SUCCESS fails (#1308).
         (self.game_root / "echovr/_local/config.yaml").write_text("services: {}\n")

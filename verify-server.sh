@@ -12,7 +12,11 @@
 # delay (CLAUDE.md §Startup Timing: judge nothing before 45s), sends CTRL+C,
 # and prints a summary read back FROM THE FILES.
 #
-#   ./verify-server.sh <run-name> [flag-set] [run-seconds]
+#   ./verify-server.sh <run-name> [flag-set] [run-seconds] [--game-arg ARG]...
+#
+# --game-arg ARG adds one argument to echovr.exe's command line after the flag set's own (repeat it for each).
+# It is how a run sets a stock argument such as -port 8010; the same form as launch-client.sh.
+#   ./verify-server.sh run1 default 600 --game-arg -port --game-arg 8010
 #
 # flag-set:
 #   default    -server -headless -no-console   (byte-identical to launch-server.sh)
@@ -38,7 +42,7 @@
 # and the run looks hung. Read the files after it exits.
 set -uo pipefail
 
-RUN_NAME="${1:?usage: verify-server.sh <run-name> [default|noflag|upnp|notelem|timestep] [seconds]}"
+RUN_NAME="${1:?usage: verify-server.sh <run-name> [default|noflag|upnp|notelem|timestep] [seconds] [--game-arg ARG]...}"
 FLAGSET="${2:-default}"
 RUN_SECONDS="${3:-100}"
 
@@ -72,6 +76,21 @@ case "$FLAGSET" in
   timestep) ARGS=(-server -headless -no-console -fixedtimestep -timestep 120) ;;
   *) echo "unknown flag-set: $FLAGSET (use default, noflag, upnp, notelem or timestep)" >&2; exit 2 ;;
 esac
+
+# Game arguments for this run, after the flag set's own: each `--game-arg ARG` appends ARG to ARGS.
+if [ "$#" -gt 3 ]; then
+  shift 3
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --game-arg)
+        [ "$#" -ge 2 ] || { echo "--game-arg needs one game argument" >&2; exit 2; }
+        ARGS+=("$2")
+        shift 2
+        ;;
+      *) echo "unknown argument: $1 (usage: verify-server.sh <run-name> [flag-set] [seconds] [--game-arg ARG]...)" >&2; exit 2 ;;
+    esac
+  done
+fi
 
 MIN_SECONDS="${NEVR_VERIFY_MIN_SECONDS:-45}"
 POLL_SECONDS="${NEVR_VERIFY_POLL_SECONDS:-5}"
