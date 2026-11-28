@@ -18,14 +18,14 @@ The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when the game's android_main returns.
 - [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
 
 ## quest-libr15-patch
 
 libr15.so patched on the host at build time; the sentinel writes no code page at run time.
 
 - [ADR 0021](0021-quest-libr15-patched-at-build-time.md): libr15.so is proposed to be patched once on the host at build time; at run time the sentinel would write only data.
-- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Every shipped file is in one source class in a tracked manifest, and every reconstruction has an index row.
+- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest; reconstructions, an index row (#2011); neither is built.
 
 ## quest-plugins
 
@@ -59,7 +59,7 @@ Combat on Quest: the modules folded into the runtime, the combat build, the comb
 
 - [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code via the hook manager; logic shared with PC in src/combat; off in the arena default build.
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed message ids and their PC registration are built; the Quest edge and the datagram replacement are not.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 
 ## quest-build-variant
@@ -121,7 +121,7 @@ The custom-map channel: signed per-group manifests, content-addressed pieces, an
 Combat on PC: the EchoCombat port in the runtime and the combat core shared with Quest.
 
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed message ids and their PC registration are built; the Quest edge and the datagram replacement are not.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 - [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
@@ -139,7 +139,7 @@ The published plugin and module C ABI, its SDK headers, and the two plugin loade
 
 - [ADR 0019](0019-quest-plugin-loader.md): Quest plugins are proposed as shared objects in the APK, pinned to libr15 build IDs, hooking only through the host.
 - [ADR 0025](0025-quest-autopilot-route.md): A dev-only host input filter on vrapi_GetCurrentInputState is proposed to let the autopilot plugin drive a route.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
 - [ADR 0043](0043-nevr-is-the-plugin-abi-prefix.md): Nevr is the prefix of the plugin and module C ABI; Nvr stays a deprecated alias that both loaders accept.
 
 ## social
@@ -170,7 +170,7 @@ Headset identity, the settings each headset gets, workarounds keyed on a conditi
 
 How a game function is changed on either platform: one hook manager, the hot-path rule, one owner, no socket hooks.
 
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; some PC hooks go unrecorded, and no plugin service exists.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0038](0038-hot-path-rule.md): A measured call rate per frame decides; a non-hot function is hooked; a hot one gets one full replacement, never a hook.
 - [ADR 0039](0039-one-owner-per-game-behaviour.md): Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
@@ -212,7 +212,7 @@ The core install method: the Rust installer, its C ABI and CLI, and the platform
 What a release ships and how: every shipped file traced to its source, packaging checks, signing.
 
 - [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived content packs are proposed to live on the CDN and in the signed manifest only; the runtime serves one.
-- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Every shipped file is in one source class in a tracked manifest, and every reconstruction has an index row.
+- [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest; reconstructions, an index row (#2011); neither is built.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
 - [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.

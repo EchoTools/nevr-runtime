@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0050-combat-message-schema.md
 audience: all
 areas: [quest-combat, pc-combat]
-summary: Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
+summary: Fifteen typed message ids and their PC registration are built; the Quest edge and the datagram replacement are not.
 ---
 
 # ADR 0050: the combat message schema

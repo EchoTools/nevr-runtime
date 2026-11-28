@@ -11,7 +11,7 @@ summary: One tool, quest-apk, is accepted to build every Quest APK kind; only it
 
 Status: accepted; partly built. Built: `tools/cmd/quest-apk` with two subcommands, `compose` (its inputs and output checked
 against `cmake/pins.cmake` by `tools/internal/questpins`) and `store` (only its OBB checked, against
-`tools/quest_stock_data.pin`, `tools/internal/questkind/store`). Accepted; not built: everything else here, tracked by
+`tools/quest_stock_data.pin`, `tools/internal/questkind/store`). The kind specs for combat, observe, profiling, reference and release are in tools/internal/questapk/spec/ (decision 2), and no subcommand uses them yet. Accepted; not built: everything else here, tracked by
 #2943, including the removal of `compose` (decision 1). Builds on ADR 0040 (variant words), ADR 0047 (arena is the default,
 combat only by name), ADR 0053 (the signing passphrase) and ADR 0035 rule 4 (an outside input is pinned by sha256). ADR
 0049's load check is the second check of decision 5 and is not built here. The PC zip is outside this ADR.
