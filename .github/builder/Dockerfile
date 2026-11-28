@@ -1,6 +1,6 @@
 # The toolchain image the CI jobs (build.yml, vcpkg-cache.yml, defender-scan.yml) run in, so a run
 # does not reinstall it. It holds what those jobs installed per run before: the pacman packages
-# (Arch's MinGW-w64 GCC, the same toolchain development uses), osslsigncode 2.14, buf 1.73.0 and
+# (Arch's MinGW-w64 GCC, the same toolchain development uses), osslsigncode 2.16, buf 1.73.0 and
 # the case-folded libCrypt32.a that the pinned ixwebsocket port links, and a JRE for `keytool`, which
 # tools/tests/test_quest_keystore.py runs to make a throwaway key (#717).
 #
@@ -52,7 +52,7 @@ RUN ln -s libcrypt32.a /usr/x86_64-w64-mingw32/lib/libCrypt32.a
 # osslsigncode is not in Arch's official repositories; build a pinned upstream release so the
 # throwaway-certificate signing test in tools/tests runs instead of skipping.
 RUN set -eux; \
-    git clone --depth 1 --branch 2.14 https://github.com/mtrojnar/osslsigncode.git /tmp/osslsigncode; \
+    git clone --depth 1 --branch 2.16 https://github.com/mtrojnar/osslsigncode.git /tmp/osslsigncode; \
     cmake -S /tmp/osslsigncode -B /tmp/osslsigncode/build -G Ninja -DCMAKE_BUILD_TYPE=Release; \
     cmake --build /tmp/osslsigncode/build; \
     cmake --install /tmp/osslsigncode/build; \
