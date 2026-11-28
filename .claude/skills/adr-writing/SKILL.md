@@ -111,7 +111,6 @@ Making the moved text exact:
 
 ## 5. Size
 
-The size limit is the owner's number and it is not set. Until it is set, nothing is refused.
 The tree's target for an ADR is a page or two.
 
 ## 6. An ADR that forbids the task

@@ -44,8 +44,7 @@ step points to the skill and does not repeat it. Each skill has a Go consumer in
 
 Every agent reads every file in `docs/adr/` whole, to its last line, before doing any work, and again after a context
 compaction. The procedure, and the form an ADR is written in, are the skill `adr-writing`
-(`.claude/skills/adr-writing/SKILL.md`). An ADR over the size limit is refused once the owner sets the limit; until then
-nothing is refused.
+(`.claude/skills/adr-writing/SKILL.md`).
 
 ## How an agent works here
 
