@@ -182,13 +182,11 @@ func TestG4EveryAreaUsedReportsNone(t *testing.T) {
 	}
 }
 
-// tree is a synthetic ADR directory with two ADRs (one in both areas) and files that are not ADRs.
+// tree is a synthetic ADR directory with two ADRs (one in both areas) and its index.
 func tree() fstest.MapFS {
 	return fstest.MapFS{
 		testDir + "/0002-b.md":    {Data: []byte(adrText("0002", "[alpha, beta]", "Second."))},
 		testDir + "/0001-a.md":    {Data: []byte(adrText("0001", "[alpha]", "First."))},
-		testDir + "/README.md":    {Data: []byte("not an ADR\n")},
-		testDir + "/0003_c.md":    {Data: []byte("not an ADR name\n")},
 		testDir + "/" + IndexName: {Data: []byte("old\n")},
 	}
 }
@@ -234,6 +232,29 @@ func TestRenderListsEachADRUnderEachArea(t *testing.T) {
 
 // wantProblems is the count TestGenerateReportsProblemsAndUnusedAreas expects: the missing summary and the unused area.
 const wantProblems = 2
+
+// G2: every file of the directory but INDEX.md is an ADR named NNNN-<slug>.md; any other file is a problem that names it,
+// so a misnamed ADR is never left out of the index unsaid.
+func TestG2MisnamedFilesAreProblems(t *testing.T) {
+	t.Parallel()
+	fsys := tree()
+	misnamed := []string{"0003_c.md", "0055-Bad-Name.md", "README.md"}
+	for _, name := range misnamed {
+		fsys[testDir+"/"+name] = &fstest.MapFile{Data: []byte(adrText("0003", "[alpha]", "S."))}
+	}
+	res, err := Generate(fsys, testDir, testAreas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Problems) != len(misnamed) || res.Text != "" {
+		t.Fatalf("problems %+v text %q, want one per misnamed file and no text", res.Problems, res.Text)
+	}
+	for i, name := range misnamed {
+		if res.Problems[i].Where != name || !strings.Contains(res.Problems[i].Reason, "not an ADR file name") {
+			t.Fatalf("problem %d is %+v, want %s named as not an ADR file name", i, res.Problems[i], name)
+		}
+	}
+}
 
 // Generate refuses to make an index while a G2 or G4 problem stands.
 func TestGenerateReportsProblemsAndUnusedAreas(t *testing.T) {

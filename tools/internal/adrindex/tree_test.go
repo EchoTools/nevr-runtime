@@ -25,7 +25,7 @@ func TestTreeIndexIsGenerated(t *testing.T) {
 	}
 }
 
-// G2 over the tree: every ADR names areas of the vocabulary, carries a summary within the bound, and its title's number is
+// G2 over the tree: every file but INDEX.md is named NNNN-<slug>.md, and every ADR names areas of the vocabulary, carries a summary within the bound, and its title's number is
 // its file's.
 func TestTreeEveryADRHasAreasAndASummary(t *testing.T) {
 	t.Parallel()
@@ -36,8 +36,12 @@ func TestTreeEveryADRHasAreasAndASummary(t *testing.T) {
 	if len(adrs) == 0 {
 		t.Fatalf("no ADR read from %s", adrDir)
 	}
+	misnamed, err := Misnamed(os.DirFS(repoRoot), adrDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var lines []string
-	for _, p := range Check(adrs, Areas) {
+	for _, p := range append(misnamed, Check(adrs, Areas)...) {
 		lines = append(lines, p.Where+": "+p.Reason)
 	}
 	if len(lines) > 0 {

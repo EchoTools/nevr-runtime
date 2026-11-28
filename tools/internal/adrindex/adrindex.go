@@ -13,8 +13,9 @@
 // The guards (each a test of this package):
 //
 //   - G1, Current: docs/adr/INDEX.md is byte for byte the generated text.
-//   - G2, Check: every ADR has a list of areas, each in the vocabulary and named once; a summary that is not empty, is at most
-//     MaxSummaryChars characters and is one YAML plain scalar; and a "# ADR NNNN:" heading whose number is its file's.
+//   - G2, Misnamed and Check: every file of the directory but INDEX.md is named NNNN-<slug>.md; every ADR has a list of
+//     areas, each in the vocabulary and named once; a summary that is not empty, is at most MaxSummaryChars characters and
+//     is one YAML plain scalar; and a "# ADR NNNN:" heading whose number is its file's.
 //   - G4, Unused: every area of the vocabulary is named by at least one ADR.
 //
 // Generate refuses to render while a G2 or G4 problem stands, so the index never lists what the front matter does not say.
@@ -155,6 +156,24 @@ func Load(fsys fs.FS, dir string) ([]ADR, error) {
 	return adrs, nil
 }
 
+// Misnamed returns the problem of each file of dir that is neither IndexName nor named NNNN-<slug>.md (G2): Load does not
+// read such a file, so without this an ADR with a wrong name would be left out of the index with nothing said.
+func Misnamed(fsys fs.FS, dir string) ([]Problem, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []Problem
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == IndexName || fileRe.MatchString(e.Name()) {
+			continue
+		}
+		out = append(out, Problem{Where: e.Name(), Reason: "not an ADR file name: an ADR is NNNN-<slug>.md (lower case, " +
+			"digits and -), and no other file but " + IndexName + " belongs here"})
+	}
+	return out, nil
+}
+
 // Check returns the G2 problems of the ADRs against the vocabulary.
 func Check(adrs []ADR, areas []Area) []Problem {
 	known := map[string]bool{}
@@ -260,7 +279,11 @@ func Generate(fsys fs.FS, dir string, areas []Area) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{ADRs: len(adrs), Problems: Check(adrs, areas)}
+	misnamed, err := Misnamed(fsys, dir)
+	if err != nil {
+		return Result{}, err
+	}
+	res := Result{ADRs: len(adrs), Problems: append(misnamed, Check(adrs, areas)...)}
 	for _, name := range Unused(adrs, areas) {
 		res.Problems = append(res.Problems, Problem{Where: "area " + name, Reason: "no ADR lists it"})
 	}
