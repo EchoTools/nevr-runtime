@@ -239,8 +239,8 @@ func addEntries(add func(string), dir string) {
 	}
 }
 
-// emptyHomeLinks replaces each symbolic link directly under drive_c/users/<user>/ of the prefix whose target leaves the copy by an
-// empty directory, so a run writes into no home. It returns the links it replaced.
+// emptyHomeLinks replaces each symbolic link under drive_c/users/<user>/ of the prefix, at any depth, whose target leaves the copy
+// by an empty directory, so a run writes into no home. It returns the links it replaced.
 func emptyHomeLinks(copyRoot string) ([]string, error) {
 	usersDir := filepath.Join(copyRoot, "echovr", prefixName, "drive_c", "users")
 	users, _ := filepath.Glob(filepath.Join(usersDir, "*"))
@@ -249,32 +249,35 @@ func emptyHomeLinks(copyRoot string) ([]string, error) {
 		if err := resolvesInside(copyRoot, u); err != nil {
 			return replaced, fmt.Errorf("a user folder of the prefix: %w", err)
 		}
-		entries, err := os.ReadDir(u)
-		if err != nil {
-			return replaced, err
-		}
-		for _, e := range entries {
-			p := filepath.Join(u, e.Name())
-			if e.Type()&fs.ModeSymlink == 0 {
-				continue
+		// Every depth, without following a link: a known folder can sit below the profile (Templates is two levels under AppData).
+		walkErr := filepath.WalkDir(u, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.Type()&fs.ModeSymlink == 0 {
+				return nil
 			}
 			target, err := os.Readlink(p)
 			if err != nil {
-				return replaced, err
+				return err
 			}
 			if !filepath.IsAbs(target) {
-				target = filepath.Join(u, target)
+				target = filepath.Join(filepath.Dir(p), target)
 			}
 			if inside(copyRoot, filepath.Clean(target)) {
-				continue
+				return nil
 			}
 			if err := os.Remove(p); err != nil {
-				return replaced, err
+				return err
 			}
 			if err := os.Mkdir(p, dirMode); err != nil {
-				return replaced, err
+				return err
 			}
 			replaced = append(replaced, p)
+			return nil
+		})
+		if walkErr != nil {
+			return replaced, walkErr
 		}
 	}
 	return replaced, nil
