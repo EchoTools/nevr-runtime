@@ -18,7 +18,7 @@ The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
 - [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when it returns; not yet observed on a headset.
 - [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to drop libpnsovr; libr15's provider calls would be answered on its side, on libpnsrad.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC plugins use their own engine; Quest service is dev-only.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; Quest service is dev-only.
 
 ## quest-libr15-patch
 
@@ -139,7 +139,7 @@ The published plugin and module C ABI, its SDK headers, and the two plugin loade
 
 - [ADR 0019](0019-quest-plugin-loader.md): Quest plugins are proposed as shared objects in the APK, pinned to libr15 build IDs, hooking only through the host.
 - [ADR 0025](0025-quest-autopilot-route.md): A dev-only host input filter on vrapi_GetCurrentInputState is proposed to let the autopilot plugin drive a route.
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC plugins use their own engine; Quest service is dev-only.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; Quest service is dev-only.
 - [ADR 0043](0043-nevr-is-the-plugin-abi-prefix.md): Nevr is the prefix of the plugin and module C ABI; Nvr stays a deprecated alias that both loaders accept.
 
 ## social
@@ -170,7 +170,7 @@ Headset identity, the settings each headset gets, workarounds keyed on a conditi
 
 How a game function is changed on either platform: one hook manager, the hot-path rule, one owner, no socket hooks.
 
-- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC plugins use their own engine; Quest service is dev-only.
+- [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; Quest service is dev-only.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0038](0038-hot-path-rule.md): Calls per frame decide; a hot function gets one tested full replacement, a non-hot one a hook unless over 10 us.
 - [ADR 0039](0039-one-owner-per-game-behaviour.md): Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
