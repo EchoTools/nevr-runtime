@@ -107,12 +107,12 @@ type Spec struct {
 	// APK carrying com.readyatdawn.afk). register refuses an empty one, and Check refuses it for a shipped kind.
 	Package string
 	// Label is the launcher label a shipped APK of the kind must carry (read from the same badging): ProductLabel for the
-	// release, observe and profiling kinds. Check refuses another label for a shipped kind that names one; a kind with no
-	// Label is not checked on it.
+	// release, observe, profiling and combat kinds. Check refuses another label for a shipped kind that names one; a kind
+	// with no Label (the reference kind, an Input kind) is not checked on it.
 	Label string
 	// Input marks an APK the repack reads (the reference base), not one it ships: Check skips the stamp and the
-	// observe-shim rules and the package rule for it, because the base carries no stamp and is not the APK the headset
-	// installs. Every shipped kind leaves it false.
+	// observe-shim rules, the package rule and the label rule for it, because the base carries no stamp and is not the
+	// APK the headset installs. Every shipped kind leaves it false.
 	Input bool
 }
 

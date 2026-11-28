@@ -19,7 +19,7 @@ const (
 	pinnedSHA256 = "6e37968da6c170231a05f19714fe19606715c375d7cce4a28680011187e4516c"
 	// pinName is the pin's name (ADR 0054 decision 1).
 	pinName = "REFERENCE_APK"
-	// kindStore is a store APK's bytes, which are not the pinned base.
+	// kindStoreText is a store APK's bytes, which are not the pinned base.
 	kindStoreText = "a store apk is not the reference"
 	// The entry names a kind's APK is built from.
 	kManifest   = "AndroidManifest.xml"

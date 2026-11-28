@@ -888,7 +888,7 @@ func TestCheckRefusesALabelWhoseBadgingCannotBeRead(t *testing.T) {
 	}
 }
 
-// A kind with no Label is not checked on it: release's own tests (baseSpec, the combat kind) name no label.
+// A kind with no Label is not checked on it: baseSpec, which release's own tests build on, names no label.
 func TestCheckSkipsTheLabelForAKindThatNamesNone(t *testing.T) {
 	t.Parallel()
 	if rs := Check(baseSpec(stampCombat), writeLabelledAPK(t, fullEntries(stampCombat), otherLabel)); len(rs) != 0 {
