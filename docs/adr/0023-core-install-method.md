@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0023-core-install-method.md
 audience: all
 areas: [installer]
-summary: Every installer uses one core that verifies the signed manifest, installs what it names and ends in a known state.
+summary: Every installer is proposed to use one core that verifies the signed manifest, installs what it names, and ends known.
 ---
 
 # ADR 0023: the core install method: every installer verifies the signed manifest, installs what it names, and ends in a known state

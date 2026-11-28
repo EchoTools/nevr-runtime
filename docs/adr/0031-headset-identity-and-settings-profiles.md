@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0031-headset-identity-and-settings-profiles.md
 audience: all
 areas: [headset-profiles]
-summary: One identity step names the headset, and one table of match rules and rows holds each headset's settings.
+summary: One identity step is proposed to name the headset, and one table of match rules and rows holds each headset's settings.
 ---
 
 # ADR 0031: one step names the headset, and one table holds the settings each headset gets

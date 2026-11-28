@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0019-quest-plugin-loader.md
 audience: all
 areas: [quest-plugins, plugin-sdk]
-summary: Quest plugins are shared objects packaged in the APK, pinned to libr15 build IDs, hooking only through the host.
+summary: Quest plugins are proposed as shared objects in the APK, pinned to libr15 build IDs, hooking only through the host.
 ---
 
 # ADR 0019: a plugin loader for the Quest build

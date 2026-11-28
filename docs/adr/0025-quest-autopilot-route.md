@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0025-quest-autopilot-route.md
 audience: all
 areas: [quest-plugins, plugin-sdk, harness]
-summary: A dev-only host input filter on vrapi_GetCurrentInputState lets the autopilot plugin drive a scripted route.
+summary: A dev-only host input filter on vrapi_GetCurrentInputState is proposed to let the autopilot plugin drive a route.
 ---
 
 # ADR 0025: a Quest autopilot that drives the local player through a scripted route
