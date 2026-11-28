@@ -14,6 +14,8 @@
 // fail without it: a verifier test that skips is a verifier nobody tested.
 
 #include "runtime/tests/run_log_test_path.h"
+#include "generated/nevr_build_info.h"
+#include "runtime/ext/plugin_pins.h"
 #include "runtime/host/host_identity.h"
 #include "runtime/host/runtime_load.h"
 #include "runtime/host/runtime_rendezvous.h"
@@ -684,6 +686,21 @@ TEST_F(HostRuntimeVerify, ADevBuildLoadsAnUnsignedRuntimeAndSaysSoInTheRecord) {
   EXPECT_EQ(load.value("verify_reason", "").rfind("unsigned", 0), 0u);
   const nlohmann::json versions = Only(outcome, "versions");
   EXPECT_EQ(versions.at("runtime_sha256"), Sha256Hex(ReadBytes(runtime_path_))) << "a loaded runtime is named";
+}
+
+// #2942: with no seam, whether an unsigned runtime loads is the plugin-trust word's decision (nevr_plugin_pins::IsDevBuild),
+// never the build kind's. The test build has kind dev and trust release, so a host that read the build kind here would
+// load the unsigned file.
+TEST_F(HostRuntimeVerify, WithNoSeamAnUnsignedRuntimeLoadsExactlyWhenTheTrustWordIsDev) {
+  nevr_host::SetDevBuildForTest(-1);
+  StageCopy("nevr-runtime.unsigned");
+  const Outcome outcome = Run();
+
+  RecordProperty("kind_dev", nevr_build::kIsDev ? "true" : "false");
+  RecordProperty("trust_dev", nevr_plugin_pins::IsDevBuild() ? "true" : "false");
+  EXPECT_EQ(Only(outcome, "runtime_load").at("outcome"), nevr_plugin_pins::IsDevBuild() ? "loaded" : "runtime_refused")
+      << "kind_dev=" << nevr_build::kIsDev << " trust_dev=" << nevr_plugin_pins::IsDevBuild();
+  EXPECT_EQ(outcome.runtime_mapped, nevr_plugin_pins::IsDevBuild());
 }
 
 // A runtime the host read but could not start carries its version into the stop facts: the zero host context fails the

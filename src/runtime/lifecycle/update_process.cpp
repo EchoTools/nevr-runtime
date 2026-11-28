@@ -12,8 +12,10 @@
 #include "core/logging.h"
 #include "core/nevr_root.h"
 #include "core/update/core_ffi.h"
+#include "generated/nevr_build_info.h"
 #include "runtime/ext/plugin_signature.h"
 #include "runtime/ext/plugin_trust.h"
+#include "runtime/host/build_kind_rules.h"
 #include "runtime/host/file_digest.h"
 #include "runtime/lifecycle/service_config.h"
 #include "runtime/lifecycle/update_fs_win32.h"
@@ -100,7 +102,7 @@ void StartProcessWorker(bool host_can_swap, bool flag_no_update, bool server) {
   static std::atomic_bool s_once{false};
   if (s_once.exchange(true)) return;
   Deps deps;
-  deps.switches.dev_build = nevr_plugin_trust::IsDevBuild();
+  deps.switches.dev_build = nevr_build_kind::UpdateDevSwitch({/*kind_dev=*/nevr_build::kIsDev, /*trust_dev=*/nevr_plugin_trust::IsDevBuild()});
   deps.switches.flag_no_update = flag_no_update;
   const int enabled = NevrCfgUpdateEnabled();
   if (enabled >= 0) deps.switches.config_enabled = enabled != 0;

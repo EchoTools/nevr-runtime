@@ -24,7 +24,7 @@ namespace nevr_update {
 bool ReadRunningRuntime(std::string* version, std::string* sha256, std::string* error);
 
 /// The process's worker, built from the host's capability word (nevr_runtime_abi::HostCanSwap), the command line (`-no-update`),
-/// config.yaml (`update.enabled`, `update.channel`) and the build (nevr_plugin_trust::IsDevBuild). Call once from
+/// config.yaml (`update.enabled`, `update.channel`) and the build kind (nevr_build::kIsDev, build_kind_rules.h). Call once from
 /// RunDeferredRuntimeBootstrap after the command line is parsed.
 void StartProcessWorker(bool host_can_swap, bool flag_no_update, bool server);
 /// The per-frame dispatcher's hook (frame/tick.cpp, DispatchPerFrameWork). A no-op until StartProcessWorker ran.

@@ -1,5 +1,7 @@
 #include "runtime/host/runtime_load.h"
 
+#include "generated/nevr_build_info.h"
+#include "runtime/host/build_kind_rules.h"
 #include "runtime/host/file_digest.h"
 #include "runtime/host/host_identity.h"
 #include "runtime/host/host_json.h"
@@ -81,13 +83,18 @@ const nevr_plugin_signature::Policy& VerifyPolicy() {
   return nevr_plugin_pins::PinnedPolicy();
 }
 
-bool DevBuild() {
+// This build's two words (build_kind_rules.h, #2942): the build kind and the plugin-trust word. The test seam, when set,
+// makes both words its one answer: 0 a release build, 1 a developer's build.
+nevr_build_kind::BuildWords ThisBuildsWords() {
 #if defined(NEVR_HOST_TESTING)
   const int mode = g_dev_build_for_test.load();
-  if (mode >= 0) return mode != 0;
+  if (mode >= 0) return nevr_build_kind::BuildWords{/*kind_dev=*/mode != 0, /*trust_dev=*/mode != 0};
 #endif
-  return nevr_plugin_pins::IsDevBuild();
+  return nevr_build_kind::BuildWords{/*kind_dev=*/nevr_build::kIsDev, /*trust_dev=*/nevr_plugin_pins::IsDevBuild()};
 }
+
+// DecideVerify's dev input: a trust decision, read from the plugin-trust word.
+bool LoadsUnverifiedRuntime() { return nevr_build_kind::LoadsUnverifiedRuntime(ThisBuildsWords()); }
 
 // The verdict is taken in production. The test targets' harnesses (the crash and attach shims) load unsigned fixture
 // runtimes, so a test build verifies only when a test asks it to (SetVerifyRuntimeForTest).
@@ -528,7 +535,7 @@ RuntimePathChoice ResolveRuntimePath(wchar_t* out, std::size_t out_size) noexcep
   ReadEnvironment(L"LOCALAPPDATA", local_app_data, MAX_PATH);
   ReadEnvironment(L"NEVR_ROOT", nevr_root_override, MAX_PATH);
   const wchar_t* override_root = nevr_root_override;
-  bool dev_build = DevBuild();
+  bool dev_build = nevr_build_kind::NevrRootOverrideAllowed(ThisBuildsWords());
 #if defined(NEVR_HOST_TESTING)
   // The seam's directory is an absolute root in a dev build's terms, through the same resolver (one straight path, no
   // branch of its own).
@@ -632,12 +639,12 @@ RuntimeLoadResult RuntimeLoader::Load(const NevrHostContext& host, BootstrapDiag
     if (attributes == INVALID_FILE_ATTRIBUTES &&
         (GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND)) {
       load_error = ERROR_FILE_NOT_FOUND;
-      decision = DecideVerify(RuntimeFile::kAbsent, VerifyEnabled(), false, DevBuild());
+      decision = DecideVerify(RuntimeFile::kAbsent, VerifyEnabled(), false, LoadsUnverifiedRuntime());
     } else {
       file = CreateFileW(path_, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                          FILE_ATTRIBUTE_NORMAL, nullptr);
       if (file == INVALID_HANDLE_VALUE) {
-        decision = DecideVerify(RuntimeFile::kUnreadable, VerifyEnabled(), false, DevBuild());
+        decision = DecideVerify(RuntimeFile::kUnreadable, VerifyEnabled(), false, LoadsUnverifiedRuntime());
         verify_reason = "unreadable";
         verify_reason_code = nevr_plugin_signature::Reason::Unreadable;
       } else {
@@ -650,7 +657,7 @@ RuntimeLoadResult RuntimeLoader::Load(const NevrHostContext& host, BootstrapDiag
           verdict_text = verdict.Describe();
           verify_engine_cbsize = verdict.engineCbSize;
         }
-        decision = DecideVerify(RuntimeFile::kReadable, VerifyEnabled(), accepted, DevBuild());
+        decision = DecideVerify(RuntimeFile::kReadable, VerifyEnabled(), accepted, LoadsUnverifiedRuntime());
         if (decision.reason_is_verdict) verify_reason = verdict_text;
         if (!decision.refused) runtime_facts = FactsOf(file, true);
       }

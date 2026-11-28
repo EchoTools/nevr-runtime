@@ -255,6 +255,20 @@ func TestTheQuestRuntimePassesTheDevSourceKeysToTheWiring(t *testing.T) {
 	mustMatch(t, `in\.dev_build = nevr_build::kIsDev;`, entry, "runtime_entry.cpp")
 }
 
+// #2942: the PC policy's dev switch is the build kind (nevr_build::kIsDev), as the Quest's is above, read through the one
+// decision in build_kind_rules.h; the plugin-trust word is passed beside it and is not the switch.
+func TestThePCProcessWorkerTakesTheDevSwitchFromTheBuildKind(t *testing.T) {
+	src := code(t, "src/runtime/lifecycle/update_process.cpp")
+	mustMatch(t, `deps\.switches\.dev_build = nevr_build_kind::UpdateDevSwitch\(\{/\*kind_dev=\*/nevr_build::kIsDev, /\*trust_dev=\*/nevr_plugin_trust::IsDevBuild\(\)\}\);`,
+		read(t, "src/runtime/lifecycle/update_process.cpp"), "update_process.cpp")
+	if n := strings.Count(src, "deps.switches.dev_build ="); n != 1 {
+		t.Errorf("update_process.cpp sets the dev switch %d times, want 1", n)
+	}
+	if !strings.Contains(src, `#include "generated/nevr_build_info.h"`) {
+		t.Error("update_process.cpp: the build kind comes from generated/nevr_build_info.h")
+	}
+}
+
 // ---- the confirmation outlives the off switches ----
 
 func TestOnlyADevBuildAndAHostThatCannotSwapSkipTheConfirmation(t *testing.T) {

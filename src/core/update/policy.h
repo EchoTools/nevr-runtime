@@ -28,7 +28,7 @@ enum class Disabled { kNone, kDevBuild, kNoRoot, kFlag, kConfig, kHostCannotSwap
 const char* DisabledWord(Disabled reason);
 
 struct Switches {
-  bool dev_build = false;                  ///< `NEVR-PLUGIN-TRUST dev` (nevr_plugin_trust::IsDevBuild): a developer's runtime is never replaced ...
+  bool dev_build = false;                  ///< the build kind, nevr_build::kIsDev on both platforms (build_kind_rules.h): a developer's runtime is never replaced ...
   /// ... unless the build also has a usable update source of its own (ResolveSource returned kUsed). Only a dev build ever sets it.
   bool dev_source_override = false;
   bool flag_no_update = false;             ///< `-no-update` on the command line

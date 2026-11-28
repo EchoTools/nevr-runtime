@@ -42,7 +42,7 @@ enum class RuntimeLoadOutcome : std::uint32_t {
 enum class RuntimeRootSource : std::uint8_t {
   kUnresolved,    ///< no root: neither %LOCALAPPDATA% nor an honoured NEVR_ROOT gave one that fits
   kLocalAppData,  ///< %LOCALAPPDATA%\nevr\echovr (nevr_root::Names<wchar_t>::kRoot)
-  kOverride,      ///< NEVR_ROOT, honoured only in the plugin developers' build
+  kOverride,      ///< NEVR_ROOT, honoured only in a development build (the build kind)
 };
 
 /// The word the runtime_load record carries for a root source.
@@ -155,7 +155,8 @@ bool RuntimeFileBeside(const wchar_t* directory) noexcept;
 RuntimePathChoice ResolveRuntimePathFrom(const wchar_t* local_app_data, const wchar_t* nevr_root_override,
                                          bool dev_build, wchar_t* out, std::size_t out_size) noexcept;
 
-/// ResolveRuntimePathFrom over this process's %LOCALAPPDATA% and NEVR_ROOT, with the build's own dev flag.
+/// ResolveRuntimePathFrom over this process's %LOCALAPPDATA% and NEVR_ROOT, with `dev_build` the build kind
+/// (nevr_build::kIsDev, build_kind_rules.h NevrRootOverrideAllowed), not the plugin-trust word.
 RuntimePathChoice ResolveRuntimePath(wchar_t* out, std::size_t out_size) noexcept;
 
 // Pure decision core: map raw load/validate/init facts to an outcome. No Win32
@@ -186,7 +187,8 @@ void SetVerifyRuntimeForTest(bool enabled) noexcept;
 // Test seam: the policy the verdict is taken against, instead of nevr_plugin_pins::PinnedPolicy() (the pinned Microsoft
 // root), so a harness can verify files signed by a throwaway PKI. Null: the pins. The policy must outlive the loads.
 void SetVerifyPolicyForTest(const nevr_plugin_signature::Policy* policy) noexcept;
-// Test seam: -1 the build's own (nevr_plugin_pins::IsDevBuild), 0 a release build, 1 the plugin developers' build.
+// Test seam: -1 the build's own words (nevr_build::kIsDev and nevr_plugin_pins::IsDevBuild), 0 a release build, 1 a
+// developer's build; 0 and 1 set the build kind and the plugin-trust word alike (build_kind_rules.h).
 void SetDevBuildForTest(int mode) noexcept;
 // Test seam: called once with the path just before the load, while the verified file is still held.
 void SetBeforeLoadHookForTest(void (*hook)(const wchar_t* path)) noexcept;

@@ -7,7 +7,9 @@
 #include "runtime/host/runtime_load.h"
 
 #include "core/runtime_abi.h"
+#include "generated/nevr_build_info.h"
 #include "runtime/host/bootstrap_diagnostics.h"
+#include "runtime/host/build_kind_rules.h"
 #include "runtime/host/host_identity.h"
 #include "runtime/ext/plugin_pins.h"
 #include "runtime/host/loader_lock.h"
@@ -377,6 +379,55 @@ TEST(HostRuntimeLoad, TheProductionResolverReadsLocalAppDataAndNevrRoot) {
   EXPECT_EQ(release_path, L"C:\\Users\\e\\AppData\\Local\\nevr\\echovr\\nevr-runtime.dll");
   EXPECT_EQ(dev.source, nevr_host::RuntimeRootSource::kOverride);
   EXPECT_EQ(dev_path, L"E:\\harness\\nevr-runtime.dll");
+}
+
+// #2942: each development-build decision reads one of the build's two words (build_kind_rules.h). A plugin developer's
+// build of a release version (kind release, trust dev) is a release to the update policy and to NEVR_ROOT, and still
+// loads an unverified runtime; a local release-preset build (kind dev, trust release) is the reverse.
+TEST(BuildKindRules, APluginDevelopersBuildOfAReleaseVersionIsAReleaseToTheUpdatePolicyAndToNevrRoot) {
+  constexpr nevr_build_kind::BuildWords words{/*kind_dev=*/false, /*trust_dev=*/true};
+  EXPECT_FALSE(nevr_build_kind::UpdateDevSwitch(words)) << "the update policy reads the build kind, as the Quest does";
+  EXPECT_FALSE(nevr_build_kind::NevrRootOverrideAllowed(words)) << "NEVR_ROOT is a development build's switch";
+  EXPECT_TRUE(nevr_build_kind::LoadsUnverifiedRuntime(words)) << "the trust decision keeps the plugin-trust word";
+}
+
+TEST(BuildKindRules, ADevKindBuildWithTheReleaseTrustWordIsADevBuildToTheUpdatePolicyAndToNevrRoot) {
+  constexpr nevr_build_kind::BuildWords words{/*kind_dev=*/true, /*trust_dev=*/false};
+  EXPECT_TRUE(nevr_build_kind::UpdateDevSwitch(words));
+  EXPECT_TRUE(nevr_build_kind::NevrRootOverrideAllowed(words));
+  EXPECT_FALSE(nevr_build_kind::LoadsUnverifiedRuntime(words)) << "a release trust word never loads an unverified runtime";
+}
+
+TEST(BuildKindRules, WhenTheTwoWordsAgreeEveryDecisionTakesThem) {
+  for (const bool dev : {false, true}) {
+    const nevr_build_kind::BuildWords words{dev, dev};
+    EXPECT_EQ(nevr_build_kind::UpdateDevSwitch(words), dev);
+    EXPECT_EQ(nevr_build_kind::NevrRootOverrideAllowed(words), dev);
+    EXPECT_EQ(nevr_build_kind::LoadsUnverifiedRuntime(words), dev);
+  }
+}
+
+// The production resolver with no seam: NEVR_ROOT is honoured exactly when this build's kind is dev
+// (nevr_build::kIsDev), whatever its plugin-trust word. The test build (mingw-release with BUILD_TESTING, outside CI)
+// has kind dev and trust release, so the two words differ here and the case tells them apart.
+TEST(HostRuntimeLoad, TheProductionResolverHonoursNevrRootByTheBuildKindNotTheTrustWord) {
+  wchar_t saved_local[MAX_PATH] = {};
+  wchar_t saved_root[MAX_PATH] = {};
+  const bool had_local = GetEnvironmentVariableW(L"LOCALAPPDATA", saved_local, MAX_PATH) != 0;
+  const bool had_root = GetEnvironmentVariableW(L"NEVR_ROOT", saved_root, MAX_PATH) != 0;
+  ASSERT_TRUE(SetEnvironmentVariableW(L"LOCALAPPDATA", L"C:\\Users\\e\\AppData\\Local"));
+  ASSERT_TRUE(SetEnvironmentVariableW(L"NEVR_ROOT", L"E:\\harness"));
+  wchar_t path[MAX_PATH] = {};
+  nevr_host::SetDevBuildForTest(-1);
+  const nevr_host::RuntimePathChoice choice = nevr_host::ResolveRuntimePath(path, MAX_PATH);
+  SetEnvironmentVariableW(L"LOCALAPPDATA", had_local ? saved_local : nullptr);
+  SetEnvironmentVariableW(L"NEVR_ROOT", had_root ? saved_root : nullptr);
+
+  RecordProperty("kind_dev", nevr_build::kIsDev ? "true" : "false");
+  RecordProperty("trust_dev", nevr_plugin_pins::IsDevBuild() ? "true" : "false");
+  EXPECT_EQ(choice.source == nevr_host::RuntimeRootSource::kOverride, nevr_build::kIsDev)
+      << "kind_dev=" << nevr_build::kIsDev << " trust_dev=" << nevr_plugin_pins::IsDevBuild();
+  EXPECT_EQ(choice.override_ignored, !nevr_build::kIsDev);
 }
 
 // The buffer arithmetic sizes the name from the file name itself: a buffer of exactly the root plus the name and its NUL
