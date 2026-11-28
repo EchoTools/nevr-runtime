@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0024-pc-self-update.md
 audience: all
 areas: [pc-self-update, pc-host-runtime, installer]
-summary: The PC runtime is proposed to stage a verified release in the nevr root; the host swaps it in and rolls back.
+summary: Proposed, release builds only. The runtime stages a verified release; the host would swap it in and roll back.
 ---
 
 # ADR 0024: PC self-update: the runtime stages a verified release in the nevr root, the host swaps it in at the next launch

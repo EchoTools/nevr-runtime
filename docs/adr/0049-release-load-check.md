@@ -4,12 +4,12 @@ read: whole
 read_via: cat docs/adr/0049-release-load-check.md
 audience: all
 areas: [load-check, release-packaging]
-summary: A release or cargo manifest is refused when a library or script the game will load does not resolve.
+summary: Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
 ---
 
 # ADR 0049: before a release is signed or a manifest is published, every library and script the game will load resolves in what a player has
 
-Status: accepted; nothing built (backlog B006 item 26). The cargo-publish gap (`tools/cmd/cargo-publish` runs no script gate) has no issue yet.
+Status: accepted; rules D3 and D4 are built in tools/internal/loadcheck (D3's literal is in src/quest/combat/script_redirect_literal.h). Not built: tools/cmd/load-check, rules D1, D2 and D5 to D7, the release and cargo-publish calls (backlog B006 item 26). The cargo-publish gap (`tools/cmd/cargo-publish` runs no script gate) has no issue yet.
 
 Two builds carried a load target the player could not resolve: PC 6.18.1 (through its CDN manifest) and a Quest hook-profile build of v6.17.0. The released v6.17.0 Quest APK registers nothing and is not affected.
 

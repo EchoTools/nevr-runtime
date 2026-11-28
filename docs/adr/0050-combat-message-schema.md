@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0050-combat-message-schema.md
 audience: all
 areas: [quest-combat, pc-combat]
-summary: Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
+summary: Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
 ---
 
 # ADR 0050: the combat message schema

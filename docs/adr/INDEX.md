@@ -9,10 +9,10 @@ One section per area: its description, then each ADR that lists the area in its 
 The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the game's call path.
 
 - [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
-- [ADR 0004](0004-quest-verification-regime.md): Quest networking is verified offline against pinned binaries; a headset-only behaviour is never claimed by it.
+- [ADR 0004](0004-quest-verification-regime.md): Quest hook lifecycle and pinned-binary hash tests run offline; the callback, fixture and Bionic tests are not built.
 - [ADR 0006](0006-quest-hardware-dump.md): An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
 - [ADR 0007](0007-quest-obb-mount-skip.md): Every Quest launch answers the refused OBB mount at once through GOT hooks, with no feature flag.
-- [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot storage-permission request itself and waits up to 30 s for the grant.
+- [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot permission request and waits up to 30 s only if storage is needed; not yet seen on a headset.
 - [ADR 0014](0014-quest-vulkan-extension-window.md): GOT hooks reorder the device extension list so the names the game requires sit inside the 128 entries it reads.
 - [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
@@ -39,7 +39,7 @@ The Quest plugin loader, its packaged-plugin manifest, and the plugins built for
 The Quest client's connection to the service: config redirect, loopback bridge, token auth and the login request.
 
 - [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
-- [ADR 0004](0004-quest-verification-regime.md): Quest networking is verified offline against pinned binaries; a headset-only behaviour is never claimed by it.
+- [ADR 0004](0004-quest-verification-regime.md): Quest hook lifecycle and pinned-binary hash tests run offline; the callback, fixture and Bionic tests are not built.
 - [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
 
 ## quest-data-step
@@ -47,7 +47,7 @@ The Quest client's connection to the service: config redirect, loopback bridge, 
 How the Quest game gets its _data: the OBB skip, the storage permission, the first-run data step, packs in the APK.
 
 - [ADR 0007](0007-quest-obb-mount-skip.md): Every Quest launch answers the refused OBB mount at once through GOT hooks, with no feature flag.
-- [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot storage-permission request itself and waits up to 30 s for the grant.
+- [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot permission request and waits up to 30 s only if storage is needed; not yet seen on a headset.
 - [ADR 0011](0011-quest-game-data-first-run.md): Superseded by ADR 0013 for who fetches; describes the development build's _data fetch and its floor message.
 - [ADR 0013](0013-quest-game-data-from-the-launcher.md): Players get Quest game data from Echo Launcher; only development builds fetch it, and a release shows a message.
 - [ADR 0029](0029-quest-bundled-content-pack.md): A Quest variant APK is proposed to carry a game-data pack that the first-run data step places, manifest last.
@@ -57,9 +57,9 @@ How the Quest game gets its _data: the OBB skip, the storage permission, the fir
 
 Combat on Quest: the modules folded into the runtime, the combat build, the combat core's Quest edge.
 
-- [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code installed through the hook manager; the combat plugin is folded into it.
+- [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code via the hook manager; logic shared with PC in src/combat; off in the arena default build.
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 
 ## quest-build-variant
@@ -71,7 +71,7 @@ Which Quest APK kind and variant a build is, how it is stamped, and how it is bu
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
 - [ADR 0042](0042-quest-store-variant-built-from-store-apk-and-obb.md): The Quest store variant is proposed to be built from the store APK and OBB in cached steps checked against pins.
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, tools/cmd/quest-apk, builds every Quest APK kind from pinned inputs with one spec per kind.
+- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted to build every Quest APK kind; only its compose and store kinds are built (#2943).
 
 ## quest-maps-cdn
 
@@ -87,13 +87,13 @@ BugSplat64.dll as the stable host, nevr-runtime.dll as the runtime, their rendez
 
 - [ADR 0008](0008-bugsplat-host-and-nevr-runtime.md): BugSplat64.dll is the stable host and loads nevr-runtime.dll at the game's main wrapper over one versioned C ABI.
 - [ADR 0012](0012-static-install-root.md): The install folder is proposed to hold only static files; runtime, plugins and state go in %LOCALAPPDATA%\nevr\echovr.
-- [ADR 0024](0024-pc-self-update.md): The PC runtime is proposed to stage a verified release in the nevr root; the host swaps it in and rolls back.
+- [ADR 0024](0024-pc-self-update.md): Proposed, release builds only. The runtime stages a verified release; the host would swap it in and roll back.
 
 ## pc-self-update
 
 PC self-update: the runtime stages a verified release, the host swaps it in at the next launch and rolls it back.
 
-- [ADR 0024](0024-pc-self-update.md): The PC runtime is proposed to stage a verified release in the nevr root; the host swaps it in and rolls back.
+- [ADR 0024](0024-pc-self-update.md): Proposed, release builds only. The runtime stages a verified release; the host would swap it in and roll back.
 
 ## pc-plugin-trust
 
@@ -121,7 +121,7 @@ The custom-map channel: signed per-group manifests, content-addressed pieces, an
 Combat on PC: the EchoCombat port in the runtime and the combat core shared with Quest.
 
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages are defined in src/combat/ and replace EchoCombat's datagrams; VeilNet's datagrams still run.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 - [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
@@ -172,7 +172,7 @@ How a game function is changed on either platform: one hook manager, the hot-pat
 
 - [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
-- [ADR 0038](0038-hot-path-rule.md): A measured cost per frame decides between a hook, a full replacement and a checked byte patch.
+- [ADR 0038](0038-hot-path-rule.md): A measured call rate per frame decides; a non-hot function is hooked; a hot one gets one full replacement, never a hook.
 - [ADR 0039](0039-one-owner-per-game-behaviour.md): Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 
@@ -191,7 +191,7 @@ What a run writes about itself on PC and Quest: the structured log, its records,
 
 Crash capture on PC and Quest: the minidump, the readable crash report and its delivery.
 
-- [ADR 0002](0002-crash-report-ingest.md): Crash capture writes a local spool and an uploader delivers it at least once; the spool is not yet built.
+- [ADR 0002](0002-crash-report-ingest.md): Crash spool and deferred uploader are not built; the host and sentinel send the readable report on the next start.
 - [ADR 0008](0008-bugsplat-host-and-nevr-runtime.md): BugSplat64.dll is the stable host and loads nevr-runtime.dll at the game's main wrapper over one versioned C ABI.
 
 ## scripting
@@ -205,7 +205,7 @@ The Luau scripting VM and the host API scripts reach.
 The core install method: the Rust installer, its C ABI and CLI, and the platform installers that call it.
 
 - [ADR 0023](0023-core-install-method.md): Every installer is proposed to use one core that verifies the signed manifest, installs what it names, and ends known.
-- [ADR 0024](0024-pc-self-update.md): The PC runtime is proposed to stage a verified release in the nevr root; the host swaps it in and rolls back.
+- [ADR 0024](0024-pc-self-update.md): Proposed, release builds only. The runtime stages a verified release; the host would swap it in and roll back.
 
 ## release-packaging
 
@@ -215,15 +215,15 @@ What a release ships and how: every shipped file traced to its source, packaging
 - [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Every shipped file is in one source class in a tracked manifest, and every reconstruction has an index row.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
-- [ADR 0049](0049-release-load-check.md): A release or cargo manifest is refused when a library or script the game will load does not resolve.
-- [ADR 0053](0053-keystore-passphrase-file.md): The Quest signing keystore's passphrase is read from a mode-0600 file beside the keystore, not the environment.
-- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, tools/cmd/quest-apk, builds every Quest APK kind from pinned inputs with one spec per kind.
+- [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
+- [ADR 0053](0053-keystore-passphrase-file.md): The Quest keystore passphrase is a mode-0600 file beside the keystore; NEVR_QUEST_KEYSTORE_PASS remains the fallback.
+- [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted to build every Quest APK kind; only its compose and store kinds are built (#2943).
 
 ## load-check
 
 The release check that every library and script the game will load resolves in what a player has.
 
-- [ADR 0049](0049-release-load-check.md): A release or cargo manifest is refused when a library or script the game will load does not resolve.
+- [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
 
 ## harness
 

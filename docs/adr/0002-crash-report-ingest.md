@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0002-crash-report-ingest.md
 audience: all
 areas: [crash-reports]
-summary: Crash capture writes a local spool and an uploader delivers it at least once; the spool is not yet built.
+summary: Crash spool and deferred uploader are not built; the host and sentinel send the readable report on the next start.
 ---
 
 # ADR 0002: Crash reports reach the game service through a spool and a deferred uploader

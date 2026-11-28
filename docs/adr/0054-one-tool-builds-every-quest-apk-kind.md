@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0054-one-tool-builds-every-quest-apk-kind.md
 audience: all
 areas: [quest-build-variant, release-packaging]
-summary: One tool, tools/cmd/quest-apk, builds every Quest APK kind from pinned inputs with one spec per kind.
+summary: One tool, quest-apk, is accepted to build every Quest APK kind; only its compose and store kinds are built (#2943).
 ---
 
 # ADR 0054: one tool builds every Quest APK kind from pinned inputs, with one spec per kind and no bypass

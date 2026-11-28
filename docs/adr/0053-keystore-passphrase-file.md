@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0053-keystore-passphrase-file.md
 audience: all
 areas: [release-packaging]
-summary: The Quest signing keystore's passphrase is read from a mode-0600 file beside the keystore, not the environment.
+summary: The Quest keystore passphrase is a mode-0600 file beside the keystore; NEVR_QUEST_KEYSTORE_PASS remains the fallback.
 ---
 
 # ADR 0053: the Quest signing keystore's passphrase is read from a file, not from an environment variable

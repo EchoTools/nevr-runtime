@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0004-quest-verification-regime.md
 audience: all
 areas: [quest-hooks, quest-auth-login]
-summary: Quest networking is verified offline against pinned binaries; a headset-only behaviour is never claimed by it.
+summary: Quest hook lifecycle and pinned-binary hash tests run offline; the callback, fixture and Bionic tests are not built.
 ---
 
 # ADR 0004: Quest networking is verified against the exact binaries, offline
