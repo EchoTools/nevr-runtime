@@ -897,7 +897,7 @@ your seat name, for example `claude-main` or `codex`.
   - `launch-client.sh` deploys `nevr-runtime.dll` (the one beside `--dll`, or `--runtime-dll`) into the nevr root and leaves the
     game folder's `BugSplat64.dll` as the install ships it (ruling 7bl; its sha256 is logged before and after), and aborts (exit 3) when `plugins/*` (the game folder's or the nevr root's) is non-empty, `nevr-runtime.dll` exists,
     `_local/config.yaml`, `_local/config.json` or the nevr root's `config.yaml` exists, or (with `NEVR_GAME_ROOT` set) any `.credentials.json*`
-    exists under `echovr/`. `--print-game-root` and `--help` exit before any write.
+    exists under `echovr/`, or the game folder's host is a release host (`NEVR-HOST-BUILD release`) and the runtime an unsigned development build (`NEVR-PLUGIN-TRUST dev`), which the release host would refuse with exit 78. `--print-game-root` and `--help` exit before any write.
   - `launch-server.sh` copies `BugSplat64.dll` into `echovr/bin/win10`, `nevr-runtime.dll` into the nevr root of the Wine prefix and, when
     `build/mingw-release/bin/plugins/*.dll` exist, that directory's files into
     that root's `plugins`, and restores

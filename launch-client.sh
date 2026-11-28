@@ -186,6 +186,14 @@ fi
 # directory is made, so a refused run leaves nothing behind.
 [[ -f "$GAME_DIR/BugSplat64.dll" ]] || { echo "ERROR: $GAME_DIR/BugSplat64.dll is missing; the install's shipped host is needed" >&2; exit 3; }
 HOST_SHA_BEFORE=$(sha256sum "$GAME_DIR/BugSplat64.dll" | cut -d' ' -f1)
+# A release host (NEVR-HOST-BUILD release) refuses an unsigned runtime at load and stops the game with exit 78 (the host's
+# DecideVerify, src/runtime/host/runtime_load.cpp). The runtime this launcher deploys by default is a development build
+# (NEVR-PLUGIN-TRUST dev), which is unsigned. Refuse that pair here, before anything is deployed; a development host still
+# deploys it.
+if grep -a -q -F 'NEVR-HOST-BUILD release' "$GAME_DIR/BugSplat64.dll" && grep -a -q -F 'NEVR-PLUGIN-TRUST dev' "$RUNTIME_DLL"; then
+  echo "ERROR: $GAME_DIR/BugSplat64.dll is a release host (NEVR-HOST-BUILD release) and $RUNTIME_DLL is an unsigned development runtime (NEVR-PLUGIN-TRUST dev); the release host refuses it with exit 78. Build a signed runtime or deploy to a development host." >&2
+  exit 3
+fi
 work_dir "$SCRATCH" "One client run of launch-client.sh: its console log." \
   "when the test that made the run ends; keep the run's log only while a PR cites it."
 CONSOLE_LOG="$SCRATCH/console.log"

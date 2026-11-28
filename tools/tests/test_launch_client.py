@@ -296,6 +296,28 @@ class LaunchClientTest(unittest.TestCase):
         self.assertFalse(self.root_runtime.exists(), "the runtime was deployed with no host to load it")
         self.assertEqual(list(self.tmp.glob("client-run-*")), [], "a refused run left its scratch directory")
 
+    def test_a_release_host_refuses_an_unsigned_development_runtime_before_anything_is_deployed(self):
+        # F1: the install's host is a release host; the runtime is the development build's, which is unsigned. A release host
+        # refuses it at load and the game stops with exit 78, so the launcher refuses first, before anything is deployed.
+        (self.game_root / "echovr/bin/win10/BugSplat64.dll").write_bytes(b"\0NEVR-HOST-BUILD release\0host")
+        self.runtime.write_bytes(b"\0NEVR-PLUGIN-TRUST dev\0" + TEST_RUNTIME)
+        result = self.run_script("--dll", str(self.dll))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("release host (NEVR-HOST-BUILD release)", result.stderr)
+        self.assertIn("unsigned development runtime (NEVR-PLUGIN-TRUST dev)", result.stderr)
+        self.assertIn("exit 78", result.stderr)
+        self.assertFalse(self.root_runtime.exists(), "the unsigned runtime was deployed beside a release host")
+        self.assertEqual(list(self.tmp.glob("client-run-*")), [], "a refused run left its scratch directory")
+
+    def test_a_development_host_still_deploys_the_unsigned_development_runtime(self):
+        dev_host = b"\0NEVR-HOST-BUILD dev\0host"
+        (self.game_root / "echovr/bin/win10/BugSplat64.dll").write_bytes(dev_host)
+        self.host.write_bytes(dev_host)  # the run copy's expected host bytes, as the fake Wine checks them
+        self.runtime.write_bytes(b"\0NEVR-PLUGIN-TRUST dev\0" + TEST_RUNTIME)
+        result = self.run_script("--dll", str(self.dll))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS: client reached logged in", result.stdout)
+
     def test_the_runtime_beside_the_dll_is_deployed_for_the_run_and_a_named_one_wins(self):
         other = self.tmp / "other-runtime.dll"
         other.write_bytes(b"OTHER-RUNTIME")
