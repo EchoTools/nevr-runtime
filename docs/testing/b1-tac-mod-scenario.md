@@ -66,9 +66,9 @@ Each line states its state in the tree now, checked against release/v6.20.0.
 
 4. **Counts per pass: written.** The counts are differences of the game's counters between the two marks (src/runtime/combat/pass_records.h:5), so the skip count is the pass's own.
 
-5. **No stock value: open.** The local record reads the component that only the veil group's EquipInit observer sets (src/runtime/combat/veilnet.cpp:1983, in `OnEquipInit`). Veilnet starts only with `combat.veil` on (src/runtime/combat/combat.cpp:175-177), so a stock run has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h:25-28). The op (src/runtime/scenario/scenario_control.cpp:840) writes `local equipment record: ... source=local record` only when it reads one. Not run.
+5. **No stock value: waived by the owner, 2026-11-27.** The local record reads the component that only the veil group's EquipInit observer sets (src/runtime/combat/veilnet.cpp:1983, in `OnEquipInit`). Veilnet starts only with `combat.veil` on (src/runtime/combat/combat.cpp:175-177), so a stock run has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h:25-28). The op (src/runtime/scenario/scenario_control.cpp:840) writes `local equipment record: ... source=local record` only when it reads one. Not run.
 
-6. **The run path needs a whole-log read: open, a harness item.** `port`, `cat` and `stock` are read over the run, not a window. No line is missing here.
+6. **The run path needs a whole-log read: waived by the owner, 2026-11-27.** It is a harness item. `port`, `cat` and `stock` are read over the run, not a window. No line is missing here.
 
 7. **Caps: partly.** The counts come from the game's counters, not from log lines (src/runtime/combat/pass_records.h:6; src/runtime/combat/veilnet.cpp:2853), so a dropped line cannot change them. The `selected` and `pass records` lines go through veilnet's `Log`, whose Info lines stop after `kInfoCap` = 20000 (src/runtime/combat/veilnet.cpp:189-200), so a very long run can drop them.
 
