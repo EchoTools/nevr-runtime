@@ -1,0 +1,296 @@
+package adrindex
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// testDir is the ADR directory of the synthetic trees.
+const testDir = "adr"
+
+// testAreas is a two-area vocabulary for the synthetic trees.
+var testAreas = []Area{{Name: "alpha", Description: "Alpha things."}, {Name: "beta", Description: "Beta things."}}
+
+// noKey stands for a front-matter key the test leaves out.
+const noKey = "\x00"
+
+// adrText is an ADR file whose front matter carries the given areas and summary lines (noKey leaves the key out), headed
+// "# ADR <heading>: ...".
+func adrText(heading, areas, summary string) string {
+	var b strings.Builder
+	b.WriteString("---\n# atwd read contract\nread: whole\nread_via: cat docs/adr/x.md\naudience: all\n")
+	if areas != noKey {
+		b.WriteString("areas: " + areas + "\n")
+	}
+	if summary != noKey {
+		b.WriteString("summary: " + summary + "\n")
+	}
+	b.WriteString("---\n\n# ADR " + heading + ": a title\n\nStatus: accepted.\n")
+	return b.String()
+}
+
+// problemsOf is Check over one parsed ADR.
+func problemsOf(file, text string) []Problem {
+	return Check([]ADR{Parse(file, text)}, testAreas)
+}
+
+// wantProblem fails unless exactly one problem is reported and its reason holds want.
+func wantProblem(t *testing.T, got []Problem, want string) {
+	t.Helper()
+	if len(got) != 1 || !strings.Contains(got[0].Reason, want) {
+		t.Fatalf("want one problem holding %q, got %+v", want, got)
+	}
+}
+
+// wantNone fails on any problem.
+func wantNone(t *testing.T, got []Problem) {
+	t.Helper()
+	if len(got) != 0 {
+		t.Fatalf("want no problem, got %+v", got)
+	}
+}
+
+func TestParseReadsAreasAndSummary(t *testing.T) {
+	t.Parallel()
+	a := Parse("0001-a.md", adrText("0001", "[alpha, beta]", "The decision."))
+	if a.Number != "0001" || a.Heading != "0001" || a.AreasMalformed || a.Summary != "The decision." ||
+		strings.Join(a.Areas, ",") != "alpha,beta" {
+		t.Fatalf("parsed %+v", a)
+	}
+}
+
+// Only the front matter is read: a body line that looks like a key is text.
+func TestParseReadsOnlyTheFrontMatter(t *testing.T) {
+	t.Parallel()
+	text := adrText("0001", noKey, noKey) + "\nareas: [alpha]\nsummary: Body text.\n"
+	a := Parse("0001-a.md", text)
+	if len(a.Areas) != 0 || a.Summary != "" {
+		t.Fatalf("a body line was read as front matter: %+v", a)
+	}
+}
+
+// The heading is the first title line, even when a later line looks like an ADR heading.
+func TestG2HeadingIsTheFirstTitleLine(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "# ADR 0001: a title", "# A title\n\n# ADR 0001: later", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "no \"# ADR NNNN:\" heading")
+}
+
+// G2: an ADR with no areas key, or an empty list, names no area.
+func TestG2NoAreasKeyIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", noKey, "S.")), "no areas")
+}
+
+func TestG2EmptyAreasIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[]", "S.")), "no areas")
+}
+
+// G2: areas must be a flow list, [a, b].
+func TestG2AreasNotAListIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "alpha", "S.")), "not a list")
+}
+
+// G2: every area is in the vocabulary, once.
+func TestG2UnknownAreaIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha, gamma]", "S.")), "unknown area gamma")
+}
+
+func TestG2RepeatedAreaIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha, alpha]", "S.")), "area alpha listed twice")
+}
+
+// G2: a summary is required and not empty.
+func TestG2NoSummaryIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", noKey)), "no summary")
+}
+
+func TestG2EmptySummaryIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "")), "no summary")
+}
+
+// G2: the summary bound is MaxSummaryChars characters, counted as characters, not bytes.
+func TestG2SummaryAtTheBoundIsAccepted(t *testing.T) {
+	t.Parallel()
+	wantNone(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", strings.Repeat("a", MaxSummaryChars))))
+}
+
+func TestG2SummaryOverTheBoundIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", strings.Repeat("a", MaxSummaryChars+1))), "longer than 120")
+}
+
+func TestG2SummaryBoundCountsCharacters(t *testing.T) {
+	t.Parallel()
+	wantNone(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", strings.Repeat("é", MaxSummaryChars))))
+}
+
+// G2: the summary stays one YAML plain scalar, so a YAML reader of the block reads the same text.
+func TestG2SummaryWithColonSpaceIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A: b.")), "plain YAML scalar")
+}
+
+func TestG2SummaryWithSpaceHashIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A #b.")), "plain YAML scalar")
+}
+
+func TestG2SummaryStartingWithAnIndicatorIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "`x` is.")), "plain YAML scalar")
+}
+
+// G2: the number in the heading is the file's.
+func TestG2HeadingNumberOtherThanTheFileIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0002-b.md", adrText("0003", "[alpha]", "S.")), "heading names ADR 0003, file is 0002")
+}
+
+func TestG2NoHeadingIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "# ADR 0001: a title", "a title", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "no \"# ADR NNNN:\" heading")
+}
+
+func TestG2WellFormedADRHasNoProblem(t *testing.T) {
+	t.Parallel()
+	wantNone(t, problemsOf("0001-a.md", adrText("0001", "[alpha, beta]", "S.")))
+}
+
+// G4: an area no ADR names is reported; a used one is not.
+func TestG4UnusedAreaIsReported(t *testing.T) {
+	t.Parallel()
+	got := Unused([]ADR{Parse("0001-a.md", adrText("0001", "[alpha]", "S."))}, testAreas)
+	if strings.Join(got, ",") != "beta" {
+		t.Fatalf("unused %v, want [beta]", got)
+	}
+}
+
+func TestG4EveryAreaUsedReportsNone(t *testing.T) {
+	t.Parallel()
+	got := Unused([]ADR{Parse("0001-a.md", adrText("0001", "[alpha, beta]", "S."))}, testAreas)
+	if len(got) != 0 {
+		t.Fatalf("unused %v, want none", got)
+	}
+}
+
+// tree is a synthetic ADR directory with two ADRs (one in both areas) and files that are not ADRs.
+func tree() fstest.MapFS {
+	return fstest.MapFS{
+		testDir + "/0002-b.md":    {Data: []byte(adrText("0002", "[alpha, beta]", "Second."))},
+		testDir + "/0001-a.md":    {Data: []byte(adrText("0001", "[alpha]", "First."))},
+		testDir + "/README.md":    {Data: []byte("not an ADR\n")},
+		testDir + "/0003_c.md":    {Data: []byte("not an ADR name\n")},
+		testDir + "/" + IndexName: {Data: []byte("old\n")},
+	}
+}
+
+// wantIndex is the index of tree(): every area in vocabulary order, each ADR under each area it lists, in number order.
+const wantIndex = "<!-- Generated by tools/cmd/adr-index from the front matter of each docs/adr/NNNN-*.md and the areas of " +
+	"tools/internal/adrindex/areas.go. Do not edit by hand: change the front matter or the areas, then run " +
+	"`just go-tools && build/go-tools/adr-index`. -->\n" +
+	"\n# ADR index\n\n" +
+	"One section per area: its description, then each ADR that lists the area in its front matter, with the ADR's summary. " +
+	"An ADR that lists several areas is under each.\n" +
+	"\n## alpha\n\nAlpha things.\n\n" +
+	"- [ADR 0001](0001-a.md): First.\n" +
+	"- [ADR 0002](0002-b.md): Second.\n" +
+	"\n## beta\n\nBeta things.\n\n" +
+	"- [ADR 0002](0002-b.md): Second.\n"
+
+func TestLoadReadsOnlyADRFilesInOrder(t *testing.T) {
+	t.Parallel()
+	adrs, err := Load(tree(), testDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, a := range adrs {
+		files = append(files, a.File)
+	}
+	if strings.Join(files, ",") != "0001-a.md,0002-b.md" {
+		t.Fatalf("loaded %v", files)
+	}
+}
+
+func TestRenderListsEachADRUnderEachArea(t *testing.T) {
+	t.Parallel()
+	adrs, err := Load(tree(), testDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Render(adrs, testAreas); got != wantIndex {
+		t.Fatalf("index:\n%s\nwant:\n%s", got, wantIndex)
+	}
+}
+
+// wantProblems is the count TestGenerateReportsProblemsAndUnusedAreas expects: the missing summary and the unused area.
+const wantProblems = 2
+
+// Generate refuses to make an index while a G2 or G4 problem stands.
+func TestGenerateReportsProblemsAndUnusedAreas(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{testDir + "/0001-a.md": {Data: []byte(adrText("0001", "[alpha]", noKey))}}
+	res, err := Generate(fsys, testDir, testAreas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reasons []string
+	for _, p := range res.Problems {
+		reasons = append(reasons, p.Where+": "+p.Reason)
+	}
+	joined := strings.Join(reasons, "\n")
+	if len(res.Problems) != wantProblems || !strings.Contains(joined, "0001-a.md: no summary") ||
+		!strings.Contains(joined, "area beta: no ADR lists it") || res.Text != "" {
+		t.Fatalf("problems %v text %q", reasons, res.Text)
+	}
+}
+
+// G1: Current is true only when INDEX.md is byte for byte the generated text.
+func TestG1IndexEqualToTheGeneratedTextIsCurrent(t *testing.T) {
+	t.Parallel()
+	fsys := tree()
+	fsys[testDir+"/"+IndexName] = &fstest.MapFile{Data: []byte(wantIndex)}
+	ok, _, err := Current(fsys, testDir, testAreas)
+	if err != nil || !ok {
+		t.Fatalf("current %v err %v, want true", ok, err)
+	}
+}
+
+func TestG1IndexThatDiffersIsNotCurrent(t *testing.T) {
+	t.Parallel()
+	ok, _, err := Current(tree(), testDir, testAreas)
+	if err != nil || ok {
+		t.Fatalf("current %v err %v, want false", ok, err)
+	}
+}
+
+func TestG1MissingIndexIsNotCurrent(t *testing.T) {
+	t.Parallel()
+	fsys := tree()
+	delete(fsys, testDir+"/"+IndexName)
+	ok, _, err := Current(fsys, testDir, testAreas)
+	if err != nil || ok {
+		t.Fatalf("current %v err %v, want false", ok, err)
+	}
+}
+
+// An empty INDEX.md is not current while a problem leaves nothing to render.
+func TestG1IndexWithProblemsIsNotCurrent(t *testing.T) {
+	t.Parallel()
+	fsys := tree()
+	fsys[testDir+"/"+IndexName] = &fstest.MapFile{Data: []byte{}}
+	fsys[testDir+"/0002-b.md"] = &fstest.MapFile{Data: []byte(adrText("0002", "[alpha, beta]", noKey))}
+	ok, res, err := Current(fsys, testDir, testAreas)
+	if err != nil || ok || len(res.Problems) == 0 {
+		t.Fatalf("current %v problems %v err %v, want false with problems", ok, res.Problems, err)
+	}
+}

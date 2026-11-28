@@ -1,0 +1,288 @@
+// Package adrindex reads the front matter of every ADR and writes docs/adr/INDEX.md from it.
+//
+// An ADR file is docs/adr/NNNN-<slug>.md. Its front matter is the block between its first two "---" lines (the atwd read
+// contract, docs/standards/naming.md). The index reads two keys of it:
+//
+//	areas: [quest-hooks, quest-libr15-patch]
+//	summary: the decision, one line, at most MaxSummaryChars characters
+//
+// The areas are names from the closed vocabulary Areas (areas.go). The index has one section per area, in vocabulary order:
+// the area's description, then one line per ADR that names the area, with the ADR's number and summary. An ADR that names
+// several areas is under each.
+//
+// The guards (each a test of this package):
+//
+//   - G1, Current: docs/adr/INDEX.md is byte for byte the generated text.
+//   - G2, Check: every ADR has a list of areas, each in the vocabulary and named once; a summary that is not empty, is at most
+//     MaxSummaryChars characters and is one YAML plain scalar; and a "# ADR NNNN:" heading whose number is its file's.
+//   - G4, Unused: every area of the vocabulary is named by at least one ADR.
+//
+// Generate refuses to render while a G2 or G4 problem stands, so the index never lists what the front matter does not say.
+package adrindex
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// MaxSummaryChars is the longest summary an ADR's front matter may carry, in characters (not bytes).
+const MaxSummaryChars = 120
+
+// IndexName is the file the index is written to, in the ADR directory.
+const IndexName = "INDEX.md"
+
+// frontMatterFence opens and closes the front matter.
+const frontMatterFence = "---"
+
+// The two front-matter keys the index reads.
+const (
+	keyAreas   = "areas"
+	keySummary = "summary"
+)
+
+var (
+	// fileRe is an ADR file name; its group is the number.
+	fileRe = regexp.MustCompile(`^(\d{4})-[a-z0-9-]+\.md$`)
+	// headingRe is an ADR's title line; its group is the number.
+	headingRe = regexp.MustCompile(`^# ADR (\d{4}):`)
+	// keyRe is a front-matter line "key: value" (the value may be empty).
+	keyRe = regexp.MustCompile(`^([a-z_]+):(?:\s(.*))?$`)
+)
+
+// yamlIndicators are the characters that cannot start a YAML plain scalar (YAML 1.2, section 5.3, c-indicator).
+const yamlIndicators = "-?:,[]{}#&*!|>'\"%@`"
+
+// yamlBreakers are the sequences that end a YAML plain scalar inside a line: ": " starts a mapping value, " #" a comment.
+var yamlBreakers = []string{": ", " #"}
+
+// ADR is what the index reads from one ADR file.
+type ADR struct {
+	File           string   // the file name, NNNN-<slug>.md
+	Number         string   // NNNN from the file name
+	Heading        string   // NNNN from the "# ADR NNNN:" line, empty when there is none
+	Areas          []string // the areas key's list, empty when the key is absent
+	AreasMalformed bool     // the areas value is not a [a, b] list
+	Summary        string   // the summary key's value, empty when the key is absent
+}
+
+// Problem is one reason the index cannot be written: Where names the ADR file or the area.
+type Problem struct{ Where, Reason string }
+
+// Result is what Generate makes: the index text (empty while a problem stands), the problems, and the count of ADRs read.
+type Result struct {
+	Text     string
+	Problems []Problem
+	ADRs     int
+}
+
+// Parse reads one ADR file's front matter and heading. file is its name; the number is read from it.
+func Parse(file, text string) ADR {
+	a := ADR{File: file}
+	if m := fileRe.FindStringSubmatch(file); m != nil {
+		a.Number = m[1]
+	}
+	lines := strings.Split(text, "\n")
+	rest := lines
+	if len(lines) > 0 && strings.TrimSpace(lines[0]) == frontMatterFence {
+		for i := 1; i < len(lines); i++ {
+			if strings.TrimSpace(lines[i]) == frontMatterFence {
+				rest = lines[i+1:]
+				break
+			}
+			m := keyRe.FindStringSubmatch(lines[i])
+			if m == nil {
+				continue
+			}
+			value := strings.TrimSpace(m[2])
+			switch m[1] {
+			case keyAreas:
+				a.Areas, a.AreasMalformed = parseList(value)
+			case keySummary:
+				a.Summary = value
+			}
+		}
+	}
+	for _, l := range rest {
+		if strings.HasPrefix(l, "# ") {
+			if m := headingRe.FindStringSubmatch(l); m != nil {
+				a.Heading = m[1]
+			}
+			break
+		}
+	}
+	return a
+}
+
+// parseList reads a YAML flow list of plain names, "[a, b]"; malformed is true when the value is not one.
+func parseList(value string) (items []string, malformed bool) {
+	if !strings.HasPrefix(value, "[") || !strings.HasSuffix(value, "]") {
+		return nil, true
+	}
+	inner := strings.TrimSpace(value[1 : len(value)-1])
+	if inner == "" {
+		return nil, false
+	}
+	for _, item := range strings.Split(inner, ",") {
+		items = append(items, strings.TrimSpace(item))
+	}
+	return items, false
+}
+
+// Load reads every ADR file (NNNN-<slug>.md) of dir, in file-name order (fs.ReadDir sorts by name); other files are not
+// read.
+func Load(fsys fs.FS, dir string) ([]ADR, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	var adrs []ADR
+	for _, e := range entries {
+		if e.IsDir() || !fileRe.MatchString(e.Name()) {
+			continue
+		}
+		data, err := fs.ReadFile(fsys, path.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		adrs = append(adrs, Parse(e.Name(), string(data)))
+	}
+	return adrs, nil
+}
+
+// Check returns the G2 problems of the ADRs against the vocabulary.
+func Check(adrs []ADR, areas []Area) []Problem {
+	known := map[string]bool{}
+	for _, ar := range areas {
+		known[ar.Name] = true
+	}
+	var out []Problem
+	add := func(a ADR, format string, args ...any) {
+		out = append(out, Problem{Where: a.File, Reason: fmt.Sprintf(format, args...)})
+	}
+	for _, a := range adrs {
+		switch {
+		case a.Heading == "":
+			add(a, "no \"# ADR NNNN:\" heading after the front matter")
+		case a.Heading != a.Number:
+			add(a, "heading names ADR %s, file is %s", a.Heading, a.Number)
+		}
+		switch {
+		case a.AreasMalformed:
+			add(a, "areas is not a list: write it as [area, area]")
+		case len(a.Areas) == 0:
+			add(a, "no areas: the front matter lists none")
+		}
+		seen := map[string]bool{}
+		for _, name := range a.Areas {
+			switch {
+			case !known[name]:
+				add(a, "unknown area %s (the vocabulary is tools/internal/adrindex/areas.go)", name)
+			case seen[name]:
+				add(a, "area %s listed twice", name)
+			}
+			seen[name] = true
+		}
+		switch {
+		case a.Summary == "":
+			add(a, "no summary: the front matter carries none")
+		case utf8.RuneCountInString(a.Summary) > MaxSummaryChars:
+			add(a, "summary longer than %d characters (%d)", MaxSummaryChars, utf8.RuneCountInString(a.Summary))
+		case !plainScalar(a.Summary):
+			add(a, "summary is not one plain YAML scalar: it starts with an indicator or holds \": \" or \" #\"")
+		}
+	}
+	return out
+}
+
+// plainScalar reports whether s reads back as itself when it is the value of a YAML block mapping key.
+func plainScalar(s string) bool {
+	if strings.IndexAny(s, yamlIndicators) == 0 {
+		return false
+	}
+	for _, b := range yamlBreakers {
+		if strings.Contains(s, b) {
+			return false
+		}
+	}
+	return true
+}
+
+// Unused returns the names of the areas no ADR names (G4), in vocabulary order.
+func Unused(adrs []ADR, areas []Area) []string {
+	used := map[string]bool{}
+	for _, a := range adrs {
+		for _, name := range a.Areas {
+			used[name] = true
+		}
+	}
+	var out []string
+	for _, ar := range areas {
+		if !used[ar.Name] {
+			out = append(out, ar.Name)
+		}
+	}
+	return out
+}
+
+// header is the index's first lines: who writes it, that nobody edits it, and how to read it.
+const header = "<!-- Generated by tools/cmd/adr-index from the front matter of each docs/adr/NNNN-*.md and the areas of " +
+	"tools/internal/adrindex/areas.go. Do not edit by hand: change the front matter or the areas, then run " +
+	"`just go-tools && build/go-tools/adr-index`. -->\n" +
+	"\n# ADR index\n\n" +
+	"One section per area: its description, then each ADR that lists the area in its front matter, with the ADR's summary. " +
+	"An ADR that lists several areas is under each.\n"
+
+// Render writes the index text: the header, then one section per area in vocabulary order, each ADR under each area it
+// names, in file order.
+func Render(adrs []ADR, areas []Area) string {
+	var b strings.Builder
+	b.WriteString(header)
+	for _, ar := range areas {
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n\n", ar.Name, ar.Description)
+		for _, a := range adrs {
+			if slices.Contains(a.Areas, ar.Name) {
+				fmt.Fprintf(&b, "- [ADR %s](%s): %s\n", a.Number, a.File, a.Summary)
+			}
+		}
+	}
+	return b.String()
+}
+
+// Generate loads the ADRs of dir, checks them (G2) and the vocabulary (G4), and renders the index when nothing is wrong.
+func Generate(fsys fs.FS, dir string, areas []Area) (Result, error) {
+	adrs, err := Load(fsys, dir)
+	if err != nil {
+		return Result{}, err
+	}
+	res := Result{ADRs: len(adrs), Problems: Check(adrs, areas)}
+	for _, name := range Unused(adrs, areas) {
+		res.Problems = append(res.Problems, Problem{Where: "area " + name, Reason: "no ADR lists it"})
+	}
+	if len(res.Problems) == 0 {
+		res.Text = Render(adrs, areas)
+	}
+	return res, nil
+}
+
+// Current reports whether dir/INDEX.md is the generated text byte for byte (G1). It is false while a problem stands, and
+// false when the file is absent.
+func Current(fsys fs.FS, dir string, areas []Area) (bool, Result, error) {
+	res, err := Generate(fsys, dir, areas)
+	if err != nil || len(res.Problems) > 0 {
+		return false, res, err
+	}
+	have, err := fs.ReadFile(fsys, path.Join(dir, IndexName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, res, nil
+	}
+	if err != nil {
+		return false, res, err
+	}
+	return string(have) == res.Text, res, nil
+}
