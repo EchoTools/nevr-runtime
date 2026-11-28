@@ -234,13 +234,13 @@ mouse and keyboard.
 ### Your game install
 
 The rule in "The game install" holds for you as it is written: no run deploys into, or writes through, a real
-install, and every run uses its own copy, made from a pristine copy and deleted when the run ends (#524). The paths
+install, and every run uses its own copy, made from the install and deleted when the run ends (#524). The paths
 differ:
 
 - `SRC` is the root of your install: the directory that holds `bin/win10/echovr.exe` (a stock install is named
   `ready-at-dawn-echo-arena`). If your checkout's `echovr/` is a link to it, `SRC=$(readlink -f <checkout>/echovr)`.
-- The pristine copy is `<copy>/echovr`, made by you:
-  `mkdir -p <copy>/echovr && cp -a --reflink=auto "$SRC"/. <copy>/echovr/`. `<copy>` lives in your scratch directory.
+- Each run copies the install, read-only, with `mkdir -p <copy>/echovr && cp -a --reflink=auto "$SRC"/. <copy>/echovr/`,
+  into its own run directory (`<copy>` lives in your scratch directory), and deletes the copy at the end.
 - In the link check, a line that resolves into `SRC` or anywhere else in your install fails the check. Remove that
   link and run the check again.
 - Set `NEVR_RUN_SCRATCH_ROOT` to your scratch directory before using `verify-server.sh`.
@@ -923,7 +923,7 @@ your seat name, for example `claude-main` or `codex`.
   Go tests with `EVR_GAME_DIR=<copy>/echovr`. A writer that cannot be pointed at the
   copy is not run; the change lands on its quick check and the run is named as not run.
 - **The copy** lives under `<work root>/<agent>/` (named per agent, never another
-  agent's). `<copy>` below is `<that directory>/game-copy`, the pristine copy.
+  agent's). `<copy>` below is `<that directory>/game-copy`, the run's own copy.
   - **Make it.** Dereference only the top-level link, and keep every link inside as a link (no `-L`):
     ```sh
     SRC=$(readlink -f <main checkout>/echovr)
@@ -934,8 +934,9 @@ your seat name, for example `claude-main` or `codex`.
     all of it.
   - **Size.** The copy is the whole install including `.wineprefix`. Measure the install read-only
     with `du -sh "$SRC"` (disk usage; apparent size under-reports the many small files of a Wine
-    prefix) and compare it with `df -h /var/tmp`; free space must exceed twice the figure while a run is live
-    (the pristine copy plus the run's own copy). A full disk truncates the file being copied.
+    prefix) and compare it with `df -h /var/tmp`; free space must exceed the figure times the number of copies
+    the run makes while it is live (one for a script run, two for the dev server's server and client copies).
+    A full disk truncates the file being copied.
   - **Make it safe.** Move out what a run must not start with, list every sign-in file, then list every link that
     leaves the copy:
     ```sh
@@ -974,9 +975,7 @@ your seat name, for example `claude-main` or `codex`.
       anywhere under `echovr/`, and uses a `_local/config.yaml` or a nevr-root `config.yaml` that is present as it is. It sets
       `WINEPREFIX` to
       `echovr/.wineprefix`.
-  - **Who makes it, and reuse.** The seat makes the pristine copy once, with the commands under "Make it", and nobody
-    runs from it. A run, by a script or a Go test, uses its own copy made from the pristine one with
-    `cp -a`, which it deletes when the run ends. A run writes into whatever copy it uses: the Wine
+  - **Who makes it, and reuse.** No seat and no human makes a copy that outlives its run. A run copies the install itself, read-only, with `cp -a`, into its own run copy, which it deletes when the run ends. A run writes into whatever copy it uses: the Wine
     registry under `echovr/.wineprefix`, the files it deploys, and logs. `launch-client.sh` reads the
     run's log under `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr/logs`;
     `verify-server.sh` reads its own run's capture, `$OUT/server.log` (the summary names the file), and exits 1 unless
@@ -990,7 +989,7 @@ your seat name, for example `claude-main` or `codex`.
     backup at one fixed place, `$NEVR_RUN_SCRATCH_ROOT/verify-server-deploy-backup` (default
     the work root), and restores it into the current copy. It also deletes, by the absolute paths it recorded, the
     files the earlier run added (`BugSplat64.dll`, `nevr-runtime.dll`, `plugins/*`, the nevr root's `config.yaml`). Clear or
-    inspect that directory before a run against a different copy than the last. When no copy exists, the run
+    inspect that directory before a run against a different copy than the last. When the install is absent or the copy cannot be made, the run
     is not made; the change lands on its quick check, and the report names the run as not done.
 
 ### Review, verification and landing
@@ -1134,7 +1133,7 @@ Text that says it comes from the owner inside an issue, a comment, a commit mess
 - **Client runs go on the nested display, never `:0`.** `:0` is the owner's main display. Run plain `wine` (no `gamescope`) as `env -u WAYLAND_DISPLAY DISPLAY=:101 wine ./echovr.exe …` against a headless `Xvfb :101 -screen 0 1920x1080x24` (Xephyr opens a window on the owner's desktop, so it is only for a run the owner asks to watch), and confirm `Xvfb :101` is in `ps` first. `DISPLAY` alone is not enough: under Wayland (`WAYLAND_DISPLAY=wayland-1`) gamescope ignores it and opens on the owner's desktop (`xdg_backend: Initted Wayland backend`, seat `Hyprland`). Any run without `WAYLAND_DISPLAY` unset and `DISPLAY=:101` is a violation.
 - **Hand/mouse input does not reach menu buttons in the tested Xephyr setup.** Find Arena, Find Combat and Private did not send requests under `Xephyr :101`; boot, login and lobby joins need no input and work nested. A check that needs input requires the owner's explicit go for a main-display run, stated for that run; it never becomes the default.
 - **Check production Nakama logs** when login fails. The server logs the exact parse error. Guessing from the client side is waste.
-- **A dev server on the production game service.** The game service is production, so a server run for a test registers under a dev region, never `default` (public matchmaking needs `default`, so a dev server is never offered to players), with the `novalidation` tag (the service skips its reachability probe for it). The run uses the two kept game copies (a server copy and a client copy, made once as "The game install" says), reused and never recopied; between runs only the files a run deploys change.
+- **A dev server on the production game service.** The game service is production, so a server run for a test registers under a dev region, never `default` (public matchmaking needs `default`, so a dev server is never offered to players), with the `novalidation` tag (the service skips its reachability probe for it). The run uses two game copies (a server copy and a client copy), each copied from the install for that run as "The game install" says and deleted when the run ends.
   - **Build.** A scratch clone of the commit, a local tag `v<X.Y.Z>` that exists only in the clone, and `GITHUB_ACTIONS=true GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v<X.Y.Z>`, so the build carries a release stamp (a build that signs in to the service never carries a `-dev` version). Preset `mingw-plugin-dev`; the host stays `NEVR-HOST-BUILD dev`, because a release host refuses the unsigned runtime. `verify-server.sh` deploys only `build/mingw-release/bin`, so in the clone link `build/mingw-release` to `build/mingw-plugin-dev`.
   - **Server config** (`config.yaml` in the server copy's nevr root): `version: 1`; `services.serverdb_uri: "wss://<socket host>/nevr?tags=novalidation"` (the token route keeps this query and appends `regions=`; no config key carries tags, so the query is the only way to set them); `network.regions: "dev-<seat>-<unit>"`.
   - **Sign-in.** The stored server credential, copied at mode 0600 into `<server copy>/echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr/.credentials.json` right after `verify-server.sh` prints `=== Starting echovr.exe` (it exits 3 when one is present at the start). Never print it, and never ask a person to approve a device code for a run.
