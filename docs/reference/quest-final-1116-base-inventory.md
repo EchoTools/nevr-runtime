@@ -4,13 +4,13 @@ Read-only inventory (nothing built, nothing installed). Ducky's tree: <final-111
 
 ## 1. The answer in one line
 
-The final-1116 APK's entry list (q15t/OUTPUTS_final_apk_entries.md5, 717 entries, no META-INF) equals the pinned base wave2-plus-final1116.apk (sha256 6e37968d…, 717 entries) on 716 entries by md5. The one entry that differs is lib/arm64-v8a/libvrapi.so: the final's copy is md5 98a1fde8001e9736048ec8e327b1f337, the pinned base's is md5 8b7eab3382f2... (10,249,136 bytes). We do not hold the final's copy.
+The final-1116 APK's entry list (final-tree/OUTPUTS_final_apk_entries.md5, 717 entries, no META-INF) equals the pinned base wave2-plus-final1116.apk (sha256 6e37968d…, 717 entries) on 716 entries by md5. The one entry that differs is lib/arm64-v8a/libvrapi.so: the final's copy is md5 98a1fde8001e9736048ec8e327b1f337, the pinned base's is md5 8b7eab3382f2... (10,249,136 bytes). We do not hold the final's copy.
 
 So the pinned base is the final APK except for libvrapi.so. The comment in tools/quest_release_base.py that calls it "wave 2 plus the delta" is correct about where the bytes come from, and it is also the final APK's entry list.
 
 ## 2. Every entry of the final APK, and where each comes from
 
-Source of truth for the list: q15t/OUTPUTS_final_apk_entries.md5 (717 lines: md5, name). Our files for each entry:
+Source of truth for the list: final-tree/OUTPUTS_final_apk_entries.md5 (717 lines: md5, name). Our files for each entry:
 
 | group | count | where the bytes are | check |
 | --- | --- | --- | --- |
@@ -28,14 +28,14 @@ Only libvrapi.so. The final's md5 98a1fde8001e9736048ec8e327b1f337 (OUTPUTS.md l
 
 | copy | path | bytes | md5 |
 | --- | --- | --- | --- |
-| store APK's | q15t/artifacts/quest/apk/lib/arm64-v8a/libvrapi.so | 265,856 | 71ed8e3633004ebd3e385c1b576e0233 |
+| store APK's | final-tree/artifacts/quest/apk/lib/arm64-v8a/libvrapi.so | 265,856 | 71ed8e3633004ebd3e385c1b576e0233 |
 | pinned base's | base/wave2-plus-final1116.apk (lib/arm64-v8a/libvrapi.so) | 10,249,136 | 8b7eab3382f2... (wave 2, 13-module runtime) |
 | EchoFrame's raw build | EchoFrame/build/libvrapi.so (sha256 7b6a5f144b6c…) | 940,208 | b751b778c090ff201f5f4229eda2d60a |
-| the step-3 output directory | q15t/artifacts/SRC/runtime/runtime/ | empty (no file) | - |
+| the step-3 output directory | final-tree/artifacts/SRC/runtime/runtime/ | empty (no file) | - |
 
-The producer, as the tree documents it (q15t/BUILD.md section 3, lines 41-52; q15t/tools/build_runtime.py lines 1-9): build EchoFrame's runtime once (python EchoFrame/runtime/build.py --lib-only), then q15t's build_runtime.py wraps EchoFrame's VrApi exports with the AFK_WRAP sources in q15t/native/afkxr, and writes artifacts/runtime/libvrapi.so (artifacts/SRC/runtime/runtime/ in BUILD.md). OUTPUTS.md says that output's md5 is 98a1fde8. BUILD.md line 78-79 says a fresh run can differ from that md5 when a generated input differs (--v8, tools/fxstreak4/mk_v8_velcols.py).
+The producer, as the tree documents it (final-tree/BUILD.md section 3, lines 41-52; final-tree/tools/build_runtime.py lines 1-9): build EchoFrame's runtime once (python EchoFrame/runtime/build.py --lib-only), then final tree's build_runtime.py wraps EchoFrame's VrApi exports with the AFK_WRAP sources in final-tree/native/afkxr, and writes artifacts/runtime/libvrapi.so (artifacts/SRC/runtime/runtime/ in BUILD.md). OUTPUTS.md says that output's md5 is 98a1fde8. BUILD.md line 78-79 says a fresh run can differ from that md5 when a generated input differs (--v8, tools/fxstreak4/mk_v8_velcols.py).
 
-So the final's libvrapi.so is a build product of: EchoFrame (f250b2902817f228e67e84bd3f0daacfd9a05789, q15t/INPUTS.md line 11; the tree we hold is not checked against that commit), q15t/native/afkxr, and the three headers BUILD.md names. The toolchain used is not stated in the tree (not checked). We have not run it: that is a build, and this report is read-only.
+So the final's libvrapi.so is a build product of: EchoFrame (f250b2902817f228e67e84bd3f0daacfd9a05789, final-tree/INPUTS.md line 11; the tree we hold is not checked against that commit), final-tree/native/afkxr, and the three headers BUILD.md names. The toolchain used is not stated in the tree (not checked). We have not run it: that is a build, and this report is read-only.
 
 What we know about the other three runtime files of the final:
 - libopenxr_loader.so: final md5 2bd17b601d1927ef52da6fca9f147784 (OUTPUTS line 8; OUTPUTS_final_apk_entries.md5 line 709). Held: tools-x/oxr/jni/arm64-v8a/libopenxr_loader.so (sha256 5a6853378430b2cb…, 1,590,568 bytes, md5 equal) and the pinned base's copy (equal). Not the EchoFrame build (EchoFrame/build/libopenxr_loader.so, md5 244cfcaf2cf0…, 803,216 bytes): a different file.
