@@ -1,9 +1,9 @@
 #!/bin/bash
 # Client system test on the NESTED display only (AGENTS.md "System test for runtime and auth changes").
 # Needs NEVR_GAME_ROOT=<a copy of the install> (AGENTS.md "The game install"); NEVR_RUN_ON_INSTALL=1 names this checkout's own install instead.
-# Verifies the game directory is pristine, deploys the current BugSplat64.dll (the host) and nevr-runtime.dll (the runtime),
-# runs the client on display :101 (headless Xvfb; Xephyr when the owner watches), judges the run from the game's own JSONL log, and
-# restores the original DLL and removes the runtime it put there.
+# Verifies the game directory is pristine, deploys nevr-runtime.dll (the runtime) into the nEVR root, and leaves the install's own
+# BugSplat64.dll (the shipped host) in the game directory untouched (ruling 7bl, option c). Runs the client on display :101
+# (headless Xvfb; Xephyr when the owner watches), judges the run from the game's own JSONL log, and removes the runtime it put there.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -11,17 +11,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source tools/lib/game_install.sh
 # GAME_ROOT is resolved after the arguments are read, so --help works with nothing set (resolve_game_root refuses without NEVR_GAME_ROOT).
 
-# --dll PATH deploys that BugSplat64.dll instead of the plugin-dev build (the scenario runner passes
-# the mingw-scenario build; see tools/scenario/run_scenario.py). The default is the dev build, not the release one:
-# a release host refuses the unsigned nevr-runtime.dll that build makes (#1230, test_preset_unsigned_runtime.py). The runtime is the nevr-runtime.dll beside it,
-# or --runtime-dll PATH: the host loads it from the game's own directory, so a run deploys both. --config PATH starts the game with
+# --dll PATH names the build whose nevr-runtime.dll is deployed (the scenario runner passes the mingw-scenario build; see
+# tools/scenario/run_scenario.py). Its BugSplat64.dll is not copied: the run copy keeps the install's own host (ruling 7bl).
+# The default is the dev build, not the release one: a release host refuses the unsigned nevr-runtime.dll that build makes
+# (#1230, test_preset_unsigned_runtime.py). The runtime is the nevr-runtime.dll beside it, or --runtime-dll PATH, deployed into
+# the nEVR root (ADR 0012). --config PATH starts the game with
 # `-config PATH` (the game's JSON file) and, when a config.yaml sits in the same directory, `-config-file` naming
 # it (the runtime reads config.yaml only from the file `-config-file` names, else from the nevr root), so a run can
 # use its own config without touching the game directory. --require-in-game fails the run unless the
 # client also reaches "in game" (multiplayer entry), not just "logged in" -- the scenario runner
 # passes it with `--game-arg -mp`. --exit-after-login stops the game itself:
 # it polls the run's own log until the client reaches "logged in" (PASS), the service stays
-# unavailable or --login-timeout seconds pass (FAIL), kills the game, restores the DLL and returns the
+# unavailable or --login-timeout seconds pass (FAIL), kills the game, removes the runtime it deployed and returns the
 # verdict. Without it the script returns only after the game exits (the scenario runner relies on that).
 DLL=build/mingw-plugin-dev/bin/BugSplat64.dll
 RUNTIME_DLL=""
@@ -97,7 +98,7 @@ fi
 for plugin in "${PLUGINS[@]}"; do
   [[ -f "$plugin" ]] || { echo "ERROR: --plugin $plugin does not exist" >&2; exit 2; }
 done
-[[ -f "$RUNTIME_DLL" ]] || { echo "ERROR: $RUNTIME_DLL does not exist; the host loads it from the game directory, build it first" >&2; exit 2; }
+[[ -f "$RUNTIME_DLL" ]] || { echo "ERROR: $RUNTIME_DLL does not exist; build it first" >&2; exit 2; }
 # 45 s is the minimum patience from process start (AGENTS.md "Startup Timing"): the splash alone is 15-20 s.
 # NEVR_LOGIN_MIN_SECONDS lowers it for the script's own tests only.
 LOGIN_MIN_SECONDS="${NEVR_LOGIN_MIN_SECONDS:-45}"
@@ -180,18 +181,23 @@ if [[ -n "$cached" ]]; then
   exit 3
 fi
 
-work_dir "$SCRATCH" "One client run of launch-client.sh: the original BugSplat64.dll it saved and the console log." \
+# The install's own host stays where it is (ruling 7bl): this run never writes GAME_DIR/BugSplat64.dll. Its hash is read here
+# and the restore checks it again, so a run that changed the host says so and fails. Both are read before the scratch
+# directory is made, so a refused run leaves nothing behind.
+[[ -f "$GAME_DIR/BugSplat64.dll" ]] || { echo "ERROR: $GAME_DIR/BugSplat64.dll is missing; the install's shipped host is needed" >&2; exit 3; }
+HOST_SHA_BEFORE=$(sha256sum "$GAME_DIR/BugSplat64.dll" | cut -d' ' -f1)
+work_dir "$SCRATCH" "One client run of launch-client.sh: its console log." \
   "when the test that made the run ends; keep the run's log only while a PR cites it."
 CONSOLE_LOG="$SCRATCH/console.log"
-cp -p "$GAME_DIR/BugSplat64.dll" "$SCRATCH/BugSplat64.dll.orig"
 
 restore() {
   trap - EXIT
   # Every step reports its own failure and the next step still runs (#1469): under set -e a failing command in this trap
   # would end it before the verdict and the Wine server stop. The run exits nonzero when any step failed.
-  local failed=0
-  if ! cp -p "$SCRATCH/BugSplat64.dll.orig" "$GAME_DIR/BugSplat64.dll"; then
-    echo "ERROR: could not restore $GAME_DIR/BugSplat64.dll from $SCRATCH/BugSplat64.dll.orig" >&2; failed=1
+  local failed=0 host_sha_after
+  host_sha_after=$(sha256sum "$GAME_DIR/BugSplat64.dll" 2>/dev/null | cut -d' ' -f1) || host_sha_after=""
+  if [[ "$host_sha_after" != "$HOST_SHA_BEFORE" ]]; then
+    echo "ERROR: the run copy's BugSplat64.dll changed during the run (sha256 before $HOST_SHA_BEFORE, after ${host_sha_after:-missing})" >&2; failed=1
   fi
   if ! rm -f -- "$NEVR_ROOT_DIR/nevr-runtime.dll"; then
     echo "ERROR: could not remove $NEVR_ROOT_DIR/nevr-runtime.dll" >&2; failed=1
@@ -213,10 +219,10 @@ restore() {
     if ! rm -f -- "${CLEAN_SIGNIN:?}"; then echo "ERROR: could not remove the run's sign-in at $CLEAN_SIGNIN" >&2; failed=1; fi
     if [[ -e "$CLEAN_SIGNIN" || -L "$CLEAN_SIGNIN" ]]; then signin_gone=0; fi
   fi
-  if [[ $failed -eq 0 ]] && cmp -s "$SCRATCH/BugSplat64.dll.orig" "$GAME_DIR/BugSplat64.dll" && [[ ! -e "$NEVR_ROOT_DIR/nevr-runtime.dll" ]] && [[ $signin_gone -eq 1 ]]; then
-    echo "=== original BugSplat64.dll restored and verified, nevr-runtime.dll removed from the nevr root ==="
+  if [[ $failed -eq 0 ]] && [[ ! -e "$NEVR_ROOT_DIR/nevr-runtime.dll" ]] && [[ $signin_gone -eq 1 ]]; then
+    echo "=== BugSplat64.dll unchanged (sha256 $HOST_SHA_BEFORE), nevr-runtime.dll removed from the nevr root ==="
   else
-    echo "ERROR: BugSplat64.dll restore failed (or nevr-runtime.dll or the run's sign-in is still in the nevr root, or a step above failed); original is $SCRATCH/BugSplat64.dll.orig" >&2
+    echo "ERROR: the run's cleanup failed (BugSplat64.dll changed, or nevr-runtime.dll or the run's sign-in is still in the nevr root, or a step above failed)" >&2
   fi
   # A cleanup step, not a gate: wineserver exits 1 when no server is left to kill, and as the last command
   # of an EXIT trap under `set -e` that would replace the script's own exit status.
@@ -228,13 +234,11 @@ restore() {
 trap 'exit 143' INT TERM
 trap restore EXIT
 
-echo "=== Deploying $DLL ==="
-# The runtime first, into the nevr root where the host looks for it: until the host is replaced nothing loads it.
+echo "=== Deploying $RUNTIME_DLL (the install's BugSplat64.dll is not copied: ruling 7bl) ==="
+# The runtime into the nevr root where the host looks for it: before the game starts.
 mkdir -p "$NEVR_ROOT_DIR"
 cp -v "$RUNTIME_DLL" "$NEVR_ROOT_DIR/nevr-runtime.dll"
 cmp -s "$RUNTIME_DLL" "$NEVR_ROOT_DIR/nevr-runtime.dll"
-cp -v "$DLL" "$GAME_DIR/BugSplat64.dll"
-cmp -s "$DLL" "$GAME_DIR/BugSplat64.dll"
 # --plugin files go into the nevr root's plugins folder, where the runtime loads plugins from (ADR 0012); the restore removes them.
 for plugin in "${PLUGINS[@]}"; do
   mkdir -p "$NEVR_ROOT_DIR/plugins"
@@ -340,8 +344,7 @@ if [[ $EXIT_AFTER_LOGIN -eq 1 ]]; then
     sleep "$poll" 9>&-
   done
   # Verdict reached (or the game died or the deadline passed): stop the game, and make sure the Wine
-  # server is gone too, so nothing still has BugSplat64.dll or nevr-runtime.dll mapped when the restore trap copies the
-  # original back over it.
+  # server is gone too, so nothing still has nevr-runtime.dll mapped when the restore trap removes it.
   kill "$game_pid" 2>/dev/null
   for pid in $(game_pids); do kill "$pid" 2>/dev/null; done
   # timeout's own status: 124 when its timer ended the client, 137 when the client ignored the interrupt and KILL ended it. A

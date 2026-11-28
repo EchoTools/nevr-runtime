@@ -109,10 +109,19 @@ def read_loadavg(path: pathlib.Path = pathlib.Path("/proc/loadavg")) -> str | No
         return None
 
 
-def build_report(name: str, dll: pathlib.Path, passed: bool, restored: bool, loadavg_start: str | None,
+# The line launch-client.sh prints once the run copy's BugSplat64.dll is verified unchanged (ruling 7bl).
+HOST_UNCHANGED_MARK = "BugSplat64.dll unchanged (sha256"
+
+
+def host_unchanged_in(launcher_text: str) -> bool:
+    """True when the launcher's output reports the run copy's BugSplat64.dll unchanged."""
+    return HOST_UNCHANGED_MARK in launcher_text
+
+
+def build_report(name: str, dll: pathlib.Path, passed: bool, host_unchanged: bool, loadavg_start: str | None,
                  console_text: str, results: list[dict]) -> dict:
     """The run's result.json: the verdict, the steps, the load at the start and every state change."""
-    return {"scenario": name, "dll": str(dll), "passed": passed, "dll_restored": restored,
+    return {"scenario": name, "dll": str(dll), "passed": passed, "host_unchanged": host_unchanged,
             "loadavg_start": loadavg_start, "states": state_timeline(console_text), "steps": results}
 
 
@@ -633,17 +642,17 @@ def main(argv: list[str]) -> int:
     game_log = re.search(r"=== game log: (\S+) ===", launcher_text)
     if game_log and pathlib.Path(game_log.group(1)).exists():
         shutil.copy(game_log.group(1), out / "game.jsonl")
-    restored = "original BugSplat64.dll restored and verified" in launcher_text
+    host_unchanged = host_unchanged_in(launcher_text)
 
-    report = build_report(scenario["name"], args.dll, passed, restored, loadavg_start, console_text, run.results)
+    report = build_report(scenario["name"], args.dll, passed, host_unchanged, loadavg_start, console_text, run.results)
     (out / "result.json").write_text(json.dumps(report, indent=2))
     md = f"# scenario {scenario['name']}: {'PASS' if passed else 'FAIL'}\n\n{table(run.results)}\n"
-    md += f"\nDLL: {args.dll}\nOriginal BugSplat64.dll restored: {restored}\n"
+    md += f"\nDLL: {args.dll}\nInstall BugSplat64.dll unchanged: {host_unchanged}\n"
     (out / "table.md").write_text(md)
     print(md)
     print(f"run folder: {out}")
-    if not restored:
-        print("WARNING: launch-client.sh did not report restoring the original DLL; check "
+    if not host_unchanged:
+        print("WARNING: launch-client.sh did not report the install's BugSplat64.dll unchanged; check "
               f"{out / 'launch-client.out'}", file=sys.stderr)
         return 1
     return 0 if passed else 1

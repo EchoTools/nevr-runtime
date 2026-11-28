@@ -894,8 +894,8 @@ your seat name, for example `claude-main` or `codex`.
     its Wine prefix (`echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`) and, when
     `build/mingw-release/bin/plugins` exists, its files into that root's `plugins`, and, when
     the install has none, a `config.yaml` into that root.
-  - `launch-client.sh` deploys `nevr-runtime.dll` (the one beside `--dll`, or `--runtime-dll`) and `BugSplat64.dll`
-    there and aborts (exit 3) when `plugins/*` (the game folder's or the nevr root's) is non-empty, `nevr-runtime.dll` exists,
+  - `launch-client.sh` deploys `nevr-runtime.dll` (the one beside `--dll`, or `--runtime-dll`) into the nevr root and leaves the
+    game folder's `BugSplat64.dll` as the install ships it (ruling 7bl; its sha256 is logged before and after), and aborts (exit 3) when `plugins/*` (the game folder's or the nevr root's) is non-empty, `nevr-runtime.dll` exists,
     `_local/config.yaml`, `_local/config.json` or the nevr root's `config.yaml` exists, or (with `NEVR_GAME_ROOT` set) any `.credentials.json*`
     exists under `echovr/`. `--print-game-root` and `--help` exit before any write.
   - `launch-server.sh` copies `BugSplat64.dll` into `echovr/bin/win10`, `nevr-runtime.dll` into the nevr root of the Wine prefix and, when
@@ -966,8 +966,8 @@ your seat name, for example `claude-main` or `codex`.
     the install and lists one that leaves the copy, and an empty target in this check's output means the link is dangling, which run-copy reads from its text.
   - **Shape.** The scripts differ:
     - `launch-client.sh` needs `echovr/bin/win10/echovr.exe` and the original
-      `echovr/bin/win10/BugSplat64.dll` (it saves and restores it and stops under `set -e` without
-      it), no `echovr/_local/config.yaml` or `config.json` (a missing `_local` passes), no `config.yaml` in the nevr root, no `.credentials.json*`
+      `echovr/bin/win10/BugSplat64.dll` (it reads its hash and refuses to start without it; it never
+      writes it), no `echovr/_local/config.yaml` or `config.json` (a missing `_local` passes), no `config.yaml` in the nevr root, no `.credentials.json*`
       anywhere under `echovr/` and `bin/win10/plugins` and the nevr root's `plugins` empty.
       It reads the run's log from `echovr/.wineprefix`.
     - `verify-server.sh` needs `echovr/bin/win10/echovr.exe`. It tolerates an absent
@@ -984,9 +984,8 @@ your seat name, for example `claude-main` or `codex`.
     the game ran its whole window and the capture holds the required boot line (`Finished initializing engine`, plus
     `LOGIN SUCCESS` and `registration successful` for an install config). It refuses to run without `NEVR_GAME_ROOT`.
     `launch-client.sh` and `verify-server.sh` put back what they deploy on a normal or trapped exit,
-    not after a SIGKILL: `launch-client.sh` only prints ERROR when its restore fails and then saves
-    the leftover test DLL as the "original" on the next run, while `verify-server.sh` recovers from
-    its backup directory. `launch-server.sh` and the Go tests put nothing back (they leave the test
+    not after a SIGKILL: `launch-client.sh` only prints ERROR when its cleanup fails; after a SIGKILL the nevr-root runtime it
+    deployed stays, and the next run refuses to start (exit 3), while `verify-server.sh` recovers from its backup directory. `launch-server.sh` and the Go tests put nothing back (they leave the test
     DLLs, or delete `BugSplat64.dll`; `launch-server.sh` also leaves plugins and `nevr-runtime.dll`, which make
     `launch-client.sh` abort, as a leftover `nevr-runtime.dll` does). `verify-server.sh` keeps its
     backup at one fixed place, `$NEVR_RUN_SCRATCH_ROOT/verify-server-deploy-backup` (default
@@ -1058,8 +1057,9 @@ your seat name, for example `claude-main` or `codex`.
   `echovr.exe` runs or another run holds the lock). It ends the run itself: exit 0 on `to logged in`;
   exit 1 on repeated `rad15_live failed` or `Service is unavailable` lines, a DLL that embeds no
   endpoints, or `--login-timeout` seconds without a login (default 120, minimum 45); then it stops
-  the game and the Wine server and restores the original DLL. `NEVR_GAME_ROOT` names the directory
-  whose `echovr/` it uses. Read the run's JSONL log and confirm the DLL was restored.
+  the game and the Wine server and removes the runtime it deployed; the game folder's `BugSplat64.dll` is checked unchanged
+  (ruling 7bl). `NEVR_GAME_ROOT` names the directory whose `echovr/` it uses. Read the run's JSONL log, and the
+  launcher's output for its `BugSplat64.dll unchanged (sha256` line.
   A test client signs in with `--creds <account>` (the account's stored sign-in, linked into the run, never copied). `--device-code` is for device-code tests only; a code shown to a person means notifying the owner and a 5-minute window, never a silent wait.
   A test client never opens a browser on the owner's desktop: `block_host_browser` (`tools/lib/game_install.sh`) puts stubs for `xdg-open` and `xdg-email` first on PATH (#1447).
 

@@ -20,7 +20,7 @@ seconds = float(os.environ["FAKE_IN_GAME_SECONDS"])
 passed = os.environ["FAKE_PASSED"] == "1"
 steps = [{"step": "client reached in game (multiplayer entry)", "result": "PASS" if passed else "FAIL",
           "seconds": seconds, "detail": "" if passed else "no match after 600 s"}]
-report = {"scenario": "smoke", "passed": passed, "dll_restored": True, "loadavg_start": "1.00 2.00 3.00",
+report = {"scenario": "smoke", "passed": passed, "host_unchanged": True, "loadavg_start": "1.00 2.00 3.00",
           "states": [{"from": "logged in", "to": "loading global", "ts": "2026-10-22T09:21:18.399Z"}], "steps": steps}
 (out / "result.json").write_text(json.dumps(report))
 sys.exit(0 if passed else 1)

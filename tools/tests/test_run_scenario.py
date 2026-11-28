@@ -1,6 +1,7 @@
 """The scenario runner's pure parts: loading, variable substitution, state checks."""
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -383,13 +384,32 @@ class StateTimelineTest(unittest.TestCase):
                          [{"from": "a", "to": "b", "ts": None}])
 
 
+class HostUnchangedTest(unittest.TestCase):
+    """The runner reads the line launch-client.sh prints once the run copy's host is verified unchanged (ruling 7bl)."""
+
+    def test_the_runner_reads_the_line_the_launcher_prints(self):
+        launcher = (REPO / "launch-client.sh").read_text()
+        self.assertIn(run_scenario.HOST_UNCHANGED_MARK, launcher,
+                      "launch-client.sh no longer prints the line run_scenario.py reads")
+        printed = "=== BugSplat64.dll unchanged (sha256 0123abcd), nevr-runtime.dll removed from the nevr root ==="
+        self.assertTrue(run_scenario.host_unchanged_in(printed))
+        self.assertFalse(run_scenario.host_unchanged_in("=== original BugSplat64.dll restored and verified ==="))
+
+    def test_the_launcher_never_writes_the_install_host(self):
+        # Ruling 7bl, as a source check in a file the launcher's test map row names (the Go guard in gameharness is not
+        # in that row): no line copies, moves or redirects into the game folder's BugSplat64.dll. A comment never matches.
+        writes = re.compile(r"^[^#\n]*(\bcp\b|\bmv\b|>)[^#\n]*GAME_DIR/BugSplat64\.dll")
+        hits = [n for n, line in enumerate((REPO / "launch-client.sh").read_text().splitlines(), 1) if writes.search(line)]
+        self.assertEqual(hits, [], "launch-client.sh writes the game folder's BugSplat64.dll (ruling 7bl)")
+
+
 class BuildReportTest(unittest.TestCase):
     def test_the_report_carries_the_load_at_start_and_the_state_timeline(self):
         report = run_scenario.build_report("smoke", pathlib.Path("/x/BugSplat64.dll"), True, True,
                                            "1.00 2.00 3.00", CONSOLE, [{"step": "s", "result": "PASS"}])
         self.assertEqual(report["loadavg_start"], "1.00 2.00 3.00")
         self.assertEqual([s["to"] for s in report["states"]], ["loading root", "logged in", "in game"])
-        self.assertEqual((report["scenario"], report["passed"], report["dll_restored"]), ("smoke", True, True))
+        self.assertEqual((report["scenario"], report["passed"], report["host_unchanged"]), ("smoke", True, True))
         self.assertEqual(report["steps"], [{"step": "s", "result": "PASS"}])
 
 

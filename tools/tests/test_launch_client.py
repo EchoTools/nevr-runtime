@@ -203,6 +203,9 @@ class LaunchClientTest(unittest.TestCase):
         make_fake_bin(self.fake_bin)
         self.dll = self.tmp / "test.dll"
         self.dll.write_bytes(TEST_DLL)
+        # The install's own host: a run copy keeps it, so the game folder must hold these bytes during and after a run (ruling 7bl).
+        self.host = self.tmp / "install-BugSplat64.dll"
+        self.host.write_bytes(ORIGINAL)
         self.runtime = self.tmp / "nevr-runtime.dll"
         self.runtime.write_bytes(TEST_RUNTIME)
         # A checkout with the script but NO echovr/ of its own, like a worktree.
@@ -220,7 +223,7 @@ class LaunchClientTest(unittest.TestCase):
             NEVR_EVIDENCE_DELAY="0",
             NEVR_RUN_SCRATCH_ROOT=str(self.tmp),
             NEVR_RUNTIME_WORK_ROOT=str(self.work),
-            FAKE_EXPECT_DLL=str(self.dll),
+            FAKE_EXPECT_DLL=str(self.host),
             FAKE_EXPECT_RUNTIME=str(self.runtime),
         )
         self.env.pop("FAKE_ECHOVR_PIDS", None)
@@ -275,14 +278,23 @@ class LaunchClientTest(unittest.TestCase):
         self.assertIn("--game-arg needs one game argument", result.stderr)
         self.assertEqual(self.deployed(), ORIGINAL)
 
-    def test_runs_from_a_checkout_without_echovr_and_restores_the_original(self):
+    def test_runs_from_a_checkout_without_echovr_and_leaves_the_install_host_unchanged(self):
         result = self.run_script("--dll", str(self.dll))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("PASS: client reached logged in", result.stdout)
-        self.assertIn("original BugSplat64.dll restored and verified, nevr-runtime.dll removed from the nevr root", result.stdout)
+        self.assertIn("BugSplat64.dll unchanged (sha256", result.stdout)
+        self.assertIn("nevr-runtime.dll removed from the nevr root", result.stdout)
         self.assertEqual(self.deployed(), ORIGINAL)
         self.assertFalse((self.game_root / "echovr/bin/win10/nevr-runtime.dll").exists())
         self.assertFalse(self.root_runtime.exists(), "the deployed runtime was left in the nevr root")
+
+    def test_a_missing_install_host_is_refused_before_anything_is_deployed(self):
+        (self.game_root / "echovr/bin/win10/BugSplat64.dll").unlink()
+        result = self.run_script("--dll", str(self.dll))
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("the install's shipped host is needed", result.stderr)
+        self.assertFalse(self.root_runtime.exists(), "the runtime was deployed with no host to load it")
+        self.assertEqual(list(self.tmp.glob("client-run-*")), [], "a refused run left its scratch directory")
 
     def test_the_runtime_beside_the_dll_is_deployed_for_the_run_and_a_named_one_wins(self):
         other = self.tmp / "other-runtime.dll"
@@ -525,15 +537,15 @@ class LaunchClientTest(unittest.TestCase):
         self.assertIn("client never reached logged in", result.stderr)
         self.assertNotIn("nevr-2026-10-07T00-00-00.000.jsonl", result.stdout)
 
-    def test_the_wine_server_is_stopped_and_awaited_before_the_dll_is_restored(self):
+    def test_the_wine_server_is_stopped_and_awaited_before_the_runtime_is_removed(self):
         ws_log = self.tmp / "ws.log"
         result, _ = self.run_until_login(env_extra={
             "FAKE_WS_LOG": str(ws_log), "FAKE_WS_STATE": str(self.tmp / "ws.state"),
-            "FAKE_WS_DLL": str(self.game_root / "echovr/bin/win10/BugSplat64.dll")})
+            "FAKE_WS_DLL": str(nevr_root_of(self.game_root) / "nevr-runtime.dll")})
         # The real wineserver exits 1 when nothing is left to kill: that must not become the exit status.
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = [l for l in ws_log.read_text().splitlines() if l]
-        self.assertEqual(calls[:2], ["-k dll=test-dll", "-w dll=test-dll"], calls)  # both before the restore
+        self.assertEqual(calls[:2], ["-k dll=test-runtime", "-w dll=test-runtime"], calls)  # both before the runtime is removed
         self.assertEqual(self.deployed(), ORIGINAL)
 
     def test_a_login_timeout_without_the_flag_is_not_validated(self):
@@ -847,19 +859,20 @@ class LaunchClientTest(unittest.TestCase):
         self.assertEqual(self.store.stat().st_ino, inode, "an identical sign-in replaced the stored file")
         self.assertNotIn("saved back", result.stdout)
 
-    def test_a_failing_restore_copy_still_runs_the_later_steps_and_the_run_exits_nonzero(self):
-        bindir = self.bin_with_failing("cp", '[[ "${@: -2:1}" == *.orig ]]')
+    def test_a_run_that_changes_the_install_host_is_named_and_the_later_steps_still_run(self):
+        # The game replaces the host with a directory during the run (FAKE_WINE_LOCK_DLL): the launcher cannot leave it as
+        # it was, so the verdict must say so and the later steps must still run (ruling 7bl).
         wslog = self.tmp / "wineserver.log"
-        env = dict(self.env, PATH=f"{bindir}:{self.env['PATH']}", FAKE_WS_LOG=str(wslog),
+        env = dict(self.env, FAKE_WINE_LOCK_DLL="1", FAKE_WS_LOG=str(wslog),
                    FAKE_WS_DLL=str(self.game_root / "echovr/bin/win10/BugSplat64.dll"))
         result = self.run_script("--dll", str(self.dll), "--creds", ACCOUNT, env=env)
         out = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, out)
-        self.assertIn("could not restore", result.stderr, out)
-        self.assertIn("ERROR: BugSplat64.dll restore failed", result.stderr, out)
-        self.assertIn("-k dll=", wslog.read_text(), "the Wine server stop after the failed copy did not run")
-        self.assertFalse(self.root_runtime.exists(), "the removal after the failed copy did not run")
-        self.assertFalse(os.path.lexists(self.link_path()), "the sign-in removal after the failed copy did not run")
+        self.assertIn("the run copy's BugSplat64.dll changed during the run", result.stderr, out)
+        self.assertNotIn("BugSplat64.dll unchanged", result.stdout, "the verdict called a changed host clean")
+        self.assertIn("-k dll=", wslog.read_text(), "the Wine server stop after the change did not run")
+        self.assertFalse(self.root_runtime.exists(), "the removal after the change did not run")
+        self.assertFalse(os.path.lexists(self.link_path()), "the sign-in removal after the change did not run")
 
     def test_a_failing_removal_of_the_runtime_is_named_and_the_later_steps_still_run(self):
         bindir = self.bin_with_failing("rm", '[[ "$*" == *nevr-runtime.dll* ]]')
@@ -870,7 +883,7 @@ class LaunchClientTest(unittest.TestCase):
         out = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, out)
         self.assertIn("could not remove", result.stderr, out)
-        self.assertEqual(self.deployed(), ORIGINAL, "the DLL restore after the failed removal did not run")
+        self.assertEqual(self.deployed(), ORIGINAL, "the install host changed after the failed removal")
         self.assertIn("-k dll=", wslog.read_text(), "the Wine server stop after the failed removal did not run")
         self.assertFalse(os.path.lexists(self.link_path()), "the sign-in removal after the failed removal did not run")
 
@@ -883,7 +896,7 @@ class LaunchClientTest(unittest.TestCase):
         out = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, out)
         self.assertIn("could not save the refreshed sign-in back", result.stderr, out)
-        self.assertNotIn("restored and verified", result.stdout, "the verdict called a failed save-back clean")
+        self.assertNotIn("BugSplat64.dll unchanged", result.stdout, "the verdict called a failed save-back clean")
         self.assertEqual(self.store.read_bytes(), SIGNIN, "the stored sign-in changed after a failed save")
         self.assertEqual(self.store_names(), [".credentials.json"], "a temporary file was left in the store")
         match = re.search(r"kept at (\S+?)[;\s]", result.stderr)
@@ -930,7 +943,7 @@ class LaunchClientTest(unittest.TestCase):
                 self.assertLess(time.monotonic() - started, 8.0,
                                 "the run waited out the game instead of ending at the failure line")
                 self.assertIn("device-code flow ended without a sign-in", result.stderr)
-                self.assertIn("original BugSplat64.dll restored and verified", result.stdout)
+                self.assertIn("BugSplat64.dll unchanged (sha256", result.stdout)
                 self.assertEqual(self.deployed(), ORIGINAL)
 
     def test_a_device_code_run_is_not_ended_by_lines_that_are_not_failures(self):
@@ -1017,7 +1030,7 @@ class LaunchClientTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertLess(elapsed, 12.0, "the client outlived --timeout")
         self.assertIn("--timeout 3 s elapsed", result.stderr)
-        self.assertIn("original BugSplat64.dll restored and verified", result.stdout)
+        self.assertIn("BugSplat64.dll unchanged (sha256", result.stdout)
         self.assertEqual(self.deployed(), ORIGINAL)
         self.assertFalse(os.path.lexists(self.link_path()))
 
@@ -1030,7 +1043,7 @@ class LaunchClientTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertLess(elapsed, 12.0, "the client outlived --timeout")
         self.assertIn("--timeout 3 s elapsed", result.stderr)
-        self.assertIn("original BugSplat64.dll restored and verified", result.stdout)
+        self.assertIn("BugSplat64.dll unchanged (sha256", result.stdout)
         self.assertEqual(self.deployed(), ORIGINAL)
         self.assertFalse(os.path.lexists(self.link_path()))
 
@@ -1045,7 +1058,7 @@ class LaunchClientTest(unittest.TestCase):
         self.assertGreaterEqual(elapsed, 2.0)
         self.assertLess(elapsed, 25.0, "the client outlived --timeout and its kill-after")
         self.assertIn("--timeout 2 s elapsed", result.stderr)
-        self.assertIn("original BugSplat64.dll restored and verified", result.stdout)
+        self.assertIn("BugSplat64.dll unchanged (sha256", result.stdout)
         self.assertEqual(self.deployed(), ORIGINAL)
 
     def test_the_game_is_started_with_the_host_browser_blocked(self):

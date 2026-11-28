@@ -11,8 +11,9 @@
 // known-good Wine prefix template to copy; without it the run makes a fresh prefix with wineboot -i. The run's
 // directory is <work root>/game-harness/runs/<UTC stamp>-<scenario>/; the result document (ADR 0052 decision 3: the scenario, the
 // runtime build's NEVR-BUILD literal and sha256, the user, the start and end in UTC, and the run's result) is written there as
-// result.json, and the run's record is <work root>/game-harness/state/nevr-runtime/game-harness.jsonl. -dll is the host the
-// launcher deploys (launch-client.sh --dll); the build is read from the nevr-runtime.dll beside it, before anything runs. The
+// result.json, and the run's record is <work root>/game-harness/state/nevr-runtime/game-harness.jsonl. -dll names the build
+// the launcher deploys (launch-client.sh --dll): its nevr-runtime.dll goes to the nEVR root, and the run copy keeps the
+// install's own BugSplat64.dll (ruling 7bl). The runtime build (its NEVR-BUILD literal and sha256) is read from that nevr-runtime.dll before anything runs. The
 // game-run lock is the one every launcher shares, <work root>/launch-client.lock (tools/lib/game_install.sh
 // acquire_game_run_lock), passed to the launcher as NEVR_LAUNCH_LOCK. -display is :101 only: launch-client.sh sets DISPLAY=:101
 // itself.
@@ -145,7 +146,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.StringVar(&o.prefix, "prefix", "", "a known-good Wine prefix template to copy; empty makes a fresh prefix with wineboot -i")
 	fl.StringVar(&o.workRoot, "work-root", "", "the work root (default $NEVR_RUNTIME_WORK_ROOT, else $XDG_CACHE_HOME/nevr-runtime-work, else $HOME/.cache/nevr-runtime-work)")
 	fl.StringVar(&o.display, "display", defaultDisplay, "the X display the game runs on: :101, the one launch-client.sh sets")
-	fl.StringVar(&o.dll, "dll", filepath.Join(co.top, dllRel), "the BugSplat64.dll the launcher deploys; nevr-runtime.dll beside it is the build")
+	fl.StringVar(&o.dll, "dll", filepath.Join(co.top, dllRel), "the build the launcher deploys: its nevr-runtime.dll goes to the nEVR root; its BugSplat64.dll is not copied (the run copy keeps the install's host, ruling 7bl)")
 	fl.StringVar(&o.account, "account", "", "the sign-in's account name (required)")
 	fl.StringVar(&o.savedSignIn, "saved-sign-in", "", "the saved client sign-in file (required)")
 	fl.StringVar(&o.launcher, "launcher", filepath.Join(co.top, launcherName), "the launcher")
