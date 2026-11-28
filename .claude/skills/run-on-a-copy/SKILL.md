@@ -9,8 +9,8 @@ The procedure for "The game install" in `AGENTS.md`. The rules there are the rul
 
 ## Steps
 
-1. Find the pristine copy (`<work root>/<seat>/game-copy`). If none exists, stop that run and report that a human must
-   make it ("Who makes it, and reuse"); go on with other work.
+1. Find the pristine copy (`<work root>/<seat>/game-copy`). If none exists, make it as `AGENTS.md` "The game install",
+   "Make it", says; if it cannot be made, stop that run and report why; go on with other work.
 2. `df -h /var/tmp`: free space must exceed twice `du -sh` of the install.
 3. Make the run's own copy from the pristine one, under your scratch directory, as `AGENTS.md` "The game install", "Who makes it, and reuse", says.
 4. In the run copy move out `_local/config.yaml`, `_local/config.json`, every `plugins` directory's files and every

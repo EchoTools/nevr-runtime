@@ -98,7 +98,7 @@ After "How an agent works here", these come before every other rule in this file
 - **What a task needs, it makes.** Building, fetching or generating whatever the task needs, on this machine or on any other build host the seat can reach
   (a build tree, a vcpkg install, `just proto`, a fetch of a submodule or a release file, a configure), is part of the task. A
   seat does it, and never stops to ask first. The only limits are the ones this file states: a run on the owner's install,
-  a deploy, a tag, a release, and making the pristine game copy (only a human does, "The game install").
+  a deploy, a tag, a release.
 - **Finished work lands.** Our own work is not done until it is on `origin/main`. A seat that finishes a tranche runs the
   quick check, starts the review itself, fixes every FIX, and runs `just land` itself, in the same turn. It never stops at a
   passing check, a MERGE verdict, a pushed branch or a report, never leaves a branch for another seat or for the owner to
@@ -236,11 +236,11 @@ mouse and keyboard.
 
 The rule in "The game install" holds for you as it is written: no run deploys into, or writes through, a real
 install, and every run uses its own copy, made from a pristine copy and deleted when the run ends (#524). The paths
-differ, and so does who makes the pristine copy:
+differ:
 
 - `SRC` is the root of your install: the directory that holds `bin/win10/echovr.exe` (a stock install is named
   `ready-at-dawn-echo-arena`). If your checkout's `echovr/` is a link to it, `SRC=$(readlink -f <checkout>/echovr)`.
-- The pristine copy is `<copy>/echovr`, made by you, the human, never by the agent:
+- The pristine copy is `<copy>/echovr`, made by you:
   `mkdir -p <copy>/echovr && cp -a --reflink=auto "$SRC"/. <copy>/echovr/`. `<copy>` lives in your scratch directory.
 - In the link check, a line that resolves into `SRC` or anywhere else in your install fails the check. Remove that
   link and run the check again.
@@ -975,7 +975,7 @@ your seat name, for example `claude-main` or `codex`.
       anywhere under `echovr/`, and uses a `_local/config.yaml` or a nevr-root `config.yaml` that is present as it is. It sets
       `WINEPREFIX` to
       `echovr/.wineprefix`.
-  - **Who makes it, and reuse.** Only a human makes the pristine copy, and nobody
+  - **Who makes it, and reuse.** The seat makes the pristine copy once, with the commands under "Make it", and nobody
     runs from it. A run, by a script or a Go test, uses its own copy made from the pristine one with
     `cp -a`, which it deletes when the run ends. A run writes into whatever copy it uses: the Wine
     registry under `echovr/.wineprefix`, the files it deploys, and logs. `launch-client.sh` reads the

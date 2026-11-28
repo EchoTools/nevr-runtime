@@ -57,7 +57,7 @@ Moved: `docs/runbooks/game-harness-run-lifecycle.md`.
 
 7. **Input seam.** Scenario ops on the game's own hand path in a `-windowed` boot (see 'The input path'), in `src/runtime/scenario/`, compiled only by the `mingw-scenario` preset. The equipment setters (`src/runtime/patch/equipment_refire.h`) and `ability_activate` drive state, not input: they may serve a pass's set-up, never count as the input seam.
 
-8. **Two departures from AGENTS.md 'The game install' and 'Client login test mechanics'.** (a) AGENTS.md has a human make a pristine copy that each run copies with its prefix; here each run copies the install itself, read only, without `.wineprefix`, as `nevr-build`, and makes its prefix per run (template copied, sign-ins removed, home links replaced by empty directories). (b) AGENTS.md links a test client's sign-in (`--creds`) and never copies it; here the saved sign-in is copied in at 0600 and written back after the run.
+8. **Two departures from AGENTS.md 'The game install' and 'Client login test mechanics'.** (a) AGENTS.md has each run copy a pristine copy with its prefix; here each run copies the install itself, read only, without `.wineprefix`, as `nevr-build`, and makes its prefix per run (template copied, sign-ins removed, home links replaced by empty directories). (b) AGENTS.md links a test client's sign-in (`--creds`) and never copies it; here the saved sign-in is copied in at 0600 and written back after the run.
 
    When this ADR is accepted, AGENTS.md 'The game install' and 'Client login test mechanics' name this procedure as the harness's, so the two documents do not disagree.
 

@@ -91,8 +91,8 @@ log lines 172 and 173). A `-windowed` run shows the launch, the login and the le
 log lines and its video, as the scenario defines them.
 
 1. The game copy, per run: the harness copies the install, read only and without its `.wineprefix`, as `nevr-build`,
-   into the run's own copy under `<work root>/<seat>/`. This departs from AGENTS.md "The game install", where a human
-   makes a pristine copy and each run copies that; its basis is the owner's ruling J127, and the harness ADR (#2875)
+   into the run's own copy under `<work root>/<seat>/`. This departs from AGENTS.md "The game install", where each run
+   copies a pristine copy; its basis is the owner's ruling J127, and the harness ADR (#2875)
    records the departure. The rest of `run-on-a-copy` holds for the run copy: move out what a run must not start with,
    then `run-copy`. Not built yet (#2875).
 2. As `nevr-build`. The run's copy, its prefix and the game run as the user `nevr-build`. A session that is `nevr-build`
