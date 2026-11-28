@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/quest_runtime_abi.h"
+#include "quest/shim/runtime_literal.h"
 #include "quest/shim/runtime_load.h"
 #include "quest/tests/test_check.h"
 
@@ -192,12 +193,29 @@ void CheckLoadedContext() {
 
 }  // namespace
 
+namespace {
+
+// The literal the sentinel carries (ADR 0049, rule D7): the load check reads the runtime's name from the sentinel's bytes, so the
+// literal is pinned here as bytes, not as the function that builds it.
+void ImageCarriesTheRuntimeLiteral() {
+  std::string want(1, '\0');
+  want += "NEVR-RUNTIME-LIBRARY libnevr-runtime.so";
+  want.push_back('\0');
+  const std::string got(nevr_quest::runtime_load::kRuntimeLiteral.data(), nevr_quest::runtime_load::kRuntimeLiteral.size());
+  QCHECK(got == want);
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
   if (argc != kArgCount) {
     std::fprintf(stderr, "usage: runtime_load_test <fixture-dir>\n");
     return kUsageExit;
   }
   g_dir = argv[1];
+
+  // 0. the literal the sentinel carries, which the load check reads (ADR 0049, rule D7).
+  ImageCarriesTheRuntimeLiteral();
 
   // 1. absent: a folder with no baseline in it. The open fails with ENOENT, and the record carries that errno.
   {

@@ -1,6 +1,7 @@
 // The baseline start of the Quest runtime (runtime_load.h): map the APK's libnevr-runtime.so by descriptor, validate what
 // NEVR_GetRuntimeApi returns, call initialize once, and write one runtime_load record for the outcome.
 
+#include "quest/shim/runtime_literal.h"
 #include "quest/shim/runtime_load.h"
 
 #include <dlfcn.h>
@@ -20,6 +21,16 @@
 #endif
 
 namespace nevr_quest::runtime_load {
+
+// The literal the sentinel carries (ADR 0049, rule D7). Nothing in the sentinel names it, so it carries `used` and `retain`, the
+// pattern of the combat registration's literal (src/quest/combat/script_redirect.cpp): `retain` keeps it through the linker's
+// --gc-sections, `used` through the compiler's own dead-data pass. Clang has `retain`; the other compilers keep `used` alone.
+#if defined(__clang__)
+__attribute__((used, retain)) constexpr auto kRegisteredRuntimeLiteral = kRuntimeLiteral;
+#else
+__attribute__((used)) constexpr auto kRegisteredRuntimeLiteral = kRuntimeLiteral;
+#endif
+
 namespace {
 
 inline constexpr char kRecordTag[] = "NEVR.HOST";
