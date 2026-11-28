@@ -15,7 +15,8 @@
 //   - G1, Current: docs/adr/INDEX.md is byte for byte the generated text.
 //   - G2, Misnamed and Check: every file of the directory but INDEX.md is named NNNN-<slug>.md; every ADR has a list of
 //     areas, each in the vocabulary and named once; a summary that is not empty, is at most MaxSummaryChars characters and
-//     is one YAML plain scalar (no leading indicator, no ": ", " #" or tab, no ":" at the end); areas and summary as the
+//     is one YAML plain scalar (no leading indicator, no ": ", " #" or tab, no ":" at the end) that YAML reads as a string
+//     (no bool, null, number, timestamp, "<<" or "="); areas and summary as the
 //     two keys after read_via and audience; and a "# ADR NNNN:" heading whose number is its file's.
 //   - G4, Unused: every area of the vocabulary is named by at least one ADR.
 //
@@ -73,6 +74,40 @@ const yamlTab = "\t"
 
 // yamlKeyEnd is refused as a summary's last character: a plain scalar that ends with ":" is read as a mapping key.
 const yamlKeyEnd = ":"
+
+// yamlTyped is each implicit type a YAML reader gives a plain scalar that would make a summary read back as something
+// other than the string written, for two readers: PyYAML's safe_load (YAML 1.1; the resolvers of yaml/resolver.py,
+// Resolver.add_implicit_resolver) and YAML 1.2's core schema (the 1.2.2 spec, section 10.3.2, tag resolution). The core
+// schema's bool and null forms are a subset of the 1.1 ones; its int and float forms are not (1e3, 019, 0o17 are strings to
+// 1.1), so they are their own rows. A summary any row matches is refused.
+var yamlTyped = []struct {
+	kind string
+	re   *regexp.Regexp
+}{
+	{"bool", regexp.MustCompile(`^(?:yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF)$`)},
+	{"null", regexp.MustCompile(`^(?:~|null|Null|NULL)$`)}, // the empty value is the "no summary" problem
+	{"int", regexp.MustCompile(`^(?:[-+]?0b[0-1_]+|[-+]?0[0-7_]+|[-+]?(?:0|[1-9][0-9_]*)|[-+]?0x[0-9a-fA-F_]+|` +
+		`[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+)$`)},
+	{"float", regexp.MustCompile(`^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+][0-9]+)?|\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?|` +
+		`[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$`)},
+	{"timestamp", regexp.MustCompile(`^(?:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|[0-9][0-9][0-9][0-9]-[0-9][0-9]?-[0-9][0-9]?` +
+		`(?:[Tt]|[ \t]+)[0-9][0-9]?:[0-9][0-9]:[0-9][0-9](?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9][0-9]?(?::[0-9][0-9])?))?)$`)},
+	{"int", regexp.MustCompile(`^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$`)}, // YAML 1.2 core schema
+	{"float", regexp.MustCompile(`^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|` +
+		`\.(?:nan|NaN|NAN))$`)}, // YAML 1.2 core schema
+	{"merge key", regexp.MustCompile(`^<<$`)},
+	{"value key", regexp.MustCompile(`^=$`)},
+}
+
+// yamlTypeOf returns the kind of the first implicit type that reads s as other than a string, or "" when none does.
+func yamlTypeOf(s string) string {
+	for _, t := range yamlTyped {
+		if t.re.MatchString(s) {
+			return t.kind
+		}
+	}
+	return ""
+}
 
 // ADR is what the index reads from one ADR file.
 type ADR struct {
@@ -229,6 +264,9 @@ func Check(adrs []ADR, areas []Area) []Problem {
 			add(a, "no summary: the front matter carries none")
 		case utf8.RuneCountInString(a.Summary) > MaxSummaryChars:
 			add(a, "summary longer than %d characters (%d)", MaxSummaryChars, utf8.RuneCountInString(a.Summary))
+		case yamlTypeOf(a.Summary) != "":
+			add(a, "summary reads as a YAML %s, not as the text written (PyYAML's safe_load or YAML 1.2's core schema): "+
+				"reword it", yamlTypeOf(a.Summary))
 		case !plainScalar(a.Summary):
 			add(a, "summary is not one plain YAML scalar: it starts with an indicator, ends with \":\", or holds "+
 				"\": \", \" #\" or a tab")
@@ -243,7 +281,9 @@ func inOrder(keys []string) bool {
 	return at >= 0 && at+len(keyOrder) <= len(keys) && slices.Equal(keys[at:at+len(keyOrder)], keyOrder)
 }
 
-// plainScalar reports whether s reads back as itself when it is the value of a YAML block mapping key.
+// plainScalar reports whether s is one YAML plain scalar that a YAML reader takes as written: it does not start with an
+// indicator, does not end with ":", and holds no ": ", no " #" and no tab. Whether YAML then types it (a bool, a number)
+// is yamlTypeOf's.
 func plainScalar(s string) bool {
 	if strings.IndexAny(s, yamlIndicators) == 0 {
 		return false

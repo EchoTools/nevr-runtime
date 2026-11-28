@@ -160,6 +160,66 @@ func TestG2SummaryWithATabIsAProblem(t *testing.T) {
 	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A\tb.")), "plain YAML scalar")
 }
 
+// wantEachRefused fails unless each summary is one problem naming kind: YAML's safe_load (YAML 1.1 implicit types) reads
+// it as that kind, not as the string written.
+func wantEachRefused(t *testing.T, kind string, summaries ...string) {
+	t.Helper()
+	for _, s := range summaries {
+		wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", s)), "reads as a YAML "+kind)
+	}
+}
+
+func TestG2SummaryReadAsABooleanIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "bool", "true", "False", "YES", "no", "On", "OFF")
+}
+
+func TestG2SummaryReadAsNullIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "null", "~", "null", "Null", "NULL")
+}
+
+func TestG2SummaryReadAsAnIntegerIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "int", "1", "-42", "1_000", "0x1F", "0b101", "017", "1:30")
+}
+
+func TestG2SummaryReadAsAFloatIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "float", "1.5", "+1.5e+3", ".5", ".inf", "-.Inf", ".NaN", "1:30.5")
+}
+
+// YAML 1.2's core schema reads numbers PyYAML's YAML 1.1 reads as strings (section 10.3.2 of the 1.2.2 spec): a decimal
+// with a leading zero, a 0o octal, an exponent without a dot or without a sign.
+func TestG2SummaryReadAsACoreSchemaIntegerIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "int", "019", "0o17")
+}
+
+func TestG2SummaryReadAsACoreSchemaFloatIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "float", "1e3", "1.5e3", "1E5")
+}
+
+func TestG2SummaryReadAsATimestampIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "timestamp", "2026-01-01", "2026-1-1 10:00:00", "2026-01-01T10:00:00Z")
+}
+
+func TestG2SummaryReadAsAMergeOrValueKeyIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantEachRefused(t, "merge key", "<<")
+	wantEachRefused(t, "value key", "=")
+}
+
+// A summary that only starts like a typed value is a string to YAML and is accepted.
+func TestG2SummaryThatOnlyLooksTypedIsAccepted(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"True story.", "1 thing decided.", "1e3 is a string to YAML 1.1.", "Null and void."} {
+		wantNone(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", s)))
+	}
+}
+
 func TestG2SummaryStartingWithAnIndicatorIsAProblem(t *testing.T) {
 	t.Parallel()
 	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "`x` is.")), "plain YAML scalar")

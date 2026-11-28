@@ -86,7 +86,7 @@ keys are:
 | `read_via` | The command that reads the document the way `read` requires, run from the repository root. | `cat docs/adr/<own file name>` |
 | `audience` | Whom the contract binds. `all` is every reader of the repository, a person or an agent, not one role or project. The convention also has narrower values (roles, seats, a project's seats). | `all` |
 | `areas` | The areas the ADR governs, a list of names from the vocabulary in `tools/internal/adrindex/areas.go`. | at least one area |
-| `summary` | The decision, from the ADR's decision section, in one line of at most 120 characters that is one YAML plain scalar: it does not start with an indicator character, does not end with `:`, and holds no `: `, no ` #` and no tab. | the decision |
+| `summary` | The decision, from the ADR's decision section, in one line of at most 120 characters that is one YAML plain scalar: it does not start with an indicator character, does not end with `:`, and holds no `: `, no ` #` and no tab; and YAML reads it as a string, not as a boolean, null, number or timestamp (`true`, `~`, `1.5`, `2026-01-01`) nor as `<<` or `=`. | the decision |
 
 A new ADR carries the block, with `read_via` naming its own file, and `areas` and `summary` as the two keys after
 `read_via` and `audience`. `docs/adr/INDEX.md` is generated from `areas` and `summary` by `tools/cmd/adr-index`, which
