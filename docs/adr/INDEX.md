@@ -15,7 +15,7 @@ The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the
 - [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot storage-permission request itself and waits up to 30 s for the grant.
 - [ADR 0014](0014-quest-vulkan-extension-window.md): GOT hooks reorder the device extension list so the names the game requires sit inside the 128 entries it reads.
 - [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs every resource request and serves a loose file on a manifest miss.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when the game's android_main returns.
 - [ADR 0026](0026-quest-without-pnsovr.md): The Quest build never loads libpnsovr; libr15's provider calls are answered on its side and run on libpnsrad.
 - [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
@@ -59,7 +59,7 @@ Combat on Quest: the modules folded into the runtime, the combat build, the comb
 
 - [ADR 0046](0046-combat-is-part-of-the-quest-runtime.md): Combat is Quest runtime code installed through the hook manager; the combat plugin is folded into it.
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed JSON messages on the game's broadcaster replace EchoCombat's datagrams, with fixed ids and bounds.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 
 ## quest-build-variant
@@ -77,7 +77,7 @@ Which Quest APK kind and variant a build is, how it is stamped, and how it is bu
 
 Resources served on Quest from the CDN cache and the maps channel, through the game's own resolver.
 
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs every resource request and serves a loose file on a manifest miss.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
 - [ADR 0048](0048-custom-maps-channel.md): Custom maps come from a CDN as content-addressed pieces under one signed manifest per lobby group.
 
@@ -121,7 +121,7 @@ The custom-map channel: signed per-group manifests, content-addressed pieces, an
 Combat on PC: the EchoCombat port in the runtime and the combat core shared with Quest.
 
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
-- [ADR 0050](0050-combat-message-schema.md): Fifteen typed JSON messages on the game's broadcaster replace EchoCombat's datagrams, with fixed ids and bounds.
+- [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
 - [ADR 0052](0052-in-game-harness.md): A Go harness runs a combat scenario on a per-run copy as the build user and reads its values from the log.
 
@@ -181,9 +181,9 @@ How a game function is changed on either platform: one hook manager, the hot-pat
 What a run writes about itself on PC and Quest: the structured log, its records, diagnostic dumps, the log upload.
 
 - [ADR 0006](0006-quest-hardware-dump.md): An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs every resource request and serves a loose file on a manifest miss.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0022](0022-render-config-log.md): One render_config line at the first frame and on each change records what PC and Quest are rendering.
-- [ADR 0027](0027-structured-logging.md): Log(level, tag, event, fields) writes one JSON record per line with each field as its own key, on PC and Quest.
+- [ADR 0027](0027-structured-logging.md): Log(level, tag, event, fields) is proposed to write one JSON record per line, each field its own key, on PC and Quest.
 - [ADR 0030](0030-player-log-upload.md): A player's tap uploads the current and previous session logs and shows a short code to post.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build names its kind and variant in its first log line and its crash reports.
 
@@ -191,7 +191,7 @@ What a run writes about itself on PC and Quest: the structured log, its records,
 
 Crash capture on PC and Quest: the minidump, the readable crash report and its delivery.
 
-- [ADR 0002](0002-crash-report-ingest.md): Crash capture writes to a local spool from the fault context; a separate uploader delivers it at least once.
+- [ADR 0002](0002-crash-report-ingest.md): Crash capture writes a local spool and an uploader delivers it at least once; the spool is not yet built.
 - [ADR 0008](0008-bugsplat-host-and-nevr-runtime.md): BugSplat64.dll is the stable host and loads nevr-runtime.dll at the game's main wrapper over one versioned C ABI.
 
 ## scripting
