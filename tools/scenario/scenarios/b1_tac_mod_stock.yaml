@@ -1,0 +1,55 @@
+# The B1 tac-mod scenario (#2876). The invite join, then one pass (pass 0): the scenario selects UMBRAL VEIL, and the runtime's
+# records of that pass are read. The spec is docs/testing/b1-tac-mod-scenario.md on nevr-runtime-one/2876-b1-tac-mod-rows.
+#
+# What the pass values are, and what each rests on:
+#   selected      The runtime writes "module=veilnet selected: <tac mod>" once, at the pass end (U2, PassEdge, before the marker).
+#                 PORT expects UMBRAL VEIL (smoke), the tac mod this scenario selects (select_tac_mod, symbol 0xe32dc7c9d4804fb5).
+#   pass records  "module=veilnet pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>", also at the pass end (U2). The counts
+#                 are the four use counters and the skip counter, read at the pass start and the pass end: they do not depend on
+#                 the Info lines the log cap can drop. A PORT PASS has every used record of the selected type and no skip in the
+#                 pass, so P, T and O are 0 and skipped is 0. V is not fixed here: its expected value is the stock run's (owed, below).
+#   local record  "local equipment record: role=client phase=<label> tac_mod=<text> source=local record" from the U5 probe. The probe
+#                 writes it only when read_local_equip is sent (ability_probe.cpp, LocalEquipLine), so each read is an op step
+#                 before its expect. The probe prints the tac mod by its corpus name when the corpus has one, and as hex when it has
+#                 none; 0xe32dc7c9d4804fb5 has none (symbol_corpus.cpp), so the record carries the hex form. Both reads come after the
+#                 selection, inside pass 0.
+#   install       "[NEVR.COMBAT] hook applied module=equip_init name=EquipInit ..." once, at boot, when the port's EquipInit binding
+#                 installs. The install step is a wait_log, which reads the whole log, so it shows the line is present. It cannot show a
+#                 line is absent (the run rule's "cat none" for the stock line) and it counts nothing: those are the harness's item 6.
+#
+# Each expect_log reads the console from the op before it, so a line an op writes is found by the step after it. The pass records
+# and the selected line are written inside the pass_mark end call, before its marker, so they fall inside pass 0.
+#
+# Owed, not guessed: the stock values. The stock run is this file with the veil group off (the -config flag of the game-harness
+# command, three's unit). Until that run exists, this file checks the selection, the zero counts and the skip count, and it claims
+# no stock value for V.
+#
+# Run by the game-harness command alone: join: invite is refused by the Python runner (run_scenario.py), and run_all.py skips it.
+name: b1_tac_mod_stock
+join: invite
+description: 'the invite join, then pass 0 of the B1 tac-mod scenario: the selected tac mod and the pass records on the PORT build'
+steps:
+  - name: 'client is in game after the invite join'
+    wait_log: {pattern: 'NetGame switching state \(from ready for game, to in game\)'}
+  - name: 'select the UMBRAL VEIL tac mod'
+    op: {name: select_tac_mod, symbol: '0xe32dc7c9d4804fb5'}
+  - name: 'pass 0 starts'
+    op: {name: pass_mark, edge: start, n: 0}
+  - name: 'pass 0 starts, the marker is written'
+    expect_log: {pattern: '\[NEVR\.SCENARIO\] pass start n=0', timeout: 10}
+  - name: 'pass 0 reads the local record before'
+    op: {name: read_local_equip, phase: before}
+  - name: 'pass 0, the local record before the pass'
+    expect_log: {pattern: 'local equipment record: role=client phase=before tac_mod=0xe32dc7c9d4804fb5', timeout: 10}
+  - name: 'pass 0 reads the local record after'
+    op: {name: read_local_equip, phase: after}
+  - name: 'pass 0, the local record after the pass'
+    expect_log: {pattern: 'local equipment record: role=client phase=after tac_mod=0xe32dc7c9d4804fb5', timeout: 10}
+  - name: 'pass 0 ends'
+    op: {name: pass_mark, edge: end, n: 0}
+  - name: 'pass 0 selected tac mod'
+    expect_log: {pattern: 'module=veilnet selected: UMBRAL VEIL \(smoke\)', timeout: 10}
+  - name: 'pass 0 records, uses by type and skips'
+    expect_log: {pattern: 'module=veilnet pass records: uses V=\d+ P=0 T=0 O=0 skipped=0', timeout: 10}
+  - name: 'pass 0 ends, the marker is written'
+    expect_log: {pattern: '\[NEVR\.SCENARIO\] pass end n=0', timeout: 10}
