@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0017-invite-codes-for-the-create-game-wizard.md
 audience: all
 areas: [social]
-summary: The game service issues and resolves invite codes; a runtime hook carries the wizard's clicks and starts the join.
+summary: The game service is proposed to issue and resolve invite codes; a runtime hook would carry the wizard's clicks and join.
 ---
 
 # ADR 0017: invite codes for the CREATE GAME / JOIN VIA CODE wizard are issued by the game service and carried by a runtime hook

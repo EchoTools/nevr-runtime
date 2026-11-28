@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0030-player-log-upload.md
 audience: all
 areas: [logging]
-summary: A player's tap uploads the current and previous session logs and shows a short code to post.
+summary: A player's tap is proposed to upload the current and previous session logs and show a short code to post.
 ---
 
 # ADR 0030: A player sends their log with one tap and gets a short code

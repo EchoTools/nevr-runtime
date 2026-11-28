@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0026-quest-without-pnsovr.md
 audience: all
 areas: [quest-auth-login, social, quest-hooks]
-summary: The Quest build never loads libpnsovr; libr15's provider calls are answered on its side and run on libpnsrad.
+summary: The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
 ---
 
 # ADR 0026: The Quest build never loads libpnsovr; the game runs on the rad provider, as on PC

@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0052-in-game-harness.md
 audience: all
 areas: [harness, tooling-go, pc-combat]
-summary: A Go harness runs a combat scenario on a per-run copy as the build user and reads its values from the log.
+summary: A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 ---
 
 # ADR 0052: the in-game harness runs a combat scenario on a per-run copy as the build user and reads its values from the runtime's log

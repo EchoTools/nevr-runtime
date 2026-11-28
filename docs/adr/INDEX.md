@@ -17,7 +17,7 @@ The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the
 - [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is the graphics.texture_quality key and an in-game control, applied by GOT hooks.
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when the game's android_main returns.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build never loads libpnsovr; libr15's provider calls are answered on its side and run on libpnsrad.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
 - [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
 
 ## quest-libr15-patch
@@ -40,7 +40,7 @@ The Quest client's connection to the service: config redirect, loopback bridge, 
 
 - [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
 - [ADR 0004](0004-quest-verification-regime.md): Quest networking is verified offline against pinned binaries; a headset-only behaviour is never claimed by it.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build never loads libpnsovr; libr15's provider calls are answered on its side and run on libpnsrad.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
 
 ## quest-data-step
 
@@ -123,7 +123,7 @@ Combat on PC: the EchoCombat port in the runtime and the combat core shared with
 - [ADR 0047](0047-arena-is-the-default-build-and-combat-is-opted-into.md): Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
 - [ADR 0050](0050-combat-message-schema.md): Fifteen typed messages replace EchoCombat's datagrams; combat bodies live in src/combat/, bound in src/runtime/combat/.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): No socket hooks, no loading on the network thread, hot paths rebuilt, one implementation, departures as debt.
-- [ADR 0052](0052-in-game-harness.md): A Go harness runs a combat scenario on a per-run copy as the build user and reads its values from the log.
+- [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
 ## pc-game-server
 
@@ -147,8 +147,8 @@ The published plugin and module C ABI, its SDK headers, and the two plugin loade
 Friends, party, lobby join and invite codes, on PC and Quest.
 
 - [ADR 0003](0003-quest-networking-port.md): Protocol and social rules live in shared source for PC and Quest; only platform adapters differ.
-- [ADR 0017](0017-invite-codes-for-the-create-game-wizard.md): The game service issues and resolves invite codes; a runtime hook carries the wizard's clicks and starts the join.
-- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build never loads libpnsovr; libr15's provider calls are answered on its side and run on libpnsrad.
+- [ADR 0017](0017-invite-codes-for-the-create-game-wizard.md): The game service is proposed to issue and resolve invite codes; a runtime hook would carry the wizard's clicks and join.
+- [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to never load libpnsovr; libr15's provider calls are answered on its side, on libpnsrad.
 
 ## render
 
@@ -184,7 +184,7 @@ What a run writes about itself on PC and Quest: the structured log, its records,
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release) and serves a loose file on a miss.
 - [ADR 0022](0022-render-config-log.md): One render_config line at the first frame and on each change records what PC and Quest are rendering.
 - [ADR 0027](0027-structured-logging.md): Log(level, tag, event, fields) is proposed to write one JSON record per line, each field its own key, on PC and Quest.
-- [ADR 0030](0030-player-log-upload.md): A player's tap uploads the current and previous session logs and shows a short code to post.
+- [ADR 0030](0030-player-log-upload.md): A player's tap is proposed to upload the current and previous session logs and show a short code to post.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build names its kind and variant in its first log line and its crash reports.
 
 ## crash-reports
@@ -230,7 +230,7 @@ The release check that every library and script the game will load resolves in w
 Unattended in-game runs: the in-game harness, its scenarios, and the Quest autopilot route.
 
 - [ADR 0025](0025-quest-autopilot-route.md): A dev-only host input filter on vrapi_GetCurrentInputState lets the autopilot plugin drive a scripted route.
-- [ADR 0052](0052-in-game-harness.md): A Go harness runs a combat scenario on a per-run copy as the build user and reads its values from the log.
+- [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
 ## build-system
 
@@ -244,7 +244,7 @@ How native code is built: CMake presets and toolchain files, recipes that dispat
 Tools and their tests are Go in one module, built by just go-tools; Python stays only with a recorded reason.
 
 - [ADR 0044](0044-tools-and-tests-are-go.md): Tools and their tests are written in Go; a Python file stays only with a recorded reason.
-- [ADR 0052](0052-in-game-harness.md): A Go harness runs a combat scenario on a per-run copy as the build user and reads its values from the log.
+- [ADR 0052](0052-in-game-harness.md): A Go harness is proposed to run a combat scenario on a per-run copy as the build user and read its values from the log.
 
 ## naming-standards
 
