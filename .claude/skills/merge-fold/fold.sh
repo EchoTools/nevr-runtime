@@ -133,6 +133,11 @@ git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "workt
 git -C "$REL" config "branch.$BR.description" "$REASON"
 printf '%s\n' "| $B (branch $BR) | nevr-runtime-merge-handler | v6.20.0 batch $N: queued piece ${TIP:0:9} (MERGE verified) replayed onto ${PREV:0:9} for the fold; locked | delete when folded or when red evidence is filed |" >> "$W/LEDGER.md"
 cd "$B" || red "cd $B failed"
+# The seed copies trees from the build checkout, so the checkout moves to the release base first. A checkout behind the base
+# gives a seed whose "made newer" count holds the base's own changes, not the piece's, and a seed that is not the base's tree
+# (eval check 2, batches 217 and 221). The move is the checkout's own sync; it refuses a dirty checkout, and the fold stops.
+just build-checkout "$PREV" > "$D/build-checkout-seed.txt" 2>&1; bc=$?; say "build-checkout to the release base ${PREV:0:9} before the seed: exit $bc"
+[ "$bc" = 0 ] || red "build-checkout ${PREV:0:9} exit $bc (the seed would come from a checkout behind the base; see build-checkout-seed.txt)"
 # DOCS gets --gen-extern: its only gate that reads the inputs is doc-paths, which reads gen/ and extern/ (batch 219 went red
 # when the setup was skipped altogether). CODE and TOOLS keep the full setup: a TOOLS plan selects pytest files that read
 # build/mingw-release/bin and skip without it (test_pe_version_info BuiltFilesTest), and a skip would fold a red as green.
@@ -405,6 +410,8 @@ git -C "$REL" branch -D "$BR" >> "$LOG" 2>&1 || red "branch -D failed"
 sed -i "/ batch $N: /s/| delete when folded or when red evidence is filed |\$/| REMOVED (tip ${RT:0:9}) |/" "$W/LEDGER.md"
 
 # 7. records
+# ccache at the end of the fold: the eval's check 3 reads the cache size and the hits from this line (ccache -s, not ccache -p).
+CCS=$(ccache -s 2>/dev/null | grep -i -E 'cache size|^ *hits:|^ *misses:' | tr -s ' ' | tr '\n' ';') || true
 {
   echo "# Batch $N: queued piece ${TIP} (merge-fold, MERGE verified)"
   echo
@@ -419,6 +426,7 @@ sed -i "/ batch $N: /s/| delete when folded or when red evidence is filed |\$/| 
   echo "- Backups deleted by this fold: ${PREV_BKS:-none}"
   echo "- Batch worktree and branch removed; ledger row REMOVED."
   echo "- Nothing pushed; no map rows written; no just test-map run."
+  echo "- ccache at the end of the fold: ${CCS:-not measured: ccache -s gave no lines}"
   echo
   echo "## Fold log (every exit code)"
   cat "$LOG"
