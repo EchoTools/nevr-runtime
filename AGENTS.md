@@ -351,7 +351,7 @@ Every branch an agent creates has a documented deletion point from the moment it
 - **Before deleting an unmerged branch,** print its tip SHA, and check `git -C <worktree> status --porcelain` is empty. Uncommitted work is work.
 - **Remove a worktree with `just remove-worktree <absolute path>`** (`tools/remove_worktree.py`; `--dry-run` proves and changes nothing; run it from the main checkout or another worktree, never from inside the one it removes). Before it changes anything it refuses when a process has its cwd inside (a shell of your own session included), when anything is uncommitted or ignored beyond build output, when an initialised submodule has uncommitted work or a commit that is on no remote, or when a plain copy under `extern/` (what `just worktree-setup` makes) differs from every checkout that has it (the main checkout, and the build checkout the setup fills from). It runs no `git submodule deinit` and no `--force`, and leaves the shared submodule config as it found it. `tools/reap_merged.py` removes through it. A check that only prints, followed by a removal, is not the check. Before a removal, prove it is redundant: the branch tip
 is merged into `origin/main` by ancestry or `git cherry`, or is on a remote, and any run log you need is moved out of the
-worktree first. Never `--force`, never `git submodule deinit`, never a recursive removal of a worktree's `modules`
+worktree first. `just remove-worktree` unlocks the worktree and makes the remaining proofs. Never `--force`, never `git submodule deinit`, never a recursive removal of a worktree's `modules`
 directory by hand.
 
 **Join the steps of any cleanup (copy, check, delete) with `&&`, or run them under `set -e`; never `;`.** A failed copy or
@@ -759,7 +759,7 @@ your seat name, for example `claude-main` or `codex`.
   waiting first (a ticket file under `compile-pool/queue/` held with `flock`; a killed gate's ticket is dead and is removed), runs the command in `nevr-builds.slice`
   when that slice is loaded (no slice anywhere else), and waits until the memory allows at least 4 jobs (a running build's `-j`
   cannot be raised; after 10 minutes it starts with the jobs it has and says so). It sizes the job count from the memory there is
-  when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself (otherwise `$(nproc)`, the justfile default), and appends one line
+  when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself (a recipe with no gate job count falls back to `$(nproc)`, the justfile default), and appends one line
   to `<work root>/logs/slot-build.jsonl` ONE line when the command ends (`event` `build`: `ts` (the end), `start_ts`, `who`,
   `cwd`, `slot`, `jobs`, `mem_headroom_mib`, `waited_s`, `slot_wait_s`, `cmd`, `preset`, `light`, `exit`, `duration_ms`,
   `duration_s`, `edges_run` (the `[n/N]` lines ninja printed), `objects_compiled` (the `Building CXX/C object` lines),
@@ -1047,7 +1047,7 @@ your seat name, for example `claude-main` or `codex`.
   build is `mingw-plugin-dev` (the default `--dll`, #1230): a `mingw-release` host refuses its unsigned runtime and the
   game stops with exit 78. `<copy>` is a throwaway copy of the
   install (see "The game install"), one client at a time (it exits 4 while an
-  `echovr.exe` runs or another run holds the lock). It ends the run itself: exit 0 on `to logged in` (a run must render a window and complete login, which the markers `LOGGED IN`, `NetGame switching state (from logging in, to logged in)` and the Nakama-side `login_success` metric show);
+  `echovr.exe` runs or another run holds the lock). It ends the run itself: exit 0 on `to logged in` (a run must render a window and complete login, which any one of the markers `LOGGED IN`, `NetGame switching state (from logging in, to logged in)` or the Nakama-side `login_success` metric shows);
   exit 1 on repeated `rad15_live failed` or `Service is unavailable` lines, a DLL that embeds no
   endpoints, or `--login-timeout` seconds without a login (default 120, minimum 45); then it stops
   the game and the Wine server and removes the runtime it deployed; the game folder's `BugSplat64.dll` is checked unchanged
@@ -1283,15 +1283,14 @@ how an agent triangulates the correct path.
 - Assume Windows API calls will behave identically under Wine — test it.
 - Call `dlopen` / `dlsym` in cross-compiled code — use `LoadLibrary` /
   `GetProcAddress`.
-- Use raw `printf` for debug output. Use the project's structured logger.
+- Raw `printf` for debug output: see the "Code Review Hard Stops" table.
 - Suppress compiler warnings. Treat warnings as errors (`-Werror`).
 - Write ad-hoc platform abstraction layers. Follow the skill
   `design-multiplatform-feature`.
-- Leave a TODO, FIXME, or `// NOLINT` without an inline justification.
+- TODO, FIXME and `// NOLINT`: see the "Code Review Hard Stops" table.
 - Work around broken tooling. Fix the tool or stop.
-- Use C-style casts anywhere. Use `static_cast`, `reinterpret_cast`,
-  `std::bit_cast` as appropriate.
-- Catch `...` (ellipsis catch). Every catch block must name the type.
+- C-style casts anywhere: see the "Code Review Hard Stops" table.
+- Catch `...` (ellipsis catch): see the "Code Review Hard Stops" table.
 
 ---
 
@@ -1425,9 +1424,10 @@ typedef struct _Result Result;
 | Plugin doesn't implement interface         | Won't load at runtime             | Follow plugin lifecycle            |
 | No Wine test step in CI                    | Cross-compiled DLL may not run    | Add Wine test job                  |
 | Using printf for debug output              | Not structured, can't filter      | Use project logger                 |
-| C-style cast                               | Wrong in C++ world                | Use static_cast/reinterpret_cast   |
+| C-style cast                               | Wrong in C++ world                | Use static_cast, reinterpret_cast or std::bit_cast as appropriate |
 | Suppressed warning without justification   | Hides real bugs                   | Fix the warning or justify inline  |
-| TODO/FIXME without owner or ticket         | Deferred tech debt                | File a ticket or remove            |
+| TODO/FIXME without a ticket number, or without an inline justification | Deferred tech debt | File a ticket and justify inline |
+| `// NOLINT` without an inline justification | Unexplained suppression | Justify inline |
 | catch(...)                                 | Catches everything, knows nothing | Name the exception type            |
 | Thread created without a teardown path     | Resource leak on shutdown         | Async scope or RAII wrapper        |
 
