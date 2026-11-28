@@ -113,6 +113,14 @@ combat only by name), ADR 0053 (the signing passphrase) and ADR 0035 rule 4 (an 
 7. **A departure from any decision here is a debt row** (ADR 0051 rule 5: the debt, the rule, why, the owner, what ends
    it) in the commit that departs. Status: in force.
 
+**The four release recipe names are kept:** `release-quest-reference-apk`, `release-quest-arena-apk`,
+`release-quest-variant-apk` and `release-quest-combat-apk` (`justfile`), because RELEASING.md names all four and the release
+timer runs three of them by name (`REFERENCE_RECIPE` and the `arena_build` and `variant_build` steps,
+`tools/quest_release_timer.py`). Each of the four recipes MUST call the one tool, `tools/cmd/quest-apk`, for its kind. The
+tool's tests MUST assert that each of the four recipes exists in the `justfile` and calls the tool; that test belongs to the
+tool's unit, not to this document. Status: accepted; not built (#2943): today each of the four calls `_release-quest-apk`
+(`justfile`), not the tool, and no test of the tool names a recipe.
+
 When decisions 1 and 5 are built, the sentences of ADR 0035 and ADR 0047 that name `tools/quest_release_base.py` and
 `REFERENCE_APK_SHA256` as the pin's home, and `check-arena` as the arena check, are amended in that change.
 
