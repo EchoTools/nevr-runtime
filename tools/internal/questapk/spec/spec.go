@@ -34,8 +34,28 @@ const (
 	observeMarkText = "nevr_observe_build"
 )
 
-// manifestEntry is the APK entry the package name is declared in; a package refusal is about it.
+// manifestEntry is the APK entry the package name and the launcher label are declared in; a package or label refusal
+// is about it.
 const manifestEntry = "AndroidManifest.xml"
+
+// ProductLabel is the launcher label a shipped APK of this project carries: the label the release path writes (LABEL in
+// tools/quest_release_base.py, passed to the rename by `prepare`; the default of `just quest-reference-base`). The
+// pinned base before its rename reads "Echo Combat (port)" (incident I13's build carried it).
+const ProductLabel = "Echo VR"
+
+// badgingLabelRE is the application line of `aapt2 dump badging`, `application: label='<label>' icon='...'`, which aapt2
+// prints for every manifest (the `application-label:` line it prints only for an APK with a resource table, which a
+// fixture manifest does not have); its group is the label.
+var badgingLabelRE = regexp.MustCompile(`(?m)^application: label='([^']*)'`)
+
+// badgingLabel is the launcher label on the application line of badging, or an error when badging has none.
+func badgingLabel(badging string) (string, error) {
+	m := badgingLabelRE.FindStringSubmatch(badging)
+	if m == nil {
+		return "", errors.New("the badging has no application line")
+	}
+	return m[1], nil
+}
 
 // badgingPackageRE is the package line of `aapt2 dump badging`, `package: name='<package>' versionCode='...' ...`, at the
 // start of a line; its group is the package name.
@@ -86,6 +106,10 @@ type Spec struct {
 	// badging): a build with another package is refused by the headset as an incompatible update (incident I13: a combat
 	// APK carrying com.readyatdawn.afk). register refuses an empty one, and Check refuses it for a shipped kind.
 	Package string
+	// Label is the launcher label a shipped APK of the kind must carry (read from the same badging): ProductLabel for the
+	// release, observe and profiling kinds. Check refuses another label for a shipped kind that names one; a kind with no
+	// Label is not checked on it.
+	Label string
 	// Input marks an APK the repack reads (the reference base), not one it ships: Check skips the stamp and the
 	// observe-shim rules and the package rule for it, because the base carries no stamp and is not the APK the headset
 	// installs. Every shipped kind leaves it false.
@@ -144,8 +168,8 @@ func readEntry(f *zip.File) ([]byte, error) {
 }
 
 // Check reads the signed APK at apk (a zip, read with archive/zip) and returns every refusal, in a fixed order: the
-// MustHold entries, then the Libs, then the MustNotHold entries, then the package, then the stamp, then the shim. An
-// Input spec stops after the MustNotHold entries.
+// MustHold entries, then the Libs, then the MustNotHold entries, then the package, then the label, then the stamp, then
+// the shim. An Input spec stops after the MustNotHold entries.
 func Check(s Spec, apk string) []Refusal {
 	zr, err := zip.OpenReader(apk)
 	if err != nil {
@@ -188,6 +212,17 @@ func Check(s Spec, apk string) []Refusal {
 		out = append(out, refuse(manifestEntry, fmt.Sprintf("package could not be read; the kind wants %q: %v", s.Package, err)))
 	} else if pkg != s.Package {
 		out = append(out, refuse(manifestEntry, fmt.Sprintf("package is %q, the kind wants %q", pkg, s.Package)))
+	}
+	// The launcher label, for a shipped kind that names one, from the same badging; a badging that cannot be read, or
+	// that has no application line, is a refusal, never a pass.
+	if s.Label != "" {
+		if badging, err := readBadging(apk); err != nil {
+			out = append(out, refuse(manifestEntry, fmt.Sprintf("label could not be read; the kind wants %q: %v", s.Label, err)))
+		} else if label, err := badgingLabel(badging); err != nil {
+			out = append(out, refuse(manifestEntry, fmt.Sprintf("label could not be read; the kind wants %q: %v", s.Label, err)))
+		} else if label != s.Label {
+			out = append(out, refuse(manifestEntry, fmt.Sprintf("label is %q, the kind wants %q", label, s.Label)))
+		}
 	}
 	if f, ok := entries[StampEntry]; !ok {
 		out = append(out, refuse(StampEntry, fmt.Sprintf("stamp entry missing from the APK; the kind wants %q", s.Stamp)))

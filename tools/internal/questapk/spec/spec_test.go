@@ -11,11 +11,14 @@ import (
 	"go/token"
 	"hash/crc32"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/EchoTools/nevr-runtime/tools/internal/axmlfix"
 )
 
 // The entry names and words the tests build their APKs from. The stamp and shim names are the package's own constants,
@@ -808,4 +811,170 @@ func TestRegisterPanicsOnAnEmptyPackage(t *testing.T) {
 		}
 	}()
 	register(s)
+}
+
+// The label rule's names: a test label, another label, and the lines aapt2 2.20 printed for the pinned reference base
+// (the file pinned as REFERENCE_APK_SHA256 in tools/quest_release_base.py) before its rename.
+const (
+	testLabel         = "Spec Test"
+	otherLabel        = "Spec Other"
+	pinnedBaseBadging = "package: name='com.readyatdawn.afk' versionCode='4987566' versionName='4987566' " +
+		"platformBuildVersionName='6.0-2438415' platformBuildVersionCode='23' compileSdkVersion='23' " +
+		"compileSdkVersionCodename='6.0-2438415'\napplication-label:'Echo Combat (port)'\n" +
+		"application: label='Echo Combat (port)' icon=''\n"
+	pinnedBaseLabel = "Echo Combat (port)"
+	noLabelText     = "sdkVersion:'29'\n"
+	// identityRefusals is the count when both the package and the label are refused.
+	identityRefusals = 2
+)
+
+// badgingWith is a badging text in aapt2's layout whose package line names pkg and whose application line names label.
+func badgingWith(pkg, label string) string {
+	return badgingFor(pkg) + "application-label:'" + label + "'\napplication: label='" + label + "' icon=''\n"
+}
+
+// labelledSpec is baseSpec with a label; writeLabelledAPK an APK whose badging names testPackage and label.
+func labelledSpec(stamp string) Spec {
+	s := baseSpec(stamp)
+	s.Label = testLabel
+	return s
+}
+
+func writeLabelledAPK(t *testing.T, entries map[string][]byte, label string) string {
+	t.Helper()
+	path := writeAPK(t, entries)
+	setBadging(path, badgingWith(testPackage, label))
+	return path
+}
+
+func TestCheckPassesTheKindsLabel(t *testing.T) {
+	t.Parallel()
+	if rs := Check(labelledSpec(stampCombat), writeLabelledAPK(t, fullEntries(stampCombat), testLabel)); len(rs) != 0 {
+		t.Errorf("the kind's own label refused:\n%s", refusalsText(rs))
+	}
+}
+
+// The label rule: another launcher label is refused once, about the manifest, quoting both labels.
+func TestCheckRefusesAnotherLabelQuotingBoth(t *testing.T) {
+	t.Parallel()
+	r := only(t, Check(labelledSpec(stampCombat), writeLabelledAPK(t, fullEntries(stampCombat), otherLabel)))
+	want := fmt.Sprintf("label is %q, the kind wants %q", otherLabel, testLabel)
+	if r.Entry != manifestEntry || r.Reason != want {
+		t.Errorf("got %s: %q, want %s: %q", r.Entry, r.Reason, manifestEntry, want)
+	}
+}
+
+// A badging with no application line is refused for a kind that names a label, never read as a match.
+func TestCheckRefusesABadgingWithNoApplicationLine(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadging(path, badgingFor(testPackage)+noLabelText)
+	r := only(t, Check(labelledSpec(stampCombat), path))
+	if r.Entry != manifestEntry || !strings.Contains(r.Reason, "label could not be read") ||
+		!strings.Contains(r.Reason, "no application line") {
+		t.Errorf("got %s: %q", r.Entry, r.Reason)
+	}
+}
+
+// A badging that cannot be read refuses the label too, carrying the read's own error and the wanted label.
+func TestCheckRefusesALabelWhoseBadgingCannotBeRead(t *testing.T) {
+	t.Parallel()
+	path := writeAPK(t, fullEntries(stampCombat))
+	setBadgingError(path, errors.New(badgingErrText))
+	got := Check(labelledSpec(stampCombat), path)
+	if len(got) != identityRefusals || !strings.Contains(got[1].Reason, `label could not be read; the kind wants "`+testLabel+`"`) ||
+		!strings.Contains(got[1].Reason, badgingErrText) {
+		t.Errorf("want the package and the label refused, the label naming the error:\n%s", refusalsText(got))
+	}
+}
+
+// A kind with no Label is not checked on it: release's own tests (baseSpec, the combat kind) name no label.
+func TestCheckSkipsTheLabelForAKindThatNamesNone(t *testing.T) {
+	t.Parallel()
+	if rs := Check(baseSpec(stampCombat), writeLabelledAPK(t, fullEntries(stampCombat), otherLabel)); len(rs) != 0 {
+		t.Errorf("a kind with no label refused on its label:\n%s", refusalsText(rs))
+	}
+}
+
+// An input APK skips the label rule as it skips the package rule.
+func TestCheckInputSkipsTheLabel(t *testing.T) {
+	t.Parallel()
+	s := inputSpec(stampCombat)
+	s.Label = testLabel
+	if rs := Check(s, writeLabelledAPK(t, fullEntries(stampCombat), otherLabel)); len(rs) != 0 {
+		t.Errorf("input APK refused on its label:\n%s", refusalsText(rs))
+	}
+}
+
+// The label comes after the package and before the stamp.
+func TestCheckOrdersTheLabelAfterThePackage(t *testing.T) {
+	t.Parallel()
+	entries := fullEntries(stampCombat)
+	entries[StampEntry] = []byte(stampObserve)
+	path := writeAPK(t, entries)
+	setBadging(path, badgingWith(otherPackage, otherLabel))
+	got := Check(labelledSpec(stampCombat), path)
+	want := []string{"package is", "label is", "stamp is"}
+	if len(got) != len(want) {
+		t.Fatalf("want %d refusals, got:\n%s", len(want), refusalsText(got))
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i].Reason, w) {
+			t.Errorf("refusal %d is %q, want %q:\n%s", i, got[i].Reason, w, refusalsText(got))
+		}
+	}
+}
+
+// The parse of the label aapt2 printed for the pinned base, where aapt2 puts it, after other lines.
+func TestBadgingLabelReadsThePinnedBaseLine(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{pinnedBaseBadging, noLabelText + pinnedBaseBadging} {
+		if got, err := badgingLabel(text); err != nil || got != pinnedBaseLabel {
+			t.Errorf("badgingLabel = %q, %v; want %q", got, err, pinnedBaseLabel)
+		}
+	}
+}
+
+// requireAapt2 skips a test that runs the real aapt2 when it is not on PATH (the repack needs aapt2, so a build host
+// has it); writeManifestAPK writes an APK holding entries whose AndroidManifest.xml is a compiled manifest with pkg and
+// label.
+func requireAapt2(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("aapt2"); err != nil {
+		t.Skip("aapt2 is not on PATH; the real-badging tests need it")
+	}
+}
+
+func writeManifestAPK(t *testing.T, pkg, label string, entries map[string][]byte) string {
+	t.Helper()
+	all := map[string][]byte{}
+	for name, data := range entries {
+		all[name] = data
+	}
+	all[manifestEntry] = axmlfix.LabelManifest(pkg, label).Build()
+	return writeAPK(t, all)
+}
+
+// The real aapt2 prints a compiled manifest's label on the application line badgingLabel reads.
+func TestAapt2BadgingLabelOfAFixtureManifest(t *testing.T) {
+	t.Parallel()
+	requireAapt2(t)
+	badging, err := aapt2Badging(writeManifestAPK(t, testPackage, ProductLabel, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := badgingLabel(badging); err != nil || got != ProductLabel {
+		t.Errorf("label %q, %v; want %q in:\n%s", got, err, ProductLabel, badging)
+	}
+}
+
+// ProductLabel is the label the release path writes.
+func TestProductLabelIsTheReleasePaths(t *testing.T) {
+	t.Parallel()
+	if want := `LABEL = "` + ProductLabel + `"`; !strings.Contains(repoFile(t, "tools", "quest_release_base.py"), want) {
+		t.Errorf("tools/quest_release_base.py does not hold %s", want)
+	}
+	if want := `quest-reference-base apk out label="` + ProductLabel + `":`; !strings.Contains(repoFile(t, "justfile"), want) {
+		t.Errorf("justfile does not hold %s", want)
+	}
 }
