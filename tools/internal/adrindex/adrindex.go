@@ -15,7 +15,7 @@
 //   - G1, Current: docs/adr/INDEX.md is byte for byte the generated text.
 //   - G2, Misnamed and Check: every file of the directory but INDEX.md is named NNNN-<slug>.md; every ADR has a list of
 //     areas, each in the vocabulary and named once; a summary that is not empty, is at most MaxSummaryChars characters and
-//     is one YAML plain scalar; and a "# ADR NNNN:" heading whose number is its file's.
+//     is one YAML plain scalar (no leading indicator, no ": ", " #" or tab, no ":" at the end); and a "# ADR NNNN:" heading whose number is its file's.
 //   - G4, Unused: every area of the vocabulary is named by at least one ADR.
 //
 // Generate refuses to render while a G2 or G4 problem stands, so the index never lists what the front matter does not say.
@@ -61,6 +61,12 @@ const yamlIndicators = "-?:,[]{}#&*!|>'\"%@`"
 
 // yamlBreakers are the sequences that end a YAML plain scalar inside a line: ": " starts a mapping value, " #" a comment.
 var yamlBreakers = []string{": ", " #"}
+
+// yamlTab is refused anywhere in a summary: a tab before "#" starts a comment, and a tab is white space YAML trims.
+const yamlTab = "\t"
+
+// yamlKeyEnd is refused as a summary's last character: a plain scalar that ends with ":" is read as a mapping key.
+const yamlKeyEnd = ":"
 
 // ADR is what the index reads from one ADR file.
 type ADR struct {
@@ -213,7 +219,8 @@ func Check(adrs []ADR, areas []Area) []Problem {
 		case utf8.RuneCountInString(a.Summary) > MaxSummaryChars:
 			add(a, "summary longer than %d characters (%d)", MaxSummaryChars, utf8.RuneCountInString(a.Summary))
 		case !plainScalar(a.Summary):
-			add(a, "summary is not one plain YAML scalar: it starts with an indicator or holds \": \" or \" #\"")
+			add(a, "summary is not one plain YAML scalar: it starts with an indicator, ends with \":\", or holds "+
+				"\": \", \" #\" or a tab")
 		}
 	}
 	return out
@@ -222,6 +229,12 @@ func Check(adrs []ADR, areas []Area) []Problem {
 // plainScalar reports whether s reads back as itself when it is the value of a YAML block mapping key.
 func plainScalar(s string) bool {
 	if strings.IndexAny(s, yamlIndicators) == 0 {
+		return false
+	}
+	if strings.Contains(s, yamlTab) {
+		return false
+	}
+	if strings.HasSuffix(s, yamlKeyEnd) {
 		return false
 	}
 	for _, b := range yamlBreakers {

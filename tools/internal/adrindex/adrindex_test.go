@@ -143,6 +143,23 @@ func TestG2SummaryWithSpaceHashIsAProblem(t *testing.T) {
 	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A #b.")), "plain YAML scalar")
 }
 
+// A plain scalar cannot end with ":" (YAML reads a mapping key), and a tab before "#" starts a comment; a tab is refused
+// wherever it is.
+func TestG2SummaryEndingWithAColonIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "Ends with a colon:")), "plain YAML scalar")
+}
+
+func TestG2SummaryWithTabHashIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A\t#b.")), "plain YAML scalar")
+}
+
+func TestG2SummaryWithATabIsAProblem(t *testing.T) {
+	t.Parallel()
+	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "A\tb.")), "plain YAML scalar")
+}
+
 func TestG2SummaryStartingWithAnIndicatorIsAProblem(t *testing.T) {
 	t.Parallel()
 	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "`x` is.")), "plain YAML scalar")
