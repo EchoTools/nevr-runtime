@@ -4,7 +4,7 @@ read: whole
 read_via: cat docs/adr/0046-combat-is-part-of-the-quest-runtime.md
 audience: all
 areas: [quest-combat]
-summary: Combat is Quest runtime code via the hook manager, PC-shared logic in src/combat; folded modules are off in arena.
+summary: Combat is Quest runtime code via the hook manager; PC-shared logic is to live in src/combat, one Quest file uses it.
 ---
 
 # ADR 0046: combat is part of the Quest runtime, and the combat plugin is folded into it
