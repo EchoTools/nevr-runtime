@@ -123,7 +123,7 @@ S42@@server@@Game provider strings rewritten to DSC (XPID)@@\[NEVR\.XPID\] DSC p
 S20@@server@@Service accepted the login@@\[NEVR\.WS\] LOGIN SUCCESS@@\[NEVR\.WS\] login failed status=
 S21@@server@@GameServer initialised@@\[NEVR\.GAMESERVER\] Initialized game server@@
 S22@@server@@IServerLib resolved in-process@@serverlib symbol resolved@@
-S23@@server@@ServerDB registration requested@@Requested game server registration@@[Ff]ailed to initiate WebSocket connection
+S23@@server@@ServerDB registration requested@@requested game server registration@@[Ff]ailed to initiate WebSocket connection
 S24@@server@@ServerDB registration accepted@@Received registration success via protobuf: server_id=@@[Ee]rror received before registration
 S25@@server@@Server authenticated via token@@Server authenticated \(token acquired\)@@
 S29@@server@@UPnP port mapping added@@\[NEVR\.UPNP\] Port mapping added:@@\[NEVR\.UPNP\] No UPnP devices found|AddPortMapping failed|No valid IGD
