@@ -59,7 +59,8 @@ sentence case, as in `docs/standards/` and `docs/adr/` (an ADR's H1 is `ADR NNNN
 
 ## The read contract at the top of an ADR
 
-Every file in `docs/adr/` opens with the same eight-line block, then a blank line, then its `# ADR NNNN: <phrase>` heading:
+Every ADR (`docs/adr/NNNN-<kebab-case>.md`) opens with the same eight-line block, then a blank line, then its
+`# ADR NNNN: <phrase>` heading:
 
 ```
 ---
@@ -85,13 +86,15 @@ keys are:
 | `read_via` | The command that reads the document the way `read` requires, run from the repository root. | `cat docs/adr/<own file name>` |
 | `audience` | Whom the contract binds. `all` is every reader of the repository, a person or an agent, not one role or project. The convention also has narrower values (roles, seats, a project's seats). | `all` |
 | `areas` | The areas the ADR governs, a list of names from the vocabulary in `tools/internal/adrindex/areas.go`. | at least one area |
-| `summary` | The decision, from the ADR's decision section, in one line of at most 120 characters that is one YAML plain scalar. | the decision |
+| `summary` | The decision, from the ADR's decision section, in one line of at most 120 characters that is one YAML plain scalar: it does not start with an indicator character, does not end with `:`, and holds no `: `, no ` #` and no tab. | the decision |
 
-A new ADR carries the block, with `read_via` naming its own file. `docs/adr/INDEX.md` is generated from `areas` and
-`summary` by `tools/cmd/adr-index`, which refuses an ADR whose two keys break the rules above and, with `-check`, an index
-that differs from what it generates; nothing in this repository checks `read`, `read_via` or `audience`, and the hook
-that warns on a partial read of a file that declares one runs on one maintainer's machine, outside the repository. For a reader without that hook, this section is the whole rule: read the ADR to its
-last line, with the `read_via` command, before relying on any part of it.
+A new ADR carries the block, with `read_via` naming its own file, and `areas` and `summary` as the two keys after
+`read_via` and `audience`. `docs/adr/INDEX.md` is generated from `areas` and `summary` by `tools/cmd/adr-index`, which
+refuses a file in `docs/adr/` other than `INDEX.md` that is not named as an ADR, an ADR whose two keys break the rules
+above or stand elsewhere in the block, and, with `-check`, an index that differs from what it generates. Nothing in this
+repository checks the values of `read`, `read_via` or `audience`, and the hook that warns on a partial read of a file
+that declares one runs on one maintainer's machine, outside the repository. For a reader without that hook, this section
+is the whole rule: read the ADR to its last line, with the `read_via` command, before relying on any part of it.
 
 ## Component names, file roles and placement
 
