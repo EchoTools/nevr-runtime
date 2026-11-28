@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0002-crash-report-ingest.md
 audience: all
+areas: [crash-reports]
+summary: Crash capture writes to a local spool from the fault context; a separate uploader delivers it at least once.
 ---
 
 # ADR 0002: Crash reports reach the game service through a spool and a deferred uploader

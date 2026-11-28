@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0008-bugsplat-host-and-nevr-runtime.md
 audience: all
+areas: [pc-host-runtime, crash-reports]
+summary: BugSplat64.dll is the stable host and loads nevr-runtime.dll at the game's main wrapper over one versioned C ABI.
 ---
 
 # ADR 0008: BugSplat64.dll is the stable host, nevr-runtime.dll is the runtime

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0044-tools-and-tests-are-go.md
 audience: all
+areas: [tooling-go]
+summary: Tools and their tests are written in Go; a Python file stays only with a recorded reason.
 ---
 
 # ADR 0044: tools and their tests are written in Go; Python only with a recorded reason

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0021-quest-libr15-patched-at-build-time.md
 audience: all
+areas: [quest-libr15-patch]
+summary: libr15.so is patched once on the host at build time; at run time the sentinel writes only data.
 ---
 
 # ADR 0021: libr15.so is patched at build time; no code page is written at run time

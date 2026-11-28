@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0045-cdn-texture-delivery.md
 audience: all
+areas: [quest-maps-cdn, pc-cdn-content, pc-game-server]
+summary: Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
 ---
 
 # ADR 0045: Game textures are served from a CDN cache through the game's own resolver

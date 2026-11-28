@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0009-quest-permission-wait.md
 audience: all
+areas: [quest-data-step, quest-hooks]
+summary: A GOT hook makes the boot storage-permission request itself and waits up to 30 s for the grant.
 ---
 
 # ADR 0009: the game waits for the storage permission it just asked for

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0036-predict-before-every-headset-run.md
 audience: all
+areas: [docs-process]
+summary: A headset or client run is read against a row with H, Predict, Refuted if, Then and Test written before it.
 ---
 
 # ADR 0036: a headset or client run is checked against a row written before it

@@ -59,7 +59,7 @@ sentence case, as in `docs/standards/` and `docs/adr/` (an ADR's H1 is `ADR NNNN
 
 ## The read contract at the top of an ADR
 
-Every file in `docs/adr/` opens with the same six lines, then a blank line, then its `# ADR NNNN: <phrase>` heading:
+Every file in `docs/adr/` opens with the same eight-line block, then a blank line, then its `# ADR NNNN: <phrase>` heading:
 
 ```
 ---
@@ -67,6 +67,8 @@ Every file in `docs/adr/` opens with the same six lines, then a blank line, then
 read: whole
 read_via: cat docs/adr/<this file's own name>
 audience: all
+areas: [<area>, <area>]
+summary: <the decision, one line>
 ---
 ```
 
@@ -75,17 +77,20 @@ alternatives in another and the consequences in a third, and cites other ADRs by
 section can act on a decision whose limits are in a part they did not read. The block makes the whole read a stated rule
 of the document. `atwd` ("all the way down") is the maintainers' name for this convention, in which each document of a
 body of rules declares its own extent and audience. The heading line is a YAML comment that marks the block, and the
-three keys are:
+keys are:
 
 | Key | Meaning | Value in an ADR |
 | --- | --- | --- |
 | `read` | How much of the document is to be read before acting on it. `whole` is every line, as one read: no `head`, `tail`, `sed -n`, `grep` or offset and limit. The convention also has `head` (the first lines are required, the rest is read on demand) and `query` (the document is read only through a query tool). | `whole` |
 | `read_via` | The command that reads the document the way `read` requires, run from the repository root. | `cat docs/adr/<own file name>` |
 | `audience` | Whom the contract binds. `all` is every reader of the repository, a person or an agent, not one role or project. The convention also has narrower values (roles, seats, a project's seats). | `all` |
+| `areas` | The areas the ADR governs, a list of names from the vocabulary in `tools/internal/adrindex/areas.go`. | at least one area |
+| `summary` | The decision, from the ADR's decision section, in one line of at most 120 characters that is one YAML plain scalar. | the decision |
 
-A new ADR carries the block, with `read_via` naming its own file. Nothing in this repository enforces it: no test or
-check reads the block, and the hook that warns on a partial read of a file that declares one runs on one maintainer's
-machine, outside the repository. For a reader without that hook, this section is the whole rule: read the ADR to its
+A new ADR carries the block, with `read_via` naming its own file. `docs/adr/INDEX.md` is generated from `areas` and
+`summary` by `tools/cmd/adr-index`, which refuses an ADR whose two keys break the rules above and, with `-check`, an index
+that differs from what it generates; nothing in this repository checks `read`, `read_via` or `audience`, and the hook
+that warns on a partial read of a file that declares one runs on one maintainer's machine, outside the repository. For a reader without that hook, this section is the whole rule: read the ADR to its
 last line, with the `read_via` command, before relying on any part of it.
 
 ## Component names, file roles and placement

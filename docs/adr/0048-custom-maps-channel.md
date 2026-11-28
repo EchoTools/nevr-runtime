@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0048-custom-maps-channel.md
 audience: all
+areas: [pc-maps, quest-maps-cdn, pc-game-server]
+summary: Custom maps come from a CDN as content-addressed pieces under one signed manifest per lobby group.
 ---
 
 # ADR 0048: Custom maps are served from a CDN as content-addressed pieces under one signed manifest per lobby group

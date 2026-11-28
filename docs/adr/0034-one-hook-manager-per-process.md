@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0034-one-hook-manager-per-process.md
 audience: all
+areas: [hook-rules, quest-hooks, plugin-sdk]
+summary: One hook manager per process owns every hooked slot; plugins hook through it, and Quest slots chain.
 ---
 
 # ADR 0034: one hook manager per process owns every hooked slot, and plugins hook through it

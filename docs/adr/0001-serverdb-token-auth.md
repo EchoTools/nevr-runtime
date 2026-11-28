@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0001-serverdb-token-auth.md
 audience: all
+areas: [pc-game-server]
+summary: A game server registers on the route ChooseServerDbRoute picks, with a token re-acquired for every registration.
 ---
 
 # ADR 0001: Game-server ServerDB registration authenticates with a JWT

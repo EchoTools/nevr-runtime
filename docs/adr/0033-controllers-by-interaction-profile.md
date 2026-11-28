@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0033-controllers-by-interaction-profile.md
 audience: all
+areas: [headset-profiles]
+summary: Controller differences are handled by OpenXR interaction profile in the VrApi layer, not above it.
 ---
 
 # ADR 0033: controllers are mapped by OpenXR interaction profile inside the VrApi layer, not by controller model above it

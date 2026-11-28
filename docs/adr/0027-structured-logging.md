@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0027-structured-logging.md
 audience: all
+areas: [logging]
+summary: Log(level, tag, event, fields) writes one JSON record per line with each field as its own key, on PC and Quest.
 ---
 
 # ADR 0027: structured logging: a record names its event, and each field is its own JSON key

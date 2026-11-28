@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0011-quest-game-data-first-run.md
 audience: all
+areas: [quest-data-step]
+summary: Superseded by ADR 0013 for who fetches; describes the development build's _data fetch and its floor message.
 ---
 
 # ADR 0011: Quest game data: how a headset-only install gets `_data`, and what the player sees when it is missing

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0039-one-owner-per-game-behaviour.md
 audience: all
+areas: [hook-rules]
+summary: Each game behaviour this repo changes has one owner module; every other module is an input to it.
 ---
 
 # ADR 0039: each game behaviour this repo changes has one owner, and every other module is an input to it

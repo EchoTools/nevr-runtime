@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0038-hot-path-rule.md
 audience: all
+areas: [hook-rules]
+summary: A measured cost per frame decides between a hook, a full replacement and a checked byte patch.
 ---
 
 # ADR 0038: a measured cost per frame decides between a hook, a full replacement and a checked byte patch

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0005-cosmetics-cdn-format.md
 audience: all
+areas: [pc-cdn-content]
+summary: Superseded by ADR 0045; cosmetics were to ship as .evrp packages listed in a JSON manifest on a CDN.
 ---
 
 # ADR 0005: Cosmetics arrive as `.evrp` packages listed in a JSON manifest on a CDN

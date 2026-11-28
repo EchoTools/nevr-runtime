@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0040-every-build-names-its-variant.md
 audience: all
+areas: [quest-build-variant, release-packaging, logging]
+summary: Every build names its kind and variant in its first log line and its crash reports.
 ---
 
 # ADR 0040: every build names its kind and its variant in its first log line and its crash reports

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0049-release-load-check.md
 audience: all
+areas: [load-check, release-packaging]
+summary: A release or cargo manifest is refused when a library or script the game will load does not resolve.
 ---
 
 # ADR 0049: before a release is signed or a manifest is published, every library and script the game will load resolves in what a player has

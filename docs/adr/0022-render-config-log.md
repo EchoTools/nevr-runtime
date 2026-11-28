@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0022-render-config-log.md
 audience: all
+areas: [render, logging]
+summary: One render_config line at the first frame and on each change records what PC and Quest are rendering.
 ---
 
 # ADR 0022: the nevr log records the render configuration

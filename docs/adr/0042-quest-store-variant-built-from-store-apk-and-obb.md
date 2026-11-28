@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0042-quest-store-variant-built-from-store-apk-and-obb.md
 audience: all
+areas: [quest-build-variant, quest-data-step, build-system]
+summary: The Quest store variant is built from the store APK and OBB in cached steps checked against pins.
 ---
 
 # ADR 0042: the Quest store variant is built from the store APK and the store OBB

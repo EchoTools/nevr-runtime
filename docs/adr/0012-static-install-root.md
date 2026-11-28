@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0012-static-install-root.md
 audience: all
+areas: [pc-host-runtime, pc-plugin-trust]
+summary: The install folder holds only static files; the runtime, plugins and state live in %LOCALAPPDATA%\nevr\echovr.
 ---
 
 # ADR 0012: the install folder is static; nEVR's runtime, plugins and state live in `%LOCALAPPDATA%\nevr\echovr`

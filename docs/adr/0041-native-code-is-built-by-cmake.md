@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0041-native-code-is-built-by-cmake.md
 audience: all
+areas: [build-system]
+summary: Native code is compiled and linked by CMake targets from presets and toolchain files; recipes only dispatch.
 ---
 
 # ADR 0041: native code is built by CMake, not by scripts

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0047-arena-is-the-default-build-and-combat-is-opted-into.md
 audience: all
+areas: [quest-combat, quest-build-variant, pc-combat]
+summary: Arena is the default Quest build; a combat build exists only when its recipe is asked for by name.
 ---
 
 # ADR 0047: arena is the default Quest build, and combat is chosen by asking for the combat build

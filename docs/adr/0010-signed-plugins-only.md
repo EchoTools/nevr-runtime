@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0010-signed-plugins-only.md
 audience: all
+areas: [pc-plugin-trust]
+summary: A run started with -require-signed-plugins loads only plugins signed by the release-signer pipeline.
 ---
 
 # ADR 0010: plugins are checked against the release-signer pipeline, and a run can require the signature

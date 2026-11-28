@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0050-combat-message-schema.md
 audience: all
+areas: [quest-combat, pc-combat]
+summary: Fifteen typed JSON messages on the game's broadcaster replace EchoCombat's datagrams, with fixed ids and bounds.
 ---
 
 # ADR 0050: the combat message schema

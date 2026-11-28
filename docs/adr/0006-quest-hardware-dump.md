@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0006-quest-hardware-dump.md
 audience: all
+areas: [logging, quest-hooks]
+summary: An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
 ---
 
 # ADR 0006: Quest hardware and environment dump

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0043-nevr-is-the-plugin-abi-prefix.md
 audience: all
+areas: [naming-standards, plugin-sdk]
+summary: Nevr is the prefix of the plugin and module C ABI; Nvr stays a deprecated alias that both loaders accept.
 ---
 
 # ADR 0043: `Nevr` is the prefix of the plugin and module C ABI, and `Nvr` is a deprecated alias

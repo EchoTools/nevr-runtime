@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0032-workarounds-test-the-condition.md
 audience: all
+areas: [headset-profiles]
+summary: A workaround turns on when the condition it fixes is observed, never because the headset's name matches.
 ---
 
 # ADR 0032: a workaround turns on when the condition it fixes is present, never because a headset's name matches

@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0037-measurement-instrumentation-is-gated-by-the-build.md
 audience: all
+areas: [hook-rules, quest-build-variant, release-packaging]
+summary: Measurement instrumentation is compiled in only by a dev build or an off-by-default option; no release carries it.
 ---
 
 # ADR 0037: measurement instrumentation is gated by the build, and no release carries it

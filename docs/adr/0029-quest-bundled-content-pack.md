@@ -3,6 +3,8 @@
 read: whole
 read_via: cat docs/adr/0029-quest-bundled-content-pack.md
 audience: all
+areas: [quest-data-step, quest-build-variant]
+summary: A Quest variant APK can carry a game-data pack that the first-run data step places, manifest last.
 ---
 
 # ADR 0029: a Quest APK can carry a game-data pack, and the first-run data step places it
