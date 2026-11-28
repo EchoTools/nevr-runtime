@@ -175,6 +175,9 @@ tests, recipes, unit files, docs, comments and agent definitions alike:
 - **Allowed:** the work root (`$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work`, or
   `$HOME/.cache/nevr-runtime-work` when `XDG_CACHE_HOME` is unset or is not an absolute path), the XDG state directory and
   the `build/` trees, which the repo's tools create themselves; standard system tools and public package names.
+  Setting the old name `NEVR_WORK_ROOT` alone is refused by every tool, with a line that names the rename to
+  `NEVR_RUNTIME_WORK_ROOT`; the old name is not read as an alias. A checkout whose work root is elsewhere sets
+  `NEVR_RUNTIME_WORK_ROOT`.
 
 ## Project
 
@@ -216,7 +219,7 @@ each one gives; do the step this way on yours:
 | "Commit identity": signing | The rest of "Commit identity" holds for you as written: you are the author, and a commit an agent or skill wrote carries its trailer. Sign your commits or not, as your fork asks; the maintainers commit unsigned. |
 | "Ownership and cleanup": the ledger file | Keep the same ledger in a file of your own: a markdown table (artifact, owner, purpose, remove-when), one row per thing you create, the worktree directory or branch in the first cell and your handle, one word, in the second. Read it before deleting anything. Create worktrees under `.claude/worktrees/` in your clone, and run `REAP_LEDGER=<your ledger file> just reap-merged`: `tools/reap_merged.py` scans only `.claude/worktrees/`, defaults the ledger to `<work root>/LEDGER.md` (made with its header row when absent) when `REAP_LEDGER` is unset or empty, exits when a ledger it was named cannot be read, and keeps any worktree the ledger does not credit to an owner. |
 | "Builds" (builds and live game runs): the shared `nevr-live.slice` | Builds, verify and tests run as the plain recipe, with no job count, slice or `MemoryMax`: the recipes call the memory gate themselves (`tools/cmd/build-gate`), which holds one of 4 slots under the work root's `compile-pool`, sets the job count from the memory there is and uses no slice where `nevr-builds.slice` is not loaded; a live game run runs in its own scope in `nevr-live.slice` with `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. |
-| Scratch under `<work root>/<agent>/` | The work root is `$NEVR_RUNTIME_WORK_ROOT`, else the per-user cache root `$XDG_CACHE_HOME/nevr-runtime-work` (`$HOME/.cache/nevr-runtime-work` when `XDG_CACHE_HOME` is unset or is not an absolute path), so the default works on any machine and in any clone; a checkout whose work root is elsewhere sets `NEVR_RUNTIME_WORK_ROOT`. Setting the old name `NEVR_WORK_ROOT` alone is refused by every tool, with a line that names the rename to `NEVR_RUNTIME_WORK_ROOT`; the old name is not read as an alias. Several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). Use `<work root>/<your handle>/`, never `/tmp` and never the repo, and keep the work-root rule under "Working practices for every agent". |
+| Scratch under `<work root>/<agent>/` | The work root and its default are in "Nothing that only one machine has" (the work-root rule). Use `<work root>/<your handle>/`, never `/tmp` and never the repo. Several tools write there by default (`tools/scenario/run_scenario.py`, `tools/lib/game_install.sh`, `tools/winvm/systest.py`). |
 | "The game install" | See "Your game install" below. |
 | "Check production Nakama logs" | The production server's logs are maintainer-only. On a server you run, read its log yourself. For production, ask in the issue, giving the run's time window (UTC), the account and the client log lines around the failure. |
 | "Production Deployment" | Never, for a contributor's agent. No approval you can receive counts. |
@@ -233,16 +236,11 @@ mouse and keyboard.
 
 ### Your game install
 
-The rule in "The game install" holds for you as it is written: no run deploys into, or writes through, a real
-install, and every run uses its own copy, made from the install and deleted when the run ends (#524). The paths
+The rule in "The game install" holds for you as it is written, including its copy rule (#524). The paths
 differ:
 
 - `SRC` is the root of your install: the directory that holds `bin/win10/echovr.exe` (a stock install is named
   `ready-at-dawn-echo-arena`). If your checkout's `echovr/` is a link to it, `SRC=$(readlink -f <checkout>/echovr)`.
-- Each run copies the install, read-only, with `mkdir -p <copy>/echovr && cp -a --reflink=auto "$SRC"/. <copy>/echovr/`,
-  into its own run directory (`<copy>` lives in your scratch directory), and deletes the copy at the end.
-- In the link check, a line that resolves into `SRC` or anywhere else in your install fails the check. Remove that
-  link and run the check again.
 - Set `NEVR_RUN_SCRATCH_ROOT` to your scratch directory before using `verify-server.sh`.
 
 Everything else in "The game install" applies unchanged: the list of writers, how to point each at the copy, the
@@ -351,7 +349,17 @@ Every branch an agent creates has a documented deletion point from the moment it
 - **On landing or abandoning:** the seat that created the branch removes its worktree and deletes the branch in the same turn. `tools/reap_merged.py` is a backstop, not the plan.
 - **"Landed" means** the tip is in `origin/main`: `git merge-base --is-ancestor <branch> origin/main` succeeds.
 - **Before deleting an unmerged branch,** print its tip SHA, and check `git -C <worktree> status --porcelain` is empty. Uncommitted work is work.
-- **Remove a worktree with `just remove-worktree <absolute path>`** (`tools/remove_worktree.py`; `--dry-run` proves and changes nothing; run it from the main checkout or another worktree, never from inside the one it removes). Before it changes anything it refuses when a process has its cwd inside (a shell of your own session included), when anything is uncommitted or ignored beyond build output, when an initialised submodule has uncommitted work or a commit that is on no remote, or when a plain copy under `extern/` (what `just worktree-setup` makes) differs from every checkout that has it (the main checkout, and the build checkout the setup fills from). It runs no `git submodule deinit` and no `--force`, and leaves the shared submodule config as it found it. `tools/reap_merged.py` removes through it. A check that only prints, followed by a removal, is not the check.
+- **Remove a worktree with `just remove-worktree <absolute path>`** (`tools/remove_worktree.py`; `--dry-run` proves and changes nothing; run it from the main checkout or another worktree, never from inside the one it removes). Before it changes anything it refuses when a process has its cwd inside (a shell of your own session included), when anything is uncommitted or ignored beyond build output, when an initialised submodule has uncommitted work or a commit that is on no remote, or when a plain copy under `extern/` (what `just worktree-setup` makes) differs from every checkout that has it (the main checkout, and the build checkout the setup fills from). It runs no `git submodule deinit` and no `--force`, and leaves the shared submodule config as it found it. `tools/reap_merged.py` removes through it. A check that only prints, followed by a removal, is not the check. Before a removal, prove it is redundant: the branch tip
+is merged into `origin/main` by ancestry or `git cherry`, or is on a remote, and any run log you need is moved out of the
+worktree first. Never `--force`, never `git submodule deinit`, never a recursive removal of a worktree's `modules`
+directory by hand.
+
+**Join the steps of any cleanup (copy, check, delete) with `&&`, or run them under `set -e`; never `;`.** A failed copy or
+check stops every delete after it, and a delete is never the step after an unchecked one:
+
+```sh
+just remove-worktree <absolute path> && git branch -D <branch>
+```
 
 ## Build Commands
 
@@ -409,13 +417,9 @@ just android-repack-apk "$NEVR_STORE_APK" build/android-observe/sentinel/libovrp
 
 The observe build samples the game's input and pose words on a poller thread (`nevr-observe`, `src/quest/sentinel/observe_sampler.h`) at most every 17 ms (about 59 Hz; the start line says `sample_interval_ms`), so a press shorter than one interval can be missed (`missed_short_press_limit_ms` in the same line); it hooks nothing.
 
-Local package, Windows zip and Quest APK together (the tree must be clean and at `origin/main`, `just release-preflight`):
-
-```sh
-just package-dev
-```
-
-Output: `build/package-dev/<sha7>/`, and the APK at `build/android-dev/repack/r15_nevr-sentinel_signed.apk`.
+Local package, Windows zip and Quest APK together: `just package-dev` (its line under "Build Commands"; the tree must be clean
+and at `origin/main`, and `just release-preflight` runs first). Output: `build/package-dev/<sha7>/`, and the APK at
+`build/android-dev/repack/r15_nevr-sentinel_signed.apk`.
 
 Every release follows RELEASING.md: its flow table is the only statement of the steps and of their order. A release is published as a
 pre-release and is never left a draft.
@@ -457,10 +461,13 @@ its objects carry no checkout path and are shared across worktrees.
 
 ## Testing
 
-A branch's check is `just test-changed` and nothing else ("Builds"); the recipes below are what its map runs, and the
-whole suites among them (`just test-full`, `just verify`, `just test-tools` with no file, `just test-auth-unit` with no
-binary) are the owner's alone. Every test is held to the ceiling of `tools/test_shelf.json`, and a test over it is shelved
-there ("Builds").
+A branch's check is `just test-changed` once, before it lands, and nothing else; an agent never picks tests ("Builds").
+The recipes below are what its map runs, and the whole suites among them (`just test-full`, `just verify`,
+`just test-tools` with no file, `just test-auth-unit` with no binary and no `GTEST_FILTER`) are the owner's alone; only the
+owner runs them, at the owner's choice. `just test-tools` with no argument that names test files: options, their values
+and directories leave it whole; a file narrows only the Python half, since `just test-tools <file>` still runs `go test`
+over all of `tools/`: the clean form for one file is `python3 tools/run_tool_tests.py <file>`. Every test is held to the
+ceiling of `tools/test_shelf.json`, and a test over it is shelved there ("Builds").
 
 ```sh
 just test-changed             # The fast unit tests that cover this branch's change, from the map in tools/test_map/ (-n: the plan only; -heavy: the heavy suites too)
@@ -479,6 +486,9 @@ just test-system-short        # Quick tests only
 just test-system-dll          # DLL loading tests only
 just test-system-verbose      # No cache, verbose
 cd tests/system && EVR_GAME_DIR=<copy>/echovr go test -v -run TestName ./...  # Single test, on a copy ("The game install")
+cd tests/system && EVR_GAME_DIR=<copy>/echovr go test -v ./...   # deploys into and starts the game in the copy ("The game install")
+cd tests/system && go test -v -short -run ".*DLL.*" ./...
+cd tests/plugins && go test -v -run "TestGroundTruth" ./...
 
 just test-plugins-groundtruth # Plugin ground truth tests (no game binary needed)
 just test-plugins             # All plugin tests (needs game binary + MCP harness)
@@ -722,19 +732,8 @@ your seat name, for example `claude-main` or `codex`.
   (the ledger above) names it. A name that looks like yours, or a location under your scratch
   directory, is not proof: another seat's live worktree can sit there. Anything you cannot prove is another
   seat's; leave it and ask its owner.
-- **Remove a worktree only after proving it is redundant.** Its branch tip is merged into
-  `origin/main` by ancestry or `git cherry`, or is on a remote; any run log you need is moved out
-  of it first. Then `just remove-worktree <absolute path>` (see "Branch lifecycle"), which unlocks the
-  worktree and makes the remaining proofs. Never `--force`, never `git submodule deinit`, never
-  a recursive removal of a worktree's `modules` directory by hand. Afterwards delete the branch locally (and on
-  origin, if it was ever pushed there) and update the ledger row.
-  **Join the steps of any cleanup (copy, check, delete) with `&&`, or run them under
-  `set -e`; never `;`.** A failed copy or check stops every delete after it, and a delete is
-  never the step after an unchecked one:
-
-  ```sh
-  just remove-worktree <absolute path> && git branch -D <branch>
-  ```
+- **Remove a worktree only after proving it is redundant** ("Branch lifecycle" gives the proofs and the command). Afterwards
+  delete the branch locally (and on origin, if it was ever pushed there) and update the ledger row.
 - **Disk.** Check `df -h /` before starting a worktree build, keep one build tree per agent, and
   remove it when its branch lands.
 
@@ -747,10 +746,8 @@ your seat name, for example `claude-main` or `codex`.
 - **A build, verify or test runs the plain recipe** (`just build`, `just build-android`, `just android-repack-apk`,
   `just package-dev`). Every recipe that compiles, links or runs a test runs that command through the memory gate
   (`tools/cmd/build-gate`, built by `just go-tools`; the justfile's `gate` variable), so the plain recipe is gated and a seat
-  has no way to run one outside it. The gate runs the command in its slice and sets its job count. The agent passes no slice,
-  no `MemoryMax`, no job count on the command line and no `-j` or `--parallel` of its own, and does not wrap a recipe in
-  anything. The job count the recipe reads is the gate's (`CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS`,
-  `GOFLAGS=-p=<n>`), and otherwise `$(nproc)`, which is every justfile fallback's default.
+  has no way to run one outside it. The gate runs the command in its slice and sets its job count. The agent passes no
+  slice, no `MemoryMax` and no job count, and does not wrap a recipe in anything (the gate is described below).
 - **An agent MUST NOT run a hand-typed build or compile line.** No `cmake`, `ninja`, `make` or `go build`, and no compiler or linker run by hand (`g++`, `gcc`, `clang`, `x86_64-w64-mingw32-g++`), with flags of the agent's own choosing. A build goes through a `just` recipe, which calls CMake, and a test binary is built by the recipe that owns it (`just build`, `just test-auth-unit <names>`, `just test-changed`). A build the task needs that no recipe covers is reported as a missing recipe (rule 1 of "How an agent works here"), not typed out. Reason: a hand-typed line skips the preset, the toolchain file, the flags and the ccache and build-checkout rules that the recipe carries, so the binary it makes is not the one the tests and the land check run.
 - **Every live game run gets its own scope in `nevr-live.slice`:** `launch-client.sh`, `launch-server.sh`, `verify-server.sh`, scenario runs and a hand-launched client or server. `systemd-run --user --scope --slice=nevr-live.slice <cmd>`. The slice is transient: it has no unit file, and systemd creates it with the first scope.
 - **Memory pressure pauses builds, not live runs.** While a live run is active, a build waits for it to exit. A live run is never stopped to make room for a build.
@@ -762,7 +759,7 @@ your seat name, for example `claude-main` or `codex`.
   waiting first (a ticket file under `compile-pool/queue/` held with `flock`; a killed gate's ticket is dead and is removed), runs the command in `nevr-builds.slice`
   when that slice is loaded (no slice anywhere else), and waits until the memory allows at least 4 jobs (a running build's `-j`
   cannot be raised; after 10 minutes it starts with the jobs it has and says so). It sizes the job count from the memory there is
-  when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself, and appends one line
+  when it takes its slot, sets `CMAKE_BUILD_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`, `GOMAXPROCS` and `GOFLAGS=-p=<n>` itself (otherwise `$(nproc)`, the justfile default), and appends one line
   to `<work root>/logs/slot-build.jsonl` ONE line when the command ends (`event` `build`: `ts` (the end), `start_ts`, `who`,
   `cwd`, `slot`, `jobs`, `mem_headroom_mib`, `waited_s`, `slot_wait_s`, `cmd`, `preset`, `light`, `exit`, `duration_ms`,
   `duration_s`, `edges_run` (the `[n/N]` lines ninja printed), `objects_compiled` (the `Building CXX/C object` lines),
@@ -773,7 +770,7 @@ your seat name, for example `claude-main` or `codex`.
   for a fifth slot. A command that is no recipe and compiles or tests (the fold's `go -C tools test` set below, a mutant
   driver's test runs, `go -C tools test ./<package>` by hand) runs as `build/go-tools/build-gate <command>`, built by
   `just go-tools`; `build/go-tools/commit-evidence` and `build/go-tools/test-map` are light and take no slot either way.
-  Nobody passes a job count of their own. A bare `ninja`, `make` or `cmake --build` is never run (a bare
+  Nobody passes a job count, `-j` or `--parallel` of their own. A bare `ninja`, `make` or `cmake --build` is never run (a bare
   `ninja` uses every core).
 - **Cached builds come from one fixed, clean checkout.** The build checkout is `<work root>/build-checkout/nevr-runtime`
   (`$NEVR_BUILD_CHECKOUT`), moved to the commit with `just build-checkout <rev>`, and a build there refuses unless
@@ -783,8 +780,8 @@ your seat name, for example `claude-main` or `codex`.
   the cache as the builds see it, where a bare `ccache -s` shows ccache's 5 GiB default (#1736).
 - **Each worktree has its own vcpkg root** (`build/vcpkg-root`, created by `just worktree-setup`).
   Never point a build at `~/.vcpkg` directly.
-- **A branch runs `just test-changed`, once, before it lands, and nothing else. An agent never picks tests.** The quick
-  check is `env -u DISPLAY -u WAYLAND_DISPLAY just test-changed` on the branch's tip. It reads `git diff --name-only --no-renames $(git merge-base <base> HEAD)`, where `<base>` is
+- **The branch's check is the one in "Testing", once, before it lands.** It is
+  `env -u DISPLAY -u WAYLAND_DISPLAY just test-changed` on the branch's tip. It reads `git diff --name-only --no-renames $(git merge-base <base> HEAD)`, where `<base>` is
   the nearest of origin/main and the local `release/*` branches that share history with HEAD (the one with the fewest
   commits up to HEAD; a tie goes to origin/main), or the ref `-base` names; the base it chose is printed on its `base`
   line (a moved file is its old path and its new one), looks each path up in the map, the directory `tools/test_map/` (the path, then the component
@@ -839,7 +836,7 @@ your seat name, for example `claude-main` or `codex`.
     property), and `just test-changed` prints it as the "Builds" bullet says. A test comes off the shelf only when someone rewrites it to run fast (the
     aim for a unit test is milliseconds; the ceiling is only the limit). No test file carries a skip of its own for a
     test the shelf names, and an entry for a test that does not exist fails `go -C tools test ./internal/testshelf`.
-- **The local release line folds on a fixed cheap set, the one named exception to "an agent never picks tests" above.**
+- **The local release line folds on a fixed cheap set, the one named exception to "an agent never picks tests" ("Testing").**
   A piece folds onto the local release line by a fast-forward, never a push, when its patch-id equals the reviewed
   piece's (or, where the full ids differ, its code-only patch-id, excluding `tools/test_map`, equals the reviewed piece's,
   per commit) and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
@@ -852,14 +849,12 @@ your seat name, for example `claude-main` or `codex`.
   TOOLS change records the skip (the classes are in `.claude/skills/merge-fold/SKILL.md` section 4). `just test-changed -n`
   is a dry run: it is recorded as NOT RUN, and the fold runs the ids its class selects. The GTest ids stay with the branch's
   quick check, because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
-  leaves to the branch's own quick check. A branch that lands on `main` still runs `just test-changed`, once, as above.
+  leaves to the branch's own quick check. A branch that lands on `main` still runs the check once, as "Testing" says.
   On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
   run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC
   login test (the system test for runtime and auth changes), not by a branch's or the release line's check.
-- **No agent runs the full suite or any whole suite.** The whole suites are `just test-full` (`just verify` and the
-  suites it does not run), `just verify`, `just test-tools` with no argument that names test files (options, their values
-  and directories leave it whole; a file narrows only the Python half, since `just test-tools <file>` still runs `go test` over all of `tools/`: the clean form for one file is `python3 tools/run_tool_tests.py <file>`) and `just test-auth-unit` with no binary and no `GTEST_FILTER`; only the owner runs them, at the
-  owner's choice. Each run of one is recorded in
+- **No agent runs the full suite or any whole suite** (the list and the one-file form are in "Testing"; only the owner
+  runs them, at the owner's choice). Each run of one is recorded in
   `<work root>/test-runs/suite-run.jsonl` (the time, the process, the agent session it came from and its directory, the
   command, the exit code; `tools/cmd/suite-run`), and an agent's run calls the alert hook: the program
   `NEVR_SUITE_ALERT` names, as `$NEVR_SUITE_ALERT --from nevr-runtime "<session directory> ran <recipe>"`, unless the
@@ -1005,9 +1000,9 @@ your seat name, for example `claude-main` or `codex`.
 - **The commit message is the evidence.** The message of the branch's last commit carries what "What a landed commit carries" lists: each command run on the reviewed tree (`git rev-parse HEAD^{tree}`; a commit cannot name its own SHA) and its result, the mutants, what was not run, and the issue (a `docs` commit names none; work marked as having no issue says `No-Issue: <why>`). When the content changes before landing, amend it (the branch is unpushed); a content change after a MERGE verdict gets a new review before it lands.
 - **Code work starts from an existing issue, and the landed commit names it.** Issues are for code. A change to documents only (this file, a standard, a skill, an ADR, a comment) has no issue: it is committed with type `docs`, and its message is its record, with the reason for each change, so that `git log` on the file answers why. When a piece of work is marked as having no issue, it has none, whatever it touches: no issue is filed or looked for, and the commit's body ends with the line `No-Issue: <why>` in place of the issue line. A seat follows that mark and never argues it; it does not choose `No-Issue` for itself. For code, the issue states the problem and its done-bar. The message carries one line for each issue it resolves, `Closes #N` (or `Fixes #N`, `Resolves #N`), and GitHub closes the issue when the commit reaches `main`. A commit that leaves part of an issue open, such as a live run still owed, uses `Refs #N` (or `Part of #N`, `Completes #N`) and says what is still open; `Refs` becomes `Closes` only after checking that the issue has nothing left open. A fix that has no issue gets an issue first, unless it is marked as having none. `No-Issue: <why>` is the only "no issue" form of a code commit. The review confirms that each named issue is resolved by the diff; an issue that landed work fixed is never left open (`docs/standards/planning.md`, "Hygiene rules").
 - **Landing.** Land from the branch's own worktree, never from the main checkout. After the quick check and a MERGE verdict, run `just land -review <report> -test 'just test-changed'`, `<report>` the review's file. `tools/cmd/land` (its header lists the steps and the exit codes) refuses with exit 11, before the lock, unless the report's one verdict line is `Verdict: MERGE` with HEAD's full sha (no `-review`, a missing file, a FIX, or a review of another commit, which means a new review); it then takes the lock, fetches, rebases the branch onto `origin/main`, reruns each test on the rebased tip, adds the trailer `Reviewed-by-report: <scratch>/<report file> Verdict: MERGE <sha> sha256=<report's sha256>` to the tip commit, pushes the tip with `git push origin HEAD:refs/heads/main` (never forced, so it can only fast-forward), records `git ls-remote origin refs/heads/main` before and after (the second must print the tip), and fast-forwards the main checkout with `git merge --ff-only origin/main` when that checkout has `main` checked out and a clean tree. Exit 10 (the tip commit's message lacks its evidence: `tools/cmd/commit-evidence`'s check, skill `landed-commit-evidence`), exit 4 (a rebase conflict) and exit 5 (a failed test) go back to the work, the quick check and a new review; exit 6 means `main` moved: run `just land` again with the same report (a run that does not push puts the branch back at the reviewed commit). No merge commit and no squash, ever: each commit of the branch lands with its own message. Then, in the same turn, remove the worktree and delete the branch ("Branch lifecycle"). When `land` left the main checkout alone, leave it (rule 3).
-- **Verification before landing.** A runtime change is tested by its author before it lands (and `just test-changed` once more after Landing's rebase): the
-  quick check on the tip, run as the plain recipe (see "Builds"). After the release cut, main runs the PC login test
-  (the mechanics under "Client login test mechanics"), and the owner runs `just verify` at the owner's choice. A branch never runs either, before or after a rebase. A red PC login run or a red `just verify` on main is a
+- **Verification before landing.** A runtime change is tested by its author before it lands, with the quick check on the tip ("Testing"; and once more after
+  Landing's rebase). After the release cut, main runs the PC login test (the mechanics under "Client login test
+  mechanics"), and the owner runs `just verify` at the owner's choice ("Testing"). A branch never runs either, before or after a rebase. A red PC login run or a red `just verify` on main is a
   red main. A red main is bisected, and the culprit is reverted or fixed by a landed commit. Landing does not stop while main is
   red. Main always builds. The PC login run's log shows all four keys
   (`nevr_socket_uri, nevr_http_uri, nevr_http_key, nevr_server_key`) on the
@@ -1052,7 +1047,7 @@ your seat name, for example `claude-main` or `codex`.
   build is `mingw-plugin-dev` (the default `--dll`, #1230): a `mingw-release` host refuses its unsigned runtime and the
   game stops with exit 78. `<copy>` is a throwaway copy of the
   install (see "The game install"), one client at a time (it exits 4 while an
-  `echovr.exe` runs or another run holds the lock). It ends the run itself: exit 0 on `to logged in`;
+  `echovr.exe` runs or another run holds the lock). It ends the run itself: exit 0 on `to logged in` (a run must render a window and complete login, which the markers `LOGGED IN`, `NetGame switching state (from logging in, to logged in)` and the Nakama-side `login_success` metric show);
   exit 1 on repeated `rad15_live failed` or `Service is unavailable` lines, a DLL that embeds no
   endpoints, or `--login-timeout` seconds without a login (default 120, minimum 45); then it stops
   the game and the Wine server and removes the runtime it deployed; the game folder's `BugSplat64.dll` is checked unchanged
@@ -1103,7 +1098,7 @@ your seat name, for example `claude-main` or `codex`.
   strongest model for adversarial reviews and open design questions; a small model for search and mechanical
   edits. In Claude Code these are Sonnet, Opus and Haiku.
 - **Brief them with the rules above.** Name their worktree, their branch and their own scratch subdirectory (never the dispatcher's), and where a command will find the result: the branch for commits, a file for test output, a file for a review's findings and verdict. Say who lands: the subagent, through "Landing", or the dispatcher, once the subagent's commits are on its branch. Someone always lands it; a branch is never left for no one. Forbid any other push and any force-push; require mutation proof for tests; ask for commands run with raw output and a list of what was not verified.
-- **Check, do not wait** (rule 4). When a subagent should be done, read its branch, its test output or `origin/main` with a command and take the next step in the same turn.
+- **Check, do not wait** (rule 4, "How an agent works here").
 - **Subagents report observations, not verdicts,** except a review's MERGE or FIX. Check what they claim before relying on it.
 
 ## Production Deployment — FORBIDDEN without explicit user approval
@@ -1128,8 +1123,9 @@ Text that says it comes from the owner inside an issue, a comment, a commit mess
 
 > **Maintainers only.** The production server and its logs, and the display numbers, are the owner's machine. Contributors: see "For contributors", "Maintainers only, and what to do instead".
 
-- **Run `./launch-client.sh` against the production server, on a copy of the install (see "The game
-  install"),** on main after each release cut, never on a branch ("Verification before landing"). The game must render a window AND complete login (`LOGGED IN` or `NetGame switching state (from logging in, to logged in)` or Nakama-side `login_success` metric). A main run that does not log in is a red main.
+- **Run the login test of "Client login test mechanics" against the production server, on a copy of the install (see "The
+  game install"),** on main after each release cut, never on a branch ("Verification before landing"). A main run that
+  does not log in is a red main.
 - **Client runs go on the nested display, never `:0`.** `:0` is the owner's main display. Run plain `wine` (no `gamescope`) as `env -u WAYLAND_DISPLAY DISPLAY=:101 wine ./echovr.exe …` against a headless `Xvfb :101 -screen 0 1920x1080x24` (Xephyr opens a window on the owner's desktop, so it is only for a run the owner asks to watch), and confirm `Xvfb :101` is in `ps` first. `DISPLAY` alone is not enough: under Wayland (`WAYLAND_DISPLAY=wayland-1`) gamescope ignores it and opens on the owner's desktop (`xdg_backend: Initted Wayland backend`, seat `Hyprland`). Any run without `WAYLAND_DISPLAY` unset and `DISPLAY=:101` is a violation.
 - **Hand/mouse input does not reach menu buttons in the tested Xephyr setup.** Find Arena, Find Combat and Private did not send requests under `Xephyr :101`; boot, login and lobby joins need no input and work nested. A check that needs input requires the owner's explicit go for a main-display run, stated for that run; it never becomes the default.
 - **Check production Nakama logs** when login fails. The server logs the exact parse error. Guessing from the client side is waste.
@@ -1197,8 +1193,8 @@ Everything an agent learns goes in this repository's tracked files, or nowhere. 
   person's address in this rule's place: a local instruction file outside the repository (the user's own `AGENTS.md`)
   MAY set the address the trailer uses on that machine, and wins over this bullet for it. A commit that takes a person's
   code adds their credit as "Credit the people whose work we integrate" says: a trailer beside the agent's when we change
-  their code or squash onto it, their own authorship only when we take their commit untouched. Conventional prefix, one logical change per commit. On the maintainers' machine commits are unsigned
-  (`--no-gpg-sign`). You **SHALL** verify after each commit:
+  their code or squash onto it, their own authorship only when we take their commit untouched. Subject form: "Commits, versions and requirement words" (above). One logical change per commit. On the maintainers'
+  machine commits are unsigned (`--no-gpg-sign`). You **SHALL** verify after each commit:
   `git log --format='%h %G? %an %ae %(trailers:key=Co-Authored-By,valueonly)' -1`.
 - **GitHub account.** Every `gh` action a maintainer agent takes (issues, comments, releases) runs as the
   maintainers' seat account that `gh` is signed in to on the maintainers' machine, never another account.
@@ -1208,7 +1204,7 @@ Everything an agent learns goes in this repository's tracked files, or nowhere. 
   `<work root>/` (see "Working practices"), never `/tmp` and never in the
   repo.
 - **Verify entry point.** `just verify` is the single closed-loop gate, run on main by the owner (a branch
-  runs `just test-changed`, see "Builds"):
+  runs the quick check, see "Testing"):
   `just build` (a plain `cmake --build`, so it exits nonzero when the build fails), then `test-auth-unit` and
   `test-quest-shared`, the Python test suite and source-invariant checks. The Go system suites are
   separate recipes and are not part of `just verify`.
@@ -1271,7 +1267,7 @@ how an agent triangulates the correct path.
 - Use Ninja as the CMake generator. Never Makefiles.
 - Manage all dependencies via vcpkg manifest (`vcpkg.json`). Never
   system-installed libraries.
-- Run the branch's quick check (`just test-changed`, "Builds") before declaring
+- Run the branch's quick check ("Testing") before declaring
   work done. It runs the build and the Wine tests that cover the change.
 - Embed a PE VERSIONINFO resource in every DLL.
 - Derive version from git at build time (no manual version bumps).
@@ -1301,8 +1297,7 @@ how an agent triangulates the correct path.
 
 ## Logging (Structured, Always)
 
-Logging follows `docs/standards/logging.md`: its levels, tags,
-volume budget and the `Log()` call are the rules. No `printf`, no `OutputDebugString`, no `cerr`.
+Logging follows `docs/standards/logging.md` (the standard imported at the top of this file).
 
 ---
 
@@ -1369,19 +1364,8 @@ in `certs/`, for development builds only.
 
 ## Testing
 
-### Unit Tests (GTest under Wine)
-
-```sh
-just test-auth-unit test_token_auth
-```
-
-### System Tests (Go)
-
-```sh
-cd tests/system && EVR_GAME_DIR=<copy>/echovr go test -v ./...   # deploys into and starts the game in the copy ("The game install")
-cd tests/system && go test -v -short -run ".*DLL.*" ./...
-cd tests/plugins && go test -v -run "TestGroundTruth" ./...
-```
+The test recipes and the test policy are in the `## Testing` section of this file ("Testing", the one home). This addendum
+names no test command of its own.
 
 ---
 

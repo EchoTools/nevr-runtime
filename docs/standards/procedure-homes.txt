@@ -10,3 +10,9 @@ landing	AGENTS.md	refs/heads/main
 landing	AGENTS.md	rerun the (touched|test recipes|tests)
 branch-check	AGENTS.md	looks each path up
 whole-suites	AGENTS.md	suite-run\.jsonl
+test-policy	AGENTS.md	the whole suites among them
+game-install-rule	AGENTS.md	No agent runs a deploy script or writes into the owner.s install
+login-mechanics	AGENTS.md	exit 0 on `to logged in`
+branch-cleanup	AGENTS.md	just remove-worktree <absolute path> && git branch -D <branch>
+machine-paths	AGENTS.md	No absolute or home-relative path
+check-not-wait	AGENTS.md	Never wait on a subagent.s report
