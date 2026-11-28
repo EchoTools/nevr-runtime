@@ -6,7 +6,6 @@
 package loadcheck
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"strings"
@@ -25,8 +24,8 @@ const RegistrarEntry = LibDir + "libovrplatformloader.so"
 // VariantEntry is the variant stamp beside the sentinel (ADR 0040); its bytes are the variant word.
 const VariantEntry = LibDir + "libnevr_build_variant.so"
 
-// literalPrefix opens the literal the registering image carries (ADR 0049, D3): NEVR-SCRIPT-REDIRECT <tail> <hash16>,...
-const literalPrefix = "NEVR-SCRIPT-REDIRECT "
+// redirectName is the keyword the literal the registering image carries opens with (ADR 0049, D3): NEVR-SCRIPT-REDIRECT <tail> <hash16>,...
+const redirectName = "NEVR-SCRIPT-REDIRECT"
 
 // hashDigits is the length of each stock hash the literal names: sixteen lower-case hex digits.
 const hashDigits = 16
@@ -70,20 +69,13 @@ type Redirect struct {
 // It refuses an image without one, an image with two, a literal that is not NUL-bounded, a tail that is not a .so name, and a
 // hash that is not sixteen lower-case hex digits.
 func ReadRedirectLiteral(image []byte) (Redirect, error) {
-	marker := append([]byte{0}, literalPrefix...)
-	first := bytes.Index(image, marker)
-	if first < 0 {
+	rest, found, err := nulLiteral(image, redirectName)
+	if err != nil {
+		return Redirect{}, err
+	}
+	if !found {
 		return Redirect{}, errors.New("no NEVR-SCRIPT-REDIRECT literal")
 	}
-	if bytes.Index(image[first+1:], marker) >= 0 {
-		return Redirect{}, errors.New("two NEVR-SCRIPT-REDIRECT literals")
-	}
-	body := image[first+1:]
-	end := bytes.IndexByte(body, 0)
-	if end < 0 {
-		return Redirect{}, errors.New("NEVR-SCRIPT-REDIRECT literal is not NUL-bounded")
-	}
-	rest := strings.TrimPrefix(string(body[:end]), literalPrefix)
 	parts := strings.Split(rest, " ")
 	if len(parts) != literalFields {
 		return Redirect{}, fmt.Errorf("literal has %d fields after the keyword, want the tail and the hashes", len(parts))

@@ -4,12 +4,12 @@ read: whole
 read_via: cat docs/adr/0049-release-load-check.md
 audience: all
 areas: [load-check, release-packaging]
-summary: Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
+summary: Load check rules D3, D4 and D7 are built in tools/internal/loadcheck; the command and its release gates are not.
 ---
 
 # ADR 0049: before a release is signed or a manifest is published, every library and script the game will load resolves in what a player has
 
-Status: accepted; rules D3 and D4 are built in tools/internal/loadcheck (D3's literal is in src/quest/combat/script_redirect_literal.h). Not built: tools/cmd/load-check, rules D1, D2 and D5 to D7, the release and cargo-publish calls (backlog B006 item 26). The cargo-publish gap (`tools/cmd/cargo-publish` runs no script gate) has no issue yet.
+Status: accepted; rules D3, D4 and D7 are built in tools/internal/loadcheck (D3's literal is in src/quest/combat/script_redirect_literal.h; D7's runtime literal is in src/quest/shim/runtime_literal.h). Not built: tools/cmd/load-check, rules D1, D2, D5 and D6, and the release and cargo-publish calls (backlog B006 item 26). The cargo-publish gap (`tools/cmd/cargo-publish` runs no script gate) has no issue yet.
 
 Two builds carried a load target the player could not resolve: PC 6.18.1 (through its CDN manifest) and a Quest hook-profile build of v6.17.0. The released v6.17.0 Quest APK registers nothing and is not affected.
 
@@ -56,7 +56,7 @@ Where it runs:
 
 Unit tests run on fact fixtures, not the 200 MB APKs (an APK's entry list, its ELFs' `DT_NEEDED` lists, the registering library's table bytes, a zip's member list with each PE's import list, the cargo manifest (44,576 bytes as JSON)); the aim for each test is under a millisecond of work (not measured: nothing is built), and the package is held to the 30 s ceiling (`tools/test_shelf.json`). The full command reads every ELF and PE of the set and no game data beyond the manifests; no headset, no game run. Its time on a real release is not measured.
 
-Tests, failing first (package tools/internal/loadcheck, NOT YET BUILT):
+Tests, failing first (package tools/internal/loadcheck; D3, D4 and D7 have built tests, named where a D7 name below differs from what was built; the rest are NOT YET BUILT):
 - `TestPC6181CombatContentRefused`: manifest `16cac030` as fixture, the pinned 567 stock names -> 4 `UNRESOLVED windows-x86_64 script` lines, the four names above, `needed_by=combat_content`.
 - `TestPCScriptsListedResolve`: the same manifest with a `scripts` list for the four, each with a resolving `stock_source` -> exit 0.
 - `TestQuestRedirectLibrariesMissingRefused`: hook-profile v6.17.0 APK facts, table and tail written as the literal (stamp `combat`, nine hashes, tail `_q15t.so`, no `_q15t.so` files) -> 9 `UNRESOLVED android-arm64 redirect lib<h>_q15t.so`.
@@ -64,8 +64,8 @@ Tests, failing first (package tools/internal/loadcheck, NOT YET BUILT):
 - `TestV6170QuestPasses`: released v6.17.0 APK facts and its release manifest entry -> exit 0 (empty stamp, no table, every `DT_NEEDED` resolves).
 - `TestTailIsReadFromTheLiteral`: two registering images with literals `_q15t.so` and `_nevr.so` -> expected names follow the literal, not a constant.
 - `TestCombatStampWithoutLiteralRefused`: hook-profile v6.17.0 facts as measured (stamp `combat`, no literal) -> 1 `UNREADABLE android-arm64 redirect`.
-- `TestQuestRuntimeAndPluginsResolve`: a shim literal naming a runtime library the APK lacks, and a plugin manifest naming an absent plugin -> one `UNRESOLVED` each.
-- `TestShimWithoutLiteralRefused`: sentinel facts importing `android_dlopen_ext` with no `NEVR-RUNTIME-LIBRARY` literal (v6.18.1 released sentinel, as measured) -> 1 `UNREADABLE android-arm64 runtime`.
+- `TestQuestRuntimeAndPluginsResolve`: a shim literal naming a runtime library the APK lacks, and a plugin manifest naming an absent plugin -> one `UNRESOLVED` each. Built as TestRuntimeLibraryMissingRefused and TestManifestPluginMissingRefused.
+- `TestShimWithoutLiteralRefused`: sentinel facts importing `android_dlopen_ext` with no `NEVR-RUNTIME-LIBRARY` literal (v6.18.1 released sentinel, as measured) -> 1 `UNREADABLE android-arm64 runtime`. Built as TestRuntimeShimWithoutLiteralRefused.
 - `TestDataSoIsNotWalked`: released v6.17.0's empty `libnevr_build_variant.so` -> no `DT_NEEDED` read, no line.
 - `TestPinnedInputMismatchStops`: stock list whose sha256 differs from the pin -> exit 2, no verdict.
 

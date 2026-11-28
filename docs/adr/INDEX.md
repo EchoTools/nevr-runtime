@@ -215,7 +215,7 @@ What a release ships and how: every shipped file traced to its source, packaging
 - [ADR 0035](0035-every-shipped-file-and-reconstruction-traces-to-its-source.md): Shipped files are to get a source class in a tracked manifest (#2011), reconstructions an index row; neither is built.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0040](0040-every-build-names-its-variant.md): Every build is proposed to name its kind and variant in its first log line and its crash reports.
-- [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
+- [ADR 0049](0049-release-load-check.md): Load check rules D3, D4 and D7 are built in tools/internal/loadcheck; the command and its release gates are not.
 - [ADR 0053](0053-keystore-passphrase-file.md): The Quest keystore passphrase is a mode-0600 file beside the keystore; NEVR_QUEST_KEYSTORE_PASS remains the fallback.
 - [ADR 0054](0054-one-tool-builds-every-quest-apk-kind.md): One tool, quest-apk, is accepted for every Quest APK kind; built are its compose and store subcommands and unused specs.
 
@@ -223,7 +223,7 @@ What a release ships and how: every shipped file traced to its source, packaging
 
 The release check that every library and script the game will load resolves in what a player has.
 
-- [ADR 0049](0049-release-load-check.md): Load check rules D3 and D4 are built in tools/internal/loadcheck; the command and the release and publish gates are not.
+- [ADR 0049](0049-release-load-check.md): Load check rules D3, D4 and D7 are built in tools/internal/loadcheck; the command and its release gates are not.
 
 ## harness
 
