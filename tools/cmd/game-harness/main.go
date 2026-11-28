@@ -87,6 +87,11 @@ func applyWaitBudget(sc *gameharness.Scenario, budget time.Duration) {
 
 // loadScenario reads and parses a scenario file and applies the wait budget to it.
 func loadScenario(path string, budget time.Duration) (gameharness.Scenario, error) {
+	return loadScenarioVariant(path, budget, "")
+}
+
+// loadScenarioVariant is loadScenario with the step named without dropped first (-without-step); an empty name drops nothing.
+func loadScenarioVariant(path string, budget time.Duration, without string) (gameharness.Scenario, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return gameharness.Scenario{}, err
@@ -94,6 +99,11 @@ func loadScenario(path string, budget time.Duration) (gameharness.Scenario, erro
 	sc, err := gameharness.ParseScenario(string(src))
 	if err != nil {
 		return gameharness.Scenario{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if without != "" {
+		if sc, err = gameharness.WithoutStep(sc, without); err != nil {
+			return gameharness.Scenario{}, err
+		}
 	}
 	sc = gameharness.WithJoin(sc) // a declared join's steps come first and get the budget like the scenario's own
 	applyWaitBudget(&sc, budget)
@@ -113,6 +123,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 type options struct {
 	scenario    string // the scenario file
 	configFile  string // the game configuration yaml the run reads (the -config flag), empty for the default
+	withoutStep string // the one step the run drops before it starts (-without-step), empty for none
 	name        string // the scenario's name, for the run directory
 	install     string
 	prefix      string
@@ -157,6 +168,7 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	fl.StringVar(&o.runAs, "run-as", "", "the account the game runs as when it is not this one")
 	fl.DurationVar(&o.waitBudget, "wait-budget", defaultWaitBudget, "the timeout of a scenario step that names none (at least 1s)")
 	fl.BoolVar(&o.keepGame, "keep-game", false, "keep the run's copy of the game when the run ends (the default removes it; the evidence stays either way)")
+	fl.StringVar(&o.withoutStep, "without-step", "", "drop the scenario's step with this exact name before the run (the stock variant: the B1 scenario without the EquipInit binding wait); the name must match exactly one step, and the run is recorded under <scenario>-without-step")
 	if err := fl.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -177,6 +189,9 @@ func parseFlags(args []string, co checkout, workRoot func() (string, error), uid
 	var err error
 	if o.scenario, o.name, err = resolveScenario(co.top, *scenario); err != nil {
 		return options{}, err
+	}
+	if o.withoutStep != "" {
+		o.name += "-without-step"
 	}
 	if o.runCopy = strings.Fields(*runCopy); len(o.runCopy) == 0 {
 		return options{}, errors.New("-run-copy is empty")
@@ -364,7 +379,7 @@ func executeWith(args []string, d deps, stdout, stderr io.Writer) int {
 	if err := refuseInstall(o.install, []string{co.main, co.top}); err != nil {
 		return fail(exitUsage, "%v", err)
 	}
-	sc, err := loadScenario(o.scenario, o.waitBudget)
+	sc, err := loadScenarioVariant(o.scenario, o.waitBudget, o.withoutStep)
 	if err != nil {
 		return fail(exitUsage, "%v", err)
 	}
