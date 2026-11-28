@@ -40,8 +40,8 @@ def squash(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def link(asm=False, libr15=False, ldl=False) -> dict:
-    return {"asm": asm, "libr15": libr15, "ldl": ldl}
+def link(asm=False, libr15=False, ldl=False, prefix=False) -> dict:
+    return {"asm": asm, "libr15": libr15, "ldl": ldl, "prefix": prefix}
 
 
 class Fixture:
@@ -56,6 +56,12 @@ class Fixture:
         self.libsrc.mkdir(parents=True)
         self.scripts.mkdir(parents=True)
         (self.scripts / "regen_rt.h").write_text("#define REGEN_RT_FIXTURE 40\n")
+        # The libsrc's prefix header (the rows with link.prefix include it): the two MSVC spellings, mapped as the real one maps them.
+        (self.libsrc / "ec_ndk_prefix.h").write_text(
+            "#define __declspec(x) __ecdecl_##x\n"
+            '#define __ecdecl_noinline __attribute__((noinline))\n'
+            '#define __ecdecl_dllexport __attribute__((visibility("default")))\n'
+        )
 
     def write_libs(self, rows: dict[str, dict], names: dict[str, str] | None = None) -> None:
         libs = {}
@@ -183,7 +189,7 @@ class CombatLibsConfigure(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(prefix="combat-libs-")
         self.addCleanup(self._tmp.cleanup)
         self.fx = Fixture(pathlib.Path(self._tmp.name))
-        self.fx.write_libs({H1: link(libr15=True), H2: link(asm=True, ldl=True)})
+        self.fx.write_libs({H1: link(libr15=True, prefix=True), H2: link(asm=True, ldl=True)})
         self.fx.write_store({"lib/arm64-v8a/libr15.so": b"stock libr15",
                              "lib/arm64-v8a/libovrplatformloader.so": b"loader"})
 
@@ -371,7 +377,7 @@ class CombatLibsBuild(unittest.TestCase):
         self.fx.write_store({"lib/arm64-v8a/libr15.so": so.read_bytes()})
 
     def write_rows(self) -> None:
-        self.fx.write_libs({H1: link(libr15=True), H2: link(asm=True, ldl=True)})
+        self.fx.write_libs({H1: link(libr15=True, prefix=True), H2: link(asm=True, ldl=True)})
         (self.fx.libsrc / H1 / f"{H1}.cpp").write_text(
             '#include "regen_rt.h"\n#include <cstdint>\n#include <string.h>\nextern "C" int libr15_fixture(void);\n'
             'extern "C" void sink(char *);\nextern "C" int _Unwind_Backtrace(void *, void *);\n'
@@ -472,6 +478,12 @@ class CombatLibsBuild(unittest.TestCase):
         self.assertIn("--target=aarch64-none-linux-android21", cmd1)
         for flag in ("-g0", "-U_FORTIFY_SOURCE", "-fomit-frame-pointer"):
             self.assertIn(flag, cmd1.split())
+        # The prefix row includes the libsrc's prefix header before its source (the MSVC spellings need it); the row without the
+        # prefix does not.
+        self.assertIn("-include", cmd1.split())
+        self.assertIn("ec_ndk_prefix.h", cmd1)
+        cmd2 = next(c["command"] for c in commands if c["file"].endswith(f"{H2}.cpp"))
+        self.assertNotIn("ec_ndk_prefix.h", cmd2)
         for kept in ("-fstack-protector-strong", "-funwind-tables", "-fdata-sections", "-ffunction-sections"):
             self.assertIn(kept, cmd1.split(), "the toolchain file's flag the store libraries show or cannot settle is kept")
         obj1 = next(c["output"] for c in commands if c["file"].endswith(f"{H1}.cpp"))

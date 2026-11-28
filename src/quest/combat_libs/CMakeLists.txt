@@ -11,7 +11,8 @@
 #   NEVR_STORE_APK      the unmodified store APK; its lib/arm64-v8a/libr15.so is what the rows with link.libr15 link.
 #
 # LIBS.json's "libs" object has one key per library, lib<hash16>.so, and each row has "link" with the booleans "asm" (add the
-# donor object), "libr15" (link the stock libr15.so) and "ldl" (add -ldl). No library is built unless LIBS.json names it.
+# donor object), "libr15" (link the stock libr15.so) and "ldl" (add -ldl), and the optional "prefix" (compile with the libsrc's
+# ec_ndk_prefix.h; absent is false). No library is built unless LIBS.json names it.
 #
 # Outputs in the build directory: lib<hash16>.so per library, SHA256SUMS over them, stock/libr15.so (taken from the store APK).
 # Each library is checked by tools/check_quest_static_init.sh --plugin after it links, and a library with a donor object by
@@ -89,7 +90,7 @@ foreach(nevr_name IN LISTS nevr_names)
     nevr_combat_refuse("${nevr_link_message}")
   endif()
   string(JSON nevr_link GET "${nevr_row}" link)
-  foreach(nevr_key asm libr15 ldl)
+  foreach(nevr_key asm libr15 ldl prefix)
     set(nevr_json_error "NOTFOUND")
     string(JSON nevr_key_type ERROR_VARIABLE nevr_json_error TYPE "${nevr_link}" ${nevr_key})
     if(nevr_json_error)
@@ -197,6 +198,9 @@ set(nevr_check_script "${NEVR_COMBAT_REPO_ROOT}/tools/check_quest_static_init.sh
 #   -lm                        dropped by linking with the C driver: none has NEEDED libm.so
 # Kept, because the libraries show them or cannot settle them: -fstack-protector-strong (they all import __stack_chk_fail),
 # -funwind-tables, -fdata-sections, -ffunction-sections, -DANDROID, -Wl,--fatal-warnings, -latomic.
+# The rows whose link.prefix is true (42 of them) compile with the libsrc's prefix header, ec_ndk_prefix.h, included before the
+# source: the MSVC spellings __declspec(noinline) and __declspec(dllexport) become noinline and default visibility. Without it the
+# NDK's clang refuses the spelling ("'__declspec' attributes are not enabled", #2930).
 set(CMAKE_C_STANDARD_LIBRARIES "-latomic")
 # CMake also appends the C++ compiler's implicit libraries (-lc++ -lm) to a link whose objects are C++, even when the C driver
 # links them; no row links the C++ runtime or libm.
@@ -237,6 +241,11 @@ foreach(nevr_hash IN LISTS nevr_hashes)
   target_include_directories(${nevr_target} PRIVATE "${nevr_scripts_dir}")
   target_compile_options(${nevr_target} PRIVATE -O2 -fPIC -g0
                          $<$<COMPILE_LANGUAGE:CXX>:-fomit-frame-pointer -U_FORTIFY_SOURCE>)
+  # The rows whose link.prefix is true: the libsrc's own prefix header is included before the source, as its builder does
+  # (tools/src/build_libs.py). It maps __declspec(noinline) to noinline and __declspec(dllexport) to default visibility.
+  if(nevr_row_${nevr_hash}_prefix)
+    target_compile_options(${nevr_target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include;${nevr_libsrc}/ec_ndk_prefix.h>)
+  endif()
   target_link_options(${nevr_target} PRIVATE -nostdlib++ -Wl,--gc-sections -Wl,--allow-shlib-undefined -Wl,--build-id=none
                       -Wl,--strip-debug)
   if(nevr_row_${nevr_hash}_libr15)
