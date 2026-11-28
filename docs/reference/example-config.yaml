@@ -474,7 +474,7 @@ services:
   # key for either. Login then needs auth.server_key.
   # Not a secret.
   # Reader: src/runtime/lifecycle/service_map.cpp (flat key nevr_socket_uri), src/quest/sentinel/quest_config.cpp
-  # socket_uri: "wss://g.echovrce.com/ws"
+  # socket_uri: "wss://g.echovrce.com/nevr"
 
   # Dedicated server only: boot without services.socket_uri (no login bridge). Without this a server
   # that has no socket_uri after the built-in default (set socket_uri: "" to take none) exits at start-up,
