@@ -9,7 +9,7 @@ summary: Combat is Quest runtime code via the hook manager; PC-shared logic is t
 
 # ADR 0046: combat is part of the Quest runtime, and the combat plugin is folded into it
 
-Status: accepted; amended by ADR 0051 rule 4: decision 1 holds as written for a Quest-only combat behaviour; for a combat behaviour the PC also has, its module in `src/quest/combat/` holds only the Quest hook binding and the logic is in the shared combat core under `src/combat/`. Applies to the Quest build. Builds on ADR 0019 (plugin loader), 0021 (libr15 patched at build time), 0034 (one hook manager per process), 0035 (shipped files and reconstructions trace to source), 0038 (hot-path rule), 0039 (one owner per game behaviour), 0040 (every build names its variant). Tracking issue: #2168.
+Status: accepted; amended by ADR 0051 rule 4: decision 1 holds as written for a Quest-only combat behaviour; for a combat behaviour the PC also has, its module in `src/quest/combat/` holds only the Quest hook binding and the logic is in the shared combat core under `src/combat/`. Applies to the Quest build. Builds on ADR 0019 (plugin loader), 0021 (libr15 patched at build time), 0034 (one hook manager per process), 0035 (shipped files and reconstructions trace to source), 0038 (hot-path rule), 0039 (one owner per game behaviour), 0040 (every build names its variant). Tracking issue: #2168. Rule 5 is amended by ADR 0047 (which Quest APK is the default build).
 
 ## Context
 

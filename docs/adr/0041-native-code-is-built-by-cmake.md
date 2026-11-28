@@ -9,7 +9,7 @@ summary: Native code is proposed to be built only by CMake presets and toolchain
 
 # ADR 0041: native code is built by CMake, not by scripts
 
-Status: proposed. Applies to every native binary this repo builds, on PC and Quest. States the rule that the C++ Mingw Addendum in AGENTS.md gives in one line ("Do NOT write shell scripts for cross-compilation. Use CMakePresets + just."). Tracked by #2048.
+Status: proposed. Applies to every native binary this repo builds, on PC and Quest. States the rule that the C++ Mingw Addendum in AGENTS.md gives in one line ("Do NOT write shell scripts for cross-compilation. Use CMakePresets + just."). Tracked by #2048. Rule 4 is amended by ADR 0044 where it names Python.
 
 ## Costs measured in the tree
 - **Flags and toolchain are named once.** No compiler command is in `justfile` (`grep -cE 'g\+\+ -std=' justfile` prints 0): the flags live in CMake, and a preset names its toolchain once (`VCPKG_CHAINLOAD_TOOLCHAIN_FILE` in `src/quest/CMakePresets.json` and `CMakePresets.json`; `src/quest/combat_libs/CMakePresets.json` names the NDK's toolchain file).

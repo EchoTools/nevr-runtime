@@ -9,7 +9,7 @@ summary: Quest plugins are proposed as shared objects in the APK, pinned to libr
 
 # ADR 0019: a plugin loader for the Quest build
 
-Status: Proposed.
+Status: Proposed. Parts superseded by ADR 0034 (see its Status).
 
 Not yet observed on a headset: every behaviour below that depends on the Android loader, the headset or the game's call order is a prediction, and the "Predictions" table is what the first headset run must check. Tracking issue: #959. Amended by ADR 0034: hook claims on one slot chain (decision 5's 'no chaining', the `InstallThunk` statement of section 5 and the `__gxx_personality_v0` refusal are superseded; decision 9, "Slot registry", slice 2, "Non-goals (v1)" and the predictions follow it; see ADR 0034 Status).
 

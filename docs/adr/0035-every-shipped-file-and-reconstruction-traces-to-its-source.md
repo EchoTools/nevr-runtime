@@ -9,7 +9,7 @@ summary: Shipped files are to get a source class in a tracked manifest (#2011), 
 
 # ADR 0035: every file we ship and every reconstruction we make traces to its source
 
-Status: accepted. Applies to every artifact a release or dev build ships (Quest APK, Windows zip) and every reconstruction in the tree (a hook, a build-time row, a replaced function).
+Status: accepted. Applies to every artifact a release or dev build ships (Quest APK, Windows zip) and every reconstruction in the tree (a hook, a build-time row, a replaced function). Amends ADR 0021: its mechanism for rows kept outside the repository is retired by rule 5.
 
 ## Context
 

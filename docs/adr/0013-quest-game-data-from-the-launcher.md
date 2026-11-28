@@ -9,7 +9,7 @@ summary: Game data comes from Echo Launcher; only dev builds fetch it; a release
 
 # ADR 0013: Quest game data comes from Echo Launcher; the runtime fetches it in development builds only
 
-Status: accepted 2026-10-23, implemented (#758; the data step it changes is #807). Supersedes the decision of ADR 0011 (who fetches the game data, from where, for whom). ADR 0011's fetch design, toast fallback plan and measurement list stay as the description of the development-build step and the open measurements; where they disagree, this record holds. Not yet observed on a headset: 'What the first headset run must show' decides. Decision chain 2, 4 and 7 (a release build never fetches) are to be superseded by ADR 0023 section 7 once ADR 0023 is accepted and built; until then they stand.
+Status: accepted 2026-10-23, implemented (#758; the data step it changes is #807). Supersedes the decision of ADR 0011 (who fetches the game data, from where, for whom). ADR 0011's fetch design, toast fallback plan and measurement list stay as the description of the development-build step and the open measurements; where they disagree, this record holds. Not yet observed on a headset: 'What the first headset run must show' decides. Decision chain 2, 4 and 7 (a release build never fetches) are to be superseded by ADR 0023 section 7 once ADR 0023 is accepted and built; until then they stand. Amends ADR 0007 and ADR 0009 (see the two amendments below).
 
 Requirement: a player with the production build ends with a game that starts, or a headset message saying what to do; the game never returns to Home with nothing shown. A release build never writes, replaces or deletes player data.
 
