@@ -316,11 +316,9 @@ parser in `src/runtime/lifecycle/cli.cpp`.
 ## Running the server (Linux / Wine)
 
 - **Never run against a real install.** The install is a game library, not a run target. AGENTS.md "The game install": no agent runs a
-  deploy script or writes into it. Every run uses its own throwaway copy of the
-  pristine copy, made, checked and deleted as AGENTS.md "The game install" says; point the scripts at it with
+  deploy script or writes into it. Every run copies the install itself, read-only, per run, into its own throwaway copy, checked as AGENTS.md "The game install" says and deleted when the run ends; point the scripts at the copy with
   `NEVR_GAME_ROOT=<copy>`. Scratch and the copies live under
-  `<work root>/<agent>/`. Every build or test runs as the plain recipe: the recipes call the tracked memory gate (`tools/cmd/build-gate`) themselves, which holds a slot and sets the job count and the slice; nobody wraps a recipe, or passes a job count, slice or MemoryMax of their own (AGENTS.md "Builds"). If no pristine
-  copy exists, the run waits for a human; a runtime change is not verified until then
+  `<work root>/<agent>/`. Every build or test runs as the plain recipe: the recipes call the tracked memory gate (`tools/cmd/build-gate`) themselves, which holds a slot and sets the job count and the slice; nobody wraps a recipe, or passes a job count, slice or MemoryMax of their own (AGENTS.md "Builds"). A runtime change is not verified until a run has been made on its copy
   (maintainers only).
 - **The scripts are writers, not launchers.** `./launch-server.sh` (repo root) copies
   `build/mingw-release/bin/BugSplat64.dll` into `$NEVR_GAME_ROOT/echovr/bin/win10` and
