@@ -364,6 +364,38 @@ func TestG2MisnamedFilesAreProblems(t *testing.T) {
 	}
 }
 
+// G2: a subdirectory of the ADR directory is not a file, so Misnamed does not report it (its e.IsDir term).
+func TestG2MisnamedSkipsADirectory(t *testing.T) {
+	t.Parallel()
+	fsys := tree()
+	fsys[testDir+"/sub/x.md"] = &fstest.MapFile{Data: []byte("not an ADR")}
+	got, err := Misnamed(fsys, testDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("Misnamed reported a subdirectory: %+v, want none", got)
+	}
+}
+
+// Load reads only files: a directory named like an ADR is skipped, so it is neither read nor an error (its e.IsDir term).
+func TestLoadSkipsADirectoryNamedLikeAnADR(t *testing.T) {
+	t.Parallel()
+	base, err := Load(tree(), testDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := tree()
+	fsys[testDir+"/0009-dir.md/x.md"] = &fstest.MapFile{Data: []byte("not an ADR")}
+	adrs, err := Load(fsys, testDir)
+	if err != nil {
+		t.Fatalf("Load failed on a directory named like an ADR: %v", err)
+	}
+	if len(adrs) != len(base) {
+		t.Fatalf("Load returned %d ADRs with the directory, %d without: want the same", len(adrs), len(base))
+	}
+}
+
 // Generate refuses to make an index while a G2 or G4 problem stands.
 func TestGenerateReportsProblemsAndUnusedAreas(t *testing.T) {
 	t.Parallel()
