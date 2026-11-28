@@ -15,10 +15,11 @@ import (
 	"sync"
 )
 
-// The APK entries every kind is checked on, and the observe mark the shim carries in an observe build. Each is the
-// sentinel's own value, and TestEntryNamesAndMarkAreTheSentinelSources reads it there: the stamp file in
+// The APK entries every kind is checked on, and the observe mark the shim carries in an observe build. Two tests hold
+// them to their sources: TestEntryNamesAndMarkAreTheSentinelSources reads the sentinel's own values (the stamp file in
 // src/quest/sentinel/build_variant.h (kStampFile), the shim's OUTPUT_NAME in src/quest/sentinel/CMakeLists.txt, the mark
-// in src/quest/sentinel/observe_marker.cpp (kMark).
+// in src/quest/sentinel/observe_marker.cpp (kMark)), and TestEntryNamesAreTheRepacksLayout holds both entries, directory
+// included, to the repack's abiDir, variantStamp and shimName (tools/internal/questrepack/consts.go).
 const (
 	// StampEntry holds the variant word the build is stamped with.
 	StampEntry = "lib/arm64-v8a/libnevr_build_variant.so"
@@ -179,6 +180,7 @@ func CheckBase(s Spec, path string) []Refusal {
 		return []Refusal{{Kind: s.Kind, Entry: path, Reason: fmt.Sprintf(
 			"base %s (pin %s) could not be read: %v; it must be the file with sha256 %s", path, s.BasePin, err, s.BaseSHA256)}}
 	}
+	// An empty BaseSHA256 matches no file's sum: an unpinned spec is refused as a mismatch (KNOWN-WRONG #2943).
 	if got == s.BaseSHA256 {
 		return nil
 	}

@@ -311,12 +311,14 @@ func writeAPKWithRawEntry(t *testing.T, entries map[string][]byte, raw string, m
 	return path
 }
 
+// The reason names the step that failed and the entry, as readEntry's "read <entry>:" prefix.
 func TestCheckRefusesAStampEntryThatCannotBeRead(t *testing.T) {
 	t.Parallel()
 	path := writeAPKWithBadCRC(t, fullEntries(stampCombat), StampEntry)
 	r := only(t, Check(baseSpec(stampCombat), path))
-	if r.Entry != StampEntry || !strings.Contains(r.Reason, "could not be read") {
-		t.Errorf("want %s could not be read, got %s: %s", StampEntry, r.Entry, r.Reason)
+	if r.Entry != StampEntry || !strings.Contains(r.Reason, "could not be read") ||
+		!strings.Contains(r.Reason, "read "+StampEntry+": ") {
+		t.Errorf("want %s could not be read (read %s: ...), got %s: %s", StampEntry, StampEntry, r.Entry, r.Reason)
 	}
 }
 
@@ -324,21 +326,23 @@ func TestCheckRefusesAShimThatCannotBeRead(t *testing.T) {
 	t.Parallel()
 	path := writeAPKWithBadCRC(t, fullEntries(stampCombat), ShimEntry)
 	r := only(t, Check(baseSpec(stampCombat), path))
-	if r.Entry != ShimEntry || !strings.Contains(r.Reason, "could not be read") {
-		t.Errorf("want %s could not be read, got %s: %s", ShimEntry, r.Entry, r.Reason)
+	if r.Entry != ShimEntry || !strings.Contains(r.Reason, "could not be read") ||
+		!strings.Contains(r.Reason, "read "+ShimEntry+": ") {
+		t.Errorf("want %s could not be read (read %s: ...), got %s: %s", ShimEntry, ShimEntry, r.Entry, r.Reason)
 	}
 }
 
 // The two tests below reach readEntry's open error, which the bad-CRC tests above do not (their entries open and fail
 // at the read). The reason must carry zip.ErrAlgorithm's text, so a refusal from the read path does not pass for one
-// from the open path.
+// from the open path, and readEntry's "open <entry>:" prefix, which names the step and the entry.
 func TestCheckRefusesAStampEntryThatCannotBeOpened(t *testing.T) {
 	t.Parallel()
 	path := writeAPKWithUnopenableEntry(t, fullEntries(stampCombat), StampEntry)
 	r := only(t, Check(baseSpec(stampCombat), path))
 	if r.Entry != StampEntry || !strings.Contains(r.Reason, "could not be read") ||
-		!strings.Contains(r.Reason, zip.ErrAlgorithm.Error()) {
-		t.Errorf("want %s could not be read (%v), got %s: %s", StampEntry, zip.ErrAlgorithm, r.Entry, r.Reason)
+		!strings.Contains(r.Reason, "open "+StampEntry+": "+zip.ErrAlgorithm.Error()) {
+		t.Errorf("want %s could not be read (open %s: %v), got %s: %s", StampEntry, StampEntry, zip.ErrAlgorithm,
+			r.Entry, r.Reason)
 	}
 }
 
@@ -347,8 +351,9 @@ func TestCheckRefusesAShimThatCannotBeOpened(t *testing.T) {
 	path := writeAPKWithUnopenableEntry(t, fullEntries(stampCombat), ShimEntry)
 	r := only(t, Check(baseSpec(stampCombat), path))
 	if r.Entry != ShimEntry || !strings.Contains(r.Reason, "could not be read") ||
-		!strings.Contains(r.Reason, zip.ErrAlgorithm.Error()) {
-		t.Errorf("want %s could not be read (%v), got %s: %s", ShimEntry, zip.ErrAlgorithm, r.Entry, r.Reason)
+		!strings.Contains(r.Reason, "open "+ShimEntry+": "+zip.ErrAlgorithm.Error()) {
+		t.Errorf("want %s could not be read (open %s: %v), got %s: %s", ShimEntry, ShimEntry, zip.ErrAlgorithm,
+			r.Entry, r.Reason)
 	}
 }
 
@@ -510,6 +515,21 @@ func TestCheckBaseRefusesABaseThatOpensButCannotBeRead(t *testing.T) {
 		if !strings.Contains(r.Reason, want) {
 			t.Errorf("unreadable-base reason %q does not name %s", r.Reason, want)
 		}
+	}
+}
+
+// A spec with no base pin (an empty BaseSHA256) accepts no file: it is refused as a mismatch with an empty wanted
+// sha256. ADR 0054 decision 3's refusal of an unpinned input, with its own text, is not built (KNOWN-WRONG #2943); this
+// pins what CheckBase does today.
+func TestCheckBaseRefusesAnEmptyPinAsAMismatch(t *testing.T) {
+	t.Parallel()
+	s := baseSpec(stampCombat)
+	s.BaseSHA256 = ""
+	path := writeBase(t, []byte(baseBytesText))
+	r := only(t, CheckBase(s, path))
+	want := "base does not match pin " + testPin + ": sha256 is " + shaHex([]byte(baseBytesText)) + ", the pin wants "
+	if r.Entry != path || r.Reason != want {
+		t.Errorf("empty pin: got %s: %q, want %s: %q", r.Entry, r.Reason, path, want)
 	}
 }
 
