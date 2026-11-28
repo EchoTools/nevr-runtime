@@ -7,7 +7,7 @@ audience: all
 
 # ADR 0015: Quest texture quality is a config key and an in-game control, applied by GOT hooks
 
-Status: accepted, implemented (`src/quest/sentinel/texture_quality.h`, `texture_quality_hook.{h,cpp}`, `sysprop_int_share.h`, #943; control and live apply: `texture_menu.{h,cpp}`, `texture_menu_hook.{h,cpp}`, #1012, #1186). On in every Quest build; default level `stock`, the runtime's own size. Not yet observed on a headset: the Prediction section is what the first run must show; procedure and the thresholds that decide the default: `docs/testing/quest-texture-quality-headset-sheet.md`.
+Status: accepted, implemented (`src/quest/sentinel/texture_quality.h`, `texture_quality_hook.{h,cpp}`, `sysprop_int_share.h`, #943; control and live apply: `texture_menu.{h,cpp}`, `texture_menu_hook.{h,cpp}`, #1012, #1186). On in every Quest build; default level `stock`, the runtime's own size. Not yet observed on a headset: the Prediction section is what the first run must show; procedure and the thresholds that decide the default: `docs/runbooks/quest-texture-quality-headset-sheet.md`.
 
 ## Context
 
@@ -63,7 +63,7 @@ The live libr15 is one of two builds. Stock: `CVR::RefreshRTSize` (ELF `0x1a709a
 
 The second GOT hook, on the `RefreshRTSize` slot (`JUMP_SLOT 0x36dbd10`), installs only when `src/quest/sentinel/refresh_eye_size.h` classifies the live body, from its bytes, as the reference body; any other body is `unknown` and nothing installs. Its handler reconstructs the stock body (taking the stored override pair at `0x37a33e8` when non-zero, else asking the runtime for ids 5 and 6 so the vrapi hook answers with the applied level) and never calls the original on the normal path. On the reference input the start level is derived from the cave's `msaa` index (`kLow + V`, only when the configuration is `stock`) and is never written to `config.yaml`; a reference-input build with no configuration starts at High, not Low.
 
-Moved: `docs/testing/quest-texture-quality-headset-sheet.md`.
+Moved: `docs/runbooks/quest-texture-quality-headset-sheet.md`.
 
 What would prove it wrong: no `texture_menu_json` line (the documents do not arrive through the two reads); `shape_mismatch`; a swap-chain line that does not follow a choice (the apply was refused: `texture_quality_apply_refused` names why); an old-size corner or a black picture after a change; a crash on a change or a blank frame at `ultra` (GPU memory); a player who never chose starting anywhere but the default (`texture_quality_start source=default`); a choice reading back as another entry; a `texture_quality_saved result=refused` line; a settings menu that still shows the stock graphics rows; a swap-chain size other than the level's (the game reads the size elsewhere than ids 5 and 6, or creates the swap chain before the hook installs); no `texture_quality` line.
 
