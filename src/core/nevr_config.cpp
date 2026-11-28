@@ -261,7 +261,7 @@ const std::map<std::string, std::set<std::string>>& KnownSections() {
       {"network",
        {"external_ip", "internal_ip", "upnp", "upnp_port", "empty_server_ttl_seconds", "tick_rate_hz", "bots_per_session",
         "max_team_size", "join_hold_ms",
-        "session_router", "regions", "invite_codes"}},
+        "session_router", "regions", "invite_codes", "server_port"}},
       {"assets", {"cdn_url", "manifest", "required_only", "labels", "whole_game"}},
       {"arena", {"round_time", "celebration_time", "mercy_score"}},
       {"telemetry", {"uri", "token"}},

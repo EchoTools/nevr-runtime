@@ -24,6 +24,10 @@ BOOL g_upnpEnabled = FALSE;
 BOOL g_noUpdate = FALSE;
 /// External UPnP port override (0 = use broadcaster port). Set by config "upnp_port".
 UINT16 g_upnpPort = 0;
+/// -server-port <n>, set by boot.cpp; 0 when not given.
+UINT16 g_serverPortArg = 0;
+/// network.server_port, set by config.cpp for a dedicated server; 0 when not set.
+UINT16 g_serverPortCfg = 0;
 /// Internal IP override for registration (empty = auto). Set by config "internal_ip".
 CHAR g_internalIpOverride[46] = {};
 /// External IP override for registration (empty = auto). Set by config "external_ip".

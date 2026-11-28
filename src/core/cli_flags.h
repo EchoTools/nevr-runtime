@@ -35,6 +35,7 @@ inline constexpr FlagSpec kFlags[] = {
     {L"-config-path", nullptr},
     {L"-timestamps", nullptr},
     {L"-upnp", nullptr},
+    {L"-server-port", nullptr},
     {L"-timestep", nullptr},
     {L"-require-signed-plugins", nullptr},
     {L"-no-update", nullptr},

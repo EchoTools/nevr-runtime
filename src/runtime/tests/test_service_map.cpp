@@ -103,6 +103,7 @@ TEST(ServiceMap, FlatKeyToYamlPath_EveryMigratedKey) {
   EXPECT_EQ(FlatKeyToYamlPath("upnp_port"), "network.upnp_port");
   EXPECT_EQ(FlatKeyToYamlPath("nevr_regions"), "network.regions");  // S4b schema-gap home
   EXPECT_EQ(FlatKeyToYamlPath("nevr_tick_rate_hz"), "network.tick_rate_hz");  // #595
+  EXPECT_EQ(FlatKeyToYamlPath("nevr_server_port"), "network.server_port");
   EXPECT_EQ(FlatKeyToYamlPath("nevr_bots_per_session"), "network.bots_per_session");  // #1423
   EXPECT_EQ(FlatKeyToYamlPath("nevr_max_team_size"), "network.max_team_size");  // #1422
   EXPECT_EQ(FlatKeyToYamlPath("nevr_session_router"), "network.session_router");  // #708

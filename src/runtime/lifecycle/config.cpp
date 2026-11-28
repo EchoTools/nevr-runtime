@@ -14,6 +14,7 @@
 #include "runtime/hook/patching.h"
 #include "runtime/hook/addresses.h"
 #include "runtime/lifecycle/server_timestep.h"
+#include "runtime/server/broadcaster_config.h"
 #include "runtime/lifecycle/readable_memory.h"
 
 #include <atomic>
@@ -115,6 +116,18 @@ static nevr_server_timestep::StepRecord g_stepRecord;
 static std::atomic<bool> g_tickRateConfigured{false};
 
 nevr_server_timestep::StepWrite ServerStepWrite() { return g_stepRecord.Load(); }
+
+// network.server_port (flat key nevr_server_port): the dedicated server's broadcaster port when -server-port is not given. Read at
+// each config load. A value that is not a port is logged and ignored, so the game's own port binds.
+static void ReadServerPortConfig() {
+  if (!g_isServer) return;
+  const CHAR* text = NevrCfgGetFlat("nevr_server_port");
+  bool invalid = false;
+  g_serverPortCfg = nevr_broadcaster_config::ParseServerPort(text, &invalid);
+  if (invalid) {
+    Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] network.server_port=%s is not a port (allowed 1..65535); ignored", text);
+  }
+}
 
 static void ApplyServerTimestep() {
   using nevr_server_timestep::StepOutcome;
@@ -484,6 +497,7 @@ UINT64 LoadLocalConfigHook(PVOID pGame) {
   }
 
   ApplyServerTimestep();
+  ReadServerPortConfig();
   return result;
 }
 

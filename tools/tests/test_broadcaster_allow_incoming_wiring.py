@@ -88,7 +88,7 @@ class TheDetourForwardsEverything(unittest.TestCase):
     def test_the_original_is_called_with_all_fifteen_parameters(self):
         body = extract_braced_function(hook_source(), "std::uint64_t BroadcasterInitializeHook(")
         self.assertIn(
-            "return OriginalBroadcasterInitialize(self, nameHash, port, mask, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);",
+            "return OriginalBroadcasterInitialize(self, nameHash, bindPort, mask, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);",
             " ".join(body.split()),
         )
 

@@ -12,6 +12,7 @@
 #include "runtime/lifecycle/crash_recovery.h"
 #include "runtime/lifecycle/game_data_notice.h"
 #include "runtime/server/installed_levels.h"
+#include "runtime/server/broadcaster_config.h"
 #include "runtime/lifecycle/return_to_lobby.h"
 #include "runtime/lifecycle/return_to_lobby_hold.h"
 #include "runtime/lifecycle/initialize.h"
@@ -555,6 +556,21 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
       g_noUpdate = TRUE;
     } else if (lstrcmpW(flag, L"-upnp") == 0) {
       g_upnpEnabled = TRUE;
+    } else if (lstrcmpW(flag, L"-server-port") == 0) {
+      // The dedicated server's broadcaster port (broadcaster_config.h). A value that is not a port is logged and ignored, so the
+      // config line, or the game's own port, decides.
+      if (const wchar_t* value = nevr_cli::OptionValue(argc, argv, i)) {
+        CHAR text[MAX_PATH] = {};
+        WideCharToMultiByte(CP_UTF8, 0, value, -1, text, MAX_PATH, NULL, NULL);
+        bool invalid = false;
+        g_serverPortArg = nevr_broadcaster_config::ParseServerPort(text, &invalid);
+        if (invalid) {
+          Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] -server-port=%s is not a port (allowed 1..65535); ignored", text);
+        }
+        ++i;
+      } else {
+        LogOptionWithoutValue("-server-port");
+      }
     } else if (lstrcmpW(flag, L"-config") == 0) {
       if (const wchar_t* value = nevr_cli::OptionValue(argc, argv, i)) {
         WideCharToMultiByte(CP_UTF8, 0, value, -1, g_customConfigPath, MAX_PATH, NULL, NULL);

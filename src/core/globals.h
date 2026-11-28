@@ -32,6 +32,10 @@ extern BOOL g_noOvr;
 extern BOOL g_upnpEnabled;
 extern BOOL g_noUpdate;  // -no-update: no update check in this run (ADR 0024)
 extern UINT16 g_upnpPort;
+/// -server-port <n>: the dedicated server's broadcaster port from the command line (0 = not given or refused). boot.cpp sets it.
+extern UINT16 g_serverPortArg;
+/// network.server_port from config.yaml: the same port from the config (0 = not set or refused). config.cpp sets it on a server.
+extern UINT16 g_serverPortCfg;
 extern CHAR g_internalIpOverride[46];
 extern CHAR g_externalIpOverride[46];
 // The login session GUID lives in core/login_session.h (nevr_login_session::Get / Set).

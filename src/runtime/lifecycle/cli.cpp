@@ -72,6 +72,10 @@ UINT64 BuildCmdLineSyntaxDefinitionsHook(PVOID pGame, PVOID pArgSyntax) {
   EchoVR::AddArgSyntax(pArgSyntax, "-upnp", 0, 0, FALSE);
   EchoVR::AddArgHelpString(pArgSyntax, "-upnp", "[NEVR] Enable UPnP port forwarding");
 
+  EchoVR::AddArgSyntax(pArgSyntax, "-server-port", 1, 1, FALSE);
+  EchoVR::AddArgHelpString(pArgSyntax, "-server-port",
+      "[NEVR] A dedicated server's broadcaster port, 1-65535 (default: network.server_port in config.yaml, else the game's own)");
+
   EchoVR::AddArgSyntax(pArgSyntax, "-no-update", 0, 0, FALSE);
   EchoVR::AddArgHelpString(pArgSyntax, "-no-update",
       "[NEVR] Do not check for a newer release in this run (config.yaml update.enabled: false does it for every run)");
