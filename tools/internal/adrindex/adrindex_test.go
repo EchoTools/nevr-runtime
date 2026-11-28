@@ -98,6 +98,23 @@ func TestG2SummaryContinuedOnAnIndentedLineIsAProblem(t *testing.T) {
 	wantProblem(t, problemsOf("0001-a.md", text), "indented")
 }
 
+// A summary continued on an unindented line is not a key, a comment or blank, so YAML cannot read the front matter as
+// written (PyYAML's safe_load raises a scanner error on it). Parse records the line and Check reports it: without that
+// rule the line is skipped and the index shows the first line as the summary.
+func TestG2SummaryContinuedOnAnUnindentedLineIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "First half of it"), "\n---\n", "\ncontinued here.\n---\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "neither a key nor a comment")
+}
+
+// A comment line and a blank line are front matter YAML reads and skips, so neither is a problem: every ADR carries a
+// "# atwd read contract" comment inside its front matter.
+func TestG2CommentAndBlankLinesInFrontMatterAreNotProblems(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "\n---\n", "\n\n# a comment\n---\n", 1)
+	wantNone(t, problemsOf("0001-a.md", text))
+}
+
 // inOrder looks for the key run only where it can fit: areas must sit at the run's position, and the run must lie
 // within keys. Both bounds are needed: a run that starts before index 0 or ends past the keys would index out of range.
 func TestG2InOrderLooksOnlyWhereTheRunFits(t *testing.T) {

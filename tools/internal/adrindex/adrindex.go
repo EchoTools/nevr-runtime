@@ -119,6 +119,7 @@ type ADR struct {
 	Summary        string   // the summary key's value, empty when the key is absent
 	Keys           []string // the front matter's keys, in file order
 	Indented       string   // the first front-matter line indented under a key (YAML folds it into that key's value), empty when none
+	Stray          string   // the first front-matter line that is neither a key, a comment, blank nor indented, empty when none
 }
 
 // Problem is one reason the index cannot be written: Where names the ADR file or the area.
@@ -153,6 +154,9 @@ func Parse(file, text string) ADR {
 			}
 			m := keyRe.FindStringSubmatch(lines[i])
 			if m == nil {
+				if a.Stray == "" && !commentOrBlank(lines[i]) {
+					a.Stray = lines[i]
+				}
 				continue
 			}
 			value := strings.TrimSpace(m[2])
@@ -256,6 +260,9 @@ func Check(adrs []ADR, areas []Area) []Problem {
 		if a.Indented != "" {
 			add(a, "front matter line %q is indented: YAML folds it into the key above, so each key's value is one line", a.Indented)
 		}
+		if a.Stray != "" {
+			add(a, "front matter line %q is neither a key nor a comment: YAML cannot read it", a.Stray)
+		}
 		if slices.Contains(a.Keys, keyAreas) && slices.Contains(a.Keys, keySummary) && !inOrder(a.Keys) {
 			add(a, "areas and summary must follow read_via and audience, in that order, as the next two keys")
 		}
@@ -295,6 +302,13 @@ func inOrder(keys []string) bool {
 // value of the key above it, so it is refused (Check).
 func indented(line string) bool {
 	return strings.TrimSpace(line) != "" && (line[0] == ' ' || line[0] == '\t')
+}
+
+// commentOrBlank reports whether a front-matter line is blank or a YAML comment (its first non-blank character is "#").
+// YAML reads neither as a key, and neither carries a value, so Parse skips them without a problem.
+func commentOrBlank(line string) bool {
+	t := strings.TrimSpace(line)
+	return t == "" || strings.HasPrefix(t, "#")
 }
 
 // plainScalar reports whether s is one YAML plain scalar that a YAML reader takes as written: it does not start with an
