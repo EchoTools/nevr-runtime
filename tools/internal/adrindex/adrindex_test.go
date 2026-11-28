@@ -165,6 +165,37 @@ func TestG2SummaryStartingWithAnIndicatorIsAProblem(t *testing.T) {
 	wantProblem(t, problemsOf("0001-a.md", adrText("0001", "[alpha]", "`x` is.")), "plain YAML scalar")
 }
 
+// G2: areas and summary are the two keys after read_via and audience, in that order.
+func TestG2SummaryBeforeAreasIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "areas: [alpha]\nsummary: S.\n", "summary: S.\nareas: [alpha]\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "follow read_via and audience")
+}
+
+func TestG2AreasBeforeAudienceIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "audience: all\nareas: [alpha]\n", "areas: [alpha]\naudience: all\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "follow read_via and audience")
+}
+
+func TestG2AKeyBetweenAudienceAndAreasIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "audience: all\n", "audience: all\nother: x\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "follow read_via and audience")
+}
+
+func TestG2ReadViaNotJustBeforeAudienceIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "read: whole\nread_via: cat docs/adr/x.md\n", "read_via: cat docs/adr/x.md\nread: whole\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "follow read_via and audience")
+}
+
+func TestG2AKeyBetweenAreasAndSummaryIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "S."), "areas: [alpha]\n", "areas: [alpha]\nother: x\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "follow read_via and audience")
+}
+
 // G2: the number in the heading is the file's.
 func TestG2HeadingNumberOtherThanTheFileIsAProblem(t *testing.T) {
 	t.Parallel()

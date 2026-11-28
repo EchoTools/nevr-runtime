@@ -15,7 +15,8 @@
 //   - G1, Current: docs/adr/INDEX.md is byte for byte the generated text.
 //   - G2, Misnamed and Check: every file of the directory but INDEX.md is named NNNN-<slug>.md; every ADR has a list of
 //     areas, each in the vocabulary and named once; a summary that is not empty, is at most MaxSummaryChars characters and
-//     is one YAML plain scalar (no leading indicator, no ": ", " #" or tab, no ":" at the end); and a "# ADR NNNN:" heading whose number is its file's.
+//     is one YAML plain scalar (no leading indicator, no ": ", " #" or tab, no ":" at the end); areas and summary as the
+//     two keys after read_via and audience; and a "# ADR NNNN:" heading whose number is its file's.
 //   - G4, Unused: every area of the vocabulary is named by at least one ADR.
 //
 // Generate refuses to render while a G2 or G4 problem stands, so the index never lists what the front matter does not say.
@@ -41,11 +42,16 @@ const IndexName = "INDEX.md"
 // frontMatterFence opens and closes the front matter.
 const frontMatterFence = "---"
 
-// The two front-matter keys the index reads.
+// The two front-matter keys the index reads, and the two they follow, in this order.
 const (
-	keyAreas   = "areas"
-	keySummary = "summary"
+	keyReadVia  = "read_via"
+	keyAudience = "audience"
+	keyAreas    = "areas"
+	keySummary  = "summary"
 )
+
+// keyOrder is the run of front-matter keys the two the index reads must sit in: they follow read_via and audience.
+var keyOrder = []string{keyReadVia, keyAudience, keyAreas, keySummary}
 
 var (
 	// fileRe is an ADR file name; its group is the number.
@@ -76,6 +82,7 @@ type ADR struct {
 	Areas          []string // the areas key's list, empty when the key is absent
 	AreasMalformed bool     // the areas value is not a [a, b] list
 	Summary        string   // the summary key's value, empty when the key is absent
+	Keys           []string // the front matter's keys, in file order
 }
 
 // Problem is one reason the index cannot be written: Where names the ADR file or the area.
@@ -107,6 +114,7 @@ func Parse(file, text string) ADR {
 				continue
 			}
 			value := strings.TrimSpace(m[2])
+			a.Keys = append(a.Keys, m[1])
 			switch m[1] {
 			case keyAreas:
 				a.Areas, a.AreasMalformed = parseList(value)
@@ -203,6 +211,9 @@ func Check(adrs []ADR, areas []Area) []Problem {
 		case len(a.Areas) == 0:
 			add(a, "no areas: the front matter lists none")
 		}
+		if slices.Contains(a.Keys, keyAreas) && slices.Contains(a.Keys, keySummary) && !inOrder(a.Keys) {
+			add(a, "areas and summary must follow read_via and audience, in that order, as the next two keys")
+		}
 		seen := map[string]bool{}
 		for _, name := range a.Areas {
 			switch {
@@ -224,6 +235,12 @@ func Check(adrs []ADR, areas []Area) []Problem {
 		}
 	}
 	return out
+}
+
+// inOrder reports whether keys holds keyOrder as one consecutive run, areas being where the run is looked for.
+func inOrder(keys []string) bool {
+	at := slices.Index(keys, keyAreas) - slices.Index(keyOrder, keyAreas)
+	return at >= 0 && at+len(keyOrder) <= len(keys) && slices.Equal(keys[at:at+len(keyOrder)], keyOrder)
 }
 
 // plainScalar reports whether s reads back as itself when it is the value of a YAML block mapping key.
