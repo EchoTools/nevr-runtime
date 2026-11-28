@@ -90,6 +90,41 @@ func TestParseRefusesAnAreasListWithNoClosingBracket(t *testing.T) {
 	}
 }
 
+// A summary continued on an indented line is one value to YAML, which the index would not read as written: the
+// indented line is refused (Parse records it, Check reports it).
+func TestG2SummaryContinuedOnAnIndentedLineIsAProblem(t *testing.T) {
+	t.Parallel()
+	text := strings.Replace(adrText("0001", "[alpha]", "First half of it"), "\n---\n", "\n  continued here.\n---\n", 1)
+	wantProblem(t, problemsOf("0001-a.md", text), "indented")
+}
+
+// inOrder looks for the key run only where it can fit: areas must sit at the run's position, and the run must lie
+// within keys. Both bounds are needed: a run that starts before index 0 or ends past the keys would index out of range.
+func TestG2InOrderLooksOnlyWhereTheRunFits(t *testing.T) {
+	t.Parallel()
+	if !inOrder(keyOrder) {
+		t.Fatalf("inOrder(%v) = false, want true", keyOrder)
+	}
+	for _, keys := range [][]string{{keyAreas, keySummary}, {keyReadVia, keyAudience, keyAreas}} {
+		if inOrder(keys) {
+			t.Fatalf("inOrder(%v) = true, want false", keys)
+		}
+	}
+}
+
+// Every one of the 19 YAML indicator characters starts a summary the index refuses, not only the backtick that
+// TestG2SummaryStartingWithAnIndicatorIsAProblem checks. The list is written out here, not read from yamlIndicators:
+// a change that shrinks the constant must fail this test, not shrink the test.
+func TestG2SummaryStartingWithEveryIndicatorIsAProblem(t *testing.T) {
+	t.Parallel()
+	for _, c := range "-?:,[]{}#&*!|>'\"%@`" {
+		got := problemsOf("0001-a.md", adrText("0001", "[alpha]", string(c)+"text"))
+		if len(got) != 1 || !strings.Contains(got[0].Reason, "starts with an indicator") {
+			t.Fatalf("summary starting with %q: want one indicator problem, got %+v", string(c), got)
+		}
+	}
+}
+
 // The heading is the first title line, even when a later line looks like an ADR heading.
 func TestG2HeadingIsTheFirstTitleLine(t *testing.T) {
 	t.Parallel()

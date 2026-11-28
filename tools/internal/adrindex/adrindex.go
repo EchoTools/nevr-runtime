@@ -118,6 +118,7 @@ type ADR struct {
 	AreasMalformed bool     // the areas value is not a [a, b] list
 	Summary        string   // the summary key's value, empty when the key is absent
 	Keys           []string // the front matter's keys, in file order
+	Indented       string   // the first front-matter line indented under a key (YAML folds it into that key's value), empty when none
 }
 
 // Problem is one reason the index cannot be written: Where names the ADR file or the area.
@@ -143,6 +144,12 @@ func Parse(file, text string) ADR {
 			if strings.TrimSpace(lines[i]) == frontMatterFence {
 				rest = lines[i+1:]
 				break
+			}
+			if indented(lines[i]) {
+				if a.Indented == "" {
+					a.Indented = lines[i]
+				}
+				continue
 			}
 			m := keyRe.FindStringSubmatch(lines[i])
 			if m == nil {
@@ -246,6 +253,9 @@ func Check(adrs []ADR, areas []Area) []Problem {
 		case len(a.Areas) == 0:
 			add(a, "no areas: the front matter lists none")
 		}
+		if a.Indented != "" {
+			add(a, "front matter line %q is indented: YAML folds it into the key above, so each key's value is one line", a.Indented)
+		}
 		if slices.Contains(a.Keys, keyAreas) && slices.Contains(a.Keys, keySummary) && !inOrder(a.Keys) {
 			add(a, "areas and summary must follow read_via and audience, in that order, as the next two keys")
 		}
@@ -279,6 +289,12 @@ func Check(adrs []ADR, areas []Area) []Problem {
 func inOrder(keys []string) bool {
 	at := slices.Index(keys, keyAreas) - slices.Index(keyOrder, keyAreas)
 	return at >= 0 && at+len(keyOrder) <= len(keys) && slices.Equal(keys[at:at+len(keyOrder)], keyOrder)
+}
+
+// indented reports whether a front-matter line starts with white space and is not blank: YAML folds such a line into the
+// value of the key above it, so it is refused (Check).
+func indented(line string) bool {
+	return strings.TrimSpace(line) != "" && (line[0] == ' ' || line[0] == '\t')
 }
 
 // plainScalar reports whether s is one YAML plain scalar that a YAML reader takes as written: it does not start with an
