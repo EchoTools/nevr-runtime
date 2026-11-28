@@ -70,6 +70,26 @@ func TestParseReadsOnlyTheFrontMatter(t *testing.T) {
 	}
 }
 
+// A file that does not open with the fence has no front matter: its key-looking lines are body text (the opening-fence
+// check in Parse, which reads a key only after the fence).
+func TestParseReadsNoKeysWithoutAnOpeningFence(t *testing.T) {
+	t.Parallel()
+	text := "# ADR 0001: a title\n\nareas: [alpha]\nsummary: Body text.\n"
+	a := Parse("0001-a.md", text)
+	if len(a.Keys) != 0 || len(a.Areas) != 0 || a.Summary != "" {
+		t.Fatalf("a file with no opening fence had its body read as front matter: %+v", a)
+	}
+}
+
+// An areas value with no closing bracket is malformed, not a list of one item (the closing-bracket check in parseList).
+func TestParseRefusesAnAreasListWithNoClosingBracket(t *testing.T) {
+	t.Parallel()
+	a := Parse("0001-a.md", adrText("0001", "[alpha", "S."))
+	if !a.AreasMalformed || len(a.Areas) != 0 {
+		t.Fatalf("areas [alpha (no closing bracket) read as malformed=%v items=%v, want malformed and no items", a.AreasMalformed, a.Areas)
+	}
+}
+
 // The heading is the first title line, even when a later line looks like an ADR heading.
 func TestG2HeadingIsTheFirstTitleLine(t *testing.T) {
 	t.Parallel()
