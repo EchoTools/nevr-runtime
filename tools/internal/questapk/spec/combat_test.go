@@ -39,7 +39,8 @@ var signedEntries = []string{
 }
 
 // writeCombatAPK writes a fixture APK in dir: each named entry with its own name as its bytes, and the stamp entry holding
-// stamp. Its badging names Combat.Package; a test that wants another package sets it after.
+// stamp. Its badging names Combat.Package and the product's label, ProductLabel; a test that wants another package or
+// label sets it after.
 func writeCombatAPK(t *testing.T, dir string, stamp string, names ...string) string {
 	t.Helper()
 	path := filepath.Join(dir, "signed.apk")
@@ -67,7 +68,7 @@ func writeCombatAPK(t *testing.T, dir string, stamp string, names ...string) str
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	setBadging(path, badgingFor(Combat.Package))
+	setBadging(path, badgingWith(Combat.Package, ProductLabel))
 	return path
 }
 
@@ -309,7 +310,7 @@ func cleanCombatAPK(t *testing.T) string {
 // and the headset refuses it (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Check refuses it, naming both packages.
 func TestCombatAfkPackageRefused(t *testing.T) {
 	apk := cleanCombatAPK(t)
-	setBadging(apk, badgingFor(afkPackage))
+	setBadging(apk, badgingWith(afkPackage, ProductLabel))
 	refusals := Check(Combat, apk)
 	if len(refusals) != 1 {
 		t.Fatalf("want one refusal for the afk package, got %d: %s", len(refusals), refusalText(refusals))
@@ -321,14 +322,14 @@ func TestCombatAfkPackageRefused(t *testing.T) {
 	}
 }
 
-// A badging package line naming com.readyatdawn.r15, the handover APK's package (a trimmed fixture): the package rule
-// passes it.
+// A badging package line naming com.readyatdawn.r15, the handover APK's package (a trimmed fixture), with the product's
+// application line: the package and label rules pass it.
 func TestCombatR15PackagePasses(t *testing.T) {
 	if Combat.Package != realPackage {
 		t.Fatalf("Combat.Package %q, the headset installs %q", Combat.Package, realPackage)
 	}
 	apk := cleanCombatAPK(t)
-	setBadging(apk, realBadgingLine+"\n")
+	setBadging(apk, realBadgingLine+"\napplication: label='"+ProductLabel+"' icon=''\n")
 	if refusals := Check(Combat, apk); len(refusals) != 0 {
 		t.Fatalf("a combat APK with package %s was refused: %s", realPackage, refusalText(refusals))
 	}
@@ -379,5 +380,21 @@ func TestAapt2BadgingOfANonAPKIsAnError(t *testing.T) {
 	}
 	if text, err := aapt2Badging(path); err == nil {
 		t.Fatalf("aapt2 badging of a non-APK returned no error: %q", text)
+	}
+}
+
+// Incident I13's label: the combat APK repacked from the pinned base without the rename also carried the base's own
+// launcher label, "Echo Combat (port)". The combat kind names the product's label, and Check refuses that one, once,
+// naming both labels.
+func TestCombatWrongLabelRefused(t *testing.T) {
+	if Combat.Label != echoVRLabel {
+		t.Errorf("Combat.Label %q, want %q", Combat.Label, echoVRLabel)
+	}
+	apk := cleanCombatAPK(t)
+	setBadging(apk, badgingWith(Combat.Package, referenceLabel))
+	refusals := Check(Combat, apk)
+	want := `label is "` + referenceLabel + `", the kind wants "` + echoVRLabel + `"`
+	if len(refusals) != 1 || refusals[0].Entry != manifestEntry || refusals[0].Reason != want {
+		t.Fatalf("want one refusal %q about %s, got %d: %s", want, manifestEntry, len(refusals), refusalText(refusals))
 	}
 }

@@ -18,8 +18,10 @@ const (
 	// combatBaseSHA256 is the final-1116 combat base, tools/quest_release_base.py REFERENCE_APK_SHA256 (the base
 	// release-quest-reference-apk refuses any other for). TestCombatBaseIsThePythonPin holds the two equal.
 	combatBaseSHA256 = "6e37968da6c170231a05f19714fe19606715c375d7cce4a28680011187e4516c"
-	// combatSwitchList is the switch list the repack writes over the base's assets/afk_default_on.txt (justfile,
-	// android-repack-apk: quest-default-on stage --list).
+	// combatSwitchList is the repository's switch list. By default the repack keeps the base's own
+	// assets/afk_default_on.txt (justfile, android-repack-apk: `default_on="source"`, quest-default-on stage
+	// --keep-source); it writes this list over the base's only when the list is passed (`default_on=repository`,
+	// quest-default-on stage --list tools/quest-afk-default-on.txt).
 	combatSwitchList = "tools/quest-afk-default-on.txt"
 	// combatPackage is the package the headset installs the combat build under, com.readyatdawn.r15: the reference
 	// base's package after the reference-base rename (questapk.DefaultTo, the rename's target). Incident I13: a combat APK
@@ -50,6 +52,7 @@ var Combat = Spec{
 	MustHold:    []string{referenceSwitchEntry, referenceAssetPatch},
 	MustNotHold: []string{storeSignatureRSA, storeSignatureSF},
 	Package:     combatPackage,
+	Label:       ProductLabel,
 }
 
 func init() {
