@@ -1188,6 +1188,28 @@ test-native-unit: _vcpkg-quest-host go-tools
     [[ $failed -eq 0 ]] || { echo "test-native-unit: FAIL — $failed binaries failed" >&2; exit 1; }
     echo "test-native-unit: OK"
 
+# One native GTest binary, for a unit check that must not run the whole native set. It builds only the CMake target BIN
+# through the build gate, on the native preset test-native-unit uses, then runs that binary alone, with GTEST_FILTER when
+# FILTER is given, held to the test ceiling. It runs no other binary and no Wine. BIN is the target's name: the basename of
+# its line in build/linux-native-debug/native_unit_tests.list. Fail-close: a missing BIN, a configure or build failure,
+# or a failed or timed-out run exits nonzero.
+test-native-one BIN FILTER="": _vcpkg-quest-host go-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ -n "{{ BIN }}" ]] || { echo "test-native-one: FAIL — name the binary: just test-native-one <BIN> [FILTER]" >&2; exit 1; }
+    {{ gate }} cmake --preset linux-native-debug
+    {{ gate }} cmake --build --preset linux-native-debug --target "{{ BIN }}"
+    list=build/linux-native-debug/native_unit_tests.list
+    [[ -s "$list" ]] || { echo "test-native-one: FAIL — $list is missing or empty" >&2; exit 1; }
+    bin=$(awk '{ f = $0; sub(/.*\//, "", f); if (f == "{{ BIN }}") { print; exit } }' "$list")
+    [[ -n "$bin" ]] || { echo "test-native-one: FAIL — {{ BIN }} is not in $list" >&2; exit 1; }
+    if [[ -n "{{ FILTER }}" ]]; then export GTEST_FILTER="{{ FILTER }}"; else unset GTEST_FILTER; fi
+    code=0
+    timeout {{ test_ceiling_s }} "$bin" || code=$?
+    echo "test-native-one: {{ BIN }} exit=$code"
+    [[ $code -eq 0 ]] || exit 1
+    echo "test-native-one: OK"
+
 # Run the C++ GTest suite under Wine (cross-compiled). Fail-close: exits nonzero if
 # the GTest binary cannot be built or found, or if any test fails. Builds the test
 # target with -DBUILD_TESTING=ON (the default presets do not enable it). Add new
