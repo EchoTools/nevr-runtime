@@ -12,7 +12,7 @@
 //
 // The podium terminal's RULES page 2 (LOADOUTS), the page state and the start-button gate (#2242, H-POD-a). Ported from
 // he_is_the_cat's fix_rules_pages.py, read as text at 82ad7ba (never run). The terminal script d4653fc2065e8184 is the one
-// the RULES button already hooks (runtime/combat/rules_button.h); this module hooks seven other functions of the same script,
+// this module hooks seven functions of the same script,
 // each through the script hook table (runtime/hook/script_hooks.h), which checks each row's prologue before it installs
 // anything, so a script whose bytes differ runs stock with a Rule 6 Warning per row.
 //

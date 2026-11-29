@@ -32,7 +32,6 @@
 #include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
-#include "runtime/combat/rules_button.h"
 #include "runtime/combat/script_guard.h"
 #include "runtime/combat/shared_magazine.h"
 #include "runtime/combat/station_cells.h"
@@ -256,8 +255,6 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::shared_magazine::Register();
   c::team_ready::ResetForTest();
   c::team_ready::Register();
-  c::rules_button::ResetForTest();
-  c::rules_button::Register();
   binding_announcer_callouts::Register();
   c::orb_pause::ResetForTest();
   c::orb_pause::Register(mailbox);
