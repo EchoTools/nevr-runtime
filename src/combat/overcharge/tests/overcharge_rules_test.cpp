@@ -6,6 +6,13 @@
 // unlink removes, a tick ends a window and forgets its links, the table bounds hold, and the reduction a target gets is the
 // server's own, never a field of a message.
 #include "combat/overcharge/overcharge_rules.h"
+#include "combat/overcharge/process_damage_adjust.h"
+#include "combat/overcharge/process_damage_server_targets.h"
+#include "runtime/combat/bindings/process_damage_pass_entry.h"
+
+#include <array>
+#include <cstring>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -1005,6 +1012,332 @@ TEST(OverchargeCheatDeathRule, AFullTableTakesTheUnlinkedTargetsSlotAndKeepsTheR
   EXPECT_TRUE(rules.CheatDeathHoldsFor(kFirstCheatTarget, kCheatLastHoldMs));
   EXPECT_TRUE(rules.CheatDeathHoldsFor(newcomer, kCheatWindowEndMs));
   EXPECT_FALSE(rules.CheatDeathHoldsFor(lastLinked, kCheatUnlinkMs));
+}
+
+// ---- the process-damage pass-through (process_damage_adjust.h and runtime/combat/bindings/process_damage_pass_entry.h), on a fake object
+
+namespace pdc = ::nevr_combat_overcharge;
+namespace pdp = ::binding_process_damage_pass;
+
+// The handle's index is its low 16 bits, so a handle with bit 16 set must read the row of its low 16 bits. The table covers every handle up to
+// that bit, so a read that ignores the mask stays inside it and gives a wrong row instead of a fault.
+constexpr std::uint32_t kPdHighHandleBits = 0x10000u;
+constexpr std::size_t kPdTableBytes = (static_cast<std::size_t>(kPdHighHandleBits) + kOtherTeammate + 1) * pdc::kHandleStride;
+constexpr std::size_t kPdRowCount = 2;
+constexpr std::uint16_t kPdRowOfTeammate = 0;
+constexpr std::uint16_t kPdRowOfOtherTeammate = 1;
+constexpr float kPdHit = 100.0f;           // a hit that would kill a 30-health target after the reduction
+constexpr float kPdSmallHit = 20.0f;
+constexpr float kPdHealth = 30.0f;
+constexpr float kPdNoShield = 0.0f;
+constexpr float kPdShieldValue = 25.0f;
+constexpr float kPdHealthValue = 60.0f;
+constexpr float kPdOtherShield = 7.0f;
+constexpr float kPdOtherHealth = 9.0f;
+constexpr std::uint8_t kPdNoFlags = 0;
+constexpr std::uint64_t kPdDmgType = 0x11;
+constexpr std::uint64_t kPdBodyArg = 0x22;
+constexpr std::uint8_t kPdFlipMask = 0xffu;  // XOR with this changes every bit of the byte it touches
+
+struct PdStockRecord {
+  int calls = 0;
+  void* self = nullptr;
+  std::uint64_t hdamage = 0;
+  float damage = 0.0f;
+  std::uint64_t dmgtype = 0;
+  std::uint64_t bodypart = 0;
+};
+PdStockRecord g_pdStock;
+
+void PdFakeStock(void* self, std::uint64_t hdamage, float damage, std::uint64_t dmgtype, std::uint64_t bodypart) {
+  ++g_pdStock.calls;
+  g_pdStock.self = self;
+  g_pdStock.hdamage = hdamage;
+  g_pdStock.damage = damage;
+  g_pdStock.dmgtype = dmgtype;
+  g_pdStock.bodypart = bodypart;
+}
+
+std::uint64_t PdNow() { return kStartMs; }
+
+// Hooks the fake stock function and the clock for one test; clears every hook after it.
+struct PdEntryGuard {
+  PdEntryGuard() {
+    g_pdStock = PdStockRecord{};
+    pdp::g_stock = &PdFakeStock;
+    pdp::g_now_ms = &PdNow;
+  }
+  ~PdEntryGuard() {
+    pdp::g_stock = nullptr;
+    pdp::g_rules = nullptr;
+    pdp::g_now_ms = nullptr;
+    pdp::g_selfCostCall = false;
+  }
+};
+
+// A fake damageable system: this+0x100 holds the rows' address and this+0xd0 the handle table's. The table maps a handle to a row index,
+// 4 bytes a handle (process_damage_server_targets.h, items 3 and 4).
+struct PdObject {
+  std::array<std::uint8_t, pdc::kThisRows + sizeof(const std::uint8_t*)> object{};
+  std::vector<std::uint8_t> table = std::vector<std::uint8_t>(kPdTableBytes, 0);
+  std::array<std::uint8_t, kPdRowCount * pdc::kRowStride> rows{};
+
+  PdObject() {
+    const std::uint8_t* rowsAt = rows.data();
+    const std::uint8_t* tableAt = table.data();
+    std::memcpy(object.data() + pdc::kThisRows, &rowsAt, sizeof rowsAt);
+    std::memcpy(object.data() + pdc::kThisHandleTable, &tableAt, sizeof tableAt);
+  }
+  void* self() { return object.data(); }
+  void MapHandle(std::uint32_t handle, std::uint16_t row) {
+    std::memcpy(table.data() + static_cast<std::size_t>(handle) * pdc::kHandleStride, &row, sizeof row);
+  }
+  void SetRow(std::uint16_t row, float shield, float health, std::uint8_t flags) {
+    std::uint8_t* r = rows.data() + static_cast<std::size_t>(row) * pdc::kRowStride;
+    std::memcpy(r + pdc::kRowFirstPool, &shield, sizeof shield);
+    std::memcpy(r + pdc::kRowSecondPool, &health, sizeof health);
+    r[pdc::kRowFlags] = flags;
+  }
+};
+
+// The reduction the server table gives a window's target, as the adjustment applies it.
+float ReducedHit(float hit) {
+  return hit * (1.0f - static_cast<float>(oc::kServerDamageReductionPermille) / oc::kPermillePerUnit);
+}
+
+TEST(ProcessDamagePass, TheRowIsFoundThroughTheHandleTableAndItsPoolsAreTheFirstAndSecondPool) {
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.MapHandle(kOtherTeammate, kPdRowOfOtherTeammate);
+  o.MapHandle(kTeammate | kPdHighHandleBits, kPdRowOfOtherTeammate);  // a trap: the masked lookup must not reach this entry
+  o.SetRow(kPdRowOfTeammate, kPdShieldValue, kPdHealthValue, pdc::kFlagFirstPoolSpent);
+  o.SetRow(kPdRowOfOtherTeammate, kPdOtherShield, kPdOtherHealth, pdc::kFlagDead);
+  EXPECT_EQ(pdp::RowFor(o.rows.data(), o.table.data(), kTeammate), o.rows.data());
+  EXPECT_EQ(pdp::RowFor(o.rows.data(), o.table.data(), kOtherTeammate), o.rows.data() + pdc::kRowStride);
+  EXPECT_EQ(pdp::RowFor(o.rows.data(), o.table.data(), kTeammate | kPdHighHandleBits), o.rows.data());
+  const oc::Vitals first = pdp::RowVitals(o.rows.data());
+  EXPECT_FLOAT_EQ(first.shield, kPdShieldValue);
+  EXPECT_FLOAT_EQ(first.health, kPdHealthValue);
+  EXPECT_FALSE(first.dead);
+  EXPECT_TRUE(first.shieldDown);
+  const oc::Vitals second = pdp::RowVitals(o.rows.data() + pdc::kRowStride);
+  EXPECT_FLOAT_EQ(second.shield, kPdOtherShield);
+  EXPECT_FLOAT_EQ(second.health, kPdOtherHealth);
+  EXPECT_TRUE(second.dead);
+  EXPECT_FALSE(second.shieldDown);
+}
+
+TEST(ProcessDamagePass, AHitWithNoWindowReachesTheStockFunctionUnchangedWithItsArguments) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealth, kPdNoFlags);
+  oc::OverchargeRules rules;
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_EQ(g_pdStock.calls, 1);
+  EXPECT_EQ(g_pdStock.self, o.self());
+  EXPECT_EQ(g_pdStock.hdamage, kTeammate);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_pdStock.dmgtype, kPdDmgType);
+  EXPECT_EQ(g_pdStock.bodypart, kPdBodyArg);
+}
+
+TEST(ProcessDamagePass, ALinkedTeammateTakesTheServersReductionOnItsDamage) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, ReducedHit(kPdHit));
+}
+
+TEST(ProcessDamagePass, AnUnlinkedHandleTakesNoReduction) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kOtherTeammate, kPdRowOfOtherTeammate);
+  o.SetRow(kPdRowOfOtherTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  oc::OverchargeRules rules;
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kOtherTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdHit);
+}
+
+TEST(ProcessDamagePass, ASelfCostHitIsNeverAdjusted) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::g_selfCostCall = true;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdHit);
+}
+
+// A hit that would kill a held rez target leaves it at kHealthFloor, after the reduction (Survivable).
+TEST(ProcessDamagePass, AHeldRezTargetThatWouldDieStaysAtOneHealth) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  // A zero shield is a shield that is down: the stock sets the first-pool-spent flag when the shield empties (the targets header, item 4),
+  // and Cat's WouldKill reaches health only then.
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealth, pdc::kFlagFirstPoolSpent);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdHealth - oc::kHealthFloor);
+}
+
+TEST(ProcessDamagePass, AHeldTargetWithoutRezTakesItsReducedHitAndDies) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealth, pdc::kFlagFirstPoolSpent);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, ReducedHit(kPdHit));
+}
+
+TEST(ProcessDamagePass, ADeadTargetIsNotHeldByTheRule) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealth, static_cast<std::uint8_t>(pdc::kFlagDead | pdc::kFlagFirstPoolSpent));
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, ReducedHit(kPdHit));
+}
+
+TEST(ProcessDamagePass, WithNoRulesTheStockFunctionRunsWithItsDamage) {
+  PdEntryGuard guard;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdHit, kPdDmgType, kPdBodyArg);
+  EXPECT_EQ(g_pdStock.calls, 1);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdHit);
+}
+
+// Cat's Hooked_Damage order: a boosted gun hit adds the body or head bonus first, then the target's reduction (here none, no window).
+TEST(ProcessDamageAdjust, ABoostedGunBodyHitAddsTheBodyBonusAndAHeadHitTheHeadBonus) {
+  oc::OverchargeRules rules;
+  const oc::Vitals none;
+  const oc::DamageCall body{kTeammate, kPdSmallHit, false, true, true, kBodyPart};
+  const oc::DamageCall head{kTeammate, kPdSmallHit, false, true, true, oc::kHeadBodyPart};
+  EXPECT_FLOAT_EQ(oc::AdjustedDamage(rules, body, none, kStartMs), kPdSmallHit + oc::kBodyBonusDamage);
+  EXPECT_FLOAT_EQ(oc::AdjustedDamage(rules, head, none, kStartMs), kPdSmallHit + oc::kHeadBonusDamage);
+}
+
+TEST(ProcessDamageAdjust, ANonGunHitAndANoDamageHitGetNoBonus) {
+  oc::OverchargeRules rules;
+  const oc::Vitals none;
+  const oc::DamageCall notGun{kTeammate, kPdSmallHit, false, true, false, kBodyPart};
+  const oc::DamageCall zero{kTeammate, 0.0f, false, true, true, kBodyPart};
+  EXPECT_FLOAT_EQ(oc::AdjustedDamage(rules, notGun, none, kStartMs), kPdSmallHit);
+  EXPECT_FLOAT_EQ(oc::AdjustedDamage(rules, zero, none, kStartMs), 0.0f);
+}
+
+TEST(ProcessDamagePass, TheFirstDifferenceIsTheFirstChangedByteAndTheLengthWhenNoneChanged) {
+  std::array<std::uint8_t, pdc::kPrologueBytes> live{};
+  std::memcpy(live.data(), pdc::kProcessDamageServerPrologue.data(), live.size());
+  EXPECT_EQ(pdp::FirstPrologueDifference(live.data()), live.size());
+  for (std::size_t i = 0; i < live.size(); ++i) {
+    SCOPED_TRACE(i);
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kPdFlipMask);
+    EXPECT_EQ(pdp::FirstPrologueDifference(live.data()), i);
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kPdFlipMask);
+  }
+}
+
+// The install's order (InstallPassThroughInto): the pinned bytes are checked before any attach; the target is published before the attach;
+// a refused attach clears the slot. The edges are fakes, each keeping its own record.
+struct PdInstallFake {
+  std::array<std::uint8_t, pdc::kPrologueBytes> image{};
+  bool attachResult = true;
+  int attachCalls = 0;
+  int refuseCalls = 0;
+  std::uintptr_t slotValueAtAttach = 0;
+  std::uintptr_t refusedTarget = 0;
+};
+
+PdInstallFake PdPinned() {
+  PdInstallFake e;
+  std::memcpy(e.image.data(), pdc::kProcessDamageServerPrologue.data(), e.image.size());
+  return e;
+}
+
+bool PdInstall(PdInstallFake& e, void* resolved) {
+  return pdp::InstallPassThroughInto(
+      [resolved]() -> void* { return resolved; },
+      [](void* at) -> bool { return pdp::FirstPrologueDifference(static_cast<const std::uint8_t*>(at)) == pdc::kPrologueBytes; },
+      [&e](pdp::StockProcessDamageFn* slot, const char* /*name*/) -> bool {
+        ++e.attachCalls;
+        e.slotValueAtAttach = reinterpret_cast<std::uintptr_t>(*slot);
+        if (!e.attachResult) return false;
+        *slot = &PdFakeStock;
+        return true;
+      },
+      [&e](void* at) {
+        ++e.refuseCalls;
+        e.refusedTarget = reinterpret_cast<std::uintptr_t>(at);
+      });
+}
+
+TEST(ProcessDamagePassInstall, AChangedPrologueByteRefusesBeforeAnyAttachAndLeavesTheSlotAlone) {
+  for (std::size_t i = 0; i < pdc::kPrologueBytes; ++i) {
+    SCOPED_TRACE(i);
+    pdp::g_stock = nullptr;
+    PdInstallFake e = PdPinned();
+    e.image[i] = static_cast<std::uint8_t>(e.image[i] ^ kPdFlipMask);
+    EXPECT_FALSE(PdInstall(e, e.image.data()));
+    EXPECT_EQ(e.attachCalls, 0);
+    EXPECT_EQ(e.refuseCalls, 1);
+    EXPECT_EQ(e.refusedTarget, reinterpret_cast<std::uintptr_t>(e.image.data()));
+    EXPECT_TRUE(pdp::g_stock == nullptr);
+  }
+  pdp::g_stock = nullptr;
+}
+
+TEST(ProcessDamagePassInstall, ThePinnedPrologueIsPublishedBeforeTheAttachAndTheTrampolineIsKept) {
+  pdp::g_stock = nullptr;
+  PdInstallFake e = PdPinned();
+  EXPECT_TRUE(PdInstall(e, e.image.data()));
+  EXPECT_EQ(e.attachCalls, 1);
+  EXPECT_EQ(e.refuseCalls, 0);
+  EXPECT_EQ(e.slotValueAtAttach, reinterpret_cast<std::uintptr_t>(e.image.data()));
+  EXPECT_TRUE(pdp::g_stock == &PdFakeStock);
+  pdp::g_stock = nullptr;
+}
+
+TEST(ProcessDamagePassInstall, ARefusedAttachClearsTheSlotAndAnUnresolvedTargetAttachesNothing) {
+  pdp::g_stock = nullptr;
+  PdInstallFake refused = PdPinned();
+  refused.attachResult = false;
+  EXPECT_FALSE(PdInstall(refused, refused.image.data()));
+  EXPECT_EQ(refused.attachCalls, 1);
+  EXPECT_TRUE(pdp::g_stock == nullptr);
+
+  PdInstallFake unresolved = PdPinned();
+  EXPECT_FALSE(PdInstall(unresolved, nullptr));
+  EXPECT_EQ(unresolved.attachCalls, 0);
+  EXPECT_EQ(unresolved.refuseCalls, 1);
+  EXPECT_EQ(unresolved.refusedTarget, 0u);
+  EXPECT_TRUE(pdp::g_stock == nullptr);
 }
 
 }  // namespace
