@@ -76,8 +76,8 @@ bool InstallLocked(std::uintptr_t gameBase, const char* module) {
   }
   g_target = target;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] bullet spawn hook applied module=%s va=%p rva=0x%llX (one detour; PowerBoost's drop and DroneFix's "
-      "tracer rule are filters on it, in that order)",
+      "[NEVR.COMBAT] bullet spawn hook applied module=%s va=%p rva=0x%llX (one detour; DroneFix's "
+      "tracer rule is the filter on it)",
       module, static_cast<void*>(target), static_cast<unsigned long long>(kRva));
   return true;
 }
@@ -98,9 +98,8 @@ void RemoveIfUnusedLocked() {
   Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] bullet spawn hook removed va=%p (no filter left on it)", g_target);
   // The game's bytes are back, and a call that reads g_real after this store reaches the game's own function. A thread that
   // already loaded g_real inside Hooked before PatchRetire freed the trampoline can still call the freed trampoline: that window
-  // is not closed here. Nothing reaches it today: the one run-time clear is powerboost::Uninstall (powerboost.cpp), which runs only
-  // through powerboost::Stop(), and no caller runs Stop() (the drone observers never clear theirs). The other clears run at
-  // boot, when an install fails: the drone's SetAfter in bindings/drone_observers.cpp, and PowerBoost's SetDrop in powerboost.cpp after its commit
+  // is not closed here. Nothing reaches it today: no run-time clear is installed (the drone observers never clear theirs). The one
+  // boot-time clear is the drone's SetAfter in bindings/drone_observers.cpp, which runs when an install fails.
   // fails. A caller that clears filters while spawns run must disable the hook and never free it instead.
   g_real = reinterpret_cast<SpawnFn>(g_target);
   g_target = nullptr;

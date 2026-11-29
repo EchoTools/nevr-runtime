@@ -288,7 +288,7 @@ std::vector<std::string> ServerFeatures() {
   return g_serverFeatures;
 }
 
-// ---- OVERCHARGE: the cutover from powerboost.cpp (combat.h, overcharge_cutover) ----------------------------------------------------------
+// ---- OVERCHARGE: the start from the ported path (combat.h, overcharge_cutover) ----------------------------------------------------------
 
 namespace overcharge_cutover {
 
@@ -383,7 +383,7 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // it as the OVERCHARGE message. A client sends its use as that message.
   binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
-  // see the lookup). Cat's Install gates the apply path and the lookup to the server (powerboost.cpp Install, `if (g_server && ...)`).
+  // see the lookup). Cat's Install gates the apply path and the lookup to the server (EchoCombat's Install, `if (g_server && ...)`).
   bool shooterLookup = false;
   bool apply = false;
   if (isServer) {

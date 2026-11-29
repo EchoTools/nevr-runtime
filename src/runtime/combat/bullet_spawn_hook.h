@@ -1,10 +1,8 @@
 #pragma once
 
 // The one detour on the bullet system's spawn, CR15NetBulletCS::FireBullet (echovr.exe 0x140ce2020; the name is
-// quest/combat/bullet_velocity_guard_targets.h's PC note), which two of the combat module's ported files need (#2336):
+// quest/combat/bullet_velocity_guard_targets.h's PC note), which the combat module's drone observers need (#2336):
 //
-//  * PowerBoost (powerboost.cpp) drops the bullet of a party gun's shot: a filter that runs before the game's spawn and
-//    may stop it.
 //  * The drone observers (bindings/drone_observers.cpp) start a drone bullet's tracer at the drone: a filter that runs after the game's spawn and
 //    rewrites the record it made.
 //

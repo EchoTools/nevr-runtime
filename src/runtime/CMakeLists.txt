@@ -114,7 +114,7 @@ nevr_runtime_collect_bindings("${CMAKE_CURRENT_SOURCE_DIR}/combat/bindings")
 # is live across it. A local is stale after a fault only if the block wrote it before the fault and code after the
 # block reads it; that is not audited block by block here, and replacing EC_TRY with checked reads is listed as debt
 # for the careful path in the PR that adds this. Every other warning stays an error for these files.
-set_source_files_properties(combat/powerboost.cpp combat/veilnet.cpp
+set_source_files_properties(combat/veilnet.cpp
   PROPERTIES COMPILE_OPTIONS "-Wno-clobbered")
 
 target_compile_definitions(nevr_runtime PRIVATE NEVR_USE_MINHOOK PROTOBUF_STATIC_LIB)

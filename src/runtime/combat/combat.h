@@ -27,8 +27,8 @@ void RegisterBalance();
 /// started. A server puts them in its ServerDB registration and in the lobby settings document it gives the game.
 std::vector<std::string> ServerFeatures();
 
-/// The OVERCHARGE (POWER BOOST) cutover from the ported path (combat.cpp, the OVERCHARGE block): the pass-throughs replace
-/// powerboost::Start, and the rules and the messages are wired from the frame.
+/// The OVERCHARGE (POWER BOOST) start from the ported path (combat.cpp, the OVERCHARGE block): the pass-throughs are installed at
+/// boot, and the rules and the messages are wired from the frame.
 namespace overcharge_cutover {
 
 /// Sets the heal route's seam, then installs the pass-throughs at boot, in order: the shooter lookup and the apply pass-through (server

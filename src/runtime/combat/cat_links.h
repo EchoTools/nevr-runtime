@@ -8,15 +8,6 @@
 
 #include "combat/equipment/equip_init.h"
 
-namespace nevr_combat::powerboost {
-/// OVERCHARGE; MEDIGUN's hooks only with `medigun_on`.
-bool Start(bool is_server, bool medigun_on);
-void Stop();
-bool Started();
-void MedigunRemote(std::uint32_t id);
-std::uint64_t LocalWeapon();
-}  // namespace nevr_combat::powerboost
-
 namespace nevr_combat::veilnet {
 /// UMBRAL VEIL and the combat net; the match control terminals with `match_control`; the server's MEDIGUN answer is
 /// `medigun_server`; `equip_init_ready` is true when combat.equip_init is off or its binding is bound (equip_init_bind::Install).
