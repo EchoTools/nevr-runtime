@@ -1046,6 +1046,18 @@
       "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
       "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
       "date": "2026-11-29"
+    },
+    {
+      "id": "pytest:test_auth_unit_builds_what_it_runs",
+      "reason": "skipped on the owner's direction (2026-11-29): no auth test runs in test-changed. This file reads the test-auth-unit recipe.",
+      "measured": "test-changed plan for base bd9d591aa2ae47dd60e3c020b511bdca296908f1 selects it (the plan of 2026-11-29)",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "pytest:test_test_auth_unit_runs_all",
+      "reason": "skipped on the owner's direction (2026-11-29): no auth test runs in test-changed. This file refers to wine (5 references) and to the test-auth-unit recipe.",
+      "measured": "test-changed plan for base bd9d591aa2ae47dd60e3c020b511bdca296908f1 selects it (the plan of 2026-11-29)",
+      "date": "2026-11-29"
     }
   ]
 }

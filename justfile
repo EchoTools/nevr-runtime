@@ -1198,7 +1198,7 @@ test-native-unit: _vcpkg-quest-host go-tools
 # (build/go-tools/suite-run; AGENTS.md "Builds": no agent runs a whole suite). It makes the build's inputs first, as
 # `configure` does (vcpkg, gen/), so it configures in a fresh worktree too.
 [positional-arguments]
-test-auth-unit *names: go-tools _build-guard generate-symcache _worktree-inputs _vcpkg-mingw _proto-current _build-inputs
+test-auth-unit *names: _wine-shelved go-tools _build-guard generate-symcache _worktree-inputs _vcpkg-mingw _proto-current _build-inputs
     #!/usr/bin/env bash
     set -euo pipefail
     names=("$@")
@@ -1813,6 +1813,13 @@ test-auth-integration: go-tools
     cd tests/system && {{ gate }} go test -timeout {{ test_ceiling_s }}s -v -run "TestAuth" ./...
 
 # Run all auth tests
+# Shelved on the owner's direction (2026-11-29): test-auth-unit loads Wine, and no agent runs it, by name or whole. It is
+# test-auth-unit's first dependency, so the refusal comes before any build step.
+_wine-shelved:
+    #!/usr/bin/env bash
+    echo "test-auth-unit is shelved (tools/test_shelf.json): it loads Wine, and no agent runs a test that loads Wine (owner direction, 2026-11-29)." >&2
+    exit 1
+
 test-auth: test-auth-groundtruth test-auth-unit
 
 # yaml-cpp, zlib and nlohmann-json for the Quest host tests and the libr15 patcher: installed from the tools/quest-host-deps manifest for the x64-linux triplet into
