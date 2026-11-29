@@ -38,6 +38,1014 @@
       "reason": "tools/verify_host_seams.py compiles every host unit a second time and reads its object with nm: a median of 226.5 s in 5 test-changed runs (min 185.6 s, max 277.0 s).",
       "measured": "test-changed.jsonl (5 runs), 2026-11-16",
       "date": "2026-11-16"
+    },
+    {
+      "id": "just:test-scripting",
+      "reason": "loads Wine: the scripting conformance binaries run under wine (justfile:2805, 2848, 2855). AGENTS rule, no non-system test loads Wine; agents that build code do not run it.",
+      "measured": "justfile:2799-2860 runs wine in test-scripting",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_arena_round_time",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_arena_rules_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_asset_cache",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_asset_registry",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_behavioral",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_boot_log_routing",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_bootstrap_attach",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_bootstrap_diagnostics",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_broadcaster_allow_incoming",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_callback_unregistration",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_capture_scores",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_capture_time",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_clock_pause",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_cmdline_strip",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_cmdline_waiver",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_bullet_spawn",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_cat_compat",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_edge",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_match_type",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_settings",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_shipped_settings",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_combat_write_gate",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_config_alias",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_config_alias_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_content_pack",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_coop_ai_trace",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_crash_recovery",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_crash_send",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_credential_cache_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_cxx_standard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_deadlock_monitor",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_dll_load_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_dot_script",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_dronekill_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_dronemuzzle_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_early_quit_feature_flags",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_early_quit_lockout",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_ecfx_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_ec_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_env_windows",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_equipment_refire",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_evr_codec",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_export_trace",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_follow_record",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_frame_stats",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_friend_request_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_game_image_guard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_hooking",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_crash",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_crash_capture",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_crash_report",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_crash_send",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_exports",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_json",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_minidump",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_rendezvous",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_runtime_load",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_runtime_verify",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_stop_line",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_host_update_swap",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_input_filter",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_input_filter_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_installed_levels",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_answer_apply",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_answer_text",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_choices",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_join",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_service",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_transport",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_wizard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_invite_worker",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_join_hold",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_legacy_codec",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_legacy_session",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_loading_tips",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_load_timing_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_lobby_failure_message",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_lobby_full_backoff",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_lobby_settings_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_login_redirect_override",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_login_refusal",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_log_send",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_derive",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_index",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_manifest",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_run",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_script_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_scripts",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_session_pin",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_map_session_pin_core",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_menu_version_label",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_messages",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_mic_dsp",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_mic_lifecycle",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_nevr_config",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_nevr_root",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_new_unlocks_clear",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_orb_pause",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_party_follow_dedup",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_party_leave_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_party_share_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_peer_dispatch_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_peer_message_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_plugin_broadcast",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_plugin_load_plan",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_plugin_signature",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_plugin_tree",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_plugin_trust",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_point_rate",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_powerboost_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_protobuf_transport",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_queued_join_log",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_quit_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_registration_metadata",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_render_config",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_render_config_hook",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_rendezvous",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_resource_sets",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_rules_button",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_runtime_abi",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_runtime_export_guard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_scenario_early_quit",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_schannel_cred_guard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_script_guard",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_script_hooks",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_script_image_rules",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_sdk_pc_headers",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_self_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_bots",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_context",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_serverdb_token_wait",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_serverdb_uri",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_features",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_frame_wait",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_session_envelopes",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_server_team_size",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_service_config",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_service_map",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_session_router",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_session_unregister",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_shared_magazine",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_social_facade",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_socket_role",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_splash_skip",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_station_cells",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_status_redirect_check",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_stock_source",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_symbol_hash",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_symcache",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_system_module_loader",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_team_ready",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_telemetry_game_properties",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_telemetry_game_type",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_telemetry_snapshot_store",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_token_auth",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_ui_text",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_ui_texture_mips",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_unlock_time",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_update_core_link",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_update_fs_win32",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_update_worker",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_upnp_announce",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_url_diagnostics",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_websocket_client_auth",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_websocket_frame",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_windows_map_fs",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
+    },
+    {
+      "id": "gtest:test_xpid_patch",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
+      "date": "2026-11-29"
     }
   ]
 }
