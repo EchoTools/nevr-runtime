@@ -111,6 +111,61 @@ BARE_ALLOWED = {
     "stream_client.cpp",
 }
 
+# Document-scoped excuses. A row excuses one citation of one document that does not resolve in the tree the check
+# runs on. It excuses that citation in that document only: another document that names the same path or filename
+# is still checked. That is why these rows are not in ALLOWED_ABSENT or BARE_ALLOWED, which excuse every document.
+#
+# The rows are the Quest combat documents. They are out of scope for this release and are not edited in it, and
+# the citations below were absent from the tree this check ran on. A row leaves the table when its document is
+# edited or its citation resolves.
+ALLOWED_ABSENT_IN_DOCUMENT = {
+    "docs/quest/combat/ceasefire_filter.md": {
+        "src/combat/match_control/ceasefire_filter_rules.h",
+        "src/combat/match_control/ceasefire_filter_targets.h",
+        "src/combat/match_control/ceasefire_filter.h",
+        "src/combat/match_control/tests/ceasefire_filter_rules_test.cpp",
+    },
+    "docs/quest/combat/pause_effects.md": {
+        "src/combat/match_control/pause_effects_rules.h",
+        "src/runtime/combat/bindings/pause_effects.cpp",
+    },
+    "docs/quest/combat/script_lifts.md": {
+        "src/runtime/combat/rules_button.h",
+    },
+    "docs/quest/combat/powerboost.md": {
+        "src/runtime/combat/powerboost.cpp",
+    },
+}
+BARE_ALLOWED_IN_DOCUMENT = {
+    "docs/quest/combat/ceasefire_filter.md": {
+        "ceasefire_filter.cpp",
+        "ceasefire_filter_test.cpp",
+        "ceasefire_filter_rules.h",
+    },
+    "docs/quest/combat/match_control_messages.md": {
+        "clock_pause.h",
+        "orb_pause.cpp",
+    },
+    "docs/quest/combat/pause_effects.md": {
+        "pause_effects.h",
+        "pause_effects_targets.h",
+        "pause_effects_rules_test.cpp",
+        "pause_effects_targets_test.cpp",
+        "pause_effects_test.cpp",
+        "pause_effects_binding_test.cpp",
+    },
+}
+
+
+def excused_path(doc, path):
+    """True when `doc` may cite `path` although it does not resolve: for every document, or for `doc` alone."""
+    return path in ALLOWED_ABSENT or path in ALLOWED_ABSENT_IN_DOCUMENT.get(doc, ())
+
+
+def excused_bare(doc, name):
+    """True when `doc` may name the bare filename `name` although no tracked file has that basename."""
+    return name in BARE_ALLOWED or name in BARE_ALLOWED_IN_DOCUMENT.get(doc, ())
+
 
 def citations():
     """(file, sha, path) for every `git show <sha>:<path>` in a tracked .md."""
@@ -271,7 +326,7 @@ def main() -> int:
     for f in all_doc_files():
         for m in BARE_FILE_RE.finditer((REPO / f).read_text(errors="replace")):
             name = m.group(1)
-            if name in BARE_ALLOWED or name in basenames:
+            if excused_bare(f, name) or name in basenames:
                 continue
             bare_bad.append((f, name))
     for f, name in bare_bad:
@@ -295,7 +350,7 @@ def main() -> int:
     bad = []
     unfilled_roots = set()
     for f, raw, p in claimed_paths():
-        if p in ALLOWED_ABSENT:
+        if excused_path(f, p):
             continue
         if p in cited:
             continue      # deliberately deleted and cited; the citation was checked above

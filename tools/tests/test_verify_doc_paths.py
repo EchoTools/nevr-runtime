@@ -103,5 +103,72 @@ class VerifyDocPathsTest(unittest.TestCase):
         self.assertEqual(verify_doc_paths.bad_source_refs(verify_doc_paths.tracked_source_files()), [])
 
 
+class VerifyDocPathsDocumentExcuseTest(unittest.TestCase):
+    """A citation excused for one document is checked in every other document that names it."""
+
+    # The citations the Quest combat documents make that do not resolve, as the check reported them when they were
+    # absent from the tree. Each is excused for its own document, and only that one.
+    QUEST_CITATIONS = {
+        "docs/quest/combat/ceasefire_filter.md": (
+            ["src/combat/match_control/ceasefire_filter_rules.h",
+             "src/combat/match_control/ceasefire_filter_targets.h",
+             "src/combat/match_control/ceasefire_filter.h",
+             "src/combat/match_control/tests/ceasefire_filter_rules_test.cpp"],
+            ["ceasefire_filter.cpp", "ceasefire_filter_test.cpp", "ceasefire_filter_rules.h"]),
+        "docs/quest/combat/match_control_messages.md": (
+            [], ["clock_pause.h", "orb_pause.cpp"]),
+        "docs/quest/combat/pause_effects.md": (
+            ["src/combat/match_control/pause_effects_rules.h", "src/runtime/combat/bindings/pause_effects.cpp"],
+            ["pause_effects_targets.h", "pause_effects.h", "pause_effects_rules_test.cpp",
+             "pause_effects_targets_test.cpp", "pause_effects_test.cpp", "pause_effects_binding_test.cpp"]),
+        "docs/quest/combat/script_lifts.md": (["src/runtime/combat/rules_button.h"], []),
+        "docs/quest/combat/powerboost.md": (["src/runtime/combat/powerboost.cpp"], []),
+    }
+
+    def _verify(self, files):
+        tmp = tempfile.TemporaryDirectory(prefix="verify-doc-paths-")
+        self.addCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        (root / "tools").mkdir()
+        (root / "tools" / "verify_doc_paths.py").write_text(VERIFIER.read_text())
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        result = subprocess.run([sys.executable, str(root / "tools" / "verify_doc_paths.py")],
+                                cwd=root, capture_output=True, text=True)
+        return result.returncode, result.stdout + result.stderr
+
+    def test_each_logged_quest_citation_is_excused_in_its_own_document(self):
+        files = {doc: "".join(f"Cites `{p}`.\n" for p in paths) + "".join(f"Names `{n}`.\n" for n in names)
+                 for doc, (paths, names) in self.QUEST_CITATIONS.items()}
+        code, out = self._verify(files)
+        self.assertEqual(code, 0, out)
+        self.assertIn("doc-paths: OK", out)
+
+    def test_the_adr_citation_of_the_same_path_is_still_reported(self):
+        files = {
+            "docs/quest/combat/powerboost.md": "Cites `src/runtime/combat/powerboost.cpp`.\n",
+            "docs/adr/0050-combat-message-schema.md": "Line 116 cites `src/runtime/combat/powerboost.cpp`.\n",
+        }
+        code, out = self._verify(files)
+        self.assertEqual(code, 1, out)
+        self.assertIn("doc-paths: FAIL docs/adr/0050-combat-message-schema.md claims "
+                      "`src/runtime/combat/powerboost.cpp` — no such path", out)
+        self.assertNotIn("FAIL docs/quest/combat/powerboost.md", out)
+
+    def test_a_bare_name_excused_for_one_document_is_checked_in_another(self):
+        files = {
+            "docs/quest/combat/match_control_messages.md": "Names `orb_pause.cpp`.\n",
+            "docs/design/other.md": "Names `orb_pause.cpp`.\n",
+        }
+        code, out = self._verify(files)
+        self.assertEqual(code, 1, out)
+        self.assertIn("doc-paths: FAIL docs/design/other.md names `orb_pause.cpp`", out)
+        self.assertNotIn("FAIL docs/quest/combat/match_control_messages.md", out)
+
+
 if __name__ == "__main__":
     unittest.main()
