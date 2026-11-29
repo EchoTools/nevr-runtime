@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <optional>
 
 #include "runtime/combat/rules_state.h"
 
@@ -97,36 +96,10 @@ inline void MenuOneStarts(PageState& state, std::uint8_t payloadMap) {
   state.page = payloadMap != 0 ? kPageTwo : kPageOne;
 }
 
-// The TEAM READY press (the sixth row, TEAM_READY_NODE 0x1D5E0, fix_rules_pages.py, its TEAM READY row). The game's mailbox bytes it reads and
-// writes: PAUSE in effect (0 running, 1 paused, 2 resuming), the match live, the
-// ask's count (the server reads a change of it) and the ask itself (bit 0 the value; kWantPause marks a PAUSE ask, veilnet.cpp's WANT_PAUSE).
-// The offsets are the mailbox's one definition (runtime/combat/rules_state.h), which VeilNet reads too: one copy, no tie to keep.
-inline constexpr std::uint32_t kPausedShown = rules::kPausedShown;
-inline constexpr std::uint32_t kMatchLive = rules::kMatchLive;
-inline constexpr std::uint32_t kAskCount = rules::kClassicRequests;
-inline constexpr std::uint32_t kAskValue = rules::kClassicWant;
-inline constexpr std::uint8_t kWantPause = static_cast<std::uint8_t>(rules::kWantPause);
-inline constexpr std::uint32_t kTeamReadyRva = 0x1D5E0;
-inline constexpr std::uint8_t kTeamReadyBytes[] = {0x48, 0x83, 0xec, 0x58, 0x33, 0xd2};  // sub rsp, 58h; xor edx, edx
-// The value the TEAM READY node ends its thread with (Cat's TEAM_READY_END_FROM, fix_rules_pages.py), stored at the context's next slot.
-inline constexpr std::uint64_t kTeamReadyEndFrom = 0x3D138079ULL;
-
-/// The TEAM READY press while the match is live: the ask is PAUSE on when the game is not paused, PAUSE off when it is, with the value
-/// bit (paused ^ 1) & 1, and the count moves once so the server reads the ask. Returns the value the node ends its thread with; the
-/// binding stores it at the context's next slot and returns 0. nullopt when the match is not live (or there is no mailbox): the stock
-/// TeamReady body runs. The server decides; the button's text follows its answer (VeilNet).
-inline std::optional<std::uint64_t> TeamReadyPress(volatile std::uint8_t* mailbox) {
-  if (mailbox == nullptr || mailbox[kMatchLive] == 0) return std::nullopt;
-  const std::uint8_t value = static_cast<std::uint8_t>((mailbox[kPausedShown] ^ 1) & 1);
-  mailbox[kAskValue] = static_cast<std::uint8_t>(value | kWantPause);
-  mailbox[kAskCount] = static_cast<std::uint8_t>(mailbox[kAskCount] + 1);
-  return kTeamReadyEndFrom;
-}
-
-inline constexpr std::size_t kRowCount = 6;
+inline constexpr std::size_t kRowCount = 5;
 
 /// One row of the plan, without its detour: where it hooks, the bytes it is written against and its name. The binding pairs
-/// each with its detour in this order (RESTART, MENU1, ENABLE, MATCH, ALIGN, TEAM READY).
+/// each with its detour in this order (RESTART, MENU1, ENABLE, MATCH, ALIGN).
 struct RowSpec {
   std::uint32_t rva;
   const std::uint8_t* bytes;
@@ -140,7 +113,6 @@ inline constexpr RowSpec kRowSpecs[kRowCount] = {
     {kEnableCheckRva, kEnableCheckBytes, sizeof kEnableCheckBytes, "podium start enable check 1: true on the rules page"},
     {kMatchCheckRva, kMatchCheckBytes, sizeof kMatchCheckBytes, "podium start enable check 2: true on the rules page"},
     {kAlignCheckRva, kAlignCheckBytes, sizeof kAlignCheckBytes, "podium alignment check: 1 (the layout pass runs)"},
-    {kTeamReadyRva, kTeamReadyBytes, sizeof kTeamReadyBytes, "podium TEAM READY: a press while live asks PAUSE"},
 };
 
 }  // namespace nevr_combat::podium_pages

@@ -35,7 +35,6 @@
 #include "runtime/combat/script_guard.h"
 #include "runtime/combat/shared_magazine.h"
 #include "runtime/combat/station_cells.h"
-#include "runtime/combat/team_ready.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hook_calls.h"
@@ -253,8 +252,6 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::dot_script::Register();
   c::shared_magazine::ResetForTest();
   c::shared_magazine::Register();
-  c::team_ready::ResetForTest();
-  c::team_ready::Register();
   binding_announcer_callouts::Register();
   c::orb_pause::ResetForTest();
   c::orb_pause::Register(mailbox);

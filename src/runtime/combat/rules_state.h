@@ -41,14 +41,13 @@ inline constexpr std::uint32_t kMatchLive = 0x2f;
 // x1 (4 quarters), PAUSE off and nothing queued. The LOADOUTS byte is veilnet.cpp's LOADOUT_ALL, the mailbox's +11h.
 inline constexpr std::uint32_t kClassicShown = 0x11;
 // The ask bytes a page writes and VeilNet reads (veilnet.cpp CLASSIC_REQUESTS, CLASSIC_WANT, WANT_PAUSE): the count moves once per
-// ask, the ask's value is bit 0, and kWantPause marks a PAUSE ask. The podium's TEAM READY row writes them (podium_pages_rules.h).
+// ask, the ask's value is bit 0, and kWantPause marks a PAUSE ask.
 inline constexpr std::uint32_t kClassicRequests = 0x12;
 inline constexpr std::uint32_t kClassicWant = 0x13;
 inline constexpr std::uint32_t kWantPause = 0x20;
 inline constexpr std::uint32_t kChassisShown = 0x2C;
 inline constexpr std::uint32_t kPspeedShown = 0x31;
-// PAUSE allowed (client): VeilNet sets it 1 s after the match goes live (veilnet.cpp PAUSE_OK = 0x35). The podium's TEAM READY
-// grey (combat/podium_pages/team_ready_grey.cpp) picks EnableButton while it is nonzero.
+// PAUSE allowed (client): VeilNet sets it 1 s after the match goes live (veilnet.cpp PAUSE_OK = 0x35).
 inline constexpr std::uint32_t kPauseAllowed = 0x35;
 inline constexpr std::uint32_t kPauseQueuedShown = 0x34;
 inline constexpr std::uint32_t kPayloadMap = 0x30;

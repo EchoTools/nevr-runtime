@@ -1,4 +1,4 @@
-// The PC binding's six plan rows (src/runtime/combat/bindings/podium_pages.cpp) against the port's row plan (kRowSpecs in
+// The PC binding's five plan rows (src/runtime/combat/bindings/podium_pages.cpp) against the port's row plan (kRowSpecs in
 // src/combat/podium_pages/podium_pages_rules.h) and against the detour and stock slot the old registration
 // (src/runtime/combat/podium_pages.cpp, Rows()) pairs with each row, in its order. The old file builds its rows from the same kRowSpecs,
 // so a binding row equal to the plan row of its index, with the old pairing's detour and slot, is the old registration's row. The old
@@ -11,9 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 
-// The binding's TEAM READY row logs one line per press taken. A test has no host log, so Log() is a no-op here.
-VOID Log(EchoVR::LogLevel /*level*/, const CHAR* /*format*/, ...) {}
-
 namespace {
 
 namespace pp = nevr_combat::podium_pages;
@@ -25,14 +22,13 @@ struct Pairing {
   void** stock;
 };
 
-// The old registration's pairing, in the plan's row order (RESTART, MENU1, ENABLE, MATCH, ALIGN, TEAM READY).
+// The old registration's pairing, in the plan's row order (RESTART, MENU1, ENABLE, MATCH, ALIGN).
 std::array<Pairing, pp::kRowCount> OldFilePairings() {
   return {{{reinterpret_cast<void*>(&bp::RestartHook), reinterpret_cast<void**>(&bp::g_restart)},
             {reinterpret_cast<void*>(&bp::Menu1Hook), reinterpret_cast<void**>(&bp::g_menu1)},
             {reinterpret_cast<void*>(&bp::EnableHook), reinterpret_cast<void**>(&bp::g_enable)},
             {reinterpret_cast<void*>(&bp::MatchHook), reinterpret_cast<void**>(&bp::g_match)},
-            {reinterpret_cast<void*>(&bp::AlignHook), &bp::g_alignStock},
-            {reinterpret_cast<void*>(&bp::TeamReadyHook), reinterpret_cast<void**>(&bp::g_teamReady)}}};
+            {reinterpret_cast<void*>(&bp::AlignHook), &bp::g_alignStock}}};
 }
 
 TEST(PodiumPagesBinding, EachRowIsThePlanRowOfItsIndex) {

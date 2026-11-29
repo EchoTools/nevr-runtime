@@ -1,25 +1,21 @@
-// PC binding of the podium terminal's six plan rows (podium_pages_rules.h, #2242 H-POD-a): the RULES page 2 rows (RESTART, MENU1,
-// ENABLE, MATCH, ALIGN) and the TEAM READY press. The detours, the stock slots and the Rows() plan are those of the old registration
-// (src/runtime/combat/podium_pages.cpp), copied here: this file is the second copy of the six rows, and nothing calls it. The old
+// PC binding of the podium terminal's five plan rows (podium_pages_rules.h, #2242 H-POD-a): the RULES page 2 rows (RESTART, MENU1,
+// ENABLE, MATCH, ALIGN). The detours, the stock slots and the Rows() plan are those of the old registration
+// (src/runtime/combat/podium_pages.cpp), copied here: this file is the second copy of the five rows, and nothing calls it. The old
 // registration still installs them until step B.
 //
 // Debt (ADR 0051 rule 5; the same debt is in the commit's Decisions):
-//   Debt: the old registration and this binding both hold the six plan rows until step B removes the old one. The six TEAM READY grey
-//     rows are not here: a second definition of the extern "C" follow_node_chain and of the pause_allowed byte would collide with the old
-//     file's at link time (team_ready_grey.cpp is included by its includer, which defines both).
+//   Debt: the old registration and this binding both hold the five plan rows until step B removes the old one.
 //   Rule departed from: ADR 0050 section 10 (the rows of a body have one installing copy).
 //   Why: the seam is inert, so step B's cutover is one reviewable swap of the old registration for this binding.
 //   Owner: nevr-runtime-one.
-//   What ends it: step B (the cutover that removes the old six rows and installs this binding and the six grey rows).
+//   What ends it: step B (the cutover that removes the old five rows and installs this binding).
 //
 // Register (the mailbox pointer and the install) is not here: it needs GetModuleHandleW, and the cutover seam wires it.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <optional>
 
 #include "combat/podium_pages/podium_pages_rules.h"
-#include "core/logging.h"
 #include "runtime/combat/rules_state.h"
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
@@ -38,7 +34,6 @@ NodeFn g_restart = nullptr;
 NodeFn g_menu1 = nullptr;
 NodeFn g_enable = nullptr;
 NodeFn g_match = nullptr;
-NodeFn g_teamReady = nullptr;
 void* g_alignStock = nullptr;  // the alignment row never calls its stock body; the table still wants a slot for it
 
 volatile std::uint8_t* g_mailbox = nullptr;  // echovr.exe's mailbox; set by the cutover seam (null here)
@@ -83,32 +78,16 @@ std::uint64_t AlignHook(void* /*ctx*/) {
   return pp::kAlignResult;
 }
 
-// TEAM READY while the match is live asks PAUSE of the server, and the node ends its thread with the value TeamReadyPress gives. Not live:
-// the stock TeamReady body runs.
-std::uint64_t TeamReadyHook(void* ctx) {
-  NEVR_SCRIPT_HOOK_CALL("podium TEAM READY");
-  const std::optional<std::uint64_t> end = pp::TeamReadyPress(g_mailbox);
-  if (!end) return g_teamReady(ctx);
-  std::memcpy(static_cast<std::uint8_t*>(ctx) + pp::kNodeNext, &*end, sizeof *end);
-  // One Info line per press taken (ADR 0038: a user event, not a frame). The ask is read back from the mailbox the press wrote.
-  Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] podium TEAM READY pressed while live: PAUSE %s asked count=%u script=%016llx (the server decides; the "
-      "button text follows its answer)",
-      (g_mailbox[pp::kAskValue] & 1) != 0 ? "on" : "off", static_cast<unsigned>(g_mailbox[pp::kAskCount]),
-      static_cast<unsigned long long>(pp::kScript));
-  return 0;
-}
-
 }  // namespace
 
-// The six plan rows, in the plan's order, each with its detour and its stock slot. Pure: it installs nothing.
+// The five plan rows, in the plan's order, each with its detour and its stock slot. Pure: it installs nothing.
 void Rows(nevr_script_hooks::Hook (&out)[pp::kRowCount]) {
   void* const detours[pp::kRowCount] = {reinterpret_cast<void*>(&RestartHook), reinterpret_cast<void*>(&Menu1Hook),
                                         reinterpret_cast<void*>(&EnableHook),  reinterpret_cast<void*>(&MatchHook),
-                                        reinterpret_cast<void*>(&AlignHook),   reinterpret_cast<void*>(&TeamReadyHook)};
+                                        reinterpret_cast<void*>(&AlignHook)};
   void** const stocks[pp::kRowCount] = {reinterpret_cast<void**>(&g_restart), reinterpret_cast<void**>(&g_menu1),
                                         reinterpret_cast<void**>(&g_enable),  reinterpret_cast<void**>(&g_match),
-                                        &g_alignStock,                        reinterpret_cast<void**>(&g_teamReady)};
+                                        &g_alignStock};
   for (std::size_t i = 0; i < pp::kRowCount; ++i) {
     const pp::RowSpec& spec = pp::kRowSpecs[i];
     out[i] = {pp::kScript, spec.rva, spec.bytes, spec.size, detours[i], stocks[i], spec.name};

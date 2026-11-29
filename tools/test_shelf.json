@@ -940,12 +940,6 @@
       "date": "2026-11-29"
     },
     {
-      "id": "gtest:test_team_ready",
-      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
-      "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",
-      "date": "2026-11-29"
-    },
-    {
       "id": "gtest:test_telemetry_game_properties",
       "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
       "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",

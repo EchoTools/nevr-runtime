@@ -516,8 +516,8 @@ func TestSlotNamesAreWholeWords(t *testing.T) {
 	}
 }
 
-// TestRealTreeSlotRowsOfTheReleaseTipAreCompliant holds that the script-hook Slot rows of the four combat files
-// (orb_pause, point_rate, shared_magazine, team_ready) are COMPLIANT at the rev the test runs on: their
+// TestRealTreeSlotRowsOfTheReleaseTipAreCompliant holds that the script-hook Slot rows of the three combat files
+// (orb_pause, point_rate, shared_magazine) are COMPLIANT at the rev the test runs on: their
 // writer, script_hooks.cpp, stores each slot through PatchSlot (ADR 0034 H1 rule 1; 86ae19c09, #2820 step 3).
 func TestRealTreeSlotRowsOfTheReleaseTipAreCompliant(t *testing.T) {
 	root, err := filepath.Abs("../../..")
@@ -535,7 +535,7 @@ func TestRealTreeSlotRowsOfTheReleaseTipAreCompliant(t *testing.T) {
 	}
 	const slotBasis = "a script-hook slot row"
 	for _, file := range []string{"src/runtime/combat/orb_pause.cpp", "src/runtime/combat/point_rate.cpp",
-		"src/runtime/combat/shared_magazine.cpp", "src/runtime/combat/team_ready.cpp"} {
+		"src/runtime/combat/shared_magazine.cpp"} {
 		rows := 0
 		for _, f := range rep.Findings {
 			if f.Rule != rule0034H1 || f.File != file || !strings.HasPrefix(f.Basis, slotBasis) {
