@@ -38,6 +38,9 @@ constexpr float kUnlinkAmount = 6000000.0f;             // unlink
 constexpr float kUnlinkWithValue = 6000005.0f;          // unlink with a value past its base (ignored)
 constexpr float kDeclinedUse = 1999999.75f;             // v rounds to 1,000,000: malformed, declined
 constexpr float kDeclinedRezUse = 3999999.75f;          // declined, with rez
+// A link whose v rounds to 1,000,000: malformed, declined. Both values are exact in float (the range of 4,999,999.75 steps by 0.5).
+constexpr float kDeclinedLink = 2999999.5f;
+constexpr float kDeclinedRezLink = 4999999.5f;          // the same link with rez
 
 constexpr std::uint32_t kDamageable = 7;
 constexpr std::uintptr_t kSelfDcs = 0x2000;      // the damageable system the test's client uses
@@ -175,6 +178,17 @@ TEST(HealMarkerRoute, AUseIsNeverSentFromTheServer) {
   EXPECT_EQ(oc::DecideHeal(kRezUseAmount, kDamageable, true).route, oc::HealRoute::kSwallow);
 }
 
+TEST(HealMarkerRoute, AMalformedLinkIsDeclinedOnEitherRole) {
+  for (const bool server : {false, true}) {
+    const oc::HealDecision d = oc::DecideHeal(kDeclinedLink, kDamageable, server);
+    EXPECT_EQ(d.route, oc::HealRoute::kDeclined) << "server " << server;
+    EXPECT_FALSE(d.rez) << "server " << server;
+    const oc::HealDecision rez = oc::DecideHeal(kDeclinedRezLink, kDamageable, server);
+    EXPECT_EQ(rez.route, oc::HealRoute::kDeclined) << "server " << server;
+    EXPECT_TRUE(rez.rez) << "server " << server;
+  }
+}
+
 TEST(HealMarkerRoute, LinkAndUnlinkDoNothingOnEitherRole) {
   for (const bool server : {false, true}) {
     EXPECT_EQ(oc::DecideHeal(kLinkAmount, kDamageable, server).route, oc::HealRoute::kSwallow) << "server " << server;
@@ -307,6 +321,15 @@ TEST(HealMarkerDetour, ALinkOrUnlinkOnTheClientDoesNothing) {
   EXPECT_EQ(g_rec.declinedCalls, 0);
   EXPECT_EQ(g_rec.weaponCalls, 0);
   EXPECT_EQ(bh::g_client_use.use.usedAt, 0u);
+}
+
+TEST(HealMarkerDetour, ADeclinedLinkIsCountedAndNeverHealed) {
+  Reset();
+  bh::HealServerDetour(&g_selfObject, kDamageable, kDeclinedLink, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 1);
+  EXPECT_EQ(g_rec.lastDeclinedAmount, kDeclinedLink);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 0);
 }
 
 TEST(HealMarkerDetour, ADeclinedMarkerIsCountedWithItsAmountAndDamageable) {

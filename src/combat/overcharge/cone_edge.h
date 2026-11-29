@@ -1,4 +1,5 @@
 #pragma once
+// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54).
 // POWER BOOST's cone on a client: the link decision for one target of a heal bubble, and the message a change sends. This is
 // EchoCombat's ConeFilter and its client half of LinkState, ported onto the OVERCHARGE message layer (overcharge.h: a link is
 // Messages::SendLink, an unlink is Messages::SendUnlink). The angle, the bands, the decision (ConeDecide with its bubble table),

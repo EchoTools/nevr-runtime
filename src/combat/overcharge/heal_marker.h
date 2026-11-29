@@ -1,4 +1,5 @@
 #pragma once
+// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54).
 // POWER BOOST's heal markers on a client: what a HealServer call that carries a marker does, the client's record of its own use, and
 // the count of declined markers. This is EchoCombat's Hooked_Heal (plugin/powerboost.cpp, the marker branch) and its client half of a
 // use, ported onto the OVERCHARGE message layer (overcharge.h, Messages::SendUse): the use reaches the server as an OVERCHARGE use
@@ -8,7 +9,7 @@
 //
 // The order is EC's (Hooked_Heal): an unlink band first; then the rez flag; a declined amount (malformed) is counted; a use is recorded
 // and sent on the client; a link does nothing on the client (its marker is the link message the cone sends, cone_edge.h); anything
-// else is a heal, and the stock HealServer runs. On the server a marker is never a heal and acts on nothing here: the server takes the
+// else is a heal, and the heal body runs (the binding's detour calls it). On the server a marker is never a heal and acts on nothing here: the server takes the
 // same use, link and unlink from the OVERCHARGE messages (Messages::TakeUse, TakeLink, TakeUnlink), which is where such a marker reaches
 // it in this port. Declined markers are counted on both roles.
 //
@@ -27,7 +28,7 @@ inline constexpr std::uint32_t kDamageableMask = 0xffffu;
 // ---- the route of a heal amount
 
 enum class HealRoute : std::uint8_t {
-  kHeal,        // not a marker: the stock HealServer runs
+  kHeal,        // not a marker: the heal body runs
   kClientUse,   // the client's own use: record it (ClientUse) and send it to the server (SendUse)
   kSwallow,     // a marker that does nothing here: never a heal
   kDeclined,    // a malformed use or link: never a heal, counted (DeclinedCount)
