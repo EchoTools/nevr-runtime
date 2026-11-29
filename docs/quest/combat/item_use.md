@@ -47,9 +47,9 @@ in 100 ns, a token's life 1.5 s, `ec_rules.h` `AddToken`):
 | overcharge | 0x2104ca4 | 0x2104ca8 |
 
 The writers of each cell, so that each has one while the relay is not installed: the counters are bumped by the item scripts (veil: `runtime/combat/barrier_copies.h`
-`kVeilUseRva`; teleport: `runtime/combat/loc_script.h` `kCounterRva`); the relay only reads them. The blocks are added to by VeilNet (`runtime/combat/veilnet.cpp`: the
+`kVeilUseRva`; teleport: `combat/loc/loc_script_rules.h` `kCounterRva`); the relay only reads them. The blocks are added to by VeilNet (`runtime/combat/veilnet.cpp`: the
 server branch of `Handle`, the client branch through `BasicState::Client`, `Tick`'s use watcher), which is their one adder until the cutover; they are taken from by
-the wall script (veil and point: `runtime/combat/wall_script.h`) and the translocator script (`runtime/combat/loc_script.h` `kTokenRva`). The relay adds, never takes.
+the wall script (veil and point: `runtime/combat/wall_script.h`) and the translocator script (`combat/loc/loc_script_rules.h` `kTokenRva`). The relay adds, never takes.
 
 ## The request id
 
