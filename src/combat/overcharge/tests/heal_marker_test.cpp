@@ -304,6 +304,25 @@ TEST(HealMarkerDeclined, NothingIsFlushedBeforeAnyDecline) {
 
 // ---- the binding's detour: the marker never reaches the body, and each route calls its sink
 
+// The cutover's seam (heal_server.cpp SetMarkerRoute): the sink, the clock and the server flag it sets are the ones the route then uses.
+TEST(HealMarkerSeam, SetMarkerRouteSetsTheSinkAndTheClockTheRouteReads) {
+  Reset();
+  bh::g_markers = bh::MarkerSink{};  // nothing set: the seam is the only thing that can send the use
+  bh::SetMarkerRoute(&SendUseFake, &ClockFake, false);
+  g_rec.clockMs = kUseAtMs;
+  bh::HealServerDetour(&g_selfObject, kIndexWithHighBits, kUseAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 1) << "the sink the seam set did not receive the client's use";
+  EXPECT_EQ(bh::g_client_use.use.usedAt, kUseAtMs) << "the clock the seam set is not the one the route reads";
+}
+
+TEST(HealMarkerSeam, ASeamSetOnTheServerTakesNoUseAndSendsNothing) {
+  Reset();
+  bh::SetMarkerRoute(&SendUseFake, &ClockFake, true);
+  bh::HealServerDetour(nullptr, kDamageable, kUseAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 0) << "a server sent a use: the seam's server flag did not reach the route";
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+}
+
 TEST(HealMarkerDetour, AClientUseIsRecordedAndSentAndNeverHealed) {
   Reset();
   g_rec.clockMs = kUseAtMs;

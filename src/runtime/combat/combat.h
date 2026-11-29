@@ -26,4 +26,24 @@ void RegisterBalance();
 /// started. A server puts them in its ServerDB registration and in the lobby settings document it gives the game.
 std::vector<std::string> ServerFeatures();
 
+/// The OVERCHARGE (POWER BOOST) cutover from the ported path (combat.cpp, the OVERCHARGE block): the pass-throughs replace
+/// powerboost::Start, and the rules and the messages are wired from the frame.
+namespace overcharge_cutover {
+
+/// Installs the four pass-throughs at boot, in order: the shooter lookup and the apply pass-through (server only), then the
+/// heal pass-through and the process-damage pass-through, which runs last so its first hook call already has the lookup. Each
+/// install checks its pinned bytes and logs its own refusal (Rule 6). Returns true when the heal and the process-damage
+/// pass-throughs are installed; OVERCHARGE is on only then. The damage path reads no rules until OnFrame wires them, so until
+/// then it runs the stock function for every hit.
+bool Start(bool isServer, std::uintptr_t imageBase);
+
+/// Once per frame on the game-loop thread, after the edge's own frame (frame/tick.cpp). Until the edge's messages exist it asks
+/// the edge to register them; when they are registered it points the process-damage pass-through at their rules and at the
+/// messages' clock, and after that it ends the rules' windows each frame (OverchargeRules::Tick, through the messages). A
+/// refusal the edge reports for good turns OVERCHARGE off; the damage path then keeps running the stock function. The edge's
+/// release clears the rules pointer it owns (combat_edge.cpp).
+void OnFrame();
+
+}  // namespace overcharge_cutover
+
 }  // namespace nevr_combat

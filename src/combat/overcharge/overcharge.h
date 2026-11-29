@@ -130,6 +130,14 @@ struct Installed {
   }
 };
 
+/// What the cutover does with the OVERCHARGE rules this frame, from the edge's answer to the registration (runtime/combat/
+/// overcharge_cutover in combat.cpp). A refusal the edge reports for good wins over a registration: the rules are then never wired.
+enum class WireStep { kWait, kWire, kRefuse };
+constexpr WireStep WireStepFor(bool registered, bool refused) noexcept {
+  if (refused) return WireStep::kRefuse;
+  return registered ? WireStep::kWire : WireStep::kWait;
+}
+
 /// The sender and the listener of the three OVERCHARGE requests over one edge. The edge keeps the address of this object as each
 /// listener's user pointer until the listeners are removed, so the object outlives them and is neither copied nor moved. Every call is
 /// made on the game thread, as the port requires.
@@ -166,6 +174,8 @@ class Messages {
   void Tick() noexcept { rules_.Tick(host_.NowMs()); }
 
   const OverchargeRules& Rules() const noexcept { return rules_; }
+  /// The same rules, writable: the process-damage pass-through reads them through a pointer the cutover sets (combat.cpp, overcharge_cutover).
+  OverchargeRules& Rules() noexcept { return rules_; }
 
  private:
   static void OnUse(void* self, std::uint64_t sender, std::uint64_t, Bytes body) { static_cast<Messages*>(self)->TakeUse(sender, body); }

@@ -11,11 +11,20 @@
 
 #include "combat/overcharge/heal_server_targets.h"
 
+namespace nevr_combat::overcharge {
+struct OverchargeUse;
+}  // namespace nevr_combat::overcharge
+
 namespace binding_heal_server {
 
 // The stock HealServer: (damageable system, index, amount, a4, a5). Its trampoline is what MinHook writes when the install attaches.
 using StockHealFn = void (*)(void* self, std::uint32_t index, float amount, std::uint64_t a4, std::uint64_t a5);
 extern StockHealFn g_stock_heal;
+
+// The cutover's seam for the marker route (heal_server.cpp): the sink a client's use goes to (the OVERCHARGE use message), the clock the
+// route reads, and whether this process is the server (a server takes no marker here: the use comes to it as the OVERCHARGE message).
+// Call it before InstallPassThrough attaches the hook; the route reads these under its marker lock.
+void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server);
 
 // The pass-through detour: a marker is routed and never reaches g_stock_heal; every other amount goes to g_stock_heal unchanged.
 void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5);

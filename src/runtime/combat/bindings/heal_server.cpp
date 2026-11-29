@@ -1,5 +1,5 @@
 // The PC binding of HealServer (echovr.exe VA 0x140CECC40, RVA 0xCECC40; docs/adr/0050-combat-message-schema.md section 10;
-// docs/adr/0038-hot-path-rule.md, the wrapper form). Inert: nothing in the tree installs this binding, and the cutover seam is the one that will.
+// docs/adr/0038-hot-path-rule.md, the wrapper form). Installed only by the OVERCHARGE cutover (combat.cpp Start, through heal_server_install.cpp).
 //
 // The body is src/combat/overcharge/heal_server.cpp, kept byte for byte. This file includes it inside a namespace of its own,
 // defines the calls the body makes on PC (each forwards to a PC function set in g_pc by the cutover seam, and does nothing while
@@ -129,6 +129,14 @@ inline bool g_server = false;
 inline nevr_combat::overcharge::ClientUse g_client_use{};
 inline nevr_combat::overcharge::DeclinedCount g_declined{};
 inline std::mutex g_marker_lock;
+
+// The cutover's seam (heal_server_entry.h SetMarkerRoute): the sinks and the server flag, set before the hook attaches.
+void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server) {
+  std::lock_guard<std::mutex> guard(g_marker_lock);
+  g_markers.send_use = sendUse;
+  g_markers.now_ms = nowMs;
+  g_server = server;
+}
 
 // EC's FlushDeclined, for the heal bubble update to call on both roles.
 inline void FlushDeclinedMarkers() {

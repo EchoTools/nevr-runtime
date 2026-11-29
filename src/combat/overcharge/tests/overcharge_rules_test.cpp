@@ -5,6 +5,7 @@
 // and the encoder's refusals). The rule: a use opens a window that ends at its time, a link is taken only inside it, an
 // unlink removes, a tick ends a window and forgets its links, the table bounds hold, and the reduction a target gets is the
 // server's own, never a field of a message.
+#include "combat/overcharge/overcharge.h"
 #include "combat/overcharge/overcharge_rules.h"
 #include "combat/overcharge/process_damage_adjust.h"
 #include "combat/overcharge/process_damage_server_targets.h"
@@ -1911,3 +1912,14 @@ TEST(ApplyPassThroughInstall, ARefusedAttachClearsTheSlot) {
 }
 
 }  // namespace
+
+// The OVERCHARGE cutover's wire step (overcharge.h WireStepFor, overcharge_cutover::OnFrame in runtime/combat/combat.cpp): the rules are wired only
+// once the edge has registered the messages, and a refusal the edge reports for good wins over a registration.
+TEST(OverchargeWire, AWireStepWiresOnlyAfterRegistrationAndARefusalWinsOverIt) {
+  using nevr_combat::overcharge::WireStep;
+  using nevr_combat::overcharge::WireStepFor;
+  EXPECT_EQ(WireStepFor(false, false), WireStep::kWait);   // no edge host yet: nothing is asked, nothing is wired
+  EXPECT_EQ(WireStepFor(true, false), WireStep::kWire);    // registered: the rules are wired now
+  EXPECT_EQ(WireStepFor(false, true), WireStep::kRefuse);  // refused for good, and not registered: OVERCHARGE is turned off
+  EXPECT_EQ(WireStepFor(true, true), WireStep::kRefuse);   // refused and registered: a refusal wins, the rules are never wired
+}

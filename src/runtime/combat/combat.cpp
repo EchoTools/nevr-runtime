@@ -28,6 +28,11 @@
 #include "combat/drone/drone_follow_targets.h"
 #include "runtime/combat/equip_cell.h"
 #include "runtime/combat/orb_pause.h"
+#include "combat/overcharge/overcharge.h"
+#include "runtime/combat/bindings/apply_damage_pass_entry.h"
+#include "runtime/combat/bindings/heal_server_entry.h"
+#include "runtime/combat/bindings/process_damage_pass_entry.h"
+#include "runtime/combat/combat_edge.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/rules_button.h"
@@ -245,7 +250,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // The podium's RULES button is pressable in Combat (rules_button.h); it too needs nothing of VeilNet's.
     if (at(Group::kMatchControl).on) rules_button::Register();
 
-    const bool overcharge = at(Group::kOvercharge).on && cells && powerboost::Start(isServer, at(Group::kMedigun).on);
+    const bool overcharge = at(Group::kOvercharge).on && cells && overcharge_cutover::Start(isServer, gameBase);
     // logging.md Rule 11: the settings PowerBoost (and MEDIGUN, when on) just read, by where each came from; the per-key
     // source lines are Debug (cat_compat.cpp).
     if (overcharge) {
@@ -257,28 +262,27 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     }
     LogGroup(spec(Group::kOvercharge), at(Group::kOvercharge), overcharge,
              !cells ? cellsRefused : "heal_damage_hooks_not_installed");
-    LogGroup(spec(Group::kMedigun), at(Group::kMedigun), overcharge && veil,
-             !at(Group::kOvercharge).on ? "needs_combat.overcharge" : !veil ? "needs_combat.veil" : "overcharge_not_started");
+    // MEDIGUN does not run in this release: the OVERCHARGE path has no MEDIGUN, so the group is reported off whatever its setting says.
+    LogGroup(spec(Group::kMedigun), at(Group::kMedigun), false, "not_in_this_release");
 
     // On by default, as his loader applies it on every start; the TerminateProcess stub is never written while combat.clean_exit is off.
     const bool cleanExit = at(Group::kCleanExit).on && clean_exit::Start();
     LogGroup(spec(Group::kCleanExit), at(Group::kCleanExit), cleanExit, "teardown_call_not_patched (see the line above)");
 
     int enabled = guard ? 1 : 0;
-    enabled += (guard && drone) + veil + veilnet::MatchControlStarted() + overcharge + (overcharge && veil && at(Group::kMedigun).on) +
-               cleanExit;
+    enabled += (guard && drone) + veil + veilnet::MatchControlStarted() + overcharge + cleanExit;
     Log(EchoVR::LogLevel::Info,
         "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s medigun=%s veil=%s "
         "match_control=%s clean_exit=%s (balance is reported when mp_weapon_settings loads)",
         isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
-        OnOff(overcharge && veil && at(Group::kMedigun).on), OnOff(veil), OnOff(veilnet::MatchControlStarted()),
+        OnOff(false), OnOff(veil), OnOff(veilnet::MatchControlStarted()),
         OnOff(cleanExit));
 
     // #2333: the features a server states to its clients, from what actually started (server_features.h). PLAN-v7 5.5 F7: a server
     // states EchoCombat only with a whole set of its own; its boot set was published in StartServer, before this Install (boot.cpp).
     const bool combatSet = nevr_cargo_pin::ServerHoldsSet();
     std::vector<std::string> features =
-        nevr_server_features::CombatFeatures(veil, at(Group::kMedigun).on, overcharge, combatSet);
+        nevr_server_features::CombatFeatures(veil, false, overcharge, combatSet);  // MEDIGUN is not stated: it does not run in this release
     if (isServer) {
       const bool noSet = nevr_server_features::WithheldForNoSet(veil, combatSet);
       Log(EchoVR::LogLevel::Info,
@@ -298,5 +302,92 @@ std::vector<std::string> ServerFeatures() {
   std::lock_guard<std::mutex> lock(g_featuresLock);
   return g_serverFeatures;
 }
+
+// ---- OVERCHARGE: the cutover from powerboost.cpp (combat.h, overcharge_cutover) ----------------------------------------------------------
+
+namespace overcharge_cutover {
+
+namespace {
+
+// Set by Start when the heal and the process-damage pass-throughs are installed. A refusal the edge reports for good clears it.
+bool g_wanted = false;
+// Set once the damage path's rules pointer and clock are wired.
+bool g_wired = false;
+
+// WindowsHost's default clock (combat_host_windows.cpp SystemNowMs, GetTickCount64): the damage path's window times are read from the
+// same clock as the rules' own.
+std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
+
+// The heal route's use sink (heal_server.cpp, MarkerSink::send_use): a client's use of POWER BOOST goes to the server as the OVERCHARGE use
+// message. Before the edge's first frame there is no edge to send on, and no player can use the boost before then.
+void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
+  nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
+  if (messages != nullptr) messages->SendUse(use);
+}
+
+}  // namespace
+
+bool Start(bool isServer, std::uintptr_t imageBase) {
+  // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
+  // it as the OVERCHARGE message. A client sends its use as that message.
+  binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
+  // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
+  // see the lookup). Cat's Install gates the apply path and the lookup to the server (powerboost.cpp Install, `if (g_server && ...)`).
+  bool shooterLookup = false;
+  bool apply = false;
+  if (isServer) {
+    shooterLookup = binding_process_damage_pass::InstallShooterLookup(imageBase);
+    apply = binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
+  }
+  // The heal hook attaches only with the damage hook: a refused damage install leaves no marker route behind, so no marker is swallowed
+  // while OVERCHARGE is off. A refused heal install after a good damage install leaves the damage hook, which runs the stock function (no
+  // rules are wired, since g_wanted is false).
+  const bool damage = binding_process_damage_pass::InstallProcessDamageServer(imageBase);
+  const bool heal = damage && binding_heal_server_install::InstallHealServer(imageBase);
+  g_wanted = heal && damage;
+  if (g_wanted) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] overcharge pass-throughs installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s",
+        OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(apply), OnOff(shooterLookup));
+  } else {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s (the stock functions run; the OVERCHARGE rules are not wired)",
+        OnOff(isServer), OnOff(heal), OnOff(damage));
+  }
+  return g_wanted;
+}
+
+void OnFrame() {
+  if (!g_wanted) return;
+  nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
+  if (!g_wired) {
+    // The edge's first frame has created its host, so the registration can be asked for now. A type the broadcaster cannot take yet is
+    // kRegistered too: the host's own tick asks again each frame (combat_host_windows.h, Tick).
+    const nevr_combat_edge::OverchargeInstall installed = nevr_combat_edge::InstallOvercharge(true);
+    const bool registered = installed == nevr_combat_edge::OverchargeInstall::kRegistered ||
+                            installed == nevr_combat_edge::OverchargeInstall::kAlreadyInstalled;
+    const bool refused = installed == nevr_combat_edge::OverchargeInstall::kRefused;
+    switch (nevr_combat::overcharge::WireStepFor(registered, refused)) {
+      case nevr_combat::overcharge::WireStep::kRefuse:
+        g_wanted = false;
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.COMBAT] overcharge not wired reason=refused (the edge refused a message type; the stock functions run)");
+        return;
+      case nevr_combat::overcharge::WireStep::kWait:
+        return;  // kNoEdge: the edge has no host yet; asked again next frame
+      case nevr_combat::overcharge::WireStep::kWire:
+        break;
+    }
+    messages = nevr_combat_edge::Overcharge();
+    if (messages == nullptr) return;
+    binding_process_damage_pass::g_now_ms = &Clock;
+    binding_process_damage_pass::g_rules = &messages->Rules();
+    g_wired = true;
+    Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules and the messages are registered");
+  }
+  if (messages != nullptr) messages->Tick();
+}
+
+}  // namespace overcharge_cutover
 
 }  // namespace nevr_combat

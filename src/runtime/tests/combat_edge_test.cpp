@@ -25,6 +25,7 @@
 #include "combat/overcharge/overcharge_rules.h"
 #include "core/logging.h"
 #include "nevr/plugin_interface.h"
+#include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/ext/plugin_broadcast.h"
 
 namespace {
@@ -413,6 +414,26 @@ TEST_F(CombatEdge, OverchargeInstallIsRefusedWhenAnyOneOfTheThreeTypesIsRefusedF
     g.refuseAnswer = NEVR_BROADCAST_DUPLICATE_TYPE;
     EXPECT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRefused);
   }
+}
+
+// The damage path reads the OVERCHARGE rules through binding_process_damage_pass::g_rules, which the cutover wires from the frame
+// (combat.cpp, overcharge_cutover::OnFrame). The edge clears that pointer before it frees the messages that own the rules.
+TEST_F(CombatEdge, ShutdownClearsTheRulesPointerTheDamagePathReads) {
+  nevr_combat_edge::OnFrame(true, false);
+  ASSERT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  ASSERT_NE(nevr_combat_edge::Overcharge(), nullptr);
+  binding_process_damage_pass::g_rules = &nevr_combat_edge::Overcharge()->Rules();
+  nevr_combat_edge::Shutdown();
+  EXPECT_EQ(binding_process_damage_pass::g_rules, nullptr) << "the damage path would read rules whose messages were just freed";
+}
+
+TEST_F(CombatEdge, ForgetClearsTheRulesPointerTheDamagePathReads) {
+  nevr_combat_edge::OnFrame(true, false);
+  ASSERT_EQ(nevr_combat_edge::InstallOvercharge(true), nevr_combat_edge::OverchargeInstall::kRegistered);
+  ASSERT_NE(nevr_combat_edge::Overcharge(), nullptr);
+  binding_process_damage_pass::g_rules = &nevr_combat_edge::Overcharge()->Rules();
+  nevr_combat_edge::detail::ForgetForTest();
+  EXPECT_EQ(binding_process_damage_pass::g_rules, nullptr) << "the damage path would read rules whose messages were just freed";
 }
 
 TEST_F(CombatEdge, OverchargeListenersOfAServerEdgeOpenTheSendersWindow) {

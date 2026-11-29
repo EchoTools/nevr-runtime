@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "core/logging.h"
+#include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/ext/plugin_broadcast.h"
 
 namespace nevr_combat_edge {
@@ -50,11 +51,14 @@ void EdgeOwner::Release() {
   if (host_ == nullptr) return;
   // The listeners go first: a listener's registration points at the host, and no message may reach it once the host is gone.
   nevr_plugin_broadcast::RemoveListeners(nevr_combat::kCombatPluginId);
+  // The damage path reads the OVERCHARGE rules through this pointer (overcharge_cutover::OnFrame, combat.cpp): it stops reading them before they are freed.
+  binding_process_damage_pass::g_rules = nullptr;
   overcharge_.reset();
   host_.reset();
 }
 
 void EdgeOwner::Forget() {
+  binding_process_damage_pass::g_rules = nullptr;
   overcharge_.reset();
   host_.reset();
 }
