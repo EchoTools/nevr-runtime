@@ -672,7 +672,7 @@ An unknown function address (`fcn_*`, `DAT_*`, `0x180XXXXXX`) is looked up in th
 
 Other agents worked here before this session, and others will after it. Act like it.
 
-- **Search before you build.** The answer probably already exists in the game's disassembly, the project's own git history, or the nakama server source. Dispatch subagents to search all of them in parallel before writing a single line of new code or claiming something is unknown.
+- **Search before you build.** The answer probably already exists in the game's disassembly, the project's own git history, or the nakama server source. Dispatch subagents to search all of them in parallel before writing a single line of new code or claiming something is unknown. Before you say a tool, script or source does not exist, read `tools/README.md` (the index of the tools), look in the tool's own directory (`tools/scenario/`, `tools/cmd/`, `tools/internal/`), grep the repo, and name in the claim the scope you searched.
 - **The reconstruction is the source of truth.** If the game binary knows something and the reconstruction doesn't, that's a bug in the reconstruction — fix it, don't work around it. Never defer to external collaborators for information that exists in the binary.
 - **Use subagents aggressively.** Research questions, codebase searches, and independent investigations should be parallelized across subagents. Other agents work in this repo at the same time. Stop doing sequential searches when you could dispatch five agents at once.
 - **Leave the codebase better than you found it.** Every finding gets committed. Every mapping gets documented. Every `unknown_0x*` you identify gets renamed. Future agents should never repeat your work.
@@ -708,7 +708,17 @@ your seat name, for example `claude-main` or `codex`.
 - **Keep a ledger.** The file `REAP_LEDGER` names (default `<work root>/LEDGER.md`, which `tools/reap_merged.py` and `just new-worktree` make with its header row when it is absent) is a markdown table
   (artifact, owner, purpose, remove-when) of every worktree, branch, scratch file, stash and issue an agent has made; the owner is your seat name. Add the row in
   the same turn you create the thing. Read the ledger before deleting anything; an item not in it
-  is not yours.
+  is not yours. Each row's `remove-when` is a condition the creator can check, in the form the tool that writes the row
+  uses: a worktree or branch row names its base and ends "when it lands on <base> or is abandoned" (`just new-worktree`,
+  `tools/cmd/new-worktree/main.go`); any other row ends at a commit that landed (its sha), a run's stop (its exit line in
+  the run's own log), or a date. `owner decides` is allowed only for an artifact the owner keeps (the install, a source, or
+  a credential the owner gave), and the row names the decision.
+- **A hold has an end.** A hold put by an owner, a coordinator or a peer is written in each ledger row it covers, with the
+  decision it waits for. A hold never keeps alive an artifact whose own `remove-when` is met. A hold that names no decision
+  is reported to the owner, and the seat asks what it waits for.
+- **A seat removes what its rows name, once the row's end is met,** by the holding-directory method below. It needs no
+  further word from the owner, a peer or a coordinator. The owner's word is needed only for a row marked `owner decides`,
+  or for an artifact the seat did not create. Removing a copy whose source remains is recoverable; the source is never touched.
 - **Worktrees say whose they are.** Create and lock one as "Branch lifecycle" says, then
   `git config branch.<branch>.description "<the lock reason>"`.
 - **Scratch is per agent.** Files you create by hand go under `<work root>/<agent>/`;
@@ -986,6 +996,17 @@ your seat name, for example `claude-main` or `codex`.
     files the earlier run added (`BugSplat64.dll`, `nevr-runtime.dll`, `plugins/*`, the nevr root's `config.yaml`). Clear or
     inspect that directory before a run against a different copy than the last. When the install is absent or the copy cannot be made, the run
     is not made; the change lands on its quick check, and the report names the run as not done.
+- **A live run needs the owner's word for that run.** The word names the run: its display, its sign-in and its gametype or
+  scenario. A word for one run is not a word for the next. A seat posts the exact command to the coordinator before it
+  launches, and the command starts from the run's copy, never the install.
+- **A milestone watch reuses the harness's matcher.** The matching is `ConsoleLog` and the `wait_log` steps of
+  `tools/scenario/run_scenario.py`, with the scenario file's patterns; a seat writes no second matcher. The harness fails a
+  `wait_log` step when its timeout passes with no matching line (`tools/scenario/run_scenario.py:520-525`), and a fatal
+  line or the game's exit fails it sooner. A hand-run watch reports its timeout as a failed step and does not stop the
+  game: a run is stopped on a fatal line, on the game's exit, or on the owner's word.
+- **A criterion changed after a run is stated plainly.** When a pattern, a step or a timeout is changed after a run has
+  produced output, the report gives the original criterion, its result on that output, and the changed criterion, and says
+  that the change followed the result. A pass on the changed criterion is never reported as a pass on the original.
 
 ### Review, verification and landing
 
