@@ -18,6 +18,7 @@
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/cat_compat.h"
 #include "runtime/combat/cat_links.h"
+#include "runtime/combat/clean_exit.h"
 #include "runtime/combat/clock_pause.h"
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/dot_script.h"
@@ -249,7 +250,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
              !at(Group::kOvercharge).on ? "needs_combat.overcharge" : !veil ? "needs_combat.veil" : "overcharge_not_started");
 
     // On by default, as his loader applies it on every start; the TerminateProcess stub is never written while combat.clean_exit is off.
-    const bool cleanExit = at(Group::kCleanExit).on && veilnet::StartCleanExit();
+    const bool cleanExit = at(Group::kCleanExit).on && clean_exit::Start();
     LogGroup(spec(Group::kCleanExit), at(Group::kCleanExit), cleanExit, "teardown_call_not_patched (see the line above)");
 
     int enabled = guard ? 1 : 0;

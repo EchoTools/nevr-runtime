@@ -29,8 +29,6 @@ namespace nevr_combat::veilnet {
 /// UMBRAL VEIL and the combat net; the match control terminals with `match_control`; the server's MEDIGUN answer is
 /// `medigun_server`; `equip_init` installs the port's EquipInit binding with the match control (combat.equip_init).
 bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init);
-/// The clean exit (Cat's TerminateProcess stub on the teardown call). True when it is in place.
-bool StartCleanExit();
 void Stop();
 bool Started();
 bool MatchControlStarted();
@@ -38,7 +36,6 @@ bool MatchControlStarted();
 bool EquipInitBound();
 /// The event dispatch hooks (stations redraw, PAUSE, the map buttons) are in place.
 bool EventDispatchHooked();
-bool CleanExitInstalled();
 void DroneKilled(std::uint32_t index);
 void Medigun(std::uint32_t id);
 int MedigunAllowed();

@@ -155,7 +155,6 @@ constexpr uintptr_t WEAPON_LIST_RVA = 0x20d3420;
 constexpr uint32_t kAnswerMedigun = 1;
 bool g_medigun_on_server = false;               // server: [server] medigun (nEVR port: combat.medigun)
 bool g_match_control = false;                   // nEVR port: combat.match_control
-bool g_quick_exit = false;                      // nEVR port: the clean exit is in place
 bool g_dispatch_hooked = false;                 // nEVR port: HookDispatch succeeded
 bool g_slots_hooked = false;                    // nEVR port: HookClassicSlots succeeded
 // #2876 (B1): combat.equip_init. Wanted: Start was given it on. Bound: the port's binding is installed (HookClassicSlots).
@@ -2764,61 +2763,6 @@ void Uninstall() {
     Log("unhooked");
 }
 
-// A clean exit. CR15Game's shutdown (+0x1223a0, its vslot 7, run once by Main_ as the game
-// quits) logs the player out, then hands over to the engine's own teardown (+0x512590, the
-// call at +0x122755). That teardown frees every resource, and one GPU particle effect's
-// instance list is broken by then (+0x633643 reads through -1), so nearly every close with
-// EchoCombat's data ended in an access violation and a BugSplat report. The call ends the
-// process there instead (the logout and everything before it has run). The stub calls
-// TerminateProcess itself and is never freed, so it outlives this DLL: nothing to undo.
-constexpr uintptr_t TEARDOWN_CALL_RVA = 0x122752;
-constexpr uint8_t TEARDOWN_CALL_BYTES[] = { 0x48, 0x8b, 0xcf, 0xe8, 0x36, 0xfe, 0x3e, 0x00 };   // mov rcx, rdi; call +0x512590
-
-void InstallQuickExit() {
-    static bool done;
-    if (done) return;
-    uint8_t *base = (uint8_t *)GetModuleHandleW(nullptr);
-    uint8_t *call = base + TEARDOWN_CALL_RVA + 3;
-    if (memcmp(base + TEARDOWN_CALL_RVA, TEARDOWN_CALL_BYTES, sizeof TEARDOWN_CALL_BYTES) != 0) {
-        LogWarning("shutdown call not found (another build?): the game exits as stock");
-        return;
-    }
-    uint8_t *stub = nullptr;                              // a call rel32 reaches +-2 GB
-    for (uintptr_t at = ((uintptr_t)base & ~0xffffull) - 0x10000; at > (uintptr_t)base - 0x70000000; at -= 0x10000)
-        if ((stub = (uint8_t *)VirtualAlloc((void *)at, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))) break;
-    if (!stub) {
-        LogWarning("no room for the shutdown stub: the game exits as stock");
-        return;
-    }
-    uint8_t code[] = {
-        0x48, 0xc7, 0xc1, 0xff, 0xff, 0xff, 0xff,         // mov rcx, -1 (this process)
-        0x31, 0xd2,                                       // xor edx, edx (exit code 0)
-        0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0,               // mov rax, TerminateProcess
-        0xff, 0xe0,                                       // jmp rax
-    };
-    uint64_t fn = (uint64_t)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "TerminateProcess");
-    if (!fn) { LogWarning("clean exit: TerminateProcess not found, the game exits as stock"); return; }   // nEVR port
-    memcpy(code + 11, &fn, 8);
-    memcpy(stub, code, sizeof code);
-    int32_t rel = (int32_t)(stub - (call + 5));
-    // nEVR port: the patch and its stub pass the write gate, or nothing is written.
-    if (!::nevr_combat::GateWrite(call + 1, 4, "VeilNet clean exit call rel32 (CR15Game shutdown teardown call)") ||
-        !::nevr_combat::GateWrite(stub, sizeof code, "VeilNet clean exit stub")) {
-        LogWarning("clean exit refused at +0x%llx: it overlaps a range the runtime owns; the game exits as stock",
-            (unsigned long long)TEARDOWN_CALL_RVA);
-        return;
-    }
-    // nEVR port: written through ProcessMemcpy, which records the range in the runtime's registry (write_ranges.h).
-    DWORD error = 0;
-    if (!ProcessMemcpy(call + 1, &rel, 4, &error, "VeilNet clean exit call rel32")) {
-        LogWarning("clean exit: patch failed (error %lu), the game exits as stock", error);
-        return;
-    }
-    done = true;
-    g_quick_exit = true;                                  // nEVR port
-    Log("clean exit: the engine's teardown is skipped once the game has shut down (+0x%llx)", (unsigned long long)TEARDOWN_CALL_RVA);
-}
-
 } // namespace
 
 // The local player's equipment component and index, for the scenario's tac-mod selection op (runtime/scenario/tac_mod_select.cpp,
@@ -2897,10 +2841,6 @@ bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_i
     return Install(is_server);
 }
 
-bool StartCleanExit() {
-    InstallQuickExit();
-    return g_quick_exit;
-}
 
 bool Started() { return g_hooked; }
 
@@ -2909,7 +2849,6 @@ bool EquipInitBound() { return g_equip_init_bound; }
 
 bool EventDispatchHooked() { return g_dispatch_hooked; }
 
-bool CleanExitInstalled() { return g_quick_exit; }
 
 void Stop() {
     Uninstall();
