@@ -89,7 +89,6 @@ func TestTheClientBranchGoesThroughTheHeader(t *testing.T) {
 		"const ecr::ClientResult r = g_ec.Client(g_page, p, InterruptTime());",
 		"ReleaseSRWLockExclusive(&g_lock);",
 		"if (r.act == ecr::ClientAct::kMedigun) {",
-		"if (MedigunAllowedNow()) MedigunHere(p.id);",
 		"} else if (r.act == ecr::ClientAct::kKill) {",
 		"if (killed) killed(r.drone);",
 		"} else if (r.act == ecr::ClientAct::kToken) {")

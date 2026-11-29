@@ -60,10 +60,8 @@
 // and the next heal bubble in Repair Matrix's script to take one shows OVERCHARGE's
 // purple look (tools/oc_switch.py).
 //
-// MEDIGUN goes as 'M' packets: PowerBoost.dll on the client holding it calls
-// VeilNet_Medigun(id) (owner key, on / off, a sequence); the server relays it and every
-// machine, the server too, hands it to PowerBoost_MedigunRemote, which ends that owner's
-// heal bubble when the beam goes off.
+// MEDIGUN is cut from this release. A client's 'M' packet (owner key, on / off, a sequence) is still relayed by the server, but
+// nothing on this side acts on it: the ending of the owner's heal bubble has no code here.
 
 #include "runtime/combat/cat_compat.h"  // nEVR port: first, for winsock2.h before windows.h
 #include "runtime/combat/cat_links.h"   // nEVR port: the other two files, in place of GetProcAddress
@@ -458,15 +456,6 @@ void __cdecl VeilNet_Medigun(uint32_t id) {
     FirstTime(id);
     SendToServer('M', id);
     SendToServer('M', id);                                  // once more, against loss
-}
-
-void MedigunHere(uint32_t id) {
-    using remote_fn = void(__cdecl *)(uint32_t);
-    static remote_fn remote = nullptr;
-    if (!remote)
-        if (::nevr_combat::powerboost::Started())             // nEVR port: was GetProcAddress(PowerBoost.dll)
-            remote = &::nevr_combat::powerboost::MedigunRemote;
-    if (remote) remote(id);
 }
 
 float *g_capture_time = nullptr;                // RULES capture time in the mailbox (InstallCaptureTime)
@@ -904,7 +893,6 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
             }
         }
         if (p.type == 'M' && g_medigun_on_server && FirstTime(p.id)) {
-            MedigunHere(p.id);
             Relay(from, 'M', p.id);
         }
         if (Carried(p.type) && FirstTime(p.id)) {
@@ -950,7 +938,7 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
         const ecr::ClientResult r = g_ec.Client(g_page, p, InterruptTime());
         ReleaseSRWLockExclusive(&g_lock);
         if (r.act == ecr::ClientAct::kMedigun) {
-            if (MedigunAllowedNow()) MedigunHere(p.id);   // nEVR port (#2333): as the server states
+            // MEDIGUN is cut from this release: a client's MEDIGUN answer has no effect here.
         } else if (r.act == ecr::ClientAct::kKill) {      // a drone the server killed: the drone observers shut it down
             using killed_fn = void(__cdecl *)(uint32_t);
             static killed_fn killed = nullptr;
@@ -1786,18 +1774,9 @@ int TacModsGuarded(bool server_has_it, uint64_t *now_count) {
 }
 
 // MEDIGUN in the weapon list as the server allows (nEVR port #2333: its echocombat_medigun feature): the list's last entry,
-// cut off by the count as the tac mods are. While it is this player's weapon it stays (the
-// selection would point past the list's end); PowerBoost.dll keeps it a COMET meanwhile.
+// cut off by the count as the tac mods are. MEDIGUN is cut from this release: the server's answer alone decides whether its entry stays.
 uint8_t *g_weapon_entries;
 uint64_t g_weapon_full;
-
-bool MedigunSelected() {
-    using weapon_fn = uint64_t(__cdecl *)();
-    static weapon_fn weapon = nullptr;
-    if (!weapon)
-        if (::nevr_combat::powerboost::Started()) weapon = &::nevr_combat::powerboost::LocalWeapon;   // nEVR port
-    return weapon && weapon() == 0x2fda8a9b57734284ull;     // CSymbol64("medigun")
-}
 
 int MedigunListGuarded(bool allowed, uint64_t *now_count) {
     EC_TRY {
@@ -1815,7 +1794,7 @@ int MedigunListGuarded(bool allowed, uint64_t *now_count) {
         uint64_t full = g_weapon_full;
         if (full < 1 || full > capacity) return 0;
         bool medigun_last = strncmp((const char *)entries + (full - 1) * TACMOD_ENTRY, "medigun", 64) == 0;
-        uint64_t want = !medigun_last || allowed || MedigunSelected() ? full : full - 1;
+        uint64_t want = !medigun_last || allowed ? full : full - 1;
         // LOADOUTS: CLASSIC = the four stock guns (the list's first four, the list cut);
         // NEW = the rest, shown by the station from the fifth on (the list stays whole)
         uint32_t mode = LoadoutMode();
