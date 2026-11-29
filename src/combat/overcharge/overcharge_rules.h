@@ -323,7 +323,7 @@ class OverchargeRules {
     p->endMs = nowMs + static_cast<std::uint64_t>(use.seconds) * kMsPerSecond;
     p->self = use.damageable;
     p->claimedPermille = use.drPermille;
-    ForgetUnlinkedStamps(nowMs);  // a new use: Cat keys the first link to g_last_use, so an unlinked target's first time is over
+    ++useSerial_;  // a new use: Cat keys the first link to its use (g_last_use), so a link made in a later use starts a new first time
     return Refusal::kNone;
   }
 
@@ -414,14 +414,16 @@ class OverchargeRules {
   }
 
  private:
-  // The first link a use remembers for one target: when the target was first linked in this use (Cat's FirstLink), and the rez of its
-  // latest link (Cat's buff.rez). A stamp outlives the link, so an unlink and a relink in the same use keep the first time. Cat's grace is
-  // firstMs + kCheatDeathWindowMs, computed in CheatDeathHoldsFor and not stored, so no second field can disagree with the first time.
+  // The first link a use remembers for one target: when the target was first linked in its use (Cat's FirstLink), the use it was linked in
+  // (Cat's f.use, here useSerial_), and the rez of its latest link (Cat's buff.rez). A stamp outlives the link, so an unlink and a relink in
+  // the same use keep the first time; a relink in a later use starts a new one. Cat's grace is firstMs + kCheatDeathWindowMs, computed in
+  // CheatDeathHoldsFor and not stored, so no second field can disagree with the first time.
   struct Stamp {
     bool occupied = false;
     std::uint32_t damageable = 0;
     std::uint64_t firstMs = 0;
     bool rez = false;
+    std::uint64_t use = 0;
   };
 
   struct Player {
@@ -460,9 +462,10 @@ class OverchargeRules {
     return nullptr;
   }
 
-  // The slot for a new target's stamp: a free one, else one whose target is not linked now. The table has kMaxLinks slots and at most
-  // kMaxLinks targets are linked (the new one included), so when every slot is taken one of them is unlinked. The last line is
-  // therefore never reached.
+  // The slot for a new target's stamp: a free one, else one whose target is not linked now. The free-slot loop runs first, so a free slot is
+  // taken whenever one exists. When none exists, the table has kMaxLinks slots and at most kMaxLinks targets are linked (the new one
+  // included), so one slot belongs to an unlinked target and the second loop returns. The last line is therefore unreachable while the
+  // loops run in this order; with the free-slot loop removed, it can be reached.
   Stamp* StampSlot(Player& p, std::uint64_t nowMs) {
     for (Stamp& s : p.stamps) {
       if (!s.occupied) return &s;
@@ -473,25 +476,18 @@ class OverchargeRules {
     return &p.stamps[0];
   }
 
-  // Stamps a link: a target's first time in this use is kept from an earlier link of it, and its rez is the latest link's.
+  // Stamps a link. In the same use as the stamp, the first time stands and the rez is the latest link's. In a later use (or with no stamp),
+  // this link starts a new first time: Cat's FirstLink returns the stored time only for the same use.
   void RememberLink(Player& p, std::uint32_t damageable, bool rez, std::uint64_t nowMs) {
     Stamp* s = FindStamp(p, damageable);
-    if (s != nullptr) {
+    if (s != nullptr && s->use == useSerial_) {
       s->rez = rez;
       return;
     }
-    *StampSlot(p, nowMs) = Stamp{true, damageable, nowMs, rez};
+    if (s == nullptr) s = StampSlot(p, nowMs);
+    *s = Stamp{true, damageable, nowMs, rez, useSerial_};
   }
 
-  // A new use forgets every remembered first link whose target is not linked now (Cat keys its first link to g_last_use, so a link in a
-  // later use starts a new first time). A target linked by an open window keeps its stamp, since its buff runs on.
-  void ForgetUnlinkedStamps(std::uint64_t nowMs) {
-    for (Player& p : players_) {
-      for (Stamp& s : p.stamps) {
-        if (s.occupied && !Linked(p, s.damageable, nowMs)) s = Stamp{};
-      }
-    }
-  }
 
   Player* Find(std::uint64_t peer) {
     for (Player& p : players_) {
@@ -523,6 +519,8 @@ class OverchargeRules {
     return slot;
   }
 
+  // The number of accepted uses so far, across all peers: the use a stamp was made in (Cat's g_last_use is one global value too).
+  std::uint64_t useSerial_ = 0;
   std::array<Player, kMaxPeers> players_{};
 };
 

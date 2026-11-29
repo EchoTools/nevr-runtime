@@ -944,6 +944,19 @@ TEST(OverchargeCheatDeathRule, ANewUseKeepsTheFirstTimeOfATargetStillLinked) {
   EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
 }
 
+// A link made in one use keeps its first time through a later use while it stays linked. An unlink and a relink in that later use start a
+// new first time: Cat's FirstLink is keyed to the use (powerboost.cpp FirstLink, the record's use), so the relink's use is not the link's.
+TEST(OverchargeCheatDeathRule, ARelinkAfterALaterUseStartsANewFirstTime) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatUnlinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatFreshEndMs));
+}
+
 // The window is what the hold needs: once it has ended the hold ends, though the first link's seconds have not run out.
 TEST(OverchargeCheatDeathRule, TheHoldEndsWhenTheWindowEndsEvenIfTheFirstLinkRuns) {
   oc::OverchargeRules rules;
