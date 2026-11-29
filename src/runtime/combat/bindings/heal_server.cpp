@@ -6,15 +6,14 @@
 // g_pc holds null), and gives the body's one data word, g_InvalidHandle, its value. The pin (VA and prologue) is
 // src/combat/overcharge/heal_server_targets.h.
 //
-// Debt (the body is unproven). Rule departed from: ADR 0050 section 10 (an unproven reconstruction is not kept). Why: the body
+// Debt (the body is unproven). Rule departed from: ADR 0050 section 10 specifies placement of proven reconstructions. Why: the body
 // is unproven on the B008 terms (a full read against the disassembly plus a host test per decision; its header, heal_server.cpp:3; B008 rows 7l, 7v). Owner: nevr-giveyouup reads; nevr-runtime-two tests and binds. What ends it: an x86
 // checker grades the body ACCEPT (B008 7l). The binding debt is B008 row 7v: 0x140CECC40 is one of the four unbound bodies.
 // The body's inputs are part of the same debt: the PC addresses its comments name (heal_server.cpp:16-21, 23) were not read by
 // this seam, and the value of g_InvalidHandle (PC 0x141FFCEA0) was not read from the binary (kInvalidHandleValue below).
 //
-// Second owner: none is installed. The former PowerBoost hooked the same VA through Real_Heal, and nothing calls its Install or
-// Start, so that hook is not installed. The pass-through below routes the markers and calls the stock HealServer for every other
-// amount; the cutover seam installs it as the one owner of this VA (ADR 0039).
+// The OVERCHARGE cutover installs this platform entry, which routes markers and calls the stock HealServer for every other amount.
+// ADR 0039 decision 5 assigns the integration to the damageable subsystem.
 //
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10).
 #include <cstddef>

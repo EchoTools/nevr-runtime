@@ -272,11 +272,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
       const bool noSet = nevr_server_features::WithheldForNoSet(veil, combatSet);
       Log(EchoVR::LogLevel::Info,
           "[NEVR.COMBAT] server features features=%s%s (the registration and the lobby settings carry them, so a client "
-          "shows the EchoCombat tac mods%s only on a server that states them)",
+          "shows the EchoCombat tac mods only on a server that states them)",
           nevr_server_features::Joined(features).c_str(),
           noSet ? " reason=no_combat_set (this server holds no whole EchoCombat set, so it states none)"
-                : "",
-          features.size() > 1 ? " and MEDIGUN" : "");
+                : "");
     }
     std::lock_guard<std::mutex> lock(g_featuresLock);
     g_serverFeatures = std::move(features);

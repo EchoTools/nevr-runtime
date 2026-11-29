@@ -18,7 +18,7 @@
 //                                                and LOADOUTS re-applies no rule to the local player's loadout and reads no local tac mod
 //                                                selection (setter changes are still filtered; ADR 0052 open point 4; needs match
 //                                                control, the binding rides it)
-//   unfinished / unsafe   (none)                 never: party guns, a client's own damage bonus, CombatBots
+//   unfinished / unsafe   (none)                 never: a client's own damage bonus, CombatBots
 
 #include <array>
 #include <cstddef>
@@ -52,8 +52,7 @@ struct Disabled {
   const char* name;
   const char* reason;
 };
-inline constexpr std::array<Disabled, 3> kNeverOn = {{
-    {"party guns", "unfinished: Cat hides them"},
+inline constexpr std::array<Disabled, 2> kNeverOn = {{
     {"client damage bonus", "unsafe: a client would raise its own damage"},
     {"CombatBots", "not in Cat's release (bot brain, ML port)"},
 }};

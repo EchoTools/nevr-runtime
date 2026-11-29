@@ -5,8 +5,7 @@
 // shooter, the gun and the body part of the hit it is adjusting. It changes no damage itself.
 //
 // Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Apply, which sets t_shooter, t_part,
-// t_gun and t_in_apply around Real_Apply and restores them after. The party-gun drop at the top of Hooked_Apply is not ported: it is not
-// part of POWER BOOST.
+// t_gun and t_in_apply around Real_Apply and restores them after.
 //
 // This header includes no Windows header. The entry takes the stock function's ten arguments (the four register ones and the six on the
 // stack), so the trampoline passes them on unchanged.
