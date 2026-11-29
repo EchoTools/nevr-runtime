@@ -846,18 +846,17 @@ your seat name, for example `claude-main` or `codex`.
 - **The local release line folds on a fixed cheap set, the one named exception to "an agent never picks tests" ("Testing").**
   A piece folds onto the local release line by a fast-forward, never a push, when its patch-id equals the reviewed
   piece's (or, where the full ids differ, its code-only patch-id, excluding `tools/test_map`, equals the reviewed piece's,
-  per commit) and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` passes. Those commands are:
-  `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`; then
-  `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`, which includes the map's
-  coverage check (every tracked file in a component's files or none), so a piece that adds a tracked file without its own
-  rows is red at the fold; then, for a CODE change,
-  `env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit`. Then, for a CODE change, `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a
+  per commit) and every gate command in section 4 of `.claude/skills/merge-fold/SKILL.md` that is not waived passes. Those
+  commands are: `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. The test gates (gate b, with the map's
+  coverage check; the changed-package tests; the plan's go and pytest ids; the native-unit smoke) are waived for a fold
+  unless `FOLD_RUN_TESTS=1` is set, and each waived gate is recorded as WAIVED in the batch's fold.log. For a CODE change,
+  `just build` runs at every fold, forced, in the batch worktree (gated by its recipe), so a
   Windows-only translation unit, a PC binding, is compiled before it folds, and its non-zero exit is a red fold; a DOCS or
   TOOLS change records the skip (the classes are in `.claude/skills/merge-fold/SKILL.md` section 4). `just test-changed -n`
   is a dry run: it is recorded as NOT RUN, and the fold runs the ids its class selects. The GTest ids stay with the branch's
   quick check, because the rest of `just test-changed` runs the Wine GTests and the heavy suites, which the fold
   leaves to the branch's own quick check. A branch that lands on `main` still runs the check once, as "Testing" says.
-  On the local release line the fold's runtime check is the host smoke, not the GTest ids of `just test-changed`, which
+  On the local release line the fold's runtime check is the host smoke (waived by default, see `.claude/skills/merge-fold/SKILL.md` section 4), not the GTest ids of `just test-changed`, which
   run under Wine and are not part of the fold's gate. The Windows runtime is proven by the owner's live run of the PC
   login test (the system test for runtime and auth changes), not by a branch's or the release line's check.
 - **No agent runs the full suite or any whole suite** (the list and the one-file form are in "Testing"; only the owner

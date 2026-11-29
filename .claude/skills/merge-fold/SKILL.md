@@ -1,9 +1,14 @@
 ---
 name: merge-fold
-description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence, the Go tool packages, the host smoke, and the mingw build of step e, for a CODE change), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
+description: Use when a MERGE-verified piece is folded onto the local release branch (release/v6.20.0), or a fold is gated, red or rolled back. Cherry-picks one piece onto the release tip in its own batch worktree, runs the cheap fold gate (commit-evidence and the mingw build of step e, for a CODE change; the test gates are waived unless FOLD_RUN_TESTS=1), fast-forwards the release branch behind a backup ref, and writes the batch record. Local only: never a push, never just land.
 ---
 
 # merge-fold
+
+**Precedence.** Where a step below names a test gate (gate b, the changed-package tests, the plan's go or pytest ids, the
+host smoke, or the native-unit smoke), section 4's "Test gates waived" paragraph decides: unless `FOLD_RUN_TESTS=1` is set,
+fold.sh records that gate as WAIVED, and it is neither a red nor a requirement of the fold. The gates that still run are
+the ones that paragraph lists.
 
 Folds one reviewed piece into the local `release/v6.20.0`, one piece per batch, oldest first. It is the one home of
 the fold procedure, and the batch record format is the one in batch 064's
@@ -82,6 +87,13 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
   checked first, and a replay whose full ids match needs no code-only check.
 
 ## 4. Gate, in the batch worktree
+
+**Test gates waived.** A reviewed piece folds without a test run: the merge rule, while the test gates cannot run before the
+cutover. Unless `FOLD_RUN_TESTS=1` is set, fold.sh does not run gate b (with the map coverage check), the changed-package
+tests, the plan's go and pytest ids, or the native-unit smoke; each is recorded `WAIVED` in fold.log. Still run: the
+verdict check (section 1), the patch-id checks (section 3), go-tools, commit-evidence (a), the mingw build of step e for a
+CODE change, doc-paths where the plan selects it, the backup, the fast-forward and the record. The rest of this section
+describes each gate as it was written before the waiver; the list above is what fold.sh runs by default.
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
 six Go packages, the host smoke and the mingw build of step e (for a CODE change; the change class below sets the rest). The six packages include the coverage

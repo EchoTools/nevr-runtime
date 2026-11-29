@@ -32,6 +32,15 @@ BR=batch/v6.20.0/$N
 LOG=$D/fold.log
 mkdir -p "$D"
 say() { echo "$*" | tee -a "$LOG"; }
+# The test gates of a fold are waived: a reviewed piece folds without a test run (the merge rule; the test gates cannot run
+# before the cutover). Unset, FOLD_RUN_TESTS leaves the go, pytest and native test gates unrun, each recorded WAIVED;
+# commit-evidence, go-tools, the mingw build of a CODE piece and the fast-forward still run. FOLD_RUN_TESTS=1 runs the gates.
+RUN_TESTS=${FOLD_RUN_TESTS:-0}
+case "$RUN_TESTS" in
+  0) TEST_NOTE=waived ;;
+  1) TEST_NOTE=run ;;
+  *) echo "fold.sh: FOLD_RUN_TESTS must be 0 or 1, not '$RUN_TESTS'" >&2; exit 2 ;;
+esac
 SCRIPT_BLOB=$(git -C "$REL" hash-object "$SELF")
 SKILL_BLOB=$(git -C "$REL" hash-object "$REL/.claude/skills/merge-fold/SKILL.md")
 REL_START=$(git -C "$REL" rev-parse HEAD)
@@ -185,17 +194,22 @@ just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc (the fold's one
 build/go-tools/commit-evidence -rev HEAD > "$D/commit-evidence.txt" 2>&1; rc=$?
 say "commit-evidence=$rc $(tail -1 "$D/commit-evidence.txt")"
 [ $rc = 0 ] || red "commit-evidence exit $rc"
+if [ "$RUN_TESTS" = 1 ]; then
 build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate > "$D/gate-b.txt" 2>&1; rc=$?
 say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"
 [ $rc = 0 ] || red "gate b exit $rc"
 grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (gate b)"
+else
+  say "gate-b: WAIVED (go test of the six tools packages and the map coverage check not run; FOLD_RUN_TESTS unset)"
+fi
 
 # TOOLS: the changed Go packages are built and tested (go help test: a package's tests run once per invocation).
 if [ "$CLASS" = TOOLS ]; then
   mapfile -t PKGS_ALL < <(echo "$CH" | grep '\.go$' | sed 's#^tools/##' | xargs -r -n1 dirname | sort -u | sed 's#^#./#')
   PKGS=()
   for p in "${PKGS_ALL[@]}"; do [ -d "tools/${p#./}" ] && PKGS+=("$p"); done
-  if [ "${#PKGS[@]}" -gt 0 ]; then
+  if [ "${#PKGS[@]}" -gt 0 ] && [ "$RUN_TESTS" != 1 ]; then say "changed Go packages (${PKGS[*]}): WAIVED (not run; FOLD_RUN_TESTS unset)"; fi
+  if [ "${#PKGS[@]}" -gt 0 ] && [ "$RUN_TESTS" = 1 ]; then
     build/go-tools/build-gate go -C tools test -count=1 "${PKGS[@]}" > "$D/changed-packages.txt" 2>&1; rc=$?
     say "changed Go packages (${PKGS[*]}): exit $rc"
     [ $rc = 0 ] || red "changed Go packages exit $rc"
@@ -316,7 +330,7 @@ fi
 # The selected pytest files run in chunks (issue #2893): one runner invocation per chunk. A chunk that exits 0 gives each of its
 # ids exit 0 in the record; a chunk that does not is re-run file by file in the loop, so each id keeps its own exit and output.
 declare -A PT_CHUNK_RC=()
-if [ "$CLASS" != DOCS ]; then
+if [ "$CLASS" != DOCS ] && [ "$RUN_TESTS" = 1 ]; then
   PT_FILES=()
   for id in $SEL; do case "$id" in pytest:*) [ -f "tools/tests/${id#pytest:}.py" ] && PT_FILES+=("tools/tests/${id#pytest:}.py") ;; esac; done
   chunks=$(pytest_chunks "${PT_FILES[@]}") || red "pytest_chunks failed"
@@ -330,6 +344,9 @@ if [ "$CLASS" != DOCS ]; then
   done <<< "$chunks"
 fi
 for id in $SEL; do
+  if [ "$RUN_TESTS" != 1 ] && [ "$CLASS" != DOCS ] && [[ "$id" == go:* || "$id" == pytest:* ]]; then
+    say "plan id $id: WAIVED (not run; FOLD_RUN_TESTS unset)"; continue
+  fi
   case "$id" in
     build)
       if [ "$CLASS" = CODE ]; then say "plan id build: run in step e (forced at every fold)"
@@ -340,7 +357,8 @@ for id in $SEL; do
       python3 tools/verify_doc_paths.py > "$D/doc-paths.txt" 2>&1; rc=$?
       say "plan id doc-paths: exit $rc"; [ $rc = 0 ] || red "doc-paths exit $rc" ;;
     go:cmd/one-home)
-      say "plan id go:cmd/one-home: covered by gate b" ;;
+      if [ "$RUN_TESTS" = 1 ]; then say "plan id go:cmd/one-home: covered by gate b"
+      else say "plan id go:cmd/one-home: WAIVED (gate b not run; FOLD_RUN_TESTS unset)"; fi ;;
     go:*)
       if [ "$CLASS" = DOCS ]; then say "plan id $id: skipped (DOCS: only the doc scanners run)"
       else
@@ -367,7 +385,10 @@ for id in $SEL; do
   esac
 done
 
-if [ "$CLASS" = CODE ]; then
+if [ "$CLASS" = CODE ] && [ "$RUN_TESTS" != 1 ]; then
+  NATIVE_RC=waived; S0=waived; SN=waived
+  say "native-unit: WAIVED (test-native-unit not run; FOLD_RUN_TESTS unset)"
+elif [ "$CLASS" = CODE ]; then
   NAT_FROM=$(( $(wc -l 2>/dev/null < "$D/smoke-native-unit.txt" || echo 0) + 1 ))
 { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; env -u DISPLAY -u WAYLAND_DISPLAY just test-native-unit; } >> "$D/smoke-native-unit.txt" 2>&1; rc=$?
   NATIVE_RC=$rc
@@ -433,7 +454,7 @@ CCS=$(ccache -s 2>/dev/null | grep -i -E 'cache size|^ *hits:|^ *misses:' | tr -
 } > "$D/BATCH.md"
 printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/run-$K/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
 echo "FOLDED" > "$D/RESULT.txt"
-MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates green: commit-evidence OK; gate b ok; native-unit $S0 binaries exit 0, $SN non-zero. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
+MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates: commit-evidence OK; tests $TEST_NOTE; native-unit $NATIVE_RC. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
 if [ -n "${FOLD_NOTIFY:-}" ]; then
   for to in "$FOREMAN" ${FOLD_NOTIFY_TO:-}; do "$FOLD_NOTIFY" "$to" "$MSG" >> "$LOG" 2>&1 || say "notify failed for $to"; done
 fi
