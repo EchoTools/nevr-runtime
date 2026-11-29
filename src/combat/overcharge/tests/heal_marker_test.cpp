@@ -38,7 +38,8 @@ constexpr float kUnlinkAmount = 6000000.0f;             // unlink
 constexpr float kUnlinkWithValue = 6000005.0f;          // unlink with a value past its base (ignored)
 constexpr float kDeclinedUse = 1999999.75f;             // v rounds to 1,000,000: malformed, declined
 constexpr float kDeclinedRezUse = 3999999.75f;          // declined, with rez
-// A link whose v rounds to 1,000,000: malformed, declined. Both values are exact in float (the range of 4,999,999.75 steps by 0.5).
+// A link whose v rounds to 1,000,000: malformed, declined. Both are exact in float: 2,999,999.5 lies where floats step by 0.25,
+// and 4,999,999.5 where they step by 0.5 (4,999,999.75 would round to 5,000,000).
 constexpr float kDeclinedLink = 2999999.5f;
 constexpr float kDeclinedRezLink = 4999999.5f;          // the same link with rez
 

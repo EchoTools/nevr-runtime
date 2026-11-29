@@ -31,6 +31,7 @@ namespace nevr_combat::overcharge {
 inline constexpr float kOwnerHeadSquared = 0.09f;
 inline constexpr std::size_t kVec3 = 3;
 inline constexpr std::size_t kQuat = 4;
+inline constexpr std::size_t kZ = 2;  // the z component of a vector
 
 struct ConeInput {
   std::uintptr_t bubble = 0;        // the bubble's record: the table's key
@@ -57,7 +58,7 @@ class ConeLinks {
     ConeStep step;
     const int angle = nevr_powerboost::ConeAngle(in.radius);
     if (nevr_powerboost::BubbleOf(angle) != nevr_powerboost::Bubble::kPowerBoost) return step;  // not POWER BOOST's: the game decides
-    const float fromHead[kVec3] = {in.target[0] - in.head[0], in.target[1] - in.head[1], in.target[2] - in.head[2]};
+    const float fromHead[kVec3] = {in.target[0] - in.head[0], in.target[1] - in.head[1], in.target[kZ] - in.head[kZ]};
     if (SquaredLength(fromHead) < kOwnerHeadSquared) {
       step.ok = false;
       return step;
@@ -77,7 +78,7 @@ class ConeLinks {
   }
 
  private:
-  static float SquaredLength(const float v[kVec3]) { return v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; }
+  static float SquaredLength(const float v[kVec3]) { return v[0] * v[0] + v[1] * v[1] + v[kZ] * v[kZ]; }
 
   // EC's LinkState, client half. A link or unlink of this client's own damageable (made by another bubble) sets its boost: to the
   // use's seconds left from now when linked, to now when not. Then the message: a link with the use's claim, or an unlink; nothing

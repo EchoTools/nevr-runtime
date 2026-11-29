@@ -9,9 +9,9 @@
 //
 // The order is EC's (Hooked_Heal): an unlink band first; then the rez flag; a declined amount (malformed) is counted; a use is recorded
 // and sent on the client; a link does nothing on the client (its marker is the link message the cone sends, cone_edge.h); anything
-// else is a heal, and the heal body runs (the binding's detour calls it). On the server a marker is never a heal and acts on nothing here: the server takes the
-// same use, link and unlink from the OVERCHARGE messages (Messages::TakeUse, TakeLink, TakeUnlink), which is where such a marker reaches
-// it in this port. Declined markers are counted on both roles.
+// else is a heal, and the heal body runs (the binding's detour calls it). On the server a marker is never a heal and acts on
+// nothing here: the server takes the same use, link and unlink from the OVERCHARGE messages (Messages::TakeUse, TakeLink,
+// TakeUnlink), which is where such a marker reaches it in this port. Declined markers are counted on both roles.
 //
 // The caller serialises the calls. EC kept atomics because its decline lines could run on two threads; this port's binding takes one lock.
 #include <cstdint>
