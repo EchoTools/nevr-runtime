@@ -289,13 +289,13 @@ known_base_red() {
   say "plan id $id: PRE-EXISTING on $PREV, recorded and not blocking: the same $pn failing test names on the piece and the base (in $D/plan-$key.txt and $D/base-$key.txt); the piece's diff is empty for ${scope[*]}"
   return 0
 }
-# pytest_chunks <test paths...>: the paths in chunks of at most SUBSET_MAX_FILES (tools/run_tool_tests.py), one chunk per
-# line, the paths space-separated. A run of more paths than the limit is not a subset run and takes the suite lock, so no chunk
-# may exceed it (issue #2893). It reads the limit from the runner in the working directory and stops without one.
+# The most test files one runner call takes (issue #2893). A fold-side bound, not the runner's: tools/run_tool_tests.py has no
+# file-count cap, and a list of every test file runs the whole suite, so a chunk must stay short of that.
+FOLD_PYTEST_CHUNK=20
+# pytest_chunks <test paths...>: the paths in chunks of at most FOLD_PYTEST_CHUNK, one chunk per line, the paths
+# space-separated. It reads no value from the runner.
 pytest_chunks() {
-  local max n=0 chunk="" f
-  max=$(sed -n 's/^SUBSET_MAX_FILES = \([0-9][0-9]*\)$/\1/p' tools/run_tool_tests.py) || return 2
-  [ -n "$max" ] || { echo "pytest_chunks: no SUBSET_MAX_FILES in tools/run_tool_tests.py" >&2; return 2; }
+  local max="$FOLD_PYTEST_CHUNK" n=0 chunk="" f
   for f in "$@"; do
     if [ "$n" = "$max" ]; then echo "$chunk"; chunk=""; n=0; fi
     chunk="${chunk:+$chunk }$f"; n=$((n+1))
@@ -319,7 +319,7 @@ declare -A PT_CHUNK_RC=()
 if [ "$CLASS" != DOCS ]; then
   PT_FILES=()
   for id in $SEL; do case "$id" in pytest:*) [ -f "tools/tests/${id#pytest:}.py" ] && PT_FILES+=("tools/tests/${id#pytest:}.py") ;; esac; done
-  chunks=$(pytest_chunks "${PT_FILES[@]}") || red "pytest_chunks failed (no SUBSET_MAX_FILES in the runner)"
+  chunks=$(pytest_chunks "${PT_FILES[@]}") || red "pytest_chunks failed"
   k=0
   while IFS= read -r chunk; do
     [ -n "$chunk" ] || continue
