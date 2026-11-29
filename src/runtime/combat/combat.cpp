@@ -319,10 +319,37 @@ bool g_wired = false;
 std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
 
 // The heal route's use sink (heal_server.cpp, MarkerSink::send_use): a client's use of POWER BOOST goes to the server as the OVERCHARGE use
-// message. Before the edge's first frame there is no edge to send on, and no player can use the boost before then.
+// message. The route can run on any thread and the host's Send requires the game-loop thread, so the sink only holds the use; SendHeldUse
+// sends it from the frame.
+std::mutex g_useLock;
+nevr_combat::overcharge::PendingUse g_heldUse;
+bool g_useWaitLogged = false;
+
 void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
-  nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
-  if (messages != nullptr) messages->SendUse(use);
+  std::lock_guard<std::mutex> guard(g_useLock);
+  if (g_heldUse.Hold(use)) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use superseded damageable=%u (the use held for the game loop was replaced by a newer one)",
+        static_cast<unsigned>(use.damageable));
+  }
+}
+
+// Sends the held use from the game-loop thread. A use the authority is not ready for stays held: it is logged once as waiting, and sent on
+// the first frame the connection takes it.
+void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
+  std::lock_guard<std::mutex> guard(g_useLock);
+  if (messages == nullptr) return;
+  const nevr_combat::overcharge::PendingOutcome outcome =
+      g_heldUse.Offer([messages](const nevr_combat::overcharge::OverchargeUse& use) {
+        return messages->SendUse(use).status != nevr_combat::HostStatus::kNotReady;
+      });
+  if (outcome == nevr_combat::overcharge::PendingOutcome::kWaiting && !g_useWaitLogged) {
+    g_useWaitLogged = true;
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] overcharge use waiting for the authority connection (not_ready); it is sent when the connection takes it");
+  } else if (outcome == nevr_combat::overcharge::PendingOutcome::kSent) {
+    g_useWaitLogged = false;
+  }
 }
 
 }  // namespace
@@ -386,6 +413,7 @@ void OnFrame() {
     Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules and the messages are registered");
   }
   if (messages != nullptr) messages->Tick();
+  SendHeldUse(messages);
 }
 
 }  // namespace overcharge_cutover

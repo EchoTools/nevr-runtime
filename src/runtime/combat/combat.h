@@ -22,7 +22,7 @@ void Install(std::uintptr_t gameBase, bool isServer);
 void RegisterBalance();
 
 /// The features this process states to the clients that join it (runtime/compat/server_features.h, #2333): EchoCombat
-/// when VeilNet started, and MEDIGUN when combat.medigun is on and it started. Empty before Install and when nothing
+/// when VeilNet started and OVERCHARGE started. MEDIGUN is not stated in this release: it does not run here. Empty before Install and when nothing
 /// started. A server puts them in its ServerDB registration and in the lobby settings document it gives the game.
 std::vector<std::string> ServerFeatures();
 
@@ -30,8 +30,9 @@ std::vector<std::string> ServerFeatures();
 /// powerboost::Start, and the rules and the messages are wired from the frame.
 namespace overcharge_cutover {
 
-/// Installs the four pass-throughs at boot, in order: the shooter lookup and the apply pass-through (server only), then the
-/// heal pass-through and the process-damage pass-through, which runs last so its first hook call already has the lookup. Each
+/// Sets the heal route's seam, then installs the pass-throughs at boot, in order: the shooter lookup and the apply pass-through (server
+/// only), then the process-damage pass-through, which runs before the heal pass-through so its first hook call already has the lookup;
+/// the heal pass-through installs only once the process-damage one has (a refused damage install leaves no marker route). Each
 /// install checks its pinned bytes and logs its own refusal (Rule 6). Returns true when the heal and the process-damage
 /// pass-throughs are installed; OVERCHARGE is on only then. The damage path reads no rules until OnFrame wires them, so until
 /// then it runs the stock function for every hit.

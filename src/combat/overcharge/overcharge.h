@@ -138,6 +138,34 @@ constexpr WireStep WireStepFor(bool registered, bool refused) noexcept {
   return registered ? WireStep::kWire : WireStep::kWait;
 }
 
+/// One OVERCHARGE use held for the game loop to send (runtime/combat/combat.cpp, SendHeldUse). The heal route can run on any thread, so
+/// it holds the use here and the frame sends it. A send the authority is not ready for keeps the use held for a later frame.
+enum class PendingOutcome { kNone, kSent, kWaiting };
+class PendingUse {
+ public:
+  /// Holds `use`, which replaces a use still held. Returns true when one was held and is now replaced.
+  bool Hold(const OverchargeUse& use) noexcept {
+    const bool replaced = held_;
+    use_ = use;
+    held_ = true;
+    return replaced;
+  }
+  bool Held() const noexcept { return held_; }
+  /// Offers the held use to `send`, which returns true when it took the use and false when the authority is not ready for it yet. A taken
+  /// use is released; a use the authority is not ready for stays held and is offered again.
+  template <class Send>
+  PendingOutcome Offer(Send&& send) {
+    if (!held_) return PendingOutcome::kNone;
+    if (!send(use_)) return PendingOutcome::kWaiting;
+    held_ = false;
+    return PendingOutcome::kSent;
+  }
+
+ private:
+  OverchargeUse use_{};
+  bool held_ = false;
+};
+
 /// The sender and the listener of the three OVERCHARGE requests over one edge. The edge keeps the address of this object as each
 /// listener's user pointer until the listeners are removed, so the object outlives them and is neither copied nor moved. Every call is
 /// made on the game thread, as the port requires.

@@ -1923,3 +1923,52 @@ TEST(OverchargeWire, AWireStepWiresOnlyAfterRegistrationAndARefusalWinsOverIt) {
   EXPECT_EQ(WireStepFor(false, true), WireStep::kRefuse);  // refused for good, and not registered: OVERCHARGE is turned off
   EXPECT_EQ(WireStepFor(true, true), WireStep::kRefuse);   // refused and registered: a refusal wins, the rules are never wired
 }
+
+// The held OVERCHARGE use (overcharge.h PendingUse, combat.cpp SendHeldUse): a use is sent only when the authority takes it, a use the
+// authority is not ready for stays held and is offered again with the same fields, and a newer use replaces a held one.
+TEST(OverchargePending, AHeldUseIsSentOnlyWhenTheAuthorityTakesItAndKeepsItsFieldsUntilThen) {
+  using nevr_combat::overcharge::PendingOutcome;
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  EXPECT_EQ(held.Offer([](const nevr_combat::overcharge::OverchargeUse&) { return true; }), PendingOutcome::kNone);
+  nevr_combat::overcharge::OverchargeUse use{};
+  use.damageable = 7;
+  use.drPermille = 500;
+  use.seconds = 12;
+  use.rez = true;
+  EXPECT_FALSE(held.Hold(use));
+  std::uint32_t seenDamageable = 0;
+  std::uint32_t seenDrPermille = 0;
+  int offers = 0;
+  const auto notReadyThenReady = [&](const nevr_combat::overcharge::OverchargeUse& offered) {
+    ++offers;
+    seenDamageable = offered.damageable;
+    seenDrPermille = offered.drPermille;
+    return offers >= 2;
+  };
+  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kWaiting);
+  EXPECT_TRUE(held.Held()) << "a use the authority was not ready for was released";
+  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kSent);
+  EXPECT_FALSE(held.Held());
+  EXPECT_EQ(seenDamageable, 7u);
+  EXPECT_EQ(seenDrPermille, 500u);
+  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kNone);
+  EXPECT_EQ(offers, 2) << "a sent use was offered again";
+}
+
+TEST(OverchargePending, ANewerUseReplacesAHeldOneAndSaysSo) {
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  nevr_combat::overcharge::OverchargeUse older{};
+  older.damageable = 3;
+  nevr_combat::overcharge::OverchargeUse newer{};
+  newer.damageable = 9;
+  EXPECT_FALSE(held.Hold(older));
+  EXPECT_TRUE(held.Hold(newer)) << "a use still held was not reported as replaced";
+  std::uint32_t sent = 0;
+  held.Offer([&](const nevr_combat::overcharge::OverchargeUse& offered) {
+    sent = offered.damageable;
+    return true;
+  });
+  EXPECT_EQ(sent, 9u) << "the older use was sent instead of the newer one";
+}
