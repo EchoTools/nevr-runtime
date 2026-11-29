@@ -11,6 +11,9 @@
 // game + slot * 0x250 + 0x180 and then calls ResolveEntityComponent (PC 0x140363610). The upper 8 bytes of that copy are the actor
 // id Cat keys on; the reconstructed name CPlayerSlot::GetPosition describes the copy as a position, which the read does not support.
 // Unproven until the in-game check after cutover.
+// The binding that makes the game calls owns two of Cat's guards, which this header cannot have: it refuses an unset player symbol
+// (Cat's !g_player_symbol, powerboost.cpp:220), and it guards its game calls with SEH (Cat's EC_TRY, powerboost.cpp:208-236). This
+// header takes the symbol as a value and calls nothing, so it cannot tell an unset symbol from a set one.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>

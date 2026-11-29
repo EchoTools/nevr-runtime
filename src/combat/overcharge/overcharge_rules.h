@@ -45,7 +45,8 @@ inline constexpr std::size_t kMaxBodyBytes = 1007;
 inline constexpr std::uint32_t kNoDamageable = std::numeric_limits<std::uint32_t>::max();
 inline constexpr std::uint32_t kMinDamageable = 0;
 inline constexpr std::uint32_t kMaxDamageable = kNoDamageable - 1;
-inline constexpr std::uint32_t kDamageableIndexMask = 0xffffu;  // a damageable's index: its low 16 bits (powerboost.cpp Hooked_Damage, & 0xffff)
+// A damageable's index is its low 16 bits (powerboost.cpp Hooked_Damage, & 0xffff).
+inline constexpr std::uint32_t kDamageableIndexMask = 0xffffu;
 
 // `dr_permille` is a reduction in thousandths, 0 to 999 (ADR section 5; Marker::drPermille in powerboost_rules.h).
 inline constexpr std::uint32_t kMaxPermille = 999;
