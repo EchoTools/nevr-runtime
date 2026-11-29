@@ -411,6 +411,27 @@ TEST(HealPassThroughInstall, ThePinnedPrologueMatchesAndAnyChangedByteRefusesThe
   }
 }
 
+TEST(HealPassThroughInstall, TheFirstDifferenceIsTheFirstChangedByteAndTheWholeLengthWhenNoneChanged) {
+  std::array<std::uint8_t, nevr_combat_overcharge::kHealServerPrologueBytes> live{};
+  std::memcpy(live.data(), nevr_combat_overcharge::kHealServerPrologue.data(), live.size());
+  EXPECT_EQ(bh::FirstPrologueDifference(live.data()), live.size());
+  for (std::size_t i = 0; i < live.size(); ++i) {
+    SCOPED_TRACE(i);
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kFlipMask);
+    EXPECT_EQ(bh::FirstPrologueDifference(live.data()), i);
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kFlipMask);
+  }
+}
+
+TEST(HealPassThroughInstall, TheFirstDifferenceIsTheEarliestOfSeveralChangedBytes) {
+  std::array<std::uint8_t, nevr_combat_overcharge::kHealServerPrologueBytes> live{};
+  std::memcpy(live.data(), nevr_combat_overcharge::kHealServerPrologue.data(), live.size());
+  const std::size_t last = live.size() - 1;
+  live[last] = static_cast<std::uint8_t>(live[last] ^ kFlipMask);
+  live[0] = static_cast<std::uint8_t>(live[0] ^ kFlipMask);
+  EXPECT_EQ(bh::FirstPrologueDifference(live.data()), 0u);
+}
+
 // The install's order (InstallPassThrough, heal_server_entry.h): the pinned bytes are checked before any attach, the target is published into
 // the stock slot before the attach, and a refused attach clears it. The edges are fakes, and each fake keeps its own record.
 namespace install_fake {

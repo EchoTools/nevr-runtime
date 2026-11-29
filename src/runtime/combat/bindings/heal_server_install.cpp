@@ -1,4 +1,5 @@
-// The install of HealServer's pass-through (option B, coordinator decision 07:00). It checks the pinned prologue at the checked game
+// The install of HealServer's pass-through (option B: stock healing keeps running for every heal except POWER BOOST's own markers). It checks
+// the pinned prologue at the checked game
 // address (nevr::ResolveVA_Checked, nevr::ValidatePrologue), then attaches binding_heal_server::HealServerPassThroughEntry through the one
 // hook manager (PatchDetour: HookGuard records the target, and a failed attach is a Warning there). The order is
 // binding_heal_server::InstallPassThrough's. This is the one file of the HealServer binding that includes a Windows header (through the
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #include "core/logging.h"
@@ -26,6 +28,8 @@ namespace {
 // Two hex digits and the NUL of one byte's text.
 constexpr std::size_t kHexTextBytes = 3;
 
+// The install runs under this lock, so a second call from another thread waits, then returns true with nothing written again.
+std::mutex g_installLock;
 bool g_installed = false;
 
 // The bytes as two hex digits each: the expected and the actual prologue of a Rule 6 line.
@@ -39,23 +43,29 @@ std::string Hex(const std::uint8_t* bytes, std::size_t n) {
   return out;
 }
 
-// Rule 6: the target address, the expected prologue and the actual bytes. `at` is nullptr when the VA did not resolve.
+// Rule 6: the resolved address, the pinned VA, the expected prologue, the actual bytes and the first byte that differs. `at` is nullptr
+// when the VA did not resolve.
 void ReportRefusal(void* at) {
-  const std::string expected =
-      Hex(nevr_combat_overcharge::kHealServerPrologue.data(), nevr_combat_overcharge::kHealServerPrologueBytes);
-  const std::string actual = at != nullptr
-                                 ? Hex(static_cast<const std::uint8_t*>(at), nevr_combat_overcharge::kHealServerPrologueBytes)
-                                 : std::string("unresolved");
+  constexpr std::size_t kBytes = nevr_combat_overcharge::kHealServerPrologueBytes;
+  const std::string expected = Hex(nevr_combat_overcharge::kHealServerPrologue.data(), kBytes);
+  std::string actual = "unresolved";
+  std::string firstDifference = "none";
+  if (at != nullptr) {
+    const auto* live = static_cast<const std::uint8_t*>(at);
+    actual = Hex(live, kBytes);
+    firstDifference = std::to_string(binding_heal_server::FirstPrologueDifference(live));
+  }
   Log(EchoVR::LogLevel::Warning,
-      "[NEVR.PATCH] hook failed name=%s va=0x%llX expected=%s actual=%s check=prologue (the HealServer pass-through is not installed; "
-      "the stock HealServer runs)",
-      binding_heal_server::kHealHookName, static_cast<unsigned long long>(nevr_combat_overcharge::kHealServerVa), expected.c_str(),
-      actual.c_str());
+      "[NEVR.PATCH] hook failed name=%s va=%p pin_va=0x%llX expected=%s actual=%s first_diff=%s check=prologue (the HealServer "
+      "pass-through is not installed; the stock HealServer runs)",
+      binding_heal_server::kHealHookName, at, static_cast<unsigned long long>(nevr_combat_overcharge::kHealServerVa), expected.c_str(),
+      actual.c_str(), firstDifference.c_str());
 }
 
 }  // namespace
 
 bool InstallHealServer(std::uintptr_t imageBase) {
+  std::lock_guard<std::mutex> guard(g_installLock);
   if (g_installed) return true;  // one attach per process: a second call is not a mismatch, and nothing is written again
   const bool ok = binding_heal_server::InstallPassThrough(
       [imageBase]() -> void* { return nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kHealServerVa); },

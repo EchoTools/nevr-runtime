@@ -1,6 +1,6 @@
 #pragma once
 // The entry points of the HealServer binding that the install (heal_server_install.cpp) attaches: a pass-through, so that the stock
-// HealServer runs for everything that is not POWER BOOST's (option B, coordinator decision 07:00). This header includes no Windows
+// HealServer runs for every heal except POWER BOOST's own markers, so stock healing keeps running for every player. This header includes no Windows
 // header, so the binding, its native tests and the install can all see it.
 //
 // Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal, which routes the markers
@@ -23,6 +23,15 @@ void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std:
 // The prologue check the install makes before it writes: true when the live bytes at the target are the pinned ones.
 inline bool PrologueMatches(const std::uint8_t* live) {
   return std::memcmp(live, nevr_combat_overcharge::kHealServerPrologue.data(), nevr_combat_overcharge::kHealServerPrologueBytes) == 0;
+}
+
+// The index of the first byte of `live` that differs from the pinned prologue, or kHealServerPrologueBytes when none does. The install's
+// refusal line names it (logging.md Rule 6).
+inline std::size_t FirstPrologueDifference(const std::uint8_t* live) {
+  for (std::size_t i = 0; i < nevr_combat_overcharge::kHealServerPrologueBytes; ++i) {
+    if (live[i] != nevr_combat_overcharge::kHealServerPrologue[i]) return i;
+  }
+  return nevr_combat_overcharge::kHealServerPrologueBytes;
 }
 
 // The install's order (heal_server_install.cpp runs it on PC; the native test runs it on fakes). The pinned bytes are checked before any
@@ -54,7 +63,8 @@ bool InstallPassThrough(Resolve resolve, Matches matches, Attach attach, Refuse 
 namespace binding_heal_server_install {
 
 // Attaches the pass-through at echovr.exe's image base (heal_server_install.cpp). Returns false, with nothing attached, when the pinned
-// bytes do not match or the hook does not attach; a mismatch is reported at Warning there. A second call returns true without writing.
+// bytes do not match or the hook does not attach; a mismatch is reported at Warning there. A second call, from any thread, returns true
+// without writing.
 bool InstallHealServer(std::uintptr_t imageBase);
 
 }  // namespace binding_heal_server_install
