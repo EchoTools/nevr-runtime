@@ -2,8 +2,9 @@
 // (equip_init_targets.h), installed through the runtime's one hook manager (PatchDetour, ADR 0034) after the prologue
 // check, and the detour that runs the rule (equip_init_rules.h, ObserveCall) on each call.
 //
-// Installed by src/runtime/combat/veilnet.cpp's HookClassicSlots, where the combat owner starts (#2876, B1). ADR 0039 gives one
-// game function one owner, so nothing else may install a detour at this address; the overlap check below refuses a second one.
+// Installed by src/runtime/combat/bindings/equip_init.cpp (equip_init_bind::Install), which combat.cpp calls before veilnet::Start
+// (#2876, B1). ADR 0039 gives one game function one owner, so nothing else may install a detour at this address; the overlap check
+// below refuses a second one.
 #pragma once
 
 #include <cstdint>

@@ -158,9 +158,9 @@ bool g_medigun_on_server = false;               // server: [server] medigun (nEV
 bool g_match_control = false;                   // nEVR port: combat.match_control
 bool g_dispatch_hooked = false;                 // nEVR port: HookDispatch succeeded
 bool g_slots_hooked = false;                    // nEVR port: HookClassicSlots succeeded
-// #2876 (B1): combat.equip_init. Wanted: Start was given it on. Bound: the port's binding is installed (HookClassicSlots).
-bool g_equip_init_wanted = false;
-bool g_equip_init_bound = false;
+// #2876 (B1): combat.equip_init is off, or its binding is bound: Start's argument. The binding is installed by combat.cpp
+// (equip_init_bind::Install) before Start, and HookClassicSlots needs this before it installs the slot filter.
+bool g_equip_init_ready = false;
 
 struct Shared {
     volatile LONG tokens;
@@ -2220,18 +2220,14 @@ bool HookClassicSlots() {
         g_real_slot[i] = (setslot_fn)nevr_equipment_refire::OriginalSetter(i);
         if (!g_real_slot[i]) { for (auto &f : g_real_slot) f = nullptr; return false; }
     }
-    // #2876 (B1): the port's binding is the one owner of EquipInit's address (ADR 0039). It checks the pinned prologue, refuses
-    // an overlap, and hands each call's fact to OnEquipInit. combat.equip_init off leaves EquipInit unhooked (ADR 0052
-    // open point 4).
-    if (g_equip_init_wanted) {
-        if (!nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)) {
-            for (auto &f : g_real_slot) f = nullptr;
-            return false;
-        }
-        g_equip_init_bound = true;
+    // #2876 (B1): the EquipInit binding is installed by combat.cpp (equip_init_bind::Install), before Start: its one owner of
+    // EquipInit's address (ADR 0039). The slot filter rides it: with combat.equip_init on and the binding not in place, the
+    // filter is not installed (ADR 0052 open point 4).
+    if (!g_equip_init_ready) {
+        for (auto &f : g_real_slot) f = nullptr;
+        return false;
     }
     if (!nevr_equipment_refire::SetSlotFilter(&FilterSlot)) {
-        g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();
         for (auto &f : g_real_slot) f = nullptr;
         return false;
     }
@@ -2740,8 +2736,8 @@ void Uninstall() {
         nevr_equipment_refire::SetSlotFilter(nullptr);   // nEVR port
     }
     DetourTransactionCommit();
-    // #2876 (B1): the port's binding is EquipInit's one owner (ADR 0039); it is removed once the transaction has committed.
-    g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();   // still bound when the detour could not be retired
+    // #2876 (B1): the EquipInit binding is not removed here. combat.cpp takes it back when the slot filter is not installed; veilnet::Stop
+    // has no caller, so nothing takes it back at teardown (ADR 0039).
     g_real_dispatch = nullptr; g_real_dce = nullptr; g_real_dce_inner = g_real_dce_inner2 = nullptr;
     g_real_setalpha = nullptr; g_real_settext = nullptr;
     g_real_apply_item = g_real_load_apply = nullptr;
@@ -2765,6 +2761,14 @@ void Uninstall() {
 }
 
 } // namespace
+
+// The EquipInit binding's sink (bindings/equip_init.cpp hands each call's fact here): OnEquipInit, the observer that reads the tac mod.
+void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {
+    // The binding goes in before Install sets g_base and g_page (combat.cpp installs it first): a call in that window has no
+    // EC page to read, so it is not observed. The detour used to go in only after both were set, so such a call was never observed.
+    if (!g_base || !g_page) return;
+    OnEquipInit(fact);
+}
 
 // The local player's equipment component and index, for the scenario's tac-mod selection op (runtime/scenario/tac_mod_select.cpp,
 // #2875). The component is 0 until EquipInit has run for this player (OnEquipInit sets it), and 0 again when the record is not
@@ -2833,11 +2837,11 @@ int __cdecl VeilNet_MedigunAllowed() {
 }
 
 // nEVR port: the plugin's exports and DllMain are replaced by these, which runtime/combat/combat.cpp calls. The server's
-// MEDIGUN answer is combat.medigun, not PowerBoost.ini [server] medigun; the clean exit is installed only when
-// combat.clean_exit is on (its default, as Cat installed it on every start).
-bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init) {
+// MEDIGUN answer is combat.medigun, not PowerBoost.ini [server] medigun.
+// `equip_init_ready`: combat.equip_init is off, or its binding (equip_init_bind::Install) is bound before this call.
+bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init_ready) {
     g_match_control = match_control;
-    g_equip_init_wanted = equip_init;
+    g_equip_init_ready = equip_init_ready;
     g_medigun_on_server = medigun_server;
     return Install(is_server);
 }
@@ -2846,7 +2850,9 @@ bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_i
 bool Started() { return g_hooked; }
 
 bool MatchControlStarted() { return g_hooked && g_match_control && g_dispatch_hooked && g_slots_hooked; }
-bool EquipInitBound() { return g_equip_init_bound; }
+// The slot filter (LOADOUTS, HookClassicSlots) is in place. It is separate from MatchControlStarted, which also needs the event
+// dispatch hooks: combat.cpp keeps the EquipInit binding while the filter rides it.
+bool SlotFilterInstalled() { return g_slots_hooked; }
 
 bool EventDispatchHooked() { return g_dispatch_hooked; }
 

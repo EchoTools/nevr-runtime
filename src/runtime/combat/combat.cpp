@@ -185,7 +185,14 @@ void Install(std::uintptr_t gameBase, bool isServer) {
 
     const bool veilWanted = at(Group::kVeil).on && cells;
     const bool match = at(Group::kMatchControl).on && veilWanted;
-    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on, at(Group::kEquipInit).on);
+    // #2876 (B1): the EquipInit binding rides the match control: installed before the combat net starts, so the slot filter
+    // that Start installs sees it bound. The observer and the slot filter are on together or not at all: when the filter is not
+    // installed (refused, or the combat net did not start), the binding is taken back. A dispatch hook that failed leaves the
+    // filter in place, so the binding stays, as it did before the move.
+    const bool equipWanted = at(Group::kEquipInit).on && match;
+    const bool equipReady = !equipWanted || equip_init_bind::Install(gameBase);
+    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on, equipReady);
+    if (equipWanted && !veilnet::SlotFilterInstalled() && equip_init_bind::Bound()) equip_init_bind::Remove();
     // The script guards read the tac mod VeilNet records from the player's profile update (equip_cell.h): with VeilNet off
     // nothing records it, so no guard would ever act.
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
@@ -211,7 +218,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
                                                : "slot_setter_filter_not_installed");
   // #2876 (B1): the binding rides the match control's start; with combat.equip_init off nothing is installed and the stock
   // EquipInit runs.
-  LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), veilnet::EquipInitBound(),
+  LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), equip_init_bind::Bound(),
            !veil                          ? "veilnet_not_started"
            : !at(Group::kMatchControl).on ? "needs_combat.match_control"
                                           : "binding_not_installed (see the lines above)");

@@ -100,7 +100,8 @@ bool Remove() {
   g_sink.store(nullptr, std::memory_order_release);
   // The game's bytes are back: a call that reads g_real after this store reaches the game's own function, never a freed
   // trampoline through a null pointer. (A thread already inside Detour before PatchRetire freed the trampoline is not covered:
-  // Remove runs only from veilnet's Uninstall, and nothing in the tree calls Uninstall while the game runs.)
+  // Remove runs only from equip_init_bind::Remove, which combat.cpp calls when the combat net does not start, and nothing in
+  // the tree calls veilnet's Uninstall while the game runs.)
   g_real = reinterpret_cast<EquipInitFn>(g_target);
   g_target = nullptr;
   ReleaseSRWLockExclusive(&g_lock);

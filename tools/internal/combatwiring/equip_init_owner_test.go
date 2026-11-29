@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// #2876 (B1): one owner of the game's EquipInit at 0xCF5E60 (ADR 0039). The port's binding (src/combat/equipment/equip_init.cpp)
-// is the one detour on that address, installed where the combat owner starts (veilnet.cpp's HookClassicSlots). Each check names
-// one way a second owner could be installed beside it; each fails while veilnet's own detour is still in place.
+// #2876 (B1): one owner of the game's EquipInit at 0xCF5E60 (ADR 0039). The port's binding (src/combat/equipment/equip_init.cpp,
+// installed by src/runtime/combat/bindings/equip_init.cpp) is the one detour on that address, installed where the combat owner
+// starts (combat.cpp's Install, before veilnet::Start). Each check names one way a second owner could be installed beside it.
 
 // equipInitVeilnetNames are the identifiers only veilnet's detour of EquipInit uses. Any one of them in veilnet's code means the
 // detour is still installed.
@@ -25,10 +25,14 @@ func TestEquipInitHasNoVeilnetDetour(t *testing.T) {
 	}
 }
 
-func TestEquipInitIsInstalledOnceFromVeilnetsStart(t *testing.T) {
+// The binding goes in once, in its own file; veilnet's code never installs it.
+func TestEquipInitIsInstalledOnceByItsBinding(t *testing.T) {
 	t.Parallel()
-	if n := strings.Count(code(t, veilnet), "equip_init::Install("); n != 1 {
-		t.Errorf("veilnet.cpp calls equip_init::Install %d times, want 1 (HookClassicSlots, where the combat owner starts)", n)
+	if n := strings.Count(code(t, equipInitBinding), "equip_init::Install("); n != 1 {
+		t.Errorf("%s calls equip_init::Install %d times, want 1 (equip_init_bind::Install, the one place the binding goes in)", equipInitBinding, n)
+	}
+	if n := strings.Count(code(t, veilnet), "equip_init::Install("); n != 0 {
+		t.Errorf("veilnet.cpp calls equip_init::Install %d times, want 0: combat.cpp installs the binding before veilnet::Start", n)
 	}
 }
 
@@ -66,43 +70,58 @@ func TestEquipInitAddressHasNoOtherPCWriter(t *testing.T) {
 	}
 }
 
-// The binding is installed before the slot filter that rides it, and the filter's failure takes the binding back down: the
-// observer and the filter are on together or not at all.
-func TestTheBindingIsInstalledBeforeTheFilterAndRemovedWithIt(t *testing.T) {
+// The binding is installed before the combat net starts (its slot filter rides it), and is taken back down when the slot filter
+// is not installed: the observer and the filter are on together or not at all. A dispatch hook that failed leaves the filter
+// in place, so the binding stays (the filter installs without the dispatch hooks; MatchControlStarted is the wrong test for this).
+func TestTheBindingIsInstalledBeforeTheStartAndRemovedWhenItFails(t *testing.T) {
 	t.Parallel()
+	ordered(t, "combat Install", body(t, code(t, equipInitCombatCpp), "void Install(std::uintptr_t gameBase, bool isServer) {"),
+		"equip_init_bind::Install(gameBase)",
+		"veilnet::Start(isServer, match, at(Group::kMedigun).on, equipReady)",
+		"!veilnet::SlotFilterInstalled() && equip_init_bind::Bound()",
+		"equip_init_bind::Remove()")
+	if !strings.Contains(code(t, veilnet), "bool SlotFilterInstalled() { return g_slots_hooked; }") {
+		t.Errorf("veilnet.cpp does not define SlotFilterInstalled as the slot filter's state: combat.cpp would take the binding back on the wrong state")
+	}
 	ordered(t, "HookClassicSlots", body(t, code(t, veilnet), "bool HookClassicSlots() {"),
 		"for (int i = 0; i < 3; ++i) {",
-		"nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)",
-		"nevr_equipment_refire::SetSlotFilter(&FilterSlot)",
-		"g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();")
+		"if (!g_equip_init_ready) {",
+		"nevr_equipment_refire::SetSlotFilter(&FilterSlot)")
 }
 
 // combat.equip_init is the one variable between the stock run and the feature run (ADR 0052 open point 4): the binding is
-// installed only when Start was given the key on, and the combat owner passes the key from its settings.
+// installed only when the match control is on and the key is on, and the combat owner passes the key from its settings.
 func TestTheBindingIsInstalledOnlyWhenItsKeyIsOn(t *testing.T) {
 	t.Parallel()
-	src := code(t, veilnet)
-	ordered(t, "HookClassicSlots", body(t, src, "bool HookClassicSlots() {"),
-		"if (g_equip_init_wanted) {",
-		"nevr_combat_equipment::equip_init::Install(reinterpret_cast<std::uintptr_t>(g_base), &OnEquipInit)",
-		"g_equip_init_bound = true;")
-	if !strings.Contains(body(t, src, "bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init) {"),
-		"g_equip_init_wanted = equip_init;") {
-		t.Errorf("veilnet::Start does not record combat.equip_init: the binding would never follow the key")
+	src := code(t, equipInitCombatCpp)
+	ordered(t, "combat Install", body(t, src, "void Install(std::uintptr_t gameBase, bool isServer) {"),
+		"const bool equipWanted = at(Group::kEquipInit).on && match;",
+		"equip_init_bind::Install(gameBase)")
+	if !strings.Contains(body(t, code(t, veilnet), "bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init_ready) {"),
+		"g_equip_init_ready = equip_init_ready;") {
+		t.Errorf("veilnet::Start does not record that the binding is ready: a refused binding would not refuse the slot filter")
 	}
-	if src := code(t, equipInitCombatCpp); !strings.Contains(src, "veilnet::Start(isServer, match, at(Group::kMedigun).on, at(Group::kEquipInit).on)") {
-		t.Errorf("combat.cpp does not pass combat.equip_init to veilnet::Start: the binding would not follow the key")
+}
+
+// veilnet never takes the binding down: its owner, combat.cpp, removes it when the combat net does not start.
+func TestVeilnetNeverRemovesTheBinding(t *testing.T) {
+	t.Parallel()
+	if strings.Contains(code(t, veilnet), "equip_init::Remove(") {
+		t.Errorf("veilnet.cpp calls equip_init::Remove: the binding is removed by its owner in combat.cpp (equip_init_bind::Remove)")
 	}
+}
+
+// The binding goes in before veilnet's Install sets the EC page, so the observer reads nothing until the page is set: a call in
+// that window is not observed (before the move, the detour did not exist in that window).
+func TestTheObserverWaitsForTheEdgeState(t *testing.T) {
+	t.Parallel()
+	ordered(t, "EquipInitObserved", body(t, code(t, veilnet), "void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {"),
+		"if (!g_base || !g_page) return;",
+		"OnEquipInit(fact);")
 }
 
 // The combat owner that starts veilnet (its settings and its feature lines).
 const equipInitCombatCpp = "src/runtime/combat/combat.cpp"
 
-// Teardown takes the filter off, commits the veilnet transaction, and only then removes the binding.
-func TestUninstallRemovesTheBindingAfterTheTransactionCommits(t *testing.T) {
-	t.Parallel()
-	ordered(t, "Uninstall", body(t, code(t, veilnet), "void Uninstall() {"),
-		"nevr_equipment_refire::SetSlotFilter(nullptr);",
-		"DetourTransactionCommit();",
-		"\n    g_equip_init_bound = !nevr_combat_equipment::equip_init::Remove();")
-}
+// The one file that installs the binding (the PC edge of the observer).
+const equipInitBinding = "src/runtime/combat/bindings/equip_init.cpp"
