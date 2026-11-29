@@ -1202,8 +1202,8 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _worktree-inputs 
     #!/usr/bin/env bash
     set -euo pipefail
     names=("$@")
-    if [[ ${#names[@]} -eq 0 && -z "${GTEST_FILTER:-}" && "${NEVR_SUITE_RECIPE:-}" != test-auth-unit ]]; then
-        exec build/go-tools/suite-run -recipe test-auth-unit -- just preset={{ preset }} test-auth-unit
+    if [[ -z "${GTEST_FILTER:-}" && "${NEVR_SUITE_RECIPE:-}" != test-auth-unit ]]; then
+        exec build/go-tools/suite-run -recipe test-auth-unit -- just preset={{ preset }} test-auth-unit "${names[@]}"
     fi
     unset VCPKG_ROOT
     # Every wine below runs in one prefix with a z: drive, decided in tools/lib/wine_prefix.sh (a WINEPREFIX of the caller wins,
