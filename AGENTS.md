@@ -139,7 +139,7 @@ After "How an agent works here", these come before every other rule in this file
      person whose code, patch, research or findings it draws on, with their GitHub noreply address,
      `<id>+<login>@users.noreply.github.com` (`gh api users/<login>` gives the id). The code says it too, at the file's
      top or the function, in the form the tree uses: `Ported from <login>'s <file or function> (<commit or URL>)`
-     (`src/runtime/combat/loc_script.h`: "Ported from he_is_the_cat's fix_loc_fx.py (read as text at 82ad7ba)"). No
+     (`src/combat/loc/loc_script_rules.h`: "Ported from he_is_the_cat's fix_loc_fx.py (read as text at 82ad7ba)"). No
      comment credits the repository's owner: the licence does that.
   3. **A person's code taken verbatim.** Brought in untouched (`git cherry-pick` or `git am` of their commit), it keeps
      their authorship: the author and date are theirs. Once anything is squashed onto it (a better description, a code
