@@ -1,4 +1,4 @@
-// CR15NetDamageableCS::ProcessDamageServer. Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54), the Hooked_Damage hook this body sits behind. The body is the game's ProcessDamageServer, checked against the binary, not his code.
+// CR15NetDamageableCS::ProcessDamageServer. Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Damage, which this body sits behind. The body is the game's ProcessDamageServer, checked against the binary.
 // Quest libr15.so VA 0x2239c1c (ELF vaddr 0x2139c1c); PC echovr.exe VA 0x140d29770 (RVA 0xd29770).
 // Proven by bulkworker 1+27d7e9c986a3-dirty check-source -reference libr15.so on 2026-11-23: equivalence check ACCEPT (masked 0.974, strict 0.924; 540 vs 540 instructions); loop L1 proved by cut-point induction.
 // Names, types and the field layout of the events come from the game's PC debug info (r15.pdb, GUID

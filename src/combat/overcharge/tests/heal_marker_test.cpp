@@ -2,7 +2,8 @@
 // detour in front of the heal body (runtime/combat/bindings/heal_server.cpp). The binding is included whole, so the detour is compiled
 // from the same source the PC build compiles. Native: no Windows header and no Wine.
 //
-// A marker never reaches the body, so the marker cases pass the detour a null object: the route never touches it. The pass-through of a
+// A marker never reaches the body, so the marker cases pass the detour no object or a stand-in one (g_selfObject, whose address a use
+// records); the route reads no other field of `self`. The pass-through of a
 // non-marker to the body needs a full object and is covered by heal_server_binding_test (Wine). Every fake writes its arguments and its
 // calls into the one record below, and each case reads its own fields.
 
@@ -203,7 +204,7 @@ TEST(HealMarkerRoute, AMalformedUseIsDeclinedOnEitherRole) {
   for (const bool server : {false, true}) {
     const oc::HealDecision d = oc::DecideHeal(kDeclinedUse, kDamageable, server);
     EXPECT_EQ(d.route, oc::HealRoute::kDeclined) << "server " << server;
-    EXPECT_FALSE(d.rez);
+    EXPECT_FALSE(d.rez) << "server " << server;
     const oc::HealDecision rez = oc::DecideHeal(kDeclinedRezUse, kDamageable, server);
     EXPECT_EQ(rez.route, oc::HealRoute::kDeclined) << "server " << server;
     EXPECT_TRUE(rez.rez) << "server " << server;

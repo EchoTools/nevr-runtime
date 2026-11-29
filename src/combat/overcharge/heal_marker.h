@@ -80,7 +80,8 @@ inline void RecordClientUse(ClientUse& s, const OverchargeUse& use, std::uint64_
 
 inline constexpr std::uint32_t kDeclinedEachLines = 32;                // the first declines, each with its own line
 inline constexpr std::uint32_t kDeclinedFirstRest = kDeclinedEachLines + 1;  // the line that says the later ones are counted, not logged
-inline constexpr std::uint64_t kDeclinedQuietSeconds = 10;             // no decline this long writes the count; summaries are this far apart
+// No decline this long writes the count; summaries are this far apart.
+inline constexpr std::uint64_t kDeclinedQuietSeconds = 10;
 inline constexpr std::uint64_t kDeclinedQuietMs = kDeclinedQuietSeconds * kMsPerSecond;
 
 enum class DeclinedLine : std::uint8_t {

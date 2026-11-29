@@ -1,4 +1,4 @@
-// ApplyDamageAndNotify  (echovr.exe, VA 0x140CC10B0, 96 bytes: .pdata row 0x140CC10B0..0x140CC1110). Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54), the Hooked_Apply hook this body sits behind. The body is the game's ApplyDamageAndNotify, reconstructed from the binary, not his code.
+// ApplyDamageAndNotify  (echovr.exe, VA 0x140CC10B0, 96 bytes: .pdata row 0x140CC10B0..0x140CC1110). Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Apply, which this body sits behind. The body is the game's ApplyDamageAndNotify, reconstructed from the binary.
 // sha256 of the file read: b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043
 // Status: unproven, J543/J608. Not checked against the original by any checker or emulator.
 // Names are inferred from the code; no PDB exists for this module.
