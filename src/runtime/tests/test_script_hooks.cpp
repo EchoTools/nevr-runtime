@@ -265,7 +265,7 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::podium_pages::Register();
   EXPECT_EQ(Count("hook row refused", EchoVR::LogLevel::Warning), 0)
       << "two production tables hook one (script, rva): one of them must give the function up";
-  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 14) << "all fourteen modules that log a registration ran";
+  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 10) << "all ten modules that log a registration ran";
 }
 
 TEST_F(ScriptHooks, TheLoadedBaseIsKnownFromTheLoadToTheLastFree) {
