@@ -1,5 +1,5 @@
 // The PC binding of HealServer (echovr.exe VA 0x140CECC40, RVA 0xCECC40; docs/adr/0050-combat-message-schema.md section 10;
-// ADR 0051 rule 3). Inert: nothing in the tree installs this binding, and the cutover seam is the one that will.
+// docs/adr/0038-hot-path-rule.md, the wrapper form). Inert: nothing in the tree installs this binding, and the cutover seam is the one that will.
 //
 // The body is src/combat/overcharge/heal_server.cpp, kept byte for byte. This file includes it inside a namespace of its own,
 // defines the calls the body makes on PC (each forwards to a PC function set in g_pc by the cutover seam, and does nothing while
@@ -13,7 +13,8 @@
 // this seam, and the value of g_InvalidHandle (PC 0x141FFCEA0) was not read from the binary (kInvalidHandleValue below).
 //
 // Second owner, not decided here: PowerBoost hooks the same VA (src/runtime/combat/powerboost.cpp:107, :2659, Real_Heal). The
-// detour below replaces HealServer and never calls the original, so the cutover seam must settle which owner installs (ADR 0039).
+// pass-through below routes the markers and calls the stock HealServer for every other amount, so this binding and PowerBoost's
+// Real_Heal hook must not both install: the cutover seam must settle which owner installs (ADR 0039).
 //
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10).
 #include <cstddef>

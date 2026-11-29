@@ -25,4 +25,36 @@ inline bool PrologueMatches(const std::uint8_t* live) {
   return std::memcmp(live, nevr_combat_overcharge::kHealServerPrologue.data(), nevr_combat_overcharge::kHealServerPrologueBytes) == 0;
 }
 
+// The install's order (heal_server_install.cpp runs it on PC; the native test runs it on fakes). The pinned bytes are checked before any
+// attach. The target is published into g_stock_heal before the hook is attached, because a detour can run on another thread as soon as
+// the hook is enabled, and it calls g_stock_heal for every amount that is not a marker. A refused attach clears the slot again.
+//   resolve()            the game's address for the pinned VA, or nullptr when it does not resolve
+//   matches(target)      true when the live bytes at target are the pinned prologue
+//   attach(slot, name)   installs the pass-through through the hook manager: *slot holds the target on entry and the trampoline on success
+//   refuse(target)       reports a prologue mismatch or an unresolved target (target is nullptr when it does not resolve)
+inline constexpr const char* kHealHookName = "HealServer pass-through";
+
+template <typename Resolve, typename Matches, typename Attach, typename Refuse>
+bool InstallPassThrough(Resolve resolve, Matches matches, Attach attach, Refuse refuse) {
+  void* const target = resolve();
+  if (target == nullptr || !matches(target)) {
+    refuse(target);
+    return false;
+  }
+  g_stock_heal = reinterpret_cast<StockHealFn>(target);
+  if (!attach(&g_stock_heal, kHealHookName)) {
+    g_stock_heal = nullptr;
+    return false;
+  }
+  return true;
+}
+
 }  // namespace binding_heal_server
+
+namespace binding_heal_server_install {
+
+// Attaches the pass-through at echovr.exe's image base (heal_server_install.cpp). Returns false, with nothing attached, when the pinned
+// bytes do not match or the hook does not attach; a mismatch is reported at Warning there. A second call returns true without writing.
+bool InstallHealServer(std::uintptr_t imageBase);
+
+}  // namespace binding_heal_server_install

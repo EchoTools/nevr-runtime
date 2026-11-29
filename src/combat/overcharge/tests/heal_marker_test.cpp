@@ -411,6 +411,90 @@ TEST(HealPassThroughInstall, ThePinnedPrologueMatchesAndAnyChangedByteRefusesThe
   }
 }
 
+// The install's order (InstallPassThrough, heal_server_entry.h): the pinned bytes are checked before any attach, the target is published into
+// the stock slot before the attach, and a refused attach clears it. The edges are fakes, and each fake keeps its own record.
+namespace install_fake {
+
+void FakeStock(void* /*self*/, std::uint32_t /*index*/, float /*amount*/, std::uint64_t /*a4*/, std::uint64_t /*a5*/) {}
+
+struct Edges {
+  std::array<std::uint8_t, nevr_combat_overcharge::kHealServerPrologueBytes> image{};
+  bool attachResult = true;
+  int attachCalls = 0;
+  int refuseCalls = 0;
+  std::uintptr_t slotValueAtAttach = 0;
+  std::uintptr_t refusedTarget = 0;
+};
+
+Edges Pinned() {
+  Edges e;
+  std::memcpy(e.image.data(), nevr_combat_overcharge::kHealServerPrologue.data(), e.image.size());
+  return e;
+}
+
+}  // namespace install_fake
+
+bool InstallWith(install_fake::Edges& e, void* resolved) {
+  return bh::InstallPassThrough(
+      [resolved]() -> void* { return resolved; },
+      [](void* at) -> bool { return bh::PrologueMatches(static_cast<const std::uint8_t*>(at)); },
+      [&e](bh::StockHealFn* slot, const char* /*name*/) -> bool {
+        ++e.attachCalls;
+        e.slotValueAtAttach = reinterpret_cast<std::uintptr_t>(*slot);
+        if (!e.attachResult) return false;
+        *slot = &install_fake::FakeStock;
+        return true;
+      },
+      [&e](void* at) {
+        ++e.refuseCalls;
+        e.refusedTarget = reinterpret_cast<std::uintptr_t>(at);
+      });
+}
+
+TEST(HealPassThroughInstall, AMismatchedPrologueRefusesBeforeAnyAttachAndLeavesTheTargetAlone) {
+  for (std::size_t i = 0; i < nevr_combat_overcharge::kHealServerPrologueBytes; ++i) {
+    SCOPED_TRACE(i);
+    install_fake::Edges e = install_fake::Pinned();
+    e.image[i] = static_cast<std::uint8_t>(e.image[i] ^ kFlipMask);
+    bh::g_stock_heal = nullptr;
+    EXPECT_FALSE(InstallWith(e, e.image.data()));
+    EXPECT_EQ(e.attachCalls, 0);
+    EXPECT_EQ(e.refuseCalls, 1);
+    EXPECT_EQ(e.refusedTarget, reinterpret_cast<std::uintptr_t>(e.image.data()));
+    EXPECT_TRUE(bh::g_stock_heal == nullptr);
+  }
+}
+
+TEST(HealPassThroughInstall, ThePinnedPrologueIsPublishedBeforeTheAttachAndTheTrampolineIsKept) {
+  bh::g_stock_heal = nullptr;
+  install_fake::Edges e = install_fake::Pinned();
+  EXPECT_TRUE(InstallWith(e, e.image.data()));
+  EXPECT_EQ(e.attachCalls, 1);
+  EXPECT_EQ(e.refuseCalls, 0);
+  EXPECT_EQ(e.slotValueAtAttach, reinterpret_cast<std::uintptr_t>(e.image.data()));
+  EXPECT_TRUE(bh::g_stock_heal == &install_fake::FakeStock);
+}
+
+TEST(HealPassThroughInstall, ARefusedAttachClearsTheSlotAndInstallsNothing) {
+  bh::g_stock_heal = nullptr;
+  install_fake::Edges e = install_fake::Pinned();
+  e.attachResult = false;
+  EXPECT_FALSE(InstallWith(e, e.image.data()));
+  EXPECT_EQ(e.attachCalls, 1);
+  EXPECT_EQ(e.refuseCalls, 0);
+  EXPECT_TRUE(bh::g_stock_heal == nullptr);
+}
+
+TEST(HealPassThroughInstall, AnUnresolvedTargetRefusesWithNothingAttached) {
+  bh::g_stock_heal = nullptr;
+  install_fake::Edges e = install_fake::Pinned();
+  EXPECT_FALSE(InstallWith(e, nullptr));
+  EXPECT_EQ(e.attachCalls, 0);
+  EXPECT_EQ(e.refuseCalls, 1);
+  EXPECT_EQ(e.refusedTarget, 0u);
+  EXPECT_TRUE(bh::g_stock_heal == nullptr);
+}
+
 TEST(HealPassThrough, APlainAmountGoesToTheStockFunctionWithItsArgumentsUnchanged) {
   Reset();
   bh::HealServerPassThroughEntry(&g_selfObject, kIndexWithHighBits, kHealAmount, kHealerArg, kStackArg);
