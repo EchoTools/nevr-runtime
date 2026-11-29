@@ -50,6 +50,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,6 +61,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -195,11 +197,13 @@ type change struct {
 	fromBase              bool
 }
 
-// step is one call of the run: one test id, or the batch of every gtest id, which one call of test-auth-unit runs.
+// step is one call of the run: one test id, or the batch of every gtest id, which one call of test-auth-unit runs, or
+// the batch of every pytest id, which one call of tools/run_tool_tests.py runs (the files it names, one JUnit record each).
 type step struct {
-	ids   []string
-	argv  []string
-	batch bool
+	ids    []string
+	argv   []string
+	batch  bool
+	pytest bool
 }
 
 // outcome is the exit of one test id, and the note the run gives it when it has no result of its own.
@@ -771,6 +775,8 @@ func (r *runner) plan(m *testmap.Map, ids []string) ([]step, error) {
 	var batch step
 	var prefix, names []string
 	batchAt := -1
+	var pyPrefix, pyNames, pyIDs []string
+	pyAt := -1
 	for _, id := range ids {
 		argv, err := m.Command(id, r.preset)
 		if err != nil {
@@ -782,6 +788,19 @@ func (r *runner) plan(m *testmap.Map, ids []string) ([]step, error) {
 		kind, _, _ := strings.Cut(id, ":")
 		if kind == testmap.KindGo {
 			argv = r.withGoCeiling(argv, strings.TrimPrefix(id, testmap.KindGo+":"))
+		}
+		if kind == testmap.KindPytest {
+			p := argv[:len(argv)-1]
+			if pyAt < 0 {
+				pyAt = len(steps)
+				steps = append(steps, step{})
+				pyPrefix = append([]string(nil), p...)
+			} else if !sameStrings(p, pyPrefix) {
+				return nil, fmt.Errorf("pytest test %s runs as %v, not as the other pytest tests' %v", id, argv, pyPrefix)
+			}
+			pyNames = append(pyNames, argv[len(argv)-1])
+			pyIDs = append(pyIDs, id)
+			continue
 		}
 		if kind != testmap.KindGTest {
 			steps = append(steps, step{ids: []string{id}, argv: argv})
@@ -803,6 +822,9 @@ func (r *runner) plan(m *testmap.Map, ids []string) ([]step, error) {
 		batch.batch = true
 		steps[batchAt] = batch
 	}
+	if pyAt >= 0 {
+		steps[pyAt] = step{ids: pyIDs, argv: append(append([]string(nil), pyPrefix...), pyNames...), batch: true, pytest: true}
+	}
 	return steps, nil
 }
 
@@ -823,7 +845,11 @@ func (r *runner) runSteps(steps []step, results string) int {
 		}
 		var outs []outcome
 		if st.batch {
-			outs = r.runBatch(st, results, childEnv)
+			if st.pytest {
+				outs = r.runPytest(st, childEnv)
+			} else {
+				outs = r.runBatch(st, results, childEnv)
+			}
 		} else {
 			outs = []outcome{r.runOne(st, childEnv)}
 		}
@@ -952,6 +978,11 @@ func (r *runner) childEnv() []string {
 
 // start runs argv in the checkout and returns its exit code; a program that cannot be started is 127, as a shell has it.
 func (r *runner) start(argv []string, env []string) int {
+	return r.startTo(argv, env, r.stdout)
+}
+
+// startTo runs argv as start does, with its standard output written to stdout (the pytest batch reads the XML path from it).
+func (r *runner) startTo(argv []string, env []string, stdout io.Writer) int {
 	prog, err := findProgram(argv[0], lookup(env)("PATH"))
 	if err != nil {
 		fmt.Fprintf(r.stderr, "%s: cannot start %s: %v\n", tool, argv[0], err)
@@ -960,7 +991,7 @@ func (r *runner) start(argv []string, env []string) int {
 	cmd := exec.Command(prog, argv[1:]...)
 	cmd.Args[0] = argv[0]
 	cmd.Dir, cmd.Env = r.repo, env
-	cmd.Stdout, cmd.Stderr = r.stdout, r.stderr
+	cmd.Stdout, cmd.Stderr = stdout, r.stderr
 	err = cmd.Run()
 	var exitErr *exec.ExitError
 	switch {
@@ -976,6 +1007,115 @@ func (r *runner) start(argv []string, env []string) int {
 		fmt.Fprintf(r.stderr, "%s: cannot start %s: %v\n", tool, argv[0], err)
 		return exitNotStarted
 	}
+}
+
+// pytestXML is the line run_tool_tests.py prints with the path of the JUnit XML it wrote for the run.
+var pytestXML = regexp.MustCompile(`generated xml file: (\S+)`)
+
+// junitNode is one element of a JUnit XML; Children are the elements it holds, Failure and Error are set when it has one.
+type junitNode struct {
+	XMLName   xml.Name
+	Classname string      `xml:"classname,attr"`
+	Time      string      `xml:"time,attr"`
+	Failure   *struct{}   `xml:"failure"`
+	Error     *struct{}   `xml:"error"`
+	Children  []junitNode `xml:",any"`
+}
+
+// junitResult is one planned file's result read from the JUnit XML.
+type junitResult struct {
+	tests   int
+	failed  bool
+	seconds float64
+}
+
+// junitCases appends every testcase element under n, in document order.
+func junitCases(n junitNode, out *[]junitNode) {
+	if n.XMLName.Local == "testcase" {
+		*out = append(*out, n)
+	}
+	for _, c := range n.Children {
+		junitCases(c, out)
+	}
+}
+
+// junitResults gives each name the testcases of the file it names. A testcase belongs to a name when one dot-separated
+// part of its classname is that name: pytest names the class by the dotted module path, then the class.
+func junitResults(data []byte, names []string) (map[string]junitResult, error) {
+	var doc junitNode
+	if err := xml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	var cases []junitNode
+	junitCases(doc, &cases)
+	res := map[string]junitResult{}
+	for _, c := range cases {
+		parts := strings.Split(c.Classname, ".")
+		for _, name := range names {
+			if !slices.Contains(parts, name) {
+				continue
+			}
+			r := res[name]
+			r.tests++
+			r.failed = r.failed || c.Failure != nil || c.Error != nil
+			if t, err := strconv.ParseFloat(c.Time, 64); err == nil {
+				r.seconds += t
+			}
+			res[name] = r
+		}
+	}
+	return res, nil
+}
+
+// runPytest runs the pytest batch as one call of run_tool_tests.py, then gives each planned file its own record from the
+// JUnit XML that call wrote: its result and its time. A file the XML does not show keeps the call's exit code, with a note.
+func (r *runner) runPytest(st step, env []string) []outcome {
+	r.say("run %s: %s", strings.Join(st.ids, " "), strings.Join(st.argv, " "))
+	var stdout bytes.Buffer
+	started := time.Now()
+	code := r.startTo(st.argv, env, io.MultiWriter(r.stdout, &stdout))
+	ms := time.Since(started).Milliseconds()
+	names := make([]string, 0, len(st.ids))
+	for _, id := range st.ids {
+		_, name, _ := strings.Cut(id, ":")
+		names = append(names, name)
+	}
+	var results map[string]junitResult
+	note := ""
+	if m := pytestXML.FindStringSubmatch(stdout.String()); m == nil {
+		note = "no JUnit XML path in the output of the call"
+	} else if data, err := os.ReadFile(m[1]); err != nil {
+		note = fmt.Sprintf("JUnit XML unreadable: %v", err)
+	} else if results, err = junitResults(data, names); err != nil {
+		note = fmt.Sprintf("JUnit XML unparsable: %v", err)
+	}
+	outs := make([]outcome, 0, len(st.ids))
+	for _, id := range st.ids {
+		_, name, _ := strings.Cut(id, ":")
+		o := outcome{id: id, code: code}
+		idMs := ms
+		if note != "" {
+			o.note = note
+		} else if res, ok := results[name]; ok {
+			idMs = int64(res.seconds * 1000)
+			o.code = 0
+			if res.failed {
+				o.code = exitFailed
+			}
+		} else {
+			o.note = "no testcase for this file in the JUnit XML"
+		}
+		args := []any{"test", id, "argv", st.argv, "exit", o.code, "ms", idMs}
+		line := fmt.Sprintf("%s exit %d", id, o.code)
+		if o.note != "" {
+			args = append(args, "note", o.note)
+			line += " " + o.note
+		}
+		r.log.Info("test_end", args...)
+		r.say("%s", line)
+		outs = append(outs, o)
+	}
+	return outs
 }
 
 // findProgram resolves name on path (the tests' PATH, not this process's), as a shell does.

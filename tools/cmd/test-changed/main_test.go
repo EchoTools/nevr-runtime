@@ -829,8 +829,7 @@ func TestTheHeavyFlagRunsTheHeavyTestsToo(t *testing.T) {
 		"just test-auth-unit test_h",
 		"just test-android",
 		"just test-quest-foo",
-		"python3 tools/run_tool_tests.py tools/tests/test_fast.py",
-		"python3 tools/run_tool_tests.py tools/tests/test_launch_client.py",
+		"python3 tools/run_tool_tests.py tools/tests/test_fast.py tools/tests/test_launch_client.py",
 	}
 	if got := f.calls(); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls = %q\nwant %q", got, want)
@@ -1647,5 +1646,21 @@ func TestAMappedPathAlsoRunsWhatDiscoveryAddsForIt(t *testing.T) {
 		if !strings.Contains(calls, want) {
 			t.Errorf("the run does not include %s:\n%s", want, calls)
 		}
+	}
+}
+
+func TestPytestFilesOfOneCallGetTheirOwnJUnitResult(t *testing.T) {
+	t.Parallel()
+	data := []byte(`<testsuites><testsuite name="pytest"><testcase classname="tools.tests.test_a" name="test_one" time="0.5"/><testcase classname="tools.tests.test_b.TestCls" name="test_two" time="0.25"><failure message="boom"/></testcase></testsuite></testsuites>`)
+	got, err := junitResults(data, []string{"test_a", "test_b", "test_c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]junitResult{
+		"test_a": {tests: 1, seconds: 0.5},
+		"test_b": {tests: 1, failed: true, seconds: 0.25},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("results = %+v, want %+v", got, want)
 	}
 }

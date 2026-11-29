@@ -74,7 +74,7 @@ the end line in the log, and `oom_killed=<cgroup>` follows the end line's `rc`.
 
 The lock. A run of the whole suite is one at a time per log directory: an exclusive flock on <log dir>/run.lock,
 taken before the start record and held until the run ends. A run is a subset, and takes no lock, when its positional
-arguments name between one and SUBSET_MAX_FILES test paths and none is tools/tests or a directory above it (`is_subset`:
+arguments name one or more test paths and none is tools/tests or a directory above it (`is_subset`:
 options and the values of the options that take one are not paths, so `--deselect X`, `--ignore X`, `--rootdir .`,
 `tools`, `.` and a list of every test file all run the whole suite, and so does anything that hides what pytest will
 collect: an unknown option, an `@file` argument, `-c`, `-o addopts=...`, a path in $PYTEST_ADDOPTS); its records say
@@ -434,8 +434,6 @@ FLAG_OPTIONS = frozenset((
     "--stepwise-skip", "--strict", "--strict-config", "--strict-markers", "--sw", "--sw-reset", "--sw-skip",
     "--trace", "--trace-config", "--traceconfig", "--verbose", "--version", "--xfail-tb", "-V", "-d", "-h", "-l",
     "-q", "-s", "-v", "-x"))
-# More test files than this named on the command line are the suite file by file.
-SUBSET_MAX_FILES = 20
 
 
 # The options that bring in a config file, whose `addopts` can name any path (`-c`), and that set `addopts` itself
@@ -454,7 +452,7 @@ def is_subset(args: list, environ) -> bool:
 
     The run is the whole suite when no positional argument names a path (the default run, or only options such as
     `--deselect` and `--ignore`, which collect from the root), when one is `tools/tests` or a directory above it
-    (`tools`, `.`), or when more than SUBSET_MAX_FILES are named (the suite file by file). It is also the whole suite
+    (`tools`, `.`). It is also the whole suite
     whenever the classifier cannot see what pytest will collect: an option that is not one pytest is known to have
     (VALUE_OPTIONS, FLAG_OPTIONS), whose value could be a path; any token that starts with `@` (argparse reads the file
     it names as more arguments, wherever the token stands); a config file (`-c`, `--config-file`) or an `addopts`
@@ -509,7 +507,7 @@ def is_subset(args: list, environ) -> bool:
                     break
                 if option not in FLAG_OPTIONS:
                     return False
-    if not paths or len(paths) > SUBSET_MAX_FILES:
+    if not paths:
         return False
     return not any(p == SUITE_DIR or p in SUITE_DIR.parents for p in paths)
 

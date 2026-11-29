@@ -140,15 +140,15 @@ class SubsetTest(Tmp):
         os.chdir(REPO)
         self.addCleanup(os.chdir, before)
 
-    def test_a_few_test_paths_are_a_subset(self):
+    def test_named_test_paths_are_a_subset(self):
         one = "tools/tests/test_run_tool_tests.py"
         files = sorted(str(p) for p in self.module.SUITE_DIR.glob("test_*.py"))
-        self.assertGreater(len(files), self.module.SUBSET_MAX_FILES + 1)
+        self.assertTrue(files)
         for args in ([str(self.file)], ["-q", "-p", "no:cacheprovider", str(self.file)], [f"{self.file}::test_a"],
                      [str(self.root)], [one], [f"{one}::RunToolTestsRecord::test_x"], ["-k", "test_a", one],
                      ["-n", "2", one], ["-q", "--deselect", f"{self.HEAVY}::HeaderTest::test_x", one],
                      [str(self.file), str(self.module.SUITE_DIR / "test_run_tool_tests.py")],
-                     files[:self.module.SUBSET_MAX_FILES], ["-vv", one], ["-qk", "expr", one], ["-kexpr", one],
+                     files, ["-vv", one], ["-qk", "expr", one], ["-kexpr", one],
                      ["--tb=short", one], ["--", one], ["--log-file", str(self.file), one],
                      ["--debug", "-q", one],
                      # an ini override other than addopts changes no path that is collected
@@ -165,8 +165,7 @@ class SubsetTest(Tmp):
                      ["--deselect", f"{self.HEAVY}::HeaderTest::test_a_plain_header_is_found"],
                      ["-q", "--ignore", self.HEAVY], ["-q", f"--ignore={self.HEAVY}"], ["--rootdir", "."],
                      ["-q", "--basetemp", "/var/tmp"], ["-o", "cache_dir=tools"], ["-p", "tools"],
-                     files, files[:self.module.SUBSET_MAX_FILES + 1],
-                     # an option's value is no test path, however the option is spelled
+                                          # an option's value is no test path, however the option is spelled
                      ["--log-file", str(self.file)], ["--debug", str(self.file)], ["--rsyncdir", "tools"],
                      ["--doctest-glob", str(self.file)], ["--pythonwarnings", str(self.file)],
                      ["--last-failed-no-failures", str(self.file)],

@@ -289,11 +289,11 @@ class JustfileWiringTest(unittest.TestCase):
         (tmp / "justfile").write_text(JUSTFILE)
         # No tools/ here: the default cache directory is read from the work root's shell library, so this
         # justfile names its cache directory explicitly; the test is about CCACHE_CONFIGPATH's fallback.
-        done = run(["just", "--evaluate", "CCACHE_CONFIGPATH"], tmp, {"CCACHE_DIR": "/c/cache"})
+        done = run(["just", "--no-dotenv", "--evaluate", "CCACHE_CONFIGPATH"], tmp, {"CCACHE_DIR": "/c/cache"})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(done.stdout.strip().endswith("/ccache.conf"), done.stdout)
         # Without the template the limit is the fallback in the justfile, and it is the template's value.
-        limit = run(["just", "--evaluate", "CCACHE_MAXSIZE"], tmp, {"CCACHE_DIR": "/c/cache"})
+        limit = run(["just", "--no-dotenv", "--evaluate", "CCACHE_MAXSIZE"], tmp, {"CCACHE_DIR": "/c/cache"})
         template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
         self.assertEqual(limit.returncode, 0, limit.stderr)
         self.assertEqual(limit.stdout.strip(), template.group(1))
@@ -308,7 +308,7 @@ class JustfileWiringTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
             env["CCACHE_DIR"] = scratch
-            result = subprocess.run(["just", "--evaluate", "CCACHE_MAXSIZE"], cwd=ROOT, capture_output=True, text=True,
+            result = subprocess.run(["just", "--no-dotenv", "--evaluate", "CCACHE_MAXSIZE"], cwd=ROOT, capture_output=True, text=True,
                                     env=env, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
         template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
@@ -324,7 +324,7 @@ class JustfileWiringTest(unittest.TestCase):
             (work / "justfile").write_text(JUSTFILE + "\nprobe-limit:\n    @printenv CCACHE_MAXSIZE\n")
             env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
             env.update(CCACHE_DIR=str(work / "cache"), CCACHE_MAXSIZE="500M")
-            done = subprocess.run(["just", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
+            done = subprocess.run(["just", "--no-dotenv", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "500M")
 
@@ -341,7 +341,7 @@ class JustfileWiringTest(unittest.TestCase):
             # only the justfile's export can put the limit in the probe's environment.
             env = {key: value for key, value in os.environ.items() if key != "CCACHE_MAXSIZE"}
             env["CCACHE_DIR"] = str(work / "cache")
-            done = subprocess.run(["just", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
+            done = subprocess.run(["just", "--no-dotenv", "probe-limit"], cwd=work, capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
         template = re.search(r"^max_size\s*=\s*(\S+)", (ROOT / "tools" / "ccache.conf").read_text(), re.MULTILINE)
         self.assertEqual(done.stdout.strip(), template.group(1))
@@ -358,7 +358,7 @@ class JustfileWiringTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             env = {k: v for k, v in os.environ.items() if k != "CCACHE_MAXSIZE"}
             env["CCACHE_DIR"] = scratch
-            done = subprocess.run(["just", "--dry-run", "configure"], cwd=ROOT, capture_output=True, text=True, env=env, timeout=120)
+            done = subprocess.run(["just", "--no-dotenv", "--dry-run", "configure"], cwd=ROOT, capture_output=True, text=True, env=env, timeout=120)
         out = done.stdout + done.stderr
         check = out.find("tools/worktree-setup.sh --check-inputs")
         vcpkg = out.find("./vcpkg install")
@@ -381,7 +381,7 @@ class WorkRootDefaultWiringTest(unittest.TestCase):
         self.default_root = self.cache / "nevr-runtime-work"
 
     def evaluate(self, name, **env_extra):
-        return run(["just", "--evaluate", name], ROOT, env_extra)
+        return run(["just", "--no-dotenv", "--evaluate", name], ROOT, env_extra)
 
     def test_the_build_checkout_default_is_under_the_per_user_cache_root(self):
         done = run([sys.executable, "-I", str(TOOL), "path"], self.world.main, {"XDG_CACHE_HOME": str(self.cache)})
