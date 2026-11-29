@@ -83,7 +83,8 @@ inline const std::uint64_t* g_player_symbol = nullptr;
 using binding_apply_damage_pass::t_apply;
 
 // The guard around one whole lookup: runs fn(ctx) under fault containment and returns false when it faulted (Cat's EC_TRY covers all of
-// SlotDamageable). The install sets it to a Contained wrapper; null means the lookup runs unguarded (the native tests only).
+// SlotDamageable). The install sets it to a Contained wrapper. Null means no lookup is made (ShooterDamageableGuarded): the lookup is never run
+// unguarded.
 using GuardRunEdge = bool (*)(void (*fn)(void*), void* ctx);
 inline GuardRunEdge g_guard_run = nullptr;
 
@@ -125,16 +126,14 @@ inline void RunShooterLookup(void* ctx) {
   call->result = ShooterDamageableFor(call->self, game);
 }
 
-// The shooter's damageable for one hit, guarded: no lookup while an edge is null, and a fault in the lookup yields kSlotNone.
+// The shooter's damageable for one hit, guarded. No lookup is made without the guard and every edge: the lookup never runs unguarded, so a
+// later install that sets the edges without the guard gets no lookup, not an unguarded one. A fault in the lookup yields kSlotNone.
 inline std::uint32_t ShooterDamageableGuarded(void* self) {
-  if (g_shooter_slot == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr || g_player_symbol == nullptr) {
+  if (g_guard_run == nullptr || g_shooter_slot == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr ||
+      g_player_symbol == nullptr) {
     return nevr_combat::overcharge::kSlotNone;
   }
   ShooterLookupCall call{self, nevr_combat::overcharge::kSlotNone};
-  if (g_guard_run == nullptr) {
-    RunShooterLookup(&call);
-    return call.result;
-  }
   return g_guard_run(&RunShooterLookup, &call) ? call.result : nevr_combat::overcharge::kSlotNone;
 }
 

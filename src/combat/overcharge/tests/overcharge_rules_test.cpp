@@ -1415,7 +1415,7 @@ struct PdLookupGuard {
     pdp::g_slot_actor = &PdFakeSlotActor;
     pdp::g_find_handle = &PdFakeFindHandle;
     pdp::g_player_symbol = &g_lookupSymbolWord;
-    pdp::g_guard_run = nullptr;
+    pdp::g_guard_run = &PdFakeGuardRun;  // by default the guard runs the lookup and reports no fault
     ab::t_apply = ab::ApplyContext{};
   }
   ~PdLookupGuard() {
@@ -1591,6 +1591,25 @@ TEST(ShooterLookup, AZeroDamageHitMakesNoLookup) {
   pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, 0.0f, kPdDmgType, kPdBodyArg);
   EXPECT_FLOAT_EQ(g_pdStock.damage, 0.0f);
   EXPECT_EQ(g_lookupRec.slotCalls, 0);
+}
+
+// With no guard edge the lookup is not made at all: an install that sets the edges without the guard gets no lookup, not an unguarded one.
+TEST(ShooterLookup, ANoGuardEdgeMakesNoLookup) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::g_guard_run = nullptr;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.slotCalls, 0);
+  EXPECT_EQ(g_lookupRec.actorCalls, 0);
 }
 
 // The guard around the whole lookup (g_guard_run): a fault inside it leaves no shooter; a normal return lets the bonus through.

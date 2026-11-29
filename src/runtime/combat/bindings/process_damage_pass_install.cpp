@@ -124,7 +124,10 @@ void ReportPinRefusal(const char* name, std::uint64_t va, const std::uint8_t* pi
   const std::string expected = Hex(pin, n);
   std::string actual = "unresolved";
   std::string firstDifference = "none";
+  // An address that does not resolve is not a mismatch: the reason says which it is.
+  const char* reason = "unresolved";
   if (at != nullptr) {
+    reason = "prologue_mismatch";
     const auto* live = static_cast<const std::uint8_t*>(at);
     actual = Hex(live, n);
     std::size_t i = 0;
@@ -132,9 +135,9 @@ void ReportPinRefusal(const char* name, std::uint64_t va, const std::uint8_t* pi
     firstDifference = std::to_string(i);
   }
   Log(EchoVR::LogLevel::Warning,
-      "[NEVR.PATCH] shooter lookup not installed name=%s va=%p pin_va=0x%llX expected=%s actual=%s first_diff=%s reason=prologue_mismatch "
+      "[NEVR.PATCH] shooter lookup not installed name=%s va=%p pin_va=0x%llX expected=%s actual=%s first_diff=%s reason=%s "
       "(the shooter bonus is off)",
-      name, at, static_cast<unsigned long long>(va), expected.c_str(), actual.c_str(), firstDifference.c_str());
+      name, at, static_cast<unsigned long long>(va), expected.c_str(), actual.c_str(), firstDifference.c_str(), reason);
 }
 
 }  // namespace
