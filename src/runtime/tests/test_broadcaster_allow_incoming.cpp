@@ -15,6 +15,7 @@
 //   M6 ParseServerPort: drop the `value == 0` refusal                -> the "0" case fails.
 //   M7 ResolveServerPort: the config value wins over the argument     -> the argument-wins case and the detour's argument case fail.
 //   M8 detour: pass the game's port, ignoring the chosen server port -> the bind-port case and the detour's argument case fail.
+//   M9 AttachStandInOnce: drop the static guard, so each case attaches again -> the second hook case fails on MH_ERROR_ALREADY_CREATED.
 
 #include <gtest/gtest.h>
 
@@ -136,16 +137,21 @@ constexpr std::uint64_t kStandInReturn = 0x0123456789ABCDEFull;
   return kStandInReturn;
 }
 
-TEST(BroadcasterAllowIncomingHook, TheDetourForcesBitZeroAndForwardsEveryParameter) {
-  ASSERT_TRUE(Hooking::Initialize());
+// Hooks the stand-in exactly as PatchEnableServer hooks the game function: the trampoline is published into the pointer the
+// detour calls through. The attach happens once per process. MinHook refuses a second attach of the same target
+// (MH_ERROR_ALREADY_CREATED), so every test that needs the hook calls this and shares the first attach.
+bool AttachStandInOnce() {
+  static const bool attached = [] {
+    if (!Hooking::Initialize()) return false;
+    OriginalBroadcasterInitialize = reinterpret_cast<BroadcasterInitializeFn>(reinterpret_cast<void*>(&StandInInitialize));
+    return Hooking::Attach(reinterpret_cast<PVOID*>(&OriginalBroadcasterInitialize),
+                           reinterpret_cast<PVOID>(BroadcasterInitializeHook)) == TRUE;
+  }();
+  return attached;
+}
 
-  // Hook the stand-in exactly as PatchEnableServer hooks the game function: the trampoline is published into the
-  // pointer the detour calls through.
-  OriginalBroadcasterInitialize = reinterpret_cast<BroadcasterInitializeFn>(reinterpret_cast<void*>(&StandInInitialize));
-  ASSERT_EQ(Hooking::Attach(reinterpret_cast<PVOID*>(&OriginalBroadcasterInitialize),
-                            reinterpret_cast<PVOID>(BroadcasterInitializeHook)),
-            TRUE)
-      << "MinHook refused the stand-in: " << Hooking::LastAttachError();
+TEST(BroadcasterAllowIncomingHook, TheDetourForcesBitZeroAndForwardsEveryParameter) {
+  ASSERT_TRUE(AttachStandInOnce()) << "MinHook refused the stand-in: " << Hooking::LastAttachError();
 
   // Call through the stand-in's own address, which the hook now redirects to the detour.
   BroadcasterInitializeFn volatile target =
@@ -175,12 +181,7 @@ TEST(BroadcasterAllowIncomingHook, TheDetourForcesBitZeroAndForwardsEveryParamet
 // The bind port: the detour passes the server port the globals choose to the game's Initialize, and the game's own port when
 // neither -server-port nor network.server_port is set. boot.cpp fills g_serverPortArg, config.cpp g_serverPortCfg.
 TEST(BroadcasterAllowIncomingHook, TheBroadcasterBindsTheServerPortWhenOneIsSet) {
-  ASSERT_TRUE(Hooking::Initialize());
-  OriginalBroadcasterInitialize = reinterpret_cast<BroadcasterInitializeFn>(reinterpret_cast<void*>(&StandInInitialize));
-  ASSERT_EQ(Hooking::Attach(reinterpret_cast<PVOID*>(&OriginalBroadcasterInitialize),
-                            reinterpret_cast<PVOID>(BroadcasterInitializeHook)),
-            TRUE)
-      << "MinHook refused the stand-in: " << Hooking::LastAttachError();
+  ASSERT_TRUE(AttachStandInOnce()) << "MinHook refused the stand-in: " << Hooking::LastAttachError();
   BroadcasterInitializeFn volatile target =
       reinterpret_cast<BroadcasterInitializeFn>(reinterpret_cast<void*>(&StandInInitialize));
   std::int64_t self = 0;
