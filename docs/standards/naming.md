@@ -185,7 +185,7 @@ the name and has to make sense as one.
   cache directory, its publisher) stays in that runtime's tree (`src/quest/cdn/`, `src/runtime/lifecycle/cdn_start.cpp`).
 - The Quest half of a shared component lives in the Quest directory of its area and takes the component's name:
   `src/quest/sentinel/ui_texture_mips.cpp` for `src/runtime/patch/ui_texture_mips_rules.h`.
-- A PC file ported whole from an upstream file that holds several components (EchoCombat's `dronefix.cpp`) is not split
+- A PC file ported whole from an upstream file that holds several components (EchoCombat's dronefix.cpp) is not split
   by a rename: it takes the name of the player-facing feature it implements, which is also its config key
   (`combat.<feature>`, so `<feature>.cpp`), and each component in it is named, by its component name, in a section comment, so a
   grep for the name finds its PC code. Splitting it is a change of its own.
