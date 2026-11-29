@@ -1026,6 +1026,7 @@ namespace pdp = ::binding_process_damage_pass;
 constexpr std::uint32_t kPdHighHandleBits = 0x10000u;
 constexpr std::size_t kPdTableBytes = (static_cast<std::size_t>(kPdHighHandleBits) + kOtherTeammate + 1) * pdc::kHandleStride;
 constexpr std::size_t kPdRowCount = 2;
+constexpr std::size_t kPdGameBytes = 0x200;  // covers the slot table: value at +0x138, generation at +0x13a, 4 bytes an index
 constexpr std::uint16_t kPdRowOfTeammate = 0;
 constexpr std::uint16_t kPdRowOfOtherTeammate = 1;
 constexpr float kPdHit = 100.0f;           // a hit that would kill a 30-health target after the reduction
@@ -1060,12 +1061,15 @@ void PdFakeStock(void* self, std::uint64_t hdamage, float damage, std::uint64_t 
   g_pdStock.bodypart = bodypart;
 }
 
-std::uint64_t PdNow() { return kStartMs; }
+// The fake clock: the hit's time. Each test that needs a later hit sets it; the guard resets it.
+std::uint64_t g_pdNowMs = kStartMs;
+std::uint64_t PdNow() { return g_pdNowMs; }
 
 // Hooks the fake stock function and the clock for one test; clears every hook after it.
 struct PdEntryGuard {
   PdEntryGuard() {
     g_pdStock = PdStockRecord{};
+    g_pdNowMs = kStartMs;
     pdp::g_stock = &PdFakeStock;
     pdp::g_now_ms = &PdNow;
   }
@@ -1084,11 +1088,16 @@ struct PdObject {
   std::vector<std::uint8_t> table = std::vector<std::uint8_t>(kPdTableBytes, 0);
   std::array<std::uint8_t, kPdRowCount * pdc::kRowStride> rows{};
 
+  // The game object at [this+0xb8]: the slot table (value at +0x138, generation at +0x13a, 4 bytes an index), as the shooter lookup reads it.
+  std::array<std::uint8_t, kPdGameBytes> game{};
+
   PdObject() {
     const std::uint8_t* rowsAt = rows.data();
     const std::uint8_t* tableAt = table.data();
+    const std::uint8_t* gameAt = game.data();
     std::memcpy(object.data() + pdc::kThisRows, &rowsAt, sizeof rowsAt);
     std::memcpy(object.data() + pdc::kThisHandleTable, &tableAt, sizeof tableAt);
+    std::memcpy(object.data() + pdc::kThisGame, &gameAt, sizeof gameAt);
   }
   void* self() { return object.data(); }
   void MapHandle(std::uint32_t handle, std::uint16_t row) {
@@ -1342,9 +1351,233 @@ TEST(ProcessDamagePassInstall, ARefusedAttachClearsTheSlotAndAnUnresolvedTargetA
   EXPECT_TRUE(pdp::g_stock == nullptr);
 }
 
-// ---- the apply pass-through (runtime/combat/bindings/apply_damage_pass_entry.h): the hit's context for the stock call, and the install order
+// ---- the shooter lookup (process_damage_pass_entry.h): the boosted shooter's bonus, through the three edges and the fake object
 
 namespace ab = ::binding_apply_damage_pass;
+
+constexpr std::uint64_t kLookupShooter = 0x1234;      // the hit's shooter (the apply context's)
+constexpr std::uint64_t kLookupSymbol = 0x5a5a;       // the player symbol's value, read through its pointer
+constexpr std::uint64_t kLookupActor = 0x77;          // the slot's actor
+constexpr std::uint32_t kLookupOwnSlot = 0x10000u;    // the shooter's slot: index 0, generation 1
+constexpr std::uint16_t kLookupValue = 0;             // the slot table's value at index 0
+constexpr std::uint16_t kLookupGeneration = 1;        // the slot table's generation at index 0
+constexpr std::uint32_t kLookupNoHandle = 0xffffffffu;
+constexpr std::uint64_t kLookupGunArg = 0x9;
+std::uint64_t g_lookupSymbolWord = kLookupSymbol;
+
+struct PdLookupRecord {
+  int slotCalls = 0;
+  int actorCalls = 0;
+  int findCalls = 0;
+  bool shooterResult = true;
+  void* gameSeen = nullptr;
+};
+PdLookupRecord g_lookupRec;
+
+bool PdFakeShooterSlot(void* game, std::uint32_t* out, std::uint64_t /*shooter*/) {
+  ++g_lookupRec.slotCalls;
+  g_lookupRec.gameSeen = game;
+  *out = kLookupOwnSlot;
+  return g_lookupRec.shooterResult;
+}
+
+bool PdFakeSlotActor(const std::uint8_t* /*game*/, std::uint16_t /*value*/, std::uint64_t* actorOut) {
+  ++g_lookupRec.actorCalls;
+  *actorOut = kLookupActor;
+  return true;
+}
+
+bool PdFakeFindHandle(void* /*self*/, std::uint64_t actor, std::uint64_t symbol, std::uint32_t* out) {
+  ++g_lookupRec.findCalls;
+  *out = (actor == kLookupActor && symbol == kLookupSymbol) ? kUserHandle : kLookupNoHandle;
+  return true;
+}
+
+// Installs the three edges and the symbol for one test, and clears them and the apply context after it.
+struct PdLookupGuard {
+  PdLookupGuard() {
+    g_lookupRec = PdLookupRecord{};
+    pdp::g_shooter_slot = &PdFakeShooterSlot;
+    pdp::g_slot_actor = &PdFakeSlotActor;
+    pdp::g_find_handle = &PdFakeFindHandle;
+    pdp::g_player_symbol = &g_lookupSymbolWord;
+    ab::t_apply = ab::ApplyContext{};
+  }
+  ~PdLookupGuard() {
+    pdp::g_shooter_slot = nullptr;
+    pdp::g_slot_actor = nullptr;
+    pdp::g_find_handle = nullptr;
+    pdp::g_player_symbol = nullptr;
+    ab::t_apply = ab::ApplyContext{};
+  }
+};
+
+// The slot table of the fake game object: index 0 holds the value and the generation the shooter's slot names.
+void SetLookupSlotTable(PdObject& o) {
+  std::memcpy(o.game.data() + nevr_combat::overcharge::kSlotTableValue, &kLookupValue, sizeof kLookupValue);
+  std::memcpy(o.game.data() + nevr_combat::overcharge::kSlotTableGen, &kLookupGeneration, sizeof kLookupGeneration);
+}
+
+TEST(ShooterLookup, ABoostedShootersGunBodyHitAddsTheBonusBeforeTheStockFunction) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit + oc::kBodyBonusDamage);
+  EXPECT_EQ(g_lookupRec.slotCalls, 1);
+  EXPECT_EQ(g_lookupRec.actorCalls, 1);
+  EXPECT_EQ(g_lookupRec.findCalls, 1);
+  EXPECT_EQ(g_lookupRec.gameSeen, static_cast<void*>(o.game.data()));
+}
+
+TEST(ShooterLookup, AHeadShotOfABoostedShooterAddsTheHeadBonus) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, oc::kHeadBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit + oc::kHeadBonusDamage);
+}
+
+TEST(ShooterLookup, AShooterWithNoOpenUseAddsNoBonus) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.slotCalls, 1);
+}
+
+// Cat looks a shooter up only inside an apply (t_in_apply): a hit outside one makes no game call.
+TEST(ShooterLookup, AHitOutsideAnApplyMakesNoLookupAndAddsNothing) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.slotCalls, 0);
+  EXPECT_EQ(g_lookupRec.actorCalls, 0);
+  EXPECT_EQ(g_lookupRec.findCalls, 0);
+}
+
+// A shooter whose use has ended (its window is over at the hit) is not boosted: the bonus is read at the hit's time.
+TEST(ShooterLookup, AShooterWhoseUseHasEndedAddsNoBonus) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  constexpr std::uint64_t kAfterUseMs = kCheatLinkMs + kLongWindowSeconds * oc::kMsPerSecond;  // well past the one-second use
+  g_pdNowMs = kAfterUseMs;
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  g_pdNowMs = kStartMs;
+}
+
+// The bonus is for guns only (Cat's t_gun): a hit with no known gun (zero, or the unknown sentinel) gets none.
+TEST(ShooterLookup, ABoostedShooterWithNoKnownGunAddsNothing) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  for (const std::uint64_t gun : {std::uint64_t{0}, nevr_combat::overcharge::kNoShooter}) {
+    SCOPED_TRACE(gun);
+    ab::t_apply = ab::ApplyContext{true, kLookupShooter, gun, kBodyPart, o.self()};
+    pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+    EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  }
+}
+
+// A context left for another system (an apply that never restored, on a different object) is not the current hit's: no lookup, no bonus.
+TEST(ShooterLookup, AContextRecordedForAnotherSystemIsNotTheCurrentHit) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  PdObject other;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, other.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.slotCalls, 0);
+}
+
+// A lookup that faulted (its wrapper returned false) yields no shooter, so no bonus; the hit runs stock.
+TEST(ShooterLookup, AFaultedShooterLookupAddsNoBonus) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  g_lookupRec.shooterResult = false;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.actorCalls, 0);
+}
+
+// With an edge null (the install refused, or not yet run) the lookup is not made, and the bonus is off.
+TEST(ShooterLookup, ANullEdgeMakesNoLookupAndTheBonusIsOff) {
+  PdEntryGuard guard;
+  PdLookupGuard lookup;
+  pdp::g_shooter_slot = nullptr;
+  PdObject o;
+  o.MapHandle(kTeammate, kPdRowOfTeammate);
+  o.SetRow(kPdRowOfTeammate, kPdNoShield, kPdHealthValue, kPdNoFlags);
+  SetLookupSlotTable(o);
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  pdp::g_rules = &rules;
+  ab::t_apply = ab::ApplyContext{true, kLookupShooter, kLookupGunArg, kBodyPart, o.self()};
+  pdp::ProcessDamageServerPassThroughEntry(o.self(), kTeammate, kPdSmallHit, kPdDmgType, kPdBodyArg);
+  EXPECT_FLOAT_EQ(g_pdStock.damage, kPdSmallHit);
+  EXPECT_EQ(g_lookupRec.actorCalls, 0);
+}
+
+// ---- the apply pass-through (runtime/combat/bindings/apply_damage_pass_entry.h): the hit's context for the stock call, and the install order
 
 struct ApplyRecord {
   int calls = 0;
@@ -1363,6 +1596,7 @@ struct ApplyRecord {
   std::uint64_t ctxShooter = 0;
   std::uint64_t ctxGun = 0;
   int ctxPart = 0;
+  void* ctxCs = nullptr;
 };
 ApplyRecord g_applyRec;
 
@@ -1383,6 +1617,7 @@ void FakeApplyStock(void* cs, std::uint64_t handle, float damage, std::uint64_t 
   g_applyRec.ctxShooter = ab::t_apply.shooter;
   g_applyRec.ctxGun = ab::t_apply.gun;
   g_applyRec.ctxPart = ab::t_apply.part;
+  g_applyRec.ctxCs = ab::t_apply.cs;
 }
 
 // Hooks the fake stock apply and resets the thread's context, for one test; clears both after it.
@@ -1427,6 +1662,7 @@ TEST(ApplyPassThrough, TheStockCallSeesTheHitsShooterGunAndBodyPartAndEverything
   EXPECT_EQ(g_applyRec.ctxShooter, kApplyShooter);
   EXPECT_EQ(g_applyRec.ctxGun, kApplyGunArg);
   EXPECT_EQ(g_applyRec.ctxPart, kApplyPartLow);
+  EXPECT_EQ(g_applyRec.ctxCs, static_cast<void*>(&game));
   EXPECT_EQ(g_applyRec.cs, static_cast<void*>(&game));
   EXPECT_EQ(g_applyRec.handle, kApplyHandle);
   EXPECT_FLOAT_EQ(g_applyRec.damage, kApplyDamage);

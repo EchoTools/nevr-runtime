@@ -12,9 +12,13 @@
 #include <mutex>
 #include <string>
 
+#include <array>
+#include <cstring>
+
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
+#include "runtime/combat/fault_contain.h"
 #include "runtime/hook/patching.h"
 
 namespace binding_process_damage_pass {
@@ -60,6 +64,52 @@ void ReportRefusal(void* at) {
 
 }  // namespace
 
+// ---- the shooter lookup's calls into the game, each under the fault containment of Cat's EC_TRY (fault_contain.h) --------------------------
+
+namespace {
+
+using RawShooterSlotFn = void* (*)(void* game, std::uint32_t* out, std::uint64_t shooter);
+using RawSlotActorFn = std::uint8_t* (*)(const std::uint8_t* game, std::uint8_t* out, std::uint16_t value);
+using RawFindHandleFn = std::uint32_t* (*)(void* self, void* out, void* key);
+
+RawShooterSlotFn g_rawShooterSlot = nullptr;
+RawSlotActorFn g_rawSlotActor = nullptr;
+
+// The record a slot actor copies is 16 bytes; the buffers are 64, as Cat's (powerboost.cpp SlotDamageable) for the same calls.
+constexpr std::size_t kLookupBufferBytes = 64;
+constexpr std::size_t kActorOffsetInRecord = 8;  // the upper 8 bytes of the record are the actor id (Cat's *(r + 8))
+constexpr std::size_t kFindVtableSlotBytes = sizeof(void*);
+
+bool GuardedShooterSlot(void* game, std::uint32_t* out, std::uint64_t shooter) {
+  return nevr_combat::contain::Contained([&] { g_rawShooterSlot(game, out, shooter); });
+}
+
+bool GuardedSlotActor(const std::uint8_t* game, std::uint16_t value, std::uint64_t* actorOut) {
+  alignas(16) std::uint8_t record[kLookupBufferBytes] = {};
+  const bool ran = nevr_combat::contain::Contained([&] { g_rawSlotActor(game, record, value); });
+  if (!ran) return false;
+  std::memcpy(actorOut, record + kActorOffsetInRecord, sizeof *actorOut);
+  return true;
+}
+
+// The damageable of (actor, symbol) through the damageable system's virtual lookup, at the vtable offset Cat calls (NOT ESTABLISHED for
+// this class: the offset is Cat's; the class's vtable is not read here).
+bool GuardedFindHandle(void* self, std::uint64_t actor, std::uint64_t symbol, std::uint32_t* out) {
+  alignas(16) std::uint8_t buffer[kLookupBufferBytes] = {};
+  alignas(16) std::uint64_t key[2] = {actor, symbol};
+  std::uint32_t* found = nullptr;
+  const bool ran = nevr_combat::contain::Contained([&] {
+    void** vtable = *reinterpret_cast<void***>(self);
+    auto find = reinterpret_cast<RawFindHandleFn>(vtable[nevr_combat_overcharge::kDamageableFindVtableOffset / kFindVtableSlotBytes]);
+    found = find(self, buffer, key);
+  });
+  if (!ran || found == nullptr) return false;
+  *out = *found;
+  return true;
+}
+
+}  // namespace
+
 bool InstallProcessDamageServer(std::uintptr_t imageBase) {
   std::lock_guard<std::mutex> guard(g_installLock);
   if (g_installed) return true;  // one attach per process: a second call is not a mismatch, and nothing is written again
@@ -81,6 +131,53 @@ bool InstallProcessDamageServer(std::uintptr_t imageBase) {
         static_cast<unsigned long long>(nevr_combat_overcharge::kProcessDamageServer));
   }
   return ok;
+}
+
+// Sets the shooter lookup's edges (process_damage_pass_entry.h). Each game function is checked against its pinned bytes first (ResolveVA_Checked
+// and ValidatePrologue), and the fault handler must be installed; any refusal leaves every edge null, so the shooter bonus is inert. Call it
+// before InstallProcessDamageServer, so the first hit the attached hook sees already has its lookup.
+bool InstallShooterLookup(std::uintptr_t imageBase) {
+  static std::mutex lookupLock;
+  static bool lookupInstalled = false;
+  std::lock_guard<std::mutex> guard(lookupLock);
+  if (lookupInstalled) return true;
+  if (!nevr_combat::contain::Install()) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] shooter lookup not installed reason=fault_handler_refused (the shooter bonus is off; no game call is made)");
+    return false;
+  }
+  void* shooterAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kShooterSlotFn);
+  if (shooterAt == nullptr || !nevr::ValidatePrologue(shooterAt, nevr_combat_overcharge::kShooterSlotPrologue.data(),
+                                                    nevr_combat_overcharge::kShooterSlotPrologue.size())) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] shooter lookup not installed name=shooter_slot va=0x%llX reason=prologue_mismatch (the shooter bonus is off)",
+        static_cast<unsigned long long>(nevr_combat_overcharge::kShooterSlotFn));
+    return false;
+  }
+  void* actorAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kSlotActorFn);
+  if (actorAt == nullptr || !nevr::ValidatePrologue(actorAt, nevr_combat_overcharge::kSlotActorPrologue.data(),
+                                                  nevr_combat_overcharge::kSlotActorPrologueBytes)) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] shooter lookup not installed name=slot_actor va=0x%llX reason=prologue_mismatch (the shooter bonus is off)",
+        static_cast<unsigned long long>(nevr_combat_overcharge::kSlotActorFn));
+    return false;
+  }
+  void* symbolAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kPlayerSymbolWord);
+  if (symbolAt == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] shooter lookup not installed name=player_symbol va=0x%llX reason=unresolved (the shooter bonus is off)",
+        static_cast<unsigned long long>(nevr_combat_overcharge::kPlayerSymbolWord));
+    return false;
+  }
+  g_rawShooterSlot = reinterpret_cast<RawShooterSlotFn>(shooterAt);
+  g_rawSlotActor = reinterpret_cast<RawSlotActorFn>(actorAt);
+  binding_process_damage_pass::g_shooter_slot = &GuardedShooterSlot;
+  binding_process_damage_pass::g_slot_actor = &GuardedSlotActor;
+  binding_process_damage_pass::g_find_handle = &GuardedFindHandle;
+  binding_process_damage_pass::g_player_symbol = static_cast<const std::uint64_t*>(symbolAt);
+  lookupInstalled = true;
+  Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] shooter lookup installed (the boosted shooter's bonus is on for hits in an apply)");
+  return true;
 }
 
 }  // namespace binding_process_damage_pass

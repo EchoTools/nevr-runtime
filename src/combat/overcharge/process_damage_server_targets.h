@@ -99,6 +99,25 @@ inline constexpr std::array<std::uint8_t, kApplyPrologueBytes> kApplyDamageAndNo
     0xf3, 0x0f, 0x11, 0x54, 0x24, 0x18,  // movss [rsp+0x18], xmm2
     0x89, 0x54, 0x24, 0x10,              // mov [rsp+0x10], edx
     0x53, 0x55, 0x56};                   // push rbx; push rbp; push rsi
+
+// The shooter's lookup (Cat's SHOOTER_SLOT_RVA, powerboost.cpp:117): fcn.1401c9520(game, out, shooter) writes the shooter's slot to *out. It
+// resolves the shooter's entity by component (CALL 0x140CE12B0 with game+0x2B08) and writes the handle through ResolveHandle (CALL
+// 0x1401C92D0). FACT: the 16 bytes below are read at 0x1401C9520 (ReVault raw read) and equal Cat's SHOOTER_SLOT_BYTES.
+inline constexpr std::uint64_t kShooterSlotFn = 0x1401c9520;
+inline constexpr Prologue kShooterSlotPrologue = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x40, 0x49, 0x8b, 0xc0, 0x48, 0x8b, 0xfa};
+// The slot's actor (CPlayerSlot::GetPosition in ReVault, Cat's SLOT_ACTOR_RVA): fcn(game, out, value) copies the 16-byte record at
+// game + value * 0x250 + 0x180 into out, and returns out. Cat takes the actor id from the record's upper 8 bytes. FACT: 13 bytes read at
+// 0x1401C76B0 (ReVault raw read), equal to Cat's SLOT_ACTOR_BYTES.
+inline constexpr std::uint64_t kSlotActorFn = 0x1401c76b0;
+inline constexpr std::size_t kSlotActorPrologueBytes = 13;
+inline constexpr std::array<std::uint8_t, kSlotActorPrologueBytes> kSlotActorPrologue = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x41,
+                                                                                         0x0f, 0xb7, 0xc0, 0x48, 0x8b, 0xda};
+// The player symbol is a data word (Cat's PLAYER_SYMBOL_RVA, powerboost.cpp:127). The value is read through the pointer at run time, as Cat
+// does; the value itself is not pinned here. FACT: the word is mapped at 0x1416D9A58.
+inline constexpr std::uint64_t kPlayerSymbolWord = 0x1416d9a58;
+// The damageable system's virtual lookup from (actor, player symbol) to the damageable's handle: Cat calls the vtable slot at 0x1B0
+// (powerboost.cpp SlotDamageable). NOT ESTABLISHED: the class's vtable is not read here; the offset is Cat's.
+inline constexpr std::size_t kDamageableFindVtableOffset = 0x1b0;
 inline constexpr std::uint64_t kIsPlayerSlot = 0x140d09db0;  // ReVault's IsPlayerInUnassignedWeaponState
 inline constexpr std::uint64_t kFirstPoolBrokenNotify = 0x140ccffa0;
 inline constexpr std::uint64_t kDeathNotify = 0x140ccf3a0;
@@ -114,6 +133,9 @@ inline constexpr CallSite kDeathSiteSecondBranch = {0x140d29cc6, kProcessDamageS
 inline constexpr std::size_t kThisStats = 0xc0;       // [this+0xc0] -> pointer to the stats array base
 inline constexpr std::size_t kThisHandleTable = 0xd0; // [this+0xd0] -> u16 table, kHandleStride bytes per handle
 inline constexpr std::size_t kThisRows = 0x100;       // [this+0x100] -> rows
+// [this+0xB8] -> the game object the shooter lookup and SlotDamageable take (Cat's SlotDamageable reads it, powerboost.cpp:221). INFERRED:
+// the function's own read of this offset is not among the items above.
+inline constexpr std::size_t kThisGame = 0xb8;
 inline constexpr std::size_t kHandleStride = 4;
 inline constexpr std::size_t kRowStride = 0xb8;
 inline constexpr std::size_t kStatsStride = 0x38;

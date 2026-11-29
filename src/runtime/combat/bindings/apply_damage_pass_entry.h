@@ -30,6 +30,9 @@ struct ApplyContext {
   std::uint64_t shooter = nevr_combat::overcharge::kNoShooter;  // Cat's ~0ull for a shooter that is not known
   std::uint64_t gun = 0;                                        // Cat's t_gun: a4 of the gun, 0 when none
   int part = -1;                                                // Cat's t_part: the body part, -1 when none
+  // The damageable system the apply is for (the stock function's cs). A reader trusts the context only for a call on this same system, so
+  // a context left by an apply that never returned (a fault that skipped the restore) cannot be read as the current hit's.
+  void* cs = nullptr;
 };
 
 // The stock function, null until the install publishes it.
@@ -47,7 +50,7 @@ inline void ApplyDamageAndNotifyPassThroughEntry(void* cs, std::uint64_t handle,
                                                  std::uint64_t a10) {
   if (g_stock_apply == nullptr) return;
   const ApplyContext saved = t_apply;
-  t_apply = ApplyContext{true, shooter, a8, static_cast<int>(static_cast<std::uint8_t>(a7))};
+  t_apply = ApplyContext{true, shooter, a8, static_cast<int>(static_cast<std::uint8_t>(a7)), cs};
   g_stock_apply(cs, handle, damage, shooter, a5, a6, a7, a8, a9, a10);
   t_apply = saved;
 }

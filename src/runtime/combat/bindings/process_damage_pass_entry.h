@@ -13,9 +13,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 #include "combat/overcharge/process_damage_adjust.h"
 #include "combat/overcharge/process_damage_server_targets.h"
+#include "combat/overcharge/shooter_slot.h"
+#include "runtime/combat/bindings/apply_damage_pass_entry.h"
 
 namespace binding_process_damage_pass {
 
@@ -61,6 +64,51 @@ inline nevr_combat::overcharge::Vitals RowVitals(const std::uint8_t* row) {
   return v;
 }
 
+// The shooter lookup's edges (Cat's ShooterSlotFn, SlotActorFn and the vtable call of SlotDamageable). Each returns false when the call was not made
+// or faulted; the install sets them to guarded wrappers (process_damage_pass_install.cpp), and they stay null until then, which makes the
+// shooter bonus inert.
+//   g_shooter_slot(game, out, shooter)        the shooter's slot, written to *out
+//   g_slot_actor(game, value, actorOut)       the actor of a slot value: the record's upper 8 bytes
+//   g_find_handle(self, actor, symbol, out)   the damageable of an (actor, player symbol) through the system's virtual lookup
+using ShooterSlotEdge = bool (*)(void* game, std::uint32_t* out, std::uint64_t shooter);
+using SlotActorEdge = bool (*)(const std::uint8_t* game, std::uint16_t value, std::uint64_t* actorOut);
+using FindHandleEdge = bool (*)(void* self, std::uint64_t actor, std::uint64_t symbol, std::uint32_t* out);
+inline ShooterSlotEdge g_shooter_slot = nullptr;
+inline SlotActorEdge g_slot_actor = nullptr;
+inline FindHandleEdge g_find_handle = nullptr;
+// The player symbol word (Cat's g_player_symbol): the value is read through this pointer when a lookup runs.
+inline const std::uint64_t* g_player_symbol = nullptr;
+
+// The apply context of the hit being adjusted (apply_damage_pass_entry.h).
+using binding_apply_damage_pass::t_apply;
+
+// The damageable of the hit's shooter (Cat's Hooked_Damage lookup): the shooter's slot, then the damageable of that slot through
+// SlotDamageable. Nothing is looked up outside an apply (ShooterDamageable) or while an edge is null. Returns kSlotNone otherwise.
+inline std::uint32_t ShooterDamageableFor(void* self, std::uint8_t* game) {
+  if (g_shooter_slot == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr || g_player_symbol == nullptr) {
+    return nevr_combat::overcharge::kSlotNone;
+  }
+  auto slotOf = [game](std::uint64_t shooter) -> std::optional<std::uint32_t> {
+    std::uint32_t slot = nevr_combat::overcharge::kSlotNone;
+    if (!g_shooter_slot(game, &slot, shooter)) return std::nullopt;
+    return slot;
+  };
+  auto damageableOf = [self, game](std::uint32_t slot) -> std::uint32_t {
+    auto actorOf = [game](std::uint16_t value) -> std::optional<std::uint64_t> {
+      std::uint64_t actor = 0;
+      if (!g_slot_actor(game, value, &actor)) return std::nullopt;
+      return actor;
+    };
+    auto handleOf = [self](std::uint64_t actor, std::uint64_t symbol) -> std::optional<std::uint32_t> {
+      std::uint32_t handle = 0;
+      if (!g_find_handle(self, actor, symbol, &handle)) return std::nullopt;
+      return handle;
+    };
+    return nevr_combat::overcharge::SlotDamageable(game, slot, *g_player_symbol, actorOf, handleOf);
+  };
+  return nevr_combat::overcharge::ShooterDamageable(t_apply.inApply && t_apply.cs == self, t_apply.shooter, slotOf, damageableOf);
+}
+
 // The entry the install attaches. `self` is the damageable system (this), `hdamage` the handle; its low 32 bits are the damageable's handle
 // as the OVERCHARGE messages carry it. A call with no installed stock function does nothing: the install publishes the stock function
 // before the attach, so the entry is never reached with it null.
@@ -82,8 +130,14 @@ inline void ProcessDamageServerPassThroughEntry(void* self, std::uint64_t hdamag
   call.damageable = handle;
   call.damage = damage;
   call.selfCost = g_selfCostCall;
+  std::uint8_t* game = nullptr;
+  std::memcpy(&game, object + nevr_combat_overcharge::kThisGame, sizeof game);
+  const std::uint64_t now = g_now_ms();
+  call.shooterBoosted = nevr_combat::overcharge::ShooterBoosted(*g_rules, ShooterDamageableFor(self, game), now);
+  call.gun = t_apply.inApply && t_apply.cs == self && t_apply.gun != 0 && t_apply.gun != nevr_combat::overcharge::kNoShooter;
+  call.bodyPart = t_apply.part;
   nevr_combat::overcharge::ProcessDamagePassThrough(
-      *g_rules, g_now_ms(), call, [row] { return RowVitals(row); },
+      *g_rules, now, call, [row] { return RowVitals(row); },
       [self, hdamage, dmgtype, bodypart](float adjusted) { g_stock(self, hdamage, adjusted, dmgtype, bodypart); });
 }
 
@@ -119,5 +173,9 @@ inline std::size_t FirstPrologueDifference(const std::uint8_t* live) {
 // pinned bytes do not match or the hook does not attach; a mismatch is reported at Warning there. A second call, from any thread, returns
 // true without writing.
 bool InstallProcessDamageServer(std::uintptr_t imageBase);
+
+// Sets the shooter lookup's edges, with each game function checked against its pinned bytes. Call it before InstallProcessDamageServer; a
+// refusal leaves the edges null (the shooter bonus is off) and says why at Warning.
+bool InstallShooterLookup(std::uintptr_t imageBase);
 
 }  // namespace binding_process_damage_pass
