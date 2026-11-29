@@ -40,6 +40,8 @@ constexpr float kDeclinedUse = 1999999.75f;             // v rounds to 1,000,000
 constexpr float kDeclinedRezUse = 3999999.75f;          // declined, with rez
 
 constexpr std::uint32_t kDamageable = 7;
+constexpr std::uintptr_t kSelfDcs = 0x2000;      // the damageable system the test's client uses
+constexpr std::uint64_t kQuietPeriods = 2;       // a wait of two quiet periods, in the flush test
 constexpr std::uint32_t kIndexWithHighBits = 0x00010007u;  // the index is 16 bits: the damageable is 7
 constexpr std::uint32_t kUseDr = 20;
 constexpr std::uint32_t kUseSeconds = 10;
@@ -65,6 +67,9 @@ constexpr std::uint32_t kSilentCount = oc::kDeclinedFirstRest + 1;   // the decl
 constexpr std::uint32_t kSummaryCount = kSilentCount + 1;            // 35, covered by the summary
 constexpr std::uint32_t kLaterCount = kSummaryCount + 1;             // 36, counted and not yet written
 constexpr std::uint32_t kFirstDeclineCount = 1;
+
+// The object the detour is given as `self`: a use records its address (the damageable system); the marker path reads nothing else of it.
+char g_selfObject = 0;
 
 // The fakes' record. Each fake writes into this one object, so no case reads a value another fake wrote.
 struct Record {
@@ -194,7 +199,8 @@ TEST(HealMarkerRoute, AMalformedUseIsDeclinedOnEitherRole) {
 
 TEST(HealMarkerClientUse, RecordsTheUseTheLinkMarkerReadsAndItsBoostEnd) {
   oc::ClientUse state;
-  oc::RecordClientUse(state, oc::OverchargeUse{kDamageable, kUseDr, kUseSeconds, false}, kUseAtMs);
+  oc::RecordClientUse(state, oc::OverchargeUse{kDamageable, kUseDr, kUseSeconds, false}, kUseAtMs, kSelfDcs);
+  EXPECT_EQ(state.dcs, kSelfDcs);
   EXPECT_EQ(state.use.usedAt, kUseAtMs);
   EXPECT_EQ(state.use.drPermille, kUseDr);
   EXPECT_EQ(state.use.seconds, kUseSeconds);
@@ -253,7 +259,7 @@ TEST(HealMarkerDeclined, FlushWritesTheUncoveredCountOnlyAfterAQuietPeriodAndOnc
 
 TEST(HealMarkerDeclined, NothingIsFlushedBeforeAnyDecline) {
   oc::DeclinedCount c;
-  EXPECT_FALSE(c.Flush(oc::kDeclinedQuietMs * 2).has_value());
+  EXPECT_FALSE(c.Flush(oc::kDeclinedQuietMs * kQuietPeriods).has_value());
 }
 
 // ---- the binding's detour: the marker never reaches the body, and each route calls its sink
@@ -261,7 +267,8 @@ TEST(HealMarkerDeclined, NothingIsFlushedBeforeAnyDecline) {
 TEST(HealMarkerDetour, AClientUseIsRecordedAndSentAndNeverHealed) {
   Reset();
   g_rec.clockMs = kUseAtMs;
-  bh::HealServerDetour(nullptr, kIndexWithHighBits, kUseAmount, 0);
+  bh::HealServerDetour(&g_selfObject, kIndexWithHighBits, kUseAmount, 0);
+  EXPECT_EQ(bh::g_client_use.dcs, reinterpret_cast<std::uintptr_t>(&g_selfObject));
   EXPECT_EQ(g_rec.sendUseCalls, 1);
   EXPECT_EQ(g_rec.lastUse.damageable, kDamageable);
   EXPECT_EQ(g_rec.lastUse.drPermille, kUseDr);

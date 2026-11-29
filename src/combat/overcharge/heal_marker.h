@@ -61,13 +61,16 @@ inline HealDecision DecideHeal(float amount, std::uint32_t damageable, bool serv
 
 struct ClientUse {
   nevr_powerboost::UseState use{0, 0, 0, false};   // usedAt 0: this client has used nothing; read by LinkMarker
+  std::uintptr_t dcs = 0;                          // the damageable system the use was made in (EC's g_self_cs)
   std::uint32_t damageable = 0;                    // the user's own damageable: the damage boost is for it
   std::uint64_t boostedUntilMs = 0;                // the client's damage boost runs to here (EC's g_boosted_until)
 };
 
-// The client's use at nowMs: the use state a link marker reads, the damageable it names and the boost's end.
-inline void RecordClientUse(ClientUse& s, const OverchargeUse& use, std::uint64_t nowMs) {
+// The client's use at nowMs in the damageable system dcs: the use state a link marker reads, the damageable it names, and the
+// boost's end.
+inline void RecordClientUse(ClientUse& s, const OverchargeUse& use, std::uint64_t nowMs, std::uintptr_t dcs) {
   s.use = nevr_powerboost::UseState{nowMs, use.drPermille, use.seconds, use.rez};
+  s.dcs = dcs;
   s.damageable = use.damageable;
   s.boostedUntilMs = nowMs + static_cast<std::uint64_t>(use.seconds) * kMsPerSecond;
 }
