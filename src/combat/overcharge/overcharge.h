@@ -1,5 +1,7 @@
 #pragma once
 
+// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): the use, link and unlink markers that
+// EchoCombat sends as DamageDealt are these three messages here.
 // The OVERCHARGE messages' sender and listener (docs/adr/0050-combat-message-schema.md sections 3 to 5, 7 and 8), written against the
 // combat core's port (combat/combat_host.h), so the one implementation runs on the PC edge, on the Quest's later and on the fake.
 //

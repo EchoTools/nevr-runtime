@@ -1,3 +1,5 @@
+// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its pure rules (WouldKill, Survivable,
+// SelfDamageTick, Hooked_Send's bonus) and the server's window and link table, which replace its AddBuff, EndBuff and AddBoost.
 // POWER BOOST's OVERCHARGE messages and the server's rule for them (docs/adr/0050-combat-message-schema.md sections 4, 5, 7).
 //
 // Three requests travel from a client to the server, and the server's outcome travels back to the other peers:
