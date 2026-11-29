@@ -1,15 +1,13 @@
-// PC binding of the translocator's effect (#2242 H-LOC): the game-facing half of the move. The rules are in
-// src/combat/loc/loc_script_rules.h (pure, tested there); this file holds the two detours, the token and counter pointers and the
-// two rows of the stock script. It installs nothing and nothing calls it: runtime/combat/loc_script.cpp still registers the same rows
-// under combat.cpp's veil gate. The cutover that installs this binding removes that file. The departure, two implementations of
-// one decision (ADR 0051 rule 4, ADR 0039 decision 1), is written debt under ADR 0051 rule 5. The old file stays live until that
-// cutover, so this piece stays inert and reviewable. Owner: the nevr-runtime-one seat. The binding's test checks these rows
-// against that file byte for byte.
+// PC binding of the translocator's effect (#2242 H-LOC): the game-facing half. The rules, and the source of every address, byte
+// and cell, are in src/combat/loc/loc_script_rules.h (pure, tested there); this file holds the two detours, the token and counter
+// pointers, the two rows of the stock script and Register, which src/runtime/combat/combat.cpp calls under its veil gate.
+// Ported from he_is_the_cat's fix_loc_fx.py, its teleport and dispatch hooks (read as text at 82ad7ba).
 
 #include <winsock2.h>
 #include <windows.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 
@@ -17,6 +15,8 @@
 #include "runtime/combat/drone_script.h"
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
+
+#include "core/logging.h"
 
 namespace nevr_combat::loc_script_binding {
 namespace rules = nevr_combat::loc_script_rules;
@@ -30,8 +30,10 @@ TeleportFn g_teleport = nullptr;
 DispatchFn g_dispatch = nullptr;
 std::uint8_t* g_token = nullptr;             // the exe's LOC token block, set by BindCells
 volatile std::int32_t* g_counter = nullptr;  // the exe's LOC use counter, set by BindCells
+std::atomic_bool g_registered{false};        // RegisterAt ran: the rows go to the script hook table once per process
 
-// Interrupt time in 100 ns units: the clock the token's expiry is written in. Read from the shared user page, as the old file does.
+// Interrupt time in 100 ns units: the clock the token's expiry is written in (veilnet.cpp writes now + its token life). Read from
+// the shared user page, as veilnet.cpp's InterruptTime() reads it: QueryInterruptTime has no import in this link line.
 constexpr std::uintptr_t kInterruptTimeAddress = 0x7ffe0008;
 std::uint64_t InterruptNow() { return *reinterpret_cast<const volatile ULONGLONG*>(kInterruptTimeAddress); }
 
@@ -115,10 +117,27 @@ inline std::array<nevr_script_hooks::Hook, 2> Rows() {
     }};
 }
 
-// Points the binding at the exe's token block and counter. Nothing calls it yet (the cutover does).
+// Points the binding at the exe's token block and counter. RegisterAt calls it before it hands the rows over.
 inline void BindCells(std::uint8_t* exe) {
     g_token = exe + rules::kTokenRva;
     g_counter = reinterpret_cast<volatile std::int32_t*>(exe + rules::kCounterRva);
 }
+
+/// Installs the translocator fix on the image at `exe`: points the binding at its token block and counter and hands both rows to
+/// the script hook table, which installs them when the translocator script loads and only when its bytes are the stock ones. Once
+/// per process: a second call, or a null `exe`, does nothing. One Info line states the consequence; nothing is logged per event.
+inline void RegisterAt(std::uint8_t* exe) {
+    if (exe == nullptr || g_registered.exchange(true)) return;
+    BindCells(exe);
+    const auto rows = Rows();
+    nevr_script_hooks::Register(rows.data(), rows.size());
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] LOC translocator fix registered script=%016llx hooks=%zu (a teleport shows its stun burst and counts "
+        "for the other clients; a held token shows it on the next translocator puck; installed when the copy loads)",
+        static_cast<unsigned long long>(rules::kScript), rows.size());
+}
+
+/// The entry point combat.cpp calls under veil (#2805): RegisterAt on echovr.exe's own image.
+void Register() { RegisterAt(reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr))); }
 
 }  // namespace nevr_combat::loc_script_binding

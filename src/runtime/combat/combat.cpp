@@ -24,7 +24,6 @@
 #include "runtime/combat/dot_trigger.h"
 #include "runtime/combat/drone_script.h"
 #include "runtime/combat/equip_cell.h"
-#include "runtime/combat/loc_script.h"
 #include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
@@ -43,6 +42,13 @@
 #include "runtime/patch/resource_override.h"
 
 namespace nevr_combat {
+
+// The translocator's PC binding (src/runtime/combat/bindings/loc_script.cpp, #2242 H-LOC). A binding is its .cpp and its fragment,
+// with no header (cmake/NevrRuntimeBindings.cmake), so its one entry point is declared here, where it is called.
+namespace loc_script_binding {
+void Register();
+}  // namespace loc_script_binding
+
 namespace {
 
 // The cells Cat's scripts and his three plugins share: the zero tail of echovr.exe's last .data page, past its declared
@@ -184,11 +190,12 @@ void Install(std::uintptr_t gameBase, bool isServer) {
       station_cells::Register(reinterpret_cast<const volatile std::uint8_t*>(gameBase + station_cells::kRulesMailboxRva +
                                                                              station_cells::kCellCountsOffset));
     }
-    // The translocator fix (loc_script.h) writes the LOC token and counter, which VeilNet fills (veilnet.cpp). Both sit in the cells
-    // region GateWrite checked above, and veil implies cells (veilWanted), so the fix is installed only where that check passed (#2805).
-    if (veil) loc_script::Register();
+    // The translocator fix (bindings/loc_script.cpp, its rules src/combat/loc/loc_script_rules.h) writes the LOC token and counter,
+    // which VeilNet fills (veilnet.cpp). Both sit in the cells region GateWrite checked above, and veil implies cells (veilWanted),
+    // so the fix is installed only where that check passed (#2805).
+    if (veil) loc_script_binding::Register();
     // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
-    // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as loc_script is.
+    // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as the translocator fix is.
     if (veil) barrier_copies::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),

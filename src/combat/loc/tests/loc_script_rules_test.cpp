@@ -1,12 +1,14 @@
 // Tests for the translocator's pure rules (src/combat/loc/loc_script_rules.h, #2242 H-LOC): the token gate, the teleport node's
-// first-run gate, the dispatch decision, and the pinned values the rules share with the old file. Every rule takes values, so the
-// cases run on numbers and touch no buffer, no OS call and no hook. The binding's rows are tested in loc_script_binding_test.cpp.
+// first-run gate, the dispatch decision, and the pinned stock values (the script, the RVAs, the bytes the hooks replace, the EC
+// cells, the node fields and the burst). Every rule takes values, so the cases run on numbers and touch no OS call and no hook. The
+// binding's rows are tested in loc_script_binding_test.cpp.
 
 #include "combat/loc/loc_script_rules.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 
 namespace rules = nevr_combat::loc_script_rules;
 
@@ -24,7 +26,10 @@ constexpr std::int32_t kTwoTokens = 2;         // two tokens held
 constexpr std::uint64_t kStateFirstRun = 0;    // the teleport node's state on its first run
 constexpr std::uint64_t kStateRan = 1;         // the state after the node has run
 
-// The stock values, as loc_script.h names them: the script, the RVAs, the EC page's LOC cells, the node fields and the burst.
+// The stock values, as loc_script_rules.h names their sources: the script, the RVAs, the bytes the hooks are written against, the
+// EC page's LOC cells, the node fields and the burst.
+constexpr std::uint8_t kStockTeleportBytes[] = {0x4c, 0x8b, 0xdc, 0x49, 0x89, 0x5b, 0x08, 0x57};
+constexpr std::uint8_t kStockDispatchBytes[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x35, 0xee, 0x39, 0xe0};
 constexpr std::uint64_t kExpectedScript = 0x9398a165c004a9c0ULL;
 constexpr std::uint32_t kExpectedTeleportRva = 0x7040;
 constexpr std::uint32_t kExpectedDispatchRva = 0x5910;
@@ -67,6 +72,14 @@ TEST(LocScriptRulesDispatch, RunsOnlyWithATokenAndADetonator) {
     EXPECT_FALSE(rules::DispatchEffectDue(true, false));
     EXPECT_FALSE(rules::DispatchEffectDue(false, true));
     EXPECT_FALSE(rules::DispatchEffectDue(false, false));
+}
+
+// A change to either set is a change to the stock script, and must be reviewed against its disassembly.
+TEST(LocScriptRulesPins, StockBytesAreTheOnesTheHooksReplace) {
+    ASSERT_EQ(sizeof rules::kTeleportBytes, sizeof kStockTeleportBytes);
+    EXPECT_EQ(std::memcmp(rules::kTeleportBytes, kStockTeleportBytes, sizeof kStockTeleportBytes), 0);
+    ASSERT_EQ(sizeof rules::kDispatchBytes, sizeof kStockDispatchBytes);
+    EXPECT_EQ(std::memcmp(rules::kDispatchBytes, kStockDispatchBytes, sizeof kStockDispatchBytes), 0);
 }
 
 TEST(LocScriptRulesPins, CellsNodeFieldsAndBurstAreTheStockOnes) {

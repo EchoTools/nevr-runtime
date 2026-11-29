@@ -7,12 +7,12 @@
 // The cells (runtime/patch/ec_rules.h: the page at echovr.exe's kPageRva, spare bytes past .data):
 //   - the use counters, read: veil 0xf00, point 0xf80, teleport 0xd40, overcharge 0xca4 (ec_rules.h kVeilUse, kPointUse, kLocUse, kOcUse).
 //     Their writers are the item scripts: the barrier copies bump the veil's (runtime/combat/barrier_copies.h kVeilUseRva) and the
-//     translocator script the teleport's (runtime/combat/loc_script.h kCounterRva); this binding only reads them.
+//     translocator script the teleport's (combat/loc/loc_script_rules.h kCounterRva); this binding only reads them.
 //   - the token blocks, written by ec_rules.h AddToken (+00 u32 count, +08 u64 expiry in 100 ns): veil 0xcc0, point 0xce0, teleport
 //     0xd20, overcharge 0xca8. Their adders today are veilnet.cpp (Handle's server branch, the client branch through BasicState::Client,
 //     and Tick's use watcher), so each block has exactly one adder while nothing here runs; the cutover (brief 19 B3) removes veilnet.cpp's
 //     adders in the change that calls Install. Their takers, which this binding never touches, are the wall script (veil and point:
-//     runtime/combat/wall_script.h kVeilTokenRva, kPointTokenRva) and the translocator script (runtime/combat/loc_script.h kTokenRva).
+//     runtime/combat/wall_script.h kVeilTokenRva, kPointTokenRva) and the translocator script (combat/loc/loc_script_rules.h kTokenRva).
 //
 // Inert: nothing in the runtime calls Install.
 #include "runtime/combat/item_use_relay.h"

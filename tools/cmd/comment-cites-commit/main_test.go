@@ -40,15 +40,15 @@ func guard(t *testing.T, root string) (code int, out, errOut string) {
 	return code, o.String(), e.String()
 }
 
-// The comment that stood at src/runtime/combat/loc_script.h:46 before it was fixed, and two other shapes the tree had.
+// The comment the translocator's header carried before it was fixed, and two other shapes the tree had.
 // Each is refused, and the output names the line.
 func TestPlantedCommitMessageCitationsAreRefused(t *testing.T) {
 	cases := map[string]string{
-		"loc_script.h as written": "// is one interrupt-time read. No\n// measurement is taken here (no live run; see the commit message).\n",
-		"subject of a verb":       "// are one handler template (the commit message records the read).\n",
-		"in the body":             "int x;  // DEBT 3 in the commit body\n",
-		"block comment":           "/* purpose, as stated in the commit message */\n",
-		"block continuation":      "/*\n * the commit message explains why\n */\n",
+		"the translocator header as written": "// is one interrupt-time read. No\n// measurement is taken here (no live run; see the commit message).\n",
+		"subject of a verb":                  "// are one handler template (the commit message records the read).\n",
+		"in the body":                        "int x;  // DEBT 3 in the commit body\n",
+		"block comment":                      "/* purpose, as stated in the commit message */\n",
+		"block continuation":                 "/*\n * the commit message explains why\n */\n",
 	}
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
