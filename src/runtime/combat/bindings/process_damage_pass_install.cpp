@@ -97,15 +97,44 @@ bool GuardedSlotActor(const std::uint8_t* game, std::uint16_t value, std::uint64
 bool GuardedFindHandle(void* self, std::uint64_t actor, std::uint64_t symbol, std::uint32_t* out) {
   alignas(16) std::uint8_t buffer[kLookupBufferBytes] = {};
   alignas(16) std::uint64_t key[2] = {actor, symbol};
-  std::uint32_t* found = nullptr;
+  bool found = false;
+  std::uint32_t value = 0;
+  // The read of the returned pointer is inside the containment too: the game's pointer is not trusted outside it.
   const bool ran = nevr_combat::contain::Contained([&] {
     void** vtable = *reinterpret_cast<void***>(self);
     auto find = reinterpret_cast<RawFindHandleFn>(vtable[nevr_combat_overcharge::kDamageableFindVtableOffset / kFindVtableSlotBytes]);
-    found = find(self, buffer, key);
+    std::uint32_t* at = find(self, buffer, key);
+    if (at != nullptr) {
+      value = *at;
+      found = true;
+    }
   });
-  if (!ran || found == nullptr) return false;
-  *out = *found;
+  if (!ran || !found) return false;
+  *out = value;
   return true;
+}
+
+// The guard around one whole lookup (process_damage_pass_entry.h, g_guard_run): fn(ctx) runs under fault containment.
+bool GuardedRun(void (*fn)(void*), void* ctx) {
+  return nevr_combat::contain::Contained([&] { fn(ctx); });
+}
+
+// Rule 6 for a pinned game function whose prologue does not match: the VA, the expected bytes, the actual bytes and the first differing byte.
+void ReportPinRefusal(const char* name, std::uint64_t va, const std::uint8_t* pin, std::size_t n, void* at) {
+  const std::string expected = Hex(pin, n);
+  std::string actual = "unresolved";
+  std::string firstDifference = "none";
+  if (at != nullptr) {
+    const auto* live = static_cast<const std::uint8_t*>(at);
+    actual = Hex(live, n);
+    std::size_t i = 0;
+    while (i < n && live[i] == pin[i]) ++i;
+    firstDifference = std::to_string(i);
+  }
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.PATCH] shooter lookup not installed name=%s va=%p pin_va=0x%llX expected=%s actual=%s first_diff=%s reason=prologue_mismatch "
+      "(the shooter bonus is off)",
+      name, at, static_cast<unsigned long long>(va), expected.c_str(), actual.c_str(), firstDifference.c_str());
 }
 
 }  // namespace
@@ -149,17 +178,15 @@ bool InstallShooterLookup(std::uintptr_t imageBase) {
   void* shooterAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kShooterSlotFn);
   if (shooterAt == nullptr || !nevr::ValidatePrologue(shooterAt, nevr_combat_overcharge::kShooterSlotPrologue.data(),
                                                     nevr_combat_overcharge::kShooterSlotPrologue.size())) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.PATCH] shooter lookup not installed name=shooter_slot va=0x%llX reason=prologue_mismatch (the shooter bonus is off)",
-        static_cast<unsigned long long>(nevr_combat_overcharge::kShooterSlotFn));
+    ReportPinRefusal("shooter_slot", nevr_combat_overcharge::kShooterSlotFn, nevr_combat_overcharge::kShooterSlotPrologue.data(),
+                     nevr_combat_overcharge::kShooterSlotPrologue.size(), shooterAt);
     return false;
   }
   void* actorAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kSlotActorFn);
   if (actorAt == nullptr || !nevr::ValidatePrologue(actorAt, nevr_combat_overcharge::kSlotActorPrologue.data(),
                                                   nevr_combat_overcharge::kSlotActorPrologueBytes)) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.PATCH] shooter lookup not installed name=slot_actor va=0x%llX reason=prologue_mismatch (the shooter bonus is off)",
-        static_cast<unsigned long long>(nevr_combat_overcharge::kSlotActorFn));
+    ReportPinRefusal("slot_actor", nevr_combat_overcharge::kSlotActorFn, nevr_combat_overcharge::kSlotActorPrologue.data(),
+                     nevr_combat_overcharge::kSlotActorPrologueBytes, actorAt);
     return false;
   }
   void* symbolAt = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kPlayerSymbolWord);
@@ -174,6 +201,7 @@ bool InstallShooterLookup(std::uintptr_t imageBase) {
   binding_process_damage_pass::g_shooter_slot = &GuardedShooterSlot;
   binding_process_damage_pass::g_slot_actor = &GuardedSlotActor;
   binding_process_damage_pass::g_find_handle = &GuardedFindHandle;
+  binding_process_damage_pass::g_guard_run = &GuardedRun;
   binding_process_damage_pass::g_player_symbol = static_cast<const std::uint64_t*>(symbolAt);
   lookupInstalled = true;
   Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] shooter lookup installed (the boosted shooter's bonus is on for hits in an apply)");

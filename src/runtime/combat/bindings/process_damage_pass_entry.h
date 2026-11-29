@@ -82,12 +82,14 @@ inline const std::uint64_t* g_player_symbol = nullptr;
 // The apply context of the hit being adjusted (apply_damage_pass_entry.h).
 using binding_apply_damage_pass::t_apply;
 
+// The guard around one whole lookup: runs fn(ctx) under fault containment and returns false when it faulted (Cat's EC_TRY covers all of
+// SlotDamageable). The install sets it to a Contained wrapper; null means the lookup runs unguarded (the native tests only).
+using GuardRunEdge = bool (*)(void (*fn)(void*), void* ctx);
+inline GuardRunEdge g_guard_run = nullptr;
+
 // The damageable of the hit's shooter (Cat's Hooked_Damage lookup): the shooter's slot, then the damageable of that slot through
-// SlotDamageable. Nothing is looked up outside an apply (ShooterDamageable) or while an edge is null. Returns kSlotNone otherwise.
+// SlotDamageable. Nothing is looked up outside an apply (ShooterDamageable). ShooterDamageableGuarded checks the edges and runs this under the guard.
 inline std::uint32_t ShooterDamageableFor(void* self, std::uint8_t* game) {
-  if (g_shooter_slot == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr || g_player_symbol == nullptr) {
-    return nevr_combat::overcharge::kSlotNone;
-  }
   auto slotOf = [game](std::uint64_t shooter) -> std::optional<std::uint32_t> {
     std::uint32_t slot = nevr_combat::overcharge::kSlotNone;
     if (!g_shooter_slot(game, &slot, shooter)) return std::nullopt;
@@ -107,6 +109,33 @@ inline std::uint32_t ShooterDamageableFor(void* self, std::uint8_t* game) {
     return nevr_combat::overcharge::SlotDamageable(game, slot, *g_player_symbol, actorOf, handleOf);
   };
   return nevr_combat::overcharge::ShooterDamageable(t_apply.inApply && t_apply.cs == self, t_apply.shooter, slotOf, damageableOf);
+}
+
+// The lookup as one unit: the game object's pointer ([this+0xB8]), the slot table, the edges and the player symbol are all read inside it, so
+// a guard around RunShooterLookup covers every read the lookup makes. A fault inside it leaves the result at kSlotNone.
+struct ShooterLookupCall {
+  void* self;
+  std::uint32_t result;
+};
+
+inline void RunShooterLookup(void* ctx) {
+  auto* call = static_cast<ShooterLookupCall*>(ctx);
+  std::uint8_t* game = nullptr;
+  std::memcpy(&game, static_cast<const std::uint8_t*>(call->self) + nevr_combat_overcharge::kThisGame, sizeof game);
+  call->result = ShooterDamageableFor(call->self, game);
+}
+
+// The shooter's damageable for one hit, guarded: no lookup while an edge is null, and a fault in the lookup yields kSlotNone.
+inline std::uint32_t ShooterDamageableGuarded(void* self) {
+  if (g_shooter_slot == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr || g_player_symbol == nullptr) {
+    return nevr_combat::overcharge::kSlotNone;
+  }
+  ShooterLookupCall call{self, nevr_combat::overcharge::kSlotNone};
+  if (g_guard_run == nullptr) {
+    RunShooterLookup(&call);
+    return call.result;
+  }
+  return g_guard_run(&RunShooterLookup, &call) ? call.result : nevr_combat::overcharge::kSlotNone;
 }
 
 // The entry the install attaches. `self` is the damageable system (this), `hdamage` the handle; its low 32 bits are the damageable's handle
@@ -130,10 +159,10 @@ inline void ProcessDamageServerPassThroughEntry(void* self, std::uint64_t hdamag
   call.damageable = handle;
   call.damage = damage;
   call.selfCost = g_selfCostCall;
-  std::uint8_t* game = nullptr;
-  std::memcpy(&game, object + nevr_combat_overcharge::kThisGame, sizeof game);
   const std::uint64_t now = g_now_ms();
-  call.shooterBoosted = nevr_combat::overcharge::ShooterBoosted(*g_rules, ShooterDamageableFor(self, game), now);
+  // Cat looks the shooter up only for a hit above zero (Hooked_Damage, damage > 0).
+  const std::uint32_t shooter = damage > 0.0f ? ShooterDamageableGuarded(self) : nevr_combat::overcharge::kSlotNone;
+  call.shooterBoosted = nevr_combat::overcharge::ShooterBoosted(*g_rules, shooter, now);
   call.gun = t_apply.inApply && t_apply.cs == self && t_apply.gun != 0 && t_apply.gun != nevr_combat::overcharge::kNoShooter;
   call.bodyPart = t_apply.part;
   nevr_combat::overcharge::ProcessDamagePassThrough(
