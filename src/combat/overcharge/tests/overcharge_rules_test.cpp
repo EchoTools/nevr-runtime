@@ -9,6 +9,8 @@
 #include "combat/overcharge/process_damage_adjust.h"
 #include "combat/overcharge/process_damage_server_targets.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
+#include "runtime/combat/bindings/apply_damage_pass_entry.h"
+#include "runtime/combat/bindings/pass_through_slot.h"
 
 #include <array>
 #include <cstring>
@@ -1338,6 +1340,191 @@ TEST(ProcessDamagePassInstall, ARefusedAttachClearsTheSlotAndAnUnresolvedTargetA
   EXPECT_EQ(unresolved.refuseCalls, 1);
   EXPECT_EQ(unresolved.refusedTarget, 0u);
   EXPECT_TRUE(pdp::g_stock == nullptr);
+}
+
+// ---- the apply pass-through (runtime/combat/bindings/apply_damage_pass_entry.h): the hit's context for the stock call, and the install order
+
+namespace ab = ::binding_apply_damage_pass;
+
+struct ApplyRecord {
+  int calls = 0;
+  void* cs = nullptr;
+  std::uint64_t handle = 0;
+  float damage = 0.0f;
+  std::uint64_t shooter = 0;
+  std::uint64_t a5 = 0;
+  std::uint64_t a6 = 0;
+  std::uint64_t a7 = 0;
+  std::uint64_t a8 = 0;
+  std::uint64_t a9 = 0;
+  std::uint64_t a10 = 0;
+  // The thread's context as the stock function sees it, read at its entry.
+  bool ctxInApply = false;
+  std::uint64_t ctxShooter = 0;
+  std::uint64_t ctxGun = 0;
+  int ctxPart = 0;
+};
+ApplyRecord g_applyRec;
+
+void FakeApplyStock(void* cs, std::uint64_t handle, float damage, std::uint64_t shooter, std::uint64_t a5, std::uint64_t a6,
+                    std::uint64_t a7, std::uint64_t a8, std::uint64_t a9, std::uint64_t a10) {
+  ++g_applyRec.calls;
+  g_applyRec.cs = cs;
+  g_applyRec.handle = handle;
+  g_applyRec.damage = damage;
+  g_applyRec.shooter = shooter;
+  g_applyRec.a5 = a5;
+  g_applyRec.a6 = a6;
+  g_applyRec.a7 = a7;
+  g_applyRec.a8 = a8;
+  g_applyRec.a9 = a9;
+  g_applyRec.a10 = a10;
+  g_applyRec.ctxInApply = ab::t_apply.inApply;
+  g_applyRec.ctxShooter = ab::t_apply.shooter;
+  g_applyRec.ctxGun = ab::t_apply.gun;
+  g_applyRec.ctxPart = ab::t_apply.part;
+}
+
+// Hooks the fake stock apply and resets the thread's context, for one test; clears both after it.
+struct ApplyGuard {
+  ApplyGuard() {
+    g_applyRec = ApplyRecord{};
+    ab::g_stock_apply = &FakeApplyStock;
+    ab::t_apply = ab::ApplyContext{};
+  }
+  ~ApplyGuard() {
+    ab::g_stock_apply = nullptr;
+    ab::t_apply = ab::ApplyContext{};
+  }
+};
+
+constexpr std::uint64_t kApplyHandle = 0x33;
+constexpr std::uint64_t kApplyShooter = 0x1234;
+constexpr std::uint64_t kApplyA5 = 1;
+constexpr std::uint64_t kApplyA6 = 2;
+constexpr std::uint64_t kApplyPartWide = 0x105;   // Cat takes the body part as its low byte: 5
+constexpr std::uint64_t kApplyGunArg = 0x9;
+constexpr std::uint64_t kApplyA9 = 3;
+constexpr std::uint64_t kApplyA10 = 4;
+constexpr float kApplyDamage = 12.0f;
+constexpr int kApplyPartLow = 5;
+
+TEST(ApplyPassThrough, TheContextIsEmptyOutsideAnApplyCall) {
+  ApplyGuard guard;
+  EXPECT_FALSE(ab::t_apply.inApply);
+  EXPECT_EQ(ab::t_apply.shooter, oc::kNoShooter);
+  EXPECT_EQ(ab::t_apply.gun, 0u);
+  EXPECT_EQ(ab::t_apply.part, -1);
+}
+
+TEST(ApplyPassThrough, TheStockCallSeesTheHitsShooterGunAndBodyPartAndEverythingElseUnchanged) {
+  ApplyGuard guard;
+  int game = 0;
+  ab::ApplyDamageAndNotifyPassThroughEntry(&game, kApplyHandle, kApplyDamage, kApplyShooter, kApplyA5, kApplyA6, kApplyPartWide,
+                                           kApplyGunArg, kApplyA9, kApplyA10);
+  EXPECT_EQ(g_applyRec.calls, 1);
+  EXPECT_TRUE(g_applyRec.ctxInApply);
+  EXPECT_EQ(g_applyRec.ctxShooter, kApplyShooter);
+  EXPECT_EQ(g_applyRec.ctxGun, kApplyGunArg);
+  EXPECT_EQ(g_applyRec.ctxPart, kApplyPartLow);
+  EXPECT_EQ(g_applyRec.cs, static_cast<void*>(&game));
+  EXPECT_EQ(g_applyRec.handle, kApplyHandle);
+  EXPECT_FLOAT_EQ(g_applyRec.damage, kApplyDamage);
+  EXPECT_EQ(g_applyRec.shooter, kApplyShooter);
+  EXPECT_EQ(g_applyRec.a5, kApplyA5);
+  EXPECT_EQ(g_applyRec.a6, kApplyA6);
+  EXPECT_EQ(g_applyRec.a7, kApplyPartWide);
+  EXPECT_EQ(g_applyRec.a8, kApplyGunArg);
+  EXPECT_EQ(g_applyRec.a9, kApplyA9);
+  EXPECT_EQ(g_applyRec.a10, kApplyA10);
+  EXPECT_FALSE(ab::t_apply.inApply);
+  EXPECT_EQ(ab::t_apply.shooter, oc::kNoShooter);
+}
+
+// An apply inside another (Cat's outer flag and saved values) leaves the outer hit's context as it was.
+constexpr std::uint64_t kOuterShooter = 0x11;
+constexpr std::uint64_t kOuterGun = 0x2;
+constexpr int kOuterPart = 3;
+
+TEST(ApplyPassThrough, AnApplyCallRestoresTheContextItReplaced) {
+  ApplyGuard guard;
+  ab::t_apply = ab::ApplyContext{true, kOuterShooter, kOuterGun, kOuterPart};
+  int game = 0;
+  ab::ApplyDamageAndNotifyPassThroughEntry(&game, kApplyHandle, kApplyDamage, kApplyShooter, kApplyA5, kApplyA6, kApplyPartWide,
+                                           kApplyGunArg, kApplyA9, kApplyA10);
+  EXPECT_TRUE(ab::t_apply.inApply);
+  EXPECT_EQ(ab::t_apply.shooter, kOuterShooter);
+  EXPECT_EQ(ab::t_apply.gun, kOuterGun);
+  EXPECT_EQ(ab::t_apply.part, kOuterPart);
+}
+
+struct ApplyInstallFake {
+  std::array<std::uint8_t, pdc::kApplyPrologueBytes> image{};
+  bool attachResult = true;
+  int attachCalls = 0;
+  int refuseCalls = 0;
+  std::uintptr_t slotValueAtAttach = 0;
+  std::uintptr_t refusedTarget = 0;
+};
+
+ApplyInstallFake ApplyPinned() {
+  ApplyInstallFake e;
+  std::memcpy(e.image.data(), pdc::kApplyDamageAndNotifyPrologue.data(), e.image.size());
+  return e;
+}
+
+bool ApplyInstall(ApplyInstallFake& e, void* resolved) {
+  return ::binding_pass_through::InstallPassThroughSlot(
+      ab::g_stock_apply,
+      [resolved]() -> void* { return resolved; },
+      [](void* at) -> bool { return ab::FirstApplyPrologueDifference(static_cast<const std::uint8_t*>(at)) == pdc::kApplyPrologueBytes; },
+      [&e](ab::StockApplyFn* slot, const char* /*name*/) -> bool {
+        ++e.attachCalls;
+        e.slotValueAtAttach = reinterpret_cast<std::uintptr_t>(*slot);
+        if (!e.attachResult) return false;
+        *slot = &FakeApplyStock;
+        return true;
+      },
+      [&e](void* at) {
+        ++e.refuseCalls;
+        e.refusedTarget = reinterpret_cast<std::uintptr_t>(at);
+      },
+      ab::kApplyHookName);
+}
+
+TEST(ApplyPassThroughInstall, AChangedPrologueByteRefusesBeforeAnyAttach) {
+  for (std::size_t i = 0; i < pdc::kApplyPrologueBytes; ++i) {
+    SCOPED_TRACE(i);
+    ab::g_stock_apply = nullptr;
+    ApplyInstallFake e = ApplyPinned();
+    e.image[i] = static_cast<std::uint8_t>(e.image[i] ^ kPdFlipMask);
+    EXPECT_FALSE(ApplyInstall(e, e.image.data()));
+    EXPECT_EQ(e.attachCalls, 0);
+    EXPECT_EQ(e.refuseCalls, 1);
+    EXPECT_EQ(e.refusedTarget, reinterpret_cast<std::uintptr_t>(e.image.data()));
+    EXPECT_TRUE(ab::g_stock_apply == nullptr);
+  }
+  ab::g_stock_apply = nullptr;
+}
+
+TEST(ApplyPassThroughInstall, ThePinnedPrologueIsPublishedBeforeTheAttachAndTheTrampolineIsKept) {
+  ab::g_stock_apply = nullptr;
+  ApplyInstallFake e = ApplyPinned();
+  EXPECT_TRUE(ApplyInstall(e, e.image.data()));
+  EXPECT_EQ(e.attachCalls, 1);
+  EXPECT_EQ(e.refuseCalls, 0);
+  EXPECT_EQ(e.slotValueAtAttach, reinterpret_cast<std::uintptr_t>(e.image.data()));
+  EXPECT_TRUE(ab::g_stock_apply == &FakeApplyStock);
+  ab::g_stock_apply = nullptr;
+}
+
+TEST(ApplyPassThroughInstall, ARefusedAttachClearsTheSlot) {
+  ab::g_stock_apply = nullptr;
+  ApplyInstallFake e = ApplyPinned();
+  e.attachResult = false;
+  EXPECT_FALSE(ApplyInstall(e, e.image.data()));
+  EXPECT_EQ(e.attachCalls, 1);
+  EXPECT_TRUE(ab::g_stock_apply == nullptr);
 }
 
 }  // namespace

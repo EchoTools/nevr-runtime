@@ -37,11 +37,10 @@ namespace binding_apply_damage_and_notify {
 // existing PC check compares before its own detour at this address: APPLY_BYTES, src/runtime/combat/powerboost.cpp:114, compared by
 // Check() (memcmp over all 13 bytes) at powerboost.cpp:2671. The bytes decode as the body's header reads them: movss [rsp+0x18],xmm2;
 // mov [rsp+0x10],edx; push rbx; push rbp; push rsi.
-inline constexpr std::size_t kPrologueBytes = 13;
-inline constexpr std::array<std::uint8_t, kPrologueBytes> kApplyDamageAndNotifyPrologue = {
-    0xf3, 0x0f, 0x11, 0x54, 0x24, 0x18,  // movss [rsp+0x18], xmm2
-    0x89, 0x54, 0x24, 0x10,              // mov [rsp+0x10], edx
-    0x53, 0x55, 0x56};                   // push rbx; push rbp; push rsi
+// The bytes are the targets header's (kApplyDamageAndNotifyPrologue, one copy for the binding and the apply pass-through).
+inline constexpr std::size_t kPrologueBytes = nevr_combat_overcharge::kApplyPrologueBytes;
+inline constexpr std::array<std::uint8_t, kPrologueBytes> kApplyDamageAndNotifyPrologue =
+    nevr_combat_overcharge::kApplyDamageAndNotifyPrologue;
 
 // The continuations the body hands state to, both open (row 7ae): 0x140CC1110 and 0x140CC1395.
 inline constexpr std::size_t kOpenCalleeCount = 2;

@@ -92,6 +92,13 @@ inline constexpr Prologue kProcessDamageServerPrologue = {0x4c, 0x8b, 0xdc, 0x4d
                                                            0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41};
 
 inline constexpr std::uint64_t kApplyDamageAndNotify = 0x140cc10b0;
+// The 13 bytes at kApplyDamageAndNotify: movss [rsp+0x18],xmm2; mov [rsp+0x10],edx; push rbx; push rbp; push rsi. The existing apply binding's
+// pin (powerboost.cpp:114 APPLY_BYTES) and the apply pass-through's. None is RIP-relative, so a trampoline copies them unchanged.
+inline constexpr std::size_t kApplyPrologueBytes = 13;
+inline constexpr std::array<std::uint8_t, kApplyPrologueBytes> kApplyDamageAndNotifyPrologue = {
+    0xf3, 0x0f, 0x11, 0x54, 0x24, 0x18,  // movss [rsp+0x18], xmm2
+    0x89, 0x54, 0x24, 0x10,              // mov [rsp+0x10], edx
+    0x53, 0x55, 0x56};                   // push rbx; push rbp; push rsi
 inline constexpr std::uint64_t kIsPlayerSlot = 0x140d09db0;  // ReVault's IsPlayerInUnassignedWeaponState
 inline constexpr std::uint64_t kFirstPoolBrokenNotify = 0x140ccffa0;
 inline constexpr std::uint64_t kDeathNotify = 0x140ccf3a0;
