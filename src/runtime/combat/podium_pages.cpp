@@ -1,4 +1,4 @@
-// #2242 (H-POD-a): the podium terminal's rules page 2, its page state and its start-button gate. See podium_pages.h for the seven
+// #2242 (H-POD-a): the podium terminal's rules page 2, its page state and its start-button gate. See podium_pages.h for the six
 // rows, what each does, why they are hooks and not Cat's caves, and the debt note.
 
 #include "runtime/combat/podium_pages.h"
@@ -37,7 +37,6 @@ using NodeFn = std::uint64_t (*)(void* ctx);
 // The stock bodies, set by the script hook table when each row installs (the trampolines). Null until then.
 NodeFn g_restart = nullptr;
 NodeFn g_menu1 = nullptr;
-NodeFn g_rules = nullptr;
 NodeFn g_enable = nullptr;
 NodeFn g_match = nullptr;
 NodeFn g_teamReady = nullptr;
@@ -68,13 +67,6 @@ std::uint64_t Menu1Hook(void* ctx) {
   const std::uint64_t returned = g_menu1(ctx);
   MenuOneStarts(g_page, PayloadMap());
   return returned;
-}
-
-// RULES and BACK: the page and the press flag are set, then the stock body runs with the press as it was.
-std::uint64_t RulesHook(void* ctx) {
-  NEVR_SCRIPT_HOOK_CALL("podium RULES");
-  RulesPress(g_page, RulesPressIsBack(MenuPageOf(ctx)), PayloadMap());
-  return g_rules(ctx);
 }
 
 // The start button's enable checks: EXEC_TRUE on the rules page, the stock check otherwise.
@@ -146,13 +138,11 @@ std::uint64_t GreyNodeHook(void* self) {
 
 void Rows(nevr_script_hooks::Hook (&out)[kRowCount]) {
   void* const detours[kRowCount] = {reinterpret_cast<void*>(&RestartHook), reinterpret_cast<void*>(&Menu1Hook),
-                                    reinterpret_cast<void*>(&RulesHook),   reinterpret_cast<void*>(&EnableHook),
-                                    reinterpret_cast<void*>(&MatchHook),   reinterpret_cast<void*>(&AlignHook),
-                                    reinterpret_cast<void*>(&TeamReadyHook)};
+                                    reinterpret_cast<void*>(&EnableHook),  reinterpret_cast<void*>(&MatchHook),
+                                    reinterpret_cast<void*>(&AlignHook),   reinterpret_cast<void*>(&TeamReadyHook)};
   void** const stocks[kRowCount] = {reinterpret_cast<void**>(&g_restart), reinterpret_cast<void**>(&g_menu1),
-                                    reinterpret_cast<void**>(&g_rules),   reinterpret_cast<void**>(&g_enable),
-                                    reinterpret_cast<void**>(&g_match),   &g_alignStock,
-                                    reinterpret_cast<void**>(&g_teamReady)};
+                                    reinterpret_cast<void**>(&g_enable),  reinterpret_cast<void**>(&g_match),
+                                    &g_alignStock,                        reinterpret_cast<void**>(&g_teamReady)};
   for (std::size_t i = 0; i < kRowCount; ++i) {
     const RowSpec& spec = kRowSpecs[i];
     out[i] = {kScript, spec.rva, spec.bytes, spec.size, detours[i], stocks[i], spec.name};
@@ -164,7 +154,7 @@ void Register() {
   if (exe == nullptr || g_registered.exchange(true)) return;
   g_mailbox = exe + rules::kMailboxRva;
   constexpr std::size_t kAllRows = kRowCount + kGreyRowCount;
-  // Rows() fills the seven plan rows; the grey rows follow them. Copied, since Rows takes an array of kRowCount exactly.
+  // Rows() fills the six plan rows; the grey rows follow them. Copied, since Rows takes an array of kRowCount exactly.
   nevr_script_hooks::Hook plan[kRowCount];
   Rows(plan);
   nevr_script_hooks::Hook rows[kAllRows];
@@ -176,8 +166,8 @@ void Register() {
   }
   nevr_script_hooks::Register(rows, kAllRows);
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] podium pages fix registered script=%016llx hooks=%zu (NEXT pages the rules page, RULES/BACK set its "
-      "page, the start button is enabled on the rules page, TEAM READY asks PAUSE while the match is live; installed when the "
+      "[NEVR.COMBAT] podium pages fix registered script=%016llx hooks=%zu (NEXT pages the rules page, "
+      "the start button is enabled on the rules page, TEAM READY asks PAUSE while the match is live; installed when the "
       "terminal loads; NAMED DEBT, PLAN-v7 section 16)",
       static_cast<unsigned long long>(kScript), kAllRows);
 }

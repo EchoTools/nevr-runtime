@@ -22,7 +22,6 @@ inline constexpr std::uint64_t kScript = 0xd4653fc2065e8184ULL;  // the podium t
 // differ refuses the whole script.
 inline constexpr std::uint32_t kRestartRva = 0x1A1C0;
 inline constexpr std::uint32_t kMenu1Rva = 0x209C0;
-inline constexpr std::uint32_t kRulesCheckRva = 0x11310;
 inline constexpr std::uint32_t kEnableCheckRva = 0x23810;
 inline constexpr std::uint32_t kMatchCheckRva = 0x209E0;
 inline constexpr std::uint32_t kAlignCheckRva = 0x35720;
@@ -31,7 +30,6 @@ inline constexpr std::uint8_t kRestartBytes[] = {0x48, 0x81, 0xec, 0xa8, 0x04, 0
 inline constexpr std::uint8_t kMenu1Bytes[] = {0x48, 0x8b, 0x01, 0x48, 0x8b, 0x48, 0x68, 0x33, 0xc0, 0xc7, 0x81,
                                                 0xa8, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xc3};  // the whole body:
 // mov rax,[rcx]; mov rcx,[rax+68h]; xor eax,eax; mov [rcx+1A8h],1; ret (fix_rules_pages.py MENU1_BODY, :107)
-inline constexpr std::uint8_t kRulesCheckBytes[] = {0x48, 0x83, 0xec, 0x58, 0x33, 0xd2};  // sub rsp, 58h; xor edx, edx
 inline constexpr std::uint8_t kEnableCheckBytes[] = {0x48, 0x83, 0xec, 0x28, 0xe8};       // sub rsp, 28h; call cond
 inline constexpr std::uint8_t kMatchCheckBytes[] = {0x48, 0x83, 0xec, 0x58, 0x33, 0xd2};  // sub rsp, 58h; xor edx, edx
 inline constexpr std::uint8_t kAlignCheckBytes[] = {0x40, 0x53, 0x48, 0x81, 0xec, 0x70, 0x06};  // push rbx; sub rsp, 670h
@@ -55,17 +53,13 @@ inline constexpr std::uint64_t kExecTrue = 0x56CCD1BD99A59D3BULL;
 // The alignment check returns 1 (his `mov al, 1; ret`).
 inline constexpr std::uint64_t kAlignResult = 1;
 
-// The page values (the page byte, the press flag). 0 is page 1; 1 is page 2.
+// The page values (the page byte). 0 is page 1; 1 is page 2.
 inline constexpr std::uint8_t kPageOne = 0;
 inline constexpr std::uint8_t kPageTwo = 1;
-inline constexpr std::uint8_t kPressBack = 1;
-inline constexpr std::uint8_t kPressRules = 2;
 
-/// The page state this module keeps: the page (0 page 1, 1 page 2) and the press flag last set by RULES or BACK. Process
-/// state, not the game's: nothing outside this module reads it (a later piece's press chain reads the press flag).
+/// The page state this module keeps: the page (0 page 1, 1 page 2). Process state, not the game's.
 struct PageState {
   std::uint8_t page = kPageOne;
-  std::uint8_t press = 0;
 };
 
 /// The MenuPage of the script's node context `ctx`: the int at ((*ctx) + kDataPointer) + kMenuPage, read as fix_rules_pages.py's
@@ -90,9 +84,6 @@ inline bool EnableShowsTrue(std::int32_t menuPage) { return menuPage == kMenuPag
 /// Whether NEXT is ours: only on the rules page; off it the stock body runs.
 inline bool RestartIsOurs(std::int32_t menuPage) { return menuPage == kMenuPageRules; }
 
-/// Whether a RULES-button press is BACK: only when MenuPage is the rules page; off it the press is RULES.
-inline bool RulesPressIsBack(std::int32_t menuPage) { return menuPage == kMenuPageRules; }
-
 /// RESTART on the rules page (MenuPage is 1): NEXT. A payload map keeps the page and only hides the labels; otherwise the
 /// page flips, and the labels are hidden on page 2 and shown on page 1. Returns the next node the thread takes.
 inline std::uint64_t RestartNext(PageState& state, std::uint8_t payloadMap) {
@@ -106,19 +97,7 @@ inline void MenuOneStarts(PageState& state, std::uint8_t payloadMap) {
   state.page = payloadMap != 0 ? kPageTwo : kPageOne;
 }
 
-/// RULES or BACK was pressed (RulesButtonPressed's check). BACK (`backNow`: MenuPage was 1) goes to page 1 with the press
-/// flag BACK; RULES starts the page the payload map gives, with the flag RULES.
-inline void RulesPress(PageState& state, bool backNow, std::uint8_t payloadMap) {
-  if (backNow) {
-    state.page = kPageOne;
-    state.press = kPressBack;
-    return;
-  }
-  state.page = payloadMap != 0 ? kPageTwo : kPageOne;
-  state.press = kPressRules;
-}
-
-// The TEAM READY press (the seventh row, TEAM_READY_NODE 0x1D5E0, fix_rules_pages.py, its TEAM READY row). The game's mailbox bytes it reads and
+// The TEAM READY press (the sixth row, TEAM_READY_NODE 0x1D5E0, fix_rules_pages.py, its TEAM READY row). The game's mailbox bytes it reads and
 // writes: PAUSE in effect (0 running, 1 paused, 2 resuming), the match live, the
 // ask's count (the server reads a change of it) and the ask itself (bit 0 the value; kWantPause marks a PAUSE ask, veilnet.cpp's WANT_PAUSE).
 // The offsets are the mailbox's one definition (runtime/combat/rules_state.h), which VeilNet reads too: one copy, no tie to keep.
@@ -144,10 +123,10 @@ inline std::optional<std::uint64_t> TeamReadyPress(volatile std::uint8_t* mailbo
   return kTeamReadyEndFrom;
 }
 
-inline constexpr std::size_t kRowCount = 7;
+inline constexpr std::size_t kRowCount = 6;
 
 /// One row of the plan, without its detour: where it hooks, the bytes it is written against and its name. The binding pairs
-/// each with its detour in this order (RESTART, MENU1, RULES, ENABLE, MATCH, ALIGN, TEAM READY).
+/// each with its detour in this order (RESTART, MENU1, ENABLE, MATCH, ALIGN, TEAM READY).
 struct RowSpec {
   std::uint32_t rva;
   const std::uint8_t* bytes;
@@ -158,7 +137,6 @@ struct RowSpec {
 inline constexpr RowSpec kRowSpecs[kRowCount] = {
     {kRestartRva, kRestartBytes, sizeof kRestartBytes, "podium RESTART: NEXT on the rules page"},
     {kMenu1Rva, kMenu1Bytes, sizeof kMenu1Bytes, "podium MENU1: the rules page starts on page 1 or 2"},
-    {kRulesCheckRva, kRulesCheckBytes, sizeof kRulesCheckBytes, "podium RULES/BACK: the page and the press flag"},
     {kEnableCheckRva, kEnableCheckBytes, sizeof kEnableCheckBytes, "podium start enable check 1: true on the rules page"},
     {kMatchCheckRva, kMatchCheckBytes, sizeof kMatchCheckBytes, "podium start enable check 2: true on the rules page"},
     {kAlignCheckRva, kAlignCheckBytes, sizeof kAlignCheckBytes, "podium alignment check: 1 (the layout pass runs)"},

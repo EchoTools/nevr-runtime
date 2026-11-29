@@ -1,12 +1,11 @@
 // #2242 (H-POD-a): the podium terminal's rules page 2 (runtime/combat/podium_pages.h). The page logic is pure and is driven
-// directly. The seven rows are installed through the script hook table (runtime/hook/script_hooks.h) on a fake terminal image
+// directly. The six rows are installed through the script hook table (runtime/hook/script_hooks.h) on a fake terminal image
 // (one RWX allocation holding each row's stock bytes at its RVA, and the stock 20-byte MenuPage body), and the installed
 // detours are called through their entry points, so MinHook's trampolines and the table's prologue check run as in a game.
 //
 // NOT shown by these tests: that the shipped echovr.exe's terminal runs these rows (no live run here); the stock bodies the
 // tests run are the fake image's bytes, which are the pins, not the game's code; the enable checks' stock path (MenuPage
-// other than 1 calls the stock body, which a fake image cannot run); the start button in a match; the press chain that reads
-// the press flag (a later piece).
+// other than 1 calls the stock body, which a fake image cannot run); the start button in a match.
 
 #include <gtest/gtest.h>
 
@@ -47,7 +46,6 @@ constexpr std::size_t kNextBytes = sizeof(std::uint64_t);
 constexpr std::uint64_t kExpectedScript = 0xd4653fc2065e8184ULL;  // the podium terminal's script
 constexpr std::uint32_t kExpectedRestartRva = 0x1A1C0;
 constexpr std::uint32_t kExpectedMenu1Rva = 0x209C0;
-constexpr std::uint32_t kExpectedRulesRva = 0x11310;
 constexpr std::uint32_t kExpectedEnableRva = 0x23810;
 constexpr std::uint32_t kExpectedMatchRva = 0x209E0;
 constexpr std::uint32_t kExpectedAlignRva = 0x35720;
@@ -60,7 +58,7 @@ constexpr std::uint64_t kExpectedHideFrom = 0xF8953074ULL;
 constexpr std::uint64_t kExpectedShowFrom = 0x9A09FD90ULL;
 constexpr std::uint64_t kExpectedAlign = 1;
 constexpr std::size_t kExpectedMenu1Size = 20;  // the whole stock body (fix_rules_pages.py MENU1_BODY)
-constexpr std::size_t kExpectedRowCount = 7;
+constexpr std::size_t kExpectedRowCount = 6;
 constexpr std::uint32_t kExpectedTeamReadyRva = 0x1D5E0;
 constexpr std::uint8_t kPayloadOff = 0;  // a payload map is 1; a plain page is 0
 constexpr std::uint8_t kPayloadOn = 1;
@@ -69,13 +67,9 @@ constexpr std::int32_t kMenuPageOther = 2;  // any page but the rules page
 constexpr std::int32_t kMenuPageMinusOne = -1;
 constexpr std::uint8_t kPageOne = pp::kPageOne;
 constexpr std::uint8_t kPageTwo = pp::kPageTwo;
-constexpr std::uint8_t kPressBackValue = pp::kPressBack;
-constexpr std::uint8_t kPressRulesValue = pp::kPressRules;
 constexpr std::int32_t kRulesPage = pp::kMenuPageRules;
 constexpr std::size_t kCorruptOffset = 2;   // the RESTART row's third byte is changed for the refusal test
 constexpr std::uint8_t kCorruptValue = 0x00;
-// The RULES row's stock tail after its 6-byte prologue: add rsp, 58h; ret. Lets the stock call run on the fake image.
-constexpr std::uint8_t kRulesTailBytes[] = {0x48, 0x83, 0xc4, 0x58, 0xc3};
 // The TEAM READY stock body after its pin: add rsp, 58h; mov rax, 12345678h; ret. The press that is not live returns this value.
 constexpr std::uint8_t kTeamReadyTailBytes[] = {0x48, 0x83, 0xc4, 0x58, 0x48, 0xc7, 0xc0, 0x78, 0x56, 0x34, 0x12, 0xc3};
 constexpr std::uint64_t kTeamReadyStockMarker = 0x12345678ULL;
@@ -93,7 +87,6 @@ struct RowBytes {
 constexpr RowBytes kRows[] = {
     {kExpectedRestartRva, pp::kRestartBytes, sizeof pp::kRestartBytes},
     {kExpectedMenu1Rva, pp::kMenu1Bytes, sizeof pp::kMenu1Bytes},
-    {kExpectedRulesRva, pp::kRulesCheckBytes, sizeof pp::kRulesCheckBytes},
     {kExpectedEnableRva, pp::kEnableCheckBytes, sizeof pp::kEnableCheckBytes},
     {kExpectedMatchRva, pp::kMatchCheckBytes, sizeof pp::kMatchCheckBytes},
     {kExpectedAlignRva, pp::kAlignCheckBytes, sizeof pp::kAlignCheckBytes},
@@ -114,7 +107,7 @@ int Count(const char* needle, EchoVR::LogLevel level) {
   return n;
 }
 
-// A fake script terminal: an RWX image with the seven rows' bytes at their RVAs, and a node context whose pointers lead to
+// A fake script terminal: an RWX image with the six rows' bytes at their RVAs, and a node context whose pointers lead to
 // the data (MenuPage) and the mailbox (payload) the detours read.
 struct FakeTerminal {
   std::uint8_t* base = nullptr;
@@ -126,7 +119,6 @@ struct FakeTerminal {
   FakeTerminal() {
     base = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, kImageBytes, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     for (const RowBytes& row : kRows) std::memcpy(base + row.rva, row.bytes, row.size);
-    std::memcpy(base + kExpectedRulesRva + sizeof pp::kRulesCheckBytes, kRulesTailBytes, sizeof kRulesTailBytes);
     std::memcpy(base + kExpectedTeamReadyRva + sizeof pp::kTeamReadyBytes, kTeamReadyTailBytes, sizeof kTeamReadyTailBytes);
     // The stock MenuPage body reads [ctx] and [node + 68h] (rcx = data), then writes data + 1A8h (fix_rules_pages.py MENU1_BODY).
     std::uintptr_t nodeAddress = reinterpret_cast<std::uintptr_t>(node);
@@ -156,7 +148,7 @@ struct FakeTerminal {
   NodeFn Entry(std::uint32_t rva) const { return reinterpret_cast<NodeFn>(base + rva); }
 };
 
-// Registers the seven rows with the table as Register would, and loads the fake terminal.
+// Registers the six rows with the table as Register would, and loads the fake terminal.
 void Install(FakeTerminal& t) {
   sh::Hook rows[pp::kRowCount];
   pp::Rows(rows);
@@ -198,7 +190,6 @@ TEST_F(PodiumPages, PinsAreTheStockScriptRvasSizesAndValues) {
   EXPECT_EQ(pp::kScript, kExpectedScript);
   EXPECT_EQ(pp::kRestartRva, kExpectedRestartRva);
   EXPECT_EQ(pp::kMenu1Rva, kExpectedMenu1Rva);
-  EXPECT_EQ(pp::kRulesCheckRva, kExpectedRulesRva);
   EXPECT_EQ(pp::kEnableCheckRva, kExpectedEnableRva);
   EXPECT_EQ(pp::kMatchCheckRva, kExpectedMatchRva);
   EXPECT_EQ(pp::kAlignCheckRva, kExpectedAlignRva);
@@ -214,7 +205,7 @@ TEST_F(PodiumPages, PinsAreTheStockScriptRvasSizesAndValues) {
   EXPECT_EQ(sizeof pp::kMenu1Bytes, kExpectedMenu1Size);
 }
 
-TEST_F(PodiumPages, PlanNamesSevenRowsAtTheSevenRvasWithTheirBytes) {
+TEST_F(PodiumPages, PlanNamesSixRowsAtTheSixRvasWithTheirBytes) {
   sh::Hook rows[pp::kRowCount];
   pp::Rows(rows);
   for (std::size_t i = 0; i < pp::kRowCount; ++i) {
@@ -247,18 +238,6 @@ TEST_F(PodiumPages, APayloadMapKeepsItsPageAndOnlyHides) {
   EXPECT_EQ(state.page, kPageTwo) << "NEXT keeps the page on a payload map";
 }
 
-TEST_F(PodiumPages, RulesAndBackSetThePageAndThePressFlag) {
-  pp::PageState state;
-  pp::RulesPress(state, /*backNow=*/false, kPayloadOn);
-  EXPECT_EQ(state.page, kPageTwo);
-  EXPECT_EQ(state.press, kPressRulesValue);
-  pp::RulesPress(state, /*backNow=*/true, kPayloadOn);
-  EXPECT_EQ(state.page, kPageOne) << "BACK goes to page 1 whatever the payload";
-  EXPECT_EQ(state.press, kPressBackValue);
-  pp::RulesPress(state, /*backNow=*/false, kPayloadOff);
-  EXPECT_EQ(state.page, kPageOne);
-  EXPECT_EQ(state.press, kPressRulesValue);
-}
 
 TEST_F(PodiumPages, MenuPageIsReadThroughTheNodeAndItsData) {
   FakeTerminal t;
@@ -281,7 +260,7 @@ TEST_F(PodiumPages, EnableIsTrueOnlyOnTheRulesPage) {
 
 // --- the installed rows (the real table, MinHook, the fake image) ---------------------------------------------------------
 
-TEST_F(PodiumPages, TheSevenRowsInstallWhenTheImageMatchesAndTheDetoursRunThePageAsPageOneTwoOne) {
+TEST_F(PodiumPages, TheSixRowsInstallWhenTheImageMatchesAndTheDetoursRunThePageAsPageOneTwoOne) {
   FakeTerminal t;
   sh::Hook rows[pp::kRowCount];
   pp::Rows(rows);
@@ -289,7 +268,7 @@ TEST_F(PodiumPages, TheSevenRowsInstallWhenTheImageMatchesAndTheDetoursRunThePag
   pp::SetMailboxForTest(t.mailbox);
   sh::OnLoaded(kExpectedScript, t.base);
   EXPECT_EQ(Count("script hooks installed script=d4653fc2065e8184 base=", EchoVR::LogLevel::Info), 1);
-  EXPECT_EQ(Count("hooks=7 slots=0 pins=0", EchoVR::LogLevel::Info), 1);
+  EXPECT_EQ(Count("hooks=6 slots=0 pins=0", EchoVR::LogLevel::Info), 1);
   EXPECT_EQ(Count("hook not installed", EchoVR::LogLevel::Warning), 0);
 
   // The start button's checks: EXEC_TRUE on the rules page, without the stock body (the fake image cannot run it).
@@ -306,27 +285,6 @@ TEST_F(PodiumPages, TheSevenRowsInstallWhenTheImageMatchesAndTheDetoursRunThePag
   // NEXT again: page 2 -> 1, the labels show.
   EXPECT_EQ(t.Entry(kExpectedRestartRva)(t.Ctx()), 0u);
   EXPECT_EQ(t.Next(), kExpectedShowFrom);
-}
-
-TEST_F(PodiumPages, RulesEntryTakesPageTwoOnRulesAndPageOneOnBack) {
-  FakeTerminal t;
-  Install(t);
-  // RULES (MenuPage is not 1) on a payload map: page 2.
-  t.SetPayload(kPayloadOn);
-  t.SetMenuPage(kMenuPageNone);
-  t.Entry(kExpectedRulesRva)(t.Ctx());
-  // NEXT on the rules page, now without a payload map: page 2 -> 1, the labels show.
-  t.SetMenuPage(kRulesPage);
-  t.SetPayload(kPayloadOff);
-  t.Entry(kExpectedRestartRva)(t.Ctx());
-  EXPECT_EQ(t.Next(), kExpectedShowFrom) << "RULES on a payload map left page 2";
-  // BACK (MenuPage is 1) on a payload map: page 1, so the next NEXT goes to page 2.
-  t.SetPayload(kPayloadOn);
-  t.Entry(kExpectedRulesRva)(t.Ctx());
-  t.SetPayload(kPayloadOff);
-  t.SetMenuPage(kRulesPage);
-  t.Entry(kExpectedRestartRva)(t.Ctx());
-  EXPECT_EQ(t.Next(), kExpectedHideFrom) << "BACK left page 1 where NEXT goes to page 2";
 }
 
 TEST_F(PodiumPages, MenuOneOnAPayloadMapStartsOnPageTwo) {
@@ -360,7 +318,7 @@ TEST_F(PodiumPages, AChangedByteRefusesTheWholeTerminalWithRuleSixFieldsAndWrite
 TEST_F(PodiumPages, RegisterLogsOnceWithItsConsequence) {
   pp::Register();
   pp::Register();  // a second call is a no-op
-  EXPECT_EQ(Count("podium pages fix registered script=d4653fc2065e8184 hooks=13", EchoVR::LogLevel::Info), 1);  // 7 rows + 6 grey rows
+  EXPECT_EQ(Count("podium pages fix registered script=d4653fc2065e8184 hooks=12", EchoVR::LogLevel::Info), 1);  // 6 rows + 6 grey rows
 }
 
 // TEAM READY while the match is live: the node asks PAUSE (the count and the value written through the mailbox) and ends its

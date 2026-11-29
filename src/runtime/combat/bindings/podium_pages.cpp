@@ -1,16 +1,16 @@
-// PC binding of the podium terminal's seven plan rows (podium_pages_rules.h, #2242 H-POD-a): the RULES page 2 rows (RESTART, MENU1, RULES,
+// PC binding of the podium terminal's six plan rows (podium_pages_rules.h, #2242 H-POD-a): the RULES page 2 rows (RESTART, MENU1,
 // ENABLE, MATCH, ALIGN) and the TEAM READY press. The detours, the stock slots and the Rows() plan are those of the old registration
-// (src/runtime/combat/podium_pages.cpp), copied here: this file is the second copy of the seven rows, and nothing calls it. The old
+// (src/runtime/combat/podium_pages.cpp), copied here: this file is the second copy of the six rows, and nothing calls it. The old
 // registration still installs them until step B.
 //
 // Debt (ADR 0051 rule 5; the same debt is in the commit's Decisions):
-//   Debt: the old registration and this binding both hold the seven plan rows until step B removes the old one. The six TEAM READY grey
+//   Debt: the old registration and this binding both hold the six plan rows until step B removes the old one. The six TEAM READY grey
 //     rows are not here: a second definition of the extern "C" follow_node_chain and of the pause_allowed byte would collide with the old
 //     file's at link time (team_ready_grey.cpp is included by its includer, which defines both).
 //   Rule departed from: ADR 0050 section 10 (the rows of a body have one installing copy).
 //   Why: the seam is inert, so step B's cutover is one reviewable swap of the old registration for this binding.
 //   Owner: nevr-runtime-one.
-//   What ends it: step B (the cutover that removes the old seven rows and installs this binding and the six grey rows).
+//   What ends it: step B (the cutover that removes the old six rows and installs this binding and the six grey rows).
 //
 // Register (the mailbox pointer and the install) is not here: it needs GetModuleHandleW, and the cutover seam wires it.
 #include <cstddef>
@@ -36,7 +36,6 @@ using NodeFn = std::uint64_t (*)(void* ctx);
 // The stock bodies, set by the script hook table when each row installs (the trampolines). Null until then.
 NodeFn g_restart = nullptr;
 NodeFn g_menu1 = nullptr;
-NodeFn g_rules = nullptr;
 NodeFn g_enable = nullptr;
 NodeFn g_match = nullptr;
 NodeFn g_teamReady = nullptr;
@@ -63,13 +62,6 @@ std::uint64_t Menu1Hook(void* ctx) {
   const std::uint64_t returned = g_menu1(ctx);
   pp::MenuOneStarts(g_page, PayloadMap());
   return returned;
-}
-
-// RULES and BACK: the page and the press flag are set, then the stock body runs with the press as it was.
-std::uint64_t RulesHook(void* ctx) {
-  NEVR_SCRIPT_HOOK_CALL("podium RULES");
-  pp::RulesPress(g_page, pp::RulesPressIsBack(pp::MenuPageOf(ctx)), PayloadMap());
-  return g_rules(ctx);
 }
 
 // The start button's enable checks: EXEC_TRUE on the rules page, the stock check otherwise.
@@ -109,16 +101,14 @@ std::uint64_t TeamReadyHook(void* ctx) {
 
 }  // namespace
 
-// The seven plan rows, in the plan's order, each with its detour and its stock slot. Pure: it installs nothing.
+// The six plan rows, in the plan's order, each with its detour and its stock slot. Pure: it installs nothing.
 void Rows(nevr_script_hooks::Hook (&out)[pp::kRowCount]) {
   void* const detours[pp::kRowCount] = {reinterpret_cast<void*>(&RestartHook), reinterpret_cast<void*>(&Menu1Hook),
-                                        reinterpret_cast<void*>(&RulesHook),   reinterpret_cast<void*>(&EnableHook),
-                                        reinterpret_cast<void*>(&MatchHook),   reinterpret_cast<void*>(&AlignHook),
-                                        reinterpret_cast<void*>(&TeamReadyHook)};
+                                        reinterpret_cast<void*>(&EnableHook),  reinterpret_cast<void*>(&MatchHook),
+                                        reinterpret_cast<void*>(&AlignHook),   reinterpret_cast<void*>(&TeamReadyHook)};
   void** const stocks[pp::kRowCount] = {reinterpret_cast<void**>(&g_restart), reinterpret_cast<void**>(&g_menu1),
-                                        reinterpret_cast<void**>(&g_rules),   reinterpret_cast<void**>(&g_enable),
-                                        reinterpret_cast<void**>(&g_match),   &g_alignStock,
-                                        reinterpret_cast<void**>(&g_teamReady)};
+                                        reinterpret_cast<void**>(&g_enable),  reinterpret_cast<void**>(&g_match),
+                                        &g_alignStock,                        reinterpret_cast<void**>(&g_teamReady)};
   for (std::size_t i = 0; i < pp::kRowCount; ++i) {
     const pp::RowSpec& spec = pp::kRowSpecs[i];
     out[i] = {pp::kScript, spec.rva, spec.bytes, spec.size, detours[i], stocks[i], spec.name};

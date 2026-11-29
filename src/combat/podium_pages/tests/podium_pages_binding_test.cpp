@@ -1,4 +1,4 @@
-// The PC binding's seven plan rows (src/runtime/combat/bindings/podium_pages.cpp) against the port's row plan (kRowSpecs in
+// The PC binding's six plan rows (src/runtime/combat/bindings/podium_pages.cpp) against the port's row plan (kRowSpecs in
 // src/combat/podium_pages/podium_pages_rules.h) and against the detour and stock slot the old registration
 // (src/runtime/combat/podium_pages.cpp, Rows()) pairs with each row, in its order. The old file builds its rows from the same kRowSpecs,
 // so a binding row equal to the plan row of its index, with the old pairing's detour and slot, is the old registration's row. The old
@@ -25,11 +25,10 @@ struct Pairing {
   void** stock;
 };
 
-// The old registration's pairing, in the plan's row order (RESTART, MENU1, RULES, ENABLE, MATCH, ALIGN, TEAM READY).
+// The old registration's pairing, in the plan's row order (RESTART, MENU1, ENABLE, MATCH, ALIGN, TEAM READY).
 std::array<Pairing, pp::kRowCount> OldFilePairings() {
   return {{{reinterpret_cast<void*>(&bp::RestartHook), reinterpret_cast<void**>(&bp::g_restart)},
             {reinterpret_cast<void*>(&bp::Menu1Hook), reinterpret_cast<void**>(&bp::g_menu1)},
-            {reinterpret_cast<void*>(&bp::RulesHook), reinterpret_cast<void**>(&bp::g_rules)},
             {reinterpret_cast<void*>(&bp::EnableHook), reinterpret_cast<void**>(&bp::g_enable)},
             {reinterpret_cast<void*>(&bp::MatchHook), reinterpret_cast<void**>(&bp::g_match)},
             {reinterpret_cast<void*>(&bp::AlignHook), &bp::g_alignStock},

@@ -1,7 +1,7 @@
 // Tests for combat/podium_pages/podium_pages_rules.h: the podium terminal's rules page 2 (LOADOUTS), its page state, the page gate
-// and the seven-row plan. Each decision branch has a case that fails when the branch is changed: NEXT off the rules page is not ours,
-// NEXT flips the page both ways and a payload map keeps it, MENU1 and RULES start the page from the payload map, BACK goes to page 1,
-// the enable checks are true only on the rules page, and the plan names the seven stock sites. The Windows binding (the detours and the
+// and the six-row plan. Each decision branch has a case that fails when the branch is changed: NEXT off the rules page is not ours,
+// NEXT flips the page both ways and a payload map keeps it, MENU1 starts the page from the payload map,
+// the enable checks are true only on the rules page, and the plan names the six stock sites. The Windows binding (the detours and the
 // registration, runtime/combat/podium_pages.cpp) is not built here; its proof is the live run.
 #include "combat/podium_pages/podium_pages_rules.h"
 
@@ -22,7 +22,7 @@ constexpr std::uint8_t kNoPayload = 0;
 constexpr std::uint8_t kPayload = 3;
 constexpr std::int32_t kOtherPage = 2;
 constexpr std::int32_t kNoPage = 0;
-constexpr std::size_t kExpectedRows = 7;
+constexpr std::size_t kExpectedRows = 6;
 constexpr std::size_t kMailboxBytes = nevr_combat::rules::kMailboxSize;  // the mailbox: the payload map byte at +30h
 constexpr std::uint8_t kStaleCount = 7;      // the count before a press
 constexpr std::uint8_t kResumingShown = static_cast<std::uint8_t>(nevr_combat::rules::Pause::kResuming);
@@ -103,36 +103,11 @@ TEST(PodiumPagesRules, TheRulesPageStartsOnPageOneOrOnPageTwoForAPayloadMap) {
   EXPECT_EQ(state.page, pp::kPageTwo);
 }
 
-TEST(PodiumPagesRules, BackGoesToPageOneWithTheBackFlag) {
-  pp::PageState state;
-  state.page = pp::kPageTwo;
-  pp::RulesPress(state, true, kPayload);
-  EXPECT_EQ(state.page, pp::kPageOne) << "BACK ignores the payload map";
-  EXPECT_EQ(state.press, pp::kPressBack);
-}
 
-TEST(PodiumPagesRules, RulesStartsThePageTheMapGivesWithTheRulesFlag) {
-  pp::PageState state;
-  state.page = pp::kPageTwo;
-  pp::RulesPress(state, false, kNoPayload);
-  EXPECT_EQ(state.page, pp::kPageOne);
-  EXPECT_EQ(state.press, pp::kPressRules);
-  pp::RulesPress(state, false, kPayload);
-  EXPECT_EQ(state.page, pp::kPageTwo);
-  EXPECT_EQ(state.press, pp::kPressRules);
-}
-
-TEST(PodiumPagesRules, RulesPressIsBackOnlyOnTheRulesPage) {
-  EXPECT_TRUE(pp::RulesPressIsBack(pp::kMenuPageRules)) << "the rules page: the press is BACK";
-  EXPECT_FALSE(pp::RulesPressIsBack(kNoPage)) << "page 0: the press is RULES";
-  EXPECT_FALSE(pp::RulesPressIsBack(kOtherPage)) << "page 2: the press is RULES";
-}
-
-TEST(PodiumPagesRules, TheRowPlanNamesTheSevenStockSitesOfTheTerminal) {
+TEST(PodiumPagesRules, TheRowPlanNamesTheSixStockSitesOfTheTerminal) {
   ASSERT_EQ(pp::kRowCount, kExpectedRows);
-  const std::uint32_t expectedRva[kExpectedRows] = {pp::kRestartRva,     pp::kMenu1Rva,      pp::kRulesCheckRva,
-                                                    pp::kEnableCheckRva, pp::kMatchCheckRva, pp::kAlignCheckRva,
-                                                    pp::kTeamReadyRva};
+  const std::uint32_t expectedRva[kExpectedRows] = {pp::kRestartRva,     pp::kMenu1Rva,      pp::kEnableCheckRva,
+                                                    pp::kMatchCheckRva,  pp::kAlignCheckRva, pp::kTeamReadyRva};
   std::set<std::uint32_t> seen;
   for (std::size_t i = 0; i < kExpectedRows; ++i) {
     const pp::RowSpec& row = pp::kRowSpecs[i];
@@ -144,23 +119,21 @@ TEST(PodiumPagesRules, TheRowPlanNamesTheSevenStockSitesOfTheTerminal) {
   }
   EXPECT_EQ(pp::kRowSpecs[0].size, sizeof pp::kRestartBytes);
   EXPECT_EQ(pp::kRowSpecs[1].size, sizeof pp::kMenu1Bytes);
-  EXPECT_EQ(pp::kRowSpecs[5].size, sizeof pp::kAlignCheckBytes);
+  EXPECT_EQ(pp::kRowSpecs[4].size, sizeof pp::kAlignCheckBytes);
   EXPECT_EQ(pp::kRowSpecs[0].bytes, pp::kRestartBytes);
-  EXPECT_EQ(pp::kRowSpecs[5].bytes, pp::kAlignCheckBytes);
+  EXPECT_EQ(pp::kRowSpecs[4].bytes, pp::kAlignCheckBytes);
   // Every row names its own byte array and size, not another row's: a row pointed at the wrong array fails here.
-  const std::uint8_t* const expectedBytes[kExpectedRows] = {pp::kRestartBytes,     pp::kMenu1Bytes,      pp::kRulesCheckBytes,
-                                                            pp::kEnableCheckBytes, pp::kMatchCheckBytes, pp::kAlignCheckBytes,
-                                                            pp::kTeamReadyBytes};
-  const std::size_t expectedSize[kExpectedRows] = {sizeof pp::kRestartBytes,     sizeof pp::kMenu1Bytes,      sizeof pp::kRulesCheckBytes,
-                                                   sizeof pp::kEnableCheckBytes, sizeof pp::kMatchCheckBytes, sizeof pp::kAlignCheckBytes,
-                                                   sizeof pp::kTeamReadyBytes};
+  const std::uint8_t* const expectedBytes[kExpectedRows] = {pp::kRestartBytes,     pp::kMenu1Bytes,      pp::kEnableCheckBytes,
+                                                            pp::kMatchCheckBytes, pp::kAlignCheckBytes, pp::kTeamReadyBytes};
+  const std::size_t expectedSize[kExpectedRows] = {sizeof pp::kRestartBytes,     sizeof pp::kMenu1Bytes,      sizeof pp::kEnableCheckBytes,
+                                                   sizeof pp::kMatchCheckBytes, sizeof pp::kAlignCheckBytes, sizeof pp::kTeamReadyBytes};
   for (std::size_t i = 0; i < kExpectedRows; ++i) {
     EXPECT_EQ(pp::kRowSpecs[i].bytes, expectedBytes[i]) << "row " << i << " points at another row's bytes";
     EXPECT_EQ(pp::kRowSpecs[i].size, expectedSize[i]) << "row " << i << " checks the wrong number of bytes";
   }
 }
 
-// The TEAM READY press (the seventh row, TEAM_READY_NODE 0x1D5E0): while the match is live it asks PAUSE of the server, and the
+// The TEAM READY press (the sixth row, TEAM_READY_NODE 0x1D5E0): while the match is live it asks PAUSE of the server, and the
 // node ends its thread. Cat's cave (fix_rules_pages.py, its TEAM READY row) writes the ask as (paused ^ 1) | 0x20; the value bit is taken as
 // (paused ^ 1) & 1, which the server reads (veilnet.cpp, Handle: bit 0 is the value, bit 1 is not a flag); the client's reader, in veilnet.cpp's Tick, takes the same bit.
 namespace {
