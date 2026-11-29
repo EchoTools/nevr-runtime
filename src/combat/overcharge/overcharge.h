@@ -163,8 +163,8 @@ class PendingUse {
     held_ = false;
     return was;
   }
-  /// The authority refused the message type for good: no use is held from now on, and a use held now is released. Returns true when one
-  /// was held.
+  /// The use path closes for good: the authority refused the message type, or the edge was released. No use is held from now on, and a use
+  /// held now is released. Returns true when one was held.
   bool Refuse() noexcept {
     const bool was = held_;
     held_ = false;

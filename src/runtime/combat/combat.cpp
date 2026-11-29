@@ -329,7 +329,7 @@ void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
   std::lock_guard<std::mutex> guard(g_useLock);
   if (g_heldUse.Refused()) {
     Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use dropped reason=refused (the edge refused a message type, so OVERCHARGE is off and the use is not held)");
+        "[NEVR.COMBAT] overcharge use dropped reason=closed (OVERCHARGE is off: the edge refused a message type or was released, so the use is not held)");
     return;
   }
   if (g_heldUse.Hold(use, Clock())) {
@@ -384,7 +384,8 @@ void RefuseUses() {
 void DropHeldUse() {
   std::lock_guard<std::mutex> guard(g_useLock);
   g_useWaitLogged = false;
-  if (g_heldUse.Discard()) {
+  // The release closes the use path for good, as a refusal does: no use is held after it, and a later use is logged as closed.
+  if (g_heldUse.Refuse()) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge use dropped reason=edge_released (a use was still held when the combat edge shut down, and was not sent)");
   }

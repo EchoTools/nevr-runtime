@@ -2021,3 +2021,17 @@ TEST(OverchargePending, AfterARefusalNoUseIsHeldAndTheHeldOneIsReleased) {
   EXPECT_FALSE(held.Held());
   EXPECT_FALSE(held.Refuse()) << "a second refusal reported a use that was held";
 }
+
+// The edge's release (combat.cpp DropHeldUse) closes the use path the same way a refusal does: the use held at the release is released, and
+// a use after the release is not held. Without this, the heal route would keep holding uses that nothing sends.
+TEST(OverchargePending, AUseAfterTheEdgeIsReleasedIsNotHeldAndTheHeldOneIsReleased) {
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  nevr_combat::overcharge::OverchargeUse use{};
+  use.damageable = 6;
+  EXPECT_FALSE(held.Hold(use, 0));
+  EXPECT_TRUE(held.Refuse()) << "a use held at the release was not released";
+  EXPECT_FALSE(held.Hold(use, 1)) << "a use was held after the edge was released";
+  EXPECT_FALSE(held.Held());
+  EXPECT_TRUE(held.Refused()) << "the release did not record that the use path is closed";
+}
