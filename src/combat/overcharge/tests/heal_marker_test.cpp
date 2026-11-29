@@ -11,6 +11,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstring>
+
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -112,8 +115,29 @@ float WeaponFake(void*, std::uint32_t) {
   return kUnitMultiplier;
 }
 
+// The stock HealServer's fake: it records each argument in its own record (the pass-through cases read it).
+struct StockRecord {
+  int calls = 0;
+  void* self = nullptr;
+  std::uint32_t index = 0;
+  float amount = 0.0f;
+  std::uint64_t a4 = 0;
+  std::uint64_t a5 = 0;
+};
+StockRecord g_stockRec;
+void StockFake(void* self, std::uint32_t index, float amount, std::uint64_t a4, std::uint64_t a5) {
+  ++g_stockRec.calls;
+  g_stockRec.self = self;
+  g_stockRec.index = index;
+  g_stockRec.amount = amount;
+  g_stockRec.a4 = a4;
+  g_stockRec.a5 = a5;
+}
+
 void Reset() {
   g_rec = Record{};
+  g_stockRec = StockRecord{};
+  bh::g_stock_heal = &StockFake;
   bh::g_markers = bh::MarkerSink{&SendUseFake, &DeclinedFake, &FlushedFake, &ClockFake};
   bh::g_server = false;
   bh::g_client_use = oc::ClientUse{};
@@ -366,6 +390,51 @@ TEST(HealMarkerDetour, FlushReportsTheUncoveredCountThroughTheSink) {
   EXPECT_EQ(g_rec.lastFlushed, kSilentCount);
   bh::FlushDeclinedMarkers();  // nothing new since the last write
   EXPECT_EQ(g_rec.flushedCalls, 1);
+}
+
+
+// ---- the install's prologue check, and the pass-through (option B: the stock HealServer runs for everything that is not a marker)
+
+constexpr std::uint64_t kHealerArg = 0x1234u;   // the healer handle the stock function gets (a4)
+constexpr std::uint64_t kStackArg = 0x5678u;    // the stack argument the stock function gets (a5)
+constexpr std::uint8_t kFlipMask = 0xffu;       // XOR with this changes every bit of the byte it touches
+
+TEST(HealPassThroughInstall, ThePinnedPrologueMatchesAndAnyChangedByteRefusesTheInstall) {
+  std::array<std::uint8_t, nevr_combat_overcharge::kHealServerPrologueBytes> live{};
+  std::memcpy(live.data(), nevr_combat_overcharge::kHealServerPrologue.data(), live.size());
+  EXPECT_TRUE(bh::PrologueMatches(live.data()));
+  for (std::size_t i = 0; i < live.size(); ++i) {
+    SCOPED_TRACE(i);
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kFlipMask);
+    EXPECT_FALSE(bh::PrologueMatches(live.data()));
+    live[i] = static_cast<std::uint8_t>(live[i] ^ kFlipMask);
+  }
+}
+
+TEST(HealPassThrough, APlainAmountGoesToTheStockFunctionWithItsArgumentsUnchanged) {
+  Reset();
+  bh::HealServerPassThroughEntry(&g_selfObject, kIndexWithHighBits, kHealAmount, kHealerArg, kStackArg);
+  EXPECT_EQ(g_stockRec.calls, 1);
+  EXPECT_EQ(g_stockRec.self, static_cast<void*>(&g_selfObject));
+  EXPECT_EQ(g_stockRec.index, kIndexWithHighBits);
+  EXPECT_EQ(g_stockRec.amount, kHealAmount);
+  EXPECT_EQ(g_stockRec.a4, kHealerArg);
+  EXPECT_EQ(g_stockRec.a5, kStackArg);
+  EXPECT_EQ(g_rec.sendUseCalls, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 0);
+}
+
+TEST(HealPassThrough, AMarkerNeverReachesTheStockFunction) {
+  Reset();
+  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kUseAmount, kHealerArg, kStackArg);
+  EXPECT_EQ(g_stockRec.calls, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 1);
+  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kLinkAmount, kHealerArg, kStackArg);
+  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kUnlinkAmount, kHealerArg, kStackArg);
+  EXPECT_EQ(g_stockRec.calls, 0);
+  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kDeclinedUse, kHealerArg, kStackArg);
+  EXPECT_EQ(g_stockRec.calls, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 1);
 }
 
 }  // namespace

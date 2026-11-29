@@ -23,6 +23,7 @@
 
 #include "combat/overcharge/heal_marker.h"
 #include "combat/overcharge/heal_server_targets.h"
+#include "runtime/combat/bindings/heal_server_entry.h"
 
 namespace binding_heal_server {
 
@@ -136,31 +137,41 @@ inline void FlushDeclinedMarkers() {
   if (count.has_value() && g_markers.report_flushed != nullptr) g_markers.report_flushed(*count);
 }
 
-// The detour, for the cutover seam to install in place of HealServer. It is a full replacement (ADR 0038 decision 3, ADR 0051
-// rule 3): the body runs and the original is never called, so there is no trampoline. The Win64 convention gives the PC shape:
-// RCX = this (the damageable component, the body's `self`), EDX = the id, XMM2 = the amount, R9 = the healer handle (a 64-bit
-// register whose low 32 bits the body takes, heal_server.cpp:97-108).
-// A marker is never a heal (EC's Hooked_Heal returns before Real_Heal): the route decides what it does here, and only a
-// non-marker reaches the body.
-inline void HealServerDetour(void* self, std::uint32_t id, float amount, std::uint64_t healer) {
+// Routes a marker (heal_marker.h): true when the amount was a marker, which this route handled. A marker is never a heal.
+inline bool RouteMarker(void* self, std::uint32_t id, float amount) {
   const std::uint32_t damageable = id & nevr_combat::overcharge::kDamageableMask;
   const nevr_combat::overcharge::HealDecision decision = nevr_combat::overcharge::DecideHeal(amount, damageable, g_server);
-  if (decision.route == nevr_combat::overcharge::HealRoute::kHeal) {
-    Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
-    return;
-  }
+  if (decision.route == nevr_combat::overcharge::HealRoute::kHeal) return false;
   std::lock_guard<std::mutex> guard(g_marker_lock);
   const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
   if (decision.route == nevr_combat::overcharge::HealRoute::kClientUse) {
     nevr_combat::overcharge::RecordClientUse(g_client_use, decision.use, now, reinterpret_cast<std::uintptr_t>(self));
     if (g_markers.send_use != nullptr) g_markers.send_use(decision.use);
-    return;
+    return true;
   }
   if (decision.route == nevr_combat::overcharge::HealRoute::kDeclined) {
     const nevr_combat::overcharge::DeclinedReport report = g_declined.Decline(now);
     if (g_markers.report_declined != nullptr) g_markers.report_declined(report, amount, damageable);
+    return true;
   }
-  // kSwallow: a marker that does nothing on this side.
+  return true;  // kSwallow: a marker that does nothing on this side.
+}
+
+// The body's detour, which the native tests call: a marker is routed, and a plain amount runs the body.
+inline void HealServerDetour(void* self, std::uint32_t id, float amount, std::uint64_t healer) {
+  if (RouteMarker(self, id, amount)) return;
+  Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
+}
+
+// The stock HealServer's trampoline. The install (heal_server_install.cpp) sets it when it attaches the pass-through; it is null until then.
+StockHealFn g_stock_heal = nullptr;
+
+// The pass-through detour the install attaches (option B): a marker is routed and never reaches the stock function; every other amount
+// goes to g_stock_heal with its arguments unchanged, so the stock HealServer runs for everything that is not POWER BOOST's. This is
+// EchoCombat's Hooked_Heal (plugin/powerboost.cpp), which routes the markers before Real_Heal.
+void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
+  if (RouteMarker(self, id, amount)) return;
+  g_stock_heal(self, id, amount, a4, a5);
 }
 
 }  // namespace binding_heal_server
