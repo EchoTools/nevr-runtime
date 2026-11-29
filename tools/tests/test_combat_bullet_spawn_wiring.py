@@ -1,8 +1,8 @@
 """The bullet spawn's one detour (#2336, src/runtime/combat/bullet_spawn_hook.h): the wiring a host test cannot reach.
 
-The detour, its order (PowerBoost's drop, the game's spawn, DroneFix's after filter) and its refusals are driven by
+The detour, its order (PowerBoost's drop, the game's spawn, the drone's after filter) and its refusals are driven by
 src/runtime/tests/test_combat_bullet_spawn.cpp against a fake game image. What stays here is read as source: each of the two
-ported modules sets its filter through the one owner and no longer puts a detour of its own on the spawn, which is what the
+modules (PowerBoost and the drone observers' binding) sets its filter through the one owner and no longer puts a detour of its own on the spawn, which is what the
 write gate refused (OVERCHARGE and MEDIGUN never started); each module takes its filter off again when its install fails.
 
 Python because every test in tools/tests is Python; the file reads source text and runs nothing."""
@@ -15,7 +15,7 @@ from tools.tests.test_runtime_lifecycle_invariants import strip_comments
 
 ROOT = Path(__file__).resolve().parents[2]
 COMBAT = ROOT / "src/runtime/combat"
-DRONEFIX = COMBAT / "dronefix.cpp"
+DRONE = COMBAT / "bindings/drone_observers.cpp"
 POWERBOOST = COMBAT / "powerboost.cpp"
 OWNER = COMBAT / "bullet_spawn_hook.h"
 
@@ -32,7 +32,7 @@ def body(text, signature):
 
 class OneDetour(unittest.TestCase):
     def test_no_module_detours_the_spawn_itself(self):
-        for path in (DRONEFIX, POWERBOOST):
+        for path in (DRONE, POWERBOOST):
             text = code(path)
             self.assertNotIn("Real_BulletSpawn", text, path.name)
             self.assertNotIn("Hooked_BulletSpawn", text, path.name)
@@ -44,18 +44,20 @@ class OneDetour(unittest.TestCase):
         self.assertIn("kPrologue[12] = {0x48, 0x89, 0x5c, 0x24, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55};", text)
 
 
-class DroneFixFilter(unittest.TestCase):
-    def test_install_chase_sets_the_after_filter_and_clears_it_when_the_transaction_fails(self):
-        chase = body(code(DRONEFIX), "void InstallChase(uintptr_t base)")
-        set_at = chase.index("bullet_spawn::SetAfter(base, AfterBulletSpawn, kCatModule)")
-        commit_at = chase.index("DetourTransactionCommit()")
-        self.assertLess(set_at, commit_at, "the filter is set before the transaction, so a failure can take it out")
-        self.assertRegex(chase, r"if \(rc != NO_ERROR\) nevr_combat::bullet_spawn::SetAfter\(base, nullptr, kCatModule\);")
+class DroneFilter(unittest.TestCase):
+    def test_install_chase_sets_the_after_filter_and_clears_it_when_the_attack_hook_fails(self):
+        chase = body(code(DRONE), "void InstallChase(std::uintptr_t base)")
+        set_at = chase.index('bullet_spawn::SetAfter(base, &AfterBulletSpawn, "drone")')
+        hook_at = chase.index("HookArray(base, obs::kAttackTargetVa")
+        clear_at = chase.index('bullet_spawn::SetAfter(base, nullptr, "drone");')
+        self.assertLess(set_at, hook_at, "the filter is set before the attack hook, so a failure can take it out")
+        self.assertLess(hook_at, clear_at, "a failed attack hook clears the filter again")
 
     def test_the_after_filter_is_the_tracer_rule(self):
-        after = body(code(DRONEFIX), "void AfterBulletSpawn(const nevr_combat::bullet_spawn::Call &call)")
-        self.assertIn("g_bullet_cs = sys;", after)
-        self.assertIn("shooter_pos[i] = pose->p[i]", after)
+        after = body(code(DRONE), "void AfterBulletSpawn(const ::nevr_combat::bullet_spawn::Call& call)")
+        self.assertIn("g_bulletCs = call.sys;", after)
+        self.assertIn("trc::DroneTracerFilter(t_velocity != nullptr, pose)", after)
+        self.assertIn("Put(rec, kBulletShooterPosition, state->position);", after)
 
 
 class PowerBoostFilter(unittest.TestCase):

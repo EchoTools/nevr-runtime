@@ -1,9 +1,8 @@
 // Tests for combat/drone/drone_script_rules.h and combat/drone/drone_script_pins.h: the drone's death explosion as the stock
 // drone script's dispatcher row, the detonator's four pinned node functions, the spawn and sound node fields, the context guard
-// and the death token's offsets (docs/adr/0050-combat-message-schema.md section 10 for the layout of a combat test). The stock
-// values are the PC module's (src/runtime/combat/drone_script.h, lines 27 to 81): the old header cannot be included on the host
-// (its __fastcall declarations do not compile there), so each stock value is stated below once, with its line, and each rule
-// constant is compared with it. The stock pins are compared byte for byte, by including the old pins header (it is plain C++).
+// and the death token's offsets (docs/adr/0050-combat-message-schema.md section 10 for the layout of a combat test). Each stock
+// value is stated below once more and each rule constant is compared with it, so a changed constant fails here. The pins'
+// sizes are compared with the numbers the pins header states; the pins header is the one copy of the pinned bytes.
 // Nothing here calls a game function; the binding is the only code that does.
 #include "combat/drone/drone_script_pins.h"
 #include "combat/drone/drone_script_rules.h"
@@ -15,53 +14,51 @@
 #include <cstring>
 #include <vector>
 
-#include "runtime/combat/drone_script_pins.h"
 
 namespace rules = nevr_drone_script;
-namespace stock_pins = nevr_combat::drone_script::pins;
 
 namespace {
 
-// The stock values, from src/runtime/combat/drone_script.h (the line each one comes from is in brackets).
-constexpr std::uint64_t kStockScript = 0x221a0a3a2e56d247ULL;          // [27]
-constexpr std::uint64_t kStockDetonatorScript = 0x190ed14fe3da5ed1ULL;  // [28]
-constexpr std::uint32_t kStockDispatchRva = 0x5D74;                    // [31]
-constexpr std::uint8_t kStockDispatchBytes[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x48, 0x46, 0x5c, 0xca};  // [32]
-constexpr std::uint32_t kStockTokenRva = 0x2104D60;                    // [35]
-constexpr std::uint32_t kStockTokenNodesRun = 0x18;                    // [36]
-constexpr std::uint32_t kStockTokenLastCtx = 0x20;                     // [37]
-constexpr std::uint32_t kStockTokenSpawnStub = 0x28;                   // [38]
-constexpr std::uint32_t kStockTokenSoundStub = 0x30;                   // [39]
-constexpr std::uint32_t kStockSpawnCtorRva = 0x2710;                   // [42]
-constexpr std::uint32_t kStockSpawnExecRva = 0x2830;                   // [43]
-constexpr std::uint32_t kStockSoundCtorRva = 0x3900;                   // [44]
-constexpr std::uint32_t kStockSoundExecRva = 0x39B0;                   // [45]
-constexpr std::uint32_t kStockCtxState = 0x18;                         // [48]
-constexpr std::uint32_t kStockCtxDisabled = 0xDB;                      // [49]
-constexpr std::size_t kStockNodeBufferBytes = 0x100;                   // [52]
-constexpr std::uint32_t kStockSpawnAsset = 0x08;                       // [53]
-constexpr std::uint32_t kStockSpawnDurationOn = 0x11;                  // [54]
-constexpr std::uint32_t kStockSpawnDuration = 0x14;                    // [55]
-constexpr std::uint32_t kStockSpawnKillAtEnd = 0x18;                   // [56]
-constexpr std::uint32_t kStockSpawnActor = 0x20;                       // [57]
-constexpr std::uint32_t kStockSpawnEmission = 0x44;                    // [58]
-constexpr std::uint32_t kStockSpawnLife = 0x48;                        // [59]
-constexpr std::uint32_t kStockSpawnColorR = 0x4C;                      // [60]
-constexpr std::uint32_t kStockSpawnColorG = 0x50;                      // [61]
-constexpr std::uint32_t kStockSpawnColorB = 0x54;                      // [62]
-constexpr std::uint32_t kStockSpawnAlpha = 0x58;                       // [63]
-constexpr std::uint32_t kStockSpawnRefPoint = 0x40;                    // [64]
-constexpr std::uint32_t kStockSpawnParticle[] = {0x78, 0x7C, 0x80};    // [65]
-constexpr std::uint32_t kStockSpawnScale[] = {0xA8, 0xAC, 0xB0};       // [66]
-constexpr std::uint32_t kStockSpawnRing = 0x90;                        // [67]
-constexpr std::uint32_t kStockSoundActor = 0x18;                       // [70]
-constexpr std::uint32_t kStockSoundEvent = 0x28;                       // [71]
-constexpr float kStockDeathScale = 0.5f;                               // [76]
-constexpr float kStockDeathLife = 1.0f;                                // [77]
-constexpr float kStockDeathDuration = 2.0f;                            // [78]
-constexpr std::uint64_t kStockSelfSymbol = 0xC8C33E48297612B6ULL;      // [79]
-constexpr std::uint64_t kStockDeathAsset = 0xC9EB32D35038EB4CULL;      // [80]
-constexpr std::uint32_t kStockPointSoundEvent = 3404182162U;           // [81]
+// The stock values, stated a second time: a changed rule constant fails here.
+constexpr std::uint64_t kStockScript = 0x221a0a3a2e56d247ULL;
+constexpr std::uint64_t kStockDetonatorScript = 0x190ed14fe3da5ed1ULL;
+constexpr std::uint32_t kStockDispatchRva = 0x5D74;
+constexpr std::uint8_t kStockDispatchBytes[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x48, 0x46, 0x5c, 0xca};
+constexpr std::uint32_t kStockTokenRva = 0x2104D60;
+constexpr std::uint32_t kStockTokenNodesRun = 0x18;
+constexpr std::uint32_t kStockTokenLastCtx = 0x20;
+constexpr std::uint32_t kStockTokenSpawnStub = 0x28;
+constexpr std::uint32_t kStockTokenSoundStub = 0x30;
+constexpr std::uint32_t kStockSpawnCtorRva = 0x2710;
+constexpr std::uint32_t kStockSpawnExecRva = 0x2830;
+constexpr std::uint32_t kStockSoundCtorRva = 0x3900;
+constexpr std::uint32_t kStockSoundExecRva = 0x39B0;
+constexpr std::uint32_t kStockCtxState = 0x18;
+constexpr std::uint32_t kStockCtxDisabled = 0xDB;
+constexpr std::size_t kStockNodeBufferBytes = 0x100;
+constexpr std::uint32_t kStockSpawnAsset = 0x08;
+constexpr std::uint32_t kStockSpawnDurationOn = 0x11;
+constexpr std::uint32_t kStockSpawnDuration = 0x14;
+constexpr std::uint32_t kStockSpawnKillAtEnd = 0x18;
+constexpr std::uint32_t kStockSpawnActor = 0x20;
+constexpr std::uint32_t kStockSpawnEmission = 0x44;
+constexpr std::uint32_t kStockSpawnLife = 0x48;
+constexpr std::uint32_t kStockSpawnColorR = 0x4C;
+constexpr std::uint32_t kStockSpawnColorG = 0x50;
+constexpr std::uint32_t kStockSpawnColorB = 0x54;
+constexpr std::uint32_t kStockSpawnAlpha = 0x58;
+constexpr std::uint32_t kStockSpawnRefPoint = 0x40;
+constexpr std::uint32_t kStockSpawnParticle[] = {0x78, 0x7C, 0x80};
+constexpr std::uint32_t kStockSpawnScale[] = {0xA8, 0xAC, 0xB0};
+constexpr std::uint32_t kStockSpawnRing = 0x90;
+constexpr std::uint32_t kStockSoundActor = 0x18;
+constexpr std::uint32_t kStockSoundEvent = 0x28;
+constexpr float kStockDeathScale = 0.5f;
+constexpr float kStockDeathLife = 1.0f;
+constexpr float kStockDeathDuration = 2.0f;
+constexpr std::uint64_t kStockSelfSymbol = 0xC8C33E48297612B6ULL;
+constexpr std::uint64_t kStockDeathAsset = 0xC9EB32D35038EB4CULL;
+constexpr std::uint32_t kStockPointSoundEvent = 3404182162U;
 
 // Literals the pins header states in its notes (drone_script_pins.h, the four comments).
 constexpr std::size_t kLiteralSpawnCtorPinBytes = 274;
@@ -177,21 +174,13 @@ TEST(DroneScriptRulesStock, DeathSpawnAndConstantsAreStock) {
   EXPECT_EQ(rules::kPointSoundEvent, kStockPointSoundEvent);
 }
 
-// The pins are the stock arrays, byte for byte, and their sizes are the numbers the pins header states.
+// The pins' sizes are the numbers the pins header states.
 
 TEST(DroneScriptRulesStock, PinnedFunctionsAreTheStockBytes) {
   ASSERT_EQ(rules::pins::kSpawnCtorPinLen, kLiteralSpawnCtorPinBytes);
-  ASSERT_EQ(rules::pins::kSpawnCtorPinLen, stock_pins::kSpawnCtorPinLen);
-  EXPECT_EQ(std::memcmp(rules::pins::kSpawnCtorPin, stock_pins::kSpawnCtorPin, rules::pins::kSpawnCtorPinLen), 0);
   ASSERT_EQ(rules::pins::kSpawnExecPinLen, kLiteralSpawnExecPinBytes);
-  ASSERT_EQ(rules::pins::kSpawnExecPinLen, stock_pins::kSpawnExecPinLen);
-  EXPECT_EQ(std::memcmp(rules::pins::kSpawnExecPin, stock_pins::kSpawnExecPin, rules::pins::kSpawnExecPinLen), 0);
   ASSERT_EQ(rules::pins::kSoundCtorPinLen, kLiteralSoundCtorPinBytes);
-  ASSERT_EQ(rules::pins::kSoundCtorPinLen, stock_pins::kSoundCtorPinLen);
-  EXPECT_EQ(std::memcmp(rules::pins::kSoundCtorPin, stock_pins::kSoundCtorPin, rules::pins::kSoundCtorPinLen), 0);
   ASSERT_EQ(rules::pins::kSoundExecPinLen, kLiteralSoundExecPinBytes);
-  ASSERT_EQ(rules::pins::kSoundExecPinLen, stock_pins::kSoundExecPinLen);
-  EXPECT_EQ(std::memcmp(rules::pins::kSoundExecPin, stock_pins::kSoundExecPin, rules::pins::kSoundExecPinLen), 0);
   const std::size_t total = rules::pins::kSpawnCtorPinLen + rules::pins::kSpawnExecPinLen + rules::pins::kSoundCtorPinLen +
                             rules::pins::kSoundExecPinLen;
   EXPECT_EQ(total, kLiteralPinBytesTotal);

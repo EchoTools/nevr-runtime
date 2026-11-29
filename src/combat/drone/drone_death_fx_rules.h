@@ -3,8 +3,8 @@
 // expiry asks for an explosion, the released-context check and the replay's order. Pure: the edge reads the game (the token cells,
 // the node context's data block, the spawn stub slots) and hands each result in as a value.
 //
-// Ported from he_is_the_cat's dronefix.cpp QueueDeathFx, CtxUsable and SpawnDeathFx (read as text at 82ad7ba); the PC copy is
-// runtime/combat/dronefix.cpp. The released-block test is `nevr_dronekill::CtxDataBlockUsable` in
+// Ported from he_is_the_cat's dronefix.cpp QueueDeathFx, CtxUsable and SpawnDeathFx (read as text at 82ad7ba); the PC edge that
+// calls it is runtime/combat/bindings/drone_observers.cpp. The released-block test is `nevr_dronekill::CtxDataBlockUsable` in
 // runtime/patch/dronekill_rules.h; this header calls it and copies none of it. The expiry rule (`OnDamageableOff`) and the queue
 // storage (`FxQueue`) are in that header too; this header does not use them.
 #include <stdint.h>

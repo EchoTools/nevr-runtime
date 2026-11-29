@@ -1,14 +1,15 @@
 // PC binding of the drone's death explosion: the body is src/combat/drone/drone_script_rules.h and its pins (the decisions
-// and the stock bytes); this file is the game's side of them. It is inert: nothing calls Register or RegisterHooks, so the
-// game runs the live module (src/runtime/combat/drone_script.cpp, registered at combat.cpp) until the cutover removes that
-// module (step B). Both bodies link into one image, so this file's asm stub and its exports carry names of their own.
+// and the stock bytes); this file is the game's side of them. combat.cpp calls Register with the drone's death rule (combat.drone
+// on, the follow guard in place); the translocator's binding (bindings/loc_script.cpp) and runtime/combat/loc_script.cpp call
+// DetonatorFor and SpawnEffect for their burst. What they call is declared in drone_script_surface.h.
 //
 // The hook is one row on the stock script 221a0a3a2e56d247 (the dispatcher, RVA 0x5D74, nine bytes). It goes through the
 // script hook table (src/runtime/hook/script_hooks.h), which checks every row before it writes and refuses one owner per
-// (script, rva) (ADR 0039); that is the mechanism the live module uses, so this binding does not call PatchDetour.
+// (script, rva) (ADR 0039), so this binding does not call PatchDetour.
 //
 // Hot path (ADR 0038, ADR 0051 rule 3): the dispatcher runs once per node the drone script executes. No ADR 0038 measurement
-// records this function, and this binding does not install it. Installing it at the cutover needs that measurement first.
+// records this function. Debt under ADR 0038 decision 4 and ADR 0051 rule 5: the wrapper's cost per call is seven register saves,
+// one call, one interlocked add and one store, and its call rate is not measured; the row ends with a live run's count.
 #include <winsock2.h>
 #include <windows.h>
 
@@ -19,6 +20,7 @@
 
 #include "combat/drone/drone_script_rules.h"
 #include "core/logging.h"
+#include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/hook/script_hooks.h"
 
 namespace binding_drone_script {
@@ -135,7 +137,7 @@ asm(
     "  jmp qword ptr [rip + nevr_drone_script_dispatch_original]\n"
     ".att_syntax prefix\n");
 
-// The two stubs DroneFix calls through the token (+0x28, +0x30). Each does nothing unless its detonator node functions are loaded
+// The two stubs the drone observers call through the token (+0x28, +0x30; bindings/drone_observers.cpp SpawnDeathFx). Each does nothing unless its detonator node functions are loaded
 // and pinned and the context is enabled.
 void __fastcall SpawnDeathEffect(void* ctx) { SpawnEffect(ctx, rules::kDeathSpawn); }
 
@@ -155,14 +157,13 @@ nevr_script_hooks::Hook DispatchHook() {
                                    &nevr_drone_script_dispatch_original, rules::kDispatchRow.name};
 }
 
-// Adds the dispatcher row to the script hook table. Not called anywhere (inert); the cutover calls it, as the live module's
-// Register does at combat.cpp. The table checks the row's bytes before it installs.
+// Adds the dispatcher row to the script hook table (Register calls it). The table checks the row's bytes before it installs.
 void RegisterHooks() {
     static const nevr_script_hooks::Hook kRows[] = {DispatchHook()};
     nevr_script_hooks::Register(kRows, sizeof kRows / sizeof kRows[0]);
 }
 
-// Writes the two stub addresses into the exe's death token and adds the row. Not called anywhere (inert).
+// Writes the two stub addresses into the exe's death token and adds the row. combat.cpp calls it with the drone's death rule.
 void Register() {
     auto* exe = reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr));
     if (exe == nullptr) return;

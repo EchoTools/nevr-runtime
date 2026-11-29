@@ -31,13 +31,10 @@
 // the phase range. The tree's own comments (src/runtime/patch/dronemuzzle_rules.h) say "once a frame"; that is a statement of
 // that file and is not measured here. A measurement is owed before any new hook sits on it.
 //
-// OWNER (ADR 0039). FACT (read this session): the tree already hooks this function. src/runtime/combat/dronefix.cpp defines
-// FOLLOW_UPDATE_RVA = 0xd65cb0 and FOLLOW_UPDATE_BYTES (the first 13 bytes, the whole instructions this table's kPrologueBoundary
-// names), compares them in its install and calls DetourAttach(Hooked_FollowUpdate); src/runtime/combat/combat.cpp names the same
-// address. `git grep -n -E 'd65cb0|D65CB0' -- sdk src` matches, besides this table and its test, exactly three runtime files: dronefix.cpp
-// (FOLLOW_UPDATE_RVA), combat.cpp (gameBase + 0xd65cb0) and src/runtime/patch/dronemuzzle_rules.h (a comment). The address is in three runtime files, not one.
-// A second hook of this function takes the first owner's
-// function: the owner is decided under ADR 0039, not by this table.
+// OWNER (ADR 0039): src/runtime/combat/bindings/follow_player_update.cpp, the function's one full replacement. Its install compares
+// kPrologueBytes to kPrologueBoundary and both kCallSites before it writes, and takes the address from this table; combat.cpp logs
+// the same address from kFollowUpdateRva. A second hook of this function would take the owner's: the owner is decided under ADR 0039,
+// not by this table.
 //
 // THE QUEST TWIN is NOT ESTABLISHED here: libr15.so was not read for this seam, so the table holds no Quest value. (The repo's
 // src/quest/combat/droneguard_targets.h names CR15NetFollowPlayerCS::Follow and its +0x140/+0x148/+0x190 reads: a lead for the
@@ -74,7 +71,7 @@ inline constexpr std::uint8_t kRetOpcode = 0xc3;
 // No byte is a relative operand or an absolute address: all are register and [reg+disp] forms.
 inline constexpr std::size_t kPrologueSize = 16;
 // FACT: the instruction boundary a hook can cut at: MOV RBX,RCX ends at +13. A hook that overwrites bytes cuts here, not at
-// kPrologueSize, which would split the MOV RCX,[RCX+0x80]. (dronefix.cpp's FOLLOW_UPDATE_BYTES is the same 13 bytes.)
+// kPrologueSize, which would split the MOV RCX,[RCX+0x80]. (he_is_the_cat's dronefix.cpp checked the same 13 bytes.)
 inline constexpr std::size_t kPrologueBoundary = 13;
 inline constexpr std::array<std::uint8_t, kPrologueSize> kPrologueBytes = {
     0x48, 0x89, 0x5c, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x48, 0x8b, 0x89,
@@ -112,6 +109,17 @@ inline constexpr std::uint64_t kClockFallbackGlobal = 0x1420a00e8;
 // follow step ("Follow"). The name is NOT ESTABLISHED. The instruction-level read of its body is not done here.
 inline constexpr std::uint64_t kCalleePerFollowerStep = 0x140ce4f10;
 inline constexpr std::size_t kPerFollowerStepSize = 955;
+
+// The orbit target the per-follower step reads with no check. FACT (revault_disassemble of 0x140ce4f10, R15 = this): 0x140ce4f83
+// `49 8b 9f 40 01 00 00` MOV RBX,[R15+0x140], then 0x140ce4f9d MOV RCX,RBX and 0x140ce4fa0 CALL 0x140742aa0 (ReVault's
+// GetCurrentTransform), with R8D = [R15+0x190] (0x140ce4f92). Nothing between the load and the call tests RBX, so a component whose
+// +0x140 is null faults inside that callee (the crash he_is_the_cat's dronefix.cpp records at echovr+0x742aaa). The replacement
+// (bindings/follow_player_update.cpp) skips the update while it is null, as his Hooked_FollowUpdate did. INFERRED: +0x140 is a body
+// system and +0x190 the followed player's index (his reading, set by R15FollowPlayerSetOrbitNode); only the read is FACT.
+inline constexpr std::size_t kSelfTargetBodySystem = 0x140;
+inline constexpr std::size_t kSelfTargetIndex = 0x190;
+inline constexpr std::uint64_t kTargetBodySystemReadSite = 0x140ce4f83;
+inline constexpr std::array<std::uint8_t, 7> kTargetBodySystemRead = {0x49, 0x8b, 0x9f, 0x40, 0x01, 0x00, 0x00};  // MOV RBX,[R15+0x140]
 
 // The two CALL sites. FACT: each five-byte E8 rel32 was read; site + 5 + rel32 equals the callee (the test recomputes it).
 struct CallSite {

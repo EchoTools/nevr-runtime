@@ -2,12 +2,12 @@
 
 > **Not installed in this build.** The Quest half described here, `src/quest/combat/dronekill.cpp`, is not installed: the combat install table has no `dronekill` row, so
 > `combat.dronekill_explosion` and `combat.dronekill_hold` (each a switch-only table row that writes a `combat_config_switch` record) have no effect. PC's half
-> (`src/runtime/combat/dronefix.cpp`) is unchanged. The Quest text below describes the module as written, not what a build runs.
+> (`src/runtime/combat/bindings/drone_observers.cpp`) is installed with `combat.drone`. The Quest text below describes the module as written, not what a build runs.
 
 A combat drone that dies explodes on this client: one shot down (the EC server's 'K') at once, one that runs out (its own end) when its
 damageable goes off. On PC the first system its script turns off is held back until 2.5 s after the explosion; on the Quest that hold is a
 switch of its own, `combat.dronekill_hold`, off by default (below, "The hold"). The Quest's half is `src/quest/combat/dronekill.cpp` (the
-switches `combat.dronekill_explosion` and `combat.dronekill_hold`); PC's is `src/runtime/combat/dronefix.cpp`; the queue, its timing and the expiry rule are one definition both
+switches `combat.dronekill_explosion` and `combat.dronekill_hold`); PC's is `src/runtime/combat/bindings/drone_observers.cpp`; the queue, its timing and the expiry rule are one definition both
 compile, `src/runtime/patch/dronekill_rules.h` (`FxQueue`, `kFxSlots`, `kFxSoundHoldMs`, `OnDamageableOff`, `ExpiryLetGo`, `kNcaPhysics`).
 
 The explosion reads four words of the EC page's drone block (`re33_ec_page`, page+0xd60): a counter, the context of the last drone node, and
@@ -25,7 +25,7 @@ The reference build is `kotorvr/echoquest-combat` at `c5a67e8`. The facts come f
 
 Our copies: `src/quest/combat/ec_core.h` (the offsets, next to `kDroneBlock`, and the entries' library and offsets) and
 `src/quest/combat/check/drone_explosion_page.sh` (the check of the built library). The PC port reads the same words in
-`src/runtime/combat/dronefix.cpp` (`DEATH_TOKEN_RVA`, `DroneCtx`, `SpawnDeathFx`) and its keys in `src/runtime/patch/dronekill_rules.h`
+`src/runtime/combat/bindings/drone_observers.cpp` (the death token `kTokenRva` of `src/combat/drone/drone_script_rules.h`, `DroneCtx`, `SpawnDeathFx`) and its keys in `src/runtime/patch/dronekill_rules.h`
 (`kDamageable`, `kNcaPhysics`).
 
 ## What was established
@@ -51,14 +51,14 @@ neither), so `dladdr` cannot give their names. The Quest module therefore checks
 The drone's sound key, `0x5b8cc538e22ad937`, is `CSymbol64("ncaPhysics")`. The transliteration of the hash in `sdk/include/nevr/symbol_hash.h`
 reproduces the four vectors in that header. The repository's symbol table names the same value `ncaPhysics`
 (`src/runtime/log/symcache_data.cpp`). The upstream and EchoCombat's `DRONE_SOUND` call this key the drone's sound key; the shared header
-names it `kNcaPhysics`, and PC's `dronefix.cpp` uses that constant.
+names it `kNcaPhysics`, and PC's `src/runtime/combat/bindings/drone_observers.cpp` uses that constant.
 
 The damageable key, `0xc9dc08cfc2f5920f`, is `CSymbol64("R14NetDamageable")`. In `echovr.exe`, the PC port's enable-enter hook is the function at
-`ENABLE_ENTER_RVA` in `dronefix.cpp`, and its prologue bytes match the function at that address in the game (checked in ReVault).
+`kEnableComponentNodeEnterVa` in `src/combat/drone/drone_observer_targets.h`, and its prologue bytes match the function at that address in the game (checked in ReVault).
 
-PC constants for the same words, by symbol name in `src/runtime/combat/dronefix.cpp`: `DEATH_TOKEN_RVA` (0x2104D60, the same base as the
-prelude's drone block), `+ 0x20` in `DroneCtx`, slot 0 at `+ 0x28` in `SpawnDeathFx`, and slot 1 at `+ 0x30` in the loop of `SpawnDeathFx`. The
-counter at +0x18 has no PC constant.
+PC constants for the same words, by symbol name in `src/combat/drone/drone_script_rules.h`: `kTokenRva` (0x2104D60, the same base as the
+prelude's drone block), `kTokenLastCtx` (+0x20, read by `DroneCtx`), `kTokenSpawnStub` (+0x28) and `kTokenSoundStub` (+0x30, the two read by `SpawnDeathFx`). The
+counter at +0x18 is `kTokenNodesRun`.
 
 ## Not established
 
@@ -66,7 +66,7 @@ counter at +0x18 has no PC constant.
   `echovr.exe`; none of them was identified as the drone's script.
 - The symbol the sound entry uses. The lifted source of `re33_ecent_221a0a_13920` loads `0xc8c33e48297612b6`. That value is not
   `CSymbol64("POINT")`, which is `0xe32dc7cad6864aa4`; the upstream calls the entry "POINT's sound" without a symbol.
-- The PC kDamageable branch: that the PC enable-enter hook (`Hooked_EnableEnter` in `dronefix.cpp`) takes the damageable branch for
+- The PC kDamageable branch: that the PC enable-enter hook (`EnableEnterHook` in `src/runtime/combat/bindings/drone_observers.cpp`) takes the damageable branch for
   `dk::kDamageable` the way kotorvr/echoquest-combat's afk_dronekill.cpp does.
 - That the context at +0x20 is the drone node's context at run time. The lifted source (`rbx = rcx` at entry) and the stack slot give it;
   no run of the library was made.
@@ -158,7 +158,7 @@ its physics, and the hold line's `ctx_match`).
 
 ### Platform
 
-PC: present, `src/runtime/combat/dronefix.cpp` (`QueueDeathFx`, `DeathFxDue`, `ExpiredDamageable`), which runs the same `FxQueue` and expiry
+PC: present, `src/runtime/combat/bindings/drone_observers.cpp` (`QueueDeathFx`, `DeathFxDue`, `ExpiredDamageable`), which runs the same `FxQueue` and expiry
 rule from `src/runtime/patch/dronekill_rules.h`. PC runs the real Enter of the first-system off and holds only its disable, by its own disable
 hook, per thread, and picks the drone by the node's context. The Quest has no disable hook: with the hold off it runs the real Enter and
 opens the expiry by the Enter's actor (the explosion without the delay); with the hold on it skips the Enter and picks the drone by the only

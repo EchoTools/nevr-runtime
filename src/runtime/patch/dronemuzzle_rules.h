@@ -1,24 +1,24 @@
 #pragma once
 // Drone bullet muzzle: where a drone's bullet starts, from the drone's transform and the shot velocity (#2337). This header is the whole
 // rule, for both builds: the muzzle offset, the back-off cap, the running frame time and its clamp, and the spawn. It reads no memory and
-// calls nothing of the game's, so it needs no Env. The hooks that feed it are runtime/combat/dronefix.cpp on PC (TickFrame, MuzzleTransform)
+// calls nothing of the game's, so it needs no Env. The hooks that feed it are runtime/combat/bindings/drone_observers.cpp on PC (FrameBefore, MuzzleTransform)
 // and quest/combat/dronemuzzle.cpp on Quest (the frame tick, the teleport continuation); each keeps its own clock, its own read of the pose
 // and its own log lines. The PC GTest (runtime/tests/test_dronemuzzle_rules.cpp) and the Quest host test (quest/tests/dronemuzzle_test.cpp)
 // both compile this one definition.
 //
 // Origin. EchoCombat's `plugin/dronefix.cpp` (he_is_the_cat, heisthecat31/EchoCombat): MUZZLE, BACK_MAX, the frame average and the
-// transform. PC ports it at `c3ff4b54` (runtime/combat/dronefix.cpp), the Quest at `c14c3e0a` through the reference build's
+// transform. PC ports it at `c3ff4b54` (runtime/combat/bindings/drone_observers.cpp), the Quest at `c14c3e0a` through the reference build's
 // `runtime/native/afkxr/afk_dronemuzzle_core.h` (kotorvr's echoquest-combat; MuzzleMove, ClampDt and FrameDt are its lines), rule for rule:
 // MUZZLE df 51, BACK_MAX df 52, the frame average df 143-144, the frame time df 928-929, the transform df 916-934, `p[i] += ...` df 933-934.
 // The two ports have the same constants and the same arithmetic. They differed in one guard: PC skipped the move only when `len < 1e-4f`,
 // which is false for a NaN length, so a NaN velocity moved the pose by NaN. The guard below, `!(len >= 1e-4f)`, leaves the pose alone
 // for a NaN velocity too, on both builds (#2337: it guards against bad input; moving a pose by NaN is never gameplay).
 //
-// The game's code on this path, PC (echovr.exe; offsets from the image base, runtime/combat/dronefix.cpp):
+// The game's code on this path, PC (echovr.exe; offsets from the image base, runtime/combat/bindings/drone_observers.cpp):
 //   CR15NetAutoTargetCS::FireBulletLocal  +0xce2550 (cs, handle, velocity, remote). Its call at +0xce27e3 to CTransformCS::get (+0x3c4470)
-//                                         reads the bullet's spawn pose, which is the drone's root; dronefix.cpp redirects that one call
+//                                         reads the bullet's spawn pose, which is the drone's root; bindings/drone_observers.cpp redirects that one call
 //                                         to MuzzleTransform, which applies MuzzleMove to the pose's position.
-//   CR15NetFollowPlayerCS::Update         +0xd65cb0, once a frame: dronefix.cpp's TickFrame takes the frame interval there (QPC) and feeds
+//   CR15NetFollowPlayerCS::Update         +0xd65cb0, once a frame: bindings/drone_observers.cpp's FrameBefore takes the frame interval there (QPC) and feeds
 //                                         FrameDt.
 //
 // The game's code on this path, Quest (libr15.so, ReVault binary 576). Every address is a VA: libr15.so's ELF vaddr + 0x100000.
@@ -75,7 +75,7 @@
 // nevr_combat_dm_teleport already receives: FireBulletLocal passes [this+0x80] to WorldTeleport (x0 at 0x220c21c; the value comes through the
 // thunk at 0xfe2f50, which jumps to GetST 0x18ff2fc, a bare ret), so no new address is needed. Switching to the game's clock is #2036's
 // decision. dt here is a running average of host frame intervals (FrameDt, weights 0.9 and 0.1; 1/90 s until the second tick;
-// CLOCK_MONOTONIC in dronemuzzle.cpp, QueryPerformanceCounter in dronefix.cpp), clamped by ClampDt. kBackMax is the reference build's cap;
+// CLOCK_MONOTONIC in dronemuzzle.cpp, QueryPerformanceCounter in bindings/drone_observers.cpp), clamped by ClampDt. kBackMax is the reference build's cap;
 // the code read does not show it.
 #include <math.h>
 

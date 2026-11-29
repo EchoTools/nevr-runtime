@@ -64,8 +64,8 @@ inline constexpr std::uint8_t kTeleportBytes[] = {0x4c, 0x8b, 0xdc, 0x49, 0x89, 
 inline constexpr std::uint8_t kDispatchBytes[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x35, 0xee, 0x39, 0xe0};
 
 // The teleport node's state (qword: 0 on its first run) and the byte that disables it. The values are the drone script's node
-// context offsets (runtime/combat/drone_script.h kCtxState and kCtxDisabled), copied here so this header compiles on the host;
-// the teleport body reads both at these offsets (0x1800070bd and 0x1800070a5, above), and the rules test pins them.
+// context offsets (combat/drone/drone_script_rules.h kCtxState and kCtxDisabled), copied here so this header compiles on the host;
+// the rules test pins them (loc_script_rules_test.cpp, LocScriptRulesPins.CellsNodeFieldsAndBurstAreTheStockOnes).
 inline constexpr std::uint32_t kNodeState = 0x18;
 inline constexpr std::uint32_t kNodeDisabled = 0xDB;
 
@@ -81,9 +81,8 @@ inline constexpr std::uint32_t kTokenCount = 0x00;
 inline constexpr std::uint32_t kTokenExpiry = 0x08;
 inline constexpr std::uint32_t kTokenShown = 0x10;
 
-// The stun field's burst: pfx_wpn_combat_stun_field_pulse (symcache_data.cpp), with fix_loc_fx.py's defaults for the config keys
-// grenade_properties.loc.{effect_size, effect_lifetime, effect_time}, which are not read from config here. The fields are the
-// spawn node's (drone_script.h SpawnSpec: asset, particle life, size, seconds before the kill); the binding converts them to it.
+// The stun field's burst: pfx_wpn_combat_stun_field_pulse, with fix_loc_fx.py's defaults for the config keys. The fields are the
+// spawn node's (combat/drone/drone_script_rules.h SpawnSpec: asset, particle life, size, seconds before the kill); the binding converts them to it.
 struct SpawnValues {
     std::uint64_t asset;
     float life;

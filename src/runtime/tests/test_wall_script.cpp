@@ -396,15 +396,15 @@ TEST(WallScriptLog, AFailedWriteNamesTheWriterErrorInTheLine) {
 }
 
 // --- H-WALL-b (#2242): the point token, the mute, POINT's state, the FX queue writer and the registration record -----------
-// Values pinned from the records (veil_fx.py, ec_rules.h, dronefix.cpp): each is a test, not a run.
+// Values pinned from the records (veil_fx.py, ec_rules.h, he_is_the_cat's dronefix.cpp): each is a test, not a run.
 
 namespace ecfx = nevr_ecfx;
 
 namespace {
 
 constexpr std::uint32_t kExpectedPointTokenRva = 0x2104CE0;     // the EC page's point token block (ec_rules.h kPointTok)
-constexpr std::uint32_t kExpectedFxQueueRva = 0x2104DA0;        // FX_QUEUE_RVA (veil_fx.py:656; dronefix.cpp:443)
-constexpr std::uint32_t kExpectedFxDeferRva = 0x2104E20;        // FX_DEFER_RVA (veil_fx.py:658; dronefix.cpp:444)
+constexpr std::uint32_t kExpectedFxQueueRva = 0x2104DA0;        // FX_QUEUE_RVA (veil_fx.py:656; his dronefix.cpp)
+constexpr std::uint32_t kExpectedFxDeferRva = 0x2104E20;        // FX_DEFER_RVA (veil_fx.py:658; his dronefix.cpp)
 constexpr std::uint32_t kExpectedPointFiredRva = 0x2104D44;     // POINT_FIRED_RVA (veil_fx.py:561)
 constexpr std::uint32_t kExpectedPointStateOffset = 0x15C;      // POINT_STATE = GLOBAL_LEN + 4 (veil_fx.py:576)
 constexpr std::uint64_t kEntryA = 0x180001000ULL;               // a 16-aligned entry: the drain takes the kind from its low bits

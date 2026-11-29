@@ -38,7 +38,7 @@
 //    0x140d09db0 (ReVault name IsPlayerInUnassignedWeaponState, reconstructed tier, grade M, read as `row+0x14 == -1 and the actor's
 //    handle valid`) decides it, and the old unproven copy of process_damage_server.cpp under nevr-giveyouup has the same split (its else branch sends the same
 //    OnDeath event). So the drone's death, when its damageable runs out, is this call. The existing PC drone code hooks the same
-//    function and cites it as the death routine (src/runtime/combat/dronefix.cpp DEATH_RVA 0xccf3a0, bytes 48 89 5c 24 08 48 89 6c 24
+//    function and cites it as the death routine (src/runtime/combat/bindings/drone_observers.cpp DEATH_RVA 0xccf3a0, bytes 48 89 5c 24 08 48 89 6c 24
 //    10, which equal the first ten bytes here).
 //
 // 3. Frequency (ADR 0038): the three sites are each behind "the dead bit is not set yet" (ProcessDamageServer's early return;
@@ -49,14 +49,14 @@
 //
 // 4. kDeferredComponentCall 0x140160070, 302 bytes by the bytes (RET at 0x14016019d, int3, the next function at 0x1401601a0; ReVault's
 //    own size field says 297, which stops before the four epilogue pops: DRIFT, the bytes win): FACT. It is the dronefix hook's
-//    "enable component" (src/runtime/combat/dronefix.cpp ENABLE_COMP_RVA 0x160070, bytes 48 89 5c 24 20 55 56 41 56, equal to the
+//    "enable component" (src/runtime/combat/bindings/drone_observers.cpp ENABLE_COMP_RVA 0x160070, bytes 48 89 5c 24 20 55 56 41 56, equal to the
 //    first nine bytes here). What it does, read: `(system, u32 index, u16 flag)`; with `*[ [system+0x80] +0x368 ] == 0` it queues a
 //    0x30-byte record on the game space's CDeferredMethodQueue (vtable 0x140176a60, the callee 0x14014fcd0, the system, the index and
 //    the flag) and returns; with it non-zero it tail-jumps to 0x14014fcd0 (0x1401600b9 JMP), which is
 //    `MOV RAX,[RCX]; JMP qword ptr [RAX+0x200]` (bytes 48 8b 01 ff a0 00 02 00 00 read at 0x14014fcd0): the system's virtual at
 //    vtable+0x200 called with the same (index, flag). A full queue logs "CDeferredMethodQueue buffer is out of space" and INT3. So it
 //    calls the virtual at +0x200 of a component system now or later; INFERRED that the virtual is "enable component"
-//    (basis: dronefix.cpp's name and use for it, and CR15NetSpectatorCameraCS::EnableSystem is one of its callers; the virtual's
+//    (basis: he_is_the_cat's dronefix.cpp's name and use for it, and CR15NetSpectatorCameraCS::EnableSystem is one of its callers; the virtual's
 //    implementations are not read here). It is NOT the death path: nothing in kDeathNotify or in its callers reaches it, and it has 24 addressed call
 //    sites in 16 functions (revault_search_instructions "0x140160070", searched all 1,041 binaries: 23 CALL and 1 JMP at 0x140a48157;
 //    revault_callers lists 38 edges, 14 of them unaddressed rizin duplicates, plus one rizin-only caller, fcn.140bbf630), such as UserParticipate, CR15NetSpectatorCameraCS::Initialize and EnableSystem and

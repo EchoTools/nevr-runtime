@@ -5,8 +5,9 @@
 //
 // Status: UNPROVEN. The body is written from the PC disassembly and no checker ACCEPT covers it in this tree.
 // KNOWN-WRONG #2849: the body is compiled into the runtime without a grade; it is used unproven in this release, and its
-// checker ACCEPT grade is due in v6.21.0. Inert: nothing installs this binding. The one detour installed on this address today is
-// src/runtime/combat/dronefix.cpp (InstallChase), which keeps the ADR 0039 owner role; this file adds no second owner.
+// checker ACCEPT grade is due in v6.21.0. Inert: nothing installs this binding. The one detour installed on this address is
+// src/runtime/combat/bindings/drone_observers.cpp (InstallChase, a wrapper that calls the game's AttackTarget), which keeps the ADR
+// 0039 owner role; this file adds no second owner.
 //
 // Open debt (ADR 0051 rule 5; the five fields of each row are in the commit's ## Decisions section):
 //   1. The body is compiled without a grade. Owner #2849. Ends with a checker ACCEPT in v6.21.0.

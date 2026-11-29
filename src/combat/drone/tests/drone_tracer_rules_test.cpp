@@ -1,6 +1,6 @@
-// drone_tracer_rules_test: the filter that starts a drone's bullet tracer at the drone (seam D6). The port of dronefix.cpp
-// AfterBulletSpawn (:1052-1069): a drone shot's shooter record takes the spawn pose and no velocity; any other shot is left as
-// the game wrote it. The drone-shot fact is the one the port reads from t_velocity (dronefix.cpp:999-1000).
+// drone_tracer_rules_test: the filter that starts a drone's bullet tracer at the drone (seam D6). The port of he_is_the_cat's dronefix.cpp
+// AfterBulletSpawn: a drone shot's shooter record takes the spawn pose and no velocity; any other shot is left as
+// the game wrote it. The drone-shot fact is the one the port reads from t_velocity (his dronefix.cpp).
 #include <gtest/gtest.h>
 
 #include <cstddef>

@@ -1,16 +1,18 @@
-// The PC binding of the drone's server hit sphere (seam D6; dronefix.cpp DroneHitsDue :1437-1567; inventory row K). The rule is
-// src/combat/drone/drone_hit_sphere_rules.h. This file holds what the PC build supplies to it: the one game call the sphere makes,
-// BULLET_DAMAGE, through its adapter, and the install gate over the callees this binding carries.
+// The PC binding of the drone's server hit sphere (seam D6; he_is_the_cat's dronefix.cpp DroneHitsDue; inventory row K). The rule is
+// src/combat/drone/drone_hit_sphere_rules.h. This file holds an adapter for the one game call the sphere makes, BULLET_DAMAGE, and the
+// install gate over the callees this binding carries.
 //
-// Inert: nothing in the tree calls this binding or sets g_bullet_damage. The cutover seam that installs the drone's per-frame driver
-// sets g_bullet_damage from the resolved address, and calls CheckInstall first. Until then the adapter returns nothing.
+// Inert: nothing in the tree calls this adapter or sets g_bullet_damage. The hit sphere that runs is bindings/drone_observers.cpp
+// (DroneHitsDue, from the follow update's frame work on a server), which takes its decisions from the same rules header and calls
+// BULLET_DAMAGE through its own pointer, after checking the function's bytes (drone_observer_targets.h kBulletDamagePrologue).
 //
-// Debt, kept outside the gate table (ledger B008 7av): the signature of BULLET_DAMAGE is read; two things are not. The pool that
-// RCX names is not yet shown to be the bullet system's own pool (the one whose +0xC8 index table dronefix.cpp reads), and the float
-// that XMM0 returns is not yet shown to be the bullet's damage. The live run checks the drone's hit damage.
+// What BULLET_DAMAGE is (drone_observer_targets.h, read with revault_disassemble in the drone cutover): RCX is the bullet component
+// system (it reads [RCX+0xc8], the handle table, and [RCX+0xf8], the records, with the stride 0x298 the hit sphere reads), DX's low 16
+// bits index it, and XMM0 returns the record's +0xc0 float times a distance factor. Debt (ledger B008 7av): that +0xc0 is the bullet's
+// damage is INFERRED, not shown; the live run checks the drone's hit damage.
 //
 // Not in this file: the caller's reads (the bullet records, the drone poses, the team system, the damage records) and the death call
-// (the damageable's death routine, RVA 0xccf3a0, behaviour G's hook, dronefix.cpp:1560). The rule takes their values; the caller makes
+// (the damageable's death routine, RVA 0xccf3a0, behaviour G's hook, his dronefix.cpp). The rule takes their values; the caller makes
 // the death call when the rule reports kHitDied.
 #include <array>
 #include <cstddef>
@@ -22,7 +24,7 @@
 namespace binding_drone_hit_sphere {
 
 // ---- the one game call ------------------------------------------------------------------------------------------------------
-// BULLET_DAMAGE, RVA 0xcc02f0 (VA 0x140cc02f0; dronefix.cpp:1387 holds the same RVA). Its signature, read from the PC binary by
+// BULLET_DAMAGE, RVA 0xcc02f0 (VA 0x140cc02f0; his dronefix.cpp holds the same RVA). Its signature, read from the PC binary by
 // nevr-giveyouup (ledger B008 7av): RCX is a component pool; RDX is a component index, of which only the low 16 bits are read; the
 // result is a float in XMM0. R8, R9 and the stack are unused.
 inline constexpr std::uint64_t kBulletDamageRva = 0xcc02f0ull;

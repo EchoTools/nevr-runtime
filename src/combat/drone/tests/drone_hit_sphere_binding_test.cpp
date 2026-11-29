@@ -16,7 +16,7 @@ namespace dh = nevr_drone_hit;
 
 namespace {
 
-// BULLET_DAMAGE's RVA as dronefix.cpp:1387 holds it. The binding's own constant must equal it.
+// BULLET_DAMAGE's RVA as his dronefix.cpp holds it. The binding's own constant must equal it.
 constexpr std::uint64_t kDronefixBulletDamageRva = 0xcc02f0ull;
 
 constexpr std::size_t kPoolBytes = 8;
@@ -109,7 +109,7 @@ TEST_F(BulletDamageAdapter, AHitPassesTheComponentIndexLowHalfOnly) {
   EXPECT_EQ(g_fake_seen_index, kLowHalfIndex);
 }
 
-// The gate table: one entry, the BULLET_DAMAGE callee, at the RVA dronefix.cpp holds, and its signature is established.
+// The gate table: one entry, the BULLET_DAMAGE callee, at the RVA his dronefix.cpp holds, and its signature is established.
 TEST(DroneHitSphereBinding, TheTableNamesBulletDamageAtItsRva) {
   ASSERT_EQ(bdh::kUnestablishedCallees.size(), bdh::kUnestablishedCalleeCount);
   EXPECT_EQ(bdh::kUnestablishedCallees[0].rva, kDronefixBulletDamageRva);

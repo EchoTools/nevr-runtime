@@ -8,7 +8,7 @@
 A combat drone's bullets leave its gun, not its root (drone fix F4 and F6). Two reviewed assembly entries through the hook manager; **no code page
 is written**.
 
-Files: `src/quest/combat/dronemuzzle.{h,cpp}`, `src/runtime/patch/dronemuzzle_rules.h` (the spawn rule, shared with PC's `src/runtime/combat/dronefix.cpp` and tested on PC by `src/runtime/tests/test_dronemuzzle_rules.cpp`), `dronemuzzle_targets.h` (the pins), `dronemuzzle_entry.inc`
+Files: `src/quest/combat/dronemuzzle.{h,cpp}`, `src/runtime/patch/dronemuzzle_rules.h` (the spawn rule, shared with PC's `src/runtime/combat/bindings/drone_observers.cpp` and tested on PC by `src/runtime/tests/test_dronemuzzle_rules.cpp`), `dronemuzzle_targets.h` (the pins), `dronemuzzle_entry.inc`
 (the two entries); tests `src/quest/tests/dronemuzzle_test.cpp` (`just test-quest-combat dronemuzzle`), `src/quest/combat/check/dronemuzzle.sh`
 with `src/quest/tests/dronemuzzle_qemu.cpp`, the pins in `src/quest/tests/got_pinned_test.cpp`; mutants `src/quest/combat/mutants.d/dronemuzzle.sh`.
 

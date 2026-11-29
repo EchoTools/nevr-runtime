@@ -4,14 +4,14 @@
 // queue's shape and kinds, the stale rule, one entry per wall node per drain with its lowest kind first, the stun boom left to the server,
 // one sound per wall per 3000 ms (`Sounds::Again`) and the drain itself (`Drain::Plan`). The game's reads it needs come in through `Env`:
 // the read of a wall from its node (`wallOf`) and, where the caller knows them, the exact entry for each kind (`entries`). The callers keep
-// their own clock, their own cadence, their own call of an entry and their own log lines: runtime/combat/dronefix.cpp on PC (WallFxDue,
+// their own clock, their own cadence, their own call of an entry and their own log lines: runtime/combat/bindings/drone_observers.cpp on PC (WallFxDue,
 // RunWallFx, every follow update with DRONE on, on a client) and quest/combat/ecfx.cpp on Quest (TickOnce, on the EC client's net tick, at
 // most every 8 ms, after `dladdr` names the entry). The PC GTest (runtime/tests/test_ecfx_rules.cpp) and the Quest host test
 // (quest/tests/ecfx_test.cpp) both compile this one definition.
 //
 // Origin. EchoCombat's `plugin/dronefix.cpp` (he_is_the_cat, heisthecat31/EchoCombat), as released in v2.0.0 (nevr-pack 4d1f0024, whose
 // dronefix.cpp is c3ff4b54's; "EC" lines below are that file): the queue EC 385-391, WallOf EC 393-395, SoundAgain EC 397-405, WallFxDue
-// EC 420-455. PC ports c3ff4b54 (runtime/combat/dronefix.cpp); the Quest ported c14c3e0a, whose block is the same text, through the
+// EC 420-455. PC ports c3ff4b54 (runtime/combat/bindings/drone_observers.cpp); the Quest ported c14c3e0a, whose block is the same text, through the
 // reference build's `runtime/native/afkxr/afk_ecfx_core.h` (kotorvr's echoquest-combat: the acquire/release accesses, the counts, the exact
 // entries and the guards are its lines). Both builds hold these forms (#2349):
 //   - Every gameplay rule is EC's: stale after more than 500 ms, an in-flight slot left alone, one entry per node, the lowest kind first,

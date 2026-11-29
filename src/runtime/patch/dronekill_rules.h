@@ -4,7 +4,7 @@
 // first, a dead group's component is held off for the swallow window, a kill picks a group by its damageable index, the drone's own end
 // marks its group dead). It reads no memory and calls nothing of the game's, so it needs no Env: the inputs a port supplies are the
 // arguments (its clock in ms, its actor id, its game space, its own per-component and per-group payload). Each caller keeps its own lock
-// around every call, its own hooks, its own enable, disable and swallow mechanism and its own log lines: runtime/combat/dronefix.cpp on
+// around every call, its own hooks, its own enable, disable and swallow mechanism and its own log lines: runtime/combat/bindings/drone_observers.cpp on
 // PC (Hooked_EnableComp, AddTouch, Shutdown, ExpiredDamageable, Hooked_Death, SetGun, GunShown, TouchLive, ChaseTarget) and
 // quest/combat/dronekill.cpp on Quest (EnterInScope, OnKilled, ChaseAfter; the due bits, the touch table and the chase slot table stay in
 // quest/combat/dronekill_core.h). The PC GTest (runtime/tests/test_dronekill_rules.cpp) and the Quest host test
@@ -289,7 +289,7 @@ template <class CompX = None, class GroupX = None> struct Groups {
     }
 };
 
-// ---- the drone's explosion (EC's DeathFx queue; PC dronefix.cpp QueueDeathFx / DeathFxDue / ExpiredDamageable, the Quest's dronekill.cpp)
+// ---- the drone's explosion (EC's DeathFx queue; PC drone_observers.cpp QueueDeathFx / DeathFxDue / ExpiredDamageable, the Quest's dronekill.cpp)
 // A dead drone's explosion runs at the next per-frame update, outside any script node. An expiry (the drone's own end) holds the first
 // system its script turns off (kNcaPhysics) back, and turns it off kFxSoundHoldMs after the explosion was spawned; a shot-down drone's
 // explosion holds nothing. (On the Quest the hold is a switch of its own, off by default: quest/combat/dronekill.h "The hold".)
@@ -353,14 +353,14 @@ inline ExpiryAction OnDamageableOff(bool alive, bool open, bool haveCtx) {
     return alive && open && haveCtx ? ExpiryAction::kQueue : ExpiryAction::kOffNow;
 }
 // The Quest's let-go (quest/combat/dronekill.cpp FxTick): a hold no damageable off closed within kFxSoundHoldMs of its opening is let go
-// (turned off) then. PC does not call it: its hold lives in the one script call on one thread (dronefix.cpp t_expiry), from the
+// (turned off) then. PC does not call it: its hold lives in the one script call on one thread (bindings/drone_observers.cpp t_expiry), from the
 // first-system off to that thread's damageable off, and a next first-system off on that thread lets an unfinished one go.
 inline bool ExpiryLetGo(bool open, uint64_t opened, uint64_t now) { return open && now - opened >= kFxSoundHoldMs; }
 
 // The released context (EchoCombat 2.0.4, plugin/dronefix.cpp CtxUsable; #2242). A drone's explosion context is kept at its release,
 // and its node reads its data block at +0xB0 (echovr.exe 0x140de5210 `MOV RBX, [RCX+0xB0]`, then `mov [rbx], -1` at 0x140de52d3 on
 // state 0). A block of 0 is a context released before the drone died: a replay through it writes to address 0 and the game dies with
-// no BugSplat. PC reads the word under its own guard (dronefix.cpp CtxUsable) and skips the replay when this is false. KNOWN-WRONG #2790:
+// no BugSplat. PC reads the word under its own guard (bindings/drone_observers.cpp CtxUsable) and skips the replay when this is false. KNOWN-WRONG #2790:
 // the Quest's RunExplosion (quest/combat/dronekill.cpp) does not read the word or call this yet; its drone library is not in revault.
 constexpr uint64_t kCtxDataBlockOffset = 0xB0;
 inline bool CtxDataBlockUsable(uint64_t dataBlock) { return dataBlock != 0; }

@@ -35,7 +35,7 @@ using State = ::nevr_ec::BasicState<int>;
 constexpr std::uint32_t kQuestEcServer = 0x040;
 // The drone block (page+0xd60): four words that the 221a drone library's prelude (lib221a0a3a2e56d247.so; kotorvr/echoquest-combat at c5a67e8,
 // libsrc/221a0a3a2e56d247) writes. Each comment gives the store measured in our build of that library (build-quest-combat-libs; llvm-objdump
-// of the NDK) and the PC constant of the same word, by symbol name in src/runtime/combat/dronefix.cpp. The arm64 check
+// of the NDK) and the PC constant of the same word, by symbol name in src/runtime/combat/bindings/drone_observers.cpp. The arm64 check
 // src/quest/combat/check/drone_explosion_page.sh asserts these stores and the two entry symbols against this header.
 // The drone's sound key, 0x5b8cc538e22ad937, is CSymbol64("ncaPhysics") (sdk/include/nevr/symbol_hash.h; the shared constant is
 // nevr_dronekill::kNcaPhysics in runtime/patch/dronekill_rules.h). The upstream and EC's DRONE_SOUND both call it the drone's sound key. Not established: which script is the drone script, the symbol the sound entry uses

@@ -1,4 +1,4 @@
-// Where a drone's bullet starts (patch/dronemuzzle_rules.h, #2337). The hooks that feed the rule are runtime/combat/dronefix.cpp (PC:
+// Where a drone's bullet starts (patch/dronemuzzle_rules.h, #2337). The hooks that feed the rule are runtime/combat/bindings/drone_observers.cpp (PC:
 // TickFrame, MuzzleTransform) and quest/combat/dronemuzzle.cpp (Quest); the game's pose read and its clock need the game and are proven by a
 // live run. The Quest host test (quest/tests/dronemuzzle_test.cpp) compiles this same header.
 #include <gtest/gtest.h>

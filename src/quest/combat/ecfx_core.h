@@ -1,6 +1,6 @@
 /* The Quest's half of the NEUTRON effects deferral's rules (ecfx.h, docs/quest/combat/ec.md): where the queue and the gate sit on
  * re33_ec_page and how often the net tick drains it. The rules themselves (the queue's shape and kinds, Sounds::Again, Drain::Plan, the
- * exact-entry check as an Env input) are runtime/patch/ecfx_rules.h, the one definition PC's dronefix.cpp uses too (#2349); they are
+ * exact-entry check as an Env input) are runtime/patch/ecfx_rules.h, the one definition PC's drone_observers.cpp uses too (#2349); they are
  * named here so the Quest's code and tests keep their names. Built with -fno-exceptions, like every combat translation unit.
  */
 #pragma once

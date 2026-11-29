@@ -67,6 +67,7 @@
 
 #include "runtime/combat/cat_compat.h"  // nEVR port: first, for winsock2.h before windows.h
 #include "runtime/combat/cat_links.h"   // nEVR port: the other two files, in place of GetProcAddress
+#include "runtime/combat/drone.h"       // nEVR port: the drone observers (in place of DroneFix.dll)
 #include "runtime/combat/write_gate.h"  // nEVR port
 #include "runtime/combat/equip_cell.h"  // nEVR port (#600): the cell the script guards read
 #include "runtime/combat/rules_state.h"  // nEVR port (#600): the RULES mailbox fields, in one place
@@ -86,7 +87,7 @@
 #include "runtime/combat/pass_records.h"  // the per-pass counts and the two lines' text (#2876)
 #include "runtime/hook/prologue_head.h"   // the one EntryOk (the stock head, or a hook's jmp in front of it)
 #include "runtime/patch/ec_rules.h"  // nEVR port (#2358): the EC network rules, shared with the Quest
-#include "core/burst_then_count.h"   // nEVR port (#2358): the past-cap count's budget, as dronefix.cpp's (#2349)
+#include "core/burst_then_count.h"   // nEVR port (#2358): the past-cap count's budget, as the drone follow guard's (bindings/follow_player_update.cpp, #2349)
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -366,7 +367,7 @@ void FlushCapped() {
 }
 
 // nEVR port (#2358): the count no line covers yet goes out at the stop, once the hooks are off (Stop), so a flood that ends just before
-// the process does is still counted in the log. Shaped as dronefix.cpp's Stop does (#2349).
+// the process does is still counted in the log. Shaped as he_is_the_cat's dronefix.cpp Stop was (read as text at 82ad7ba; #2349).
 void FinalCapped() {
     const ULONGLONG now = GetTickCount64();
     AcquireSRWLockExclusive(&g_capped_lock);
@@ -950,17 +951,17 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
         ReleaseSRWLockExclusive(&g_lock);
         if (r.act == ecr::ClientAct::kMedigun) {
             if (MedigunAllowedNow()) MedigunHere(p.id);   // nEVR port (#2333): as the server states
-        } else if (r.act == ecr::ClientAct::kKill) {      // a drone the server killed: DroneFix shuts it down
+        } else if (r.act == ecr::ClientAct::kKill) {      // a drone the server killed: the drone observers shut it down
             using killed_fn = void(__cdecl *)(uint32_t);
             static killed_fn killed = nullptr;
             if (!killed)
-                if (::nevr_combat::dronefix::Started())           // nEVR port: was GetProcAddress(DroneFix.dll)
-                    killed = &::nevr_combat::dronefix::Killed;
+                if (::nevr_combat::drone::Started())              // nEVR port: was GetProcAddress(DroneFix.dll); the drone observers (drone.h)
+                    killed = &::nevr_combat::drone::Killed;
             if (killed) killed(r.drone);
             if (killed)
                 LogDebug("drone %u killed on the server: shut down here", r.drone);
             else
-                LogWarning("drone %u killed on the server: NOT shut down here (no DroneFix.dll)", r.drone);
+                LogWarning("drone %u killed on the server: NOT shut down here (the drone observers are not installed)", r.drone);
         } else if (r.act == ecr::ClientAct::kToken) {
             LogDebug("%s %08x from the server: token here", What(p.type), p.id);
         }

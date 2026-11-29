@@ -17,10 +17,10 @@
  * explodes on this client: a 'K' queues its explosion; its own end (the script turns kNcaPhysics off, then its damageable) queues it too. The
  * explosion runs at the tick (the game thread, outside any script node): the drone library's two entries, whose addresses its prelude stores
  * on the EC page (ec_core.h kDroneSpawn, kDroneSoundFn), each checked to be that library's entry at its built offset, are called with the
- * context kept at the drone's release, its state word at +0x18 zeroed round each and put back after both (PC dronefix.cpp SpawnDeathFx).
+ * context kept at the drone's release, its state word at +0x18 zeroed round each and put back after both (PC drone_observers.cpp SpawnDeathFx).
  * With the hold off, the first-system off is the game's own Enter, run untouched; once it has run, its actor names the drone's group (the
  * one live group of that actor whose end is not seen), whose expiry is then open, and that drone's damageable off, while the group is alive
- * and a context was kept, queues the explosion with nothing held (sound_delay_ms 0). This is PC's order (dronefix.cpp Hooked_EnableEnter
+ * and a context was kept, queues the explosion with nothing held (sound_delay_ms 0). This is PC's order (drone_observers.cpp EnableEnterHook
  * runs Real_EnableEnter for that node too) without PC's deferred disable.
  *
  * The hold (`hold`, the key `combat.dronekill_hold`, default FALSE; it acts only with the explosion on). It skips the real Enter of the

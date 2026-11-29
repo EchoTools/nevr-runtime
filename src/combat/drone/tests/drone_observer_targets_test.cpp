@@ -1,5 +1,5 @@
 // drone_observer_targets_test.cpp: the drone observers' pins and their pure decisions (drone_observer_targets.h,
-// drone_observer_rules.h). Nothing here installs a hook: the owner is dronefix.cpp (ADR 0039).
+// drone_observer_rules.h). Nothing here installs a hook: the owner is runtime/combat/bindings/drone_observers.cpp (ADR 0039).
 //
 // The prologue bytes below are typed from the echovr.exe read in this session (revault_read_memory), not copied from the header.
 // The instruction lengths are typed from the same read, so a wrong pin cannot pass by matching itself.
@@ -207,3 +207,48 @@ TEST(DroneObserverRules, EnableOfAllBitsIsTheLowWordAndHighBitsAreDropped) {
   const std::array<std::uint64_t, obs::kEnableDataWords> zero = {0, 0, 0, 0, 0};
   EXPECT_EQ(obs::DecodeEnableNode(zero).enable, 0u);
 }
+
+namespace {
+
+// The callees the observers hook or call besides the two above, typed from the revault_disassemble reads of this change (project
+// echovr, echovr.exe), one instruction per row; the pins are those rows' bytes run together.
+struct CalleeRead {
+  std::uint64_t va;
+  std::vector<std::vector<std::uint8_t>> instructions;
+};
+const CalleeRead kComponentDisableRead = {0x1409cb780ULL, {{0x48, 0x83, 0xec, 0x78}, {0x48, 0x8b, 0xc1}, {0x66, 0x44, 0x89, 0x44, 0x24, 0x20}}};
+const CalleeRead kSetVelocityRead = {0x140469cb0ULL,
+                                     {{0x48, 0x89, 0x5c, 0x24, 0x08}, {0x48, 0x89, 0x74, 0x24, 0x10}, {0x57}, {0x48, 0x83, 0xec, 0x60}}};
+const CalleeRead kTargetTransformRead = {0x140d5fe40ULL,
+                                         {{0x48, 0x89, 0x5c, 0x24, 0x08}, {0x48, 0x89, 0x74, 0x24, 0x10}, {0x57}, {0x48, 0x83, 0xec, 0x40}}};
+const CalleeRead kDeferredQueueAddRead = {0x140198c40ULL,
+                                          {{0x48, 0x89, 0x5c, 0x24, 0x20}, {0x56}, {0x41, 0x56}, {0x41, 0x57}, {0x48, 0x83, 0xec, 0x30}}};
+const CalleeRead kBulletDamageRead = {
+    0x140cc02f0ULL, {{0x48, 0x89, 0x6c, 0x24, 0x10}, {0x48, 0x89, 0x74, 0x24, 0x18}, {0x57}, {0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00}}};
+
+template <std::size_t N>
+void ExpectPinIsTheRead(std::uint64_t va, const std::array<std::uint8_t, N>& pin, const CalleeRead& read) {
+  EXPECT_EQ(va, read.va);
+  std::vector<std::uint8_t> bytes;
+  for (const auto& instruction : read.instructions) bytes.insert(bytes.end(), instruction.begin(), instruction.end());
+  ASSERT_EQ(pin.size(), bytes.size()) << "the pin must end where an instruction ends";
+  for (std::size_t i = 0; i < N; ++i) EXPECT_EQ(pin[i], bytes[i]) << "byte " << i;
+}
+
+}  // namespace
+
+TEST(DroneObserverTargets, ComponentDisablePinIsTheRead) {
+  ExpectPinIsTheRead(obs::kComponentDisableVa, obs::kComponentDisablePrologue, kComponentDisableRead);
+}
+
+TEST(DroneObserverTargets, SetVelocityPinIsTheRead) { ExpectPinIsTheRead(obs::kSetVelocityVa, obs::kSetVelocityPrologue, kSetVelocityRead); }
+
+TEST(DroneObserverTargets, TargetTransformPinIsTheRead) {
+  ExpectPinIsTheRead(obs::kTargetTransformVa, obs::kTargetTransformPrologue, kTargetTransformRead);
+}
+
+TEST(DroneObserverTargets, DeferredQueueAddPinIsTheRead) {
+  ExpectPinIsTheRead(obs::kDeferredQueueAddVa, obs::kDeferredQueueAddPrologue, kDeferredQueueAddRead);
+}
+
+TEST(DroneObserverTargets, BulletDamagePinIsTheRead) { ExpectPinIsTheRead(obs::kBulletDamageVa, obs::kBulletDamagePrologue, kBulletDamageRead); }

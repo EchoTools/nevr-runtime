@@ -1,4 +1,4 @@
-// NEUTRON's effects drain (patch/ecfx_rules.h, #2349). The callers are runtime/combat/dronefix.cpp (PC: WallFxDue, RunWallFx) and
+// NEUTRON's effects drain (patch/ecfx_rules.h, #2349). The callers are runtime/combat/bindings/drone_observers.cpp (PC: WallFxDue, RunWallFx) and
 // quest/combat/ecfx.cpp (Quest: TickOnce); the queue itself, the reads of a wall and the call of an entry need the game and are proven by a
 // live run. The Quest host test (quest/tests/ecfx_test.cpp) compiles this same header.
 #include <gtest/gtest.h>

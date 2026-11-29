@@ -29,7 +29,7 @@
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/clock_pause.h"
 #include "runtime/combat/dot_script.h"
-#include "runtime/combat/drone_script.h"
+#include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
@@ -242,7 +242,7 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   namespace c = nevr_combat;
   static volatile std::uint8_t mailbox[0x40] = {};
   static volatile std::uint64_t equip_cell = 0;
-  c::drone_script::RegisterHooks();
+  ::binding_drone_script::RegisterHooks();
   c::script_guard::ResetForTest();
   c::script_guard::Register(&equip_cell, false);
   c::dot_script::ResetForTest();

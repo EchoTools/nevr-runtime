@@ -23,7 +23,9 @@
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/dot_script.h"
 #include "runtime/combat/dot_trigger.h"
-#include "runtime/combat/drone_script.h"
+#include "runtime/combat/bindings/drone_script_surface.h"
+#include "runtime/combat/drone.h"
+#include "combat/drone/drone_follow_targets.h"
 #include "runtime/combat/equip_cell.h"
 #include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
@@ -166,18 +168,20 @@ void Install(std::uintptr_t gameBase, bool isServer) {
                                  "EchoCombat .data-tail cells (tokens, counters, FX queue, RULES mailbox)");
     const char* const cellsRefused = "data_tail_cells_overlap";
 
-    // The drone follow crash guard is a stock-game fix: it runs whatever combat.drone says.
+    // The drone follow crash guard is a stock-game fix: it runs whatever combat.drone says. With combat.drone on, the drone's
+    // observers go in first and hand the follow update its per-frame work (drone.h).
     const bool drone = at(Group::kDrone).on && cells;
-    const bool guard = dronefix::Start(drone);
+    const binding_follow_player_update::FrameWork work = drone ? drone::Start(gameBase, isServer) : binding_follow_player_update::FrameWork{};
+    const bool guard = binding_follow_player_update::Install(gameBase, isServer, work);
     Log(guard ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] feature %s name=\"drone follow crash guard\" group=stock-fixes va=0x%llx%s", guard ? "enabled" : "refused",
-        static_cast<unsigned long long>(gameBase + 0xd65cb0),
+        static_cast<unsigned long long>(gameBase + nevr_combat_drone::kFollowUpdateRva),
         guard ? " (Follow skips while its target is null)" : " reason=hook_not_installed (see the lines above)");
     LogGroup(spec(Group::kDrone), at(Group::kDrone), guard && drone,
              !cells ? cellsRefused : "follow_update_hook_not_installed");
-    // #2242: the drone's death explosion, from the stock drone script's dispatcher and two stubs (drone_script.h). It is
-    // gated on the condition that installed DroneFix's own hooks (guard && drone), so it is not installed when they failed.
-    if (guard && drone) drone_script::Register();
+    // #2242: the drone's death explosion, from the stock drone script's dispatcher and two stubs (bindings/drone_script.cpp). It is
+    // gated on the condition that installed the drone's own hooks (guard && drone), so it is not installed when they failed.
+    if (guard && drone) binding_drone_script::Register();
 
     const bool veilWanted = at(Group::kVeil).on && cells;
     const bool match = at(Group::kMatchControl).on && veilWanted;

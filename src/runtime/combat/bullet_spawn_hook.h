@@ -5,7 +5,7 @@
 //
 //  * PowerBoost (powerboost.cpp) drops the bullet of a party gun's shot: a filter that runs before the game's spawn and
 //    may stop it.
-//  * DroneFix (dronefix.cpp) starts a drone bullet's tracer at the drone: a filter that runs after the game's spawn and
+//  * The drone observers (bindings/drone_observers.cpp) start a drone bullet's tracer at the drone: a filter that runs after the game's spawn and
 //    rewrites the record it made.
 //
 // In he_is_the_cat's three DLLs each module put its own Detours hook on the address and PowerBoost's wrapped DroneFix's

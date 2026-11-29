@@ -9,10 +9,11 @@ import (
 )
 
 // #2349: NEUTRON's effects drain (the queue's shape and kinds, Sounds::Again, Drain::Plan and the exact-entry check as an Env input) is
-// one definition, src/runtime/patch/ecfx_rules.h, which test_ecfx_rules.cpp drives on PC and ecfx_test.cpp on Quest. dronefix.cpp hooks
-// the game and links no test binary, so these pin its wiring: WallFxDue drains through the shared rule with the entry check off and runs
-// each entry the rule hands it, the drain is still reached only from the follow update with DRONE on and returns on a server, the Quest's
-// ecfx.cpp drains through the same rule with its entries filled in, and neither port keeps a copy of a rule.
+// one definition, src/runtime/patch/ecfx_rules.h, which test_ecfx_rules.cpp drives on PC and ecfx_test.cpp on Quest. The drone
+// observers' binding hooks the game and links no test binary, so these pin its wiring: WallFxDue drains through the shared rule with
+// the entry check off and runs each entry the rule hands it, the drain is reached only from the follow update's frame work, which
+// combat.cpp hands it only with DRONE on, and returns on a server, the Quest's ecfx.cpp drains through the same rule with its entries
+// filled in, and neither port keeps a copy of a rule.
 
 const (
 	questEcfx     = "src/quest/combat/ecfx.cpp"
@@ -22,7 +23,7 @@ const (
 
 func TestBothPortsIncludeTheSharedEcfxRules(t *testing.T) {
 	t.Parallel()
-	for _, path := range []string{dronefix, questEcfxCore} {
+	for _, path := range []string{droneObservers, questEcfxCore} {
 		if !strings.Contains(code(t, path), ecfxRules) {
 			t.Errorf("%s no longer includes the shared NEUTRON effects rules", path)
 		}
@@ -34,24 +35,24 @@ func TestBothPortsIncludeTheSharedEcfxRules(t *testing.T) {
 
 func TestWallFxDueDrainsThroughTheSharedRuleWithTheEntryCheckOff(t *testing.T) {
 	t.Parallel()
-	fn := body(t, code(t, dronefix), "void WallFxDue()")
+	fn := body(t, code(t, droneObservers), "void WallFxDue()")
 	ordered(t, "WallFxDue", fn,
-		"if (g_is_server) return;",
-		"FX_QUEUE_RVA",
+		"if (g_isServer) return;",
+		"wall_script::kFxQueueRva",
 		"fx::Env env;",
 		"env.wallOf = &WallOf;",
 		"const ULONGLONG now = GetTickCount64();",
-		"g_wall_drain.Plan(q, env, now, [](const fx::Run &r) {",
-		"RunWallFx(reinterpret_cast<void *>(r.ctx), static_cast<uintptr_t>(r.fn));",
-		"}, &c);",
-		"const bool bad = c.refused || c.nowall;",
-		"if (!bad && !g_wall_lines_pending.load(std::memory_order_relaxed)) return;",
-		"AcquireSRWLockExclusive(&g_wall_lines_lock);",
-		"g_wall_refused_total += static_cast<uint64_t>(c.refused);",
-		"g_wall_nowall_total += static_cast<uint64_t>(c.nowall);",
-		"const nevr::BurstThenCount::Line l = bad ? g_wall_lines.Event(now) : g_wall_lines.Flush(now);",
-		"g_wall_lines_pending.store(g_wall_lines.Pending(), std::memory_order_relaxed);",
-		"ReleaseSRWLockExclusive(&g_wall_lines_lock);",
+		"g_wallDrain.Plan(q, env, now, [](const fx::Run& r) {",
+		"RunWallFx(reinterpret_cast<void*>(r.ctx), static_cast<std::uintptr_t>(r.fn));",
+		"&c);",
+		"const bool bad = c.refused != 0 || c.nowall != 0;",
+		"if (!bad && !g_wallLinesPending.load(std::memory_order_relaxed)) return;",
+		"AcquireSRWLockExclusive(&g_wallLinesLock);",
+		"g_wallRefused += static_cast<std::uint64_t>(c.refused);",
+		"g_wallNoWall += static_cast<std::uint64_t>(c.nowall);",
+		"const nevr::BurstThenCount::Line l = bad ? g_wallLines.Event(now) : g_wallLines.Flush(now);",
+		"g_wallLinesPending.store(g_wallLines.Pending(), std::memory_order_relaxed);",
+		"ReleaseSRWLockExclusive(&g_wallLinesLock);",
 		"ReportWallRefusals(l, c, refused, nowall);")
 	if strings.Contains(fn, "env.entries") {
 		t.Errorf("WallFxDue sets an entry table: PC resolves no entry address, so its exact-entry check is off (#2349 D1):\n%s", fn)
@@ -65,111 +66,66 @@ func TestWallFxDueDrainsThroughTheSharedRuleWithTheEntryCheckOff(t *testing.T) {
 // running totals; the budget is 16 lines and 10 s.
 func TestTheRefusalWarningsSayWhenTheyStopAndCount(t *testing.T) {
 	t.Parallel()
-	src := code(t, dronefix)
-	if !strings.Contains(src, "nevr::BurstThenCount g_wall_lines{16, 10000};") {
-		t.Error("the NEUTRON refusal Warnings no longer have their 16-line, 10 s budget")
+	src := code(t, droneObservers)
+	for _, want := range []string{"constexpr unsigned kWallBurst = 16;", "constexpr std::uint64_t kLineWindowMs = 10000;",
+		"nevr::BurstThenCount g_wallLines{kWallBurst, kLineWindowMs};"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("the NEUTRON refusal Warnings no longer have their 16-line, 10 s budget: missing %q", want)
+		}
 	}
 	ordered(t, "ReportWallRefusals", body(t, src, "void ReportWallRefusals("),
 		"if (l.verdict == V::kWrite)",
-		"LogWarning(\"NEUTRON effects freed and not run in one drain: refused=%d",
+		"[NEVR.COMBAT] NEUTRON effects freed unrun refused=%d nowall=%d drain=%llu",
 		"c.refused, c.nowall, static_cast<unsigned long long>(l.total));",
 		"else if (l.verdict == V::kCapped)",
-		"later drains are counted, not logged, and the count follows at most every 10 s",
+		"later drains are counted, not logged; the \"",
 		"static_cast<unsigned long long>(l.total), static_cast<unsigned long long>(refused), static_cast<unsigned long long>(nowall));",
 		"else if (l.verdict == V::kCount)",
-		"since the last line, counted, not logged) refused=%llu nowall=%llu in all",
-		"static_cast<unsigned long long>(l.total), static_cast<unsigned long long>(l.sinceLine), static_cast<unsigned long long>(refused),")
+		"drains=%llu since_last_line=%llu refused=%llu nowall=%llu",
+		"static_cast<unsigned long long>(l.total), static_cast<unsigned long long>(l.sinceLine),")
 }
 
-// The follow update's fault Warnings, a sibling of the shape: the first 5, the cap line, then the count; flushed on every follow update,
-// the early return included. Arena pays nothing: the follow update runs every frame in every level, so the call is guarded at its call
-// sites by the fault it has in hand or one relaxed load of the pending flag, and FaultLines is not entered when there is nothing to say.
+// The follow update's fault Warnings, a sibling of the shape: the first 5, the cap line, then the count; flushed on every call of the
+// replacement, the skipped ones included. Arena pays nothing: the update runs every frame in every level, so FaultLines is entered only
+// with a fault in hand or a count pending (one relaxed load).
 func TestTheFollowFaultWarningsSayWhenTheyStopAndCount(t *testing.T) {
 	t.Parallel()
-	src := code(t, dronefix)
-	if !strings.Contains(src, "nevr::BurstThenCount g_fault_lines{5, 10000};") {
-		t.Error("the follow update's fault Warnings no longer have their 5-line, 10 s budget")
-	}
-	if strings.Contains(src, "InterlockedIncrement(&g_faults) <= 5") {
-		t.Error("the follow update's fault Warnings stop at 5 again, with no count")
+	src := code(t, followBinding)
+	for _, want := range []string{"constexpr unsigned kFaultBurst = 5;", "constexpr std::uint64_t kFaultWindowMs = 10000;",
+		"nevr::BurstThenCount g_faultLines{kFaultBurst, kFaultWindowMs};"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("the follow update's fault Warnings no longer have their 5-line, 10 s budget: missing %q", want)
+		}
 	}
 	ordered(t, "FaultLines", body(t, src, "void FaultLines("),
-		"AcquireSRWLockExclusive(&g_fault_lines_lock);",
-		"const nevr::BurstThenCount::Line l = faulted ? g_fault_lines.Event(now) : g_fault_lines.Flush(now);",
-		"g_fault_lines_pending.store(g_fault_lines.Pending(), std::memory_order_relaxed);",
-		"ReleaseSRWLockExclusive(&g_fault_lines_lock);",
-		"ReportFaults(l, cs);")
+		"AcquireSRWLockExclusive(&g_faultLock);",
+		"const nevr::BurstThenCount::Line l = faulted ? g_faultLines.Event(now) : g_faultLines.Flush(now);",
+		"g_faultPending.store(g_faultLines.Pending(), std::memory_order_relaxed);",
+		"ReleaseSRWLockExclusive(&g_faultLock);",
+		"ReportFaults(l, self);")
 	ordered(t, "ReportFaults", body(t, src, "void ReportFaults("),
 		"if (l.verdict == V::kWrite)",
-		"LogWarning(\"follow update faulted and was contained",
+		"drone follow update faulted and was contained",
 		"else if (l.verdict == V::kCapped)",
 		"later ones are counted, not logged",
 		"else if (l.verdict == V::kCount)",
-		"since the last line, counted, not logged")
-	update := body(t, src, "void __fastcall Hooked_FollowUpdate(")
-	ordered(t, "Hooked_FollowUpdate", update,
-		"Log(\"follow update skipped: no orbit target set yet (cs %p)\", (void *)cs);",
-		"if (g_fault_lines_pending.load(std::memory_order_relaxed)) FaultLines(false, cs);",
-		"return;",
-		"const bool faulted = !CallGuarded(cs);",
+		"(counted, not logged)")
+	update := body(t, src, "void __fastcall Replacement(")
+	ordered(t, "Replacement", update,
+		"FollowFrame(self, g_work.before, g_work.fx,",
+		"faulted = !::nevr_combat::contain::Contained(",
+		"body::FollowPlayerUpdate(self, ops);",
 		"if (faulted) InterlockedIncrement(&g_faults);",
-		"if (faulted || g_fault_lines_pending.load(std::memory_order_relaxed)) FaultLines(faulted, cs);")
-	if got := strings.Count(update, "FaultLines("); got != 2 {
-		t.Errorf("Hooked_FollowUpdate calls FaultLines %d times, want 2, each behind its guard:\n%s", got, update)
+		"if (faulted || g_faultPending.load(std::memory_order_relaxed)) FaultLines(faulted, self);")
+	if got := strings.Count(update, "FaultLines("); got != 1 {
+		t.Errorf("Replacement calls FaultLines %d times, want 1, behind its guard:\n%s", got, update)
 	}
-}
-
-// The host log's own cap, the third sibling: a Debug or Info line past its cap is counted, the first one says so, the count follows at
-// most every 10 s, flushed with DRONE on and at Stop. Never dropped with no count (#2349, logging.md Rule 5).
-func TestTheHostLogCapCountsWhatItDoesNotWrite(t *testing.T) {
-	t.Parallel()
-	src := code(t, dronefix)
-	if strings.Contains(src, "further %s lines are dropped") {
-		t.Error("LogLine drops lines past its cap with no count again")
-	}
-	if !strings.Contains(src, "nevr::BurstThenCount g_dropped_lines[2] = {{0, 10000}, {0, 10000}};") {
-		t.Error("the host log's dropped lines no longer have their budget (no burst, the count every 10 s)")
-	}
-	ordered(t, "LogLine", body(t, src, "void LogLine("),
-		"if (n > cap) {",
-		"DroppedLine(debug, cap);",
-		"return;")
-	ordered(t, "DroppedLine", body(t, src, "void DroppedLine("),
-		"AcquireSRWLockExclusive(&g_dropped_lock);",
-		"g_dropped_lines[debug ? 0 : 1].Event(now);",
-		"g_dropped_pending.store(g_dropped_lines[0].Pending() || g_dropped_lines[1].Pending(), std::memory_order_relaxed);",
-		"ReleaseSRWLockExclusive(&g_dropped_lock);",
-		"ReportDropped(debug, cap, l);")
-	ordered(t, "ReportDropped", body(t, src, "void ReportDropped("),
-		"if (l.verdict == V::kCapped)",
-		"later %s lines are counted, not written",
-		"else if (l.verdict == V::kCount)",
-		"lines over the cap: %llu not written in all (%llu since the last line)",
-		"PluginLogFields(NEVR_LOG_WARNING, note, {});")
-	ordered(t, "FlushDropped", body(t, src, "void FlushDropped("),
-		"if (!final && !g_dropped_pending.load(std::memory_order_relaxed)) return;",
-		"final ? g_dropped_lines[0].Final(now) : g_dropped_lines[0].Flush(now)",
-		"final ? g_dropped_lines[1].Final(now) : g_dropped_lines[1].Flush(now)",
-		"ReportDropped(true, kDebugCap, debugLine);",
-		"ReportDropped(false, kInfoCap, infoLine);")
-	droneOn := body(t, body(t, src, "void __fastcall Hooked_FollowUpdate("), "if (g_drone_on) {")
-	if !strings.Contains(droneOn, "FlushDropped(false);") {
-		t.Errorf("the dropped-line count is no longer flushed from the DRONE-on block:\n%s", droneOn)
-	}
-}
-
-// Stop writes every count no line covers yet and the run's NEUTRON refusal totals: the follow faults, the refusals and the dropped
-// lines, then the unhooked line, which the Info cap cannot drop.
-func TestStopWritesTheCountsAndTheRefusalTotals(t *testing.T) {
-	t.Parallel()
-	stop := body(t, code(t, dronefix), "void Stop()")
-	ordered(t, "Stop", stop,
-		"ReportFaults(g_fault_lines.Final(now), 0);",
-		"g_wall_lines.Final(now)",
-		"ReportWallRefusals(wall, fx::Counts(), refused, nowall);",
-		"FlushDropped(true);",
-		"unhooked (%ld updates skipped, %ld faults contained, %llu NEUTRON effects refused, %llu sounds with no wall)",
-		"PluginLogFields(NEVR_LOG_INFO, line, {});")
+	frame := body(t, src, "FollowOutcome FollowFrame(")
+	ordered(t, "FollowFrame", frame,
+		"if (before != nullptr) before();",
+		"if (fx != nullptr) ::nevr_drone_fx_drain::RunFollowFx(*fx);",
+		"if (TargetBodySystem(self) == 0) return FollowOutcome::kSkippedNoTarget;",
+		"runBody();")
 }
 
 // The Quest's ran and drain records, the other sibling: the first 96 in all, the cap record, then the count; no record path writes
@@ -225,26 +181,32 @@ func TestTheQuestDrainHasOneCaller(t *testing.T) {
 // WallOf reads [[ctx]+0x68] and returns 0, the rule's read-failure value, when the read faults (#2349 D3).
 func TestWallOfReadsTheWallAndReturnsZeroOnAFault(t *testing.T) {
 	t.Parallel()
-	ordered(t, "WallOf", body(t, code(t, dronefix), "uint64_t WallOf(uint64_t ctx)"),
-		"EC_TRY {",
-		"return *reinterpret_cast<const uint64_t *>(*reinterpret_cast<uint8_t *const *>(ctx) + 0x68);",
-		"} EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { return 0; }")
+	ordered(t, "WallOf", body(t, code(t, droneObservers), "std::uint64_t WallOf(std::uint64_t ctx)"),
+		"std::uint64_t wall = 0;",
+		"Contained([&] { wall = At<std::uint64_t>(At<const std::uint8_t*>(reinterpret_cast<const void*>(ctx), 0), kWallData); });",
+		"return wall;")
+	if !strings.Contains(code(t, droneObservers), "constexpr std::size_t kWallData = 0x68;") {
+		t.Error("WallOf no longer reads the wall at [[ctx]+0x68]")
+	}
 }
 
-// Arena: the drain is reached only from the follow update's DRONE-on block, as before the move (#2349 step 3).
+// Arena: the drain is reached only from the follow update's frame work, which combat.cpp hands the follow update only with DRONE on
+// (#2349 step 3).
 func TestTheDrainIsReachedOnlyFromTheFollowUpdateWithDroneOn(t *testing.T) {
 	t.Parallel()
-	src := code(t, dronefix)
+	src := code(t, droneObservers)
 	if got := strings.Count(src, "WallFxDue();"); got != 1 {
-		t.Errorf("dronefix.cpp calls WallFxDue %d times, want 1 (the follow update, with DRONE on)", got)
+		t.Errorf("%s calls WallFxDue %d times, want 1 (the follow update's drivers)", droneObservers, got)
 	}
-	update := body(t, src, "void __fastcall Hooked_FollowUpdate(")
-	droneOn := body(t, update, "if (g_drone_on) {")
-	if !strings.Contains(droneOn, "WallFxDue();") {
-		t.Errorf("WallFxDue is no longer called inside Hooked_FollowUpdate's DRONE-on block:\n%s", update)
+	if !strings.Contains(body(t, src, "class Drivers final"), "WallFxDue();") {
+		t.Errorf("WallFxDue is no longer called from the follow update's drivers")
 	}
-	if got := strings.Count(src, "g_wall_drain.Plan("); got != 1 {
-		t.Errorf("dronefix.cpp drains the queue %d times, want 1 (WallFxDue)", got)
+	if got := strings.Count(src, "g_wallDrain.Plan("); got != 1 {
+		t.Errorf("%s drains the queue %d times, want 1 (WallFxDue)", droneObservers, got)
+	}
+	combat := code(t, "src/runtime/combat/combat.cpp")
+	if !strings.Contains(combat, "drone ? drone::Start(gameBase, isServer) : binding_follow_player_update::FrameWork{}") {
+		t.Error("combat.cpp no longer hands the follow update the drone's frame work only with DRONE on")
 	}
 }
 
@@ -267,10 +229,10 @@ func TestTheQuestDrainsThroughTheSharedRuleWithItsEntriesFilled(t *testing.T) {
 
 func TestNeitherPortKeepsACopyOfTheDrainRules(t *testing.T) {
 	t.Parallel()
-	pc := code(t, dronefix)
+	pc := code(t, droneObservers)
 	for _, literal := range []string{"SoundAgain", "g_wall_sounds", "WallSound", "FX_QUEUE_LEN", "FX_BOOM", "FX_SOUND =", "FX_SOUND)", "now - last > 500", "< 3000) return true"} {
 		if strings.Contains(pc, literal) {
-			t.Errorf("%s holds %q, which belongs to src/runtime/patch/ecfx_rules.h", dronefix, literal)
+			t.Errorf("%s holds %q, which belongs to src/runtime/patch/ecfx_rules.h", droneObservers, literal)
 		}
 	}
 	quest := code(t, questEcfx) + code(t, questEcfxCore)

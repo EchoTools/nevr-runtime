@@ -120,7 +120,7 @@ inline constexpr std::uint32_t kTokenBarriers = 0x14;  // +14: walls that stayed
 
 // The FX queue of a POINT wall (veil_fx.py FX_QUEUE_RVA, FX_DEFER_RVA, :656-658): 6 x { node, word } and the defer flag that
 // DroneFix.dll sets on a client. The drain that runs the queue is runtime/patch/ecfx_rules.h (nevr_ecfx::Drain), called by
-// runtime/combat/dronefix.cpp. POINT's own use counter and its fired counter are in the EC page too (ec_rules.h kPointUse,
+// runtime/combat/bindings/drone_observers.cpp. POINT's own use counter and its fired counter are in the EC page too (ec_rules.h kPointUse,
 // veil_fx.py POINT_FIRED_RVA).
 inline constexpr std::uint32_t kFxQueueRva = nevr_ec::kPageRva + 0xDA0;  // 6 x 16 bytes, to 0x2104E00
 inline constexpr std::uint32_t kFxDeferRva = nevr_ec::kPageRva + 0xE20;  // dword, set by DroneFix.dll on clients

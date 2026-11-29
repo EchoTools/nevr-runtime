@@ -1,7 +1,7 @@
 #pragma once
 
 // The combat module: he_is_the_cat's EchoCombat (heisthecat31/EchoCombat, nevr-pack c3ff4b54) built into
-// nevr-runtime.dll for PC, its three plugins (dronefix.cpp, powerboost.cpp, veilnet.cpp) ported nearly as he wrote them.
+// nevr-runtime.dll for PC, two of his three plugins (powerboost.cpp, veilnet.cpp) ported nearly as he wrote them; the third, DroneFix, is the drone code (drone.h).
 // Which groups run is config.yaml's `combat` section (combat_settings.h has the table and the defaults). Every write the
 // module makes to the game passes write_gate.h first: one that overlaps a range the runtime hooked or wrote is refused
 // and its feature stays off. Logs under [NEVR.COMBAT] (docs/reference/logs/nevr-combat.md).

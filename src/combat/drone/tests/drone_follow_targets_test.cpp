@@ -270,6 +270,32 @@ TEST(DroneFollowTargets, TheCallSitesLandOnTheCallees) {
   EXPECT_EQ(nd::kPerFollowerStepSize, kExpectedPerFollowerStepSize);
 }
 
+// The orbit target the step reads unchecked (revault_disassemble 0x140ce4f10: 0x140ce4f83 MOV RBX,[R15+0x140], then the call at
+// 0x140ce4fa0 with RCX = RBX; the index at 0x140ce4f92 MOV R8D,[R15+0x190]).
+constexpr std::uint64_t kExpectedTargetReadSite = 0x140ce4f83ULL;
+constexpr std::size_t kExpectedTargetBodySystem = 0x140;
+constexpr std::size_t kExpectedTargetIndex = 0x190;
+constexpr std::uint8_t kRexWrb = 0x49;     // REX.W + REX.B: a 64-bit load whose base is R8-R15
+constexpr std::uint8_t kModRmRbxR15Disp32 = 0x9f;  // mod 10 (disp32), reg RBX, rm R15 (with REX.B)
+constexpr std::size_t kDisp32At = 3;       // the disp32 follows REX, the opcode and ModRM
+constexpr std::size_t kByteBits = 8;
+
+TEST(DroneFollowTargets, TheStepReadsTheOrbitTargetAtTheOffsetTheReplacementTests) {
+  EXPECT_EQ(nd::kTargetBodySystemReadSite, kExpectedTargetReadSite);
+  EXPECT_GT(nd::kTargetBodySystemReadSite, nd::kCalleePerFollowerStep);
+  EXPECT_LT(nd::kTargetBodySystemReadSite + nd::kTargetBodySystemRead.size(), nd::kCalleePerFollowerStep + nd::kPerFollowerStepSize);
+  EXPECT_EQ(nd::kTargetBodySystemRead[0], kRexWrb);
+  EXPECT_EQ(nd::kTargetBodySystemRead[1], kOpMovLoad);
+  EXPECT_EQ(nd::kTargetBodySystemRead[2], kModRmRbxR15Disp32);
+  std::size_t disp = 0;
+  for (std::size_t i = 0; i < sizeof(std::uint32_t); ++i) {
+    disp |= static_cast<std::size_t>(nd::kTargetBodySystemRead[kDisp32At + i]) << (i * kByteBits);
+  }
+  EXPECT_EQ(disp, nd::kSelfTargetBodySystem);
+  EXPECT_EQ(nd::kSelfTargetBodySystem, kExpectedTargetBodySystem);
+  EXPECT_EQ(nd::kSelfTargetIndex, kExpectedTargetIndex);
+}
+
 TEST(DroneFollowTargets, TheRegistrationTiesTheAddressToTheNameAndTheCall) {
   // LEA RCX,[rip+disp32] and the like: opcode bytes then the rel32 in the last four.
   constexpr std::array<std::uint8_t, 3> kLeaRcx = {0x48, 0x8d, 0x0d};

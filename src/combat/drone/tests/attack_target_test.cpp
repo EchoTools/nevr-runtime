@@ -1,6 +1,6 @@
 // Tests for combat/drone/attack_target.cpp, the PC body of CR15NetAutoTargetCS::AttackTarget (echovr.exe VA 0x140caf9b0,
 // 1806 bytes, RVA 0xCAF9B0; the image base is 0x140000000). A drone's per-frame attack: it leads the target and fires along
-// the drone's forward, once its timer reaches the interval. drone_observer_targets.h and dronefix.cpp name the same address.
+// the drone's forward, once its timer reaches the interval. drone_observer_targets.h and runtime/combat/bindings/drone_observers.cpp name the same address.
 //
 // Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
 // for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it), so the B008 7af

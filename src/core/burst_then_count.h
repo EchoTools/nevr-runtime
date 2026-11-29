@@ -7,7 +7,7 @@
 // The counts are the caller's to print (`Line`).
 //
 // No clock and no lock: the caller passes the time and calls it from one thread, or holds its own lock. Header-only and dependency-free,
-// so PC (runtime/combat/dronefix.cpp) and Quest (quest/combat/ecfx.cpp) use the same budget. Tests: runtime/tests/test_ecfx_rules.cpp
+// so PC (runtime/combat/bindings/drone_observers.cpp) and Quest (quest/combat/ecfx.cpp) use the same budget. Tests: runtime/tests/test_ecfx_rules.cpp
 // (BurstThenCount), quest/tests/ecfx_test.cpp (the Quest's drain lines).
 //
 // Not the Quest combat guards' `nevr_quest::combat::LineBudget` (quest/combat/line_budget.h): that one is a cap with one notice and

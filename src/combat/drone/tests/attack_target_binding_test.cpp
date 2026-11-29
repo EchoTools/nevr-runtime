@@ -26,7 +26,7 @@ constexpr std::uint64_t kVaImageBase = 0x140000000ULL;
 constexpr std::uint64_t kVaAttackTarget = 0x140caf9b0ULL;
 constexpr std::uint64_t kVaGameVec = 0x1420a27c0ULL;
 constexpr std::uint64_t kRvaGameVec = 0x20a27c0ULL;
-// BULLET_DAMAGE (src/runtime/combat/dronefix.cpp, BULLET_DAMAGE_RVA): the body does not call it.
+// BULLET_DAMAGE (src/runtime/combat/bindings/drone_observers.cpp, kBulletDamageVa): the body does not call it.
 constexpr std::uint64_t kVaBulletDamageNotCalled = 0x140cc02f0ULL;
 // Fn_140467be0: the callback the body passes to Fn_140198c40 (body line 114). The game calls that pointer, at once or from its
 // deferred queue, and the game's own function at this VA writes the component's floats; the binding's stub does not

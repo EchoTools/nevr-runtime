@@ -268,7 +268,7 @@ func TestServerDestFillsTheSocketAndTheAddressTheGameSendsTo(t *testing.T) {
 }
 
 // #2358: the past-cap count still pending at the stop is written. Stop detaches the hooks first (Uninstall), then writes the count the
-// tick has not flushed (FinalCapped: nevr::BurstThenCount::Final), as dronefix.cpp's Stop does (#2349). The Quest's EC module has no
+// tick has not flushed (FinalCapped: nevr::BurstThenCount::Final), as he_is_the_cat's dronefix.cpp Stop did (read as text at 82ad7ba; #2349). The Quest's EC module has no
 // stop of its own (its install is its only entry point, and nothing uninstalls it), so the Quest has no such call.
 func TestStopWritesThePastCapCountThatTheTickHasNotFlushed(t *testing.T) {
 	t.Parallel()

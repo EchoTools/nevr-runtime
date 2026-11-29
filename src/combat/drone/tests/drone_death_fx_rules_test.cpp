@@ -1,5 +1,5 @@
 // Tests for combat/drone/drone_death_fx_rules.h: the drone death explosion's queue outcome, its released-context check and the
-// replay's order (runtime/combat/dronefix.cpp QueueDeathFx, CtxUsable, SpawnDeathFx). Each
+// replay's order (runtime/combat/bindings/drone_observers.cpp QueueDeathFx, CtxUsable, SpawnDeathFx). Each
 // case is one branch of the rule; the expected values are the dronefix code's.
 #include "combat/drone/drone_death_fx_rules.h"
 

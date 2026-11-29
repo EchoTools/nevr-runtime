@@ -1,20 +1,10 @@
 #pragma once
 
-// How the three EchoCombat files reach each other. As plugins they found each other with GetModuleHandle and
+// How the EchoCombat files reach each other. As plugins they found each other with GetModuleHandle and
 // GetProcAddress ("VeilNet.dll", "VeilNet_DroneKilled", ...); compiled into the runtime they call these. Each file's
-// Started() says whether it installed, which is what finding the DLL said before.
+// Started() says whether it installed, which is what finding the DLL said before. The drone's side is runtime/combat/drone.h.
 
 #include <cstdint>
-
-namespace nevr_combat::dronefix {
-/// Installs the drone follow crash guard (always) and, with `drone_on`, the DRONE rules. False when the guard's own
-/// prologue check fails (then nothing is installed).
-bool Start(bool drone_on);
-void Stop();
-bool Started();
-/// The server says this drone was killed (VeilNet's 'K').
-void Killed(std::uint32_t index);
-}  // namespace nevr_combat::dronefix
 
 namespace nevr_combat::powerboost {
 /// OVERCHARGE; MEDIGUN's hooks only with `medigun_on`.

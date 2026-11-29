@@ -1,5 +1,5 @@
 // The drone kill rules (patch/dronekill_rules.h, #2359): the symbols, the chase velocity, the gun table, the group table and the
-// explosion queue (#1737). The hooks that feed them are runtime/combat/dronefix.cpp (PC) and quest/combat/dronekill.cpp (Quest); what
+// explosion queue (#1737). The hooks that feed them are runtime/combat/bindings/drone_observers.cpp (PC) and quest/combat/dronekill.cpp (Quest); what
 // they read from the game and how they turn a component on or off need the game and are proven by a live run. The Quest host test
 // (quest/tests/dronekill_test.cpp) compiles this same header. "EC <n>" is plugin/dronefix.cpp of EchoCombat v2.0.0 (nevr-pack
 // 4d1f0024), the line each case pins.
@@ -770,7 +770,7 @@ TEST(DroneKillRules, TheCallersPayloadsAreKept) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the explosion (#1737): the queue, its hold and the expiry rule, which PC's dronefix.cpp and the Quest's dronekill.cpp both run. The
+// the explosion (#1737): the queue, its hold and the expiry rule, which PC's drone_observers.cpp and the Quest's dronekill.cpp both run. The
 // Quest host test (quest/tests/dronekill_test.cpp) drives the same vectors through the Quest module.
 
 TEST(DroneKillRules, TheExplosionConstantsAreEchoCombats) {

@@ -1,5 +1,5 @@
-// drone_hit_sphere_rules_test: the decisions of the drone's server hit sphere (seam D6; dronefix.cpp DroneHitsDue :1437-1567,
-// its geometry :1372-1386 and :1421-1435). Each decision is pure and tested on its own: the geometry, the team rule, the bullet's
+// drone_hit_sphere_rules_test: the decisions of the drone's server hit sphere (seam D6; he_is_the_cat's dronefix.cpp DroneHitsDue,
+// its geometry). Each decision is pure and tested on its own: the geometry, the team rule, the bullet's
 // eligibility, the dead-record rule and the damage. The game call BULLET_DAMAGE is not here; the binding's test covers it.
 #include <gtest/gtest.h>
 
@@ -12,7 +12,7 @@ namespace dh = nevr_drone_hit;
 
 namespace {
 
-// Team flags (dronefix.cpp:1384, 1409): bit 0 is team 0, bit 1 is team 1; 0 is an unknown team.
+// Team flags (his dronefix.cpp): bit 0 is team 0, bit 1 is team 1; 0 is an unknown team.
 constexpr std::uint32_t kTeamZero = 1u;
 constexpr std::uint32_t kTeamOne = 2u;
 constexpr std::uint32_t kTeamBoth = 3u;
@@ -54,7 +54,7 @@ constexpr float kTinySegmentEnd = 6e-5f;
 constexpr float kTinyPoint = -1e-4f;
 constexpr float kTinyTolerance = 1e-8f;
 
-// The values dronefix.cpp holds for the sphere and the flags (dronefix.cpp:1384-1386, 1534, 1552), written here from that source so
+// The values dronefix.cpp holds for the sphere and the flags (his dronefix.cpp), written here from that source so
 // a change to any of them in the header fails a case.
 constexpr float kDronefixHitCentreX = 0.064f;
 constexpr float kDronefixHitCentreY = -0.024f;
@@ -67,7 +67,7 @@ constexpr std::uint8_t kDronefixRecordDeadFlag = 4;
 constexpr dh::Vec3 kOrigin = {0.0f, 0.0f, 0.0f};
 constexpr dh::Vec3 kPose = {2.5f, -3.25f, 7.125f};
 
-// The damage record's health and damage values (dronefix.cpp:1553-1554).
+// The damage record's health and damage values (his dronefix.cpp).
 constexpr float kStartHealth = 100.0f;
 constexpr float kSmallHit = 30.0f;
 constexpr float kOverkill = 130.0f;
@@ -77,7 +77,7 @@ constexpr std::uint8_t kOtherRecordFlag = 1;
 
 }  // namespace
 
-// ---- the segment distance (dronefix.cpp:1428-1435) ---------------------------------------------------------------------
+// ---- the segment distance (his dronefix.cpp) ---------------------------------------------------------------------
 
 TEST(DroneHitSphereRules, SegmentDistanceIsZeroOnTheSegment) {
   EXPECT_FLOAT_EQ(dh::SegmentDistance(kOrigin, {kSegmentEnd, 0.0f, 0.0f}, {kMidpoint, 0.0f, 0.0f}), 0.0f);
@@ -116,13 +116,13 @@ TEST(DroneHitSphereRules, SegmentDistanceAlongTheZAxis) {
   EXPECT_FLOAT_EQ(dh::SegmentDistance(kOrigin, {0.0f, 0.0f, kSegmentEnd}, {kMidpoint, 0.0f, kMidpoint}), kMidpoint);
 }
 
-// A segment shorter than the degenerate limit is taken as its start point (dronefix.cpp:1428-1435): the distance is to the origin,
+// A segment shorter than the degenerate limit is taken as its start point (his dronefix.cpp): the distance is to the origin,
 // not to the segment's far end, which lies kTinySegmentEnd further along. A fallback of 1 for t fails here.
 TEST(DroneHitSphereRules, ASegmentShorterThanTheLimitIsItsStartPoint) {
   EXPECT_NEAR(dh::SegmentDistance(kOrigin, {kTinySegmentEnd, 0.0f, 0.0f}, {kTinyPoint, 0.0f, 0.0f}), -kTinyPoint, kTinyTolerance);
 }
 
-// ---- the crossing test (dronefix.cpp:1546) -----------------------------------------------------------------------------
+// ---- the crossing test (his dronefix.cpp) -----------------------------------------------------------------------------
 
 TEST(DroneHitSphereRules, APathThroughTheCentreCrosses) {
   EXPECT_TRUE(dh::PathCrossesSphere({kPathStart, kInsideOffset, 0.0f}, {kPathEnd, kInsideOffset, 0.0f}, kOrigin));
@@ -132,7 +132,7 @@ TEST(DroneHitSphereRules, APathOutsideTheRadiusDoesNotCross) {
   EXPECT_FALSE(dh::PathCrossesSphere({kPathStart, kOutsideOffset, 0.0f}, {kPathEnd, kOutsideOffset, 0.0f}, kOrigin));
 }
 
-// A path exactly on the surface crosses: the test is "distance <= radius" (dronefix.cpp:1546 skips only a distance above it).
+// A path exactly on the surface crosses: the test is "distance <= radius" (his dronefix.cpp skips only a distance above it).
 TEST(DroneHitSphereRules, APathExactlyOnTheSurfaceCrosses) {
   EXPECT_TRUE(dh::PathCrossesSphere({kPathStart, dh::kHitRadius, 0.0f}, {kPathEnd, dh::kHitRadius, 0.0f}, kOrigin));
 }
@@ -141,7 +141,7 @@ TEST(DroneHitSphereRules, APathThatStopsShortOfTheSphereDoesNotCross) {
   EXPECT_FALSE(dh::PathCrossesSphere({kPathStart, 0.0f, 0.0f}, {kShortEnd, 0.0f, 0.0f}, kOrigin));
 }
 
-// ---- the team rule (dronefix.cpp:1545) ---------------------------------------------------------------------------------
+// ---- the team rule (his dronefix.cpp) ---------------------------------------------------------------------------------
 
 TEST(DroneHitSphereRules, SameTeamNeedsAKnownSharedTeam) {
   EXPECT_TRUE(dh::SameTeam(kTeamZero, kTeamZero));
@@ -162,9 +162,9 @@ TEST(DroneHitSphereRules, SameTeamForEveryTeamBit) {
   }
 }
 
-// ---- the bullet's eligibility (dronefix.cpp:1534) ----------------------------------------------------------------------
+// ---- the bullet's eligibility (his dronefix.cpp) ----------------------------------------------------------------------
 
-// The header's constants equal the values dronefix.cpp holds. A constant changed in the header alone fails here.
+// The header's constants equal the values his dronefix.cpp holds. A constant changed in the header alone fails here.
 TEST(DroneHitSphereRules, TheConstantsAreTheDronefixValues) {
   EXPECT_FLOAT_EQ(dh::kHitCentre[dh::kX], kDronefixHitCentreX);
   EXPECT_FLOAT_EQ(dh::kHitCentre[dh::kY], kDronefixHitCentreY);
@@ -195,7 +195,7 @@ TEST(DroneHitSphereRules, OnlyTheHitFlagStopsATest) {
   }
 }
 
-// ---- the dead-record rule (dronefix.cpp:1552) and the damage (dronefix.cpp:1553-1554) ----------------------------------
+// ---- the dead-record rule (his dronefix.cpp) and the damage (his dronefix.cpp) ----------------------------------
 
 TEST(DroneHitSphereRules, OnlyTheDeadFlagStopsARecordTakingAHit) {
   for (std::size_t i = 0; i < kRecordFlagBits; ++i) {
@@ -218,21 +218,21 @@ TEST(DroneHitSphereRules, ADeadRecordTakesNoDamage) {
   EXPECT_FLOAT_EQ(out.health, kStartHealth);
 }
 
-// Health reaching exactly zero is a death (dronefix.cpp:1558 tests hp <= 0).
+// Health reaching exactly zero is a death (his dronefix.cpp tests hp <= 0).
 TEST(DroneHitSphereRules, HealthReachingExactlyZeroIsADeath) {
   const dh::HitOutcome out = dh::TakeHit(0, kStartHealth, kStartHealth);
   EXPECT_EQ(out.outcome, dh::Outcome::kHitDied);
   EXPECT_FLOAT_EQ(out.health, 0.0f);
 }
 
-// A hit past zero is a death too, and the health stays at zero, not negative (dronefix.cpp:1554).
+// A hit past zero is a death too, and the health stays at zero, not negative (his dronefix.cpp).
 TEST(DroneHitSphereRules, AHitPastZeroIsADeathAtZeroHealth) {
   const dh::HitOutcome out = dh::TakeHit(0, kStartHealth, kOverkill);
   EXPECT_EQ(out.outcome, dh::Outcome::kHitDied);
   EXPECT_FLOAT_EQ(out.health, 0.0f);
 }
 
-// ---- the drone's centre (dronefix.cpp:1421-1426, 1492-1493) -------------------------------------------------------------
+// ---- the drone's centre (his dronefix.cpp) -------------------------------------------------------------
 
 TEST(DroneHitSphereRules, WithTheIdentityTurnTheCentreIsThePosePlusTheOffset) {
   const dh::Quat identity = {kQuatZero, kQuatZero, kQuatZero, kQuatOne};

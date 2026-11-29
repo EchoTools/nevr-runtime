@@ -12,7 +12,7 @@
 #include <cstring>
 
 #include "combat/loc/loc_script_rules.h"
-#include "runtime/combat/drone_script.h"
+#include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 
@@ -69,22 +69,22 @@ bool ClaimEffect(const std::uint8_t* node, std::uint8_t* token, std::uint64_t no
     if (token == nullptr) return false;
     const bool held = rules::TokenHeld(*reinterpret_cast<const volatile LONG*>(token + rules::kTokenCount),
                                        *reinterpret_cast<const volatile ULONGLONG*>(token + rules::kTokenExpiry), now);
-    if (!rules::DispatchEffectDue(held, held && drone_script::DetonatorFor(node) != nullptr)) return false;
+    if (!rules::DispatchEffectDue(held, held && ::binding_drone_script::DetonatorFor(node) != nullptr)) return false;
     return TakeToken(token, now);
 }
 
 // The stun burst's spawn node, from the rules' values.
-drone_script::SpawnSpec LocSpawnSpec() {
-    return drone_script::SpawnSpec{rules::kLocSpawn.asset, rules::kLocSpawn.life, rules::kLocSpawn.scale, rules::kLocSpawn.duration};
+::binding_drone_script::SpawnSpec LocSpawnSpec() {
+    return ::binding_drone_script::SpawnSpec{rules::kLocSpawn.asset, rules::kLocSpawn.life, rules::kLocSpawn.scale, rules::kLocSpawn.duration};
 }
 
 // The teleport node runs its effect on its first run, then the original teleport runs with the arguments it was given.
 std::uint64_t TeleportHook(void* ctx, void* a2, void* a3, void* a4) {
     NEVR_SCRIPT_HOOK_CALL("LOC teleport");
     const auto* at = static_cast<const std::uint8_t*>(ctx);
-    if (rules::TeleportEffectDue(drone_script::ContextEnabled(at), NodeState(at))) {
+    if (rules::TeleportEffectDue(::binding_drone_script::ContextEnabled(at), NodeState(at))) {
         BumpCounter();
-        drone_script::SpawnEffect(ctx, LocSpawnSpec());
+        ::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());
     }
     return g_teleport(ctx, a2, a3, a4);
 }
@@ -96,7 +96,7 @@ std::int64_t DispatchHook(void* node) {
     auto* at = static_cast<std::uint8_t*>(node);
     if (ClaimEffect(at, g_token, InterruptNow())) {
         const std::uint64_t state = NodeState(at);
-        drone_script::SpawnEffect(node, LocSpawnSpec());
+        ::binding_drone_script::SpawnEffect(node, LocSpawnSpec());
         SetNodeState(at, state);
     }
     return g_dispatch(node);

@@ -1,5 +1,5 @@
 // drone_observer_rules.h: the pure decisions the drone observers make from values the game passes them (seam S54).
-// No game memory is read here, no call is made into the game, and nothing is logged: the owner (dronefix.cpp, ADR 0039) reads
+// No game memory is read here, no call is made into the game, and nothing is logged: the owner (runtime/combat/bindings/drone_observers.cpp, ADR 0039) reads
 // the game and hands these functions the words it read.
 #pragma once
 
@@ -9,7 +9,7 @@
 
 namespace nevr_combat_drone_observers {
 
-// CEnableComponentNode::Enter(node, data): data is five words, as dronefix.cpp's Hooked_EnableEnter reads them.
+// CEnableComponentNode::Enter(node, data): data is five words, as runtime/combat/bindings/drone_observers.cpp EnableEnterHook reads them.
 inline constexpr std::size_t kEnableDataWords = 5;
 inline constexpr std::size_t kActorWord = 0;
 inline constexpr std::size_t kScopeWord = 1;

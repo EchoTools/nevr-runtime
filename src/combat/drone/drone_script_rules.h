@@ -1,12 +1,12 @@
 // drone_script_rules.h: the drone's death explosion, as the stock drone script's dispatcher row and the detonator's node
 // functions it calls (#2242; EchoCombat's fix_drone_fx.py as a hook, read as text at 82ad7ba; the stock bytes are in revault,
-// project echovr). The PC binding is src/runtime/combat/bindings/drone_script.cpp. The live module it replaces,
-// src/runtime/combat/drone_script.cpp with drone_script.h, stays until the cutover removes it.
+// project echovr). The PC binding is src/runtime/combat/bindings/drone_script.cpp, and what other code calls of it is
+// src/runtime/combat/bindings/drone_script_surface.h. The live module it replaced is gone.
 //
 // Pure C++, header only: the standard library and drone_script_pins.h. Nothing here logs, reads a clock or calls a game
-// function; the binding does those. The stock values are the live module's (src/runtime/combat/drone_script.h), cited by line.
+// function; the binding does those.
 //
-// DroneFix (dronefix.cpp) reads the death token this module writes (kTokenRva); the token's fields are at the offsets below.
+// The drone observers (src/runtime/combat/bindings/drone_observers.cpp) read the death token this module writes (kTokenRva); the token's fields are at the offsets below.
 #pragma once
 
 #include <cstddef>
@@ -17,7 +17,7 @@
 
 namespace nevr_drone_script {
 
-// The stock script and its dispatcher (drone_script.h lines 27 to 32).
+// The stock script and its dispatcher.
 inline constexpr std::uint64_t kScript = 0x221a0a3a2e56d247ULL;
 inline constexpr std::uint64_t kDetonatorScript = 0x190ed14fe3da5ed1ULL;
 inline constexpr std::uint32_t kDispatchRva = 0x5D74;
@@ -35,24 +35,24 @@ struct HookRow {
 inline constexpr HookRow kDispatchRow{kScript, kDispatchRva, kDispatchBytes, sizeof kDispatchBytes,
                                       "drone script dispatcher: death token context"};
 
-// DroneFix's death token, exe RVA and the fields this module writes (drone_script.h lines 35 to 39).
+// The death token, exe RVA and the fields this module writes.
 inline constexpr std::uint32_t kTokenRva = 0x2104D60;
 inline constexpr std::uint32_t kTokenNodesRun = 0x18;   // dword: nodes the dispatcher ran
 inline constexpr std::uint32_t kTokenLastCtx = 0x20;    // qword: the context of the last node run
 inline constexpr std::uint32_t kTokenSpawnStub = 0x28;  // qword: the spawn stub
 inline constexpr std::uint32_t kTokenSoundStub = 0x30;  // qword: the sound stub
 
-// The detonator's node functions, RVAs from its base (drone_script.h lines 42 to 45).
+// The detonator's node functions, RVAs from its base.
 inline constexpr std::uint32_t kSpawnCtorRva = 0x2710;
 inline constexpr std::uint32_t kSpawnExecRva = 0x2830;
 inline constexpr std::uint32_t kSoundCtorRva = 0x3900;
 inline constexpr std::uint32_t kSoundExecRva = 0x39B0;
 
-// A node's context: the state the spawn stub clears, and the byte that disables it (drone_script.h lines 48 and 49).
+// A node's context: the state the spawn stub clears, and the byte that disables it.
 inline constexpr std::uint32_t kCtxState = 0x18;     // qword
 inline constexpr std::uint32_t kCtxDisabled = 0xDB;  // byte: nonzero, the stubs do nothing
 
-// SPAWNPARTICLEEFFECTNODE: the fields the spawn stub writes after its constructor (drone_script.h lines 52 to 67).
+// SPAWNPARTICLEEFFECTNODE: the fields the spawn stub writes after its constructor.
 inline constexpr std::size_t kNodeBufferBytes = 0x100;   // the constructor writes through +0xB8
 inline constexpr std::uint32_t kSpawnAsset = 0x08;       // qword: the particle effect's id
 inline constexpr std::uint32_t kSpawnDurationOn = 0x11;  // byte: enableduration
@@ -70,11 +70,11 @@ inline constexpr std::uint32_t kSpawnParticle[3] = {0x78, 0x7C, 0x80};  // float
 inline constexpr std::uint32_t kSpawnScale[3] = {0xA8, 0xAC, 0xB0};     // floats: scale
 inline constexpr std::uint32_t kSpawnRing = 0x90;                        // three dwords: the cloud's offset
 
-// PLAYSOUNDNODE: its actor and event (drone_script.h lines 70 and 71).
+// PLAYSOUNDNODE: its actor and event.
 inline constexpr std::uint32_t kSoundActor = 0x18;  // qword
 inline constexpr std::uint32_t kSoundEvent = 0x28;  // dword
 
-// The stock drone's config (drone_script.h lines 76 to 81): death_effect_size, death_effect_lifetime, death_effect_time; the
+// The stock drone's config: death_effect_size, death_effect_lifetime, death_effect_time; the
 // sound is POINT's; the self symbol is CSymbol64("self").
 inline constexpr float kDeathScale = 0.5f;
 inline constexpr float kDeathLife = 1.0f;
@@ -83,7 +83,7 @@ inline constexpr std::uint64_t kSelfSymbol = 0xC8C33E48297612B6ULL;
 inline constexpr std::uint64_t kDeathAsset = 0xC9EB32D35038EB4CULL;
 inline constexpr std::uint32_t kPointSoundEvent = 3404182162U;
 
-// The values the stock spawn stub writes beside the constructor's (drone_script.cpp, BuildSpawnNode).
+// The values the stock spawn stub writes beside the constructor's (BuildSpawnNode below).
 inline constexpr std::uint16_t kRefPointFlags = 0x0101;  // refpoint and leavebehind, the two bytes at +0x40
 inline constexpr float kUnit = 1.0f;                      // emission, alpha, colour: the stock values the veil effect sets
 inline constexpr std::size_t kRingEntries = 3;            // the cloud's offset: three dwords, one point
