@@ -1925,18 +1925,19 @@ TEST(OverchargeWire, AWireStepWiresOnlyAfterRegistrationAndARefusalWinsOverIt) {
 }
 
 // The held OVERCHARGE use (overcharge.h PendingUse, combat.cpp SendHeldUse): a use is sent only when the authority takes it, a use the
-// authority is not ready for stays held and is offered again with the same fields, and a newer use replaces a held one.
+// authority is not ready for stays held with the same fields until it is taken or it is too old, a newer use replaces a held one, and a
+// held use can be discarded.
 TEST(OverchargePending, AHeldUseIsSentOnlyWhenTheAuthorityTakesItAndKeepsItsFieldsUntilThen) {
   using nevr_combat::overcharge::PendingOutcome;
   using nevr_combat::overcharge::PendingUse;
   PendingUse held;
-  EXPECT_EQ(held.Offer([](const nevr_combat::overcharge::OverchargeUse&) { return true; }), PendingOutcome::kNone);
+  EXPECT_EQ(held.Offer(0, [](const nevr_combat::overcharge::OverchargeUse&) { return true; }), PendingOutcome::kNone);
   nevr_combat::overcharge::OverchargeUse use{};
   use.damageable = 7;
   use.drPermille = 500;
   use.seconds = 12;
   use.rez = true;
-  EXPECT_FALSE(held.Hold(use));
+  EXPECT_FALSE(held.Hold(use, 0));
   std::uint32_t seenDamageable = 0;
   std::uint32_t seenDrPermille = 0;
   int offers = 0;
@@ -1946,13 +1947,13 @@ TEST(OverchargePending, AHeldUseIsSentOnlyWhenTheAuthorityTakesItAndKeepsItsFiel
     seenDrPermille = offered.drPermille;
     return offers >= 2;
   };
-  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kWaiting);
+  EXPECT_EQ(held.Offer(1, notReadyThenReady), PendingOutcome::kWaiting);
   EXPECT_TRUE(held.Held()) << "a use the authority was not ready for was released";
-  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kSent);
+  EXPECT_EQ(held.Offer(2, notReadyThenReady), PendingOutcome::kSent);
   EXPECT_FALSE(held.Held());
   EXPECT_EQ(seenDamageable, 7u);
   EXPECT_EQ(seenDrPermille, 500u);
-  EXPECT_EQ(held.Offer(notReadyThenReady), PendingOutcome::kNone);
+  EXPECT_EQ(held.Offer(3, notReadyThenReady), PendingOutcome::kNone);
   EXPECT_EQ(offers, 2) << "a sent use was offered again";
 }
 
@@ -1963,12 +1964,43 @@ TEST(OverchargePending, ANewerUseReplacesAHeldOneAndSaysSo) {
   older.damageable = 3;
   nevr_combat::overcharge::OverchargeUse newer{};
   newer.damageable = 9;
-  EXPECT_FALSE(held.Hold(older));
-  EXPECT_TRUE(held.Hold(newer)) << "a use still held was not reported as replaced";
+  EXPECT_FALSE(held.Hold(older, 0));
+  EXPECT_TRUE(held.Hold(newer, 0)) << "a use still held was not reported as replaced";
   std::uint32_t sent = 0;
-  held.Offer([&](const nevr_combat::overcharge::OverchargeUse& offered) {
+  held.Offer(0, [&](const nevr_combat::overcharge::OverchargeUse& offered) {
     sent = offered.damageable;
     return true;
   });
   EXPECT_EQ(sent, 9u) << "the older use was sent instead of the newer one";
+}
+
+TEST(OverchargePending, AUseHeldLongerThanTheLimitIsDroppedWithoutAnOffer) {
+  using nevr_combat::overcharge::kHeldUseMaxMs;
+  using nevr_combat::overcharge::PendingOutcome;
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  nevr_combat::overcharge::OverchargeUse use{};
+  use.damageable = 5;
+  EXPECT_FALSE(held.Hold(use, 1000));
+  int offers = 0;
+  const auto takeIt = [&](const nevr_combat::overcharge::OverchargeUse&) {
+    ++offers;
+    return true;
+  };
+  EXPECT_EQ(held.Offer(1000 + kHeldUseMaxMs, takeIt), PendingOutcome::kSent) << "a use exactly at the limit was dropped";
+  EXPECT_FALSE(held.Hold(use, 1000));
+  EXPECT_EQ(held.Offer(1000 + kHeldUseMaxMs + 1, takeIt), PendingOutcome::kExpired) << "a use past the limit was sent";
+  EXPECT_FALSE(held.Held());
+  EXPECT_EQ(offers, 1) << "an expired use was offered to the authority";
+}
+
+TEST(OverchargePending, ADiscardReleasesTheHeldUseAndSaysWhetherOneWasHeld) {
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  EXPECT_FALSE(held.Discard());
+  nevr_combat::overcharge::OverchargeUse use{};
+  EXPECT_FALSE(held.Hold(use, 0));
+  EXPECT_TRUE(held.Discard()) << "a held use was not reported as discarded";
+  EXPECT_FALSE(held.Held());
+  EXPECT_FALSE(held.Discard());
 }

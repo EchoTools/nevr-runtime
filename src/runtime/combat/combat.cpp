@@ -327,7 +327,7 @@ bool g_useWaitLogged = false;
 
 void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
   std::lock_guard<std::mutex> guard(g_useLock);
-  if (g_heldUse.Hold(use)) {
+  if (g_heldUse.Hold(use, Clock())) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge use superseded damageable=%u (the use held for the game loop was replaced by a newer one)",
         static_cast<unsigned>(use.damageable));
@@ -335,20 +335,43 @@ void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
 }
 
 // Sends the held use from the game-loop thread. A use the authority is not ready for stays held: it is logged once as waiting, and sent on
-// the first frame the connection takes it.
+// the first frame the connection takes it. A use still waiting after kHeldUseMaxMs is dropped with a log line.
 void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
   std::lock_guard<std::mutex> guard(g_useLock);
   if (messages == nullptr) return;
   const nevr_combat::overcharge::PendingOutcome outcome =
-      g_heldUse.Offer([messages](const nevr_combat::overcharge::OverchargeUse& use) {
+      g_heldUse.Offer(Clock(), [messages](const nevr_combat::overcharge::OverchargeUse& use) {
         return messages->SendUse(use).status != nevr_combat::HostStatus::kNotReady;
       });
-  if (outcome == nevr_combat::overcharge::PendingOutcome::kWaiting && !g_useWaitLogged) {
-    g_useWaitLogged = true;
-    Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] overcharge use waiting for the authority connection (not_ready); it is sent when the connection takes it");
-  } else if (outcome == nevr_combat::overcharge::PendingOutcome::kSent) {
-    g_useWaitLogged = false;
+  switch (outcome) {
+    case nevr_combat::overcharge::PendingOutcome::kWaiting:
+      if (!g_useWaitLogged) {
+        g_useWaitLogged = true;
+        Log(EchoVR::LogLevel::Info,
+            "[NEVR.COMBAT] overcharge use waiting for the authority connection (not_ready); it is sent when the connection takes it");
+      }
+      break;
+    case nevr_combat::overcharge::PendingOutcome::kExpired:
+      g_useWaitLogged = false;
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] overcharge use dropped reason=expired (it waited for the authority longer than the limit and was not sent)");
+      break;
+    case nevr_combat::overcharge::PendingOutcome::kSent:
+      g_useWaitLogged = false;
+      break;
+    case nevr_combat::overcharge::PendingOutcome::kNone:
+      break;
+  }
+}
+
+// The combat edge was released (it shut down): a use still held is dropped and logged. It runs on the game-loop thread, from the first
+// frame after the release, since the frame is the only place that runs.
+void DropHeldUse() {
+  std::lock_guard<std::mutex> guard(g_useLock);
+  g_useWaitLogged = false;
+  if (g_heldUse.Discard()) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use dropped reason=edge_released (a use was still held when the combat edge shut down, and was not sent)");
   }
 }
 
@@ -387,6 +410,13 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
 void OnFrame() {
   if (!g_wanted) return;
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
+  if (g_wired && messages == nullptr) {
+    // The edge was released: nothing more is wired, and a use still held is dropped with its log.
+    DropHeldUse();
+    g_wired = false;
+    g_wanted = false;
+    return;
+  }
   if (!g_wired) {
     // The edge's first frame has created its host, so the registration can be asked for now. A type the broadcaster cannot take yet is
     // kRegistered too: the host's own tick asks again each frame (combat_host_windows.h, Tick).

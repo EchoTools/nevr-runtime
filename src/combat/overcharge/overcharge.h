@@ -138,24 +138,40 @@ constexpr WireStep WireStepFor(bool registered, bool refused) noexcept {
   return registered ? WireStep::kWire : WireStep::kWait;
 }
 
-/// One OVERCHARGE use held for the game loop to send (runtime/combat/combat.cpp, SendHeldUse). The heal route can run on any thread, so
-/// it holds the use here and the frame sends it. A send the authority is not ready for keeps the use held for a later frame.
-enum class PendingOutcome { kNone, kSent, kWaiting };
+/// The longest a use may wait for the authority before it is dropped, in milliseconds. A use the server takes later than this starts its
+/// boost late and for the wrong span, so it is dropped with a log line instead (runtime/combat/combat.cpp, SendHeldUse).
+inline constexpr std::uint64_t kHeldUseMaxMs = 10000;
+
+/// One OVERCHARGE use held for the game loop to send (runtime/combat/combat.cpp, SendHeldUse). The heal route can run on any thread, so it
+/// holds the use here and the frame sends it. A send the authority is not ready for keeps the use held for a later frame, up to kHeldUseMaxMs.
+enum class PendingOutcome { kNone, kSent, kWaiting, kExpired };
 class PendingUse {
  public:
-  /// Holds `use`, which replaces a use still held. Returns true when one was held and is now replaced.
-  bool Hold(const OverchargeUse& use) noexcept {
+  /// Holds `use`, made at `nowMs`, which replaces a use still held. Returns true when one was held and is now replaced.
+  bool Hold(const OverchargeUse& use, std::uint64_t nowMs) noexcept {
     const bool replaced = held_;
     use_ = use;
+    heldAtMs_ = nowMs;
     held_ = true;
     return replaced;
   }
   bool Held() const noexcept { return held_; }
-  /// Offers the held use to `send`, which returns true when it took the use and false when the authority is not ready for it yet. A taken
-  /// use is released; a use the authority is not ready for stays held and is offered again.
+  /// Releases the held use without sending it. Returns true when one was held.
+  bool Discard() noexcept {
+    const bool was = held_;
+    held_ = false;
+    return was;
+  }
+  /// Offers the held use to `send` at `nowMs`. A use held longer than kHeldUseMaxMs is released without an offer (kExpired). Otherwise
+  /// `send` returns true when it took the use and false when the authority is not ready for it yet: a taken use is released (kSent), and a
+  /// use the authority is not ready for stays held and is offered again (kWaiting).
   template <class Send>
-  PendingOutcome Offer(Send&& send) {
+  PendingOutcome Offer(std::uint64_t nowMs, Send&& send) {
     if (!held_) return PendingOutcome::kNone;
+    if (nowMs > heldAtMs_ && nowMs - heldAtMs_ > kHeldUseMaxMs) {
+      held_ = false;
+      return PendingOutcome::kExpired;
+    }
     if (!send(use_)) return PendingOutcome::kWaiting;
     held_ = false;
     return PendingOutcome::kSent;
@@ -163,6 +179,7 @@ class PendingUse {
 
  private:
   OverchargeUse use_{};
+  std::uint64_t heldAtMs_ = 0;
   bool held_ = false;
 };
 

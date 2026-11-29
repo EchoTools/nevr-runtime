@@ -22,7 +22,8 @@ void Install(std::uintptr_t gameBase, bool isServer);
 void RegisterBalance();
 
 /// The features this process states to the clients that join it (runtime/compat/server_features.h, #2333): EchoCombat
-/// when VeilNet started and OVERCHARGE started. MEDIGUN is not stated in this release: it does not run here. Empty before Install and when nothing
+/// when VeilNet started and the server holds a whole EchoCombat set (server_features.h CombatFeatures). MEDIGUN is not stated in this
+/// release, since it does not run here. Empty before Install and when nothing
 /// started. A server puts them in its ServerDB registration and in the lobby settings document it gives the game.
 std::vector<std::string> ServerFeatures();
 
