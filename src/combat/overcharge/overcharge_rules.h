@@ -45,6 +45,7 @@ inline constexpr std::size_t kMaxBodyBytes = 1007;
 inline constexpr std::uint32_t kNoDamageable = std::numeric_limits<std::uint32_t>::max();
 inline constexpr std::uint32_t kMinDamageable = 0;
 inline constexpr std::uint32_t kMaxDamageable = kNoDamageable - 1;
+inline constexpr std::uint32_t kDamageableIndexMask = 0xffffu;  // a damageable's index: its low 16 bits (powerboost.cpp Hooked_Damage, & 0xffff)
 
 // `dr_permille` is a reduction in thousandths, 0 to 999 (ADR section 5; Marker::drPermille in powerboost_rules.h).
 inline constexpr std::uint32_t kMaxPermille = 999;
@@ -378,6 +379,16 @@ class OverchargeRules {
   bool WindowOpen(std::uint64_t peer, std::uint64_t nowMs) const {
     const Player* p = Find(peer);
     return p != nullptr && Active(*p, nowMs);
+  }
+
+  // True while the use made for `damageable` is open at nowMs. Cat's damage boost (powerboost.cpp Hooked_Damage) matches the damageable by
+  // its low 16 bits, so this does too; kNoDamageable names no damageable, and its low 16 bits would match another, so it is refused.
+  bool SelfOpen(std::uint32_t damageable, std::uint64_t nowMs) const {
+    if (damageable == kNoDamageable) return false;
+    for (const Player& p : players_) {
+      if (Active(p, nowMs) && (p.self & kDamageableIndexMask) == (damageable & kDamageableIndexMask)) return true;
+    }
+    return false;
   }
 
   // The claim of the peer's last accepted use while its window is open at nowMs; 0 when the peer has no open window, whether or
