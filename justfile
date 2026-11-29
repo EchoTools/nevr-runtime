@@ -1294,6 +1294,16 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _worktree-inputs 
     python3 tools/verify_host_seams.py "build/{{ preset }}"
     {{ gate }} cmake --build --preset {{ preset }} --target test_export_trace
     fi
+    # Which named binaries read the signed fixtures or the real-signed DLL. A named run of any other binary makes no
+    # fixture, calls no osslsigncode and fetches nothing; the whole run (no names) always makes them.
+    signing_binaries="test_plugin_signature test_behavioral test_host_runtime_verify test_host_update_swap test_plugin_tree test_plugin_trust"
+    needs_signing=1
+    if [[ ${#names[@]} -gt 0 ]]; then
+        needs_signing=0
+        for name in "${names[@]}"; do
+            if [[ " $signing_binaries " == *" $name "* ]]; then needs_signing=1; fi
+        done
+    fi
     # Signed fixtures for the plugin signature gate (ADR 0010, #741), made once for test_plugin_signature and the
     # gate tests in test_behavioral: a throwaway PKI and osslsigncode, offline, over the real test plugin. A
     # missing tool or a failed generation fails the recipe; the tests fail, never skip, without the directory.
@@ -1310,6 +1320,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _worktree-inputs 
     # test_nevr_config writes its fixture files here (a Linux path; Wine reaches it as Z:); removed with sigfix.
     export NEVR_CONFIG_TEST_DIR="$sigfix/nevr-config-tests"
     # The unsigned DLLs the fixtures are made from are CMake targets (src/runtime/tests/sigfix, ADR 0041); the script signs and damages them.
+    if [[ $needs_signing -eq 1 ]]; then
     {{ gate }} cmake --build --preset {{ preset }} --target sigfix_dlls
     python3 tools/gen_plugin_signature_fixtures.py "$sigfix" --dll-dir "build/{{ preset }}/bin/sigfix" --plugin-dll "build/{{ preset }}/bin/plugins/test_plugin_onframe.dll" --plugin-dll "build/{{ preset }}/bin/rendezvous/fixtures/good/nevr-runtime.dll" --plugin-dll "nevr-runtime-b=build/{{ preset }}/bin/rendezvous/fixtures/reenter-init/nevr-runtime.dll"
     export NEVR_SIGFIX_DIR="$sigfix"
@@ -1324,6 +1335,7 @@ test-auth-unit *names: go-tools _build-guard generate-symcache _worktree-inputs 
     else
         NEVR_REAL_SIGNED_DLL="$(python3 tools/fetch_real_signed_dll.py build/real-signed-cache)"
         export NEVR_REAL_SIGNED_DLL
+    fi
     fi
     # The named run: each binary under bin/, or one directory below it (the bootstrap-attach, host-crash and rendezvous
     # harnesses), run as the full run runs it; one line per binary, then the summary.
