@@ -276,26 +276,26 @@ TEST(OverchargeRule, ALinkInsideTheWindowIsTakenAndOutsideItIsRefused) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
   const std::uint64_t end = kStartMs + kWindowMs;
-  ExpectRefusal(rules.Link(kPeerA, kTeammate, end - 1), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, false, end - 1), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end - 1), kReduction);
 
   oc::OverchargeRules late;
   ASSERT_EQ(late.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ExpectRefusal(late.Link(kPeerA, kTeammate, end), Refusal::kNotActive);
+  ExpectRefusal(late.Link(kPeerA, kTeammate, false, end), Refusal::kNotActive);
   EXPECT_EQ(late.LinkCount(kPeerA, end), 0U);
 }
 
 TEST(OverchargeRule, ALinkFromAPeerWithNoWindowIsNotActive) {
   oc::OverchargeRules rules;
-  ExpectRefusal(rules.Link(kPeerNoWindow, kTeammate, kStartMs), Refusal::kNotActive);
+  ExpectRefusal(rules.Link(kPeerNoWindow, kTeammate, false, kStartMs), Refusal::kNotActive);
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ExpectRefusal(rules.Link(kPeerB, kTeammate, kStartMs), Refusal::kNotActive);
+  ExpectRefusal(rules.Link(kPeerB, kTeammate, false, kStartMs), Refusal::kNotActive);
 }
 
 TEST(OverchargeRule, ALinkToNoPlayerIsOutOfRange) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ExpectRefusal(rules.Link(kPeerA, oc::kNoDamageable, kStartMs), Refusal::kOutOfRange);
+  ExpectRefusal(rules.Link(kPeerA, oc::kNoDamageable, false, kStartMs), Refusal::kOutOfRange);
   EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 0U);
 }
 
@@ -311,14 +311,14 @@ TEST(OverchargeRule, AZeroSecondUseOpensNoWindow) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kZeroSeconds, false}, kStartMs), Refusal::kNone);
   EXPECT_FALSE(rules.WindowOpen(kPeerA, kStartMs));
-  ExpectRefusal(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNotActive);
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNotActive);
 }
 
 TEST(OverchargeRule, AnUnlinkRemovesTheTargetAndAnAbsentOneChangesNothing) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kOtherTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kOtherTeammate, false, kStartMs), Refusal::kNone);
   rules.Unlink(kPeerA, kTeammate);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), 0U);
   EXPECT_EQ(rules.DamageReductionPermille(kOtherTeammate, kStartMs), kReduction);
@@ -332,7 +332,7 @@ TEST(OverchargeRule, AnUnlinkRemovesTheTargetAndAnAbsentOneChangesNothing) {
 TEST(OverchargeRule, ATickEndsAWindowAndForgetsItsLinks) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
   rules.Tick(end - 1);
   EXPECT_EQ(rules.LinkCount(kPeerA, end - 1), 1U);
@@ -341,14 +341,14 @@ TEST(OverchargeRule, ATickEndsAWindowAndForgetsItsLinks) {
   EXPECT_EQ(rules.LinkCount(kPeerA, end), 0U);
   EXPECT_FALSE(rules.WindowOpen(kPeerA, end));
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end), 0U);
-  ExpectRefusal(rules.Link(kPeerA, kTeammate, end), Refusal::kNotActive);
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, false, end), Refusal::kNotActive);
 }
 
 TEST(OverchargeRule, AnUnendedWindowGivesNoReductionEvenBeforeTick) {
   // Reductions read the time, so they do not depend on whether Tick has run.
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, end), 0U);
   EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, end + kWindowMs), 0U);
@@ -373,7 +373,7 @@ TEST(OverchargeRule, TheClaimIsReadOnlyInsideTheWindowAndZeroAfterIt) {
 TEST(OverchargeRule, TickedWindowStaysEndedForAnEarlierTime) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kAnyClaimedPermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
   rules.Tick(end);
   EXPECT_FALSE(rules.WindowOpen(kPeerA, end - 1));
@@ -387,7 +387,7 @@ TEST(OverchargeRule, TickedWindowStaysEndedForAnEarlierTime) {
 TEST(OverchargeRule, TheLinkCountIsZeroAfterAnUntickedWindowEnds) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   const std::uint64_t end = kStartMs + kShortWindowSeconds * oc::kMsPerSecond;
   EXPECT_EQ(rules.LinkCount(kPeerA, end - 1), 1U);
   EXPECT_EQ(rules.LinkCount(kPeerA, end), 0U);  // ended, Tick has not run
@@ -408,11 +408,11 @@ TEST(OverchargeRule, TheLinkTableHoldsKMaxLinksAndNoMore) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, oc::kMaxSeconds, false}, kNoWindowMs), Refusal::kNone);
   for (std::uint32_t i = 1; i <= kLinksToFill; ++i) {
-    ASSERT_EQ(rules.Link(kPeerA, i, kStartMs), Refusal::kNone) << i;
+    ASSERT_EQ(rules.Link(kPeerA, i, false, kStartMs), Refusal::kNone) << i;
   }
   EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
-  ExpectRefusal(rules.Link(kPeerA, static_cast<std::uint32_t>(kLinksToFill + 1), kStartMs), Refusal::kTableFull);
-  ExpectRefusal(rules.Link(kPeerA, 1, kStartMs), Refusal::kNone);  // already linked: no second effect, not a full-table refusal
+  ExpectRefusal(rules.Link(kPeerA, static_cast<std::uint32_t>(kLinksToFill + 1), false, kStartMs), Refusal::kTableFull);
+  ExpectRefusal(rules.Link(kPeerA, 1, false, kStartMs), Refusal::kNone);  // already linked: no second effect, not a full-table refusal
   EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
 }
 
@@ -431,7 +431,7 @@ TEST(OverchargeRule, ThePeerTableEvictsTheWindowThatEndsFirst) {
 TEST(OverchargeRule, TheUserAndItsLinkedTeammatesGetTheServersReductionAndNothingElse) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, kStartMs), kReduction);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), kReduction);
   EXPECT_EQ(rules.DamageReductionPermille(kOtherTeammate, kStartMs), 0U);
@@ -457,7 +457,7 @@ TEST(OverchargeRule, TheReductionNeverComesFromAMessageField) {
   const std::string linkBody = oc::EncodeOverchargeLink({kTeammate, kAnyClaimedPermille, kLinkMinSeconds, true});
   const auto link = oc::DecodeOverchargeLink(linkBody);
   ASSERT_EQ(link.refusal, Refusal::kNone);
-  ASSERT_EQ(claiming.Link(kPeerA, link.value.damageable, kStartMs), Refusal::kNone);
+  ASSERT_EQ(claiming.Link(kPeerA, link.value.damageable, false, kStartMs), Refusal::kNone);
   EXPECT_EQ(claiming.DamageReductionPermille(kTeammate, kStartMs), kReduction);
   EXPECT_NE(claiming.DamageReductionPermille(kTeammate, kStartMs), kAnyClaimedPermille);
 }
@@ -466,14 +466,14 @@ TEST(OverchargeRule, TheReductionNeverComesFromAMessageField) {
 TEST(OverchargeRule, AStaleLinkDoesNotSurviveAnExpiredWindowThatTickNeverClosed) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kNoWindowMs), Refusal::kNone);
   ASSERT_EQ(rules.DamageReductionPermille(kTeammate, kNoWindowMs), kReduction);
   // The first window ended at kShortWindowSeconds. No Tick. The second window opens at kReuseMs.
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kReuseMs), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kReuseMs), 0U);
   EXPECT_EQ(rules.LinkCount(kPeerA, kReuseMs), 0U);
   EXPECT_EQ(rules.DamageReductionPermille(kUserHandle, kReuseMs), kReduction);  // the new use's own handle is in it
-  ExpectRefusal(rules.Link(kPeerA, kTeammate, kReuseMs), Refusal::kNone);     // linking again is what makes it count
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, false, kReuseMs), Refusal::kNone);     // linking again is what makes it count
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kReuseMs), kReduction);
 }
 
@@ -481,7 +481,7 @@ TEST(OverchargeRule, AStaleLinkDoesNotSurviveAnExpiredWindowThatTickNeverClosed)
 TEST(OverchargeRule, ASecondUseInsideAnOpenWindowKeepsItsLinks) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(kPeerA, kTeammate, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kNoWindowMs), Refusal::kNone);
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kMidWindowMs), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kMidWindowMs), kReduction);
   EXPECT_EQ(rules.LinkCount(kPeerA, kMidWindowMs), 1U);
@@ -565,8 +565,8 @@ TEST(OverchargeRule, EachLinkSlotIsTakenAndUnlinkedWithoutDisturbingTheRest) {
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, oc::kMaxSeconds, false}, kNoWindowMs), Refusal::kNone);
   for (std::size_t i = 0; i < kLinksToFill; ++i) {
     const auto target = static_cast<std::uint32_t>(kFirstTarget + i);
-    ASSERT_EQ(rules.Link(kPeerA, target, kStartMs), Refusal::kNone) << i;
-    ASSERT_EQ(rules.Link(kPeerA, target, kStartMs), Refusal::kNone) << i;  // a re-link: no second slot
+    ASSERT_EQ(rules.Link(kPeerA, target, false, kStartMs), Refusal::kNone) << i;
+    ASSERT_EQ(rules.Link(kPeerA, target, false, kStartMs), Refusal::kNone) << i;  // a re-link: no second slot
   }
   ASSERT_EQ(rules.LinkCount(kPeerA, kStartMs), kLinksToFill);
   for (std::size_t i = 0; i < kLinksToFill; ++i) {
@@ -586,14 +586,14 @@ TEST(OverchargeRule, EachLinkSlotIsTakenAndUnlinkedWithoutDisturbingTheRest) {
   }
   EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 0U);
   // The freed table takes a new target again.
-  ExpectRefusal(rules.Link(kPeerA, kTeammate, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerA, kTeammate, false, kStartMs), Refusal::kNone);
   EXPECT_EQ(rules.LinkCount(kPeerA, kStartMs), 1U);
 }
 
 TEST(OverchargeRule, TheLargestValidHandleIsATargetAndNoPlayerIsNot) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
-  ExpectRefusal(rules.Link(kPeerA, oc::kMaxDamageable, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(kPeerA, oc::kMaxDamageable, false, kStartMs), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(oc::kMaxDamageable, kStartMs), kReduction);
   EXPECT_EQ(rules.DamageReductionPermille(oc::kNoDamageable, kStartMs), 0U);
 }
@@ -603,10 +603,10 @@ TEST(OverchargeRule, PeerZeroIsNotAFreeSlot) {
   oc::OverchargeRules rules;
   EXPECT_FALSE(rules.WindowOpen(0, kStartMs));
   EXPECT_EQ(rules.LinkCount(0, kStartMs), 0U);
-  ExpectRefusal(rules.Link(0, kTeammate, kStartMs), Refusal::kNotActive);
+  ExpectRefusal(rules.Link(0, kTeammate, false, kStartMs), Refusal::kNotActive);
   ASSERT_EQ(rules.Use(0, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kStartMs), Refusal::kNone);
   EXPECT_TRUE(rules.WindowOpen(0, kStartMs));
-  ExpectRefusal(rules.Link(0, kTeammate, kStartMs), Refusal::kNone);
+  ExpectRefusal(rules.Link(0, kTeammate, false, kStartMs), Refusal::kNone);
   EXPECT_EQ(rules.DamageReductionPermille(kTeammate, kStartMs), kReduction);
 }
 
@@ -614,7 +614,7 @@ TEST(OverchargeRule, PeerZeroIsNotAFreeSlot) {
 TEST(OverchargeRule, AClaimedSlotGivesTheEvictedPeersLinksNothing) {
   oc::OverchargeRules rules;
   ASSERT_EQ(rules.Use(1, {kUserHandle, 0, kShortWindowSeconds, false}, kNoWindowMs), Refusal::kNone);
-  ASSERT_EQ(rules.Link(1, kTeammate, kNoWindowMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(1, kTeammate, false, kNoWindowMs), Refusal::kNone);
   for (std::uint64_t peer = kFirstOtherPeer; peer <= kPeersToFill; ++peer) {
     ASSERT_EQ(rules.Use(peer, {kUserHandle, 0, kLongWindowSeconds, false}, kNoWindowMs), Refusal::kNone) << peer;
   }
@@ -837,6 +837,161 @@ TEST(OverchargeClient, ASettingsReadNamingABonusStillLeavesTheHitUnchanged) {
   const oc::ClientBonus client;
   EXPECT_FLOAT_EQ(named.damageBonus, kNamedSettingsBonus);
   EXPECT_FLOAT_EQ(oc::ClientBoostedAmount(kClientAmount, true, client), kClientAmount);
+}
+
+// ---- the rule's cheat death (Cat's AddBuff, FirstLink and EndBuff): a link's rez, the first link in a use, a relink and a new use
+
+constexpr std::uint64_t kCheatLinkMs = kStartMs;
+constexpr std::uint64_t kCheatUnlinkMs = kCheatLinkMs + oc::kMsPerSecond;
+constexpr std::uint64_t kCheatRelinkMs = kCheatLinkMs + 2 * oc::kMsPerSecond;
+constexpr std::uint64_t kCheatShortEndMs = kCheatLinkMs + kShortWindowSeconds * oc::kMsPerSecond;
+constexpr std::uint64_t kCheatWindowEndMs = kCheatLinkMs + oc::kCheatDeathWindowMs;
+constexpr std::uint64_t kCheatLastHoldMs = kCheatWindowEndMs - kOneMs;
+constexpr std::uint64_t kCheatFreshEndMs = kCheatRelinkMs + oc::kCheatDeathWindowMs;
+constexpr std::uint32_t kFirstCheatTarget = 100;
+constexpr std::uint32_t kCheatTableSize = static_cast<std::uint32_t>(oc::kMaxLinks);
+
+TEST(OverchargeCheatDeathRule, ALinkWithRezHoldsItsTargetFromTheLinkUntilTheWindowEnds) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLinkMs));
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLastHoldMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+}
+
+TEST(OverchargeCheatDeathRule, ALinkWithoutRezNeverHolds) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, true}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatLinkMs), Refusal::kNone);
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatLinkMs));
+}
+
+TEST(OverchargeCheatDeathRule, TheUsersOwnHandleNeverHoldsEvenWithARezUse) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, true}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kUserHandle, kCheatLinkMs));
+}
+
+TEST(OverchargeCheatDeathRule, AnUnlinkedTargetDoesNotHold) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatUnlinkMs));
+}
+
+TEST(OverchargeCheatDeathRule, ARelinkInTheSameUseKeepsTheFirstLinksTime) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatRelinkMs));
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLastHoldMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+}
+
+TEST(OverchargeCheatDeathRule, ARelinkWithoutRezDoesNotHold) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatRelinkMs));
+}
+
+// A link of a target that is already linked changes nothing, its first link and its rez (Cat's AddBuff with refresh off).
+TEST(OverchargeCheatDeathRule, ALinkOfATargetAlreadyLinkedKeepsItsFirstTimeAndRez) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, false, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLastHoldMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+}
+
+TEST(OverchargeCheatDeathRule, ANewUseForgetsTheFirstTimeOfAnUnlinkedTarget) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatRelinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatFreshEndMs));
+}
+
+TEST(OverchargeCheatDeathRule, AnotherPeersUseForgetsTheFirstTimeOfAnUnlinkedTarget) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  rules.Unlink(kPeerA, kTeammate);
+  ASSERT_EQ(rules.Use(kPeerB, {kOtherTeammate, kSomePermille, kLongWindowSeconds, false}, kCheatRelinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatRelinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatFreshEndMs));
+}
+
+// A use that keeps a target linked keeps its first link: the buff runs on, and so does the hold.
+TEST(OverchargeCheatDeathRule, ANewUseKeepsTheFirstTimeOfATargetStillLinked) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatUnlinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLastHoldMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatWindowEndMs));
+}
+
+// The window is what the hold needs: once it has ended the hold ends, though the first link's seconds have not run out.
+TEST(OverchargeCheatDeathRule, TheHoldEndsWhenTheWindowEndsEvenIfTheFirstLinkRuns) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kShortWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kTeammate, true, kCheatLinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kTeammate, kCheatLinkMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(kTeammate, kCheatShortEndMs));
+}
+
+// A new target, linked while every other remembered link is still linked, takes a free slot; the linked ones keep their first times.
+TEST(OverchargeCheatDeathRule, ANewTargetTakesAFreeSlotAndLeavesTheLinkedOnesAlone) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget + 1, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget + 2, true, kCheatUnlinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kFirstCheatTarget, kCheatLastHoldMs));
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kFirstCheatTarget + 2, kCheatWindowEndMs));
+}
+
+// Handle zero is a valid damageable (kMinDamageable). A linked handle zero must not make a free slot look taken: a new target takes a free
+// slot, and the linked handle zero keeps its first time.
+TEST(OverchargeCheatDeathRule, ANewTargetTakesAFreeSlotWhenHandleZeroIsLinked) {
+  oc::OverchargeRules rules;
+  constexpr std::uint32_t kZeroHandle = 0;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kZeroHandle, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget, true, kCheatLinkMs), Refusal::kNone);
+  ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget + 1, true, kCheatUnlinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kZeroHandle, kCheatLastHoldMs));
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kFirstCheatTarget, kCheatLastHoldMs));
+}
+
+// The table holds kMaxLinks remembered first links. With every slot taken and one target unlinked, a new target takes that slot, and
+// every other target keeps its first time (a mutant that takes the first slot instead would drop a linked target's time).
+TEST(OverchargeCheatDeathRule, AFullTableTakesTheUnlinkedTargetsSlotAndKeepsTheRest) {
+  oc::OverchargeRules rules;
+  ASSERT_EQ(rules.Use(kPeerA, {kUserHandle, kSomePermille, kLongWindowSeconds, false}, kCheatLinkMs), Refusal::kNone);
+  for (std::uint32_t i = 0; i < kCheatTableSize; ++i) {
+    ASSERT_EQ(rules.Link(kPeerA, kFirstCheatTarget + i, true, kCheatLinkMs), Refusal::kNone);
+  }
+  const std::uint32_t lastLinked = kFirstCheatTarget + kCheatTableSize - 1;
+  rules.Unlink(kPeerA, lastLinked);
+  const std::uint32_t newcomer = kFirstCheatTarget + kCheatTableSize;
+  ASSERT_EQ(rules.Link(kPeerA, newcomer, true, kCheatUnlinkMs), Refusal::kNone);
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(kFirstCheatTarget, kCheatLastHoldMs));
+  EXPECT_TRUE(rules.CheatDeathHoldsFor(newcomer, kCheatWindowEndMs));
+  EXPECT_FALSE(rules.CheatDeathHoldsFor(lastLinked, kCheatUnlinkMs));
 }
 
 }  // namespace

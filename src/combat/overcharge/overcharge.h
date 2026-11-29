@@ -236,7 +236,7 @@ class Messages {
     const Parsed<OverchargeLink> parsed = DecodeOverchargeLink(Text(body));
     if (parsed.refusal != Refusal::kNone) return WriteRefused(kKindLink, sender, body.size(), RefusalName(parsed.refusal));
     const std::uint64_t now = host_.NowMs();
-    const Refusal refused = rules_.Link(sender, parsed.value.damageable, now);
+    const Refusal refused = rules_.Link(sender, parsed.value.damageable, parsed.value.rez, now);
     if (refused != Refusal::kNone) return WriteRefused(kKindLink, sender, body.size(), RefusalName(refused));
     WriteTarget(kEventLinkAccepted, kKindLink, sender, parsed.value.damageable, now);
   }

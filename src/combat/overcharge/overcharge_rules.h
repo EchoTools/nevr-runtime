@@ -323,12 +323,14 @@ class OverchargeRules {
     p->endMs = nowMs + static_cast<std::uint64_t>(use.seconds) * kMsPerSecond;
     p->self = use.damageable;
     p->claimedPermille = use.drPermille;
+    ForgetUnlinkedStamps(nowMs);  // a new use: Cat keys the first link to g_last_use, so an unlinked target's first time is over
     return Refusal::kNone;
   }
 
   // A link from `peer` to `damageable`: only inside the peer's open window (kNotActive otherwise), and at most kMaxLinks targets.
-  // Naming a target already linked has no second effect. The link's own claimed fields are not an input here.
-  Refusal Link(std::uint64_t peer, std::uint32_t damageable, std::uint64_t nowMs) {
+  // Naming a target already linked has no second effect: its first link and its rez stand (Cat's AddBuff, which keeps a running buff).
+  // `rez` is the link's own cheat-death flag, which Cat's Hooked_Heal passes to AddBuff for a link marker. No reduction is read from it.
+  Refusal Link(std::uint64_t peer, std::uint32_t damageable, bool rez, std::uint64_t nowMs) {
     if (detail::CheckUnsigned(damageable, kMinDamageable, kMaxDamageable) != Refusal::kNone) return Refusal::kOutOfRange;
     Player* found = Find(peer);
     if (found == nullptr || !Active(*found, nowMs)) return Refusal::kNotActive;
@@ -339,8 +341,13 @@ class OverchargeRules {
     if (p.linkCount == kMaxLinks) return Refusal::kTableFull;
     p.links[p.linkCount] = damageable;
     ++p.linkCount;
+    RememberLink(p, damageable, rez, nowMs);
     return Refusal::kNone;
   }
+
+  // Whether cheat death holds for `damageable` now: an open window links it with a rez, and the hold runs from that first link in the use
+  // until kCheatDeathWindowMs after it (CheatDeathHolds, below). A window's own user is never linked by that window, so it has none.
+  bool CheatDeathHoldsFor(std::uint32_t damageable, std::uint64_t nowMs) const;
 
   // An unlink removes the target from the peer's links. A target that is not linked has no effect.
   void Unlink(std::uint64_t peer, std::uint32_t damageable) {
@@ -407,6 +414,16 @@ class OverchargeRules {
   }
 
  private:
+  // The first link a use remembers for one target: when the target was first linked in this use (Cat's FirstLink), and the rez of its
+  // latest link (Cat's buff.rez). A stamp outlives the link, so an unlink and a relink in the same use keep the first time. Cat's grace is
+  // firstMs + kCheatDeathWindowMs, computed in CheatDeathHoldsFor and not stored, so no second field can disagree with the first time.
+  struct Stamp {
+    bool occupied = false;
+    std::uint32_t damageable = 0;
+    std::uint64_t firstMs = 0;
+    bool rez = false;
+  };
+
   struct Player {
     bool occupied = false;
     std::uint64_t peer = 0;
@@ -415,9 +432,66 @@ class OverchargeRules {
     std::uint32_t claimedPermille = 0;
     std::array<std::uint32_t, kMaxLinks> links{};
     std::size_t linkCount = 0;
+    std::array<Stamp, kMaxLinks> stamps{};
   };
 
   static bool Active(const Player& p, std::uint64_t nowMs) { return p.occupied && nowMs < p.endMs; }
+
+  // Whether `damageable` is linked by p's window, open at nowMs.
+  static bool Linked(const Player& p, std::uint32_t damageable, std::uint64_t nowMs) {
+    if (!Active(p, nowMs)) return false;
+    for (std::size_t i = 0; i < p.linkCount; ++i) {
+      if (p.links[i] == damageable) return true;
+    }
+    return false;
+  }
+
+  static Stamp* FindStamp(Player& p, std::uint32_t damageable) {
+    for (Stamp& s : p.stamps) {
+      if (s.occupied && s.damageable == damageable) return &s;
+    }
+    return nullptr;
+  }
+
+  static const Stamp* FindStamp(const Player& p, std::uint32_t damageable) {
+    for (const Stamp& s : p.stamps) {
+      if (s.occupied && s.damageable == damageable) return &s;
+    }
+    return nullptr;
+  }
+
+  // The slot for a new target's stamp: a free one, else one whose target is not linked now. The table has kMaxLinks slots and at most
+  // kMaxLinks targets are linked (the new one included), so when every slot is taken one of them is unlinked. The last line is
+  // therefore never reached.
+  Stamp* StampSlot(Player& p, std::uint64_t nowMs) {
+    for (Stamp& s : p.stamps) {
+      if (!s.occupied) return &s;
+    }
+    for (Stamp& s : p.stamps) {
+      if (!Linked(p, s.damageable, nowMs)) return &s;
+    }
+    return &p.stamps[0];
+  }
+
+  // Stamps a link: a target's first time in this use is kept from an earlier link of it, and its rez is the latest link's.
+  void RememberLink(Player& p, std::uint32_t damageable, bool rez, std::uint64_t nowMs) {
+    Stamp* s = FindStamp(p, damageable);
+    if (s != nullptr) {
+      s->rez = rez;
+      return;
+    }
+    *StampSlot(p, nowMs) = Stamp{true, damageable, nowMs, rez};
+  }
+
+  // A new use forgets every remembered first link whose target is not linked now (Cat keys its first link to g_last_use, so a link in a
+  // later use starts a new first time). A target linked by an open window keeps its stamp, since its buff runs on.
+  void ForgetUnlinkedStamps(std::uint64_t nowMs) {
+    for (Player& p : players_) {
+      for (Stamp& s : p.stamps) {
+        if (s.occupied && !Linked(p, s.damageable, nowMs)) s = Stamp{};
+      }
+    }
+  }
 
   Player* Find(std::uint64_t peer) {
     for (Player& p : players_) {
@@ -509,6 +583,16 @@ inline float Survivable(const Vitals& v, float damage) {
 // (powerboost.cpp AddBuff's rez_until and Hooked_Damage's grace check). A link that broke has lost its rez buff, so it does not hold.
 inline bool CheatDeathHolds(bool rezBuff, std::uint64_t nowMs, std::uint64_t firstLinkMs, std::uint64_t windowMs) {
   return rezBuff && nowMs < firstLinkMs + windowMs;
+}
+
+// The server's cheat death for a damageable, over every open window that links it (CheatDeathHolds with the link's rez and first time).
+inline bool OverchargeRules::CheatDeathHoldsFor(std::uint32_t damageable, std::uint64_t nowMs) const {
+  for (const Player& p : players_) {
+    if (!Linked(p, damageable, nowMs)) continue;
+    const Stamp* s = FindStamp(p, damageable);
+    if (s != nullptr && CheatDeathHolds(s->rez, nowMs, s->firstMs, kCheatDeathWindowMs)) return true;
+  }
+  return false;
 }
 
 // The damage a hit deals while cheat death holds: a hit that would kill leaves the target at kHealthFloor health (Survivable); any

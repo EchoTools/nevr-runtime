@@ -357,6 +357,18 @@ TEST(OverchargeListen, ALinkWithNoOpenWindowIsRefusedNotActive) {
   EXPECT_EQ(FieldOf(rig.host.logged[0], "peer"), std::to_string(kClientPeerB));
 }
 
+// A link's rez is the cheat death of the target it links (Cat's AddBuff with the link marker's rez): a rez link holds for its target, and an
+// un-rez link does not.
+TEST(OverchargeListen, ALinkWithRezHoldsCheatDeathForItsTargetAndAnUnRezLinkDoesNot) {
+  ServerRig rig;
+  ASSERT_EQ(rig.Deliver(kClientPeerA, nc::kOverchargeUseType, UseBody()), nc::DeliverResult::kDelivered);
+  const std::string rezLink = oc::EncodeOverchargeLink(oc::OverchargeLink{kTeammate, kPermille, kLinkSeconds, true});
+  ASSERT_EQ(rig.Deliver(kClientPeerA, nc::kOverchargeLinkType, rezLink), nc::DeliverResult::kDelivered);
+  ASSERT_EQ(rig.Deliver(kClientPeerA, nc::kOverchargeLinkType, LinkBody(kOtherTeammate)), nc::DeliverResult::kDelivered);
+  EXPECT_TRUE(rig.messages.Rules().CheatDeathHoldsFor(kTeammate, kStartMs));
+  EXPECT_FALSE(rig.messages.Rules().CheatDeathHoldsFor(kOtherTeammate, kStartMs));
+}
+
 TEST(OverchargeListen, AWindowThatHasEndedTakesNoLink) {
   ServerRig rig;
   ASSERT_EQ(rig.Deliver(kClientPeerA, nc::kOverchargeUseType, UseBody()), nc::DeliverResult::kDelivered);
