@@ -8,10 +8,10 @@
 //
 // In he_is_the_cat's three DLLs each module put its own Detours hook on the address and PowerBoost's wrapped DroneFix's
 // jump. In the runtime every combat write passes the write gate (write_gate.h), which refuses a second detour on bytes
-// HookGuard already records, so PowerBoost's was refused and OVERCHARGE and MEDIGUN never started. One owner, as
+// HookGuard already records, so a second module's detour is refused and its feature does not start. One owner, as
 // patch/equipment_refire.h is for the slot setters: the detour is installed once, by whichever module asks first, and each
-// module sets its filter on it. The order is his DLLs' order: PowerBoost's hook was the outer one, so its drop runs first
-// and a dropped bullet reaches neither the game's spawn nor DroneFix's filter.
+// module sets its filter on it. The filters run in the order they were set: a filter that drops a bullet
+// stops the game's spawn and the later filters.
 
 #include <cstdint>
 

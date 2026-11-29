@@ -28,7 +28,7 @@ func TestTheSettingSourcesAreCountedOnceAndLoggedAtInfoAfterPowerBoostStarts(t *
 		t.Error("IniSources no longer returns the counts")
 	}
 	combat := code(t, "src/runtime/combat/combat.cpp")
-	// The start of OVERCHARGE is the cutover's Start (the ported path), which combat.cpp calls where powerboost::Start was.
+	// The start of OVERCHARGE is the cutover's Start (the ported path), which combat.cpp calls in the OVERCHARGE block.
 	start := strings.Index(combat, "overcharge_cutover::Start(")
 	line := strings.Index(combat, "PowerBoost settings read config_yaml=%d shipped=%d code=%d")
 	if start < 0 || line < 0 || line < start {

@@ -3,9 +3,8 @@
 //
 // The detour is the production code (SetDrop, SetAfter, the write gate, PatchDetour, HookGuard), installed under MinHook
 // into a fake game image: the spawn sits at its real RVA with its real 12 prologue bytes, followed by code that undoes the
-// prologue's pushes and jumps to a C++ stand-in that records the call. The filters are stand-ins for the two modules'
-// (powerboost.cpp DropBulletSpawn, bindings/drone_observers.cpp AfterBulletSpawn), which read game state these tests do not model; that
-// each module sets its filter through this owner is tools/tests/test_combat_bullet_spawn_wiring.py.
+// prologue's pushes and jumps to a C++ stand-in that records the call. The filter is a stand-in for the drone observers'
+// (bindings/drone_observers.cpp AfterBulletSpawn), which reads game state these tests do not model; that the drone observers set their filter through this owner is tools/tests/test_combat_bullet_spawn_wiring.py.
 //
 // NOT shown here: that echovr.exe has these bytes on a live process, and that OVERCHARGE and MEDIGUN start in a run with
 // combat.medigun on (the live row of #2336).

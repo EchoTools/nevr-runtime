@@ -1,9 +1,9 @@
 """The bullet spawn's one detour (#2336, src/runtime/combat/bullet_spawn_hook.h): the wiring a host test cannot reach.
 
-The detour, its order (PowerBoost's drop, the game's spawn, the drone's after filter) and its refusals are driven by
-src/runtime/tests/test_combat_bullet_spawn.cpp against a fake game image. What stays here is read as source: each of the two
-modules (PowerBoost and the drone observers' binding) sets its filter through the one owner and no longer puts a detour of its own on the spawn, which is what the
-write gate refused (OVERCHARGE and MEDIGUN never started); each module takes its filter off again when its install fails.
+The detour, its order (the game's spawn, then the drone's after filter) and its refusals are driven by
+src/runtime/tests/test_combat_bullet_spawn.cpp against a fake game image. What stays here is read as source: the drone
+observers' binding sets its filter through the one owner and puts no detour of its own on the spawn, and it takes its
+filter off again when its install fails.
 
 Python because every test in tools/tests is Python; the file reads source text and runs nothing."""
 
@@ -16,7 +16,6 @@ from tools.tests.test_runtime_lifecycle_invariants import strip_comments
 ROOT = Path(__file__).resolve().parents[2]
 COMBAT = ROOT / "src/runtime/combat"
 DRONE = COMBAT / "bindings/drone_observers.cpp"
-POWERBOOST = COMBAT / "powerboost.cpp"
 OWNER = COMBAT / "bullet_spawn_hook.h"
 
 
@@ -32,7 +31,7 @@ def body(text, signature):
 
 class OneDetour(unittest.TestCase):
     def test_no_module_detours_the_spawn_itself(self):
-        for path in (DRONE, POWERBOOST):
+        for path in (DRONE,):
             text = code(path)
             self.assertNotIn("Real_BulletSpawn", text, path.name)
             self.assertNotIn("Hooked_BulletSpawn", text, path.name)
@@ -58,34 +57,6 @@ class DroneFilter(unittest.TestCase):
         self.assertIn("g_bulletCs = call.sys;", after)
         self.assertIn("trc::DroneTracerFilter(t_velocity != nullptr, pose)", after)
         self.assertIn("Put(rec, kBulletShooterPosition, state->position);", after)
-
-
-class PowerBoostFilter(unittest.TestCase):
-    def test_install_medigun_sets_the_drop_filter_with_medigun_on(self):
-        medigun = body(code(POWERBOOST), "void InstallMedigun(uint8_t *base)")
-        self.assertRegex(
-            medigun,
-            r"if \(g_medigun_on && Check\(base \+ GUN_FIRE_RVA[^\n]*\n(?:[^\n]*\n){2}\s*g_spawn_filter_set = "
-            r"nevr_combat::bullet_spawn::SetDrop\(reinterpret_cast<uintptr_t>\(base\), DropBulletSpawn, kCatModule\);",
-        )
-        self.assertNotIn("AttachTracked(&(PVOID &)Real_BulletSpawn", medigun)
-
-    def test_a_failed_install_and_uninstall_clear_the_drop_filter(self):
-        text = code(POWERBOOST)
-        install = body(text, "bool Install(bool server)")
-        self.assertRegex(
-            install,
-            r"if \(rc != NO_ERROR && g_spawn_filter_set\) \{\s*nevr_combat::bullet_spawn::SetDrop\("
-            r"reinterpret_cast<uintptr_t>\(base\), nullptr, kCatModule\);\s*g_spawn_filter_set = false;",
-        )
-        uninstall = body(text, "void Uninstall()")
-        self.assertRegex(uninstall, r"if \(g_spawn_filter_set\) nevr_combat::bullet_spawn::SetDrop\([^;]*, nullptr, kCatModule\);")
-
-    def test_the_drop_filter_keeps_the_party_rule(self):
-        drop = body(code(POWERBOOST), "bool DropBulletSpawn(const nevr_combat::bullet_spawn::Call &)")
-        self.assertIn('GetPrivateProfileIntA("party", "drop_bullet", 1, g_ini_path)', drop)
-        self.assertIn("return true;", drop)
-        self.assertIn("return false;", drop)
 
 
 if __name__ == "__main__":

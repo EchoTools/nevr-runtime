@@ -1,5 +1,5 @@
-// POWER BOOST's cone and link rules (patch/powerboost_rules.h, #2339). The hooks that feed them are runtime/combat/powerboost.cpp (PC:
-// Hooked_Heal, LinkState, BubbleFor, ConeFilter) and quest/combat/powerboost.cpp (Quest); the reads of the bubble, the owner and the pose
+// POWER BOOST's cone and link rules (patch/powerboost_rules.h, #2339). The hooks that feed them are on the Quest side (quest/combat/powerboost.cpp:
+// Hooked_Heal, LinkState, BubbleFor, ConeFilter); the reads of the bubble, the owner and the pose
 // need the game and are proven by a live run. The Quest host test (quest/tests/powerboost_test.cpp) compiles this same header.
 #include <gtest/gtest.h>
 

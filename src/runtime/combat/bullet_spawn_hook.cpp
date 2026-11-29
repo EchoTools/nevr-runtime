@@ -99,8 +99,7 @@ void RemoveIfUnusedLocked() {
   // The game's bytes are back, and a call that reads g_real after this store reaches the game's own function. A thread that
   // already loaded g_real inside Hooked before PatchRetire freed the trampoline can still call the freed trampoline: that window
   // is not closed here. Nothing reaches it today: no run-time clear is installed (the drone observers never clear theirs). The one
-  // boot-time clear is the drone's SetAfter in bindings/drone_observers.cpp, which runs when an install fails.
-  // fails. A caller that clears filters while spawns run must disable the hook and never free it instead.
+  // boot-time clear is the drone's SetAfter in bindings/drone_observers.cpp, which runs when an install fails. A caller that clears filters while spawns run must disable the hook and never free it instead.
   g_real = reinterpret_cast<SpawnFn>(g_target);
   g_target = nullptr;
 }

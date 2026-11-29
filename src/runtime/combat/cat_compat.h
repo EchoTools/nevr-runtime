@@ -1,6 +1,6 @@
 #pragma once
 
-// What he_is_the_cat's EchoCombat sources (powerboost.cpp, veilnet.cpp in this directory, ported from
+// What he_is_the_cat's EchoCombat sources (his powerboost and veilnet plugins, ported from
 // heisthecat31/EchoCombat nevr-pack at c3ff4b54 nearly as he wrote them) need to build inside nevr-runtime.dll with
 // MinGW instead of as three MSVC plugins:
 //
