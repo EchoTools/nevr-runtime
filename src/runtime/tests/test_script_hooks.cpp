@@ -26,10 +26,8 @@
 #include "core/logging.h"
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
-#include "runtime/combat/clock_pause.h"
 #include "runtime/combat/dot_script.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
-#include "runtime/combat/orb_pause.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/script_guard.h"
@@ -253,16 +251,12 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::shared_magazine::ResetForTest();
   c::shared_magazine::Register();
   binding_announcer_callouts::Register();
-  c::orb_pause::ResetForTest();
-  c::orb_pause::Register(mailbox);
   c::point_rate::ResetForTest();
   c::point_rate::Register(mailbox);
   c::capture_scores::ResetForTest();
   c::capture_scores::Register(mailbox);
   c::capture_time::ResetForTest();
   c::capture_time::Register(mailbox);
-  c::clock_pause::ResetForTest();
-  c::clock_pause::Register(mailbox);
   c::unlock_time::ResetForTest();
   c::unlock_time::Register(mailbox);
   c::station_cells::ResetForTest();
