@@ -327,6 +327,11 @@ bool g_useWaitLogged = false;
 
 void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
   std::lock_guard<std::mutex> guard(g_useLock);
+  if (g_heldUse.Refused()) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use dropped reason=refused (the edge refused a message type, so OVERCHARGE is off and the use is not held)");
+    return;
+  }
   if (g_heldUse.Hold(use, Clock())) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge use superseded damageable=%u (the use held for the game loop was replaced by a newer one)",
@@ -361,6 +366,16 @@ void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* me
       break;
     case nevr_combat::overcharge::PendingOutcome::kNone:
       break;
+  }
+}
+
+// The edge refused a message type for good: OVERCHARGE is off, no use is held from now on, and a use held now is released with its log.
+void RefuseUses() {
+  std::lock_guard<std::mutex> guard(g_useLock);
+  g_useWaitLogged = false;
+  if (g_heldUse.Refuse()) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use dropped reason=refused (a use was still held when the edge refused a message type, and was not sent)");
   }
 }
 
@@ -427,6 +442,7 @@ void OnFrame() {
     switch (nevr_combat::overcharge::WireStepFor(registered, refused)) {
       case nevr_combat::overcharge::WireStep::kRefuse:
         g_wanted = false;
+        RefuseUses();
         Log(EchoVR::LogLevel::Warning,
             "[NEVR.COMBAT] overcharge not wired reason=refused (the edge refused a message type; the stock functions run)");
         return;

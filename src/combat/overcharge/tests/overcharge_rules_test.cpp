@@ -2004,3 +2004,20 @@ TEST(OverchargePending, ADiscardReleasesTheHeldUseAndSaysWhetherOneWasHeld) {
   EXPECT_FALSE(held.Held());
   EXPECT_FALSE(held.Discard());
 }
+
+// After the authority refuses the message type for good (combat.cpp RefuseUses), no use is held: a use held at the refusal is released,
+// and a later hold is refused, so the sink can log every dropped use.
+TEST(OverchargePending, AfterARefusalNoUseIsHeldAndTheHeldOneIsReleased) {
+  using nevr_combat::overcharge::PendingUse;
+  PendingUse held;
+  nevr_combat::overcharge::OverchargeUse use{};
+  use.damageable = 4;
+  EXPECT_FALSE(held.Hold(use, 0));
+  EXPECT_FALSE(held.Refused());
+  EXPECT_TRUE(held.Refuse()) << "a use held at the refusal was not released";
+  EXPECT_TRUE(held.Refused());
+  EXPECT_FALSE(held.Held());
+  EXPECT_FALSE(held.Hold(use, 0)) << "a use was held after the authority refused the message type";
+  EXPECT_FALSE(held.Held());
+  EXPECT_FALSE(held.Refuse()) << "a second refusal reported a use that was held";
+}

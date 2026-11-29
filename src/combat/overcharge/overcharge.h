@@ -149,6 +149,7 @@ class PendingUse {
  public:
   /// Holds `use`, made at `nowMs`, which replaces a use still held. Returns true when one was held and is now replaced.
   bool Hold(const OverchargeUse& use, std::uint64_t nowMs) noexcept {
+    if (refused_) return false;  // after a refusal no use is held: the caller logs the drop (Refused)
     const bool replaced = held_;
     use_ = use;
     heldAtMs_ = nowMs;
@@ -162,6 +163,15 @@ class PendingUse {
     held_ = false;
     return was;
   }
+  /// The authority refused the message type for good: no use is held from now on, and a use held now is released. Returns true when one
+  /// was held.
+  bool Refuse() noexcept {
+    const bool was = held_;
+    held_ = false;
+    refused_ = true;
+    return was;
+  }
+  bool Refused() const noexcept { return refused_; }
   /// Offers the held use to `send` at `nowMs`. A use held longer than kHeldUseMaxMs is released without an offer (kExpired). Otherwise
   /// `send` returns true when it took the use and false when the authority is not ready for it yet: a taken use is released (kSent), and a
   /// use the authority is not ready for stays held and is offered again (kWaiting).
@@ -181,6 +191,7 @@ class PendingUse {
   OverchargeUse use_{};
   std::uint64_t heldAtMs_ = 0;
   bool held_ = false;
+  bool refused_ = false;
 };
 
 /// The sender and the listener of the three OVERCHARGE requests over one edge. The edge keeps the address of this object as each
