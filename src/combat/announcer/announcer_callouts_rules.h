@@ -2,21 +2,21 @@
 
 // The decision half of the announcer callouts (#2242). The gear lines with no announcer line play their Wwise event on PULSAR
 // when they are equipped. This header holds the decisions: the line table (the seven lines, their events and Wwise ids), the
-// event list the query extends, the handler's PULSAR decision and the read's override. It is pure: no Windows header, no game
-// memory, no log write. The PC edge that binds these decisions to the stock announcer script is
-// src/runtime/combat/bindings/announcer_callouts.cpp.
+// event list the query extends, the handler's PULSAR decision, the read's override and the gate on the published content set
+// (the sound bank record that must be in the boot set). It is pure: no Windows header, no game memory, no log write. The PC edge
+// that binds these decisions to the stock announcer script is src/runtime/combat/bindings/announcer_callouts.cpp, whose header
+// comment states the stock facts (the entries, the layouts and the pins) with their source in the script's disassembly
+// (7c10e713aec2f12b.dll, sha256 952fa974...318fe).
 //
-// The facts are the ones src/runtime/combat/announcer_callouts.h states from the stock script's disassembly (7c10e713aec2f12b.dll,
-// sha256 952fa974...318fe): the handler's seven-line match and PULSAR branch, the query's 20-name list plus six names of ours,
-// and the read's replacement of PULSAR's event. The line order is fix_vo.py's (he_is_the_cat's fix_vo.py at 82ad7ba, read as
-// text, not Cat's code).
+// Ported from he_is_the_cat's fix_vo.py patch(), fnv1() and vo_lines() (heisthecat31/EchoCombat, read as text at 82ad7ba): the
+// line order, the six names the event list gains, the PULSAR branch and the override at PULSAR's play node are that file's.
 //
 // KNOWN-WRONG #2789: the Quest has no announcer callouts. This header is the PC decision; the Quest twin is not filed here.
-// Two implementations of these decisions exist until the cutover removes src/runtime/combat/announcer_callouts.cpp: that is a
-// recorded debt in the commit that adds this file.
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "nevr/symbol_hash.h"
 
@@ -110,6 +110,41 @@ inline constexpr bool PlaysOverride(std::uint32_t output_event) { return output_
 inline constexpr std::uint32_t ReadEvent(std::uint32_t output_event, std::uint32_t taken) {
   if (!PlaysOverride(output_event)) return output_event;
   return taken != 0 ? taken : output_event;
+}
+
+/// The label of the content set that holds the callouts' sound bank (cdn_plan.cpp: on by default).
+inline constexpr const char* kRecordsLabel = "combat_content";
+/// The bank's resource record in the CDN manifest (combat_content, platform windows-x86_64): its type and its name, the Wwise
+/// bank 03f1464db1fe49b5 that fix_vo.py's companion veil_sound.py adds the lines to.
+inline constexpr std::uint64_t kBankType = 0x6d358eef7bb85a98ULL;
+inline constexpr std::uint64_t kBankName = 0x03f1464db1fe49b5ULL;
+
+/// Whether a bank record found with user tag `user` was mounted under kRecordsLabel (`labels` is the set's label names, indexed by
+/// the record's user tag). A tag with no label name does not count.
+inline bool BankUnderRecordsLabel(std::uint32_t user, const std::vector<std::string>& labels) {
+  // Walks the names rather than indexing them: GCC 16 (-Werror=array-bounds) reports `labels[user]` in the test's inlined calls.
+  std::uint32_t index = 0;
+  for (const std::string& name : labels) {
+    if (index == user) return name == kRecordsLabel;
+    ++index;
+  }
+  return false;
+}
+
+/// What one published content set does. kNothing: no registration and no line. kRegister: the three rows are registered (the boot
+/// set holds the bank, so the game reads the patched bank when it reads its sound resources). kDefer: the bank first arrived in a
+/// set fetched after boot, so the game has read the stock bank already; the callouts start at the next launch, which one Info line
+/// says, once.
+enum class PublishAction : std::uint8_t { kNothing, kRegister, kDefer };
+
+/// The decision for a set: `holds_bank` (the bank record under kRecordsLabel), `boot` (the set the boot mount published, before
+/// the game reads its resources), `registered` (the rows are registered already) and `deferred` (the deferral line is written
+/// already).
+inline constexpr PublishAction DecidePublished(bool holds_bank, bool boot, bool registered, bool deferred) {
+  if (!holds_bank) return PublishAction::kNothing;
+  if (boot) return PublishAction::kRegister;
+  if (registered || deferred) return PublishAction::kNothing;
+  return PublishAction::kDefer;
 }
 
 }  // namespace nevr_combat::announcer_callouts

@@ -3,9 +3,9 @@
 // header and touches no game memory; the PC edge that calls it is src/runtime/combat/bindings/announcer_callouts.cpp, whose rows
 // are tested by announcer_callouts_binding_test.cpp.
 //
-// The stock facts checked here are the ones the header and src/runtime/combat/announcer_callouts.h state from the stock script's
-// disassembly (7c10e713aec2f12b.dll): the Wwise ids of the PULSAR and blazar events, the event-list size and the handler's
-// PULSAR branch.
+// The stock facts checked here are the ones the header and the binding's header comment state from the stock script's disassembly
+// (7c10e713aec2f12b.dll): the Wwise ids of the PULSAR and blazar events, the event-list size and the handler's PULSAR branch; and
+// the content-set gate: the bank record under the combat_content label, and what a boot set and a fetched set do.
 
 #include <gtest/gtest.h>
 
@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "combat/announcer/announcer_callouts_rules.h"
 #include "nevr/symbol_hash.h"
@@ -43,6 +44,17 @@ constexpr std::uint32_t kTakenEvent = 0x0badf00du;
 constexpr std::uint32_t kNoTaken = 0;
 constexpr std::uint64_t kOtherKey = 0x41d2c22b1f2d130cULL;
 constexpr int kNoLine = -1;
+constexpr std::uint64_t kBankTypeExpected = 0x6d358eef7bb85a98ULL;  // the bank's record type in the CDN manifest
+constexpr std::uint64_t kBankNameExpected = 0x03f1464db1fe49b5ULL;  // the Wwise bank fix_vo.py's lines are added to
+constexpr std::uint32_t kPostersIndex = 0;
+constexpr std::uint32_t kCombatIndex = 1;
+constexpr std::uint32_t kPastTheLabels = 2;
+constexpr bool kHolds = true;
+constexpr bool kLacks = false;
+constexpr bool kBoot = true;
+constexpr bool kFetched = false;
+constexpr bool kYes = true;
+constexpr bool kNo = false;
 
 // The six names the query adds, in the order the header and the stock table hold them (the lines with no listener of their own).
 constexpr const char* kAddedNames[] = {
@@ -162,6 +174,41 @@ TEST(AnnouncerRulesRead, NoOverrideKeepsThePulsarEvent) {
 
 TEST(AnnouncerRulesRead, ANonPulsarEventIsNeverChanged) {
   EXPECT_EQ(ac::ReadEvent(kOtherEvent, kTakenEvent), kOtherEvent);
+}
+
+TEST(AnnouncerRulesGate, TheBankRecordIsTheCombatContentBank) {
+  EXPECT_EQ(std::string(ac::kRecordsLabel), "combat_content");
+  EXPECT_EQ(ac::kBankType, kBankTypeExpected);
+  EXPECT_EQ(ac::kBankName, kBankNameExpected);
+}
+
+TEST(AnnouncerRulesGate, OnlyTheRecordsLabelsTagCounts) {
+  const std::vector<std::string> labels = {"lobby_posters", "combat_content"};
+  EXPECT_TRUE(ac::BankUnderRecordsLabel(kCombatIndex, labels));
+  EXPECT_FALSE(ac::BankUnderRecordsLabel(kPostersIndex, labels)) << "the bank under another label";
+  // The past-the-end tag is passed through a volatile. As a constant, it lets GCC 16 fold this call into the vector construction above
+  // and report -Werror=array-bounds on an element the call never reads (fold batches 349 and 353). The value is the same.
+  volatile std::uint32_t pastTheLabels = kPastTheLabels;
+  EXPECT_FALSE(ac::BankUnderRecordsLabel(pastTheLabels, labels)) << "a tag with no label name";
+  EXPECT_FALSE(ac::BankUnderRecordsLabel(kPostersIndex, {})) << "a set with no labels";
+}
+
+TEST(AnnouncerRulesGate, ASetWithoutTheBankDoesNothing) {
+  EXPECT_EQ(ac::DecidePublished(kLacks, kBoot, kNo, kNo), ac::PublishAction::kNothing);
+  EXPECT_EQ(ac::DecidePublished(kLacks, kFetched, kNo, kNo), ac::PublishAction::kNothing);
+}
+
+TEST(AnnouncerRulesGate, ABootSetWithTheBankRegisters) {
+  EXPECT_EQ(ac::DecidePublished(kHolds, kBoot, kNo, kNo), ac::PublishAction::kRegister);
+  EXPECT_EQ(ac::DecidePublished(kHolds, kBoot, kYes, kNo), ac::PublishAction::kRegister)
+      << "a second boot set registers again, which Register's own guard makes a no-op";
+}
+
+TEST(AnnouncerRulesGate, AFetchedSetWithTheBankDefersOnceAndOnlyBeforeARegistration) {
+  EXPECT_EQ(ac::DecidePublished(kHolds, kFetched, kNo, kNo), ac::PublishAction::kDefer);
+  EXPECT_EQ(ac::DecidePublished(kHolds, kFetched, kNo, kYes), ac::PublishAction::kNothing) << "the line is said once";
+  EXPECT_EQ(ac::DecidePublished(kHolds, kFetched, kYes, kNo), ac::PublishAction::kNothing)
+      << "the boot set registered: a later set changes nothing";
 }
 
 }  // namespace

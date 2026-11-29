@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "cdn/cdn_config.h"
 #include "cdn/cdn_demand.h"
@@ -18,6 +19,7 @@
 #include "cdn/env_windows.h"
 #include "core/logging.h"
 #include "core/nevr_root.h"
+#include "core/resource_shadow.h"
 #include "core/update/engine_start.h"
 #include "core/update/fs.h"
 #include "core/update/names.h"
@@ -30,7 +32,13 @@
 #include "runtime/lifecycle/service_config.h"
 #include "runtime/lifecycle/update_worker.h"
 #include "runtime/patch/plugin_assets.h"
-#include "runtime/combat/announcer_callouts.h"
+
+// The announcer callouts' seam, defined in src/runtime/combat/bindings/announcer_callouts.cpp (a binding is its .cpp and its .cmake
+// fragment, no header: cmake/NevrRuntimeBindings.cmake). A declaration that drifts from the definition does not link, because the
+// parameter types are in the mangled name.
+namespace binding_announcer_callouts {
+void OnPublished(const nevr_shadow::Shadow* shadow, const std::vector<std::string>& labels, bool boot);
+}  // namespace binding_announcer_callouts
 
 namespace nevr_cdn_start {
 
@@ -67,12 +75,12 @@ thread_local bool t_boot_mount = false;
 void PublishSet(const nevr_cdn::Mounted* set) {
   g_published.store(set, std::memory_order_release);
   if (set != nullptr && set->shadow != nullptr) nevr::assets::PublishCdnShadow(set->shadow.get());
-  // The EchoCombat announcer callouts need the sound bank record in the boot set (announcer_callouts.h).
-  if (set != nullptr) nevr_combat::announcer::OnPublished(set->shadow.get(), set->labels, t_boot_mount);
+  // The EchoCombat announcer callouts need the sound bank record in the boot set (bindings/announcer_callouts.cpp, OnPublished).
+  if (set != nullptr) binding_announcer_callouts::OnPublished(set->shadow.get(), set->labels, t_boot_mount);
 }
 
 // A server's set (its boot set, PLAN-v7 5.4 "Server", and each session's demand set, PLAN-v5 R6-a-2b): kept for the read hook, which serves
-// it, and never fed to the announcer (announcer_callouts.h). Sets are not freed: the read hook keeps the shadow for the life of the process,
+// it, and never fed to the announcer (bindings/announcer_callouts.cpp). Sets are not freed: the read hook keeps the shadow for the life of the process,
 // so the set is leaked on purpose, once per publish.
 void KeepServerSet(const nevr_cdn::Mounted* kept) {
   g_published.store(kept, std::memory_order_release);

@@ -1,5 +1,6 @@
-    # #2242: the announcer callouts (runtime/combat/announcer_callouts.h), on a fake announcer script.
-    add_executable(test_announcer_callouts tests/test_announcer_callouts.cpp combat/announcer_callouts.cpp hook/script_hooks.cpp hook/hook_guard.cpp "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp")
+    # #2242: the announcer callouts' PC binding (combat/bindings/announcer_callouts.cpp, which the test includes as a source), installed
+    # through the real script hook table on a fake announcer image.
+    add_executable(test_announcer_callouts tests/test_announcer_callouts.cpp hook/script_hooks.cpp hook/hook_guard.cpp "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp")
     set_target_properties(test_announcer_callouts PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 

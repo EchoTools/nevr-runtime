@@ -1,5 +1,5 @@
 # #2242: the announcer callouts' seven lines against the announcer script's stock event checks, read from the shipped script's
-# disassembly (runtime/combat/announcer_callouts.h). Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it
+# disassembly (combat/announcer/announcer_callouts_rules.h). Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it
 # compiles includes a Windows header or calls Windows.
 # src/runtime/tests/native/CMakeLists.txt includes this fragment in two configures: the MinGW build (from
 # src/runtime/CMakeLists.txt; `just test-auth-unit` runs it under Wine) and the host build (the root CMakeLists.txt's

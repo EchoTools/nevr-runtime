@@ -38,7 +38,7 @@ struct SessionDemandOutcome {
 
 // Resolves the objects of one session's level and game type (nevr_cdn::ResolveDemand, role server, the manifest path with the v2 to v1
 // fallback). A set is published through the read hook only when it is complete; the announcer's callouts are not fed from a server's
-// sets (announcer_callouts.h). `keep_going` returns false when the caller no longer wants the result.
+// sets (bindings/announcer_callouts.cpp). `keep_going` returns false when the caller no longer wants the result.
 SessionDemandOutcome ResolveDemandForSession(std::uint64_t level, std::string_view game_type, const std::function<bool()>& keep_going);
 
 }  // namespace nevr_cdn_start

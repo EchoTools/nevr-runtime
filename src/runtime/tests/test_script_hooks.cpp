@@ -24,7 +24,6 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
-#include "runtime/combat/announcer_callouts.h"
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/clock_pause.h"
@@ -43,6 +42,12 @@
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 #include "runtime/hook/script_resource_hook.h"
+
+// The announcer callouts' binding (src/runtime/combat/bindings/announcer_callouts.cpp, linked into this test) has no header
+// (cmake/NevrRuntimeBindings.cmake): its one entry this test calls is declared here.
+namespace binding_announcer_callouts {
+void Register();
+}  // namespace binding_announcer_callouts
 
 namespace {
 
@@ -253,8 +258,7 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::team_ready::Register();
   c::rules_button::ResetForTest();
   c::rules_button::Register();
-  c::announcer::ResetForTest();
-  c::announcer::Register();
+  binding_announcer_callouts::Register();
   c::orb_pause::ResetForTest();
   c::orb_pause::Register(mailbox);
   c::point_rate::ResetForTest();
