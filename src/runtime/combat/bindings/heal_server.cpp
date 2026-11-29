@@ -18,7 +18,10 @@
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10).
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
+#include <optional>
 
+#include "combat/overcharge/heal_marker.h"
 #include "combat/overcharge/heal_server_targets.h"
 
 namespace binding_heal_server {
@@ -112,8 +115,52 @@ inline InstallCheck CheckInstall(const std::uint8_t* live) {
 // rule 3): the body runs and the original is never called, so there is no trampoline. The Win64 convention gives the PC shape:
 // RCX = this (the damageable component, the body's `self`), EDX = the id, XMM2 = the amount, R9 = the healer handle (a 64-bit
 // register whose low 32 bits the body takes, heal_server.cpp:97-108).
+// ---- the marker route (heal_marker.h): EC's Hooked_Heal in front of the body ------------------------------------------------------------
+
+// What a marker does outside the rule: the send of the client's use, the report of a declined marker and of the count the flush
+// writes, and the clock. Each is null until the cutover seam sets it; a null one does nothing, and a null clock reads 0 (no use).
+struct MarkerSink {
+  void (*send_use)(const nevr_combat::overcharge::OverchargeUse& use);
+  void (*report_declined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable);
+  void (*report_flushed)(std::uint32_t count);
+  std::uint64_t (*now_ms)();
+};
+inline MarkerSink g_markers{};
+// The host says whether this process is the server (set by the cutover seam). A server takes no marker here (heal_marker.h).
+inline bool g_server = false;
+inline nevr_combat::overcharge::ClientUse g_client_use{};
+inline nevr_combat::overcharge::DeclinedCount g_declined{};
+inline std::mutex g_marker_lock;
+
+// EC's FlushDeclined, for the heal bubble update to call on both roles.
+inline void FlushDeclinedMarkers() {
+  std::lock_guard<std::mutex> guard(g_marker_lock);
+  const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
+  const std::optional<std::uint32_t> count = g_declined.Flush(now);
+  if (count.has_value() && g_markers.report_flushed != nullptr) g_markers.report_flushed(*count);
+}
+
+// The detour. A marker is never a heal (EC's Hooked_Heal returns before Real_Heal): the route decides what it does here, and only a
+// non-marker reaches the body.
 inline void HealServerDetour(void* self, std::uint32_t id, float amount, std::uint64_t healer) {
-  Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
+  const std::uint32_t damageable = id & nevr_combat::overcharge::kDamageableMask;
+  const nevr_combat::overcharge::HealDecision decision = nevr_combat::overcharge::DecideHeal(amount, damageable, g_server);
+  if (decision.route == nevr_combat::overcharge::HealRoute::kHeal) {
+    Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
+    return;
+  }
+  std::lock_guard<std::mutex> guard(g_marker_lock);
+  const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
+  if (decision.route == nevr_combat::overcharge::HealRoute::kClientUse) {
+    nevr_combat::overcharge::RecordClientUse(g_client_use, decision.use, now);
+    if (g_markers.send_use != nullptr) g_markers.send_use(decision.use);
+    return;
+  }
+  if (decision.route == nevr_combat::overcharge::HealRoute::kDeclined) {
+    const nevr_combat::overcharge::DeclinedReport report = g_declined.Decline(now);
+    if (g_markers.report_declined != nullptr) g_markers.report_declined(report, amount, damageable);
+  }
+  // kSwallow: a marker that does nothing on this side.
 }
 
 }  // namespace binding_heal_server

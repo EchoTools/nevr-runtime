@@ -1,0 +1,339 @@
+// Tests for the heal marker route: heal_marker.h (the route of a heal amount, this client's own use, the declined count), and the
+// detour in front of the heal body (runtime/combat/bindings/heal_server.cpp). The binding is included whole, so the detour is compiled
+// from the same source the PC build compiles. Native: no Windows header and no Wine.
+//
+// A marker never reaches the body, so the marker cases pass the detour a null object: the route never touches it. The pass-through of a
+// non-marker to the body needs a full object and is covered by heal_server_binding_test (Wine). Every fake writes its arguments and its
+// calls into the one record below, and each case reads its own fields.
+
+#include "runtime/combat/bindings/heal_server.cpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <limits>
+#include <optional>
+
+#include "runtime/patch/powerboost_rules.h"
+
+namespace {
+
+namespace bh = binding_heal_server;
+namespace oc = nevr_combat::overcharge;
+namespace pbr = ::nevr_powerboost;
+
+// The amounts. A use is 1,000,000 + dr_permille * 1000 + seconds; the rez flag adds 2,000,000 (powerboost_rules.h).
+constexpr float kHealAmount = 20.0f;
+constexpr float kLargestHeal = 999999.0f;               // just below the first marker band
+constexpr float kHealBandAmount = 5000000.0f;           // [5e6, 6e6): a heal
+constexpr float kAboveUnlinkBand = 7000000.0f;          // [7e6, ...): a heal
+constexpr float kUseAmount = 1020010.0f;                // use: dr 20, 10 s
+constexpr float kUseBandBottom = 1000000.0f;            // use: dr 0, 0 s
+constexpr float kUseBandTop = 1999999.0f;               // use: dr 999, 999 s (the largest v)
+constexpr float kRezUseAmount = 3020010.0f;             // use with rez: dr 20, 10 s
+constexpr float kRezUseBottom = 3000000.0f;             // use with rez: dr 0, 0 s
+constexpr float kLinkAmount = 2020010.0f;               // link: dr 20, 10 s
+constexpr float kRezLinkAmount = 4020010.0f;            // link with rez
+constexpr float kUnlinkAmount = 6000000.0f;             // unlink
+constexpr float kUnlinkWithValue = 6000005.0f;          // unlink with a value past its base (ignored)
+constexpr float kDeclinedUse = 1999999.75f;             // v rounds to 1,000,000: malformed, declined
+constexpr float kDeclinedRezUse = 3999999.75f;          // declined, with rez
+
+constexpr std::uint32_t kDamageable = 7;
+constexpr std::uint32_t kIndexWithHighBits = 0x00010007u;  // the index is 16 bits: the damageable is 7
+constexpr std::uint32_t kUseDr = 20;
+constexpr std::uint32_t kUseSeconds = 10;
+constexpr std::uint32_t kTopDr = 999;
+constexpr std::uint32_t kTopSeconds = 999;
+constexpr float kUnitMultiplier = 1.0f;
+
+constexpr std::uint64_t kUseAtMs = 1000;
+constexpr std::uint64_t kLinkAtMs = 2000;
+constexpr std::uint64_t kBoostedUntilMs = kUseAtMs + kUseSeconds * oc::kMsPerSecond;
+// LinkMarker at kLinkAtMs for the use above: 2,000,000 + dr 20 * 1000 + the 9 seconds left (10 s less 1 s).
+constexpr float kLinkMarkerAfterUse = 2020009.0f;
+constexpr std::uint64_t kLeftSecondsAfterUse = 9;
+
+// The declined count's timeline. Each decline is at its own time, so the quiet periods are exact.
+constexpr std::uint64_t kFirstRestAtMs = 100;
+constexpr std::uint64_t kSilentAtMs = 200;
+constexpr std::uint64_t kSummaryAtMs = kFirstRestAtMs + oc::kDeclinedQuietMs;
+constexpr std::uint64_t kGapAfterSummaryMs = 100;
+constexpr std::uint64_t kLaterAtMs = kSummaryAtMs + kGapAfterSummaryMs;
+constexpr std::uint64_t kOneMsEarlier = 1;
+constexpr std::uint32_t kSilentCount = oc::kDeclinedFirstRest + 1;   // the decline after kFirstRest: 34
+constexpr std::uint32_t kSummaryCount = kSilentCount + 1;            // 35, covered by the summary
+constexpr std::uint32_t kLaterCount = kSummaryCount + 1;             // 36, counted and not yet written
+constexpr std::uint32_t kFirstDeclineCount = 1;
+
+// The fakes' record. Each fake writes into this one object, so no case reads a value another fake wrote.
+struct Record {
+  int sendUseCalls = 0;
+  oc::OverchargeUse lastUse{};
+  int declinedCalls = 0;
+  oc::DeclinedReport lastDeclined{};
+  float lastDeclinedAmount = 0.0f;
+  std::uint32_t lastDeclinedDamageable = 0;
+  int flushedCalls = 0;
+  std::uint32_t lastFlushed = 0;
+  std::uint64_t clockMs = 0;
+  int weaponCalls = 0;
+};
+Record g_rec;
+
+void SendUseFake(const oc::OverchargeUse& use) {
+  ++g_rec.sendUseCalls;
+  g_rec.lastUse = use;
+}
+void DeclinedFake(const oc::DeclinedReport& report, float amount, std::uint32_t damageable) {
+  ++g_rec.declinedCalls;
+  g_rec.lastDeclined = report;
+  g_rec.lastDeclinedAmount = amount;
+  g_rec.lastDeclinedDamageable = damageable;
+}
+void FlushedFake(std::uint32_t count) {
+  ++g_rec.flushedCalls;
+  g_rec.lastFlushed = count;
+}
+std::uint64_t ClockFake() { return g_rec.clockMs; }
+// The heal body's first call; a marker must never make it.
+float WeaponFake(void*, std::uint32_t) {
+  ++g_rec.weaponCalls;
+  return kUnitMultiplier;
+}
+
+void Reset() {
+  g_rec = Record{};
+  bh::g_markers = bh::MarkerSink{&SendUseFake, &DeclinedFake, &FlushedFake, &ClockFake};
+  bh::g_server = false;
+  bh::g_client_use = oc::ClientUse{};
+  bh::g_declined = oc::DeclinedCount{};
+  bh::g_pc = bh::PcFunctions{};
+  bh::g_pc.update_weapon_system = &WeaponFake;
+}
+
+// The values EchoCombat's Hooked_Heal and FlushDeclined use, pinned as literals: the tests below read the constants by name, so a
+// changed constant would move their expectations with it. A changed value fails here.
+constexpr std::uint32_t kEcDeclinedEachLines = 32;
+constexpr std::uint64_t kEcDeclinedQuietSeconds = 10;
+constexpr std::uint32_t kIndexMask = 0xffffu;  // the index is 16 bits
+
+TEST(HealMarkerConstants, TheDeclinedBoundsAndTheIndexWidthAreEcs) {
+  EXPECT_EQ(oc::kDeclinedEachLines, kEcDeclinedEachLines);
+  EXPECT_EQ(oc::kDeclinedQuietSeconds, kEcDeclinedQuietSeconds);
+  EXPECT_EQ(oc::kDamageableMask, kIndexMask);
+}
+
+// ---- the route of a heal amount
+
+TEST(HealMarkerRoute, PlainHealAmountsAreHeals) {
+  for (const float amount : {0.0f, kHealAmount, kLargestHeal, kHealBandAmount, kAboveUnlinkBand,
+                             std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+    EXPECT_EQ(oc::DecideHeal(amount, kDamageable, false).route, oc::HealRoute::kHeal) << "amount " << amount;
+    EXPECT_EQ(oc::DecideHeal(amount, kDamageable, true).route, oc::HealRoute::kHeal) << "server, amount " << amount;
+  }
+}
+
+TEST(HealMarkerRoute, ClientUseDecodesToItsFieldsAndNamesTheDamageable) {
+  const oc::HealDecision d = oc::DecideHeal(kUseAmount, kDamageable, false);
+  EXPECT_EQ(d.route, oc::HealRoute::kClientUse);
+  EXPECT_EQ(d.use.damageable, kDamageable);
+  EXPECT_EQ(d.use.drPermille, kUseDr);
+  EXPECT_EQ(d.use.seconds, kUseSeconds);
+  EXPECT_FALSE(d.use.rez);
+}
+
+TEST(HealMarkerRoute, UseBandEndsDecodeToTheirExtremes) {
+  const oc::HealDecision bottom = oc::DecideHeal(kUseBandBottom, kDamageable, false);
+  EXPECT_EQ(bottom.route, oc::HealRoute::kClientUse);
+  EXPECT_EQ(bottom.use.drPermille, 0u);
+  EXPECT_EQ(bottom.use.seconds, 0u);
+  const oc::HealDecision top = oc::DecideHeal(kUseBandTop, kDamageable, false);
+  EXPECT_EQ(top.route, oc::HealRoute::kClientUse);
+  EXPECT_EQ(top.use.drPermille, kTopDr);
+  EXPECT_EQ(top.use.seconds, kTopSeconds);
+}
+
+TEST(HealMarkerRoute, RezUseCarriesRez) {
+  const oc::HealDecision d = oc::DecideHeal(kRezUseAmount, kDamageable, false);
+  EXPECT_EQ(d.route, oc::HealRoute::kClientUse);
+  EXPECT_TRUE(d.use.rez);
+  EXPECT_EQ(d.use.drPermille, kUseDr);
+  EXPECT_EQ(d.use.seconds, kUseSeconds);
+  const oc::HealDecision bottom = oc::DecideHeal(kRezUseBottom, kDamageable, false);
+  EXPECT_EQ(bottom.route, oc::HealRoute::kClientUse);
+  EXPECT_TRUE(bottom.use.rez);
+}
+
+TEST(HealMarkerRoute, AUseIsNeverSentFromTheServer) {
+  EXPECT_EQ(oc::DecideHeal(kUseAmount, kDamageable, true).route, oc::HealRoute::kSwallow);
+  EXPECT_EQ(oc::DecideHeal(kRezUseAmount, kDamageable, true).route, oc::HealRoute::kSwallow);
+}
+
+TEST(HealMarkerRoute, LinkAndUnlinkDoNothingOnEitherRole) {
+  for (const bool server : {false, true}) {
+    EXPECT_EQ(oc::DecideHeal(kLinkAmount, kDamageable, server).route, oc::HealRoute::kSwallow) << "server " << server;
+    EXPECT_EQ(oc::DecideHeal(kRezLinkAmount, kDamageable, server).route, oc::HealRoute::kSwallow) << "server " << server;
+    EXPECT_EQ(oc::DecideHeal(kUnlinkAmount, kDamageable, server).route, oc::HealRoute::kSwallow) << "server " << server;
+    EXPECT_EQ(oc::DecideHeal(kUnlinkWithValue, kDamageable, server).route, oc::HealRoute::kSwallow) << "server " << server;
+  }
+}
+
+TEST(HealMarkerRoute, AMalformedUseIsDeclinedOnEitherRole) {
+  for (const bool server : {false, true}) {
+    const oc::HealDecision d = oc::DecideHeal(kDeclinedUse, kDamageable, server);
+    EXPECT_EQ(d.route, oc::HealRoute::kDeclined) << "server " << server;
+    EXPECT_FALSE(d.rez);
+    const oc::HealDecision rez = oc::DecideHeal(kDeclinedRezUse, kDamageable, server);
+    EXPECT_EQ(rez.route, oc::HealRoute::kDeclined) << "server " << server;
+    EXPECT_TRUE(rez.rez) << "server " << server;
+  }
+}
+
+// ---- this client's own use
+
+TEST(HealMarkerClientUse, RecordsTheUseTheLinkMarkerReadsAndItsBoostEnd) {
+  oc::ClientUse state;
+  oc::RecordClientUse(state, oc::OverchargeUse{kDamageable, kUseDr, kUseSeconds, false}, kUseAtMs);
+  EXPECT_EQ(state.use.usedAt, kUseAtMs);
+  EXPECT_EQ(state.use.drPermille, kUseDr);
+  EXPECT_EQ(state.use.seconds, kUseSeconds);
+  EXPECT_FALSE(state.use.rez);
+  EXPECT_EQ(state.damageable, kDamageable);
+  EXPECT_EQ(state.boostedUntilMs, kBoostedUntilMs);
+  // The link marker the cone sends for a link made at kLinkAtMs (powerboost_rules.h LinkMarker): the seconds left, rounded up.
+  EXPECT_EQ(pbr::LinkMarker(state.use, true, kLinkAtMs), kLinkMarkerAfterUse);
+  EXPECT_EQ(pbr::LeftSeconds(state.use, kLinkAtMs), kLeftSecondsAfterUse);
+}
+
+// ---- the declined count
+
+TEST(HealMarkerDeclined, EachOfTheFirstWritesItsLineThenTheRestAreCountedUntilAQuietSummary) {
+  oc::DeclinedCount c;
+  for (std::uint32_t i = 1; i <= oc::kDeclinedEachLines; ++i) {
+    const oc::DeclinedReport r = c.Decline(i);
+    EXPECT_EQ(r.line, oc::DeclinedLine::kEach) << "decline " << i;
+    EXPECT_EQ(r.count, i) << "decline " << i;
+    EXPECT_EQ(r.first, i == 1) << "decline " << i;
+  }
+  const oc::DeclinedReport first_rest = c.Decline(kFirstRestAtMs);
+  EXPECT_EQ(first_rest.line, oc::DeclinedLine::kFirstRest);
+  EXPECT_EQ(first_rest.count, oc::kDeclinedFirstRest);
+  EXPECT_FALSE(first_rest.first);
+
+  const oc::DeclinedReport silent = c.Decline(kSilentAtMs);
+  EXPECT_EQ(silent.line, oc::DeclinedLine::kNone);
+  EXPECT_EQ(silent.count, kSilentCount);
+
+  const oc::DeclinedReport summary = c.Decline(kSummaryAtMs);
+  EXPECT_EQ(summary.line, oc::DeclinedLine::kSummary);
+  EXPECT_EQ(summary.count, kSummaryCount);
+
+  const oc::DeclinedReport later = c.Decline(kLaterAtMs);
+  EXPECT_EQ(later.line, oc::DeclinedLine::kNone);
+  EXPECT_EQ(later.count, kLaterCount);
+}
+
+TEST(HealMarkerDeclined, FlushWritesTheUncoveredCountOnlyAfterAQuietPeriodAndOnce) {
+  oc::DeclinedCount c;
+  for (std::uint32_t i = 1; i <= oc::kDeclinedEachLines; ++i) c.Decline(i);
+  c.Decline(kFirstRestAtMs);                    // kFirstRest: covers 33
+  c.Decline(kSilentAtMs);                       // 34, not written
+  c.Decline(kSummaryAtMs);                      // the summary: covers 35
+  c.Decline(kLaterAtMs);                        // 36, not written
+  EXPECT_EQ(c.Count(), kLaterCount);
+  const std::uint64_t lastDeclineMs = kLaterAtMs;
+  EXPECT_FALSE(c.Flush(lastDeclineMs + oc::kDeclinedQuietMs - kOneMsEarlier).has_value());
+  const std::optional<std::uint32_t> flushed = c.Flush(lastDeclineMs + oc::kDeclinedQuietMs);
+  ASSERT_TRUE(flushed.has_value());
+  EXPECT_EQ(*flushed, kLaterCount);
+  const std::uint64_t flushAgainMs = lastDeclineMs + oc::kDeclinedQuietMs + oc::kDeclinedQuietMs;
+  EXPECT_FALSE(c.Flush(flushAgainMs).has_value());
+}
+
+TEST(HealMarkerDeclined, NothingIsFlushedBeforeAnyDecline) {
+  oc::DeclinedCount c;
+  EXPECT_FALSE(c.Flush(oc::kDeclinedQuietMs * 2).has_value());
+}
+
+// ---- the binding's detour: the marker never reaches the body, and each route calls its sink
+
+TEST(HealMarkerDetour, AClientUseIsRecordedAndSentAndNeverHealed) {
+  Reset();
+  g_rec.clockMs = kUseAtMs;
+  bh::HealServerDetour(nullptr, kIndexWithHighBits, kUseAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 1);
+  EXPECT_EQ(g_rec.lastUse.damageable, kDamageable);
+  EXPECT_EQ(g_rec.lastUse.drPermille, kUseDr);
+  EXPECT_EQ(g_rec.lastUse.seconds, kUseSeconds);
+  EXPECT_FALSE(g_rec.lastUse.rez);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+  EXPECT_EQ(bh::g_client_use.use.usedAt, kUseAtMs);
+  EXPECT_EQ(bh::g_client_use.boostedUntilMs, kBoostedUntilMs);
+  EXPECT_EQ(bh::g_client_use.damageable, kDamageable);
+}
+
+TEST(HealMarkerDetour, ARezUseIsSentWithItsRez) {
+  Reset();
+  bh::HealServerDetour(nullptr, kDamageable, kRezUseAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 1);
+  EXPECT_TRUE(g_rec.lastUse.rez);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+}
+
+TEST(HealMarkerDetour, TheServerSendsNoUseAndHealsNothing) {
+  Reset();
+  bh::g_server = true;
+  bh::HealServerDetour(nullptr, kDamageable, kUseAmount, 0);
+  bh::HealServerDetour(nullptr, kDamageable, kLinkAmount, 0);
+  bh::HealServerDetour(nullptr, kDamageable, kUnlinkAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 0);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 0);
+}
+
+TEST(HealMarkerDetour, ALinkOrUnlinkOnTheClientDoesNothing) {
+  Reset();
+  bh::HealServerDetour(nullptr, kDamageable, kLinkAmount, 0);
+  bh::HealServerDetour(nullptr, kDamageable, kUnlinkAmount, 0);
+  EXPECT_EQ(g_rec.sendUseCalls, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 0);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+  EXPECT_EQ(bh::g_client_use.use.usedAt, 0u);
+}
+
+TEST(HealMarkerDetour, ADeclinedMarkerIsCountedWithItsAmountAndDamageable) {
+  Reset();
+  bh::HealServerDetour(nullptr, kIndexWithHighBits, kDeclinedUse, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 1);
+  EXPECT_EQ(g_rec.lastDeclined.line, oc::DeclinedLine::kEach);
+  EXPECT_EQ(g_rec.lastDeclined.count, kFirstDeclineCount);
+  EXPECT_TRUE(g_rec.lastDeclined.first);
+  EXPECT_EQ(g_rec.lastDeclinedAmount, kDeclinedUse);
+  EXPECT_EQ(g_rec.lastDeclinedDamageable, kDamageable);
+  EXPECT_EQ(g_rec.sendUseCalls, 0);
+  EXPECT_EQ(g_rec.weaponCalls, 0);
+}
+
+TEST(HealMarkerDetour, FlushReportsTheUncoveredCountThroughTheSink) {
+  Reset();
+  for (std::uint32_t i = 1; i <= oc::kDeclinedEachLines; ++i) {
+    g_rec.clockMs = i;
+    bh::HealServerDetour(nullptr, kDamageable, kDeclinedUse, 0);
+  }
+  g_rec.clockMs = kFirstRestAtMs;
+  bh::HealServerDetour(nullptr, kDamageable, kDeclinedUse, 0);  // kFirstRest: covers 33
+  g_rec.clockMs = kSilentAtMs;
+  bh::HealServerDetour(nullptr, kDamageable, kDeclinedUse, 0);  // 34: counted, not written
+  EXPECT_EQ(g_rec.declinedCalls, static_cast<int>(kSilentCount));
+  bh::FlushDeclinedMarkers();
+  EXPECT_EQ(g_rec.flushedCalls, 0);  // no quiet period yet
+  g_rec.clockMs = kSilentAtMs + oc::kDeclinedQuietMs;
+  bh::FlushDeclinedMarkers();
+  EXPECT_EQ(g_rec.flushedCalls, 1);
+  EXPECT_EQ(g_rec.lastFlushed, kSilentCount);
+  bh::FlushDeclinedMarkers();  // nothing new since the last write
+  EXPECT_EQ(g_rec.flushedCalls, 1);
+}
+
+}  // namespace
