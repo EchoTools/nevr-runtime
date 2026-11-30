@@ -434,7 +434,7 @@ combat:
   # runs whatever these say. A client's own damage bonus and CombatBots are never on.
   drone: true             # DRONE. Default: true.
   # The shared magazine fix (a thrown DOT FIELD or drone asks for no frisbee component) has no key: it runs whenever EchoCombat starts.
-  # overcharge: false       # OVERCHARGE. Default: true.
+  overcharge: true        # OVERCHARGE. Default: true.
   # medigun: true           # MEDIGUN (needs overcharge and veil; a client shows it only on a server that states it, #2333). Default: false.
   veil: true              # UMBRAL VEIL and the combat net; the translocator fix (LOC) registers only while it is on. Default: true.
   # match_control: false    # RULES, LOADOUTS, SERIES-10, PAUSE, MAP SWITCH (needs veil). Default: true.
