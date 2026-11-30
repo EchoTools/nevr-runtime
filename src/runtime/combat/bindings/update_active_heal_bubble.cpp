@@ -336,18 +336,19 @@ struct UnestablishedCallee {
 inline constexpr std::size_t kUnestablishedCalleeCount = 11;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
-     "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md, nr-four's re-read). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
+     "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
     {"CncaGameSpace::GameSpaceMT, StaticRaycastOccluded and SendEventGlobal",
      "StaticRaycastOccluded is PC 0x1405139d0 and SendEventGlobal PC 0x1405100a0 by the body's header and the process-damage binding; their ABIs at this body's call sites, and GameSpaceMT's address, were not read."},
-    {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId", "their PC addresses and ABIs were not read for this body."},
+    {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId",
+     "read: NetGameMT is the load at +0x8518 (0x140113a90); UserIdFromNetId is 0x1401c9520 (RCX=net, RDX=out, R8=netid; docs/reference/overcharge-heal-bubble-pc-body.md). The adapter is the install tranche's."},
     {"CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam", "PC 0x140cde8d0 by the body's header; its ABI was not read."},
     {"CComponentHandle Find and RefreshCache for the six component types", "their PC addresses and ABIs were not read."},
     {"CR15NetHealBubbleCS::SetTargetInsideBubble and SetTargetOutsideBubble, CR15NetDamageableCS::AddCurrentShield, CR15NetPropertyModifiersCS::Value and kHealModifier",
-     "their PC addresses, ABIs and the modifier symbol were not read."},
+     "kHealModifier is supplied (0x3ee8951b69f28b62); the functions' addresses and call shapes are the doc's rows; the adapters are the install tranche's."},
     {"CPhysicsCS::PrimaryBody, CPhTarget::ResolveBody and CTransformCS::ComputeLocalToWorldTransfQ", "their PC addresses and ABIs were not read."},
     {"CJson::Boolean, CJsonConfigCS::Json and the merged statics DAT_038af764", "their PC addresses were not read."},
     {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
-     "the Quest values and layouts the body carries were not compared with the PC binary."},
+     "the two event names are supplied (the PC qwords), kR14CombatHealBubbleStackingEnable is 0 by the PE file, and kInvalid is 0xffffffff; the deferred queue's PC layout and the statics' runtime values are the doc's unread items."},
     {"the body's struct layouts on PC", "the offsets are the Quest reads in the body's comments; the PC offsets were not compared."},
     {"calls per frame (ADR 0038 measurement)", "not measured: a hot path by the debt row; owed to the cutover seam."},
 }};

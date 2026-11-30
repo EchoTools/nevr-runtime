@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include "combat/medigun/heal_bubble_update_targets.h"
@@ -71,7 +72,10 @@ void FakeFindAllTargetsOfTeam(ne::CTable<ne::SComponentGUID>&, unsigned short te
 struct World {
   ne::CncaGameSpace first_space{};
   ne::CncaGameSpace second_space{};
-  nrg::CR15Game game{};
+  // The PC game object is a load surface: NetGameMT reads [game+0x8518] (the reconstructed CR15Game declares no fields). The fixture
+  // gives it that many bytes and a valid net game pointer, so the body's first read is in bounds.
+  alignas(8) std::array<char, kPcNetGameOffset + sizeof(void*)> game{};
+  nrg::CR15NetGame net_game{};
   ne::CPhysicsCS physics{};
   ne::SHandleEntry map[kSlots]{};
   nrg::SR15NetHealBubbleCI instances[kSlots]{};
@@ -81,9 +85,10 @@ struct World {
   nrg::CR15NetHealBubbleCS second{};
 
   World() {
-    first_space.game = &game;
+    *reinterpret_cast<nrg::CR15NetGame**>(game.data() + kPcNetGameOffset) = &net_game;
+    first_space.game = reinterpret_cast<nrg::CR15Game*>(game.data());
     first_space.id = ne::CSymbol64{kSpaceFirst};
-    second_space.game = &game;
+    second_space.game = reinterpret_cast<nrg::CR15Game*>(game.data());
     second_space.id = ne::CSymbol64{kSpaceSecond};
     map[kHandleIndex] = ne::SHandleEntry{kHandleSlot, 0};
     map[0] = ne::SHandleEntry{kOtherSlot, 0};
@@ -227,6 +232,14 @@ TEST_F(BindingTest, DetourOnTheFirstObjectUsesItsOwnGameSpace) {
   buahb::UpdateActiveHealBubbleDetour(&world.first, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
   ASSERT_EQ(g_find.calls, 1);
   EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.first_space));
+}
+
+// The fixture's game object carries the PC net-game pointer at +0x8518, so the detour's first read is in bounds and answers the
+// fixture's net game. An accessor offset change or a wrong stored pointer fails this.
+TEST_F(BindingTest, TheWorldFixtureCarriesThePcGameLayout) {
+  World world;
+  const nrg::CR15Game* game = reinterpret_cast<const nrg::CR15Game*>(world.game.data());
+  EXPECT_EQ(game->NetGameMT(), &world.net_game);
 }
 
 // The component virtuals the body calls (0x1c8 FACT; 0x1e0/0x1e8 Quest numbering minus 8, not checked on PC): with the install's flag set,
