@@ -18,8 +18,9 @@
 // carries `kind`, `peer` and `bytes` where it answers a message, and never the body (docs/standards/logging.md Rule 4). The edge writes
 // the `<kind> sent` and `<kind> received` lines itself.
 //
-// Inert: nothing in production calls Install or OnFrame until the item-use cutover does (docs/adr/0050 section 10); the binding includes this header. It includes no
-// platform and no runtime header, so the same file builds for the Quest.
+// On PC the binding (src/runtime/combat/bindings/item_use_relay.cpp) includes this header, and the runtime's item_use_cutover
+// (src/runtime/combat/combat.cpp) calls Install and OnFrame. It includes no platform and no runtime header, so the same file builds for
+// the Quest.
 //
 // Threads: every call is made on the game thread, as the port requires; the class holds no lock.
 // Lifetime: the host keeps the address of the relay as each listener's user pointer, so a relay outlives its listeners and is neither

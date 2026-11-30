@@ -261,7 +261,8 @@ inline Parsed<ItemOutcome> DecodeItemOutcome(std::string_view body) {
 // request), a request or an outcome that is refused is not remembered, and time is a millisecond input and never a clock read.
 //
 // Platform-free: the standard library and the codec. It writes no log line and reads no clock: the edge that binds it (S12) logs the
-// decision with the tokens of this header (RuleRefusalName, VerdictName) and passes the time and the peers in. Nothing installs it.
+// decision with the tokens of this header (RuleRefusalName, VerdictName) and passes the time and the peers in. On PC the relay's core
+// (item_use.h) runs it, installed by the runtime's item_use_cutover (src/runtime/combat/combat.cpp).
 
 // ---- the rule's bounds
 

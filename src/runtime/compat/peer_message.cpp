@@ -381,6 +381,12 @@ void SetMatchViewSource(std::function<MatchView()> source) {
   g_source = std::move(source);
 }
 
+std::vector<std::uint64_t> MatchPeers() {
+  MatchView view = ReadMatch();
+  if (!view.valid) return {};
+  return std::move(view.peers);
+}
+
 void ResetForTest() {
   {
     std::lock_guard<std::mutex> lock(g_sourceLock);

@@ -1,8 +1,9 @@
 # item_use (messages 1 to 5 of ADR 0050: the item-use token relay)
 
-> **Not installed in this build.** Nothing in the runtime calls `nevr_item_use_relay::Install` or `OnFrame` (`src/runtime/combat/item_use_relay.h`): the four items'
-> tokens still travel as VeilNet's 16-byte datagrams. The sources and tests describe the relay as written; the PC cutover that installs it also removes VeilNet's
-> relay of the four carried types in the same change.
+On PC the runtime's `item_use_cutover` (`src/runtime/combat/combat.cpp`, declared in `src/runtime/combat/combat.h`) arms the relay at boot when `combat.veil` is on
+and the cells gate passed, installs it with `nevr_item_use_relay::Install` on the first frame that has the combat edge's host, and calls `nevr_item_use_relay::OnFrame`
+on every frame after it (`src/runtime/frame/tick.cpp`). VeilNet (`src/runtime/combat/veilnet.cpp`) carries none of the four types: its EC state carries no type, so a
+carried datagram from an older peer is dropped, and its server relays none. The translocator fix registers where the relay is armed (`if (itemUse)`, `combat.cpp`).
 
 An UMBRAL VEIL, POINT, TRANSLOCATOR or OVERCHARGE use on one machine shows its effect on every other machine of the match. The client whose player used the item
 tells the server (`nevr_combat_item_use`); the server answers every other peer with the item's own message (`nevr_combat_veil`, `_point`, `_teleport`,
@@ -29,9 +30,8 @@ before any of this: a client takes a typed message only from its authority peer,
 
 ## What the runtime supplies
 
-`nevr_item_use_relay::Install(host, isServer, Inputs)` takes the one input the binding cannot read: the peers of the server's match (`Inputs::matchPeers`, the host's `MatchView::peers`).
-KNOWN-WRONG #2841: the host exposes no accessor for them (the match source is the game server's own, set with `SetMatchViewSource`), so the cutover connects the input; with none, a
-server knows no peer and refuses every request `wrong_sender`. Whether a client's server states EchoCombat is read from `nevr_server_features::Client()` (the gate the lobby settings
+`nevr_item_use_relay::Install(host, isServer, Inputs)` takes the one input the binding cannot read: the peers of the server's match (`Inputs::matchPeers`, the host's `MatchView::peers`),
+which the runtime reads through `nevr_peer_message::MatchPeers` (`src/runtime/compat/peer_message.h`); with none, a server knows no peer and refuses every request `wrong_sender`. Whether a client's server states EchoCombat is read from `nevr_server_features::Client()` (the gate the lobby settings
 set), and the process id and the EC page come from the process.
 
 ## The cells (the EC page, `src/runtime/patch/ec_rules.h`)
@@ -46,10 +46,9 @@ in 100 ns, a token's life 1.5 s, `ec_rules.h` `AddToken`):
 | teleport | 0x2104d40 | 0x2104d20 |
 | overcharge | 0x2104ca4 | 0x2104ca8 |
 
-The writers of each cell, so that each has one while the relay is not installed: the counters are bumped by the item scripts (veil: `runtime/combat/barrier_copies.h`
-`kVeilUseRva`; teleport: `combat/loc/loc_script_rules.h` `kCounterRva`); the relay only reads them. The blocks are added to by VeilNet (`runtime/combat/veilnet.cpp`: the
-server branch of `Handle`, the client branch through `BasicState::Client`, `Tick`'s use watcher), which is their one adder until the cutover; they are taken from by
-the wall script (veil and point: `runtime/combat/wall_script.h`) and the translocator script (`combat/loc/loc_script_rules.h` `kTokenRva`). The relay adds, never takes.
+The writers of each cell: the counters are bumped by the item scripts (veil: `runtime/combat/barrier_copies.h` `kVeilUseRva`; teleport: `combat/loc/loc_script_rules.h`
+`kCounterRva`); the relay only reads them. The relay is the one adder of the blocks; they are taken from by the wall script (veil and point:
+`runtime/combat/wall_script.h`) and the translocator script (`combat/loc/loc_script_rules.h` `kTokenRva`). The relay adds, never takes.
 
 ## The request id
 
@@ -59,9 +58,9 @@ seen has no second effect and is a Debug record. Cat's ring was keyed by id alon
 
 ## Frequency (ADR 0038)
 
-`OnFrame` is meant to run once per frame from the frame dispatcher, which runs at most once per 8 ms (`docs/quest/combat/combat_host.md`, `kTickIntervalUs`): about 125 calls a second. A
+`OnFrame` runs once per frame from the frame dispatcher, which runs at most once per 8 ms (`docs/quest/combat/combat_host.md`, `kTickIntervalUs`): about 125 calls a second. A
 server returns at once. A client does four atomic loads of the use counters, one clock read and four compares, and allocates and logs only when a counter moved (a use). That is read from the code,
-not measured; the cutover that calls it measures the frame cost before it adds the call.
+not measured: no ADR 0038 measurement of the frame cost has been made, and it is owed to the in-game check.
 
 ## Rates
 

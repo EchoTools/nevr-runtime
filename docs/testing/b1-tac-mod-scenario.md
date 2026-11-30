@@ -1,6 +1,6 @@
 # B1 tac-mod scenario: the spec for the harness
 
-The rows this spec reads are in the In-match table of `docs/testing/smoke-checklist.md`: I06 (the selection), I07 (the one detour on EquipInit), I08 (the local use of a tac mod), I09 (the skip line) and I10 (the stock ground truth). I06 and I07 are the B1 rows of #2876; I08 to I10 extend them. The harness items below are tracked by #2875.
+The rows this spec reads are in the In-match table of `docs/testing/smoke-checklist.md`: I06 (the selection), I07 (the one detour on EquipInit), I08 (the local use of a tac mod), I09 (the skip line) and I10 (the stock ground truth). With the item-use cutover, I08's line is the relay's request, not VeilNet's `used here` line (see the `used` value below), and the criterion is stated there. I06 and I07 are the B1 rows of #2876; I08 to I10 extend them. The harness items below are tracked by #2875.
 
 Nothing here has been run. Every line below is read from the code, and each value is written as the harness reads it.
 
@@ -16,15 +16,15 @@ harness.Expect{Name: "selected", Capture: "selected", Query: gamelog.Query{Tag: 
     Msg: `selected: (?P<selected>.+)$`}} // I06. Written once per pass at the pass end (src/runtime/combat/pass_records.h:52-55). Its name is compared as text with WantText (item 3)
 
 harness.Expect{Name: "used", Capture: "used", Query: gamelog.Query{Tag: "NEVR.COMBAT",
-    Msg: `module=veilnet (?P<used>veil|point|overcharge|teleport) used here: token here, [0-9a-f]{8} sent to the server`}} // I08. Written once per counter change in a tick, not per pass; its type is text (item 3)
+    Msg: `item_use sent role=client kind=item_use peer=(?P<used>[0-9]+) bytes=[0-9]+ unlogged_before=[0-9]+`}} // I08. Written once per local use the relay sent (docs/quest/combat/item_use.md: the edge's `<kind> sent` record, one per request); the line does not name the item, which is the request's body, so the `used` value is the peer the request went to (criterion change: it no longer carries the type; a scenario keeps one local use per pass, see below)
 
 harness.Expect{Name: "skipped", Capture: "skipped", Query: gamelog.Query{Tag: "NEVR.COMBAT",
     Msg: `pass records: uses V=[0-9]+ P=[0-9]+ T=[0-9]+ O=[0-9]+ skipped=(?P<skipped>[0-9]+)$`}} // I09. Written once per pass at the pass end; the count is that pass's own (items 2 and 4; src/runtime/combat/pass_records.h:58-60)
 ```
 
-The `used` line names the type of a use that `WatchUses` reads from the four use counters of this client (`src/runtime/patch/ec_rules.h`). `WatchUses` gives at most one use per counter per pass of the Tick loop (about every 10 ms: `Sleep(10)` plus the pass's work), and no line for a type the watcher does not carry, so the line is written once for each counter that changed in a pass, with an id that depends on that counter's value and index, so two counters that change in one pass give two lines; two uses of one type in one pass give one line. The selected name pairs with the type as follows: `UMBRAL VEIL (smoke)` with `veil`; `POINT (point)` with `point`; `OVERCHARGE (buff)` with `overcharge`.
+The `used` line is the relay's `item_use sent` record (one per local use the client's frame sent; `src/combat/item_use/item_use.h`, `OnFrame`). It does not name the item, which is the request's body: the pass rule that compared the used type with the selected tac mod's type has no source in the line any more, and the spec records that criterion change rather than a fallback. The captured value is the peer the request was sent to, which the pass compares as text like every other value. The record is written once for each local use, and `ReadPass` errors when two records match one pass, so a scenario makes exactly one local use between its pass markers; a use is the relay's request for an item whose token the pass's effect line then shows. A use the relay could not send is the `message not sent kind=item_use` Warning, which the `used` query does not match.
 
-The effect lines of I08 (`a barrier wall took a token`, `a heal bubble took an overcharge token` and the others) read counters that the relayed uses of other players can also move: the relay path adds tokens on the server (`AddToken` in `src/runtime/combat/veilnet.cpp`) and on a client (`AddToken` in `src/runtime/patch/ec_rules.h`). Whether a given effect counter moves for another player's use is not checked. The spec does not read the effect lines for the pass values.
+The effect lines of I08 (`a barrier wall took a token`, `a heal bubble took an overcharge token` and the others) read counters that the relayed uses of other players can also move: the item-use relay adds the tokens (`src/combat/item_use/item_use.h`, `AddToken` on the EC page), and `veilnet.cpp`'s Tick still reads the effect counters. Whether a given effect counter moves for another player's use is not checked. The spec does not read the effect lines for the pass values.
 
 ## The pass window
 
@@ -49,10 +49,10 @@ This tree's `src/runtime/combat/veilnet.cpp` names no `HookedEquipInit`, so a ru
 ## The rules
 
 - **Run.** The path is PORT when `port` finds one record and `cat` none; STOCK when `stock` finds one and `port` none. Any other result is an error: the run is not judged.
-- **Pass, on PORT.** PASS when `selected` names the tac mod the scenario selected, every `used` record of the pass names that tac mod's type, and `skipped` does not rise within the pass. FAIL when one of those differs. ERROR when a value has no record in the pass or more than one, which is the harness's own rule: an error is not a fail.
-- **Scope.** The `used` query matches only the Info form of the line, so a use made before a server connection is seen is not counted. The scenario does not use the translocator. A translocator use in a pass is one more `used` record: alone, it FAILs the pass rule (its type is not the selected type); next to another use, the pass is an ERROR, since a value is read from one record.
+- **Pass, on PORT.** PASS when `selected` names the tac mod the scenario selected, the pass has one `used` record (a local use was sent), and `skipped` does not rise within the pass. FAIL when `selected` names another tac mod or `skipped` rises. ERROR when a value has no record in the pass or more than one, which is the harness's own rule: an error is not a fail. The `used` text is the peer, which the line does not compare with a type, so no expected text exists for it yet (item 5): the pass does not compare it until one does.
+- **Scope.** The `used` query matches only the Info form of the line, so a use made before a server connection is seen is not counted. The scenario does not use the translocator. A translocator use in a pass is one more `used` record, and two records make the pass an ERROR, since a value is read from one record; a translocator use alone cannot be told from another use, so the pass does not judge its type.
 - **Ground truth.** The stock run gives the expected value of each pass, which the PORT run must match. A stock run writes no `selected` or `used` line (I10), so these expected values have no source yet (item 5).
-- **Must fail.** Before the scenario is trusted, one copy with a wrong expected value must come back red on that value, naming its pass. A name or a type is compared with `WantText` (item 3). The expected values still need their source (item 5).
+- **Must fail.** Before the scenario is trusted, one copy with a wrong expected value must come back red on that value, naming its pass. The `selected` name is compared with `WantText` (item 3); `used` has no expected text yet (item 5).
 
 ## The lines the harness reads (#2876)
 

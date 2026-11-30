@@ -37,6 +37,12 @@ struct MatchView {
 /// The server's source of its match. Set once by the game server; a client has none.
 void SetMatchViewSource(std::function<MatchView()> source);
 
+/// The broadcaster peers of the server's match (MatchView::peers), read from the source now: empty with no source (a client) and
+/// while the source has no lobby (MatchView::valid false). The same list the listener admits a server's sender against, so a combat
+/// binding answers the peers it takes messages from (#2841; the item-use relay's Inputs::matchPeers, runtime/combat/item_use_relay.h).
+/// Game thread only, as the source is read there; the caller holds no lock of this half.
+std::vector<std::uint64_t> MatchPeers();
+
 /// Called from the per-frame dispatcher (runtime/frame/tick.cpp) on the game thread. It acts at most every 250 ms: then
 /// a few guarded reads (each a VirtualQuery), on a client one call of the game's GetAuthorityPeer, on the server one read
 /// of its match. The cost is not measured.

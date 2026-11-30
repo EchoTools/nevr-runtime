@@ -371,6 +371,16 @@ TEST_F(PeerMessage, AServerBetweenSessionsGreetsNobody) {
   EXPECT_TRUE(g_sends.empty()) << "no lobby, no greeting";
 }
 
+// #2841: the accessor a combat binding reads the server's match peers through (the item-use relay's Inputs::matchPeers) answers the
+// source's peers while a lobby exists, and none with no source or no lobby.
+TEST_F(PeerMessage, MatchPeersAnswersTheSourcesPeersOnlyWhileALobbyExists) {
+  EXPECT_TRUE(pm::MatchPeers().empty()) << "no source (a client): no peer";
+  BecomeServer({kPeerA, kPeerB}, "S1");
+  EXPECT_EQ(pm::MatchPeers(), (std::vector<std::uint64_t>{kPeerA, kPeerB}));
+  match_.valid = false;
+  EXPECT_TRUE(pm::MatchPeers().empty()) << "no lobby: no peer, whatever the view still lists";
+}
+
 TEST_F(PeerMessage, TheServerSaysOnceWhetherItsBroadcasterIsTheLobbys) {
   BecomeServer({}, "S1");
   match_.lobbyBroadcaster = reinterpret_cast<std::uintptr_t>(broadcaster_.data());

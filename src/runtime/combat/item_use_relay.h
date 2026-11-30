@@ -3,9 +3,9 @@
 // src/runtime/combat/bindings/item_use_relay.cpp; the relay's cells are the EC page's use counters and token blocks (runtime/patch/
 // ec_rules.h kPageRva, the page in echovr.exe's spare bytes).
 //
-// Inert: nothing in the runtime calls these functions. The item-use cutover (brief 19 B3) calls Install and OnFrame and removes
-// veilnet.cpp's relay of the four carried types in the same change; until then veilnet.cpp is the one writer of the token blocks
-// from the wire and the one sender of the item-use datagrams.
+// The caller is runtime/combat/combat.cpp's item_use_cutover: armed at boot with combat.veil (and the cells gate), it calls Install on
+// the first frame that has the edge's host and OnFrame on every frame after it. The relay is the one adder of the four token blocks
+// from the network; veilnet.cpp carries none of the four types (ADR 0051 rule 1, ADR 0050 section 1).
 //
 // Threads: every call is made on the game-loop thread (the frame dispatcher's, as nevr_combat_edge::OnFrame is).
 #pragma once
@@ -19,9 +19,10 @@ namespace nevr_item_use_relay {
 
 /// What the runtime supplies that the binding cannot read itself.
 struct Inputs {
-  /// The peers of the server's match (the host's MatchView::peers; runtime/compat/peer_message.h states it, and has no accessor for it
-  /// yet: the server's match source is the game server's own, set with SetMatchViewSource). Required on a server; with none, the server
-  /// knows no peer and refuses every request as wrong_sender. A client passes nothing.
+  /// The peers of the server's match (the host's MatchView::peers): the runtime passes nevr_peer_message::MatchPeers
+  /// (runtime/compat/peer_message.h; combat.cpp, item_use_cutover). Required on a server; with none, the server knows no peer and refuses
+  /// every request as wrong_sender. A client passes the same accessor, which answers empty outside a lobby, and never reaches
+  /// ReceiveUse: only a report reaches a client.
   std::vector<std::uint64_t> (*matchPeers)() = nullptr;
 };
 

@@ -49,9 +49,8 @@ struct PayloadFacts {
 /// What the caller supplies for a server: the things this file cannot reach from here. Each is a plain function pointer so the
 /// struct is trivially copyable; a null one reads as "nothing" (no peers, no session, no payload facts).
 struct Sources {
-  /// The broadcaster peers of the server's match (the host's MatchView::peers); valid until the next call.
-  /// KNOWN-WRONG #2841: the host has no accessor for them (peer_message.cpp keeps ReadMatch in an anonymous namespace), so the cutover
-  /// supplies this function from the game server's own source until that issue adds one.
+  /// The broadcaster peers of the server's match (the host's MatchView::peers); valid until the next call. The cutover supplies it
+  /// from the host's accessor, nevr_peer_message::MatchPeers (runtime/compat/peer_message.h).
   std::span<const std::uint64_t> (*peers)() = nullptr;
   /// The session's game type (nevr_arena_round_time::SessionGameType), or nothing before a session.
   std::optional<std::string> (*gameType)() = nullptr;

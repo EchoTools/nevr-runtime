@@ -18,6 +18,11 @@ concept `nevr_combat::CombatHost`, which names the five calls an edge offers and
 | `NowMs()` | `std::uint64_t` | a millisecond clock; a rule is handed its time, so a test sets the clock |
 | `Log(record)` | `void` | a record the core states (level, event, fields) |
 
+The port has no call for the peers of a server's match. A binding that answers them (ADR 0050 section 4, "S to others") takes them as an input
+of its own, and the PC runtime supplies `nevr_peer_message::MatchPeers` (`src/runtime/compat/peer_message.h`): the peers of the lobby's accepted entrants,
+the same list the host's listener admits a server's sender against, empty on a client and while no lobby exists (#2841). The item-use relay's
+`Inputs::matchPeers` is that function (`src/runtime/combat/item_use_relay.h`).
+
 Every call answers a value and none can throw: the concept requires each member to be `noexcept`, so an edge whose member can throw does not satisfy it. The fake's recording members allocate; an allocation failure inside a `noexcept` member terminates, which a test fake accepts. A `HostStatus` has the number of the plugin ABI's `NevrBroadcastStatus` for the same
 word (`sdk/include/nevr/broadcast.h` and `sdk/include/nevr/plugin_interface.h`), so the PC edge converts by value; the test ties each pair. The core
 includes no platform header and no runtime header: it builds for PC now, and the Quest build adds `src/combat` through its own CMake when the Quest

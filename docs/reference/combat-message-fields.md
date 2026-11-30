@@ -1,14 +1,14 @@
 <!-- moved from ADR 0050, lines 142-170 (Q3): Per-key field tables: type, bound, source -->
 ### 5. The fields
 
-`id` (#1 to #5) is the request id the client draws (`nevr_ec::WatchUses`: tick, process id, use count and kind mixed).
+`id` (#1 to #5) is the request id the client draws (`item_use_rules.h` `DrawRequestId`, the mix re-expressed from `nevr_ec::WatchUses`: tick, process id, use count and kind mixed).
 It is 1 to 4294967295: Cat's ring is zero-filled, so an id of 0 is never "first" and has no effect (`FirstTime`).
 
 | Message | Key | Type | Bound | Source |
 | --- | --- | --- | --- | --- |
-| `item_use` | `item` | word | `veil`, `point`, `teleport`, `overcharge` | the carried types, `nevr_ec::Carried` ("VPTO") |
-| `item_use` | `id` | integer | 1 to 4294967295 | `WatchUses`, `FirstTime` |
-| `veil`, `point`, `teleport`, `overcharge` | `id` | integer | 1 to 4294967295; the id of the `item_use` it answers | `Handle`'s relay of a carried type |
+| `item_use` | `item` | word | `veil`, `point`, `teleport`, `overcharge` | the item-use relay's carried items (`item_use_rules.h` `kItems`, the "VPTO" set) |
+| `item_use` | `id` | integer | 1 to 4294967295 | `DrawRequestId`, `FirstTime` |
+| `veil`, `point`, `teleport`, `overcharge` | `id` | integer | 1 to 4294967295; the id of the `item_use` it answers | the item-use server's outcome for a use it took (`item_use_rules.h` `ServerRule`) |
 | `drone_killed` | `kill` | integer | 0 to 65535: the server's kill count, low 16 bits | Cat's `VeilNet_DroneKilled` (`g_kills << 16`; not in this tree) |
 | `drone_killed` | `drone` | integer | 0 to 65535: the drone's damageable index | Cat's `VeilNet_DroneKilled` (`index & 0xffff`; not in this tree), `ClientResult::drone` |
 | `medigun_beam`, `medigun_state` | `slot` | integer | 0 to 15: the beam owner's heal-bubble slot | `SlotOfBubble` (16 slots), `g_local_slot` |

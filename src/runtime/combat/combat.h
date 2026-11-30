@@ -49,4 +49,22 @@ void OnFrame();
 
 }  // namespace overcharge_cutover
 
+/// The item-use relay's start (combat.cpp, the item-use block; runtime/combat/item_use_relay.h): the UMBRAL VEIL, POINT, TRANSLOCATOR
+/// and OVERCHARGE tokens travel as ADR 0050's item-use messages (rows 1 to 5) on the game's broadcaster, not as VeilNet's datagrams.
+/// Armed at boot, installed and run from the frame, as the OVERCHARGE messages are.
+namespace item_use_cutover {
+
+/// Arms the relay when `wanted` (combat.veil on and the cells gate passed: its use counters and token blocks are in the cells region),
+/// for a server or a client. Writes one Info record when armed. Answers `wanted`: the relay is armed then, and the translocator fix's
+/// network half (its token) rides it.
+bool Start(bool wanted, bool isServer);
+
+/// Once per frame on the game-loop thread, after the edge's own frame (frame/tick.cpp). Until the edge has a host it does nothing; on
+/// the first frame with one it installs the relay on it, with the server's match peers from nevr_peer_message::MatchPeers, and writes
+/// one record of the result; after that it runs the relay's frame (a client's use watch and request). Once the edge is released it
+/// drops the relay (the edge removed its listeners first) and runs nothing more. Does nothing when Start did not arm it.
+void OnFrame();
+
+}  // namespace item_use_cutover
+
 }  // namespace nevr_combat

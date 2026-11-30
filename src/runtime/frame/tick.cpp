@@ -37,7 +37,7 @@
 #include "core/globals.h"
 #include "core/logging.h"
 #include "runtime/combat/combat_edge.h"  // S58: the combat core's PC edge (OnFrame below)
-#include "runtime/combat/combat.h"  // the OVERCHARGE cutover's frame (overcharge_cutover::OnFrame below)
+#include "runtime/combat/combat.h"  // the OVERCHARGE and item-use cutovers' frames (overcharge_cutover::OnFrame, item_use_cutover::OnFrame below)
 #include "runtime/compat/peer_message.h"  // Poll
 #include "runtime/compat/self_check.h"  // Flush
 #include "modules/platform-compat/src/game_folder_redirect.h"  // #575: LogFirstUses
@@ -215,6 +215,9 @@ void DispatchPerFrameWork(uint64_t nowUs) {
         // The OVERCHARGE cutover, after the edge's frame: it registers its messages on the first frame that has the edge's host, wires
         // the damage path's rules, and ends the rules' windows each frame (runtime/combat/combat.h, overcharge_cutover).
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::overcharge_cutover::OnFrame();
+        // The item-use relay, after the edge's frame: it installs on the first frame that has the edge's host, then a client watches its
+        // four use counters and sends one request per use (runtime/combat/combat.h, item_use_cutover).
+        if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::item_use_cutover::OnFrame();
     }
 
 #ifdef NEVR_SCENARIO_CONTROL

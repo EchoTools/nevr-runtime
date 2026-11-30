@@ -61,7 +61,7 @@ ADR 0050 section 7 bounds each combat type per (peer, type): 10 per 10 s for bot
 KNOWN-WRONG #2840: the edge's `Listen` has no rate parameter and the host's `HostBroadcastListen` registers a plugin-ABI listen with the shared per-peer bound, so
 these rates reach no dispatch table and both types are counted by the shared bound until that issue lands.
 
-KNOWN-WRONG #2841: the host has no accessor for the server's match peers, so the binding takes them from `Sources.peers`, which the cutover supplies until that issue adds one.
+The binding takes the server's match peers from `Sources.peers`, which the cutover supplies from the host's accessor, `nevr_peer_message::MatchPeers` (`src/runtime/compat/peer_message.h`).
 
 ## Frequency (ADR 0038)
 

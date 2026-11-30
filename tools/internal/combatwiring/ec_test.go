@@ -10,7 +10,8 @@ import (
 // server pick, the client branch with the carried-type mask, the use watcher, the tac-mod parse and the tac-mod hide's decision, settle
 // and compare-and-swap write) are one definition, src/runtime/patch/ec_rules.h, which test_ec_rules.cpp drives on PC and ec_test.cpp on
 // Quest. veilnet.cpp hooks the game and links no test binary, so these pin its wiring: what the receive hook takes out, the client
-// branch, the use watcher, the server pick and the parse go through the header with all four types carried; TacModsGuarded decides
+// branch, the server pick and the parse go through the header with none of the four types carried (the item-use relay carries them on
+// the broadcaster, ADR 0051 rule 1, so PC calls no use watcher); TacModsGuarded decides
 // through it, applies LOADOUTS CLASSIC and StationView, then writes through it; the Quest's ec.cpp calls the same header only where it
 // called its own rules, behind the combat scope; and neither port keeps a copy of a rule.
 
@@ -67,15 +68,19 @@ func TestTheSendHookCountsDestinationsOnAClientThroughTheHeader(t *testing.T) {
 		"AcquireSRWLockShared(&g_lock);", "bool ok = g_ec.Server(&d) && SentRecently(d);", "ReleaseSRWLockShared(&g_lock);")
 	ordered(t, "FirstTime", body(t, src, "bool FirstTime(uint32_t id) {"),
 		"AcquireSRWLockExclusive(&g_lock);", "const bool first = g_ec.FirstTime(id);", "ReleaseSRWLockExclusive(&g_lock);")
-	if strings.Count(src, "ecr::BasicState<SOCKET> g_ec(ecr::kAllTypes);") != 1 {
-		t.Error("PC's EC state no longer carries all four types (ecr::kAllTypes)")
+	if strings.Count(src, "ecr::BasicState<SOCKET> g_ec(kCarriesNoType);") != 1 || !strings.Contains(src, "constexpr uint32_t kCarriesNoType = 0;") {
+		t.Error("PC's EC state carries a carried type again (want g_ec(kCarriesNoType), kCarriesNoType = 0): the item-use relay carries all four")
+	}
+	if strings.Contains(src, "kAllTypes") {
+		t.Error("veilnet.cpp names ecr::kAllTypes: its EC state would carry the four types the item-use relay carries")
 	}
 	if !strings.Contains(src, "g_page = g_base + ecr::kPageRva;") {
 		t.Error("PC's EC page is no longer the image base + ecr::kPageRva")
 	}
 }
 
-// The client branch: PC's own match control ('L', 'R', 'G', from the current server only) first, then everything else through the header.
+// The client branch: PC's own match control ('L', 'R', 'G', from the current server only) first, then everything else through the header,
+// which acts on 'M' and 'K' only: a carried type is dropped there (the EC state carries none), so the branch has no token case.
 func TestTheClientBranchGoesThroughTheHeader(t *testing.T) {
 	t.Parallel()
 	fn := body(t, code(t, veilnet), "void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {")
@@ -90,12 +95,15 @@ func TestTheClientBranchGoesThroughTheHeader(t *testing.T) {
 		"ReleaseSRWLockExclusive(&g_lock);",
 		"if (r.act == ecr::ClientAct::kMedigun) {",
 		"} else if (r.act == ecr::ClientAct::kKill) {",
-		"is ignored: this build takes a drone kill only",
-		"} else if (r.act == ecr::ClientAct::kToken) {")
+		"is ignored: this build takes a drone kill only")
 	// A drone killed travels as nevr_combat_drone_killed on the broadcaster (combat_edge.h), not as a 'K' datagram: a 'K' from an
-	// older server is logged and shuts nothing down (ADR 0051 rule 1, ADR 0050 section 4 row 6).
+	// older server is logged and shuts nothing down (ADR 0051 rule 1, ADR 0050 section 4 row 6). The item-use relay adds every
+	// token, so the branch has no token case either.
 	if strings.Contains(fn, "drone::Killed") || strings.Contains(fn, "killed(r.drone)") {
 		t.Errorf("the client branch still shuts a drone down from a 'K' datagram:\n%s", fn)
+	}
+	if strings.Contains(fn, "ecr::ClientAct::kToken") {
+		t.Errorf("the client branch acts on a carried type's token again (the item-use relay adds every token):\n%s", fn)
 	}
 	at := strings.Index(fn, "} else {")
 	if at < 0 {
@@ -106,23 +114,28 @@ func TestTheClientBranchGoesThroughTheHeader(t *testing.T) {
 	}
 }
 
-func TestTheUseWatcherGoesThroughTheHeader(t *testing.T) {
+// ADR 0051 rule 1: a local use goes to the server as the item-use relay's request on the broadcaster (combat.cpp, item_use_cutover), not as
+// VeilNet's datagram: Tick watches no use counter and sends no carried type, and the server relays none.
+func TestNoCarriedTypeTravelsAsAVeilnetDatagram(t *testing.T) {
 	t.Parallel()
-	fn := body(t, code(t, veilnet), "DWORD WINAPI Tick(LPVOID) {")
-	ordered(t, "Tick", fn,
-		"uint32_t seen_use[4] = {static_cast<uint32_t>(*uses), static_cast<uint32_t>(*point_uses), static_cast<uint32_t>(*loc_uses),",
-		"static_cast<uint32_t>(*oc_uses)};",
-		"if (!g_server) {",
-		"AcquireSRWLockExclusive(&g_lock);",
-		"const int n_used = ecr::WatchUses(g_ec, g_page, seen_use, GetTickCount(), GetCurrentProcessId(), InterruptTime(), used);",
-		"ReleaseSRWLockExclusive(&g_lock);",
-		"for (int k = 0; k < n_used; ++k) {",
-		"SendToServer(type, id);",
-		"SendToServer(type, id);",
-		"PickServer();",
-		"UpdateGearLists();")
-	if got := strings.Count(body(t, fn, "for (int k = 0; k < n_used; ++k) {"), "SendToServer(type, id);"); got != 2 {
-		t.Errorf("a local use is sent %d times, want 2 (once more, against loss)", got)
+	src := code(t, veilnet)
+	tick := body(t, src, "DWORD WINAPI Tick(LPVOID) {")
+	for _, gone := range []string{"WatchUses(", "seen_use", "SendToServer(type, id);"} {
+		if strings.Contains(tick, gone) {
+			t.Errorf("Tick still watches or sends a local use (%s):\n%s", gone, tick)
+		}
+	}
+	ordered(t, "Tick", tick, "if (!g_server) {", "PickServer();", "UpdateGearLists();")
+	server := body(t, body(t, src, "void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {"), "if (g_server) {")
+	for _, gone := range []string{"Carried(", "Relay(from, p.type", "AddToken("} {
+		if strings.Contains(server, gone) {
+			t.Errorf("the server branch still relays or tokens a carried type (%s):\n%s", gone, server)
+		}
+	}
+	for _, gone := range []string{"void AddToken(Shared *t)", "Shared *Tokens(uint8_t type)", "using ecr::Carried;"} {
+		if strings.Contains(src, gone) {
+			t.Errorf("veilnet.cpp keeps %q, the carried relay's helper", gone)
+		}
 	}
 }
 

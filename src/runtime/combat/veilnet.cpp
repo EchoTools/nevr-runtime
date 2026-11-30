@@ -6,6 +6,13 @@
 
 // VeilNet: carries UMBRAL VEIL (and POINT) to every machine.
 //
+// nEVR port (ADR 0051 rule 1, ADR 0050 rows 1 to 5): the four carried types (V P T O below) no longer travel in this file. The item-use
+// relay carries them as typed messages on the game's broadcaster (runtime/combat/item_use_relay.h, armed by combat.cpp's
+// item_use_cutover): it watches the four use counters, sends the request, relays the outcome and adds every token below. This file's EC
+// state carries no type (g_ec), so a carried datagram from an older peer is taken out and dropped, and its server relays none. The
+// paragraphs below describe the cells and the scripts that use them, which are unchanged; where they say "packets" or "sends", that is
+// the relay's message now.
+//
 // The veil (the smoke tac mod) runs its script only on the client that used it. The
 // one networked thing it does is create a barrier wall, which every machine gets.
 // Nothing the script can send travels with the wall in a form the wall script can
@@ -124,7 +131,8 @@ constexpr uintptr_t LOC_COUNTER_RVA = ecr::kPageRva + ecr::kLocUse;
 constexpr uintptr_t OC_TOKEN_RVA = ecr::kPageRva + ecr::kOcTok;
 constexpr uintptr_t OC_COUNTER_RVA = ecr::kPageRva + ecr::kOcUse;
 // nEVR port (#2358): the page's RVAs are echovr.exe's as the PC port has always had them. A change to the header's offsets, or to the
-// lines above, fails the build here.
+// lines above, fails the build here. The four *_COUNTER_RVA constants are offset pins: the item-use relay adds every token now, so no
+// code here reads a use counter, and these asserts keep each address from drifting unmeasured.
 static_assert(TOKEN_RVA == 0x2104cc0, "TOKEN_RVA is the veil token block");
 static_assert(USE_COUNTER_RVA == 0x2104f00, "USE_COUNTER_RVA is the veil use counter");
 static_assert(POINT_TOKEN_RVA == 0x2104ce0, "POINT_TOKEN_RVA is the point token block");
@@ -223,13 +231,6 @@ void Log(const char *fmt, ...) {
     va_end(args);
 }
 
-void LogDebug(const char *fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    LogLine(NEVR_LOG_DEBUG, fmt, args);
-    va_end(args);
-}
-
 void LogWarning(const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
@@ -257,17 +258,6 @@ bool Same(const sockaddr_in &a, const sockaddr_in &b) {
     return a.sin_addr.s_addr == b.sin_addr.s_addr && a.sin_port == b.sin_port;
 }
 
-// nEVR port (#2358): ecr::AddToken on the block, with this machine's clock
-void AddToken(Shared *t) { ecr::AddToken(reinterpret_cast<uint8_t *>(t), InterruptTime()); }
-
-Shared *Tokens(uint8_t type) {
-    return type == 'P' ? g_point : type == 'T' ? g_loc : type == 'O' ? g_oc : g_shared;
-}
-const char *What(uint8_t type) {
-    return type == 'P' ? "point" : type == 'T' ? "teleport" : type == 'O' ? "overcharge" : "veil";
-}
-using ecr::Carried;   // nEVR port (#2358)
-
 const char *TacMod(uint64_t s) {
     switch (s) {
     case 0xe32dc7c9d4804fb5ull: return "UMBRAL VEIL (smoke)";
@@ -281,9 +271,11 @@ const char *TacMod(uint64_t s) {
     }
 }
 
-// nEVR port (#2358): the dedupe ring (the last ids seen, so a veil that arrives twice gives one token), the destinations and the
-// server pick are ecr::BasicState's, under g_lock. A client carries all four types (ecr::kAllTypes), as EchoCombat does.
-ecr::BasicState<SOCKET> g_ec(ecr::kAllTypes);
+// nEVR port (#2358): the dedupe ring (the last ids seen, so a drone kill that arrives twice acts once), the destinations and the
+// server pick are ecr::BasicState's, under g_lock. It carries none of the four types (ADR 0051 rule 1): the item-use relay carries them on
+// the broadcaster (runtime/combat/item_use_relay.h), so a carried datagram reaches the client branch as ecr::ClientAct::kDropped.
+constexpr uint32_t kCarriesNoType = 0;   // bit k of "VPTO" (ec_rules.h kAllTypes): no bit set
+ecr::BasicState<SOCKET> g_ec(kCarriesNoType);
 
 bool FirstTime(uint32_t id) {
     AcquireSRWLockExclusive(&g_lock);
@@ -886,12 +878,7 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
         if (p.type == 'M' && g_medigun_on_server && FirstTime(p.id)) {
             Relay(from, 'M', p.id);
         }
-        if (Carried(p.type) && FirstTime(p.id)) {
-            if (p.type != 'T') AddToken(Tokens(p.type));   // a teleport has nothing to show here
-            int n = Relay(from, p.type, p.id);
-            LogDebug("%s %08x from %s: %srelayed to %d client(s)", What(p.type), p.id,
-                Addr(from, buf, sizeof(buf)), p.type != 'T' ? "token here, " : "", n);
-        }
+        // nEVR port (ADR 0051 rule 1): a carried type ('V', 'P', 'T', 'O') is not relayed: the item-use relay carries it on the broadcaster.
     } else if (p.type == 'L') {   // nEVR port (#2333): an 'A' is no longer read (the server sends none)
         Dest d;
         if (ServerDest(d) && Same(d.addr, from) && nevr_combat::match_control::MapIndexValid(p.id) && g_map_target != (LONG)p.id + 1) {
@@ -924,7 +911,8 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
             if (a.chassis) Log("SERIES-10 ONLY from the server: %s", w.chassis ? "on" : "off");
             PageTexts();
         }
-    } else {   // nEVR port (#2358): 'M', 'K' and the carried types through ecr::BasicState::Client, each once per id; a 'K' is only logged
+    } else {   // nEVR port (#2358): 'M' and 'K' through ecr::BasicState::Client, each once per id; a 'K' is only logged, and
+               // a carried type is dropped there: the item-use relay carries V/P/T/O on the broadcaster (runtime/combat/item_use_relay.h)
         AcquireSRWLockExclusive(&g_lock);
         const ecr::ClientResult r = g_ec.Client(g_page, p, InterruptTime());
         ReleaseSRWLockExclusive(&g_lock);
@@ -935,8 +923,6 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
             // nevr_combat_drone_killed (runtime/combat/combat_edge.h), so the 'K' is ignored, with a line that says why.
             Log("drone %u killed on the server reached here as a VeilNet 'K' datagram and is ignored: this build takes a drone kill only "
                 "as nevr_combat_drone_killed, so the drone stays shown until the server is the same build", r.drone);
-        } else if (r.act == ecr::ClientAct::kToken) {
-            LogDebug("%s %08x from the server: token here", What(p.type), p.id);
         }
     }
 }
@@ -2247,17 +2233,10 @@ void PickTacMod(uint64_t sym) {
 }
 
 DWORD WINAPI Tick(LPVOID) {
-    volatile LONG *uses = (volatile LONG *)(g_base + USE_COUNTER_RVA);
-    volatile LONG *point_uses = (volatile LONG *)(g_base + POINT_COUNTER_RVA);
-    volatile LONG *loc_uses = (volatile LONG *)(g_base + LOC_COUNTER_RVA);
-    volatile LONG *oc_uses = (volatile LONG *)(g_base + OC_COUNTER_RVA);
     LONG seen_veils = g_shared->veils, seen_barriers = g_shared->barriers;
     LONG seen_points = g_point->veils;
     LONG seen_locs = g_loc->veils;
     LONG seen_ocs = g_oc->veils;
-    // nEVR port (#2358): the four use counters, in "VPTO" order, as ecr::WatchUses reads them
-    uint32_t seen_use[4] = {static_cast<uint32_t>(*uses), static_cast<uint32_t>(*point_uses), static_cast<uint32_t>(*loc_uses),
-                            static_cast<uint32_t>(*oc_uses)};
     volatile LONG *point_fired = (volatile LONG *)(g_base + POINT_FIRED_RVA);
     LONG seen_fired = *point_fired;
     volatile uint64_t *equip = (volatile uint64_t *)(g_base + EQUIP_RVA);
@@ -2284,24 +2263,8 @@ DWORD WINAPI Tick(LPVOID) {
             FlushCapped();                                   // nEVR port (#2358): the past-cap count, once none came for 10 s
         }
         if (!g_server) {
-            // nEVR port (#2358): ecr::WatchUses: an id, remembered, a token here unless a teleport (shown here already)
-            ecr::Use used[4];
-            AcquireSRWLockExclusive(&g_lock);
-            const int n_used = ecr::WatchUses(g_ec, g_page, seen_use, GetTickCount(), GetCurrentProcessId(), InterruptTime(), used);
-            ReleaseSRWLockExclusive(&g_lock);
-            for (int k = 0; k < n_used; ++k) {
-                const uint8_t type = used[k].type;
-                const uint32_t id = used[k].id;
-                Dest d;
-                bool ok = ServerDest(d);
-                SendToServer(type, id);
-                SendToServer(type, id);                          // once more, against loss
-                if (ok)
-                    Log("%s used here: token here, %08x sent to the server", What(type), id);
-                else
-                    LogWarning("%s used here: token here (%08x not sent: no game server connection seen yet)",
-                        What(type), id);
-            }
+            // nEVR port (ADR 0051 rule 1): a local use is the item-use relay's (its OnFrame watches the four use counters and sends the
+            // request on the broadcaster), not this tick's.
             ULONGLONG now = GetTickCount64();
             if (now >= next_pick) {
                 next_pick = now + 1000;

@@ -25,6 +25,8 @@
 #include "runtime/combat/drone.h"
 #include "combat/drone/drone_follow_targets.h"
 #include "runtime/combat/equip_cell.h"
+#include "runtime/combat/item_use_relay.h"
+#include "combat/item_use/item_use.h"
 #include "combat/overcharge/overcharge.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
 #include "combat/overcharge/heal_marker.h"
@@ -45,6 +47,7 @@
 #include "runtime/combat/unlock_time.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/content/cargo_pin.h"
+#include "runtime/compat/peer_message.h"
 #include "runtime/compat/server_features.h"
 #include "runtime/lifecycle/game_image_guard.h"
 #include "runtime/lifecycle/service_config.h"
@@ -221,10 +224,14 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // The equipment station's grids follow the cell counts VeilNet publishes for the tac mod list (station_cells_rules.h GameCellCounts);
     // with VeilNet off none is published and the station keeps its stock layout.
     if (veil) binding_station_cells::Register();
-    // The translocator fix (bindings/loc_script.cpp, its rules src/combat/loc/loc_script_rules.h) writes the LOC token and counter,
-    // which VeilNet fills (veilnet.cpp). Both sit in the cells region GateWrite checked above, and veil implies cells (veilWanted),
-    // so the fix is installed only where that check passed (#2805).
-    if (veil) loc_script_binding::Register();
+    // The item-use relay (runtime/combat/item_use_relay.h, ADR 0050 rows 1 to 5): the UMBRAL VEIL, POINT, TRANSLOCATOR and OVERCHARGE
+    // tokens travel as typed messages on the game's broadcaster (ADR 0051 rule 1). It rides combat.veil (D16) and the cells gate, since its
+    // use counters and token blocks are in the cells region; it does not need VeilNet, which carries none of the four types.
+    const bool itemUse = item_use_cutover::Start(veilWanted, isServer);
+    // The translocator fix (bindings/loc_script.cpp, its rules src/combat/loc/loc_script_rules.h) takes the LOC token the item-use relay
+    // adds and bumps the counter the relay reads. Both sit in the cells region GateWrite checked above, and the relay is armed only with
+    // cells (veilWanted), so the fix is installed only where that check passed (#2805) and where its network half runs.
+    if (itemUse) loc_script_binding::Register();
     // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
     // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as the translocator fix is.
     if (veil) barrier_copies::Register();
@@ -598,5 +605,72 @@ void OnFrame() {
 }
 
 }  // namespace overcharge_cutover
+
+// ---- the item-use relay: the start (combat.h, item_use_cutover) ------------------------------------------------------------------------
+
+namespace item_use_cutover {
+
+namespace {
+
+// Set by Start; cleared once the edge is released. The game-loop thread is the only reader and writer after Start, which runs at boot
+// before the first frame that reads them.
+bool g_armed = false;
+bool g_server = false;
+// Set once Install has run on the edge's host: the relay exists, and its listeners (the ones the host took) point at it.
+bool g_installed = false;
+
+const char* RoleWord(bool server) { return server ? "server" : "client"; }
+
+}  // namespace
+
+bool Start(bool wanted, bool isServer) {
+  g_armed = wanted;
+  g_server = isServer;
+  if (wanted) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] item_use relay armed role=%s (the UMBRAL VEIL, POINT, TRANSLOCATOR and OVERCHARGE tokens travel as the typed "
+        "item-use messages on the game's broadcaster; the relay installs on the first frame that has the combat edge)",
+        RoleWord(isServer));
+  }
+  return wanted;
+}
+
+void OnFrame() {
+  if (!g_armed) return;
+  nevr_combat::WindowsHost* host = nevr_combat_edge::Host();
+  if (g_installed && host == nullptr) {
+    // The edge was released: its Release removed the combat listeners before the host, so nothing points at the relay any more and it
+    // can go. It is not installed again (the edge creates no host after its Shutdown).
+    nevr_item_use_relay::Shutdown();
+    g_installed = false;
+    g_armed = false;
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] item_use relay released role=%s (the combat edge shut down: no item-use token is sent or taken from now on)",
+        RoleWord(g_server));
+    return;
+  }
+  if (!g_installed) {
+    if (host == nullptr) return;  // the edge has no host yet: asked again next frame
+    nevr_item_use_relay::Inputs inputs;
+    inputs.matchPeers = &nevr_peer_message::MatchPeers;
+    const nevr_combat::HostStatus status = nevr_item_use_relay::Install(*host, g_server, inputs);
+    // Installed whatever the status: a type the host took has its listener pointing at the relay, so the relay stays for the process.
+    // A type the host refused for good is named in the edge's own Warning, and the relay's `item_use relay installed` record counts it.
+    g_installed = true;
+    if (status == nevr_combat::HostStatus::kOk) {
+      Log(EchoVR::LogLevel::Info,
+          "[NEVR.COMBAT] item_use relay wired role=%s status=ok (the five item-use types are bound or waiting for the broadcaster)",
+          RoleWord(g_server));
+    } else {
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] item_use relay wired role=%s status=%s (the host refused at least one item-use type for good: that "
+          "type's tokens do not travel; the types it took still do)",
+          RoleWord(g_server), nevr_combat::item_use::StatusToken(status));
+    }
+  }
+  nevr_item_use_relay::OnFrame();
+}
+
+}  // namespace item_use_cutover
 
 }  // namespace nevr_combat
