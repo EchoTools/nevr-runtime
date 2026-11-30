@@ -36,8 +36,8 @@ The body's slot reads (FACT for the bytes): 0x140d6d350 `CALL [RAX+0x1e0]` (Comp
 **ABI note (FACT at the sites; the bridge is the adapter's).** Every PC member call returning a struct passes RCX=this and RDX=hidden
 return pointer and returns the pointer in RAX, even for the 8-byte SActor and the 4-byte SR15NetUserId. The argument after the return
 pointer is the call's own: at the component-virtual sites it is the handle in R8D (e.g. 0x140d6d340 `44 8b c6` before `CALL
-[RAX+0x1e0]`), while the two UserIdFromNetId calls (0x140d6d4e8 and 0x140d6dae8) pass the net id in R8 (`MOV R8,[RAX+RDX*8+0x8]`),
-which is what the row below says. The body does not call these functions directly: each goes through the binding's adapter, which the
+[RAX+0x1e0]`), while the two UserIdFromNetId sites pass the net id in R8 (`MOV R8,[RAX+RDX*8+0x8]` at the argument setup 0x140d6d4e8 and
+0x140d6dae8; the CALL opcodes are 0x140d6d51f and 0x140d6db12), which is what the row below says. The body does not call these functions directly: each goes through the binding's adapter, which the
 body calls with MinGW's own convention and which calls the PC function with the shape above (an explicit out pointer). So the
 hidden-return convention is the adapter's to supply, and the body's own convention never reaches the game.
 
