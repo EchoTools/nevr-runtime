@@ -677,14 +677,21 @@ static inline uint64_t NetId(const CComponentHandle<CR15NetActorCS>& hactor)
     return netid;
 }
 
-static inline C3Vector AreaCenter(const SR15NetHealBubbleCI& ci)
+static inline CPhBody* BubbleBody(const SR15NetHealBubbleCI& ci)
 {
     CPhTarget target = static_cast<CPhysicsCS*>(ci.hphys.cs)->PrimaryBody(ci.hphys.handle);
-    CPhBody* body = target.ResolveBody();
-    if (body == nullptr)
-        return C3Vector{0.0f, 0.0f, 0.0f};
-    return body->position;
+    return target.ResolveBody();
 }
+
+// The handle's generation is the high 16 bits (SCompactPoolHandle).
+inline constexpr std::uint32_t kHandleGenerationShift = 16;
+
+// The OVERCHARGE link cone's decision at the radius test (combat/overcharge/cone_edge.h), supplied by the PC binding. True keeps
+// the target in the bubble; false puts it outside, where the game's radius test drops it. The binding sends a link or an unlink
+// when the target's sent state changes. DEPARTURE (ADR 0051 rule 5): the body is REVIEW grade, and this call is not part of the
+// reconstruction the grade measures.
+bool ConeAllows(const SR15NetHealBubbleCI& ci, const CTransfQ& owner, CR15NetDamageableCS* target, std::uint32_t targetHandle,
+                const C3Vector& targetPosition);
 
 // Runs AddCurrentShield now on the main thread, otherwise queues it on the game space's deferred method queue.
 static inline void AddCurrentShieldMT(CR15NetDamageableCS* cs, SCompactPoolHandle h, float amount, SR15NetUserId id)
@@ -755,7 +762,9 @@ void CR15NetHealBubbleCS::UpdateActiveHealBubble(SCompactPoolHandle hhealbubble,
     CR15NetGame& net = *m_gamespace->game->NetGameMT();
     SR15NetHealBubbleCI& ci = Get(hhealbubble);
     const SR15NetHealBubbleCD::SProperties& cd = *(const SR15NetHealBubbleCD::SProperties*)((const char*)*m_datatable + (uint64_t)ci.dataidx * sizeof(SR15NetHealBubbleCD::SProperties));
-    C3Vector areacenter = AreaCenter(ci);
+    CPhBody* ownerbody = BubbleBody(ci);
+    C3Vector areacenter = ownerbody != nullptr ? ownerbody->position : C3Vector{0.0f, 0.0f, 0.0f};
+    const CTransfQ ownerframe = ownerbody != nullptr ? ownerbody->Frame() : CTransfQ{};
     SActorGUID bubbleactor(m_gamespace->id, ComponentOwner(hhealbubble));
 
     CComponentHandle<CTeamCS> hteam = FindHandle<CTeamCS>(m_gamespace, bubbleactor, CSymbol64{-1});
@@ -807,7 +816,13 @@ void CR15NetHealBubbleCS::UpdateActiveHealBubble(SCompactPoolHandle hhealbubble,
         C3Vector userpos = usertrans.position;
 
         float distsq = SquaredMag(userpos - areacenter);
-        if (!(distsq >= ci.healradius * ci.healradius)) {
+        bool inbubble = !(distsq >= ci.healradius * ci.healradius);
+        if (inbubble) {
+            const std::uint32_t targetHandle = static_cast<std::uint32_t>(damagablecomp.index) |
+                                               (static_cast<std::uint32_t>(damagablecomp.generation) << kHandleGenerationShift);
+            inbubble = ConeAllows(ci, ownerframe, damagablecs, targetHandle, userpos);
+        }
+        if (inbubble) {
         unsigned int self = Compare(actorguid, bubbleactor) == 0;
         float healamt = ci.healamount;
         if (self)

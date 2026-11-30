@@ -22,6 +22,7 @@
 // `!= 0` is never taken; the test covers the `== 0` side only.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -92,6 +93,8 @@ constexpr std::uint16_t kTargetCount = 3;
 constexpr std::uint16_t kTargetActorBase = 0x40;
 constexpr std::uint16_t kTargetGenBase = 0x50;
 constexpr std::uint16_t kMaxSlots = 8;
+// A non-zero generation on the damageable handle: the packed 32-bit handle the cone is given is index | gen << 16.
+constexpr std::uint16_t kDamageableGen = 3;
 constexpr std::uint8_t kNoBody = 0xff;
 constexpr std::uint16_t kOtherBubbleIndex = 1;
 // A bubble status that is neither 0 nor 1: the body's unique-healing test compares the status with exactly 1.
@@ -208,6 +211,11 @@ std::vector<HandleCall> phys_calls;
 std::vector<HandleCall> xform_calls;
 std::vector<HandleCall> owner_calls;
 int queue_count = 0;
+// The link cone's fake: refuse every target inside the radius, count the calls and keep the owner frame the body passed.
+bool cone_refuse_all = false;
+int cone_calls = 0;
+std::uint32_t cone_last_handle = 0;
+CTransfQ cone_last_owner{};
 
 int ray_result = 0;
 float mod_value = kModValue;
@@ -306,6 +314,10 @@ inline void Reset()
     xform_calls.clear();
     owner_calls.clear();
     queue_count = 0;
+    cone_refuse_all = false;
+    cone_calls = 0;
+    cone_last_handle = 0;
+    cone_last_owner = CTransfQ{};
     ray_result = 0;
     mod_value = kModValue;
     flags_word = kFlagsAuthority;
@@ -523,6 +535,18 @@ void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle hhealbubble,
     fx::targets_set.push_back({false, this, hhealbubble.index, htarget.System(), htarget.Handle().index, C3Vector{}, 0});
 }
 
+bool ConeAllows(const SR15NetHealBubbleCI& ci, const CTransfQ& owner, CR15NetDamageableCS* target, std::uint32_t targetHandle,
+                const C3Vector& targetPosition)
+{
+    (void)ci;
+    (void)target;
+    (void)targetPosition;
+    ++fx::cone_calls;
+    fx::cone_last_handle = targetHandle;
+    fx::cone_last_owner = owner;
+    return !fx::cone_refuse_all;
+}
+
 CR15NetGame* CR15Game::NetGameMT() const noexcept
 {
     return &fx::net;
@@ -720,7 +744,8 @@ inline void Build()
         dam_ci[h].currentshield = kShieldBelowMax;
         tgt_ci[h].count = 0;
         tgt_ci[h].healedthisframe = kNoHealedThisFrame;
-        registry.push_back({std::type_index(typeid(CR15NetDamageableCS)), &space_a, kSpaceA, actor, kAllBitsSet, &dam, SCompactPoolHandle{h, 0}});
+        registry.push_back({std::type_index(typeid(CR15NetDamageableCS)), &space_a, kSpaceA, actor, kAllBitsSet, &dam,
+                            SCompactPoolHandle{h, kDamageableGen}});
         registry.push_back({std::type_index(typeid(CR15NetHealBubbleTargetCS)), &space_a, kSpaceA, actor, kTargetComponent, &tgt_cs, SCompactPoolHandle{h, 0}});
         registry.push_back({std::type_index(typeid(CR15NetPropertyModifiersCS)), &space_a, kSpaceA, actor, kAllBitsSet, &mod_cs, SCompactPoolHandle{h, 0}});
         registry.push_back({std::type_index(typeid(CR15NetActorCS)), &space_a, kSpaceA, actor, kAllBitsSet, &actor_cs, SCompactPoolHandle{h, 0}});
@@ -894,6 +919,29 @@ TEST(HealBubbleActiveUpdate, InsideHealsOutsideStopsInBodyOrder)
     EXPECT_EQ(fx::adds[0].h.index, 1);
     EXPECT_EQ(fx::adds[0].amount, kHealedAmountInside);
     EXPECT_EQ(fx::adds[0].healer.value, static_cast<std::uint32_t>((kUserGen << kGenShift) | kBubbleUserSlot));
+}
+
+// The cone is asked once, for the one target inside the radius, and its refusal puts that target outside: no heal, no
+// SetTargetInsideBubble. The body's own radius test is unchanged for the far targets, which never reach the cone.
+TEST(HealBubbleActiveUpdate, ATargetTheConeRefusesIsOutsideTheBubble)
+{
+    fx::Build();
+    fx::cone_refuse_all = true;
+    RunOnce();
+    EXPECT_EQ(fx::cone_calls, 1);
+    EXPECT_EQ(std::count(fx::order.begin(), fx::order.end(), fx::kInside), 0);
+    EXPECT_TRUE(fx::adds.empty());
+}
+
+TEST(HealBubbleActiveUpdate, TheConeGetsTheOwnersBodyFrame)
+{
+    fx::Build();
+    RunOnce();
+    ASSERT_EQ(fx::cone_calls, 1);
+    EXPECT_EQ(fx::cone_last_handle, static_cast<std::uint32_t>(1) | (static_cast<std::uint32_t>(kDamageableGen) << kGenShift));
+    EXPECT_EQ(fx::cone_last_owner.position.x, fx::bodies[0].position.x);
+    EXPECT_EQ(fx::cone_last_owner.position.y, fx::bodies[0].position.y);
+    EXPECT_EQ(fx::cone_last_owner.rotation.w, fx::bodies[0].rotation.w);
 }
 
 TEST(HealBubbleActiveUpdate, InsideTargetReceivesSetInsideWithSelfZeroAndPosition)

@@ -21,15 +21,78 @@
 // resolution of the image base live in the cutover seam; the Rule 6 text of a refused install is built here (PrologueMismatchWarning)
 // and logged there.
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <type_traits>
 
+#include "combat/overcharge/cone_edge.h"
+
 namespace binding_update_active_heal_bubble {
 
 #include "combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp"
+
+// ---- the OVERCHARGE link cone (combat/overcharge/cone_edge.h): the seam the body's radius test calls --------------------------
+// The decision and its messages are cone_edge.h (kept, tested natively); this file supplies the game's data (the body passes the
+// bubble, the owner's frame and the target) and the two sends. The axis is the shipped +z (the ini's [cone] axis, aim=head): the
+// shipped build sets no aim=gun, so the aim is the owner's head. The client's own use, which gives a link its dr/seconds/rez, is
+// the same ClientUse the heal entry fills (heal_marker.h); the cutover sets it (SetConeRoute). Until then no link marker is sent,
+// which is what LinkMarker answers for a client with no use: the decision still holds the target out of the cone.
+namespace {
+nevr_combat::overcharge::ConeLinks g_cones;
+nevr_combat::overcharge::ClientUse g_no_use{};
+nevr_combat::overcharge::ClientUse* g_client_use = nullptr;
+void (*g_send_link)(const nevr_combat::overcharge::OverchargeLink&) = nullptr;
+void (*g_send_unlink)(const nevr_combat::overcharge::OverchargeUnlink&) = nullptr;
+
+std::uint64_t ConeNowMs() {
+  using Clock = std::chrono::steady_clock;
+  return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
+}
+}  // namespace
+
+// The cutover's seam: the two message sends and this client's use (the heal entry's ClientUse), set before the body installs.
+void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink&),
+                  void (*sendUnlink)(const nevr_combat::overcharge::OverchargeUnlink&),
+                  nevr_combat::overcharge::ClientUse* const clientUse) {
+  g_send_link = sendLink;
+  g_send_unlink = sendUnlink;
+  g_client_use = clientUse;
+}
+
+namespace NRadEngine {
+namespace NRadGame {
+
+// True keeps the target in the bubble; false puts it outside, where the body's radius test drops it. A change of the target's sent
+// state is the one message cone_edge.h names, sent through the cutover's sinks.
+bool ConeAllows(const SR15NetHealBubbleCI& ci, const CTransfQ& owner, CR15NetDamageableCS* target, std::uint32_t targetHandle,
+                const C3Vector& targetPosition) {
+  nevr_combat::overcharge::ConeInput in;
+  in.bubble = reinterpret_cast<std::uintptr_t>(&ci);
+  in.radius = ci.healradius;
+  in.head[0] = owner.position.x;
+  in.head[1] = owner.position.y;
+  in.head[2] = owner.position.z;
+  in.orient[0] = owner.rotation.x;
+  in.orient[1] = owner.rotation.y;
+  in.orient[2] = owner.rotation.z;
+  in.orient[3] = owner.rotation.w;
+  in.target[0] = targetPosition.x;
+  in.target[1] = targetPosition.y;
+  in.target[2] = targetPosition.z;
+  in.dcs = reinterpret_cast<std::uintptr_t>(target);
+  in.index = targetHandle;
+  nevr_combat::overcharge::ClientUse& use = g_client_use != nullptr ? *g_client_use : g_no_use;
+  const nevr_combat::overcharge::ConeStep step = g_cones.Check(in, use, ConeNowMs());
+  if (step.link.has_value() && g_send_link != nullptr) g_send_link(*step.link);
+  if (step.unlink.has_value() && g_send_unlink != nullptr) g_send_unlink(*step.unlink);
+  return step.ok;
+}
+
+}  // namespace NRadGame
+}  // namespace NRadEngine
 
 // ---- the pin: where the function is and the bytes the install checks -----------------------------------------------------------
 // Read from the PC binary (not in the tree): echovr.exe, 35397120 bytes, sha256
