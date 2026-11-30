@@ -2641,8 +2641,8 @@ std::uint64_t LoadoutFilter(int slot, std::uint32_t handle, std::uint64_t item, 
 // The LOADOUTS half of one observed EquipInit call that filled this machine's own player (the pick's observer,
 // runtime/combat/tac_pick.cpp, calls it when the call is this machine's own record): the `g_asked` reset, the
 // `g_classic_applied` reset and the "LOADOUTS: own equipment" line. LOADOUTS is match control, so all three run only
-// where match control does: before the pick's gate, the binding itself was match control's, so a run without it wrote no
-// such line. The pick still records the selection from the same call (tac_pick's PickTacMod, after this returns).
+// where match control does, and nothing here is LOADOUTS's when it is off. The pick records its selection from the same
+// call (tac_pick's PickTacMod, after this returns), so turning the pick's own gate off does not depend on this one.
 void OnLocalEquipInit(uint32_t idx, uint8_t *e) noexcept {
     if (!g_match_control) return;
     g_asked[0] = g_asked[1] = g_asked[2] = 0;
