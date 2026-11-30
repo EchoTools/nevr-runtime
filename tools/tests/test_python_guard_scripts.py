@@ -22,14 +22,22 @@ TOOLS = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
 
 
-IMPORT_LINE = "@docs/standards/logging.md"
-SENTENCE = "The logging standard below is part of this contract"
+IMPORT_LINES = [
+    "@docs/standards/logging.md",
+    "@docs/standards/builds.md",
+    "@docs/standards/game-install.md",
+    "@docs/standards/review-and-landing.md",
+    "@docs/standards/branches.md",
+    "@docs/standards/cpp-mingw.md",
+    "@docs/reference/architecture.md",
+]
+SENTENCE = "The standards below are part of this contract"
 
 
-def agents_text(import_line=IMPORT_LINE, sentence=SENTENCE, before_section=True):
-    head = f"# AGENTS.md\n\n{sentence}:\n\n{import_line}\n\n" if before_section else f"# AGENTS.md\n\n{sentence}:\n\n"
-    tail = "" if before_section else f"## Later\n\n{import_line}\n"
-    return head + "## Skills\n\ntext\n" + tail
+def agents_text(before=IMPORT_LINES, after=(), sentence=SENTENCE):
+    preamble = f"# AGENTS.md\n\n{sentence}:\n\n" + "".join(f"{line}\n\n" for line in before)
+    later = "## Later\n\n" + "".join(f"{line}\n" for line in after) if after else ""
+    return preamble + "## Skills\n\ntext\n" + later
 
 
 class AgentsImportsTest(unittest.TestCase):
@@ -38,28 +46,41 @@ class AgentsImportsTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = pathlib.Path(self._tmp.name)
-        (self.root / "docs" / "standards").mkdir(parents=True)
-        (self.root / "docs" / "standards" / "logging.md").write_text("# logging\n")
+        for line in IMPORT_LINES:
+            target = self.root / line[1:]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("# standard\n")
 
     def errors(self, text):
         (self.root / "AGENTS.md").write_text(text, encoding="utf-8")
         return self.mod.check(self.root)
 
-    def test_the_import_in_the_preamble_with_its_sentence_is_accepted(self):
+    def test_the_imports_in_the_preamble_with_their_sentence_are_accepted(self):
         self.assertEqual(self.errors(agents_text()), [])
 
+    def test_the_checker_names_exactly_the_seven_imports(self):
+        self.assertEqual(self.mod.IMPORTS, IMPORT_LINES)
+        self.assertEqual(self.mod.SENTENCE, SENTENCE)
+
+    def test_each_missing_import_is_refused_by_name(self):
+        for line in IMPORT_LINES:
+            with self.subTest(line=line):
+                errors = self.errors(agents_text(before=[other for other in IMPORT_LINES if other != line]))
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"has no `{line}` line", errors[0])
+
     def test_an_import_after_the_first_section_is_refused(self):
-        errors = self.errors(agents_text(before_section=False))
+        errors = self.errors(agents_text(before=IMPORT_LINES[1:], after=IMPORT_LINES[:1]))
         self.assertEqual(len(errors), 1)
-        self.assertIn("has no `@docs/standards/logging.md` line", errors[0])
+        self.assertIn(f"has no `{IMPORT_LINES[0]}` line", errors[0])
 
     def test_an_indented_import_is_refused(self):
-        errors = self.errors(agents_text(import_line="  " + IMPORT_LINE))
+        errors = self.errors(agents_text(before=["  " + IMPORT_LINES[0]] + IMPORT_LINES[1:]))
         self.assertEqual(len(errors), 1)
         self.assertIn("unindented", errors[0])
 
     def test_an_import_inside_a_code_fence_is_refused(self):
-        errors = self.errors(agents_text(import_line="```\n" + IMPORT_LINE + "\n```"))
+        errors = self.errors(agents_text(before=["```\n" + IMPORT_LINES[0] + "\n```"] + IMPORT_LINES[1:]))
         self.assertEqual(len(errors), 1)
         self.assertIn("outside a code fence", errors[0])
 
@@ -69,7 +90,7 @@ class AgentsImportsTest(unittest.TestCase):
         self.assertIn(SENTENCE, errors[0])
 
     def test_an_import_of_a_missing_file_is_refused(self):
-        (self.root / "docs" / "standards" / "logging.md").unlink()
+        (self.root / IMPORT_LINES[2][1:]).unlink()
         errors = self.errors(agents_text())
         self.assertEqual(len(errors), 1)
         self.assertIn("does not exist", errors[0])

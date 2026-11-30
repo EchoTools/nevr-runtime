@@ -19,9 +19,18 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 
-# (import line, the sentence before it that makes the imported file binding)
+# The sentence before the imports that makes the imported files binding for a reader that does not expand imports.
+SENTENCE = "The standards below are part of this contract"
+
+# The files AGENTS.md imports.
 IMPORTS = [
-    ("@docs/standards/logging.md", "The logging standard below is part of this contract"),
+    "@docs/standards/logging.md",
+    "@docs/standards/builds.md",
+    "@docs/standards/game-install.md",
+    "@docs/standards/review-and-landing.md",
+    "@docs/standards/branches.md",
+    "@docs/standards/cpp-mingw.md",
+    "@docs/reference/architecture.md",
 ]
 
 
@@ -49,12 +58,12 @@ def check(root: pathlib.Path) -> list[str]:
         return [f"cannot read {agents}: {exc}"]
     head = preamble(text)
     errors = []
-    for line, sentence in IMPORTS:
+    if not any(SENTENCE in s for s in head):
+        errors.append(f"AGENTS.md has no \"{SENTENCE}\" before its first `##` section")
+    for line in IMPORTS:
         target = line[1:]
         if line not in head:
             errors.append(f"AGENTS.md has no `{line}` line (unindented, outside a code fence) before its first `##` section")
-        if not any(sentence in s for s in head):
-            errors.append(f"AGENTS.md has no \"{sentence}\" before its first `##` section")
         if not (root / target).is_file():
             errors.append(f"`{line}` names {target}, which does not exist")
     return errors
@@ -69,7 +78,7 @@ def main() -> int:
         print(f"agents-imports: FAIL — {error}", file=sys.stderr)
     if errors:
         return 1
-    print("agents-imports OK: " + ", ".join(line for line, _ in IMPORTS))
+    print("agents-imports OK: " + ", ".join(IMPORTS))
     return 0
 
 
