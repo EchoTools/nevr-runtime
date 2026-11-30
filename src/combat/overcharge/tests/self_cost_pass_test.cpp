@@ -80,7 +80,7 @@ class SelfCostPassFixture : public ::testing::Test {
     g_guardCalls = 0;
     std::memset(object_.data(), 0, object_.size());
     rows_.assign(kRowCount * pin::kRowStride, std::uint8_t{0});
-    table_.assign(2 * oc::kDamageableIndexMask + pin::kHandleStride, std::uint8_t{0});
+    table_.assign(kRowCount * oc::kDamageableIndexMask + pin::kHandleStride, std::uint8_t{0});
     // The user's handle (index kUser) maps to the user's row.
     const std::uint16_t row = static_cast<std::uint16_t>(kUserRow);
     std::memcpy(table_.data() + kUser * pin::kHandleStride, &row, sizeof row);

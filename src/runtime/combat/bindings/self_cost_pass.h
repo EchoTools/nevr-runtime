@@ -6,8 +6,11 @@
 //
 // The damageable system (`this`) is the one the apply path last ran on (binding_apply_damage_pass::g_last_system): the system is one object, and the
 // apply path is where the server sees it (the shooter lookup relies on the same `t_apply.cs == self`). INFERRED: one damageable system exists at a
-// time; a stale pointer after a level change faults inside the guard and ends the cost (SelfCostStep::kFaulted), never the game. No read and no apply
-// is made outside g_guard_run: with no guard or no stock function the step does nothing and reports the fault.
+// time, and it belongs to the match's level. The safeguard against a stale pointer is in combat.cpp, not here: overcharge_cutover::TickSelfCost
+// clears the noted system whenever the net game is not in a match (NetGameInGame), so no tick reads a system from a level that ended. The guard does
+// not make an arbitrary pointer safe: it cannot tell a freed system from a live one, and a system freed between the apply that noted it and a tick's
+// read would be a use after free (debt: the system's lifetime is the game's, and it is not read from the binary). No read and no apply is made
+// outside g_guard_run: with no guard or no stock function the step does nothing and reports the fault (SelfCostStep::kFaulted).
 //
 // The pools: row+0x1c is the first pool, spent first, and row+0x20 the second, whose end is death (process_damage_server_targets.h item 4, read from
 // ProcessDamageServer). HealServer, read separately (echovr.exe 0x140cecc40, revault_disassemble), fills row+0x20 up to stats+0x24 first and spills the
@@ -27,6 +30,10 @@
 namespace binding_self_cost {
 
 namespace oc = nevr_combat::overcharge;
+
+// Cat's Real_Apply zero vectors: float[4], 16-byte aligned (heisthecat31/EchoCombat, plugin/powerboost.cpp at c3ff4b54).
+inline constexpr std::size_t kSelfCostVectorFloats = 4;
+inline constexpr std::size_t kSelfCostVectorAlign = 16;
 
 // One tick's work, run inside the guard.
 struct StepCall {
@@ -50,9 +57,9 @@ inline void RunStep(void* ctx) {
   call->result = oc::SelfCostStep::kApplied;
   const float damage = oc::SelfCostDamage(vitals, oc::kSelfDamagePerTick, oc::kSelfDamageLethal);
   if (damage <= 0.0f) return;
-  // The damage's position and direction are zero vectors (Cat: alignas(16) float pos[4] = {}, dir[4] = {}).
-  alignas(16) float position[4] = {};
-  alignas(16) float direction[4] = {};
+  // The damage's position and direction are zero vectors (Cat: alignas(16) float pos[4] = {}, dir[4] = {}): four floats, 16-byte aligned.
+  alignas(kSelfCostVectorAlign) float position[kSelfCostVectorFloats] = {};
+  alignas(kSelfCostVectorAlign) float direction[kSelfCostVectorFloats] = {};
   binding_process_damage_pass::g_selfCostCall = true;
   binding_apply_damage_pass::g_stock_apply(call->system, call->damageable, damage, oc::kNoShooter,
                                            static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(position)),

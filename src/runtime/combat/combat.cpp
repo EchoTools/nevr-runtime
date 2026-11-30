@@ -413,6 +413,9 @@ bool OwnsDamageable(std::uint64_t /*peer*/, std::uint32_t /*damageable*/) { retu
 // sender's ownership cannot be shown, are each logged once.
 void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
   if (!g_selfCostServer || messages == nullptr) return;
+  if (binding_apply_damage_pass::t_apply.inApply) return;  // this frame runs inside an apply on this thread (the frame driver is the game's
+                                                           // clock call, which game code may make at any point): the next frame ticks the
+                                                           // cost, so the step never applies from inside an apply
   if (!NetGameInGame()) {
     // Out of a match the damageable system is being rebuilt, and the pointer the apply path saw may be freed: forget it. The first hit of the
     // next match notes the new one.

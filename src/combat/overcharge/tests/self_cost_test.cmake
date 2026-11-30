@@ -1,6 +1,6 @@
 # test_self_cost: the self-cost clock (self_cost.h) against the real OverchargeRules. A fragment of the shape src/combat/CMakeLists.txt
-find_package(nlohmann_json CONFIG REQUIRED)
 # includes: it defines its target and appends the name to NEVR_COMBAT_TESTS. The rule includes no platform header, so the host build runs it too.
+find_package(nlohmann_json CONFIG REQUIRED)
 add_executable(test_self_cost "${CMAKE_CURRENT_LIST_DIR}/self_cost_test.cpp")
 set_target_properties(test_self_cost PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_compile_options(test_self_cost PRIVATE -Werror)

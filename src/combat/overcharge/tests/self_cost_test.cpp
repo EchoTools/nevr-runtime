@@ -191,6 +191,13 @@ TEST(SelfCostClock, AFaultedStepStopsTheCost) {
   Frame(clock, rules, kStartMs + oc::kSelfDamageTickMs, r);
   ASSERT_EQ(r.stepped.size(), 1u);
   EXPECT_EQ(clock.Running(), 0u);
+  // The window is still open: the faulted cost does not start over or step again on the frames that follow, until the window is gone.
+  for (std::uint64_t t = 2; t < kLongerSeconds; ++t) Frame(clock, rules, kStartMs + t * oc::kSelfDamageTickMs, r);
+  EXPECT_EQ(r.stepped.size(), 1u) << "no second step for a faulted cost";
+  EXPECT_EQ(r.started.size(), 1u) << "and no second start";
+  EXPECT_EQ(clock.Held(), 1u) << "the slot is held while the window is open";
+  Frame(clock, rules, kStartMs + kLongerSeconds * oc::kMsPerSecond, r);
+  EXPECT_EQ(clock.Held(), 0u) << "and freed with the window";
 }
 
 // The slot is matched by the handle's index: the same user with another generation is the same slot, and no second one is started.
