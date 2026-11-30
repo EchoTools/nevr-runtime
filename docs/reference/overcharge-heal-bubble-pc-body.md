@@ -99,6 +99,27 @@ earlier candidate-name set matched none because it did not include the cache's p
 8-byte prefixes are byte prefixes, not eight bytes of whole instructions (first boundaries 0x140d0b177, 0x1405ee992/996,
 0x1404b4344, 0x1403c4472/476).
 
+### SetTargetInsideBubble's inlined sequence (0x140d6dd82..0x140d6de79)
+
+The body's `SetTargetInsideBubble` call is inlined; the bytes and their decode (read at 0x140d6dd82, 250 bytes; objdump
+-mi386:x86-64) give the sequence the binding's adapter must reproduce:
+
+| Step | Instruction (VA) | Effect |
+|---|---|---|
+| 1 | 0x140d6dd82 `LEA RCX,[RBP+0x390]; CALL 0x1402902e0`; 0x140d6dd94 `LEA RCX,[RBP+0x340]; MOV RDX,RAX; CALL 0x1402902e0` | copies the target handle twice (the copy helper returns the destination; the second copies the first) |
+| 2 | 0x140d6dda8 `CALL 0x140ce13b0` (RCX=this, EDX=bubble handle, R8=copy) | find-or-insert the target in the bubble's list; returns the entry index in RAX, and `-1` skips the rest (`JE 0x140d6de84`) |
+| 3 | 0x140d6ddc6 `MOVZX EDI,WORD[RCX+RDX*4]` (RCX=[this+0xc8]) | the data index from the handle map |
+| 4 | 0x140d6ddd2..0x140d6ddf0: RAX=[RBP+0x4a0] (this), RCX=[RAX], R9=[RCX+0x1d0], R8D=handle, RDX=[RBP+0x2c0], CALL R9 | the bubble's ComponentGUID through the PC vtable slot +0x1d0 |
+| 5 | 0x140d6ddf3/0x140d6de02 `CALL 0x14011c8a0` (RCX=copy) | RefreshCache on the target handle; then the target system at [copy+0x40] and its handle at [copy+0x48] |
+| 6 | 0x140d6de1f `SHL R8,0x5` on `(index + 18*dataIndex)*3` | the record is at `[this+0xf8] + 0x6c0*dataIndex + 0x60*index` |
+| 7 | 0x140d6de28 `MOVSD [R8+R12+0xa8], XMM0`; 0x140d6de32 `MOV [R8+R12+0xb0], R9D`; 0x140d6de39 `MOV [R8+R12+0xb4], EAX` | the position (8 bytes), the self flag (dword; R9D=[RBP-0x28]) and the dword from [RSP+0x30] |
+| 8 | 0x140d6de42..0x140d6de74: copy the 24-byte GUID to [RBP+0x1f0]; R9D=1; R8=&[RBP+0x1f0]; RCX=[R13+0x40]; CALL 0x140d46330 | the target system's entered-bubble setter (system, GUID*, 1) |
+
+The copy helper 0x1402902e0 and the find-or-insert 0x140ce13b0 are game functions; their own ABIs (the first takes the destination in
+RCX and the source in RDX and returns the destination; the second takes this, the bubble handle and the copied handle) are as the call
+sites show. The binding's adapter must reproduce the record write on its own structures (the doc's layout row marks the offsets SAME
+only by INFERENCE).
+
 ## Layouts and arithmetic
 
 The body's data offsets are the Quest reads in its comments; their PC equivalence is **INFERENCE** (the rows above cover the slots,
