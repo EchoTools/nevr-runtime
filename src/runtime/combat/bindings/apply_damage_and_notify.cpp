@@ -14,8 +14,8 @@
 // What ends it: the chunks 0x140CC1110 and 0x140CC1395 are reconstructed or proven (row 7ae), or a live run shows the damage path.
 //
 // Inert: nothing in the tree installs this binding in this step. The gate (CheckInstall) refuses to install while a chunk is open, and
-// the cutover seam that installs the detour is the one that reads it. The stock detour at 0x140CC10B0 in src/runtime/combat/powerboost.cpp
-// stays in place: it is the one owner of that address until the cutover removes it (ADR 0039). Until then every PcFunctions member is
+// the cutover seam that installs the detour is the one that reads it. On a server the apply pass-through, installed by overcharge_cutover::Start,
+// installs a detour at 0x140CC10B0; that pass-through is the one owner of that address (ADR 0039), and this binding is not. Until then every PcFunctions member is
 // null, so each chunk does nothing.
 //
 // This file includes no Windows header (ADR 0050 section 10): the PatchDetour call and the Rule 6 log of an install live in the cutover
@@ -34,8 +34,8 @@ namespace binding_apply_damage_and_notify {
 
 // ---- the pin --------------------------------------------------------------------------------------------------------------------
 // The VA is nevr_combat_overcharge::kApplyDamageAndNotify (process_damage_server_targets.h). The prologue is the 13 bytes that the
-// existing PC check compares before its own detour at this address: APPLY_BYTES, src/runtime/combat/powerboost.cpp:114, compared by
-// Check() (memcmp over all 13 bytes) at powerboost.cpp:2671. The bytes decode as the body's header reads them: movss [rsp+0x18],xmm2;
+// former PC check compared (APPLY_BYTES, in the former powerboost.cpp; that check is not installed now), through Check() (memcmp over
+// all 13 bytes). The bytes decode as the body's own prologue reads them: movss [rsp+0x18],xmm2;
 // mov [rsp+0x10],edx; push rbx; push rbp; push rsi.
 // The bytes are the targets header's (kApplyDamageAndNotifyPrologue, one copy for the binding and the apply pass-through).
 inline constexpr std::size_t kPrologueBytes = nevr_combat_overcharge::kApplyPrologueBytes;

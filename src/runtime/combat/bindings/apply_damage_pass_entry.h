@@ -38,13 +38,13 @@ struct ApplyContext {
 // The stock function, null until the install publishes it.
 inline StockApplyFn g_stock_apply = nullptr;
 
-// The thread's context. Cat's thread_local set (powerboost.cpp:177 to :181).
+// The thread's context. Cat's thread_local set, as ported at c3ff4b54 (plugin/powerboost.cpp, Hooked_Apply).
 inline thread_local ApplyContext t_apply{};
 
 inline constexpr const char* kApplyHookName = "ApplyDamageAndNotify pass-through";
 
 // The entry the install attaches. It records the context for the stock call and restores the previous one after it, so a nested apply
-// leaves its outer hit's context as it was (Cat's outer flag and saved values, powerboost.cpp Hooked_Apply).
+// leaves its outer hit's context as it was (Cat's outer flag and saved values, plugin/powerboost.cpp Hooked_Apply at c3ff4b54).
 inline void ApplyDamageAndNotifyPassThroughEntry(void* cs, std::uint64_t handle, float damage, std::uint64_t shooter, std::uint64_t a5,
                                                  std::uint64_t a6, std::uint64_t a7, std::uint64_t a8, std::uint64_t a9,
                                                  std::uint64_t a10) {

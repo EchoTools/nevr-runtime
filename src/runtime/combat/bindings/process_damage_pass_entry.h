@@ -37,7 +37,7 @@ inline NowMsFn g_now_ms = nullptr;
 // True while the call is OVERCHARGE's own self-cost tick (Cat's t_self_damage). The self-cost binding sets it around its call.
 inline thread_local bool g_selfCostCall = false;
 
-// The handle's index is its low 16 bits (Cat's `& 0xffff`, powerboost.cpp Hooked_Damage).
+// The handle's index is its low 16 bits (Cat's `& 0xffff` in Hooked_Damage, plugin/powerboost.cpp at c3ff4b54).
 inline constexpr std::uint32_t kHandleIndexMask = 0xffffu;
 
 // The name the install's hook is recorded under (HookGuard) and reported by.

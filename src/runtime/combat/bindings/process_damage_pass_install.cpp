@@ -75,7 +75,7 @@ using RawFindHandleFn = std::uint32_t* (*)(void* self, void* out, void* key);
 RawShooterSlotFn g_rawShooterSlot = nullptr;
 RawSlotActorFn g_rawSlotActor = nullptr;
 
-// The record a slot actor copies is 16 bytes; the buffers are 64, as Cat's (powerboost.cpp SlotDamageable) for the same calls.
+// The record a slot actor copies is 16 bytes; the buffers are 64, as Cat's SlotDamageable does at c3ff4b54 (plugin/powerboost.cpp) for the same calls.
 constexpr std::size_t kLookupBufferBytes = 64;
 constexpr std::size_t kActorOffsetInRecord = 8;  // the upper 8 bytes of the record are the actor id (Cat's *(r + 8))
 constexpr std::size_t kFindVtableSlotBytes = sizeof(void*);

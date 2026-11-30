@@ -177,7 +177,7 @@ StockHealFn g_stock_heal = nullptr;
 
 // The pass-through detour the install attaches (option B): a marker is routed and never reaches the stock function; every other amount
 // goes to g_stock_heal with its arguments unchanged, so the stock HealServer runs for everything that is not POWER BOOST's. This is
-// EchoCombat's Hooked_Heal (plugin/powerboost.cpp), which routes the markers before Real_Heal.
+// EchoCombat's Hooked_Heal (plugin/powerboost.cpp at c3ff4b54), which routes the markers before Real_Heal.
 void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
   if (RouteMarker(self, id, amount)) return;
   g_stock_heal(self, id, amount, a4, a5);
