@@ -47,6 +47,8 @@ namespace {
 // lower, and those two are NOT checked on PC: the install reads them before SetPcVirtuals(true). The binding reaches the object's PC slot
 // itself; the flag is the install's, so a test or an uninstalled binding keeps the neutral stand-ins and never indirects through a
 // reconstructed object's vtable.
+// The net game's offset in CR15Game on PC (0x140113a90: MOV RAX,[RCX+0x8518]; RET).
+constexpr std::size_t kPcNetGameOffset = 0x8518;
 constexpr std::size_t kPcSlotBytes = sizeof(void*);
 constexpr std::size_t kPcIsComponentValidSlot = 0x1c8 / kPcSlotBytes;
 constexpr std::size_t kPcComponentOwnerSlot = 0x1e0 / kPcSlotBytes;
@@ -158,11 +160,16 @@ inline constexpr const char* kHookName = "CR15NetHealBubbleCS::UpdateActiveHealB
 // ---- the stand-ins the body links against ---------------------------------------------------------------------------------------
 // None of these is read from the PC binary: each says what it does in place of the game's function.
 
-// The Quest values of the two event names the body sends (DAT_02cb19da, DAT_02cb1a03); the PC values were not read. Zero until then.
+// The two event names the body sends, with the PC values (docs/reference/overcharge-heal-bubble-pc-body.md: the healed event
+// 0x9fe9183334399f50 at 0x1416d9ee8, the stopped-healing event 0xcbc52c1745f0d32a at 0x1416d9f18). Symbol() reads the aligned qword.
 constexpr std::size_t kDataBlockBytes = 8;
 constexpr std::size_t kDataAlign = 8;
-alignas(kDataAlign) extern constexpr char DAT_02cb19da[kDataBlockBytes] = {};
-alignas(kDataAlign) extern constexpr char DAT_02cb1a03[kDataBlockBytes] = {};
+alignas(kDataAlign) extern constexpr char DAT_02cb19da[kDataBlockBytes] = {
+    static_cast<char>(0x50), static_cast<char>(0x9f), static_cast<char>(0x39), static_cast<char>(0x34),
+    static_cast<char>(0x33), static_cast<char>(0x18), static_cast<char>(0xe9), static_cast<char>(0x9f)};
+alignas(kDataAlign) extern constexpr char DAT_02cb1a03[kDataBlockBytes] = {
+    static_cast<char>(0x2a), static_cast<char>(0xd3), static_cast<char>(0xf0), static_cast<char>(0x45),
+    static_cast<char>(0x17), static_cast<char>(0x2c), static_cast<char>(0xc5), static_cast<char>(0xcb)};
 // The merged statics (balance lock, table, settings key, occlusion flag names): zero, so the balance lookup reaches Json() and every
 // flag reads its default of false. Their PC addresses were not read.
 SHealBubbleStatics DAT_038af764;
@@ -250,7 +257,8 @@ const uint64_t kR14CombatHealBubbleStackingEnable = 0;
 namespace NRadGame {
 
 const SR15NetUserId SR15NetUserId::kInvalid = {kInvalidUserIdValue};
-const CSymbol64 CR15NetPropertyModifiersCS::kHealModifier{0};
+// "Heal Mod", the PC value (docs/reference/overcharge-heal-bubble-pc-body.md: static 0x1420d39d8 = 0x3ee8951b69f28b62).
+const CSymbol64 CR15NetPropertyModifiersCS::kHealModifier{0x3ee8951b69f28b62};
 
 SR15NetUserId CR15NetGame::UserIdFromNetId(unsigned long long) noexcept { return SR15NetUserId::kInvalid; }
 float CR15NetPropertyModifiersCS::Value(SCompactPoolHandle, CSymbol64, float def) noexcept { return def; }
@@ -269,10 +277,9 @@ void CR15NetHealBubbleCS::SetTargetInsideBubble(SCompactPoolHandle, CComponentHa
                                                 unsigned int) noexcept {}
 void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>) noexcept {}
 
-// The net game is a zeroed stand-in (a game object is large; this one lives in bss and is never written).
+// PC's accessor is a load from the game at +0x8518 (docs/reference/overcharge-heal-bubble-pc-body.md: 0x140113a90 is MOV RAX,[RCX+0x8518]).
 CR15NetGame* CR15Game::NetGameMT() const noexcept {
-  static CR15NetGame standin{};
-  return &standin;
+  return *reinterpret_cast<CR15NetGame* const*>(reinterpret_cast<const char*>(this) + kPcNetGameOffset);
 }
 
 }  // namespace NRadGame
@@ -329,7 +336,7 @@ struct UnestablishedCallee {
 inline constexpr std::size_t kUnestablishedCalleeCount = 11;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
-     "IsComponentValid is slot 0x1c8 on PC (FACT, heal_bubble_update_targets.h); the adapter uses 0x1e0/0x1e8 for the other two (the Quest numbering eight bytes lower, fire_bullet_local.cpp) and the install must read those two on PC before SetPcVirtuals."},
+     "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md, nr-four's re-read). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
     {"CncaGameSpace::GameSpaceMT, StaticRaycastOccluded and SendEventGlobal",
      "StaticRaycastOccluded is PC 0x1405139d0 and SendEventGlobal PC 0x1405100a0 by the body's header and the process-damage binding; their ABIs at this body's call sites, and GameSpaceMT's address, were not read."},
     {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId", "their PC addresses and ABIs were not read for this body."},

@@ -41,6 +41,11 @@ constexpr std::size_t kFakePcOwnerSlot = 0x1e0 / sizeof(void*);
 constexpr std::size_t kFakePcOwnerGuidSlot = 0x1e8 / sizeof(void*);
 constexpr std::uint32_t kFakePackedHandle = 3;
 constexpr int kFakeValidAnswer = 7;
+// The PC data facts the binding now carries (docs/reference/overcharge-heal-bubble-pc-body.md).
+constexpr std::uint64_t kPcHealModifier = 0x3ee8951b69f28b62;
+constexpr std::uint64_t kPcHealedEvent = 0x9fe9183334399f50;
+constexpr std::uint64_t kPcStoppedHealingEvent = 0xcbc52c1745f0d32a;
+constexpr std::size_t kPcNetGameOffset = 0x8518;
 constexpr std::uint16_t kFakeOwnerIndex = 0x11;
 constexpr std::uint16_t kFakeOwnerGuidIndex = 0x12;
 constexpr int kRefusedExit = 0;  // the guard returned; the child saw no call
@@ -263,6 +268,22 @@ TEST_F(BindingTest, TheComponentVirtualsReachThePcSlotsNotTheQuestSlots) {
   buahb::SetPcVirtuals(false);
   EXPECT_EQ(fake.IsComponentValid(handle), 0);
   EXPECT_EQ(fake.ComponentOwner(handle).index, 0);
+}
+
+// The data facts the binding carries from the tracked PC reads: the "Heal Mod" symbol, the two event names the body sends, and the
+// net game's load offset. Each is a constant or a load with no game call, so the test reads them back directly.
+TEST_F(BindingTest, ThePcDataFactsAreTheTrackedOnes) {
+  EXPECT_EQ(nrg::CR15NetPropertyModifiersCS::kHealModifier.value, static_cast<std::int64_t>(kPcHealModifier));
+  std::uint64_t healed = 0;
+  std::uint64_t stopped = 0;
+  std::memcpy(&healed, buahb::DAT_02cb19da, sizeof healed);
+  std::memcpy(&stopped, buahb::DAT_02cb1a03, sizeof stopped);
+  EXPECT_EQ(healed, kPcHealedEvent);
+  EXPECT_EQ(stopped, kPcStoppedHealingEvent);
+  alignas(8) std::array<char, kPcNetGameOffset + sizeof(void*)> game{};
+  auto* const want = reinterpret_cast<nrg::CR15NetGame*>(game.data());
+  *reinterpret_cast<nrg::CR15NetGame**>(game.data() + kPcNetGameOffset) = want;
+  EXPECT_EQ(reinterpret_cast<const nrg::CR15Game*>(game.data())->NetGameMT(), want);
 }
 
 // The body with no PC function set, in a child process: with the null guard in place the stand-in returns an empty table and the
