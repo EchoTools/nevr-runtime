@@ -565,19 +565,22 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   const bool damage = binding_process_damage_pass::InstallProcessDamageServer(imageBase);
   binding_heal_server::SetMarkerInput(damage);
   const bool heal = binding_heal_server_install::InstallHealServer(imageBase);
-  // The damageable subsystem's other binding: its gate refuses while update_active_heal_bubble.cpp lists its entries, and the call is
-  // the seam's one entry point (it logs the refusal; it writes nothing until the gate passes).
-  binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
+  // The damageable subsystem's other binding: the game's heal bubble update is replaced by the reconstructed body, whose radius test calls
+  // the OVERCHARGE link cone. It installs whenever the OVERCHARGE group starts, on either role; a refusal (prologue, the stacking switch's
+  // word, the attach) logs its reason and leaves the stock update running.
+  const bool cone = binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input)",
-        OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only");
+        "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input)",
+        OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only",
+        OnOff(cone));
   } else {
     Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
+        "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s cone=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
         "stock function and ordinary heals run the %s function)",
-        OnOff(isServer), OnOff(heal), OnOff(damage), heal && binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
+        OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(cone),
+        heal && binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
   }
   return g_wanted;
 }
@@ -587,6 +590,15 @@ void OnFrame() {
   // still on, and the count of the last declines is still owed its line. EchoCombat flushed from the heal bubble update, which runs every frame
   // on both roles; this tick does the same on the game's frame without a hook on that function.
   if (g_declinedSinks) binding_heal_server::FlushDeclinedMarkers();
+  // The heals the body queued on the game's deferred method queue and the queue stand-in dropped (the binding's debt row): a rise is the
+  // live sighting that decides the debt's end condition.
+  const std::uint64_t queuedDrops = binding_update_active_heal_bubble::TakeDeferredDrops();
+  if (queuedDrops != 0) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] heal queued off the main thread dropped count=%llu (the body reached the game's deferred-queue path, whose PC layout "
+        "is not wired; the heal was lost)",
+        static_cast<unsigned long long>(queuedDrops));
+  }
   if (!g_wanted) return;
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
   if (g_wired && messages == nullptr) {

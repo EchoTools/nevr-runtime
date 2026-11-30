@@ -5,23 +5,44 @@
 //     masked 0.7077).
 //   Rule departed from: ADR 0038 and ADR 0050 section 10: a hot path is fully reconstructed, and a reconstruction is proven before it
 //     is kept.
-//   Why: B008 row 7z. UpdateActiveHealBubble is a hot path (1110 instructions); OVERCHARGE needs its radius test, which today is the
-//     byte patch at PC RVA 0xd6dcc6 inside it, and the full reconstruction is the way off that patch. The reconstruction is the only
-//     one the loop has, at REVIEW grade, until its checker proves it.
+//   Why: B008 row 7z. UpdateActiveHealBubble is a hot path (1110 instructions); OVERCHARGE needs its radius test, which a code cave at PC
+//     RVA 0xd6dcc6 inside it served before this reconstruction (the body's header records the cave, and no code in this tree writes it),
+//     and the full reconstruction is the way off that patch. The reconstruction is the only one the loop has, at REVIEW grade, until its
+//     checker proves it.
 //   Owner: nevr-pm.
 //   What ends it: checker #518 holds R4 ACCEPT (B008 7z, v6.21.0).
+//   Debt: a heal the body queues on the game space's deferred method queue is dropped. The body's queue is the Quest layout's (at +0x170
+//     of the game space); the PC game space keeps its own queue at +0x338/+0x358 with its registration at +0x180, and the queue's Add
+//     (0x140198b20) record layout is not read (the drone disable-component binding's gate names the same open item). The binding's
+//     QueueFunctor stand-in answers a static functor and counts the drop, which the cutover logs (TakeDeferredDrops). The branch is taken
+//     only when the game space's main-thread word (+0x368) is 0, and that word's value at this call is not established.
+//   Rule departed from: ADR 0038 and ADR 0050 section 10: the replacement does what the game's function does.
+//   Why: the queue's PC ABI is not read, and whether the branch is reachable needs a live run, which no recorded run has taken.
+//   Owner: nevr-pm.
+//   What ends it: the queue's Add ABI is read and QueueFunctor queues through it, or a live run shows the branch is never taken; then the
+//     drops line and its counter go.
+//   Debt: the ADR 0038 calls-per-frame measurement of 0x140d6d1d0 is not taken. The replacement installs under ADR 0051 rule 3 as the one
+//     full replacement; ADR 0038 decision 4's measured cost of it is owed.
+//   Rule departed from: ADR 0038 decision 4.
+//   Why: the measurement needs a live game run, which no run recorded in this tree has taken.
+//   Owner: nevr-pm.
+//   What ends it: a live run's measurement (a 60 s window, calls per frame) recorded in docs/reference/overcharge-heal-bubble-pc-body.md,
+//     within decision 3's thresholds. The row's scope also covers the install's Windows-only lines (the once-per-process latch, the
+//     unresolved refusal, the live stacking-switch read and the refusal texts): no native test compiles heal_server_install.cpp, so the
+//     build compiles them and that same live run's install line (`heal bubble update replaced`) is what shows them running.
 //
 // The body is src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp, kept byte for byte except at the cone seam this
 // file supplies (ConeAllows, a departure written as debt under ADR 0051 rule 5 in that commit). This file includes it inside
 // a namespace of its own and defines what the body needs from the PC build: the out-of-line functions it calls and the data it reads
-// by address. Every one of them is a stand-in that does nothing or answers neutrally: no PC ABI of a callee was read for this seam, and
-// the table kUnestablishedCallees names each open item. The install gate (CheckInstall) refuses while the table is not empty.
+// by address, each from the reads in docs/reference/overcharge-heal-bubble-pc-body.md. The install gate (CheckInstall) passes: no entry
+// is open (the table it listed is closed). The install (heal_server_install.cpp) resolves the pinned VA, checks the live prologue and the
+// stacking switch's word, attaches the detour and turns the component-virtual adapter on (SetPcVirtuals). No byte patch at 0xd6dcc6
+// exists in this tree: that RVA is the cave the body's header records, kept here as a PC fact.
 //
-// Inert: nothing in the tree installs this binding, and the byte patch at 0xd6dcc6 stays. The cutover seam that installs the detour
-// is the one that closes the table. This file includes no Windows header (ADR 0050 section 10), so the PatchDetour call and the
-// resolution of the image base live in the cutover seam; the Rule 6 text of a refused install is built here (PrologueMismatchWarning)
-// and logged there.
+// This file includes no Windows header (ADR 0050 section 10), so the PatchDetour call and the resolution of the image base live in the
+// install; the Rule 6 text of a refused install is built here (PrologueMismatchWarning) and logged there.
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -87,6 +108,10 @@ std::uint64_t ConeNowMs() {
   using Clock = std::chrono::steady_clock;
   return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
 }
+
+// The heals the body queued on the game space's deferred method queue and the queue stand-in dropped (the debt row at the top). Atomic: the
+// body runs on whatever thread the game calls it on, and the cutover reads and clears it on the game loop.
+std::atomic<std::uint64_t> g_deferred_drops{0};
 }  // namespace
 
 // The install's seam for the component virtuals: on only when the body's gate has passed and the objects are the game's. Off, the neutrals
@@ -151,8 +176,12 @@ inline constexpr std::uint64_t kImageBase = 0x140000000;
 inline constexpr std::uint64_t kUpdateActiveHealBubbleRva = 0xd6d1d0;
 inline constexpr std::uint64_t kUpdateActiveHealBubbleVa = kImageBase + kUpdateActiveHealBubbleRva;
 inline constexpr std::uint32_t kUpdateActiveHealBubbleSize = 5251;
-// The radius test the byte patch replaces today (a code cave at RVA 0xd6dcc6, inside the function). It stays until the cutover.
+// The code cave at RVA 0xd6dcc6, inside the function, that the radius test served through before this reconstruction (the body's header
+// records it; no code in this tree writes it).
 inline constexpr std::uint64_t kRadiusTestCaveRva = 0xd6dcc6;
+// The stacking switch the body reads as 0 (docs/reference/overcharge-heal-bubble-pc-body.md: 0x1416cbda0, file value 0; a runtime write
+// is not established). The install reads this word and refuses the body when it is not the file's value.
+inline constexpr std::uint64_t kStackingSwitchVa = 0x1416cbda0;
 inline constexpr std::size_t kPrologueBytes = 16;
 using Prologue = std::array<std::uint8_t, kPrologueBytes>;
 inline constexpr Prologue kPrologue = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x48, 0x89, 0x48, 0x08, 0x55, 0x56, 0x57, 0x41, 0x54};
@@ -232,6 +261,95 @@ struct PcFunctions {
   void (*refresh_cache)(const void* handle);
 };
 inline PcFunctions g_pc{};
+
+// ---- the PC callees' pins --------------------------------------------------------------------------------------------------------
+// Each function the body calls, its VA and the first 16 bytes at that address (read with ReVault's read_memory against echovr.exe,
+// project echovr; docs/reference/overcharge-heal-bubble-pc-body.md carries the same VAs and shapes). The install resolves each and
+// compares the live bytes with the pin before it keeps the address (ResolvePcCallees): a build whose bytes differ leaves the body off
+// rather than calling an address whose content it has not seen. Two pins are equal byte for byte (Find<CR15NetActorCS> and
+// Find<CR15NetPropertyModifiersCS>), so a prefix identifies a function's entry, not which of two twins it is; the VA is the identity.
+inline constexpr std::size_t kCalleePrologueBytes = 16;
+struct PcCalleePin {
+  const char* name;
+  std::uint64_t va;
+  std::array<std::uint8_t, kCalleePrologueBytes> prologue;
+  void (*set)(PcFunctions& functions, void* address);
+};
+
+inline void SetFindTeam(PcFunctions& f, void* p) { f.find_team = reinterpret_cast<decltype(f.find_team)>(p); }
+inline void SetFindActor(PcFunctions& f, void* p) { f.find_actor = reinterpret_cast<decltype(f.find_actor)>(p); }
+inline void SetFindDamageable(PcFunctions& f, void* p) { f.find_damageable = reinterpret_cast<decltype(f.find_damageable)>(p); }
+inline void SetFindTarget(PcFunctions& f, void* p) { f.find_target = reinterpret_cast<decltype(f.find_target)>(p); }
+inline void SetFindModifiers(PcFunctions& f, void* p) { f.find_modifiers = reinterpret_cast<decltype(f.find_modifiers)>(p); }
+inline void SetFindBubble(PcFunctions& f, void* p) { f.find_bubble = reinterpret_cast<decltype(f.find_bubble)>(p); }
+inline void SetRefreshCache(PcFunctions& f, void* p) { f.refresh_cache = reinterpret_cast<decltype(f.refresh_cache)>(p); }
+inline void SetFindAllTargetsOfTeam(PcFunctions& f, void* p) {
+  f.find_all_targets_of_team = reinterpret_cast<decltype(f.find_all_targets_of_team)>(p);
+}
+inline void SetGamespaceMt(PcFunctions& f, void* p) { f.gamespace_mt = reinterpret_cast<decltype(f.gamespace_mt)>(p); }
+inline void SetStaticRaycastOccluded(PcFunctions& f, void* p) {
+  f.static_raycast_occluded = reinterpret_cast<decltype(f.static_raycast_occluded)>(p);
+}
+inline void SetSendEventGlobal(PcFunctions& f, void* p) { f.send_event_global = reinterpret_cast<decltype(f.send_event_global)>(p); }
+inline void SetUserIdFromNetId(PcFunctions& f, void* p) { f.user_id_from_net_id = reinterpret_cast<decltype(f.user_id_from_net_id)>(p); }
+inline void SetPrimaryBody(PcFunctions& f, void* p) { f.primary_body = reinterpret_cast<decltype(f.primary_body)>(p); }
+inline void SetResolveBody(PcFunctions& f, void* p) { f.resolve_body = reinterpret_cast<decltype(f.resolve_body)>(p); }
+inline void SetLocalToWorld(PcFunctions& f, void* p) { f.local_to_world = reinterpret_cast<decltype(f.local_to_world)>(p); }
+inline void SetValue(PcFunctions& f, void* p) { f.value = reinterpret_cast<decltype(f.value)>(p); }
+inline void SetAddCurrentShield(PcFunctions& f, void* p) {
+  f.add_current_shield = reinterpret_cast<decltype(f.add_current_shield)>(p);
+}
+inline void SetSetTargetOutsideBubble(PcFunctions& f, void* p) {
+  f.set_target_outside_bubble = reinterpret_cast<decltype(f.set_target_outside_bubble)>(p);
+}
+inline void SetBalanceBoolean(PcFunctions& f, void* p) { f.balance_boolean = reinterpret_cast<decltype(f.balance_boolean)>(p); }
+inline void SetFindTargetEntry(PcFunctions& f, void* p) { f.find_target_entry = reinterpret_cast<decltype(f.find_target_entry)>(p); }
+inline void SetSetInsideBubble(PcFunctions& f, void* p) { f.set_inside_bubble = reinterpret_cast<decltype(f.set_inside_bubble)>(p); }
+
+inline constexpr std::size_t kPcCalleeCount = 21;
+inline constexpr std::array<PcCalleePin, kPcCalleeCount> kPcCallees = {{
+    {"CComponentHandle<CTeamCS>::Find", 0x14016a830, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x20, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x48}, &SetFindTeam},
+    {"CComponentHandle<CR15NetActorCS>::Find", 0x140cdd760, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57}, &SetFindActor},
+    {"CComponentHandle<CR15NetDamageableCS>::Find", 0x140cdd810, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x20, 0x49}, &SetFindDamageable},
+    {"CComponentHandle<CR15NetHealBubbleTargetCS>::Find", 0x140ce0090, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x20, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x48}, &SetFindTarget},
+    {"CComponentHandle<CR15NetPropertyModifiersCS>::Find", 0x140cdd940, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57}, &SetFindModifiers},
+    {"CComponentHandle<CR15NetHealBubbleCS>::Find", 0x140c8e290, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48}, &SetFindBubble},
+    {"CComponentHandle::RefreshCache", 0x14011c8a0, {0x4c, 0x8b, 0xdc, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x58, 0x48}, &SetRefreshCache},
+    {"CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam", 0x140cde8d0, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57}, &SetFindAllTargetsOfTeam},
+    {"CncaGameSpace::GameSpaceMT", 0x1404f3700, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x79, 0x08, 0x48, 0x8b}, &SetGamespaceMt},
+    {"CncaGameSpace::StaticRaycastOccluded", 0x1405139d0, {0x48, 0x8b, 0x49, 0x08, 0x48, 0x8b, 0x01, 0x48, 0xff, 0xa0, 0x70, 0x02, 0x00, 0x00, 0xcc, 0xcc}, &SetStaticRaycastOccluded},
+    {"CncaGameSpace::SendEventGlobal", 0x1405100a0, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x4c, 0x89, 0x4c, 0x24, 0x20, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x55}, &SetSendEventGlobal},
+    {"CR15NetGame::UserIdFromNetId", 0x1401c9520, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x40, 0x49, 0x8b, 0xc0, 0x48, 0x8b, 0xfa}, &SetUserIdFromNetId},
+    {"CPhysicsCS::PrimaryBody", 0x14044cc40, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x81, 0xc8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xda}, &SetPrimaryBody},
+    {"CPhTarget::ResolveBody", 0x140638830, {0x44, 0x8b, 0x49, 0x08, 0x41, 0x83, 0xf9, 0xff, 0x74, 0x3f, 0x8b, 0x41, 0x0c, 0x4c, 0x69, 0xc0}, &SetResolveBody},
+    {"CTransformCS::ComputeLocalToWorldTransfQ", 0x1403c4470, {0x40, 0x53, 0x48, 0x83, 0xec, 0x50, 0x48, 0x8b, 0x81, 0xc8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xda}, &SetLocalToWorld},
+    {"CR15NetPropertyModifiersCS::Value", 0x140d8ab80, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x40, 0x0f}, &SetValue},
+    {"CR15NetDamageableCS::AddCurrentShield", 0x140ca6b90, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x70}, &SetAddCurrentShield},
+    {"CR15NetHealBubbleCS::SetTargetOutsideBubble", 0x140d49080, {0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x48, 0x8d, 0x6c}, &SetSetTargetOutsideBubble},
+    {"Balance Boolean", 0x140ce4350, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x41, 0x8b, 0xf8, 0x48, 0x8b, 0xda}, &SetBalanceBoolean},
+    {"find-or-insert the bubble's target entry", 0x140ce13b0, {0x40, 0x55, 0x56, 0x41, 0x54, 0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x81}, &SetFindTargetEntry},
+    {"the target's inside-bubble setter", 0x140d46330, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x44, 0x89, 0x4c, 0x24, 0x20, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x55}, &SetSetInsideBubble},
+}};
+
+// The install's resolution of the callee table: resolve(va) answers the live address or nullptr, matches(at, expected, count) compares the
+// live bytes with the pin. Every callee must resolve and match; the table is filled only when all do (a partial fill would call some
+// function through an address whose bytes were never seen). False means nothing was set, and the out parameters name the first that failed.
+bool ResolvePcCallees(void* (*resolve)(std::uint64_t va), bool (*matches)(const void*, const std::uint8_t*, std::size_t),
+                      const char** failedCallee, std::uint64_t* failedVa) {
+  if (resolve == nullptr || matches == nullptr) return false;
+  PcFunctions next{};
+  for (const PcCalleePin& pin : kPcCallees) {
+    void* const at = resolve(pin.va);
+    if (at == nullptr || !matches(at, pin.prologue.data(), pin.prologue.size())) {
+      if (failedCallee != nullptr) *failedCallee = pin.name;
+      if (failedVa != nullptr) *failedVa = pin.va;
+      return false;
+    }
+    pin.set(next, at);
+  }
+  g_pc = next;
+  return true;
+}
 
 // What a team lookup answers in the stand-in: a team record whose flags name team 1 (flag bit 2), so the body's team id is 1.
 inline constexpr std::uint32_t kStandinTeamFlags = 2;
@@ -328,7 +446,8 @@ CJson* CJsonConfigCS::Json(CSymbol64 symbol) noexcept {
   return &sentinel;
 }
 
-// Not established: the PC address of the stacking switch was not read; it is off.
+// The stacking switch's value in the PE file (docs/reference/overcharge-heal-bubble-pc-body.md: 0x1416cbda0; a runtime write is not
+// established, and the install reads the live word before it enables the body).
 const uint64_t kR14CombatHealBubbleStackingEnable = 0;
 
 namespace NRadGame {
@@ -462,8 +581,12 @@ void CComponentHandle<T>::RefreshCache() const noexcept {
   if (g_pc.refresh_cache != nullptr) g_pc.refresh_cache(this);
 }
 
+// The game's deferred queue has no PC entry here: the body's queue object is the Quest layout's, the PC queue's Add (0x140198b20) layout
+// is not read, and the queue is never touched. The stand-in answers a static functor, so the body's queued heal is written to the static
+// and dropped; the counter is the debt row's observable, and the cutover logs a rise.
 template <class F>
 F* CDeferredMethodQueue::QueueFunctor(void (*)(CDeferredMethodQueue&, char*)) noexcept {
+  g_deferred_drops.fetch_add(1, std::memory_order_relaxed);
   static F standin{};
   return &standin;
 }
@@ -474,19 +597,12 @@ void CDeferredMethodQueue::SFunctor3<R, C, A, B, D>::InvokeMethod(CDeferredMetho
 
 // ---- the install gate ------------------------------------------------------------------------------------------------------------
 
-// The callees and data the body needs on PC whose address, ABI, slot or value has not been read. The gate refuses while any is listed.
-struct UnestablishedCallee {
-  const char* what;
-  const char* reason;
-};
-inline constexpr std::size_t kUnestablishedCalleeCount = 3;
-inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
-    {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
-     "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
-    {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
-     "the two event names are supplied (the PC qwords), kR14CombatHealBubbleStackingEnable is 0 by the PE file, and kInvalid is 0xffffffff; the deferred queue's PC layout and the statics' runtime values are the doc's unread items."},
-    {"calls per frame (ADR 0038 measurement)", "not measured: a hot path by the debt row; owed to the cutover seam."},
-}};
+// The gate's open-entry count, and what closed the three it listed: (1) the component virtuals, whose PC slots and functions are read
+// (docs/reference/overcharge-heal-bubble-pc-body.md) and which the adapter reaches behind SetPcVirtuals, which the install turns on; (2) the
+// callees and data, whose addresses, shapes and values are read (the same doc) except the deferred queue, which is the debt row at the top
+// and not a datum the install needs; (3) the calls per frame, which is the debt row at the top and needs a live run. The parameter stays so
+// a future entry has one home.
+inline constexpr std::size_t kUnestablishedCalleeCount = 0;
 
 inline constexpr std::size_t kPrologueBytesChecked = kPrologueBytes;
 
@@ -547,6 +663,31 @@ inline std::string PrologueMismatchWarning(const std::uint8_t* live, std::size_t
          "; the heal bubble's update is not replaced, so the game's own update runs and the combat core's radius test is not in force";
 }
 
+// The Rule 6 text for a callee whose live bytes are not the pin's: the pin's name and VA, the expected bytes from the table, and the
+// live bytes the install read at the resolved address. A callee whose address did not resolve has no bytes to show, so the line says
+// actual=unresolved instead of inventing them.
+inline std::string CalleePinWarning(const char* name, std::uint64_t va, const std::uint8_t* live, std::size_t live_count) {
+  const PcCalleePin* pin = nullptr;
+  for (const PcCalleePin& candidate : kPcCallees) {
+    if (candidate.va == va) {
+      pin = &candidate;
+      break;
+    }
+  }
+  const std::string expected = pin != nullptr ? HexBytes(pin->prologue.data(), pin->prologue.size()) : std::string("unknown");
+  const std::string actual = live != nullptr ? HexBytes(live, live_count) : std::string("unresolved");
+  return std::string("[NEVR.PATCH] hook failed name=") + (name != nullptr ? name : "unknown callee") + " va=" + HexAddress(va) +
+         " expected=" + expected + " actual=" + actual +
+         "; the body's call cannot be wired, so the game's own update runs and the combat core's radius test is not in force";
+}
+
+// The Rule 6 text for the body's own address not resolving: the pinned VA, the expected prologue, and the reason there are no bytes.
+inline std::string UnresolvedBodyWarning() {
+  return std::string("[NEVR.PATCH] hook failed name=") + kHookName + " va=" + HexAddress(kUpdateActiveHealBubbleVa) +
+         " expected=" + HexBytes(kPrologue.data(), kPrologueBytes) + " actual=unresolved" +
+         "; the address does not resolve in this image, so the game's own update runs and the combat core's radius test is not in force";
+}
+
 // The detour, installed at the cutover in place of UpdateActiveHealBubble. It is a full replacement (ADR 0038 decision 3, ADR 0051
 // rule 3): the body runs and the original is never called, so there is no trampoline. The Win64 convention gives the body's signature
 // the PC shape: RCX = this, EDX = hhealbubble, XMM2 = dt (heal_bubble_update_targets.h, kCalleeUpdateActiveHealBubble).
@@ -555,12 +696,31 @@ inline void UpdateActiveHealBubbleDetour(NRadEngine::NRadGame::CR15NetHealBubble
   self->UpdateActiveHealBubble(hhealbubble, dt);
 }
 
+// The entry the install attaches (heal_server_entry.h): the same call with the PC shape's arguments as bytes. EDX carries the packed
+// handle (the game's Win64 call passes it there; heal_bubble_update_targets.h), so the word is copied into the body's handle type.
+void UpdateActiveHealBubbleDetour(void* self, std::uint32_t hhealbubble, float dt) {
+  NRadEngine::SCompactPoolHandle handle;
+  static_assert(sizeof handle == sizeof hhealbubble, "the PC handle is the packed 32-bit word");
+  std::memcpy(&handle, &hhealbubble, sizeof handle);
+  UpdateActiveHealBubbleDetour(static_cast<NRadEngine::NRadGame::CR15NetHealBubbleCS*>(self), handle, dt);
+}
+
 // The gate's data for the cutover seam (heal_server_entry.h). CheckInstall and PrologueMismatchWarning stay the one definition; these
 // only expose them to the install, which is compiled apart.
 std::uintptr_t UpdateActiveHealBubbleVa() { return static_cast<std::uintptr_t>(kUpdateActiveHealBubbleVa); }
+std::size_t CalleePinBytes() { return kCalleePrologueBytes; }
 std::size_t UpdateActiveHealBubblePrologueBytes() { return kPrologueBytes; }
 const std::uint8_t* UpdateActiveHealBubblePrologue() { return kPrologue.data(); }
 std::size_t UnestablishedCalleeCount() { return kUnestablishedCalleeCount; }
+const char* HookName() { return kHookName; }
+std::uint32_t UpdateActiveHealBubbleSize() { return kUpdateActiveHealBubbleSize; }
+
+// The stacking switch: its pinned address, and whether a live word lets the body install (the file's value does, anything else does not).
+std::uintptr_t StackingSwitchVa() { return static_cast<std::uintptr_t>(kStackingSwitchVa); }
+bool StackingSwitchAllowsBody(std::uint64_t live) { return live == NRadEngine::kR14CombatHealBubbleStackingEnable; }
+
+// The queued heals the queue stand-in dropped since the last read: the cutover's per-frame line.
+std::uint64_t TakeDeferredDrops() { return g_deferred_drops.exchange(0); }
 
 InstallGate CheckInstallGate(const std::uint8_t* live, std::size_t* firstDifference) {
   const InstallCheck check = CheckInstall(live, kUnestablishedCalleeCount);
@@ -576,5 +736,11 @@ InstallGate CheckInstallGate(const std::uint8_t* live, std::size_t* firstDiffere
 std::string PrologueRefusalText(const std::uint8_t* live, std::size_t firstDifference) {
   return PrologueMismatchWarning(live, firstDifference);
 }
+
+std::string CalleePinRefusalText(const char* name, std::uint64_t va, const std::uint8_t* live, std::size_t liveBytes) {
+  return CalleePinWarning(name, va, live, liveBytes);
+}
+
+std::string UnresolvedBodyRefusalText() { return UnresolvedBodyWarning(); }
 
 }  // namespace binding_update_active_heal_bubble

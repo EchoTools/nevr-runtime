@@ -21,6 +21,7 @@
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
 #include "runtime/hook/patching.h"
+#include "runtime/lifecycle/readable_memory.h"
 
 namespace binding_heal_server_install {
 
@@ -142,19 +143,36 @@ bool InstallHealServer(std::uintptr_t imageBase) {
 
 }  // namespace binding_heal_server_install
 
-// The damageable subsystem's other binding, UpdateActiveHealBubble (update_active_heal_bubble.cpp): the gate first, then the detour.
-// This is the cutover seam the binding's file names: the binding holds no Windows header, so the image base, the live bytes and the
-// attach live here. Inert until the cutover calls it; it refuses while the gate lists an entry and writes nothing.
+// The damageable subsystem's other binding, UpdateActiveHealBubble (update_active_heal_bubble.cpp): the gate, the callee resolution, the
+// stacking switch's live word, then the detour with the component-virtual adapter on. This is the cutover seam the binding's file names:
+// the binding holds no Windows header, so the image base, the live bytes, the resolution of the functions the body calls and the attach live
+// here. It replaces the game's own update with the reconstructed body and refuses, writing no hook, on a prologue mismatch, a callee whose
+// bytes are not pinned, an unresolved target, a stacking-switch word that is not the body's, or a failed attach.
 namespace binding_update_active_heal_bubble_install {
 
+namespace {
+
+// One attach per process: a second call returns true without reading or writing (the heal entry's rule above), so a repeated Start can
+// never turn the adapter off under a live hook.
+std::mutex g_coneInstallLock;
+bool g_coneInstalled = false;
+// The image base the callee resolver below resolves against (a free function has no capture; it is set under the lock, before the call).
+std::uintptr_t g_coneImageBase = 0;
+
+void* ResolveInGame(std::uint64_t va) { return nevr::ResolveVA_Checked(g_coneImageBase, va); }
+
+}  // namespace
+
 bool InstallUpdateActiveHealBubble(std::uintptr_t imageBase) {
+  std::lock_guard<std::mutex> guard(g_coneInstallLock);
+  if (g_coneInstalled) return true;
+  g_coneImageBase = imageBase;
   const std::uintptr_t va = binding_update_active_heal_bubble::UpdateActiveHealBubbleVa();
   void* const at = nevr::ResolveVA_Checked(imageBase, va);
   if (at == nullptr) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.PATCH] hook failed name=CR15NetHealBubbleCS::UpdateActiveHealBubble va=unresolved pin_va=0x%llX check=prologue (the "
-        "stock update runs; the combat core's radius test stays the byte patch)",
-        static_cast<unsigned long long>(va));
+    // Rule 6 text: the pinned VA, the expected prologue, and actual=unresolved (docs/standards/logging.md, Rule 6).
+    const std::string text = binding_update_active_heal_bubble::UnresolvedBodyRefusalText();
+    Log(EchoVR::LogLevel::Warning, "%s", text.c_str());
     return false;
   }
   const std::size_t bytes = binding_update_active_heal_bubble::UpdateActiveHealBubblePrologueBytes();
@@ -162,21 +180,85 @@ bool InstallUpdateActiveHealBubble(std::uintptr_t imageBase) {
   std::size_t firstDifference = bytes;
   const binding_update_active_heal_bubble::InstallGate gate =
       binding_update_active_heal_bubble::CheckInstallGate(live, &firstDifference);
-  if (gate == binding_update_active_heal_bubble::InstallGate::kPrologueMismatch) {
-    const std::string text = binding_update_active_heal_bubble::PrologueRefusalText(live, firstDifference);
-    Log(EchoVR::LogLevel::Warning, "%s", text.c_str());
-    return false;
+  // The callees the body calls, each resolved and checked against its pinned bytes before it is kept; one that fails leaves the body off
+  // (the stock update runs), because a body calling through an address whose bytes were not seen is a crash, not a degraded run.
+  const char* failedCallee = nullptr;
+  std::uint64_t failedVa = 0;
+  // The stacking switch: the body reads it as the file's 0. A live word that differs means the game runs its non-default stacking path,
+  // which the body would run as 0, so the install refuses and the stock update keeps running.
+  const std::uintptr_t switchVa = binding_update_active_heal_bubble::StackingSwitchVa();
+  std::uint64_t stackingSwitch = 0;
+  bool stackingRead = false;
+  // The adapter is on before the hook is enabled, so the first detoured call reaches the game's PC component slots; a failed attach turns
+  // it off again (PatchDetour reports the failure at Warning, N126). The order itself is the binding's InstallConeInOrder, so the native
+  // test drives every refusal without a game.
+  void* slot = at;
+  const binding_update_active_heal_bubble::ConeInstallResult result =
+      binding_update_active_heal_bubble::InstallConeInOrder(
+          [&gate] { return gate; },
+          [&failedCallee, &failedVa] {
+            return binding_update_active_heal_bubble::ResolvePcCallees(&ResolveInGame, &nevr::ValidatePrologue, &failedCallee, &failedVa);
+          },
+          [imageBase, switchVa, &stackingSwitch, &stackingRead] {
+            const void* const switchAt = nevr::ResolveVA_Checked(imageBase, switchVa);
+            if (switchAt == nullptr || !nevr_crash_recovery::IsReadableMemory(switchAt, sizeof stackingSwitch)) return false;
+            std::memcpy(&stackingSwitch, switchAt, sizeof stackingSwitch);
+            stackingRead = true;
+            return binding_update_active_heal_bubble::StackingSwitchAllowsBody(stackingSwitch);
+          },
+          [](bool on) { binding_update_active_heal_bubble::SetPcVirtuals(on); },
+          [&slot] {
+            return PatchDetour(&slot, reinterpret_cast<PVOID>(&binding_update_active_heal_bubble::UpdateActiveHealBubbleDetour),
+                               binding_update_active_heal_bubble::HookName()) != FALSE;
+          });
+  switch (result) {
+    case binding_update_active_heal_bubble::ConeInstallResult::kInstalled:
+      g_coneInstalled = true;
+      Log(EchoVR::LogLevel::Info,
+          "[NEVR.COMBAT] heal bubble update replaced va=0x%llX size=%u (the reconstructed body runs, with the OVERCHARGE link cone at its "
+          "radius test; the stock update does not run)",
+          static_cast<unsigned long long>(va),
+          static_cast<unsigned>(binding_update_active_heal_bubble::UpdateActiveHealBubbleSize()));
+      return true;
+    case binding_update_active_heal_bubble::ConeInstallResult::kRefusedPrologue: {
+      const std::string text = binding_update_active_heal_bubble::PrologueRefusalText(live, firstDifference);
+      Log(EchoVR::LogLevel::Warning, "%s", text.c_str());
+      return false;
+    }
+    case binding_update_active_heal_bubble::ConeInstallResult::kRefusedUnestablished:
+      // No gate entry is open today (the binding's table is closed), so this branch is the gate's shape for a future entry, not a live path.
+      Log(EchoVR::LogLevel::Info,
+          "[NEVR.PATCH] the heal bubble body's install gate refuses: %zu unestablished entries remain (the stock update runs; the OVERCHARGE "
+          "link cone is not in force)",
+          binding_update_active_heal_bubble::UnestablishedCalleeCount());
+      return false;
+    case binding_update_active_heal_bubble::ConeInstallResult::kRefusedCallee: {
+      // Rule 6 wants the actual bytes too. The failed pin's address is resolved and read again (the check already read those bytes when
+      // it resolved); an address that did not resolve gives no bytes, and the line says actual=unresolved.
+      const void* const liveAt = ResolveInGame(failedVa);
+      const std::uint8_t* const liveBytes = liveAt != nullptr ? static_cast<const std::uint8_t*>(liveAt) : nullptr;
+      const std::string text = binding_update_active_heal_bubble::CalleePinRefusalText(
+          failedCallee, failedVa, liveBytes, binding_update_active_heal_bubble::CalleePinBytes());
+      Log(EchoVR::LogLevel::Warning, "%s", text.c_str());
+      return false;
+    }
+    case binding_update_active_heal_bubble::ConeInstallResult::kRefusedStackingSwitch:
+      if (!stackingRead) {
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.PATCH] heal bubble body not installed reason=stacking_switch_unreadable va=0x%llX (the stacking switch's live word could "
+            "not be read, so the body's 0 is not shown to be the game's; the stock update runs)",
+            static_cast<unsigned long long>(switchVa));
+      } else {
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.PATCH] heal bubble body not installed reason=stacking_switch value=0x%llX (the game runs its non-default stacking path "
+            "and the body would run it as 0; the stock update runs)",
+            static_cast<unsigned long long>(stackingSwitch));
+      }
+      return false;
+    case binding_update_active_heal_bubble::ConeInstallResult::kRefusedAttach:
+      // PatchDetour reported the failure at Warning (N126); the ordering turned the component-virtual adapter off again.
+      return false;
   }
-  if (gate == binding_update_active_heal_bubble::InstallGate::kUnestablished) {
-    Log(EchoVR::LogLevel::Info,
-        "[NEVR.PATCH] the heal bubble body's install gate refuses: %zu unestablished entries remain (the stock update runs; the cone's "
-        "byte patch stays)",
-        binding_update_active_heal_bubble::UnestablishedCalleeCount());
-    return false;
-  }
-  // kPass needs the detour's attach, which the adapters' commit adds: until then the gate's 11 entries keep this unreachable.
-  Log(EchoVR::LogLevel::Warning,
-      "[NEVR.PATCH] the heal bubble body's gate passed but the detour attach is not written yet (the stock update runs)");
   return false;
 }
 

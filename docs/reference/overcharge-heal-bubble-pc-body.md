@@ -1,8 +1,9 @@
 # The PC facts of CR15NetHealBubbleCS::UpdateActiveHealBubble (0x140d6d1d0)
 
 The PC body the binding `src/runtime/combat/bindings/update_active_heal_bubble.cpp` adapts. The Quest reconstruction is
-`src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp`; the binding's install gate names each datum it needs
-before the body can install. This file is that data's tracked home.
+`src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp`; its install gate passes because every datum below is read, and
+the install (`heal_server_install.cpp`) checks the live prologue and the stacking switch's word before it attaches the detour. This file
+is that data's tracked home.
 
 **Provenance.** Read in ReVault (revault-mcp 0.1.0, commit 82ee365d) against `echovr.exe`, project `echovr`, image base
 0x140000000 (RVA = VA - 0x140000000). The slot table, the slot functions, the four prologues and the body pin below carry a second,
@@ -41,7 +42,7 @@ pointer is the call's own: at the component-virtual sites it is the handle in R8
 body calls with MinGW's own convention and which calls the PC function with the shape above (an explicit out pointer). So the
 hidden-return convention is the adapter's to supply, and the body's own convention never reaches the game.
 
-## Callees and data (the binding's `kUnestablishedCallees` groups)
+## Callees and data (the binding's reads; the groups are the gate's closed entries)
 
 | Group | Callee / datum | PC VA | Shape at the call site (Win64) | Grade |
 |---|---|---|---|---|
@@ -99,6 +100,11 @@ earlier candidate-name set matched none because it did not include the cache's p
 8-byte prefixes are byte prefixes, not eight bytes of whole instructions (first boundaries 0x140d0b177, 0x1405ee992/996,
 0x1404b4344, 0x1403c4472/476).
 
+Every callee's first 16 bytes were read at its VA (ReVault `read_memory`) and are pinned in the binding's `kPcCallees`; the install
+compares them with the live bytes and keeps an address only when they match, so a build whose function bytes differ leaves the body off
+rather than calling an address it has not seen. Two of the pins are equal byte for byte (the two by-actor component `Find`s), so a pin
+shows a function's entry, not which of two twins it is: the VA is the identity.
+
 ### SetTargetInsideBubble's inlined sequence (0x140d6dd82..0x140d6de79)
 
 The body's `SetTargetInsideBubble` call is inlined; the bytes and their decode (read at 0x140d6dd82, 250 bytes; objdump
@@ -139,14 +145,21 @@ reconstruction writes `healamt*dt/dur` and `min - t*min + t` (INFERENCE: differe
 - Whether the body runs with the game space's mainthread flag ([game space+0x368]) at 0, which decides whether its deferred-queue path is
   reachable: the call chain (0x140d6d1d0 at 0x140d66564 inside the per-component loop FUN_140d66310, no measured caller) and the
   queue/direct branch at 0x140cc4714 (`CMP [RBP+0x368],0; JBE queue; CALL 0x140ca6b90`) are FACT, the flag's value at the body's call
-  is not. A live run logging it would settle it (the hold prevents that).
+  is not. The binding's queue stand-in drops a heal the body queues there and counts it, and the combat frame logs a rise
+  (`heal queued off the main thread dropped`), so a run settles the question (the binding's debt row; no live run has taken it).
+- Whether `Loadout_ResolveDataFromId` (0x1404f37a0), which the `Find<CR15NetActorCS>` ctor (0x140c8de80) calls before 0x140cdd760 at the
+  `hbubbleactor` site (0x140d6d4b8), returns the game space itself when it is given the space's own id. The binding routes that site through
+  the inner Find (0x140cdd760) with `m_gamespace` and neither pins nor calls the ctor, which is equivalent only if that resolve is the
+  identity; if it is not, the bubble actor handle (and so `bubbleuserid`) can differ.
 - The identities graded INFERENCE: PrimaryBody, ResolveBody, RefreshCache, UserIdFromNetId, Value, SetTargetOutsideBubble,
   AddCurrentShield, CJson::Boolean, CJsonConfigCS::Json, ComputeLocalToWorldTransfQ, 0x140ce13b0, 0x140d46330. The slot functions
   0x1402d52b0/0x1402d52e0/0x1402d5250/0x1402d5280 are read (above); 0x1403319d0, 0x1402d51a0 and 0x1402d51e0 are not read.
 - The PE section characteristics of 0x1416cbda0, 0x141ca3bf8 and 0x141ccfb90: ReVault exposes no section flags for this binary and
   read_memory refuses 0x140000000, so whether those sections are writable at run time is not established.
-- The runtime values of the stacking switch and the bubble-actor handle name (file values read).
-- The ADR 0038 calls per frame of 0x140d6d1d0 (needs a run; ADR 0051 rule 5 debt at install).
+- The runtime value of the stacking switch: the file value is 0, and the install reads the live word at 0x1416cbda0 and refuses the body
+  when it is not 0 (the body would run the non-default stacking path as 0). Whether the game ever writes it is not established; a refusal's
+  line names the word it read. The bubble-actor handle name's file value is read.
+- The ADR 0038 calls per frame of 0x140d6d1d0: not measured (it needs a run); the binding's debt row records it and owes the measurement.
 
 ## Reproduction
 

@@ -130,8 +130,23 @@ void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink
 // The component virtuals' adapter (the body's three calls reach the object's PC slots): on after the body's install gate has passed.
 void SetPcVirtuals(bool on);
 
-// The body's install gate and its data, for the cutover seam (heal_server_install.cpp): the pinned VA and prologue, the count of
-// kUnestablishedCallees entries still open, and the Rule 6 text of a refusal. Nothing here writes.
+// The detour the install attaches in place of the game's function: one full replacement (ADR 0038 decision 3, ADR 0051 rule 3), the body
+// runs and the original is never called, so there is no trampoline. The arguments are the PC call's shape as bytes (RCX = the bubble,
+// EDX = the bubble handle, XMM2 = dt; heal_bubble_update_targets.h), because the body's own types belong to the binding.
+void UpdateActiveHealBubbleDetour(void* self, std::uint32_t hhealbubble, float dt);
+
+// The stacking switch the body reads as its file value (0): its pinned PC address, and the install's gate over its live word. A word
+// that differs means the game runs the non-default stacking path, which the body would take with 0, so the install refuses.
+std::uintptr_t StackingSwitchVa();
+bool StackingSwitchAllowsBody(std::uint64_t live);
+
+// The heals the body queued on the game space's deferred method queue, which the binding's queue stand-in dropped (its debt row). The
+// cutover reads the count every frame and logs a rise once; reading it clears it.
+std::uint64_t TakeDeferredDrops();
+
+// The body's install gate and its data, for the cutover seam (heal_server_install.cpp): the pinned VA and prologue, the count of open
+// gate entries (0: every callee and datum the body needs on PC is read; its debt rows are the binding's, not gate entries), and the Rule 6
+// text of a refusal. Nothing here writes.
 enum class InstallGate : std::uint8_t { kPass, kPrologueMismatch, kUnestablished };
 std::uintptr_t UpdateActiveHealBubbleVa();
 std::size_t UpdateActiveHealBubblePrologueBytes();
@@ -139,6 +154,57 @@ const std::uint8_t* UpdateActiveHealBubblePrologue();
 std::size_t UnestablishedCalleeCount();
 InstallGate CheckInstallGate(const std::uint8_t* live, std::size_t* firstDifference);
 std::string PrologueRefusalText(const std::uint8_t* live, std::size_t firstDifference);
+
+// The Rule 6 text of the install's other two refusals (docs/standards/logging.md, Rule 6: name, VA, expected and actual):
+//   CalleePinRefusalText  a callee whose live bytes are not the pin's; live is the bytes read at its resolved address, nullptr when the
+//                         address did not resolve (the line then says actual=unresolved)
+//   UnresolvedBodyRefusalText  the body's own address does not resolve; expected is its prologue, actual=unresolved
+std::string CalleePinRefusalText(const char* name, std::uint64_t va, const std::uint8_t* live, std::size_t liveBytes);
+std::string UnresolvedBodyRefusalText();
+
+// The hook name the install's Rule 6 and success lines carry, the replaced function's extent (its .pdata size), and the byte count of
+// each callee pin (the install reads that many bytes at a failed pin for its Rule 6 line).
+const char* HookName();
+std::uint32_t UpdateActiveHealBubbleSize();
+std::size_t CalleePinBytes();
+
+// The PC callees the body calls, and the install's resolution of them. resolve(va) answers the live address or nullptr; matches(at,
+// expected, count) compares the live bytes with the pin. Every callee must resolve and match; the table is filled only when all do (a
+// partial fill would call some function through an address whose bytes were never seen). False means nothing was set, and the out
+// parameters name the first pin that failed.
+bool ResolvePcCallees(void* (*resolve)(std::uint64_t va), bool (*matches)(const void*, const std::uint8_t*, std::size_t),
+                      const char** failedCallee, std::uint64_t* failedVa);
+
+// The install's order, on the seam's own callables, so the native test drives every refusal without a game (heal_server_install.cpp
+// binds each one to the game and logs the result):
+//   gate()        the prologue and open-entry check (CheckInstallGate), already run; answers which refusal, if any
+//   callees()     resolves and pins the body's PC callees (ResolvePcCallees)
+//   stacking()    reads the stacking switch's live word and answers StackingSwitchAllowsBody
+//   adapter(on)   SetPcVirtuals
+//   attach()      PatchDetour of the detour
+// A refusal stops the sequence: a callee that does not pin stops before the adapter is turned on, and a failed attach turns it off
+// again. Only kInstalled means the game's function is replaced.
+enum class ConeInstallResult : std::uint8_t { kInstalled, kRefusedPrologue, kRefusedUnestablished, kRefusedCallee, kRefusedStackingSwitch, kRefusedAttach };
+
+template <typename Gate, typename Callees, typename Stacking, typename Adapter, typename Attach>
+ConeInstallResult InstallConeInOrder(Gate gate, Callees callees, Stacking stacking, Adapter adapter, Attach attach) {
+  switch (gate()) {
+    case InstallGate::kPrologueMismatch:
+      return ConeInstallResult::kRefusedPrologue;
+    case InstallGate::kUnestablished:
+      return ConeInstallResult::kRefusedUnestablished;
+    case InstallGate::kPass:
+      break;
+  }
+  if (!callees()) return ConeInstallResult::kRefusedCallee;
+  if (!stacking()) return ConeInstallResult::kRefusedStackingSwitch;
+  adapter(true);
+  if (!attach()) {
+    adapter(false);
+    return ConeInstallResult::kRefusedAttach;
+  }
+  return ConeInstallResult::kInstalled;
+}
 
 }  // namespace binding_update_active_heal_bubble
 

@@ -182,19 +182,35 @@ TEST_F(BindingTest, GateNamesTheFirstOfTwoChangedBytes) {
   EXPECT_EQ(check.first_difference, kEarly);
 }
 
-TEST_F(BindingTest, GateRefusesAMatchingPrologueWhileAnyCalleeIsOpen) {
+TEST_F(BindingTest, GateInstallsWithNoEntryOpen) {
+  // Every callee and datum the body needs on PC is read, so no gate entry is open: the count the cutover passes is 0.
   const auto live = buahb::kPrologue;
-  const auto check = buahb::CheckInstall(live.data(), buahb::kUnestablishedCallees.size());
-  EXPECT_EQ(check.result, buahb::InstallResult::kUnestablished);
-  EXPECT_EQ(buahb::kUnestablishedCallees.size(), buahb::kUnestablishedCalleeCount);
-  EXPECT_GT(buahb::kUnestablishedCalleeCount, 0u);
+  EXPECT_EQ(buahb::kUnestablishedCalleeCount, 0u);
+  const auto check = buahb::CheckInstall(live.data(), buahb::kUnestablishedCalleeCount);
+  EXPECT_EQ(check.result, buahb::InstallResult::kInstall);
 }
 
-TEST_F(BindingTest, GateReportsAMismatchBeforeOpenCallees) {
+TEST_F(BindingTest, GateRefusesAMatchingPrologueWhileAnEntryIsOpen) {
+  const auto live = buahb::kPrologue;
+  constexpr std::size_t kOneOpen = 1;
+  const auto check = buahb::CheckInstall(live.data(), kOneOpen);
+  EXPECT_EQ(check.result, buahb::InstallResult::kUnestablished);
+}
+
+TEST_F(BindingTest, GateReportsAMismatchBeforeOpenEntries) {
   auto live = buahb::kPrologue;
   live[0] ^= 0x01;
-  const auto check = buahb::CheckInstall(live.data(), buahb::kUnestablishedCallees.size());
+  constexpr std::size_t kOneOpen = 1;
+  const auto check = buahb::CheckInstall(live.data(), kOneOpen);
   EXPECT_EQ(check.result, buahb::InstallResult::kPrologueMismatch);
+}
+
+TEST_F(BindingTest, StackingSwitchAllowsOnlyTheFileValue) {
+  // The body reads the switch as the file's 0; the install turns the body on for that word only.
+  EXPECT_EQ(buahb::StackingSwitchVa(), static_cast<std::uintptr_t>(0x1416cbda0ULL));
+  EXPECT_TRUE(buahb::StackingSwitchAllowsBody(0));
+  EXPECT_FALSE(buahb::StackingSwitchAllowsBody(1));
+  EXPECT_FALSE(buahb::StackingSwitchAllowsBody(0xffffffffu));
 }
 
 // ---- the Rule 6 text ------------------------------------------------------------------------------------------------------------
@@ -209,6 +225,35 @@ TEST_F(BindingTest, MismatchWarningCarriesNameAddressBytesAndFirstDifference) {
             "expected=488bc448895818488948085556574154"
             " actual=488bc448895818cc8948085556574154 first_difference=7"
             "; the heal bubble's update is not replaced, so the game's own update runs and the combat core's radius test is not in force");
+}
+
+// The other two Rule 6 refusals carry name, VA, expected and actual too (review F1): a failed callee pin shows the table's bytes against
+// the live ones, and a target that did not resolve says actual=unresolved instead of inventing bytes.
+TEST_F(BindingTest, CalleePinRefusalCarriesTheTablesExpectedBytesAgainstTheLiveOnes) {
+  std::array<std::uint8_t, buahb::kCalleePrologueBytes> live{};
+  std::memcpy(live.data(), buahb::kPcCallees[2].prologue.data(), buahb::kCalleePrologueBytes);
+  live[0] = 0x49;
+  const std::string text = buahb::CalleePinRefusalText(buahb::kPcCallees[2].name, buahb::kPcCallees[2].va, live.data(), buahb::CalleePinBytes());
+  EXPECT_EQ(text,
+            "[NEVR.PATCH] hook failed name=CComponentHandle<CR15NetDamageableCS>::Find va=0x140cdd810 "
+            "expected=48895c24104889742418574883ec2049 actual=49895c24104889742418574883ec2049"
+            "; the body's call cannot be wired, so the game's own update runs and the combat core's radius test is not in force");
+}
+
+TEST_F(BindingTest, CalleePinRefusalSaysUnresolvedWhenTheAddressDidNotResolve) {
+  const std::string text = buahb::CalleePinRefusalText(buahb::kPcCallees[8].name, buahb::kPcCallees[8].va, nullptr, buahb::CalleePinBytes());
+  EXPECT_EQ(text,
+            "[NEVR.PATCH] hook failed name=CncaGameSpace::GameSpaceMT va=0x1404f3700 "
+            "expected=48895c2408574883ec20488b7908488b actual=unresolved"
+            "; the body's call cannot be wired, so the game's own update runs and the combat core's radius test is not in force");
+}
+
+TEST_F(BindingTest, UnresolvedBodyRefusalCarriesThePinnedVaAndExpectedBytes) {
+  EXPECT_EQ(buahb::UnresolvedBodyRefusalText(),
+            "[NEVR.PATCH] hook failed name=CR15NetHealBubbleCS::UpdateActiveHealBubble va=0x140d6d1d0 "
+            "expected=488bc448895818488948085556574154 actual=unresolved"
+            "; the address does not resolve in this image, so the game's own update runs and the combat core's radius test is not in "
+            "force");
 }
 
 // ---- the detour -----------------------------------------------------------------------------------------------------------------
@@ -232,6 +277,243 @@ TEST_F(BindingTest, DetourOnTheFirstObjectUsesItsOwnGameSpace) {
   buahb::UpdateActiveHealBubbleDetour(&world.first, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
   ASSERT_EQ(g_find.calls, 1);
   EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.first_space));
+}
+
+// The entry the install attaches takes the PC call's shape as bytes: the handle arrives as the packed 32-bit word (EDX) and reaches the
+// body as its own handle type.
+TEST_F(BindingTest, PcShapeDetourEntryPacksTheHandleAndRunsTheBody) {
+  World world;
+  buahb::g_pc.find_all_targets_of_team = &FakeFindAllTargetsOfTeam;
+  std::uint32_t packed = 0;
+  const ne::SCompactPoolHandle handle{kHandleIndex, 0};
+  std::memcpy(&packed, &handle, sizeof packed);
+  buahb::UpdateActiveHealBubbleDetour(static_cast<void*>(&world.second), packed, kDt);
+  ASSERT_EQ(g_find.calls, 1);
+  EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.second_space));
+  EXPECT_EQ(g_find.component, kComponentWanted);
+}
+
+// The body's deferred-queue path goes through the stand-in, which drops the queued heal and counts it; the cutover reads and clears the
+// count (the binding's debt row's observable).
+TEST_F(BindingTest, QueuedHealIsCountedAsDroppedAndTheCountClearsOnRead) {
+  (void)buahb::TakeDeferredDrops();
+  ne::CDeferredMethodQueue queue{};
+  using Functor = ne::CDeferredMethodQueue::SFunctor3<void, nrg::CR15NetDamageableCS, ne::SCompactPoolHandle, float, nrg::SR15NetUserId>;
+  Functor* const standin = queue.QueueFunctor<Functor>(nullptr);
+  ASSERT_NE(standin, nullptr);
+  EXPECT_EQ(buahb::TakeDeferredDrops(), 1u);
+  EXPECT_EQ(buahb::TakeDeferredDrops(), 0u);
+}
+
+// ---- the callee resolution (the install's adapter resolution) ----------------------------------------------------------------------
+
+// A fake game image: one slot per pinned callee, at an address the fake resolver answers for that pin's VA.
+constexpr std::size_t kFakeSlotBytes = 32;
+std::array<std::array<std::uint8_t, kFakeSlotBytes>, buahb::kPcCalleeCount> g_fakeImage{};
+std::size_t g_missingPin = buahb::kPcCalleeCount;  // the resolver answers nullptr for this pin; kPcCalleeCount means none
+
+void LayFakeCallees() {
+  g_missingPin = buahb::kPcCalleeCount;
+  for (std::size_t i = 0; i < buahb::kPcCalleeCount; ++i) {
+    g_fakeImage[i] = {};
+    std::memcpy(g_fakeImage[i].data(), buahb::kPcCallees[i].prologue.data(), buahb::kPcCallees[i].prologue.size());
+  }
+}
+
+void* FakeResolve(std::uint64_t va) {
+  for (std::size_t i = 0; i < buahb::kPcCalleeCount; ++i) {
+    if (buahb::kPcCallees[i].va == va) return i == g_missingPin ? nullptr : g_fakeImage[i].data();
+  }
+  return nullptr;
+}
+
+bool FakeMatches(const void* at, const std::uint8_t* expected, std::size_t count) {
+  return std::memcmp(at, expected, count) == 0;
+}
+
+TEST_F(BindingTest, ResolveFillsEveryCalleeWhenEveryPinMatches) {
+  LayFakeCallees();
+  const char* failed = nullptr;
+  std::uint64_t failedVa = 0;
+  ASSERT_TRUE(buahb::ResolvePcCallees(&FakeResolve, &FakeMatches, &failed, &failedVa));
+  EXPECT_EQ(failed, nullptr);
+  // The first and last entries of the table reach their own fields (the table's order is SetPcCallees' order).
+  EXPECT_EQ(buahb::g_pc.find_team, reinterpret_cast<decltype(buahb::g_pc.find_team)>(g_fakeImage.front().data()));
+  EXPECT_EQ(buahb::g_pc.set_inside_bubble, reinterpret_cast<decltype(buahb::g_pc.set_inside_bubble)>(g_fakeImage.back().data()));
+}
+
+// Every row's setter fills the field the body's call reads for that function, not another: row order and setter association are checked
+// whole (review F2), so a swapped setter or a duplicated row fails even though the fake image cannot tell a wrong pin byte from a right one.
+TEST_F(BindingTest, ResolveFillsEachPinIntoTheFieldItsNameNames) {
+  LayFakeCallees();
+  ASSERT_TRUE(buahb::ResolvePcCallees(&FakeResolve, &FakeMatches, nullptr, nullptr));
+  const auto slot = [](std::size_t i) -> void* { return g_fakeImage[i].data(); };
+  const auto at = [](const char* name) {
+    for (std::size_t i = 0; i < buahb::kPcCalleeCount; ++i) {
+      if (std::strcmp(buahb::kPcCallees[i].name, name) == 0) return i;
+    }
+    return buahb::kPcCalleeCount;
+  };
+  EXPECT_EQ(buahb::g_pc.find_team, reinterpret_cast<decltype(buahb::g_pc.find_team)>(slot(at("CComponentHandle<CTeamCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.find_actor,
+            reinterpret_cast<decltype(buahb::g_pc.find_actor)>(slot(at("CComponentHandle<CR15NetActorCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.find_damageable,
+            reinterpret_cast<decltype(buahb::g_pc.find_damageable)>(slot(at("CComponentHandle<CR15NetDamageableCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.find_target,
+            reinterpret_cast<decltype(buahb::g_pc.find_target)>(slot(at("CComponentHandle<CR15NetHealBubbleTargetCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.find_modifiers,
+            reinterpret_cast<decltype(buahb::g_pc.find_modifiers)>(slot(at("CComponentHandle<CR15NetPropertyModifiersCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.find_bubble,
+            reinterpret_cast<decltype(buahb::g_pc.find_bubble)>(slot(at("CComponentHandle<CR15NetHealBubbleCS>::Find"))));
+  EXPECT_EQ(buahb::g_pc.refresh_cache, reinterpret_cast<decltype(buahb::g_pc.refresh_cache)>(slot(at("CComponentHandle::RefreshCache"))));
+  EXPECT_EQ(buahb::g_pc.find_all_targets_of_team,
+            reinterpret_cast<decltype(buahb::g_pc.find_all_targets_of_team)>(slot(at("CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam"))));
+  EXPECT_EQ(buahb::g_pc.gamespace_mt, reinterpret_cast<decltype(buahb::g_pc.gamespace_mt)>(slot(at("CncaGameSpace::GameSpaceMT"))));
+  EXPECT_EQ(buahb::g_pc.static_raycast_occluded,
+            reinterpret_cast<decltype(buahb::g_pc.static_raycast_occluded)>(slot(at("CncaGameSpace::StaticRaycastOccluded"))));
+  EXPECT_EQ(buahb::g_pc.send_event_global,
+            reinterpret_cast<decltype(buahb::g_pc.send_event_global)>(slot(at("CncaGameSpace::SendEventGlobal"))));
+  EXPECT_EQ(buahb::g_pc.user_id_from_net_id,
+            reinterpret_cast<decltype(buahb::g_pc.user_id_from_net_id)>(slot(at("CR15NetGame::UserIdFromNetId"))));
+  EXPECT_EQ(buahb::g_pc.primary_body, reinterpret_cast<decltype(buahb::g_pc.primary_body)>(slot(at("CPhysicsCS::PrimaryBody"))));
+  EXPECT_EQ(buahb::g_pc.resolve_body, reinterpret_cast<decltype(buahb::g_pc.resolve_body)>(slot(at("CPhTarget::ResolveBody"))));
+  EXPECT_EQ(buahb::g_pc.local_to_world,
+            reinterpret_cast<decltype(buahb::g_pc.local_to_world)>(slot(at("CTransformCS::ComputeLocalToWorldTransfQ"))));
+  EXPECT_EQ(buahb::g_pc.value, reinterpret_cast<decltype(buahb::g_pc.value)>(slot(at("CR15NetPropertyModifiersCS::Value"))));
+  EXPECT_EQ(buahb::g_pc.add_current_shield,
+            reinterpret_cast<decltype(buahb::g_pc.add_current_shield)>(slot(at("CR15NetDamageableCS::AddCurrentShield"))));
+  EXPECT_EQ(buahb::g_pc.set_target_outside_bubble,
+            reinterpret_cast<decltype(buahb::g_pc.set_target_outside_bubble)>(slot(at("CR15NetHealBubbleCS::SetTargetOutsideBubble"))));
+  EXPECT_EQ(buahb::g_pc.balance_boolean, reinterpret_cast<decltype(buahb::g_pc.balance_boolean)>(slot(at("Balance Boolean"))));
+  EXPECT_EQ(buahb::g_pc.find_target_entry,
+            reinterpret_cast<decltype(buahb::g_pc.find_target_entry)>(slot(at("find-or-insert the bubble's target entry"))));
+  EXPECT_EQ(buahb::g_pc.set_inside_bubble,
+            reinterpret_cast<decltype(buahb::g_pc.set_inside_bubble)>(slot(at("the target's inside-bubble setter"))));
+  EXPECT_EQ(buahb::CalleePinBytes(), buahb::kCalleePrologueBytes);
+}
+
+TEST_F(BindingTest, ResolveRefusesAByteThatDiffersAndNamesThePin) {
+  LayFakeCallees();
+  constexpr std::size_t kEditedPin = 3;
+  g_fakeImage[kEditedPin][0] ^= 0x01;
+  const char* failed = nullptr;
+  std::uint64_t failedVa = 0;
+  EXPECT_FALSE(buahb::ResolvePcCallees(&FakeResolve, &FakeMatches, &failed, &failedVa));
+  EXPECT_STREQ(failed, buahb::kPcCallees[kEditedPin].name);
+  EXPECT_EQ(failedVa, buahb::kPcCallees[kEditedPin].va);
+  // Nothing was filled: a partial table would call some function through an address whose bytes were never seen.
+  EXPECT_EQ(buahb::g_pc.find_team, nullptr);
+}
+
+TEST_F(BindingTest, ResolveRefusesAnAddressThatDoesNotResolve) {
+  LayFakeCallees();
+  constexpr std::size_t kMissingPin = 8;  // GameSpaceMT
+  g_missingPin = kMissingPin;
+  const char* failed = nullptr;
+  std::uint64_t failedVa = 0;
+  EXPECT_FALSE(buahb::ResolvePcCallees(&FakeResolve, &FakeMatches, &failed, &failedVa));
+  EXPECT_STREQ(failed, buahb::kPcCallees[kMissingPin].name);
+  EXPECT_EQ(failedVa, buahb::kPcCallees[kMissingPin].va);
+  EXPECT_EQ(buahb::g_pc.gamespace_mt, nullptr);
+}
+
+// ---- the install's order (InstallConeInOrder) ---------------------------------------------------------------------------------------
+
+// Each step is a fake that counts its calls and records whether the adapter is live when the attach runs, so a refusal that runs a later
+// step, and an attach that leaves the adapter on or starts with it off, fails the test.
+struct ConeSteps {
+  buahb::InstallGate gate = buahb::InstallGate::kPass;
+  bool callees = true;
+  bool stacking = true;
+  bool attach = true;
+  int calleesCalls = 0;
+  int stackingCalls = 0;
+  int attachCalls = 0;
+  int adapterCalls = 0;
+  bool adapterLive = false;
+  bool adapterLiveAtAttach = false;
+
+  buahb::ConeInstallResult Run() {
+    return buahb::InstallConeInOrder(
+        [this] { return gate; },
+        [this] {
+          ++calleesCalls;
+          return callees;
+        },
+        [this] {
+          ++stackingCalls;
+          return stacking;
+        },
+        [this](bool on) {
+          ++adapterCalls;
+          adapterLive = on;
+        },
+        [this] {
+          ++attachCalls;
+          adapterLiveAtAttach = adapterLive;
+          return attach;
+        });
+  }
+};
+
+TEST_F(BindingTest, InstallOrderRunsNoStepAfterAGateRefusal) {
+  ConeSteps steps;
+  steps.gate = buahb::InstallGate::kPrologueMismatch;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kRefusedPrologue);
+  EXPECT_EQ(steps.calleesCalls, 0);
+  EXPECT_EQ(steps.stackingCalls, 0);
+  EXPECT_EQ(steps.attachCalls, 0);
+  EXPECT_EQ(steps.adapterCalls, 0);
+
+  steps = ConeSteps{};
+  steps.gate = buahb::InstallGate::kUnestablished;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kRefusedUnestablished);
+  EXPECT_EQ(steps.calleesCalls, 0);
+  EXPECT_EQ(steps.stackingCalls, 0);
+  EXPECT_EQ(steps.attachCalls, 0);
+  EXPECT_EQ(steps.adapterCalls, 0);
+}
+
+TEST_F(BindingTest, InstallOrderStopsAtACalleeOrAStackingRefusalBeforeTheAdapter) {
+  ConeSteps steps;
+  steps.callees = false;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kRefusedCallee);
+  EXPECT_EQ(steps.calleesCalls, 1);
+  EXPECT_EQ(steps.stackingCalls, 0);
+  EXPECT_EQ(steps.attachCalls, 0);
+  EXPECT_EQ(steps.adapterCalls, 0);
+  EXPECT_FALSE(steps.adapterLive);
+
+  steps = ConeSteps{};
+  steps.stacking = false;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kRefusedStackingSwitch);
+  EXPECT_EQ(steps.calleesCalls, 1);
+  EXPECT_EQ(steps.stackingCalls, 1);
+  EXPECT_EQ(steps.attachCalls, 0);
+  EXPECT_EQ(steps.adapterCalls, 0);
+  EXPECT_FALSE(steps.adapterLive);
+}
+
+TEST_F(BindingTest, InstallOrderTurnsTheAdapterOffAgainWhenTheAttachFails) {
+  ConeSteps steps;
+  steps.attach = false;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kRefusedAttach);
+  EXPECT_EQ(steps.attachCalls, 1);
+  // On for the attach's one attempt, off again after it: a live hook never runs without the adapter, and a refused one leaves no adapter on.
+  EXPECT_TRUE(steps.adapterLiveAtAttach);
+  EXPECT_EQ(steps.adapterCalls, 2);
+  EXPECT_FALSE(steps.adapterLive);
+}
+
+TEST_F(BindingTest, InstallOrderEnablesTheAdapterBeforeTheAttachAndLeavesItOn) {
+  ConeSteps steps;
+  EXPECT_EQ(steps.Run(), buahb::ConeInstallResult::kInstalled);
+  EXPECT_EQ(steps.calleesCalls, 1);
+  EXPECT_EQ(steps.stackingCalls, 1);
+  EXPECT_EQ(steps.attachCalls, 1);
+  EXPECT_EQ(steps.adapterCalls, 1);
+  EXPECT_TRUE(steps.adapterLiveAtAttach);
+  EXPECT_TRUE(steps.adapterLive);
 }
 
 // The fixture's game object carries the PC net-game pointer at +0x8518, so the detour's first read is in bounds and answers the
