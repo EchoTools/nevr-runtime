@@ -6,10 +6,12 @@ before the body can install. This file is that data's tracked home.
 
 **Provenance.** Read by nr-two in ReVault (revault-mcp 0.1.0, commit 82ee365d) against `echovr.exe`, project `echovr`, image base
 0x140000000 (RVA = VA - 0x140000000), on 2026-11-30; recorded in the work root's `nr-two/cone-evidence.md` (481 lines, read whole by
-nr-three) and copied here so the facts have a tracked home and need no database. The ReVault database named there
-(`127.0.0.1:5432/revault`) is **not present** on the maintainers' machine now (only test databases remain), so these rows are a
-recorded read; a re-read needs the database or the game binary. Grades are the evidence's: **FACT** = read in the disassembly or the
-bytes (VA given); **INFERENCE** = reasoned from the named basis; **NOT ESTABLISHED** = not read.
+nr-three) and copied here so the facts have a tracked home. ReVault is reachable through the harness's MCP server `revault` (verified
+by nr-three on 2026-11-30: `revault_orientation(project="echovr")` reported 1041 binaries and the server reading
+`127.0.0.1:5432/revault`; a disassemble of 0x140d6d1d0 read the prologue below). A direct `psql -l` as the seat's user does not list
+the database, so the server's connection sees it and the seat's shell does not; the rows here were recorded before that access and
+are being re-read (nr-four, work-root report folded in when it lands). Grades are the evidence's: **FACT** = read in the disassembly
+or the bytes (VA given); **INFERENCE** = reasoned from the named basis; **NOT ESTABLISHED** = not read.
 
 Whole body: 1110 instructions, 0x140d6d1d0..0x140d6e652 (RET), extent 0x1483 = 5251 bytes (FACT); first 16 bytes
 `48 8b c4 48 89 58 18 48 89 48 08 55 56 57 41 54` (FACT; agrees with the binding's `kPrologue` and size).
@@ -28,9 +30,11 @@ Call sites in the body (FACT): 0x140d6d350 `CALL [RAX+0x1e0]` (ComponentOwner, h
 `[RAX+0x1e8]` (ComponentOwnerGUID, target); 0x140d6d92b, 0x140d6db40, 0x140d6dbcd, 0x140d6dc19 `[RAX+0x1c8]` (IsComponentValid on
 the other bubble, modifiers, damageable, target); 0x140d6dddc `[RCX+0x1d0]` (ComponentGUID, this).
 
-**ABI note (FACT at the sites, NOT ESTABLISHED for MinGW).** Every PC member call returning a struct passes RCX=this, RDX=hidden
-return pointer, R8D=handle and returns the pointer in RAX, even for the 8-byte SActor and the 4-byte SR15NetUserId. Whether MinGW GCC
-compiles the body's declarations the same way must be read from the compiled body (objdump the object) before the slots are trusted.
+**ABI note (FACT at the sites; the bridge is the adapter's).** Every PC member call returning a struct passes RCX=this, RDX=hidden
+return pointer, R8D=handle and returns the pointer in RAX, even for the 8-byte SActor and the 4-byte SR15NetUserId. The body does not
+call these functions directly: each goes through the binding's adapter, which the body calls with MinGW's own convention and which
+calls the PC function with the shape above (an explicit out pointer). So the hidden-return convention is the adapter's to supply, and
+the body's own convention never reaches the game.
 
 ## Callees and data (the binding's `kUnestablishedCallees` groups)
 
