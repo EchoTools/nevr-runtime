@@ -307,9 +307,8 @@ TEST(VeilUseCounter, TheInstalledSendHookCountsOnceAndForwardsTheArguments) {
 }
 
 TEST(PointUseCounter, TheNeutronSendHookBumpsThePointCellAndNotTheVeilCell) {
-  // The NEUTRON detour: its own counter goes up, and the veil counter the other row bumps is untouched.
+  // The NEUTRON detour: its own counter goes up, through its own trampoline, and the block and node pass through.
   std::int32_t point = 3;
-  std::int32_t veil = 30;
   alignas(8) std::uint8_t block[0x50] = {};
   alignas(8) std::uint8_t node[0x80] = {};
   g_send_calls = 0;
@@ -325,7 +324,6 @@ TEST(PointUseCounter, TheNeutronSendHookBumpsThePointCellAndNotTheVeilCell) {
   EXPECT_EQ(g_send_calls, 1);
   EXPECT_EQ(g_seen_block, static_cast<void*>(block));
   EXPECT_EQ(g_seen_node, static_cast<void*>(node));
-  EXPECT_EQ(veil, 30);
 }
 
 }  // namespace

@@ -36,14 +36,14 @@
 // Hot path (ADR 0038 rule 3): each site is an immediate or a flag byte inside a node that runs per node execution. A
 // checked patch adds no instruction and no call, so it adds nothing to any call the game makes; the added time is 0 by
 // construction, and no call-rate measurement was taken for it (the run of this change is unit tests only).
-// The send's row (kSendRva) is a detour: it adds one call and one atomic increment to each send of the UMBRAL VEIL copy.
+// The send's rows (kSendRva in each copy) are detours: each adds one call and one atomic increment to its copy's send.
 // The send is reached from the body's dispatch for node type 0xD11498F0, once per execution of that node. Whether that
 // node runs per frame or once per use is NOT MEASURED (no live run; B008 7ap). This is debt, not a gate: it ends when the call
 // frequency is measured (owner: the numbers from Andrew's live run with the perf probe). If the send runs one or more times
 // per frame, this detour becomes the send's one full replacement under ADR 0038.
 //
-// Registration: Register() adds the six value rows (two copies, three sites each) and the send's one hook row (the
-// UMBRAL VEIL copy) to the script hook table at boot; the table applies a copy's rows when that copy loads, after its
+// Registration: Register() adds the six value rows (two copies, three sites each) and the send's two hook rows (one per
+// copy) to the script hook table at boot; the table applies a copy's rows when that copy loads, after its
 // setup_bindings and only when every row's bytes are the ones above (nevr_script_hooks::OnLoaded). combat.cpp calls
 // Register once, in the veil group (W-REG owns that call). A copy that is freed has its hooks removed; its patches are not
 // put back (the image goes with the copy).
