@@ -11,7 +11,8 @@
 //   Owner: nevr-pm.
 //   What ends it: checker #518 holds R4 ACCEPT (B008 7z, v6.21.0).
 //
-// The body is src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp, kept byte for byte. This file includes it inside
+// The body is src/combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp, kept byte for byte except at the cone seam this
+// file supplies (ConeAllows, a departure written as debt under ADR 0051 rule 5 in that commit). This file includes it inside
 // a namespace of its own and defines what the body needs from the PC build: the out-of-line functions it calls and the data it reads
 // by address. Every one of them is a stand-in that does nothing or answers neutrally: no PC ABI of a callee was read for this seam, and
 // the table kUnestablishedCallees names each open item. The install gate (CheckInstall) refuses while the table is not empty.

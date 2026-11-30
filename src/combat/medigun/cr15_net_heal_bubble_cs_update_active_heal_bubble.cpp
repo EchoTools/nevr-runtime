@@ -1,6 +1,8 @@
 // Provenance: nevr-giveyouup at 43e7693398, src/reconstruction/r15/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp.
 // Grade: REVIEW, not proven (the source header: check-source strict 0.685, masked 0.7077). Ruling: nevr-pm J420 (standing).
-// Placed beside the medigun component (seam S45, R4). The text below is the source's, unedited.
+// Placed beside the medigun component (seam S45, R4). The text below is the source's except at the OVERCHARGE link cone's call site
+// (ConeAllows at the radius test): that call is a departure written as debt under ADR 0051 rule 5 in the commit that adds it, and
+// the grade measures the source text, not this tree.
 // NRadEngine::NRadGame::CR15NetHealBubbleCS::UpdateActiveHealBubble
 // Quest libr15.so VA 0x22572cc (file vaddr 0x21572cc, 4940 bytes, 1235 instructions); PC echovr.exe VA 0x140d6d1d0
 // (RVA 0xd6d1d0, 5251 bytes).
@@ -816,12 +818,12 @@ void CR15NetHealBubbleCS::UpdateActiveHealBubble(SCompactPoolHandle hhealbubble,
         C3Vector userpos = usertrans.position;
 
         float distsq = SquaredMag(userpos - areacenter);
-        bool inbubble = !(distsq >= ci.healradius * ci.healradius);
-        if (inbubble) {
-            const std::uint32_t targetHandle = static_cast<std::uint32_t>(damagablecomp.index) |
-                                               (static_cast<std::uint32_t>(damagablecomp.generation) << kHandleGenerationShift);
-            inbubble = ConeAllows(ci, ownerframe, damagablecs, targetHandle, userpos);
-        }
+        // The cone is asked for every target, as the removed ConeFilter was at this site: a target already linked that leaves the
+        // radius in one frame (a teleport, a respawn) still gets its unlink, and the radius test then drops it.
+        const std::uint32_t targetHandle = static_cast<std::uint32_t>(damagablecomp.index) |
+                                           (static_cast<std::uint32_t>(damagablecomp.generation) << kHandleGenerationShift);
+        const bool coneok = ConeAllows(ci, ownerframe, damagablecs, targetHandle, userpos);
+        bool inbubble = !(distsq >= ci.healradius * ci.healradius) && coneok;
         if (inbubble) {
         unsigned int self = Compare(actorguid, bubbleactor) == 0;
         float healamt = ci.healamount;

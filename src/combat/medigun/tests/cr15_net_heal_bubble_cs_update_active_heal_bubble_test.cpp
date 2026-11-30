@@ -150,6 +150,11 @@ constexpr float kPosHealed_x = 7.0f;
 constexpr float kPosHealed_y = 8.0f;
 constexpr float kPosHealed_z = 9.0f;
 constexpr float kPosFarBody_x = 1000.0f;
+// The bubble body's own frame in the cone case: distinct from zero, so a seam handed a default frame is caught.
+constexpr float kOwnerFrameX = 1.5f;
+constexpr float kOwnerFrameY = 2.5f;
+constexpr float kOwnerFrameZ = 3.5f;
+constexpr float kOwnerFrameW = 0.5f;
 constexpr float kZeroPos = 0.0f;
 constexpr float kAmountZero = 0.0f;
 constexpr std::uint32_t kStackCountThree = 3;
@@ -542,7 +547,7 @@ bool ConeAllows(const SR15NetHealBubbleCI& ci, const CTransfQ& owner, CR15NetDam
     (void)target;
     (void)targetPosition;
     ++fx::cone_calls;
-    fx::cone_last_handle = targetHandle;
+    if (fx::cone_calls == 1) fx::cone_last_handle = targetHandle;
     fx::cone_last_owner = owner;
     return !fx::cone_refuse_all;
 }
@@ -921,27 +926,32 @@ TEST(HealBubbleActiveUpdate, InsideHealsOutsideStopsInBodyOrder)
     EXPECT_EQ(fx::adds[0].healer.value, static_cast<std::uint32_t>((kUserGen << kGenShift) | kBubbleUserSlot));
 }
 
-// The cone is asked once, for the one target inside the radius, and its refusal puts that target outside: no heal, no
-// SetTargetInsideBubble. The body's own radius test is unchanged for the far targets, which never reach the cone.
+// The cone is asked for every target, as the removed ConeFilter was, and its refusal puts an inside target outside: no heal, no
+// SetTargetInsideBubble. The far targets stay outside through the body's own radius test whatever the cone answers.
 TEST(HealBubbleActiveUpdate, ATargetTheConeRefusesIsOutsideTheBubble)
 {
     fx::Build();
     fx::cone_refuse_all = true;
     RunOnce();
-    EXPECT_EQ(fx::cone_calls, 1);
+    EXPECT_EQ(fx::cone_calls, fx::target_count);
     EXPECT_EQ(std::count(fx::order.begin(), fx::order.end(), fx::kInside), 0);
+    EXPECT_EQ(std::count(fx::order.begin(), fx::order.end(), fx::kOutside), fx::target_count);
     EXPECT_TRUE(fx::adds.empty());
 }
 
 TEST(HealBubbleActiveUpdate, TheConeGetsTheOwnersBodyFrame)
 {
     fx::Build();
+    fx::bodies[0].position = C3Vector{kOwnerFrameX, kOwnerFrameY, kOwnerFrameZ};
+    fx::bodies[0].rotation.w = kOwnerFrameW;
     RunOnce();
-    ASSERT_EQ(fx::cone_calls, 1);
+    ASSERT_EQ(fx::cone_calls, fx::target_count);
     EXPECT_EQ(fx::cone_last_handle, static_cast<std::uint32_t>(1) | (static_cast<std::uint32_t>(kDamageableGen) << kGenShift));
-    EXPECT_EQ(fx::cone_last_owner.position.x, fx::bodies[0].position.x);
-    EXPECT_EQ(fx::cone_last_owner.position.y, fx::bodies[0].position.y);
-    EXPECT_EQ(fx::cone_last_owner.rotation.w, fx::bodies[0].rotation.w);
+    EXPECT_EQ(fx::cone_last_owner.position.x, kOwnerFrameX);
+    EXPECT_EQ(fx::cone_last_owner.position.y, kOwnerFrameY);
+    EXPECT_EQ(fx::cone_last_owner.rotation.w, kOwnerFrameW);
+    fx::bodies[0].position = C3Vector{kZeroPos, kZeroPos, kZeroPos};
+    fx::bodies[0].rotation.w = kZeroPos;
 }
 
 TEST(HealBubbleActiveUpdate, InsideTargetReceivesSetInsideWithSelfZeroAndPosition)
