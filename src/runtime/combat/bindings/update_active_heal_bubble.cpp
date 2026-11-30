@@ -172,9 +172,15 @@ alignas(kDataAlign) extern constexpr char DAT_02cb19da[kDataBlockBytes] = {
 alignas(kDataAlign) extern constexpr char DAT_02cb1a03[kDataBlockBytes] = {
     static_cast<char>(0x2a), static_cast<char>(0xd3), static_cast<char>(0xf0), static_cast<char>(0x45),
     static_cast<char>(0x17), static_cast<char>(0x2c), static_cast<char>(0xc5), static_cast<char>(0xcb)};
-// The merged statics (balance lock, table, settings key, occlusion flag names): zero, so the balance lookup reaches Json() and every
-// flag reads its default of false. Their PC addresses were not read.
-SHealBubbleStatics DAT_038af764;
+// The merged statics (balance lock, table, settings key, occlusion flag names), with the PC values from
+// docs/reference/overcharge-heal-bubble-pc-body.md: the settings key 0x11a8523ed4724ca7 (0x1420d3768) and the four occlusion flags
+// (0x1420d3a30, 0x1420d3828, 0x1420d37a0, 0x1420d3960). The lock and table stay zero: the body's own walk finds no entry and asks
+// CJsonConfigCS::Json, which answers the sentinel that calls the PC wrapper.
+constexpr std::int64_t kPcBalanceSettingsKey = 0x11a8523ed4724ca7;
+SHealBubbleStatics DAT_038af764 = {
+    0, {}, nullptr, {}, {static_cast<std::int64_t>(0x11a8523ed4724ca7ULL)},
+    {{static_cast<std::int64_t>(0xb63a88f5022867baULL)}, {static_cast<std::int64_t>(0xb63a88f5082262a7ULL)},
+     {static_cast<std::int64_t>(0x6275f7f360d5455cULL)}, {static_cast<std::int64_t>(0x6275f7f36adf4041ULL)}}};
 
 // The seams the cutover (and the test) set. Null means the stand-in answers neutrally.
 struct PcFunctions {
@@ -198,6 +204,8 @@ struct PcFunctions {
   void (*add_current_shield)(NRadEngine::NRadGame::CR15NetDamageableCS* cs, std::uint32_t handle, float amount, std::uint32_t healer);
   void (*set_target_outside_bubble)(NRadEngine::NRadGame::CR15NetHealBubbleCS* self, std::uint32_t handle,
                                     const NRadEngine::CComponentHandle<NRadEngine::NRadGame::CR15NetHealBubbleTargetCS>* target);
+  // The balance Boolean wrapper, PC 0x140ce4350: RCX = the settings key, RDX = the flag symbol, R8D = the default; ret EAX.
+  int (*balance_boolean)(std::int64_t settings_key, std::int64_t flag, unsigned int def);
 };
 inline PcFunctions g_pc{};
 
@@ -286,8 +294,15 @@ CTransfQ CTransformCS::ComputeLocalToWorldTransfQ(SCompactPoolHandle hxform) con
   return out;
 }
 
-int CJson::Boolean(CSymbol64, unsigned int def) const noexcept { return static_cast<int>(def); }
-CJson* CJsonConfigCS::Json(CSymbol64) noexcept { return nullptr; }
+int CJson::Boolean(CSymbol64 name, unsigned int def) const noexcept {
+  if (g_pc.balance_boolean == nullptr) return static_cast<int>(def);
+  return g_pc.balance_boolean(kPcBalanceSettingsKey, name.value, def);
+}
+CJson* CJsonConfigCS::Json(CSymbol64 symbol) noexcept {
+  static CJson sentinel{};
+  if (symbol.value != kPcBalanceSettingsKey) return nullptr;
+  return &sentinel;
+}
 
 // Not established: the PC address of the stacking switch was not read; it is off.
 const uint64_t kR14CombatHealBubbleStackingEnable = 0;
@@ -384,14 +399,13 @@ struct UnestablishedCallee {
   const char* what;
   const char* reason;
 };
-inline constexpr std::size_t kUnestablishedCalleeCount = 7;
+inline constexpr std::size_t kUnestablishedCalleeCount = 6;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
      "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
     {"CComponentHandle Find and RefreshCache for the six component types", "their PC addresses and ABIs were not read."},
     {"CR15NetHealBubbleCS::SetTargetInsideBubble",
      "the body's call sequence is read (docs/reference/overcharge-heal-bubble-pc-body.md); its find-or-insert, the target write and the entered-bubble setter are the adapter's next piece."},
-    {"CJson::Boolean, CJsonConfigCS::Json and the merged statics DAT_038af764", "their PC addresses were not read."},
     {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
      "the two event names are supplied (the PC qwords), kR14CombatHealBubbleStackingEnable is 0 by the PE file, and kInvalid is 0xffffffff; the deferred queue's PC layout and the statics' runtime values are the doc's unread items."},
     {"the body's struct layouts on PC", "the offsets are the Quest reads in the body's comments; the PC offsets were not compared."},

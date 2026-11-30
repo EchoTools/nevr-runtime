@@ -370,6 +370,34 @@ void FakeSetTargetOutside(nrg::CR15NetHealBubbleCS*, std::uint32_t handle,
 }
 }  // namespace
 
+namespace {
+std::int64_t g_balance_key = 0;
+std::int64_t g_balance_flag = 0;
+unsigned int g_balance_def = 0;
+int FakeBalanceBoolean(std::int64_t key, std::int64_t flag, unsigned int def) {
+  g_balance_key = key;
+  g_balance_flag = flag;
+  g_balance_def = def;
+  return 1;
+}
+}  // namespace
+
+// The body's own balance walk finds no entry in the zeroed lock/table, asks CJsonConfigCS::Json with the settings key, and the sentinel's
+// Boolean calls the PC wrapper with the settings key, the flag and the default. The statics carry the PC values.
+TEST_F(BindingTest, TheBalanceAdaptersCallThePcWrapper) {
+  buahb::g_pc.balance_boolean = &FakeBalanceBoolean;
+  EXPECT_EQ(nrg::BalanceJson(ne::CSymbol64{0x1234}), nullptr);
+  ne::CJson* const json = nrg::BalanceJson(ne::CSymbol64{buahb::kPcBalanceSettingsKey});
+  ASSERT_NE(json, nullptr);
+  EXPECT_EQ(json->Boolean(ne::CSymbol64{static_cast<std::int64_t>(0xb63a88f5022867baULL)}, 0), 1);
+  EXPECT_EQ(g_balance_key, buahb::kPcBalanceSettingsKey);
+  EXPECT_EQ(g_balance_flag, static_cast<std::int64_t>(0xb63a88f5022867baULL));
+  EXPECT_EQ(g_balance_def, 0u);
+  EXPECT_EQ(nrg::BalanceBoolean(ne::CSymbol64{static_cast<std::int64_t>(0xb63a88f5022867baULL)}), 1);
+  EXPECT_EQ(buahb::DAT_038af764.settingskey.value, buahb::kPcBalanceSettingsKey);
+  EXPECT_EQ(buahb::DAT_038af764.occlusionflags[3].value, static_cast<std::int64_t>(0x6275f7f36adf4041ULL));
+}
+
 TEST_F(BindingTest, TheSimpleAdaptersCallThePcTable) {
   World world;
   buahb::g_pc.gamespace_mt = &FakeGamespaceMT;
