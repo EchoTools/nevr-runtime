@@ -253,6 +253,7 @@ inline Parsed<ItemOutcome> DecodeItemOutcome(std::string_view body) {
 // Re-expressed from EchoCombat's rules as the runtime keeps them in src/runtime/patch/ec_rules.h, read and not copied. What it
 // counts, which this header follows:
 //   - the dedupe ring: the last 32 ids, a message whose id is in the ring has no second effect (BasicState::FirstTime);
+//     the ring here keeps (peer, id) pairs (ADR 0050 section 3), so two peers that draw one id are two messages;
 //   - the token block of an item: a count and an expiry; a block whose life is over starts again at 0, then one more token, good for
 //     1.5 seconds (AddToken, kTokenLife);
 //   - the client's own use adds a local token for veil, point and overcharge and none for the teleport (WatchUses: "the teleporting
@@ -266,8 +267,8 @@ inline Parsed<ItemOutcome> DecodeItemOutcome(std::string_view body) {
 
 // ---- the rule's bounds
 
-// ADR section 3, "Idempotent": a receiver keeps the ids it has acted on, as Cat's ring of 32 does (ec_rules.h BasicState::seen). A
-// request that has left the ring is acted on again.
+// ADR 0050 section 3, "Idempotent": a receiver keeps the (sender, id) pairs it has acted on, as Cat's ring of 32 kept ids
+// (ec_rules.h BasicState::seen); two peers that draw one id are two requests. A request that has left the ring is acted on again.
 inline constexpr std::size_t kRememberedRequests = 32;
 
 // A token's life, in milliseconds: ec_rules.h kTokenLife is 15000000 in 100 ns units, 1.5 s.

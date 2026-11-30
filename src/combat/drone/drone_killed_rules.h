@@ -43,8 +43,9 @@ inline constexpr std::size_t kMaxBodyBytes = static_cast<std::size_t>(nevr::kBro
 // ADR 0050 section 4, row 6: the largest body, both fields at kMaxValue, is 28 bytes.
 inline constexpr std::size_t kLargestBodyBytes = 28;
 
-// ADR 0050 section 3, "Idempotent": a receiver keeps the ids it has acted on, as Cat's ring of 32 does
-// (nevr_ec::BasicState::FirstTime). The ring is the bound on memory; a kill number that has left it is applied again.
+// ADR 0050 section 3, "Idempotent": the identity is the (sender, id) pair. This ring's sender is always the authority peer and the
+// ring is emptied when that peer changes (KillLedger::SeeAuthority), so its id-only key gives the pair's verdict; the ring is the
+// bound on memory, and a kill number that has left it is applied again.
 inline constexpr std::size_t kRememberedKills = 32;
 
 // The two keys of the body (ADR 0050 section 5, row drone_killed).

@@ -57,7 +57,7 @@ Admission is decided once, in the rules header, by role and sender, before the b
   are logged at most 10 per 10 s (`RefusalLimiter`).
 - A component that sends per event states the event's rate. A message sent per frame is a design error: send on
   change, with a sequence number, and let the receiver drop an old one.
-- The receiver is idempotent: a request id or a sequence seen twice has no second effect.
+- The receiver is idempotent on the (sender, id) pair: a pair seen twice has no second effect, and two senders that draw the same id are two messages (ADR 0050 section 3).
 
 ## 5. Sending under plugin API v10
 
