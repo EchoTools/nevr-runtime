@@ -4,8 +4,7 @@
 // the drone's death and the translocator's burst both run. The values are combat/drone/drone_script_rules.h; the binding defines the
 // two functions declared here.
 //
-// The behaviour is the one the deleted module runtime/combat/drone_script.cpp had (its DetonatorFor, SpawnEffect, ContextEnabled and
-// SpawnSpec, the last at the line that declared SpawnSpec); this header names it, it copies no code of it.
+// The behaviour is DetonatorFor, SpawnEffect, ContextEnabled and SpawnSpec of the binding; this header names it, it copies no code.
 
 #include <cstdint>
 

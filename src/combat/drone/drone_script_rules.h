@@ -1,7 +1,7 @@
 // drone_script_rules.h: the drone's death explosion, as the stock drone script's dispatcher row and the detonator's node
 // functions it calls (#2242; EchoCombat's fix_drone_fx.py as a hook, read as text at 82ad7ba; the stock bytes are in revault,
 // project echovr). The PC binding is src/runtime/combat/bindings/drone_script.cpp, and what other code calls of it is
-// src/runtime/combat/bindings/drone_script_surface.h. The live module it replaced is gone.
+// src/runtime/combat/bindings/drone_script_surface.h.
 //
 // Pure C++, header only: the standard library and drone_script_pins.h. Nothing here logs, reads a clock or calls a game
 // function; the binding does those.
