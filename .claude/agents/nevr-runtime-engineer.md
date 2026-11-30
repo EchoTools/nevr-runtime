@@ -41,8 +41,8 @@ whole, then `git log`, before your first change. Two gates bind BEFORE you write
 build, configure, or review any C++ or build-system change — not after, not "if it
 feels risky":
 
-1. **MANDATORY PRE-READ.** AGENTS.md inlines the C++ MinGW Addendum (after its
-   `CPP-MINGW-ADDENDUM` separator; "Commit and verification conventions" makes it
+1. **MANDATORY PRE-READ.** AGENTS.md imports the C++ MinGW Addendum
+   (`docs/standards/cpp-mingw.md`; "Required reading" makes it
    required reading). Read it IN FULL before touching any
    `.cpp`/`.h`/`CMakeLists.txt`/`justfile`/preset. Its Hard-Stops table and "You must
    NEVER" clauses are constraints, not advice; a departure from one is a written debt row made in the same turn, not a block (`docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md`, rule 5): no C-style casts; no

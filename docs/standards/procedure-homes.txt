@@ -1,18 +1,18 @@
 # Named procedures and the one file that holds each one's steps (tools/cmd/one-home).
 # name<TAB>home<TAB>marker: a regular expression matching a line of the steps. Every other Markdown file links to the home.
-landing	AGENTS.md	HEAD:refs/heads/main
-landing	AGENTS.md	--ff-only origin/main
+landing	docs/standards/review-and-landing.md	HEAD:refs/heads/main
+landing	docs/standards/review-and-landing.md	--ff-only origin/main
 releasing	RELEASING.md	gh release create
 headline-files	RELEASING.md	200 characters
-run-on-a-copy	AGENTS.md	cp -a
-filing	AGENTS.md	Evidence at .<sha>
-landing	AGENTS.md	refs/heads/main
+run-on-a-copy	docs/standards/game-install.md	cp -a
+filing	docs/standards/review-and-landing.md	Evidence at .<sha>
+landing	docs/standards/review-and-landing.md	refs/heads/main
 landing	AGENTS.md	rerun the (touched|test recipes|tests)
-branch-check	AGENTS.md	looks each path up
-whole-suites	AGENTS.md	suite-run\.jsonl
-test-policy	AGENTS.md	the whole suites among them
-game-install-rule	AGENTS.md	No agent runs a deploy script or writes into the owner.s install
-login-mechanics	AGENTS.md	exit 0 on `to logged in`
-branch-cleanup	AGENTS.md	just remove-worktree <absolute path> && git branch -D <branch>
+branch-check	docs/standards/builds.md	looks each path up
+whole-suites	docs/standards/builds.md	suite-run\.jsonl
+test-policy	docs/standards/builds.md	the whole suites among them
+game-install-rule	docs/standards/game-install.md	No agent runs a deploy script or writes into the owner.s install
+login-mechanics	docs/standards/review-and-landing.md	exit 0 on `to logged in`
+branch-cleanup	docs/standards/branches.md	just remove-worktree <absolute path> && git branch -D <branch>
 machine-paths	AGENTS.md	No absolute or home-relative path
 check-not-wait	AGENTS.md	Never wait on a subagent.s report

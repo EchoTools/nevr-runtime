@@ -37,7 +37,7 @@ claim.
 - A testing tutorial. It does not tell you how to write a GTest.
 - Optional for "obvious" fixes. Every entry in the table below was obvious to
   the agent that wrote it.
-- A substitute for `AGENTS.md` §Methodology or the CPP addendum. On conflict,
+- A substitute for `AGENTS.md` §Methodology or `docs/standards/cpp-mingw.md`. On conflict,
   those win.
 
 ### You SHALL
@@ -192,6 +192,6 @@ A departure from one of these rows is a written debt row made in the same turn, 
 
 - **`docs/standards/logging.md`** — what a component must say. Rule 3 ("Silence is not
   success") is the same principle applied to output.
-- **`AGENTS.md`** §Methodology, §Continuity — plan-before-code, measure before
+- **`AGENTS.md`** §Methodology, `docs/standards/branches.md` §Continuity — plan-before-code, measure before
   concluding, confirmation bias.
-- **`AGENTS.md`** — C++ Mingw Addendum, build and code hard stops.
+- **`docs/standards/cpp-mingw.md`** — C++ Mingw Addendum, build and code hard stops.

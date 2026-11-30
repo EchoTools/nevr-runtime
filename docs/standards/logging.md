@@ -53,7 +53,7 @@ how an agent triangulates a correct log line.
   `Log(level, tag, event, {fields})`, is specified by ADR 0027 and is not built yet; until it
   is, and for a call site the migration has not reached, the entry point is the printf form
   `Log(EchoVR::LogLevel::level, "format", ...)`. No `printf`, no `fprintf`, no `cerr`, no
-  `OutputDebugString`, no `std::cout`. See `src/core/logging.h` and the C++ Mingw Addendum in `AGENTS.md`.
+  `OutputDebugString`, no `std::cout`. See `src/core/logging.h` and the C++ Mingw Addendum, `docs/standards/cpp-mingw.md`.
   A plugin is a separate DLL and cannot call `Log()`; its single entry point is the host's
   log function in its context, reached through `plugin_logger.h` (Rule 15).
 - You **SHALL** include a subsystem tag on EVERY log line. The tag identifies which
@@ -1015,7 +1015,7 @@ Log(EchoVR::LogLevel::Warning,
   filter and is refused by the loader. `src/runtime/log/builtin_filter.cpp`
   is the shipping path; do not reintroduce the plugin.
 - **`AGENTS.md`** — project conventions, `Log()` usage, subsystem architecture,
-  and the C++ Mingw Addendum's structured-output rule.
+  and the C++ Mingw Addendum's structured-output rule (`docs/standards/cpp-mingw.md`).
 - **`src/core/logging.h`** — `Log()` and `FatalError()` declarations.
 - **`src/core/logging.cpp`** — `Log()` implementation.
 - **`docs/adr/0027-structured-logging.md`** — the record schema, the structured `Log()` call, the console
