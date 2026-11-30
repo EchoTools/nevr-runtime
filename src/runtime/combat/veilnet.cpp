@@ -174,6 +174,9 @@ using Packet = ecr::Packet;
 
 uint8_t *g_base;
 uint8_t *g_page;                                // nEVR port (#2358): g_base + ecr::kPageRva, the EC page
+// Stored with release once Install has set g_base and g_page; the EquipInit observer loads it with acquire before it reads them,
+// so the observer's thread sees both pointers as Install wrote them (batch 364 review N1: plain pointers read across threads).
+std::atomic<bool> g_equip_page_ready{false};
 Shared *g_shared;
 Shared *g_point;                                // POINT's tokens (+10: walls that went off)
 Shared *g_loc;                                  // TRANSLOCATOR's tokens (+10: teleports shown)
@@ -2655,6 +2658,7 @@ bool Install(bool server) {
     // nEVR port: the capture time patch and the payload speed hook (match control) are written below, once the combat net's
     // hooks are committed.
     g_page = g_base + ecr::kPageRva;                 // nEVR port (#2358)
+    g_equip_page_ready.store(true, std::memory_order_release);
     g_shared = (Shared *)(g_base + TOKEN_RVA);
     g_point = (Shared *)(g_base + POINT_TOKEN_RVA);
     g_loc = (Shared *)(g_base + LOC_TOKEN_RVA);
@@ -2745,7 +2749,8 @@ void Uninstall() {
 void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {
     // The binding goes in before Install sets g_base and g_page (combat.cpp installs it first): a call in that window has no
     // EC page to read, so it is not observed. The detour used to go in only after both were set, so such a call was never observed.
-    if (!g_base || !g_page) return;
+    // The flag is read first, with acquire: it is the one publication of g_base and g_page to this thread.
+    if (!g_equip_page_ready.load(std::memory_order_acquire)) return;
     OnEquipInit(fact);
 }
 

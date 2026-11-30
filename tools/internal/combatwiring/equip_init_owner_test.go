@@ -112,12 +112,22 @@ func TestVeilnetNeverRemovesTheBinding(t *testing.T) {
 }
 
 // The binding goes in before veilnet's Install sets the EC page, so the observer reads nothing until the page is set: a call in
-// that window is not observed (before the move, the detour did not exist in that window).
+// that window is not observed (before the move, the detour did not exist in that window). The observer runs on the game's thread
+// and Install on the boot thread, so the one publication is an atomic flag: the observer loads it with acquire before it reads
+// g_base or g_page, and Install stores it with release after both are set.
 func TestTheObserverWaitsForTheEdgeState(t *testing.T) {
 	t.Parallel()
-	ordered(t, "EquipInitObserved", body(t, code(t, veilnet), "void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {"),
-		"if (!g_base || !g_page) return;",
+	src := code(t, veilnet)
+	ordered(t, "EquipInitObserved", body(t, src, "void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {"),
+		"if (!g_equip_page_ready.load(std::memory_order_acquire)) return;",
 		"OnEquipInit(fact);")
+	ordered(t, "Install", body(t, src, "bool Install(bool server) {"),
+		"g_base = ",
+		"g_page = g_base + ecr::kPageRva;",
+		"g_equip_page_ready.store(true, std::memory_order_release);")
+	if n := strings.Count(src, "g_equip_page_ready"); n != 3 {
+		t.Errorf("veilnet.cpp names g_equip_page_ready %d times, want 3 (its declaration, Install's store, the observer's load)", n)
+	}
 }
 
 // The combat owner that starts veilnet (its settings and its feature lines).
