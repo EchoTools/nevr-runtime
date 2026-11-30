@@ -1,12 +1,13 @@
-// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the opening comment and the item list of src/runtime/combat/dot_script.h; no commit in the tree records a read of them).
-// PC binding of the DOT FIELD script's hooks: the rows the stock file src/runtime/combat/dot_script.cpp registers, built from the
-// decisions of src/combat/dot_field/dot_script_rules.h and the addresses of dot_script_targets.h. Two detours (PlaySound's Execute
-// at 0x3D10, resolve_next_node at 0x10F30), three scene-set detours (0xCFE0, 0xDA00, 0xAC90) and four pins that are checked and
-// never written (the two stores and calls, the setup's next immediate, and the scene-set helper at 0x4270). ADR 0050 section 10.
+// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the item list of src/combat/dot_field/dot_script_rules.h; no commit in the tree records a read of fix_dot_script.py, and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
+// PC binding of the DOT FIELD script's hooks, built from the decisions of src/combat/dot_field/dot_script_rules.h and the addresses
+// of dot_script_targets.h. Two detours (PlaySound's Execute at 0x3D10, resolve_next_node at 0x10F30), three scene-set detours (0xCFE0,
+// 0xDA00, 0xAC90) and four pins that are checked and never written (the two stores and calls, the setup's next immediate, and the
+// scene-set helper at 0x4270). ADR 0050 section 10.
 //
-// INERT: nothing calls Register here. The stock file's Register keeps installing the same rows until the DOT cutover (tracked
-// by issue #2850) removes that file and makes this Register the one that runs. The binding test (src/combat/dot_field/tests/dot_script_binding_test.cpp) proves
-// the rows equal the stock file's, byte for byte.
+// combat.cpp calls Register ungated, beside the shared magazine fix: it repairs the stock script and changes no gameplay value, so no
+// combat group gates it (the binding has no header, so combat.cpp declares its entry point; tools/internal/combatwiring pins the call,
+// #2850). The binding test (src/combat/dot_field/tests/dot_script_binding_test.cpp) pins the rows, their order and the log line, and
+// src/runtime/tests/test_dot_script.cpp installs them on a fake script image.
 //
 // The rules and targets headers are included at global scope, as item_use_relay.cpp includes its headers. ADR 0050 section 10's
 // namespace wrapper is for the source of an imported body, and these headers are not bodies: their inline names sit in
@@ -75,7 +76,7 @@ std::uint64_t ShowSceneSetHook(std::uint64_t* node) { return SceneSetNode(node, 
 std::uint64_t HideSceneSetHook(std::uint64_t* node) { return SceneSetNode(node, 0); }    // ARC_SCENE off (the hide node)
 std::uint64_t BubbleSceneSetHook(std::uint64_t* node) { return SceneSetNode(node, 0); }  // e94b7b9c: flag 0, as in his build
 
-// The rows Register installs, in the stock file's order.
+// The rows Register installs, in order.
 std::array<nevr_script_hooks::Hook, kRowCount> BuildRows() {
   return {{
       {targets::kScript, targets::kPlaySoundExecuteRva, targets::kPlaySoundPrologue, sizeof targets::kPlaySoundPrologue,
@@ -101,7 +102,7 @@ std::array<nevr_script_hooks::Hook, kRowCount> BuildRows() {
   }};
 }
 
-// Registers the rows with the script hook table, once. INERT: nothing calls it (see the header comment).
+// Registers the rows with the script hook table, once.
 void Register() {
   if (g_registered.exchange(true)) return;
   const auto rows = BuildRows();

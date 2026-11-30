@@ -1,12 +1,12 @@
 // Ported from he_is_the_cat's fix_dot_trigger.py (read as text at 82ad7ba).
-// PC binding of the DOT trigger script's hooks: the rows the stock file src/runtime/combat/dot_trigger.cpp registers, built from the
-// decisions of src/combat/dot_field/dot_trigger_rules.h and the addresses of dot_trigger_targets.h. Two detours (the event dispatcher
-// at 0xB870, resolve_next_node at 0xBD00) and eight pins that are checked and never written (Cat's three event immediates and five
-// next-node rewires). ADR 0050 section 10.
+// PC binding of the DOT trigger script's hooks, built from the decisions of src/combat/dot_field/dot_trigger_rules.h and the addresses
+// of dot_trigger_targets.h. Two detours (the event dispatcher at 0xB870, resolve_next_node at 0xBD00) and eight pins that are checked
+// and never written (Cat's three event immediates and five next-node rewires). ADR 0050 section 10.
 //
-// INERT: nothing calls Register here. The stock file's Register keeps installing the same rows until the DOT cutover (tracked
-// by issue #2850) removes that file and makes this Register the one that runs. The binding test (src/combat/dot_field/tests/dot_trigger_binding_test.cpp) proves
-// the rows equal the stock file's, byte for byte.
+// combat.cpp calls Register ungated, beside the DOT FIELD fix (#2805): the gate is the script hook table's, not a combat group, because
+// the DOT FIELD has no combat.* key of its own (the binding has no header, so combat.cpp declares its entry point;
+// tools/internal/combatwiring pins the call, #2850). The binding test (src/combat/dot_field/tests/dot_trigger_binding_test.cpp) pins the
+// rows, their order and the log line, and src/runtime/tests/test_dot_trigger.cpp installs them on a fake copy of the detonator.
 //
 // The rules and targets headers are included at global scope, as item_use_relay.cpp includes its headers. ADR 0050 section 10's
 // namespace wrapper is for the source of an imported body, and these headers are not bodies: their inline names sit in
@@ -52,7 +52,7 @@ std::uint64_t NextNodeHook(std::uint64_t node, std::uint64_t event) {
   return rules::NextNode(node, event, g_next_node(node, event));
 }
 
-// The rows Register installs, in the stock file's order: the two detours, the three event pins, the five next-node pins.
+// The rows Register installs, in order: the two detours, the three event pins, the five next-node pins.
 std::array<nevr_script_hooks::Hook, kHookRowCount> BuildRows() {
   std::array<nevr_script_hooks::Hook, kHookRowCount> rows{};
   std::size_t n = 0;
@@ -75,7 +75,7 @@ std::array<nevr_script_hooks::Hook, kHookRowCount> BuildRows() {
   return rows;
 }
 
-// Registers the rows with the script hook table, once. INERT: nothing calls it (see the header comment).
+// Registers the rows with the script hook table, once.
 void Register() {
   if (g_registered.exchange(true)) return;
   const auto rows = BuildRows();

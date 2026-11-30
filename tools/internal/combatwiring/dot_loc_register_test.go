@@ -16,16 +16,29 @@ func exactLineCount(src, want string) int {
 	return n
 }
 
-// #2805: dot_trigger::Register() and the translocator fix's Register() are documented as called from combat.cpp, and nothing
-// called them. Each is called once, behind its gate: dot_trigger gates on the script hook table, not a combat group, so it is
-// ungated beside dot_script; the translocator fix (its PC binding, src/runtime/combat/bindings/loc_script.cpp, #2242 H-LOC) writes
-// cells that only VeilNet fills and that the cells gate checked, so it is called under veil. The lines are compared whole, so a
-// gate added or removed on either call fails, and the translocator fix is registered only through its binding.
+// #2805: the DOT trigger fix's Register and the translocator fix's Register are documented as called from combat.cpp, and nothing
+// called them. Each is called once, behind its gate: the DOT trigger fix gates on the script hook table, not a combat group, so it
+// is ungated beside the DOT FIELD fix; the translocator fix (its PC binding, src/runtime/combat/bindings/loc_script.cpp, #2242
+// H-LOC) writes cells that only VeilNet fills and that the cells gate checked, so it is called under veil. The DOT FIELD fix and the
+// DOT trigger fix are registered only through their PC bindings (src/runtime/combat/bindings/dot_script.cpp and dot_trigger.cpp,
+// #2850), which replaced the stock files' Registers. The lines are compared whole, so a gate added or removed on either call fails,
+// and the translocator fix is registered only through its binding.
 func TestTheDotTriggerAndLocFixRegisterBehindTheirGates(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
-	if n := exactLineCount(src, "dot_trigger::Register();"); n != 1 {
-		t.Errorf("combat.cpp has the ungated line dot_trigger::Register(); %d times, want 1", n)
+	const dotScript = "::binding_dot_script::Register();"
+	if n := exactLineCount(src, dotScript); n != 1 {
+		t.Errorf("combat.cpp has the ungated line %q %d times, want 1", dotScript, n)
+	}
+	if n := exactLineCount(src, "dot_script::Register();"); n != 0 {
+		t.Errorf("combat.cpp calls the deleted stock dot_script::Register(); (%d lines); the DOT FIELD fix is registered through ::binding_dot_script::Register()", n)
+	}
+	const dotTrigger = "::binding_dot_trigger::Register();"
+	if n := exactLineCount(src, dotTrigger); n != 1 {
+		t.Errorf("combat.cpp has the ungated line %q %d times, want 1", dotTrigger, n)
+	}
+	if n := exactLineCount(src, "dot_trigger::Register();"); n != 0 {
+		t.Errorf("combat.cpp calls the deleted stock dot_trigger::Register(); (%d lines); the DOT trigger fix is registered through ::binding_dot_trigger::Register()", n)
 	}
 	const gated = "if (veil) loc_script_binding::Register();"
 	if n := exactLineCount(src, gated); n != 1 {

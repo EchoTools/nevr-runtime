@@ -20,8 +20,6 @@
 #include "runtime/combat/cat_links.h"
 #include "runtime/combat/clean_exit.h"
 #include "runtime/combat/combat_settings.h"
-#include "runtime/combat/dot_script.h"
-#include "runtime/combat/dot_trigger.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/combat/drone.h"
 #include "combat/drone/drone_follow_targets.h"
@@ -50,6 +48,15 @@
 namespace binding_shared_magazine {
 void Register();
 }  // namespace binding_shared_magazine
+// The DOT FIELD's two PC bindings (src/runtime/combat/bindings/dot_script.cpp and dot_trigger.cpp, ADR 0050 section 10). A binding is
+// its .cpp and its fragment, with no header (cmake/NevrRuntimeBindings.cmake), so each one's entry point is declared here, where it
+// is called.
+namespace binding_dot_script {
+void Register();
+}  // namespace binding_dot_script
+namespace binding_dot_trigger {
+void Register();
+}  // namespace binding_dot_trigger
 
 namespace nevr_combat {
 
@@ -159,17 +166,17 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     cat::InstallFaultHandler();
 
     // A stock-script fix, like the drone follow guard: the DOT FIELD's own script plays sounds that exist and stops
-    // looking for a model it does not have (dot_script.h). It changes no gameplay value, so no group gates it.
-    dot_script::Register();
+    // looking for a model it does not have (bindings/dot_script.cpp). It changes no gameplay value, so no group gates it.
+    ::binding_dot_script::Register();
 
     // A stock-script fix: a thrown DOT FIELD or drone no longer asks for a frisbee component it does not have, nor, when it
     // explodes, asks the engine to disable one (bindings/shared_magazine.cpp, its rules src/combat/shared_magazine/). It changes no
     // gameplay value, so no group gates it.
     ::binding_shared_magazine::Register();
 
-    // The DOT trigger fix (dot_trigger.h) gates on the script hook table, not a combat group, and the DOT FIELD has no combat.*
-    // key of its own, so it is called ungated beside dot_script (#2805).
-    dot_trigger::Register();
+    // The DOT trigger fix (bindings/dot_trigger.cpp) gates on the script hook table, not a combat group, and the DOT FIELD has no
+    // combat.* key of its own, so it is called ungated beside the DOT FIELD fix (#2805).
+    ::binding_dot_trigger::Register();
 
     // The shared cells are written by Cat's scripts and code alike: checked once against everything the runtime owns.
     const bool cells = GateWrite(reinterpret_cast<const void*>(gameBase + kCellsRva), kCellsLength,

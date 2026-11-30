@@ -1,6 +1,7 @@
 // Tests for the DOT FIELD script's decisions (src/combat/dot_field/dot_script_rules.h): the event a PlaySound node plays, the next
-// node, and the argument block of a scene-set node. Each constant is compared with the stock file's (src/runtime/combat/dot_script.h),
-// so one value has two homes and this test ties them. The header includes no Windows header: the host build runs this test.
+// node, and the argument block of a scene-set node. Each constant is pinned to the value the shipped script has (the literals below,
+// read from the script DLL as dot_script_rules.h's item list says). The header includes no Windows header: the host build runs
+// this test.
 
 #include "combat/dot_field/dot_script_rules.h"
 
@@ -13,10 +14,7 @@
 #include <cstring>
 #include <iterator>
 
-#include "runtime/combat/dot_script.h"
-
 namespace dds = nevr_combat::dot_field::dot_script;
-namespace stock = nevr_combat::dot_script;
 
 namespace {
 
@@ -171,36 +169,64 @@ TEST(DotScriptBlock, TheTailIsTheStockDwordAndTheComponentIsTheFieldsHash) {
   EXPECT_EQ(Get<std::uint64_t>(block.data() + dds::kBlockComponent), dds::kFieldComponent);
 }
 
-// ---- the constants and the stock file --------------------------------------------------------------------------------------------
+// ---- the constants and the game's values ---------------------------------------------------------------------------------------------
 
-TEST(DotScriptConstants, AgreeWithTheStockFile) {
-  EXPECT_EQ(dds::kFieldOnEvent, stock::kFieldOnEvent);
-  EXPECT_EQ(dds::kStunActivate, stock::kStunActivate);
-  EXPECT_EQ(dds::kFieldStopEvent, stock::kFieldStopEvent);
-  EXPECT_EQ(dds::kStunStop, stock::kStunStop);
-  EXPECT_EQ(dds::kSetupNode, stock::kSetupNode);
-  EXPECT_EQ(dds::kFirstSceneSetNode, stock::kFirstSceneSetNode);
-  EXPECT_EQ(dds::kAfterSceneSetNodes, stock::kAfterSceneSetNodes);
-  EXPECT_EQ(dds::kHideNode, stock::kHideNode);
-  EXPECT_EQ(dds::kHideStockNext, stock::kHideStockNext);
-  EXPECT_EQ(dds::kSoundStop, stock::kSoundStop);
-  EXPECT_EQ(dds::kSoundNode, stock::kSoundNode);
-  EXPECT_EQ(dds::kSoundStartNext, stock::kSoundStartNext);
-  EXPECT_EQ(dds::kShowNode, stock::kShowNode);
-  EXPECT_EQ(dds::kShowStockNext, stock::kShowStockNext);
-  EXPECT_EQ(dds::kChainEnd, stock::kChainEnd);
-  EXPECT_EQ(dds::kFieldComponent, stock::kFieldComponent);
-  EXPECT_EQ(dds::kArcScene, stock::kArcScene);
-  EXPECT_EQ(dds::kBlockSize, stock::kBlockSize);
-  EXPECT_EQ(dds::kBlockComponent, stock::kBlockComponent);
-  EXPECT_EQ(dds::kBlockScene, stock::kBlockScene);
-  EXPECT_EQ(dds::kBlockFlag, stock::kBlockFlag);
-  EXPECT_EQ(dds::kBlockTail, stock::kBlockTail);
-  EXPECT_EQ(dds::kBlockTailValue, stock::kBlockTailValue);
-  EXPECT_EQ(dds::kContextFirst, stock::kContextFirst);
-  EXPECT_EQ(kContextWords, std::size(stock::kBlockContextValues));
+// The values the shipped script DLL (97d0806e6ea89130) and the stun grenade's sound events have, written out here so one change of
+// a constant in the header fails this test.
+constexpr std::uint32_t kWantFieldOnEvent = 0xF7C92B80;
+constexpr std::uint32_t kWantStunActivate = 0x5B47A1CD;
+constexpr std::uint32_t kWantFieldStopEvent = 0xC9CD3996;
+constexpr std::uint32_t kWantStunStop = 0xBDE3209D;
+constexpr std::uint64_t kWantSetupNode = 0x393f4adaULL;
+constexpr std::uint64_t kWantFirstSceneSetNode = 0x9507dc91ULL;
+constexpr std::uint64_t kWantAfterSceneSetNodes = 0x013166c6ULL;
+constexpr std::uint64_t kWantHideNode = 0x69412c20ULL;
+constexpr std::uint64_t kWantHideStockNext = 0x169412c20ULL;
+constexpr std::uint64_t kWantSoundStop = 0x5FEFE254ULL;
+constexpr std::uint64_t kWantSoundNode = 0xf2a71917ULL;
+constexpr std::uint64_t kWantSoundStartNext = 0x1f2a71917ULL;
+constexpr std::uint64_t kWantShowNode = 0x9507dc91ULL;
+constexpr std::uint64_t kWantShowStockNext = 0xcd089ec5ULL;
+constexpr std::uint64_t kWantChainEnd = ~std::uint64_t{0};
+constexpr std::uint64_t kWantFieldComponent = 0x51b9f7653ecac7cbULL;
+constexpr std::uint64_t kWantArcScene = 0x0c8dd23bd40ba0c4ULL;
+constexpr std::size_t kWantBlockSize = 0x40;
+constexpr std::size_t kWantBlockComponent = 0x20;
+constexpr std::size_t kWantBlockScene = 0x28;
+constexpr std::size_t kWantBlockFlag = 0x34;
+constexpr std::size_t kWantBlockTail = 0x38;
+constexpr std::uint32_t kWantBlockTailValue = 0xFF;
+constexpr std::size_t kWantContextFirst = 0xB0;
+constexpr std::size_t kWantBlockContextValues[] = {0x08, 0x10, 0x18};
+
+TEST(DotScriptConstants, AreTheValuesTheShippedScriptHas) {
+  EXPECT_EQ(dds::kFieldOnEvent, kWantFieldOnEvent);
+  EXPECT_EQ(dds::kStunActivate, kWantStunActivate);
+  EXPECT_EQ(dds::kFieldStopEvent, kWantFieldStopEvent);
+  EXPECT_EQ(dds::kStunStop, kWantStunStop);
+  EXPECT_EQ(dds::kSetupNode, kWantSetupNode);
+  EXPECT_EQ(dds::kFirstSceneSetNode, kWantFirstSceneSetNode);
+  EXPECT_EQ(dds::kAfterSceneSetNodes, kWantAfterSceneSetNodes);
+  EXPECT_EQ(dds::kHideNode, kWantHideNode);
+  EXPECT_EQ(dds::kHideStockNext, kWantHideStockNext);
+  EXPECT_EQ(dds::kSoundStop, kWantSoundStop);
+  EXPECT_EQ(dds::kSoundNode, kWantSoundNode);
+  EXPECT_EQ(dds::kSoundStartNext, kWantSoundStartNext);
+  EXPECT_EQ(dds::kShowNode, kWantShowNode);
+  EXPECT_EQ(dds::kShowStockNext, kWantShowStockNext);
+  EXPECT_EQ(dds::kChainEnd, kWantChainEnd);
+  EXPECT_EQ(dds::kFieldComponent, kWantFieldComponent);
+  EXPECT_EQ(dds::kArcScene, kWantArcScene);
+  EXPECT_EQ(dds::kBlockSize, kWantBlockSize);
+  EXPECT_EQ(dds::kBlockComponent, kWantBlockComponent);
+  EXPECT_EQ(dds::kBlockScene, kWantBlockScene);
+  EXPECT_EQ(dds::kBlockFlag, kWantBlockFlag);
+  EXPECT_EQ(dds::kBlockTail, kWantBlockTail);
+  EXPECT_EQ(dds::kBlockTailValue, kWantBlockTailValue);
+  EXPECT_EQ(dds::kContextFirst, kWantContextFirst);
+  ASSERT_EQ(kContextWords, std::size(kWantBlockContextValues));
   EXPECT_TRUE(std::equal(std::begin(dds::kBlockContextValues), std::end(dds::kBlockContextValues),
-                         std::begin(stock::kBlockContextValues)));
+                         std::begin(kWantBlockContextValues)));
 }
 
 }  // namespace

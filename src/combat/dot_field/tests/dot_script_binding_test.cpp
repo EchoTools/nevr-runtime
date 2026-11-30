@@ -1,10 +1,10 @@
-// Tests for the PC binding of the DOT FIELD script's hooks (src/runtime/combat/bindings/dot_script.cpp). The binding's rows must equal
-// the stock file's rows (src/runtime/combat/dot_script.cpp) byte for byte, and its log line must equal the stock file's. This test
-// compiles the stock translation unit into itself, runs its Register and the binding's, and compares what each hands the script hook
-// table. The table, the module lookup and Log are fakes that record and do nothing: nothing is installed in any process.
+// Tests for the PC binding of the DOT FIELD script's hooks (src/runtime/combat/bindings/dot_script.cpp). The binding's rows must be the
+// nine rows written out below, in that order, byte for byte (the game's addresses and bytes, as dot_script_targets.h names them), and
+// its log line must be the line written out below. This test includes the binding's translation unit, runs its Register and compares
+// what it hands the script hook table. The table, the module lookup and Log are fakes that record and do nothing: nothing is
+// installed in any process.
 
 #include "runtime/combat/bindings/dot_script.cpp"
-#include "runtime/combat/dot_script.cpp"
 
 #include <gtest/gtest.h>
 
@@ -18,7 +18,6 @@
 #include <vector>
 
 namespace bds = binding_dot_script;
-namespace stock = nevr_combat::dot_script;
 namespace tgt = nevr_combat::dot_field::dot_script_targets;
 namespace rules = nevr_combat::dot_field::dot_script;
 
@@ -114,7 +113,6 @@ class DotScriptBinding : public ::testing::Test {
     g_execute_calls = 0;
     g_execute_event_seen = 0;
     g_next_calls = 0;
-    nevr_combat::dot_script::ResetForTest();
     bds::ResetForTest();
     bds::g_execute = nullptr;
     bds::g_next_node = nullptr;
@@ -126,12 +124,6 @@ struct Captured {
   std::vector<std::string> log;
 };
 
-Captured RunStock() {
-  nevr_combat::dot_script::ResetForTest();
-  stock::Register();
-  return Captured{g_recorded, g_logged};
-}
-
 Captured RunBinding() {
   g_recorded.clear();
   g_logged.clear();
@@ -140,50 +132,90 @@ Captured RunBinding() {
   return Captured{g_recorded, g_logged};
 }
 
-void ExpectSameRow(const nevr_script_hooks::Hook& want, const nevr_script_hooks::Hook& got) {
-  EXPECT_EQ(got.script, want.script);
-  EXPECT_EQ(got.rva, want.rva);
-  EXPECT_EQ(got.expected_len, want.expected_len);
-  if (got.expected != nullptr && want.expected != nullptr && got.expected_len == want.expected_len) {
-    EXPECT_EQ(std::memcmp(got.expected, want.expected, want.expected_len), 0) << "the pinned bytes differ";
-  }
-  EXPECT_EQ(got.detour != nullptr, want.detour != nullptr) << "a detour is present in one row and not the other";
-  EXPECT_EQ(got.original != nullptr, want.original != nullptr) << "an original slot is present in one row and not the other";
-  EXPECT_STREQ(got.name, want.name);
-}
-
-void ExpectSameBytes(const void* a, std::size_t a_len, const void* b, std::size_t b_len) {
-  ASSERT_EQ(a_len, b_len);
-  EXPECT_EQ(std::memcmp(a, b, a_len), 0);
-}
-
 // ---- the rows and the log line ----------------------------------------------------------------------------------------------
 
-TEST_F(DotScriptBinding, TheStockFileRegistersNineRowsFiveDetoursAndFourPins) {
-  const Captured stock_side = RunStock();
-  ASSERT_EQ(stock_side.rows.size(), kExpectedRows);
+// The game's bytes at each row, written out here (read from the shipped script DLL with objdump -d), so one changed byte or address
+// in dot_script_targets.h fails the row test below.
+constexpr std::uint8_t kWantPlaySoundPrologue[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83,
+                                                   0xec, 0x20, 0x48, 0x83, 0x7a, 0x18, 0x00};
+constexpr std::uint8_t kWantNextNodePrologue[] = {0xb8, 0xcb, 0xb4, 0x54, 0x83, 0x48, 0x3b, 0xc8, 0x0f, 0x8f};
+constexpr std::uint8_t kWantFieldSoundSite[] = {0xc7, 0x45, 0xef, 0x80, 0x2b, 0xc9, 0xf7, 0xe8, 0xb0, 0x92, 0xff, 0xff};
+constexpr std::uint8_t kWantMagazineSoundSite[] = {0xc7, 0x45, 0xef, 0x96, 0x39, 0xcd, 0xc9, 0xe8, 0x40, 0x5f, 0xff, 0xff};
+constexpr std::uint8_t kWantSetupNextImmediate[] = {0xb8, 0x91, 0xdc, 0x07, 0x95};
+constexpr std::uint8_t kWantShowSceneSetPrologue[] = {0x48, 0x8b, 0xc4, 0x48, 0x83, 0xec, 0x68, 0x66,
+                                                      0x0f, 0x6f, 0x05, 0xa1, 0xe9, 0x00, 0x00, 0xc7};
+constexpr std::uint8_t kWantHideSceneSetPrologue[] = {0x48, 0x8b, 0xc4, 0x48, 0x83, 0xec, 0x68, 0x66,
+                                                      0x0f, 0x6f, 0x05, 0x81, 0xdf, 0x00, 0x00, 0xc7};
+constexpr std::uint8_t kWantBubbleSceneSetPrologue[] = {0x48, 0x8b, 0xc4, 0x48, 0x83, 0xec, 0x68, 0x66,
+                                                        0x0f, 0x6f, 0x05, 0xf1, 0x0c, 0x01, 0x00, 0xc7};
+constexpr std::uint8_t kWantReadContextPrologue[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83,
+                                                     0xec, 0x20, 0x48, 0x83, 0x7a, 0x18, 0x00};
+constexpr std::uint64_t kWantScript = 0x97d0806e6ea89130ULL;
+constexpr std::uintptr_t kWantEventOffset = 0x28;
+constexpr std::size_t kWantContextPointer = 0x68;
+
+struct WantRow {
+  std::uint32_t rva;
+  const std::uint8_t* bytes;
+  std::size_t length;
+  bool hooked;  // a detour and an original slot, or a pin with neither
+  const char* name;
+};
+
+const WantRow kWantRows[kExpectedRows] = {
+    {0x3D10, kWantPlaySoundPrologue, sizeof kWantPlaySoundPrologue, true, "DOT FIELD: the stun grenade's sound events"},
+    {0x10F30, kWantNextNodePrologue, sizeof kWantNextNodePrologue, true,
+     "DOT FIELD: setup skips the three scene-set nodes; the sound leads to the show node; hide goes on to the sound stop"},
+    {0xAA54, kWantFieldSoundSite, sizeof kWantFieldSoundSite, false,
+     "DOT FIELD: the field's sound store and its call of 0x3D10 (pinned, not hooked)"},
+    {0xDDC4, kWantMagazineSoundSite, sizeof kWantMagazineSoundSite, false,
+     "DOT FIELD: the magazine's sound store and its call of 0x3D10 (pinned, not hooked)"},
+    {0x116AF, kWantSetupNextImmediate, sizeof kWantSetupNextImmediate, false,
+     "DOT FIELD: the setup node's stock next immediate (pinned, not hooked): the value the next-node rewrite keys on"},
+    {0xCFE0, kWantShowSceneSetPrologue, sizeof kWantShowSceneSetPrologue, true, "DOT FIELD: show node (9507dc91) sets the field's bubble scene on"},
+    {0xDA00, kWantHideSceneSetPrologue, sizeof kWantHideSceneSetPrologue, true, "DOT FIELD: hide node (69412c20) sets the field's bubble scene off"},
+    {0xAC90, kWantBubbleSceneSetPrologue, sizeof kWantBubbleSceneSetPrologue, true, "DOT FIELD: node e94b7b9c stores the bubble scene with flag 0"},
+    {0x4270, kWantReadContextPrologue, sizeof kWantReadContextPrologue, false, "DOT FIELD: the scene-set helper the rebuilt nodes call (pinned, not hooked)"},
+};
+
+// The log line the registration writes: the script, the counts computed from the rows, and what the fix does.
+const char* const kWantLogLine =
+    "[NEVR.COMBAT] DOT FIELD fix registered script=97d0806e6ea89130 hooks=5 pins=4 (the field plays the stun grenade's "
+    "sounds; its setup skips three scene-set nodes on a model it does not have; its sound starts the bubble's show node "
+    "and its hide node goes on to the field sound's stop; the scene sets load the bubble's scene; installed when the "
+    "DOT's script loads)";
+
+TEST_F(DotScriptBinding, TheBindingRegistersNineRowsFiveDetoursAndFourPins) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.rows.size(), kExpectedRows);
   std::size_t detours = 0;
-  for (const nevr_script_hooks::Hook& row : stock_side.rows) detours += row.detour != nullptr ? 1 : 0;
+  for (const nevr_script_hooks::Hook& row : got.rows) detours += row.detour != nullptr ? 1 : 0;
   EXPECT_EQ(detours, kExpectedDetours);
-  EXPECT_EQ(stock_side.rows.size() - detours, kExpectedPins);
+  EXPECT_EQ(got.rows.size() - detours, kExpectedPins);
 }
 
-TEST_F(DotScriptBinding, TheBindingRegistersTheStockRowsInTheStockOrderByteForByte) {
-  const Captured stock_side = RunStock();
-  const Captured binding_side = RunBinding();
-  ASSERT_EQ(binding_side.rows.size(), stock_side.rows.size());
-  for (std::size_t i = 0; i < stock_side.rows.size(); ++i) {
+TEST_F(DotScriptBinding, TheBindingRegistersTheNineRowsInOrderByteForByte) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.rows.size(), kExpectedRows);
+  for (std::size_t i = 0; i < kExpectedRows; ++i) {
     SCOPED_TRACE(i);
-    ExpectSameRow(stock_side.rows[i], binding_side.rows[i]);
+    const nevr_script_hooks::Hook& row = got.rows[i];
+    const WantRow& want = kWantRows[i];
+    EXPECT_EQ(row.script, kWantScript);
+    EXPECT_EQ(row.rva, want.rva);
+    ASSERT_EQ(row.expected_len, want.length);
+    ASSERT_NE(row.expected, nullptr);
+    EXPECT_EQ(std::memcmp(row.expected, want.bytes, want.length), 0) << "the pinned bytes differ";
+    EXPECT_EQ(row.detour != nullptr, want.hooked) << "a detour is present in one and not the other";
+    EXPECT_EQ(row.original != nullptr, want.hooked) << "an original slot is present in one and not the other";
+    EXPECT_STREQ(row.name, want.name);
   }
 }
 
-TEST_F(DotScriptBinding, TheBindingLogsTheStockLogLine) {
-  const Captured stock_side = RunStock();
-  const Captured binding_side = RunBinding();
-  ASSERT_EQ(stock_side.log.size(), 1u);
-  ASSERT_EQ(binding_side.log.size(), 1u);
-  EXPECT_EQ(binding_side.log[0], stock_side.log[0]);
+TEST_F(DotScriptBinding, TheBindingLogsItsLogLine) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.log.size(), 1u);
+  EXPECT_EQ(got.log[0], kWantLogLine);
 }
 
 TEST_F(DotScriptBinding, BuildingTheRowsInstallsNothing) {
@@ -193,37 +225,11 @@ TEST_F(DotScriptBinding, BuildingTheRowsInstallsNothing) {
   EXPECT_TRUE(g_recorded.empty());
 }
 
-// ---- the constants the rows are built from, tied to the stock file's ----------------------------------------------------------
+// ---- the layout the detour bodies read ----------------------------------------------------------------------------------------
 
-TEST_F(DotScriptBinding, TheTargetsAreTheStockFilesConstants) {
-  EXPECT_EQ(tgt::kScript, stock::kScript);
-  EXPECT_EQ(tgt::kEventOffset, stock::kEventOffset);
-  EXPECT_EQ(tgt::kPlaySoundExecuteRva, stock::kPlaySoundExecuteRva);
-  EXPECT_EQ(tgt::kNextNodeRva, stock::kNextNodeRva);
-  EXPECT_EQ(tgt::kFieldSoundSiteRva, stock::kFieldSoundSiteRva);
-  EXPECT_EQ(tgt::kMagazineSoundSiteRva, stock::kMagazineSoundSiteRva);
-  EXPECT_EQ(tgt::kSetupNextImmediateRva, stock::kSetupNextImmediateRva);
-  EXPECT_EQ(tgt::kShowSceneSetRva, stock::kShowSceneSetRva);
-  EXPECT_EQ(tgt::kHideSceneSetRva, stock::kHideSceneSetRva);
-  EXPECT_EQ(tgt::kBubbleSceneSetRva, stock::kBubbleSceneSetRva);
-  EXPECT_EQ(tgt::kReadContextVariablesRva, stock::kReadContextVariablesRva);
-  EXPECT_EQ(tgt::kContextPointer, stock::kContextPointer);
-  ExpectSameBytes(tgt::kPlaySoundPrologue, sizeof tgt::kPlaySoundPrologue, stock::kPlaySoundPrologue,
-                  sizeof stock::kPlaySoundPrologue);
-  ExpectSameBytes(tgt::kNextNodePrologue, sizeof tgt::kNextNodePrologue, stock::kNextNodePrologue, sizeof stock::kNextNodePrologue);
-  ExpectSameBytes(tgt::kFieldSoundSite, sizeof tgt::kFieldSoundSite, stock::kFieldSoundSite, sizeof stock::kFieldSoundSite);
-  ExpectSameBytes(tgt::kMagazineSoundSite, sizeof tgt::kMagazineSoundSite, stock::kMagazineSoundSite,
-                  sizeof stock::kMagazineSoundSite);
-  ExpectSameBytes(tgt::kSetupNextImmediate, sizeof tgt::kSetupNextImmediate, stock::kSetupNextImmediate,
-                  sizeof stock::kSetupNextImmediate);
-  ExpectSameBytes(tgt::kShowSceneSetPrologue, sizeof tgt::kShowSceneSetPrologue, stock::kShowSceneSetPrologue,
-                  sizeof stock::kShowSceneSetPrologue);
-  ExpectSameBytes(tgt::kHideSceneSetPrologue, sizeof tgt::kHideSceneSetPrologue, stock::kHideSceneSetPrologue,
-                  sizeof stock::kHideSceneSetPrologue);
-  ExpectSameBytes(tgt::kBubbleSceneSetPrologue, sizeof tgt::kBubbleSceneSetPrologue, stock::kBubbleSceneSetPrologue,
-                  sizeof stock::kBubbleSceneSetPrologue);
-  ExpectSameBytes(tgt::kReadContextPrologue, sizeof tgt::kReadContextPrologue, stock::kReadContextPrologue,
-                  sizeof stock::kReadContextPrologue);
+TEST_F(DotScriptBinding, TheNodeLayoutIsTheGames) {
+  EXPECT_EQ(tgt::kEventOffset, kWantEventOffset);
+  EXPECT_EQ(tgt::kContextPointer, kWantContextPointer);
 }
 
 // ---- the detour bodies, on fakes --------------------------------------------------------------------------------------------
@@ -257,14 +263,13 @@ TEST_F(DotScriptBinding, NextNodeHookAppliesTheRuleOverTheGamesResult) {
 
 // ---- the scene-set body with no module --------------------------------------------------------------------------------------
 
-TEST_F(DotScriptBinding, ASceneSetNodeWithNoModuleCallsNothingAndReturnsTheGamesSuccessLikeTheStockOne) {
+TEST_F(DotScriptBinding, ASceneSetNodeWithNoModuleCallsNothingAndReturnsTheGamesSuccess) {
   std::array<std::uint8_t, kContextBytes> context{};
   std::array<std::uint8_t, kObjectBytes> object{};
   const std::uintptr_t context_address = reinterpret_cast<std::uintptr_t>(context.data());
   std::memcpy(object.data() + tgt::kContextPointer, &context_address, sizeof context_address);
   std::uint64_t node[1] = {reinterpret_cast<std::uintptr_t>(object.data())};
   g_loaded_base = nullptr;
-  EXPECT_EQ(bds::SceneSetNode(node, kFlagOn), stock::SceneSetNode(node, kFlagOn));
   EXPECT_EQ(bds::SceneSetNode(node, kFlagOn), 0u);
 }
 

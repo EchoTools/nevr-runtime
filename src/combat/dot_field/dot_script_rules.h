@@ -1,4 +1,4 @@
-// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the opening comment and the item list of src/runtime/combat/dot_script.h; no commit in the tree records a read of them).
+// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the opening comment and the item list below; no commit in the tree records a read of fix_dot_script.py, and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
 #pragma once
 
 // The DOT FIELD script's decisions (mp_combat_grenade_dot, 97d0806e6ea89130; docs/adr/0050-combat-message-schema.md section 10):
@@ -6,8 +6,53 @@
 // Pure: the standard library only, no game memory and no Windows header, so the host GTest runs it. The game's addresses and bytes
 // are in dot_script_targets.h, and the hooks that call these are the PC binding (src/runtime/combat/bindings/dot_script.cpp).
 //
-// The claims the decisions rest on (the sound names, the setup chain's log lines, which node a result is) are read and claimed in
-// src/runtime/combat/dot_script.h, the stock file, and are marked there as read or as unconfirmed. This header adds no fact.
+// What the decisions rest on, with what is read and what is Cat's claim, unconfirmed (carried from the file this binding replaced):
+//
+// The DOT FIELD's own script, mp_combat_grenade_dot (97d0806e6ea89130) (#600, EchoCombat slice 7 PR 5; he_is_the_cat's
+// fix_dot_script.py, read as text, reconstructed here as two hooks):
+//
+// 1. Sound. Its two PlaySound builders store the Wwise event as a dword at node+0x28 (`movl $imm32,-0x11(%rbp)`, the node
+//    at rbp-0x39: field activates at 0xAA54, magazine deposited at 0xDDC4), and each then calls RVA 0x3D10 at once (`call`
+//    at 0xAA5B and 0xDDCB). The shipped DLL's export table has one export, setup_bindings (RVA 0x65E0, read with objdump
+//    -p), so 0x3D10 has no export name here; Cat's name for it, read_context_variables, is unconfirmed. The DLL's only
+//    direct calls to 0x3D10 are the two above (read with objdump -d). The stores and calls are read from the shipped DLL
+//    (objdump -d); they are pinned (kFieldSoundSite, kMagazineSoundSite). The events 0xF7C92B80 play_grenade_stun_active
+//    and 0xC9CD3996 stop_grenade_stun_active are, by Cat's computation, the FNV-1 hashes of their names (unconfirmed: not
+//    recomputed here). Each dword occurs once in the DLL, and neither occurs in any other script DLL (read: a byte search,
+//    567 of 567). The stun script 190ed14ff6dc4ad8 contains the bytes of 0x5B47A1CD (play_grenade_stun_activate) and of
+//    0xBDE3209D (stop_grenade_stun); the store form is not read here (unconfirmed).
+//    The rows rewrite the event at 0x3D10's entry: no code runs between a builder's store and its call, so the value
+//    rewritten is the one the store wrote. Cat claims the DOT's two names are in no sound bank, so the field is silent
+//    (unconfirmed: no sound bank was read). A node carrying one of the two is given the stun's before the original runs.
+// 2. Scene sets. The setup chain runs three scene-set nodes (9507dc91, cd089ec5, 878f54cb) on a model component the DOT
+//    does not have. Cat claims they log "Scriptnode can't find actor/component" three times a spawn (unconfirmed: no log
+//    was read). next_node (RVA 0x10F30, next_node(node, port) -> the next node id) returns 0x9507DC91 for node 0x393F4ADA
+//    and ports `out` and 0 only, through the immediate at 0x116AF (read: the listing's arm at 0x180011697 and the shipped
+//    DLL's bytes; that no other arm returns the same value is not checked). The wrap returns 0x013166C6 for that result instead: node
+//    0x878F54CB's stock output for the same ports is 0x013166C6 (0x180011EC7), so the skip goes past the three nodes. How
+//    cd089ec5 links into the chain is not established by this listing. The immediate is pinned (kSetupNextImmediate).
+// 3. The hide node (69412c20, ARC_SCENE off) goes on to the field sound's stop (5fefe254) instead of 0x169412C20
+//    (fix_dot_field.py LINKS[2]; next_node arm at VA 0x180011b5a of 97d0806e6ea89130.dll).
+// 4. The field's scene sets (fix_dot_field.py, the port of its .rdata write and flag stores). The three scene-set nodes
+//    that load the DOT's (FIELD, 678a..) pair (show 9507dc91 at FUN_18000CFE0, hide 69412c20 at FUN_18000DA00, and
+//    e94b7b9c at FUN_18000AC90) are rebuilt to store (FIELD, ARC_SCENE) instead, with the flag each one stored: show 1,
+//    hide 0, and e94b7b9c 0 (so ARC_SCENE is off there too, as in his build; X2). The stock constant in .rdata is not
+//    written. Each body is the same 0x40-byte argument block passed to read_context_variables (RVA 0x4270), which the
+//    script's helpers fill from the node's context; the rebuilt node calls that helper itself and never the stock node.
+// 5. The field's sound (node f2a71917 returns the sound's start, 0x1F2A71917 at 0x12B4F in fix_dot_field.py LINKS[0],
+//    which cmp's rcx against 0xF2A71917 at 0x180012B01) goes on to the show node (9507dc91) instead; the show node's end
+//    (0xCD089EC5 at 0x11E33, LINKS[1]) ends the chain (-1).
+//    Both are keyed on the node and the game's own result, so no other node's next changes.
+//
+// Which path each serves: the setup chain (node 393f4ada) skips the three stock scene-set nodes (item 2); the field's
+// show path reaches 9507dc91 only through item 5, after the sound starts, and its hide path through item 3.
+//
+// What these rows do not set. No row here reads or writes a position or a target: they set event ids, next nodes and the
+// scene-set argument block (component, scene, flag), and nothing else. Cat claims the DOT's pull toward world 0,0,0 comes
+// from the stock magazine's rigid-attach and parented constraint rows (unconfirmed: the content pack removes those rows as
+// data, tools/cmd/content-pack-build/steps_dot_constraints.go, and no step in this tree sets a position). Still open, not
+// shown in this tree: whether the pull is gone on a live PC client (a run owed), and the rocket-away and grab defects
+// (a B008 row, to be filed).
 
 #include <cstddef>
 #include <cstdint>

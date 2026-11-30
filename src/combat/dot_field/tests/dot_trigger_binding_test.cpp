@@ -1,10 +1,10 @@
-// Tests for the PC binding of the DOT trigger script's hooks (src/runtime/combat/bindings/dot_trigger.cpp). The binding's rows must equal
-// the stock file's rows (src/runtime/combat/dot_trigger.cpp) byte for byte, and its log line must equal the stock file's. This test
-// compiles the stock translation unit into itself, runs its Register and the binding's, and compares what each hands the script hook
-// table. The table and Log are fakes that record and do nothing: nothing is installed in any process.
+// Tests for the PC binding of the DOT trigger script's hooks (src/runtime/combat/bindings/dot_trigger.cpp). The binding's rows must be
+// the ten rows described below, in that order, byte for byte (the game's addresses and bytes, as dot_trigger_targets.h names them),
+// and its log line must be the line written out below. This test includes the binding's translation unit, runs its Register and
+// compares what it hands the script hook table. The table and Log are fakes that record and do nothing: nothing is installed in
+// any process.
 
 #include "runtime/combat/bindings/dot_trigger.cpp"
-#include "runtime/combat/dot_trigger.cpp"
 
 #include <gtest/gtest.h>
 
@@ -18,7 +18,6 @@
 #include <vector>
 
 namespace bdt = binding_dot_trigger;
-namespace stock = nevr_combat::dot_trigger;
 namespace tgt = nevr_combat::dot_field::dot_trigger_targets;
 namespace rules = nevr_combat::dot_field::dot_trigger;
 
@@ -98,7 +97,6 @@ class DotTriggerBinding : public ::testing::Test {
     g_dispatch_event_ptr = nullptr;
     g_next_calls = 0;
     g_next_node_seen = 0;
-    nevr_combat::dot_trigger::ResetForTest();
     bdt::ResetForTest();
     bdt::g_dispatch = nullptr;
     bdt::g_next_node = nullptr;
@@ -110,12 +108,6 @@ struct Captured {
   std::vector<std::string> log;
 };
 
-Captured RunStock() {
-  nevr_combat::dot_trigger::ResetForTest();
-  stock::Register();
-  return Captured{g_recorded, g_logged};
-}
-
 Captured RunBinding() {
   g_recorded.clear();
   g_logged.clear();
@@ -124,50 +116,75 @@ Captured RunBinding() {
   return Captured{g_recorded, g_logged};
 }
 
-void ExpectSameRow(const nevr_script_hooks::Hook& want, const nevr_script_hooks::Hook& got) {
-  EXPECT_EQ(got.script, want.script);
-  EXPECT_EQ(got.rva, want.rva);
-  EXPECT_EQ(got.expected_len, want.expected_len);
-  if (got.expected != nullptr && want.expected != nullptr && got.expected_len == want.expected_len) {
-    EXPECT_EQ(std::memcmp(got.expected, want.expected, want.expected_len), 0) << "the pinned bytes differ";
-  }
-  EXPECT_EQ(got.detour != nullptr, want.detour != nullptr) << "a detour is present in one row and not the other";
-  EXPECT_EQ(got.original != nullptr, want.original != nullptr) << "an original slot is present in one row and not the other";
-  EXPECT_STREQ(got.name, want.name);
-}
-
-void ExpectSameBytes(const void* a, std::size_t a_len, const void* b, std::size_t b_len) {
-  ASSERT_EQ(a_len, b_len);
-  EXPECT_EQ(std::memcmp(a, b, a_len), 0);
-}
-
 // ---- the rows and the log line ---------------------------------------------------------------------------------------------
 
-TEST_F(DotTriggerBinding, TheStockFileRegistersTenRowsTwoDetoursAndEightPins) {
-  const Captured stock_side = RunStock();
-  ASSERT_EQ(stock_side.rows.size(), kExpectedRows);
-  std::size_t detours = 0;
-  for (const nevr_script_hooks::Hook& row : stock_side.rows) detours += row.detour != nullptr ? 1 : 0;
-  EXPECT_EQ(detours, kExpectedDetours);
-  EXPECT_EQ(stock_side.rows.size() - detours, kExpectedPins);
+// The game's bytes and addresses of the two detours, written out here (the stock detonator script's, read with objdump -d), so one
+// changed byte or address in dot_trigger_targets.h fails the row test below. The eight pinned sites' own bytes are pinned, against
+// literals read from the stock script, by src/runtime/tests/test_dot_trigger_sites.cpp; this test pins which row each one is.
+constexpr std::uint8_t kWantDispatchPrologue[] = {0x40, 0x53, 0x57, 0x48, 0x83, 0xec, 0x28, 0x48,
+                                                  0xb8, 0xf2, 0xc4, 0xe6, 0xb7, 0x89, 0x48, 0x0c};
+constexpr std::uint8_t kWantNextNodePrologue[] = {0xb8, 0x22, 0x1f, 0xc2, 0x80, 0x48, 0x3b, 0xc8, 0x0f, 0x8f};
+constexpr std::uint64_t kWantScript = 0x4e8af51fe7d6af8cULL;
+constexpr std::uint32_t kWantDispatchRva = 0xB870;
+constexpr std::uint32_t kWantNextNodeRva = 0xBD00;
+constexpr std::size_t kDispatchRow = 0;
+constexpr std::size_t kNextNodeRow = 1;
+constexpr std::size_t kFirstEventPinRow = 2;
+constexpr std::size_t kFirstNodePinRow = kFirstEventPinRow + 3;
+constexpr std::size_t kWantEventSites = 3;
+constexpr std::size_t kWantNodeSites = 5;
+
+// The log line the registration writes: the script, the counts, and what the fix does.
+const char* const kWantLogLine =
+    "[NEVR.COMBAT] DOT trigger fix registered script=4e8af51fe7d6af8c hooks=2 pins=8 (the copy's eight stock sites are checked "
+    "first, and a copy that differs runs stock; installed when the copy loads)";
+
+void ExpectRow(const nevr_script_hooks::Hook& row, std::uint32_t rva, const std::uint8_t* bytes, std::size_t length, bool hooked,
+               const char* name) {
+  EXPECT_EQ(row.script, kWantScript);
+  EXPECT_EQ(row.rva, rva);
+  ASSERT_EQ(row.expected_len, length);
+  ASSERT_NE(row.expected, nullptr);
+  EXPECT_EQ(std::memcmp(row.expected, bytes, length), 0) << "the pinned bytes differ";
+  EXPECT_EQ(row.detour != nullptr, hooked) << "a detour is present in one and not the other";
+  EXPECT_EQ(row.original != nullptr, hooked) << "an original slot is present in one and not the other";
+  EXPECT_STREQ(row.name, name);
 }
 
-TEST_F(DotTriggerBinding, TheBindingRegistersTheStockRowsInTheStockOrderByteForByte) {
-  const Captured stock_side = RunStock();
-  const Captured binding_side = RunBinding();
-  ASSERT_EQ(binding_side.rows.size(), stock_side.rows.size());
-  for (std::size_t i = 0; i < stock_side.rows.size(); ++i) {
+TEST_F(DotTriggerBinding, TheBindingRegistersTenRowsTwoDetoursAndEightPins) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.rows.size(), kExpectedRows);
+  std::size_t detours = 0;
+  for (const nevr_script_hooks::Hook& row : got.rows) detours += row.detour != nullptr ? 1 : 0;
+  EXPECT_EQ(detours, kExpectedDetours);
+  EXPECT_EQ(got.rows.size() - detours, kExpectedPins);
+}
+
+TEST_F(DotTriggerBinding, TheBindingRegistersTheTwoDetoursThenTheEightPinsInOrderByteForByte) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.rows.size(), kExpectedRows);
+  ExpectRow(got.rows[kDispatchRow], kWantDispatchRva, kWantDispatchPrologue, sizeof kWantDispatchPrologue, true,
+            "DOT trigger: the three events the original never sees");
+  ExpectRow(got.rows[kNextNodeRow], kWantNextNodeRva, kWantNextNodePrologue, sizeof kWantNextNodePrologue, true,
+            "DOT trigger: the next-node table");
+  ASSERT_EQ(tgt::kEventSiteCount, kWantEventSites);
+  ASSERT_EQ(tgt::kNodeSiteCount, kWantNodeSites);
+  for (std::size_t i = 0; i < kWantEventSites; ++i) {
     SCOPED_TRACE(i);
-    ExpectSameRow(stock_side.rows[i], binding_side.rows[i]);
+    ExpectRow(got.rows[kFirstEventPinRow + i], tgt::kEventSiteRva[i] + tgt::kMovabsImmOffset, tgt::kEventSiteBytes[i],
+              sizeof tgt::kEventSiteBytes[i], false, "DOT trigger: Cat's event immediate");
+  }
+  for (std::size_t i = 0; i < kWantNodeSites; ++i) {
+    SCOPED_TRACE(i);
+    ExpectRow(got.rows[kFirstNodePinRow + i], tgt::kNodeSiteRva[i], tgt::kNodeSiteBytes[i], sizeof tgt::kNodeSiteBytes[i], false,
+              "DOT trigger: Cat's next-node rewire");
   }
 }
 
-TEST_F(DotTriggerBinding, TheBindingLogsTheStockLogLine) {
-  const Captured stock_side = RunStock();
-  const Captured binding_side = RunBinding();
-  ASSERT_EQ(stock_side.log.size(), 1u);
-  ASSERT_EQ(binding_side.log.size(), 1u);
-  EXPECT_EQ(binding_side.log[0], stock_side.log[0]);
+TEST_F(DotTriggerBinding, TheBindingLogsItsLogLine) {
+  const Captured got = RunBinding();
+  ASSERT_EQ(got.log.size(), 1u);
+  EXPECT_EQ(got.log[0], kWantLogLine);
 }
 
 TEST_F(DotTriggerBinding, BuildingTheRowsInstallsNothing) {
@@ -175,34 +192,6 @@ TEST_F(DotTriggerBinding, BuildingTheRowsInstallsNothing) {
   EXPECT_EQ(rows.size(), kExpectedRows);
   EXPECT_EQ(g_register_calls, 0u) << "building the rows must not reach the script hook table";
   EXPECT_TRUE(g_recorded.empty());
-}
-
-// ---- the constants the rows are built from, tied to the stock file's --------------------------------------------------------
-
-TEST_F(DotTriggerBinding, TheTargetsAreTheStockFilesConstants) {
-  EXPECT_EQ(tgt::kScript, stock::kScript);
-  EXPECT_EQ(tgt::kDispatchRva, stock::kDispatchRva);
-  EXPECT_EQ(tgt::kNextNodeRva, stock::kNextNodeRva);
-  EXPECT_EQ(tgt::kNextNodeEndRva, stock::kNextNodeEndRva);
-  EXPECT_EQ(tgt::kMovabsImmOffset, stock::kMovabsImmOffset);
-  EXPECT_EQ(tgt::kEventSiteCount, stock::kEventSiteCount);
-  EXPECT_EQ(tgt::kNodeSiteCount, stock::kNodeSiteCount);
-  EXPECT_EQ(tgt::kSitePinCount, stock::kSitePinCount);
-  ExpectSameBytes(tgt::kDispatchPrologue, sizeof tgt::kDispatchPrologue, stock::kDispatchPrologue,
-                  sizeof stock::kDispatchPrologue);
-  ExpectSameBytes(tgt::kNextNodePrologue, sizeof tgt::kNextNodePrologue, stock::kNextNodePrologue, sizeof stock::kNextNodePrologue);
-  for (std::size_t i = 0; i < tgt::kEventSiteCount; ++i) {
-    SCOPED_TRACE(i);
-    EXPECT_EQ(tgt::kEventSiteRva[i], stock::kEventSiteRva[i]);
-    ExpectSameBytes(tgt::kEventSiteBytes[i], sizeof tgt::kEventSiteBytes[i], stock::kEventSiteBytes[i],
-                    sizeof stock::kEventSiteBytes[i]);
-  }
-  for (std::size_t i = 0; i < tgt::kNodeSiteCount; ++i) {
-    SCOPED_TRACE(i);
-    EXPECT_EQ(tgt::kNodeSiteRva[i], stock::kNodeSiteRva[i]);
-    ExpectSameBytes(tgt::kNodeSiteBytes[i], sizeof tgt::kNodeSiteBytes[i], stock::kNodeSiteBytes[i],
-                    sizeof stock::kNodeSiteBytes[i]);
-  }
 }
 
 // ---- the detour bodies, on fakes -------------------------------------------------------------------------------------------

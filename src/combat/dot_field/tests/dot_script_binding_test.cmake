@@ -1,5 +1,5 @@
 # test_dot_script_binding: the PC binding of the DOT FIELD script's hooks (dot_script_binding_test.cpp; src/runtime/combat/bindings/dot_script.cpp).
-# The test compiles the stock file's translation unit (src/runtime/combat/dot_script.cpp) into itself to compare the rows and the log
+# The test compiles the binding's translation unit (src/runtime/combat/bindings/dot_script.cpp) into itself to check the rows and the log
 # line. It includes core/logging.h, which brings in the Windows headers; the native build (test-native-unit) builds and runs it too.
 # A fragment of the shape src/combat/CMakeLists.txt includes: it defines its target and appends the name to NEVR_COMBAT_TESTS.
 add_executable(test_dot_script_binding "${CMAKE_CURRENT_LIST_DIR}/dot_script_binding_test.cpp")

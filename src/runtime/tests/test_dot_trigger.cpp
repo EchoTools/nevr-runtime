@@ -1,5 +1,6 @@
-// #2242 (H-DOTT): the DOT FIELD remote trigger script's two hooks (runtime/combat/dot_trigger.h), through the script hook
-// table and MinHook, on a fake copy of the detonator script.
+// #2242 (H-DOTT): the DOT FIELD remote trigger script's two hooks (src/runtime/combat/bindings/dot_trigger.cpp, its decisions
+// src/combat/dot_field/dot_trigger_rules.h and its addresses dot_trigger_targets.h), through the script hook table and MinHook, on a
+// fake copy of the detonator script.
 //
 // The fake script has the real prologue bytes of the event dispatcher (FUN_18000B870) and of resolve_next_node
 // (0xBD00) at their RVAs. The dispatcher's body is `mov rax,[rdx]; ret`, so it returns the event it was handed; the
@@ -22,13 +23,23 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
-#include "runtime/combat/dot_trigger.h"
+#include "combat/dot_field/dot_trigger_rules.h"
+#include "combat/dot_field/dot_trigger_targets.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hooks.h"
 
+// The DOT trigger binding (src/runtime/combat/bindings/dot_trigger.cpp, linked into this test) has no header
+// (cmake/NevrRuntimeBindings.cmake): the entry points this test calls are declared here.
+namespace binding_dot_trigger {
+void Register();
+void ResetForTest();
+}  // namespace binding_dot_trigger
+
 namespace {
 
-namespace dt = nevr_combat::dot_trigger;
+namespace dt = nevr_combat::dot_field::dot_trigger;
+namespace tg = nevr_combat::dot_field::dot_trigger_targets;
+namespace bdt = ::binding_dot_trigger;
 namespace sh = nevr_script_hooks;
 
 constexpr std::uint64_t kStock = 0x1234;
@@ -93,7 +104,7 @@ class DotTriggerInstalled : public ::testing::Test {
     ASSERT_TRUE(Hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     sh::ResetForTest();
-    dt::ResetForTest();
+    bdt::ResetForTest();
     g_logged.clear();
     SetBootLogSink(&CaptureLog);
     base_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x12000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
@@ -102,42 +113,42 @@ class DotTriggerInstalled : public ::testing::Test {
     // Dispatcher: its real first 17 bytes (the 16-byte prologue, then the movabs's last byte is not reached: the body starts
     // after it), then the fake body. The prologue pushes rbx and rdi and subtracts 0x28 from rsp, so the body undoes them
     // (add rsp,0x28; pop rdi; pop rbx) before it returns the event it was handed (mov rax,[rdx]; ret).
-    std::vector<std::uint8_t> dispatch(dt::kDispatchPrologue, dt::kDispatchPrologue + sizeof dt::kDispatchPrologue);
+    std::vector<std::uint8_t> dispatch(tg::kDispatchPrologue, tg::kDispatchPrologue + sizeof tg::kDispatchPrologue);
     dispatch.push_back(0xaa);
     dispatch.insert(dispatch.end(), {0x48, 0x83, 0xc4, 0x28, 0x5f, 0x5b, 0x48, 0x8b, 0x02, 0xc3});
-    std::memcpy(base_ + dt::kDispatchRva, dispatch.data(), dispatch.size());
+    std::memcpy(base_ + tg::kDispatchRva, dispatch.data(), dispatch.size());
 
     // resolve_next_node: its real 10-byte prologue, the jg's operand, then `mov eax, 0x77; ret`.
-    std::vector<std::uint8_t> next(dt::kNextNodePrologue, dt::kNextNodePrologue + sizeof dt::kNextNodePrologue);
+    std::vector<std::uint8_t> next(tg::kNextNodePrologue, tg::kNextNodePrologue + sizeof tg::kNextNodePrologue);
     next.insert(next.end(), {0x00, 0x00, 0x00, 0x00, 0xb8, 0x77, 0x00, 0x00, 0x00, 0xc3});
-    std::memcpy(base_ + dt::kNextNodeRva, next.data(), next.size());
+    std::memcpy(base_ + tg::kNextNodeRva, next.data(), next.size());
 
     // Cat's eight stock sites (the pins): the stock detonator's bytes at each, as the copy holds them.
-    for (std::size_t i = 0; i < dt::kEventSiteCount; ++i) {
-      std::memcpy(base_ + dt::kEventSiteRva[i] + dt::kMovabsImmOffset, dt::kEventSiteBytes[i], sizeof dt::kEventSiteBytes[i]);
+    for (std::size_t i = 0; i < tg::kEventSiteCount; ++i) {
+      std::memcpy(base_ + tg::kEventSiteRva[i] + tg::kMovabsImmOffset, tg::kEventSiteBytes[i], sizeof tg::kEventSiteBytes[i]);
     }
-    for (std::size_t i = 0; i < dt::kNodeSiteCount; ++i) {
-      std::memcpy(base_ + dt::kNodeSiteRva[i], dt::kNodeSiteBytes[i], sizeof dt::kNodeSiteBytes[i]);
+    for (std::size_t i = 0; i < tg::kNodeSiteCount; ++i) {
+      std::memcpy(base_ + tg::kNodeSiteRva[i], tg::kNodeSiteBytes[i], sizeof tg::kNodeSiteBytes[i]);
     }
   }
   void TearDown() override {
-    MH_RemoveHook(base_ + dt::kDispatchRva);
-    MH_RemoveHook(base_ + dt::kNextNodeRva);
+    MH_RemoveHook(base_ + tg::kDispatchRva);
+    MH_RemoveHook(base_ + tg::kNextNodeRva);
     VirtualFree(base_, 0, MEM_RELEASE);
     sh::ResetForTest();
-    dt::ResetForTest();
+    bdt::ResetForTest();
     SetBootLogSink(nullptr);
   }
   std::uint64_t Dispatch(std::uint64_t event) {
     std::uint64_t value = event;
-    return reinterpret_cast<std::uint64_t (*)(void*, std::uint64_t*)>(base_ + dt::kDispatchRva)(nullptr, &value);
+    return reinterpret_cast<std::uint64_t (*)(void*, std::uint64_t*)>(base_ + tg::kDispatchRva)(nullptr, &value);
   }
   std::uint64_t Next(std::uint64_t node, std::uint64_t event) {
-    return reinterpret_cast<std::uint64_t (*)(std::uint64_t, std::uint64_t)>(base_ + dt::kNextNodeRva)(node, event);
+    return reinterpret_cast<std::uint64_t (*)(std::uint64_t, std::uint64_t)>(base_ + tg::kNextNodeRva)(node, event);
   }
   void Load() {
-    dt::Register();
-    sh::OnLoaded(dt::kScript, base_);
+    bdt::Register();
+    sh::OnLoaded(tg::kScript, base_);
   }
   std::uint8_t* base_ = nullptr;
 };
@@ -169,7 +180,7 @@ TEST_F(DotTriggerInstalled, ACopyWhoseSiteDiffersRunsStockAsAWhole) {
   // Cat's tool refuses the whole copy when one site's bytes differ; so does the table: one mismatched pin refuses the script.
   constexpr std::size_t kRetByte = 5;      // the `ret` at the end of a node site
   constexpr std::uint8_t kInt3 = 0xcc;
-  base_[dt::kNodeSiteRva[1] + kRetByte] = kInt3;  // the autorun site
+  base_[tg::kNodeSiteRva[1] + kRetByte] = kInt3;  // the autorun site
   Load();
   EXPECT_EQ(Count("hook not installed script=4e8af51fe7d6af8c"), 1);
   EXPECT_EQ(Count("script hooks refused script=4e8af51fe7d6af8c"), 1);
@@ -180,7 +191,7 @@ TEST_F(DotTriggerInstalled, ACopyWhoseSiteDiffersRunsStockAsAWhole) {
 
 TEST_F(DotTriggerInstalled, AnEventImmediateThatDiffersRefusesTheCopy) {
   constexpr std::uint8_t kOneBit = 1;
-  base_[dt::kEventSiteRva[0] + dt::kMovabsImmOffset] ^= kOneBit;  // the delegate_onspawnedremote immediate
+  base_[tg::kEventSiteRva[0] + tg::kMovabsImmOffset] ^= kOneBit;  // the delegate_onspawnedremote immediate
   Load();
   EXPECT_EQ(Count("script hooks refused script=4e8af51fe7d6af8c"), 1);
   EXPECT_EQ(Count("script hooks installed"), 0);
@@ -191,15 +202,15 @@ TEST_F(DotTriggerInstalled, UnloadingRemovesBothHooks) {
   Load();
   EXPECT_EQ(Dispatch(0x088725a83299f252ULL), dt::kNoEvent);
   EXPECT_EQ(Next(0x75014b69, 0), dt::kStop);
-  sh::OnUnloading(dt::kScript, base_);
+  sh::OnUnloading(tg::kScript, base_);
   EXPECT_EQ(Dispatch(0x088725a83299f252ULL), 0x088725a83299f252ULL) << "the dispatcher is the game's again";
   EXPECT_EQ(Next(0x75014b69, 0), kFakeNextFromStock) << "resolve_next_node is the game's again";
 }
 
 TEST_F(DotTriggerInstalled, RegisteringTwiceAddsTheRowsOnceAndSaysSo) {
-  dt::Register();
-  dt::Register();
-  sh::OnLoaded(dt::kScript, base_);
+  bdt::Register();
+  bdt::Register();
+  sh::OnLoaded(tg::kScript, base_);
   EXPECT_EQ(Count("DOT trigger fix registered script=4e8af51fe7d6af8c hooks=2"), 1);
 }
 

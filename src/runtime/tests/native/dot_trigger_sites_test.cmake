@@ -1,4 +1,4 @@
-# The DOT trigger script's eight stock-byte pins (runtime/combat/dot_trigger.h), checked against the stock detonator's bytes.
+# The DOT trigger script's eight stock-byte pins (combat/dot_field/dot_trigger_targets.h), checked against the stock detonator's bytes.
 # Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: the test includes only the header, which compiles no Windows
 # header and calls no Windows function.
 # src/runtime/tests/native/CMakeLists.txt includes this fragment in two configures: the MinGW build (from

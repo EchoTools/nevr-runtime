@@ -26,7 +26,6 @@
 #include "core/logging.h"
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
-#include "runtime/combat/dot_script.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
@@ -49,6 +48,11 @@ namespace binding_shared_magazine {
 void Register();
 void ResetForTest();
 }  // namespace binding_shared_magazine
+// The DOT FIELD binding (src/runtime/combat/bindings/dot_script.cpp, linked into this test) has no header either.
+namespace binding_dot_script {
+void Register();
+void ResetForTest();
+}  // namespace binding_dot_script
 
 namespace {
 
@@ -251,8 +255,8 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   ::binding_drone_script::RegisterHooks();
   c::script_guard::ResetForTest();
   c::script_guard::Register(&equip_cell, false);
-  c::dot_script::ResetForTest();
-  c::dot_script::Register();
+  ::binding_dot_script::ResetForTest();
+  ::binding_dot_script::Register();
   ::binding_shared_magazine::ResetForTest();
   ::binding_shared_magazine::Register();
   binding_announcer_callouts::Register();

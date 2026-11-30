@@ -1,4 +1,4 @@
-// The DOT trigger script's eight stock-byte pins (runtime/combat/dot_trigger.h): the bytes of Cat's eight patch sites in the
+// The DOT trigger script's eight stock-byte pins (src/combat/dot_field/dot_trigger_targets.h): the bytes of Cat's eight patch sites in the
 // stock detonator script, which the copy must hold before any hook is installed (fix_dot_trigger.py:94-114 checks each one
 // and refuses the whole copy on a mismatch). The literal bytes below are read from the stock detonator script itself,
 // 190ed14fe3da5ed1.dll (sha256 9f2ea50b1fed927406d802308ea16de94135b8e21b20e3dca8385cdc0703c36e, the pin in
@@ -11,11 +11,13 @@
 
 #include <gtest/gtest.h>
 
-#include "runtime/combat/dot_trigger.h"
+#include "combat/dot_field/dot_trigger_rules.h"
+#include "combat/dot_field/dot_trigger_targets.h"
 
 namespace {
 
-namespace dt = nevr_combat::dot_trigger;
+namespace dt = nevr_combat::dot_field::dot_trigger_targets;
+namespace dr = nevr_combat::dot_field::dot_trigger;
 
 constexpr unsigned kBitsPerByte = 8;
 constexpr std::size_t kExpectedEventSites = 3;
@@ -78,9 +80,9 @@ TEST(DotTriggerSites, EventSitesHoldTheStockImmediatesOfTheThreeEvents) {
 }
 
 TEST(DotTriggerSites, TheEventImmediatesAreTheEventsTheDispatcherIsGivenNoEventFor) {
-  EXPECT_EQ(dt::kOnSpawnedRemote, kEvSpawnedRemote);
-  EXPECT_EQ(dt::kOnDeposited, kEvDeposited);
-  EXPECT_EQ(dt::kOnTypeChanged, kEvTypeChanged);
+  EXPECT_EQ(dr::kOnSpawnedRemote, kEvSpawnedRemote);
+  EXPECT_EQ(dr::kOnDeposited, kEvDeposited);
+  EXPECT_EQ(dr::kOnTypeChanged, kEvTypeChanged);
   EXPECT_EQ(LittleEndian<kEventImmBytes>(dt::kEventSiteBytes[0]), kEvSpawnedRemote);
   EXPECT_EQ(LittleEndian<kEventImmBytes>(dt::kEventSiteBytes[1]), kEvDeposited);
   EXPECT_EQ(LittleEndian<kEventImmBytes>(dt::kEventSiteBytes[2]), kEvTypeChanged);

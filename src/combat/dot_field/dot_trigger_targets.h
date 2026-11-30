@@ -7,10 +7,9 @@
 // detour is a pin: its bytes are checked with the script's other rows and nothing is written there
 // (nevr_script_hooks::Hook, src/runtime/hook/script_hooks.h).
 //
-// The values are copied from src/runtime/combat/dot_trigger.h, the stock file, which keeps its own copy until its cutover removes
-// it. Its header comments carry the sources and the claims that are not confirmed (the three event handlers' threads, the node
-// mapping and the release transition are Cat's, marked unconfirmed there); this header adds no fact. The binding test ties the two
-// copies (src/combat/dot_field/tests/dot_trigger_binding_test.cpp).
+// Cat's claims about the copy (the three event threads never start, the node mapping and the release transition) are marked
+// unconfirmed in dot_trigger_rules.h; this header adds no fact. The binding test and the stock-byte test pin every value here
+// (src/combat/dot_field/tests/dot_trigger_binding_test.cpp, src/runtime/tests/test_dot_trigger_sites.cpp).
 
 #include <cstddef>
 #include <cstdint>
