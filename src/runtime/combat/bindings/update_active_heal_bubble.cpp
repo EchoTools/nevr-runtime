@@ -206,6 +206,15 @@ struct PcFunctions {
                                     const NRadEngine::CComponentHandle<NRadEngine::NRadGame::CR15NetHealBubbleTargetCS>* target);
   // The balance Boolean wrapper, PC 0x140ce4350: RCX = the settings key, RDX = the flag symbol, R8D = the default; ret EAX.
   int (*balance_boolean)(std::int64_t settings_key, std::int64_t flag, unsigned int def);
+  // The component handle Find entry points (the six types, docs/reference/overcharge-heal-bubble-pc-body.md) and RefreshCache.
+  // The by-actor variants take the SActor in R8; the by-GUID variants take the SActorGUID pointer.
+  void (*find_team)(void* handle, NRadEngine::CncaGameSpaceMT* gs, NRadEngine::SActor actor, NRadEngine::CSymbol64 name);
+  void (*find_actor)(void* handle, NRadEngine::CncaGameSpaceMT* gs, NRadEngine::SActor actor, NRadEngine::CSymbol64 name);
+  void (*find_damageable)(void* handle, NRadEngine::CncaGameSpaceMT* gs, const NRadEngine::SActorGUID* guid, NRadEngine::CSymbol64 name);
+  void (*find_target)(void* handle, NRadEngine::CncaGameSpaceMT* gs, NRadEngine::SActor actor, NRadEngine::CSymbol64 name);
+  void (*find_modifiers)(void* handle, NRadEngine::CncaGameSpaceMT* gs, NRadEngine::SActor actor, NRadEngine::CSymbol64 name);
+  void (*find_bubble)(void* handle, NRadEngine::CncaGameSpaceMT* gs, const NRadEngine::SActorGUID* guid, NRadEngine::CSymbol64 name);
+  void (*refresh_cache)(const void* handle);
 };
 inline PcFunctions g_pc{};
 
@@ -362,10 +371,42 @@ CTeamCS* StandinTeamSystem() {
 }
 }  // namespace
 
-// Every lookup leaves the head's space null, so Valid() is false; the system it names is a zeroed stand-in of its type (the body
-// calls through it before it tests validity), except the team's, which carries its record.
+// The PC Find entry points write the handle (docs/reference/overcharge-heal-bubble-pc-body.md). With the entry unset (an uninstalled
+// binding, a test), the lookup leaves the head's space null, so Valid() is false; the system it names is a zeroed stand-in of its type
+// (the body calls through it before it tests validity), except the team's, which carries its record.
 template <typename T>
-void CComponentHandle<T>::Find(CncaGameSpaceMT*, const SActorGUID&, CSymbol64) noexcept {
+void CComponentHandle<T>::Find(CncaGameSpaceMT* gs, const SActorGUID& guid, CSymbol64 name) noexcept {
+  if constexpr (std::is_same_v<T, CTeamCS>) {
+    if (g_pc.find_team != nullptr) {
+      g_pc.find_team(this, gs, guid.actor, name);
+      return;
+    }
+  } else if constexpr (std::is_same_v<T, NRadGame::CR15NetActorCS>) {
+    if (g_pc.find_actor != nullptr) {
+      g_pc.find_actor(this, gs, guid.actor, name);
+      return;
+    }
+  } else if constexpr (std::is_same_v<T, NRadGame::CR15NetDamageableCS>) {
+    if (g_pc.find_damageable != nullptr) {
+      g_pc.find_damageable(this, gs, &guid, name);
+      return;
+    }
+  } else if constexpr (std::is_same_v<T, NRadGame::CR15NetHealBubbleTargetCS>) {
+    if (g_pc.find_target != nullptr) {
+      g_pc.find_target(this, gs, guid.actor, name);
+      return;
+    }
+  } else if constexpr (std::is_same_v<T, NRadGame::CR15NetPropertyModifiersCS>) {
+    if (g_pc.find_modifiers != nullptr) {
+      g_pc.find_modifiers(this, gs, guid.actor, name);
+      return;
+    }
+  } else if constexpr (std::is_same_v<T, NRadGame::CR15NetHealBubbleCS>) {
+    if (g_pc.find_bubble != nullptr) {
+      g_pc.find_bubble(this, gs, &guid, name);
+      return;
+    }
+  }
   m_head.space = nullptr;
   if constexpr (std::is_same_v<T, CTeamCS>) {
     m_tail.system = StandinTeamSystem();
@@ -380,7 +421,9 @@ CComponentHandle<T>::CComponentHandle(CncaGameSpaceMT* gs, const SActorGUID& gui
   Find(gs, guid, name);
 }
 template <typename T>
-void CComponentHandle<T>::RefreshCache() const noexcept {}
+void CComponentHandle<T>::RefreshCache() const noexcept {
+  if (g_pc.refresh_cache != nullptr) g_pc.refresh_cache(this);
+}
 
 template <class F>
 F* CDeferredMethodQueue::QueueFunctor(void (*)(CDeferredMethodQueue&, char*)) noexcept {
@@ -399,11 +442,10 @@ struct UnestablishedCallee {
   const char* what;
   const char* reason;
 };
-inline constexpr std::size_t kUnestablishedCalleeCount = 6;
+inline constexpr std::size_t kUnestablishedCalleeCount = 5;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
      "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
-    {"CComponentHandle Find and RefreshCache for the six component types", "their PC addresses and ABIs were not read."},
     {"CR15NetHealBubbleCS::SetTargetInsideBubble",
      "the body's call sequence is read (docs/reference/overcharge-heal-bubble-pc-body.md); its find-or-insert, the target write and the entered-bubble setter are the adapter's next piece."},
     {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",

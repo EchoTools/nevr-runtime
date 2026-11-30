@@ -382,6 +382,40 @@ int FakeBalanceBoolean(std::int64_t key, std::int64_t flag, unsigned int def) {
 }
 }  // namespace
 
+namespace {
+ne::SActor g_find_actor{};
+ne::CncaGameSpaceMT* g_find_gs = nullptr;
+std::int64_t g_find_name = 0;
+void FakeFindTeam(void*, ne::CncaGameSpaceMT* gs, ne::SActor actor, ne::CSymbol64 name) {
+  g_find_actor = actor;
+  g_find_gs = gs;
+  g_find_name = name.value;
+}
+const ne::SActorGUID* g_find_guid = nullptr;
+void FakeFindDamageable(void*, ne::CncaGameSpaceMT*, const ne::SActorGUID* guid, ne::CSymbol64) { g_find_guid = guid; }
+bool g_refresh_called = false;
+void FakeRefresh(const void* handle) { g_refresh_called = handle != nullptr; }
+}  // namespace
+
+// The six Find entry points write the handle; the by-actor variants take the guid's SActor, the by-GUID variants its address.
+TEST_F(BindingTest, TheFindAdaptersUseThePcEntryPoints) {
+  World world;
+  auto* const gs = reinterpret_cast<ne::CncaGameSpaceMT*>(&world.first_space);
+  const ne::SActorGUID guid{ne::CSymbol64{kSpaceFirst}, ne::SActor{7, 8, 9, 0}};
+  buahb::g_pc.find_team = &FakeFindTeam;
+  buahb::g_pc.find_damageable = &FakeFindDamageable;
+  buahb::g_pc.refresh_cache = &FakeRefresh;
+  const ne::CComponentHandle<ne::CTeamCS> team = nrg::FindHandle<ne::CTeamCS>(gs, guid, ne::CSymbol64{kComponentWanted});
+  EXPECT_EQ(g_find_actor.index, 7);
+  EXPECT_EQ(g_find_actor.uid, 9);
+  EXPECT_EQ(g_find_gs, gs);
+  EXPECT_EQ(g_find_name, kComponentWanted);
+  nrg::FindHandle<nrg::CR15NetDamageableCS>(gs, guid, ne::CSymbol64{-1});
+  EXPECT_EQ(g_find_guid, &guid);
+  team.RefreshCache();
+  EXPECT_TRUE(g_refresh_called);
+}
+
 // The body's own balance walk finds no entry in the zeroed lock/table, asks CJsonConfigCS::Json with the settings key, and the sentinel's
 // Boolean calls the PC wrapper with the settings key, the flag and the default. The statics carry the PC values.
 TEST_F(BindingTest, TheBalanceAdaptersCallThePcWrapper) {
