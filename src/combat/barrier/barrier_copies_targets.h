@@ -41,11 +41,13 @@ inline constexpr std::uint32_t kSendRva = 0x22A0;
 inline constexpr std::uint8_t kSendBytes[18] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20,
                                                 0x48, 0x83, 0x7a, 0x18, 0x00, 0x48, 0x8b, 0xda};
 
-/// The veil use counter: the EC page's kVeilUse, a LONG in echovr.exe (veilnet.cpp USE_COUNTER_RVA). The page's RVA and the
-/// cell's offset in it are the two numbers src/runtime/patch/ec_rules.h names as kPageRva and kVeilUse; the binding's test
-/// ties both pairs with a static_assert against that header.
+/// The two use counters: the EC page's kVeilUse and kPointUse, LONGs in echovr.exe (veilnet.cpp USE_COUNTER_RVA and
+/// POINT_COUNTER_RVA). The page's RVA and each cell's offset in it are the numbers src/runtime/patch/ec_rules.h names as
+/// kPageRva, kVeilUse and kPointUse; the binding's test ties both pairs with a static_assert against that header.
 inline constexpr std::uint32_t kEcPageRva = 0x2104000;
 inline constexpr std::uint32_t kEcVeilUseOffset = 0xF00;
+inline constexpr std::uint32_t kEcPointUseOffset = 0xF80;
 inline constexpr std::uint32_t kVeilUseRva = kEcPageRva + kEcVeilUseOffset;
+inline constexpr std::uint32_t kPointUseRva = kEcPageRva + kEcPointUseOffset;
 
 }  // namespace nevr_combat::barrier_copies_targets

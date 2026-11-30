@@ -30,8 +30,10 @@ namespace targets = nevr_combat::barrier_copies_targets;
 using SendFn = std::int64_t (*)(void* block, void* node);
 
 std::atomic_bool g_registered{false};
-SendFn g_send = nullptr;                          // the send's trampoline, set by the table on each install
-volatile std::int32_t* g_use_counter = nullptr;   // the EC page's veil use counter (targets' kVeilUseRva), set at Register
+SendFn g_send = nullptr;                          // the UMBRAL VEIL send's trampoline, set by the table on each install
+SendFn g_point_send = nullptr;                    // the NEUTRON send's trampoline, set by the table on each install
+volatile std::int32_t* g_use_counter = nullptr;        // the EC page's veil use counter (targets' kVeilUseRva), set at Register
+volatile std::int32_t* g_point_use_counter = nullptr;  // the EC page's point use counter (targets' kPointUseRva), set at Register
 
 /// One veil use: an atomic add of one to `counter`, then the original with the block and node it was given.
 std::int64_t CountedSend(volatile std::int32_t* counter, SendFn original, void* block, void* node) {
@@ -43,6 +45,12 @@ std::int64_t CountedSend(volatile std::int32_t* counter, SendFn original, void* 
 std::int64_t UseHook(void* block, void* node) {
   NEVR_SCRIPT_HOOK_CALL("BARRIER COPY: UMBRAL VEIL use counter");
   return CountedSend(g_use_counter, g_send, block, node);
+}
+
+/// The send of the NEUTRON copy: each call is one point use, with the block and node passed through.
+std::int64_t PointUseHook(void* block, void* node) {
+  NEVR_SCRIPT_HOOK_CALL("BARRIER COPY: NEUTRON use counter");
+  return CountedSend(g_point_use_counter, g_point_send, block, node);
 }
 
 /// The bytes a value row is written against and writes, by its site.
@@ -64,15 +72,17 @@ SiteBytes BytesOf(rules::Site site) {
   return {nullptr, nullptr, 0};
 }
 
-/// Adds the send's hook row and the six value rows to the script hook table. Once per process: a second call does nothing.
+/// Adds the two send hook rows and the six value rows to the script hook table. Once per process: a second call does nothing.
 void Register() {
   if (g_registered.exchange(true)) return;
-  g_use_counter = reinterpret_cast<volatile std::int32_t*>(reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr)) +
-                                                           targets::kVeilUseRva);
+  std::uint8_t* const page = reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr));
+  g_use_counter = reinterpret_cast<volatile std::int32_t*>(page + rules::kHookRules[0].useCounterRva);
+  g_point_use_counter = reinterpret_cast<volatile std::int32_t*>(page + rules::kHookRules[1].useCounterRva);
   const nevr_script_hooks::Hook hooks[rules::kHookCount] = {
-      {rules::kHookScript, targets::kSendRva, targets::kSendBytes, sizeof targets::kSendBytes,
-       reinterpret_cast<void*>(&UseHook), reinterpret_cast<void**>(&g_send),
-       "BARRIER COPY: UMBRAL VEIL use counter (SendCustomParams)"},
+      {rules::kHookRules[0].script, targets::kSendRva, targets::kSendBytes, sizeof targets::kSendBytes,
+       reinterpret_cast<void*>(&UseHook), reinterpret_cast<void**>(&g_send), rules::kHookRules[0].name},
+      {rules::kHookRules[1].script, targets::kSendRva, targets::kSendBytes, sizeof targets::kSendBytes,
+       reinterpret_cast<void*>(&PointUseHook), reinterpret_cast<void**>(&g_point_send), rules::kHookRules[1].name},
   };
   nevr_script_hooks::Register(hooks, rules::kHookCount);
 

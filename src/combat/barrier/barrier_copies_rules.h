@@ -11,9 +11,9 @@
 // be assembled by hand wrong. The rows are applied only through the script hook table (the check before any write, and Rule 6 on
 // a refusal), never by a write at a fixed address at boot.
 //
-// The send's row (kHookScript, the send at targets' kSendRva) is keyed to the UMBRAL VEIL copy: the stock barrier is the energy
-// barrier and carries no veil marker. The row counts each veil use in the EC page's use counter (the binding's detour); NEUTRON's
-// counter is not counted.
+// The send rows (targets' kSendRva in each copy) are one per copy: the UMBRAL VEIL copy's counts a veil use in the EC page's veil
+// cell, and the NEUTRON copy's counts a point use in the point cell (the item-use relay reads both, src/runtime/combat/bindings/
+// item_use_relay.cpp; #2870). Two copies, two cells: a copy's send never writes the other copy's cell.
 //
 // Pure: std only. The binding that installs the rows is src/runtime/combat/bindings/barrier_copies.cpp.
 
@@ -82,8 +82,18 @@ inline constexpr PatchRule kPatchRules[kRowCount] = {
      "BARRIER COPY: NEUTRON priming hologram off (ShowModel at 0x74F8)"},
 };
 
-/// The send's row: one hook, on the UMBRAL VEIL copy (see the origin note).
-inline constexpr std::size_t kHookCount = 1;
-inline constexpr std::uint64_t kHookScript = targets::kSmokeScript;
+/// A send row: which copy's send is hooked, and the EC page cell its detour counts one use in.
+struct HookRule {
+  std::uint64_t script;
+  std::uint32_t useCounterRva;
+  const char* name;  // the Rule 6 name the row is logged under
+};
+
+/// The send rows: one per copy, on its own use cell.
+inline constexpr std::size_t kHookCount = 2;
+inline constexpr HookRule kHookRules[kHookCount] = {
+    {targets::kSmokeScript, targets::kVeilUseRva, "BARRIER COPY: UMBRAL VEIL use counter (SendCustomParams)"},
+    {targets::kPointScript, targets::kPointUseRva, "BARRIER COPY: NEUTRON use counter (SendCustomParams)"},
+};
 
 }  // namespace nevr_combat::barrier_copies_rules

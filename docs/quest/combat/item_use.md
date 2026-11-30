@@ -46,8 +46,9 @@ in 100 ns, a token's life 1.5 s, `ec_rules.h` `AddToken`):
 | teleport | 0x2104d40 | 0x2104d20 |
 | overcharge | 0x2104ca4 | 0x2104ca8 |
 
-The writers of each cell: the counters are bumped by the item scripts (veil: `runtime/combat/barrier_copies.h` `kVeilUseRva`; teleport: `combat/loc/loc_script_rules.h`
-`kCounterRva`); the relay only reads them. The relay is the one adder of the blocks; they are taken from by the wall script (veil and point:
+The writers of each cell: the counters are bumped by the item scripts (veil and point: `runtime/combat/barrier_copies.h` `kVeilUseRva` and
+`kPointUseRva`; teleport: `combat/loc/loc_script_rules.h` `kCounterRva`); the relay only reads them. The overcharge counter has no writer: the OVERCHARGE
+pass-throughs carry that use. The relay is the one adder of the blocks; they are taken from by the wall script (veil and point:
 `runtime/combat/wall_script.h`) and the translocator script (`combat/loc/loc_script_rules.h` `kTokenRva`). The relay adds, never takes.
 
 ## The request id

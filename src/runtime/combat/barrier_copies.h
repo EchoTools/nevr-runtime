@@ -29,7 +29,9 @@
 // covers one. This tree does not add a cave: it hooks the send itself, through the script hook table (kSendRva below), so
 // the count is made in the send's detour. The send is the body's only call of 0x1800022A0 (the stock listing has one call
 // of that address, at 0x1800064F1), and that call comes after both of the body's abort tests, so an aborted use is not
-// counted. NEUTRON's counter (the point record, 0x2104F80) is not counted here.
+// counted. Each copy's send is counted in its own cell: the UMBRAL VEIL copy's in the veil cell and the NEUTRON copy's in
+// the point cell (kPointUseRva, 0x2104F80), the two cells the item-use relay reads (runtime/combat/bindings/item_use_relay.cpp;
+// #2870).
 //
 // Hot path (ADR 0038 rule 3): each site is an immediate or a flag byte inside a node that runs per node execution. A
 // checked patch adds no instruction and no call, so it adds nothing to any call the game makes; the added time is 0 by
@@ -108,6 +110,8 @@ inline constexpr std::uint8_t kSendBytes[18] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x
 
 /// The veil use counter: the EC page's kVeilUse, a LONG (veilnet.cpp USE_COUNTER_RVA, its static_assert 0x2104f00).
 inline constexpr std::uint32_t kVeilUseRva = nevr_ec::kPageRva + nevr_ec::kVeilUse;
+/// The point use counter: the EC page's kPointUse, the cell the item-use relay reads for POINT/NEUTRON (#2870).
+inline constexpr std::uint32_t kPointUseRva = nevr_ec::kPageRva + nevr_ec::kPointUse;
 
 /// The send's type: the block and the node are passed through unchanged.
 using SendFn = std::int64_t (*)(void* block, void* node);
@@ -116,18 +120,23 @@ using SendFn = std::int64_t (*)(void* block, void* node);
 /// was given and returns its result. The send's detour is this, with the game's counter and the trampoline.
 std::int64_t CountedSend(volatile std::int32_t* counter, SendFn original, void* block, void* node);
 
-/// The number of hook rows Register adds (the send, for the UMBRAL VEIL copy).
-inline constexpr std::size_t kHookCount = 1;
+/// The number of hook rows Register adds: one send per copy, each counted in its own cell.
+inline constexpr std::size_t kHookCount = 2;
 
-/// Adds the hook row and the six value rows to the script hook table. Once per process: a second call does nothing.
+/// Adds the two hook rows and the six value rows to the script hook table. Once per process: a second call does nothing.
 void Register();
 
 #ifdef NEVR_TEST_HOOKS
 void ResetForTest();
-/// Tests only: runs the send's installed detour with `counter` and `original` in place of the game's, and returns its result.
+/// Tests only: runs the UMBRAL VEIL send's installed detour with `counter` and `original` in place of the game's, and returns
+/// its result.
 std::int64_t CallUseHookForTest(volatile std::int32_t* counter, SendFn original, void* block, void* node);
-/// Tests only: the counter the detour bumps, as Register set it.
+/// Tests only: runs the NEUTRON send's installed detour with `counter` and `original` in place of the game's, and returns its
+/// result.
+std::int64_t CallPointUseHookForTest(volatile std::int32_t* counter, SendFn original, void* block, void* node);
+/// Tests only: the counters the detours bump, as Register set them.
 volatile std::int32_t* UseCounterForTest();
+volatile std::int32_t* PointUseCounterForTest();
 #endif
 
 }  // namespace nevr_combat::barrier_copies

@@ -83,10 +83,18 @@ TEST(BarrierCopiesRules, SixRowsThreeSitesPerCopy) {
   EXPECT_EQ(rules::kPatchRules[kSixthRow].rva, targets::kPrimingShowRvaB);
 }
 
-TEST(BarrierCopiesRules, SendRowIsKeyedToTheUmbralVeilCopy) {
-  EXPECT_EQ(rules::kHookCount, 1U);
-  EXPECT_EQ(rules::kHookScript, targets::kSmokeScript);
-  EXPECT_NE(rules::kHookScript, targets::kPointScript);
+TEST(BarrierCopiesRules, TwoSendRowsCountEachCopyInItsOwnCell) {
+  // #2870: the item-use relay reads the veil and point use counters, so each copy's send is counted in its own cell. One row per
+  // copy; the cells are the numbers ec_rules.h names (0x2104F00 and 0x2104F80, written here, not read from the header under test).
+  EXPECT_EQ(rules::kHookCount, 2U);
+  EXPECT_EQ(rules::kHookRules[0].script, targets::kSmokeScript);
+  EXPECT_EQ(rules::kHookRules[0].useCounterRva, 0x2104F00U);
+  EXPECT_EQ(rules::kHookRules[1].script, targets::kPointScript);
+  EXPECT_EQ(rules::kHookRules[1].useCounterRva, 0x2104F80U);
+  EXPECT_NE(rules::kHookRules[0].script, rules::kHookRules[1].script);
+  EXPECT_NE(rules::kHookRules[0].useCounterRva, rules::kHookRules[1].useCounterRva);
+  EXPECT_STREQ(rules::kHookRules[0].name, "BARRIER COPY: UMBRAL VEIL use counter (SendCustomParams)");
+  EXPECT_STREQ(rules::kHookRules[1].name, "BARRIER COPY: NEUTRON use counter (SendCustomParams)");
 }
 
 TEST(BarrierCopiesRules, EverySiteIsOwnedOnce) {

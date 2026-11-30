@@ -100,13 +100,15 @@ class BarrierCopies : public ::testing::Test {
 TEST_F(BarrierCopies, RegistersOnceAndLogsTheRegistrationOnce) {
   bc::Register();  // a second call does nothing
   EXPECT_EQ(Count("barrier copies fix registered", EchoVR::LogLevel::Info), 1);
-  EXPECT_EQ(Count("hooks=1 patches=6", EchoVR::LogLevel::Info), 1);
+  EXPECT_EQ(Count("hooks=2 patches=6", EchoVR::LogLevel::Info), 1);
 }
 
-TEST_F(BarrierCopies, TheUseCounterIsTheVeilCellInTheGameExecutable) {
-  // Register points the counter at echovr.exe's kVeilUse cell: the image base plus the send's counter RVA.
+TEST_F(BarrierCopies, TheUseCountersAreTheVeilAndPointCellsInTheGameExecutable) {
+  // Register points each send's counter at its own cell: the image base plus the row's counter RVA (0x2104F00 and 0x2104F80).
   const auto exe = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
   EXPECT_EQ(reinterpret_cast<std::uintptr_t>(bc::UseCounterForTest()), exe + bc::kVeilUseRva);
+  EXPECT_EQ(reinterpret_cast<std::uintptr_t>(bc::PointUseCounterForTest()), exe + bc::kPointUseRva);
+  EXPECT_NE(bc::kPointUseRva, bc::kVeilUseRva);
 }
 
 TEST_F(BarrierCopies, UmbralVeilCopyLoadsWithItsMarkerAndNoPrimingHologram) {
@@ -206,6 +208,16 @@ TEST_F(BarrierCopies, TheSendRowBytesAreTheShippedDllsBytes) {
   EXPECT_EQ(bc::kSendRva, 0x22A0u);
 }
 
+TEST_F(BarrierCopies, TheNeutronCopyHooksTheSendOnItsOwnLoadAndCountsInThePointCell) {
+  // #2870: the item-use relay reads the point use counter too, so the NEUTRON copy's send is counted in it, on its own load.
+  FakeCopy copy;
+  sh::OnLoaded(bc::kPointScript, copy.base());
+  EXPECT_NE(std::memcmp(copy.At(kCalleeRvaInDll), kCalleeStock, sizeof kCalleeStock), 0);
+  EXPECT_EQ(Count("hooks=1 slots=0 pins=0 patches=3", EchoVR::LogLevel::Info), 1);
+  sh::OnUnloading(bc::kPointScript, copy.base());
+  EXPECT_EQ(std::memcmp(copy.At(kCalleeRvaInDll), kCalleeStock, sizeof kCalleeStock), 0);
+}
+
 void* g_seen_block = nullptr;
 void* g_seen_node = nullptr;
 int g_send_calls = 0;
@@ -265,10 +277,13 @@ TEST(VeilUseCounter, TheBlockAndNodeReachTheSendAndItsResultComesBack) {
   EXPECT_EQ(bc::CountedSend(&count, &FakeSend, block, node), -5);
 }
 
-TEST(VeilUseCounter, TheCounterIsTheCellVeilNetWatches) {
-  // The EC page's veil use counter (veilnet.cpp USE_COUNTER_RVA = 0x2104f00, its static_assert): one home is ec_rules.h.
+TEST(VeilUseCounter, TheCountersAreTheCellsTheItemUseRelayReads) {
+  // The EC page's use counters (veilnet.cpp USE_COUNTER_RVA = 0x2104f00, POINT_COUNTER_RVA = 0x2104f80, their
+  // static_asserts): one home is ec_rules.h, and the item-use relay reads the same two cells.
   EXPECT_EQ(bc::kVeilUseRva, 0x2104F00u);
   EXPECT_EQ(bc::kVeilUseRva, nevr_ec::kPageRva + nevr_ec::kVeilUse);
+  EXPECT_EQ(bc::kPointUseRva, 0x2104F80u);
+  EXPECT_EQ(bc::kPointUseRva, nevr_ec::kPageRva + nevr_ec::kPointUse);
 }
 
 TEST(VeilUseCounter, TheInstalledSendHookCountsOnceAndForwardsTheArguments) {
@@ -289,6 +304,28 @@ TEST(VeilUseCounter, TheInstalledSendHookCountsOnceAndForwardsTheArguments) {
   EXPECT_EQ(g_send_calls, 1);
   EXPECT_EQ(g_seen_block, static_cast<void*>(block));
   EXPECT_EQ(g_seen_node, static_cast<void*>(node));
+}
+
+TEST(PointUseCounter, TheNeutronSendHookBumpsThePointCellAndNotTheVeilCell) {
+  // The NEUTRON detour: its own counter goes up, and the veil counter the other row bumps is untouched.
+  std::int32_t point = 3;
+  std::int32_t veil = 30;
+  alignas(8) std::uint8_t block[0x50] = {};
+  alignas(8) std::uint8_t node[0x80] = {};
+  g_send_calls = 0;
+  g_send_result = 0x77;
+  g_seen_block = nullptr;
+  g_seen_node = nullptr;
+  g_fake_counter = &point;
+  g_count_seen = -1;
+  EXPECT_EQ(bc::CallPointUseHookForTest(&point, &FakeSend, block, node), 0x77);
+  g_fake_counter = nullptr;
+  EXPECT_EQ(point, 4);
+  EXPECT_EQ(g_count_seen, 4);
+  EXPECT_EQ(g_send_calls, 1);
+  EXPECT_EQ(g_seen_block, static_cast<void*>(block));
+  EXPECT_EQ(g_seen_node, static_cast<void*>(node));
+  EXPECT_EQ(veil, 30);
 }
 
 }  // namespace
