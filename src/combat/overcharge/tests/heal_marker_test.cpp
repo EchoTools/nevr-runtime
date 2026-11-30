@@ -412,6 +412,26 @@ TEST(HealMarkerDetour, FlushReportsTheUncoveredCountThroughTheSink) {
 }
 
 
+// The cutover sets both sinks through SetDeclinedSinks (heal_server_entry.h) and nothing else: a decline reaches the report sink, and the
+// flush the flush sink, with no other seam touched. Before the setter runs, both are null and a decline writes nothing.
+TEST(HealMarkerDetour, TheDeclinedSinksTheCutoverSetsAreTheOnesTheRouteAndTheFlushCall) {
+  Reset();
+  bh::g_markers.report_declined = nullptr;
+  bh::g_markers.report_flushed = nullptr;
+  g_rec.clockMs = kFirstRestAtMs;
+  bh::HealServerDetour(nullptr, kDamageable, kDeclinedUse, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 0);
+  bh::SetDeclinedSinks(&DeclinedFake, &FlushedFake);
+  g_rec.clockMs = kSilentAtMs;
+  bh::HealServerDetour(nullptr, kDamageable, kDeclinedUse, 0);
+  EXPECT_EQ(g_rec.declinedCalls, 1);
+  EXPECT_EQ(g_rec.lastDeclined.count, kFirstDeclineCount + 1);
+  g_rec.clockMs = kSilentAtMs + oc::kDeclinedQuietMs;
+  bh::FlushDeclinedMarkers();
+  EXPECT_EQ(g_rec.flushedCalls, 0);  // both declines were written (each of the first 32): nothing is left to flush
+  EXPECT_EQ(bh::g_markers.report_flushed, &FlushedFake);
+}
+
 // ---- the install's prologue check, and the pass-through (option B: the stock HealServer runs for everything that is not a marker)
 
 constexpr std::uint64_t kHealerArg = 0x1234u;   // the healer handle the stock function gets (a4)

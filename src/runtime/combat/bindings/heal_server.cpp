@@ -149,8 +149,18 @@ inline std::atomic<bool> g_marker_input{true};
 
 void SetMarkerInput(bool on) { g_marker_input.store(on, std::memory_order_release); }
 
-// EC's FlushDeclined, for the heal bubble update to call on both roles.
-inline void FlushDeclinedMarkers() {
+// The cutover's seam for the declined markers' lines (heal_server_entry.h): the line of each decline and the flush's count. Set before the hook
+// attaches; each is null until then and a null one writes nothing.
+void SetDeclinedSinks(void (*reportDeclined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable),
+                      void (*reportFlushed)(std::uint32_t count)) {
+  std::lock_guard<std::mutex> guard(g_marker_lock);
+  g_markers.report_declined = reportDeclined;
+  g_markers.report_flushed = reportFlushed;
+}
+
+// EC's FlushDeclined: the count the last written line did not cover, once no decline has come for the quiet period. The cutover calls it from
+// its per-frame tick on both roles (EC called it from the heal bubble update, which runs per frame on both).
+void FlushDeclinedMarkers() {
   std::lock_guard<std::mutex> guard(g_marker_lock);
   const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
   const std::optional<std::uint32_t> count = g_declined.Flush(now);

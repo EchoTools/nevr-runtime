@@ -28,6 +28,7 @@
 #include "runtime/combat/equip_cell.h"
 #include "combat/overcharge/overcharge.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
+#include "combat/overcharge/heal_marker.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/combat/combat_edge.h"
@@ -359,6 +360,45 @@ void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* me
   }
 }
 
+// Set by Start once the declined sinks are set: the per-frame flush has something to write through.
+bool g_declinedSinks = false;
+
+// The lines of a declined marker (a use or link whose value rounds out of its band): never a buff and never a heal, counted, and written by
+// the rule's DeclinedCount (heal_marker.h) as EchoCombat's Hooked_Heal wrote them. Rule 4: the amount and the damageable are numbers.
+void ReportDeclined(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable) {
+  if (report.first) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] declined marker route first call thread=%lu (the thread the heal route runs on; the count and the flush are guarded by one lock)",
+        static_cast<unsigned long>(GetCurrentThreadId()));
+  }
+  switch (report.line) {
+    case nevr_combat::overcharge::DeclinedLine::kEach:
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] marker declined damageable=%u amount=%.2f count=%u (its value rounds out of its band: no buff, and not a heal)",
+          static_cast<unsigned>(damageable), static_cast<double>(amount), static_cast<unsigned>(report.count));
+      break;
+    case nevr_combat::overcharge::DeclinedLine::kFirstRest:
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] declined markers count=%u so far (later ones are counted, not logged, and the count follows at most every 10 s)",
+          static_cast<unsigned>(report.count));
+      break;
+    case nevr_combat::overcharge::DeclinedLine::kSummary:
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] declined markers count=%u so far (the ones since the last line are counted, not logged)",
+          static_cast<unsigned>(report.count));
+      break;
+    case nevr_combat::overcharge::DeclinedLine::kNone:
+      break;
+  }
+}
+
+// The flush: the count no line covered, once no decline has come for the quiet period.
+void ReportDeclinedFlushed(std::uint32_t count) {
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.COMBAT] declined markers count=%u in all (the ones since the last line are counted, not logged, and none has come for 10 s)",
+      static_cast<unsigned>(count));
+}
+
 // The edge refused a message type for good: OVERCHARGE is off, no use is held from now on, and a use held now is released with its log.
 void RefuseUses() {
   std::lock_guard<std::mutex> guard(g_useLock);
@@ -387,6 +427,8 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
   // it as the OVERCHARGE message. A client sends its use as that message.
   binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
+  binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
+  g_declinedSinks = true;
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
   // see the lookup). Cat's Install gates the apply path and the lookup to the server (EchoCombat's Install, `if (g_server && ...)`).
   bool shooterLookup = false;
@@ -418,6 +460,10 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
 }
 
 void OnFrame() {
+  // The flush runs whenever the declined sinks are set, above the wiring's early returns: after a refusal or an edge release the marker input is
+  // still on, and the count of the last declines is still owed its line. EchoCombat flushed from the heal bubble update, which runs every frame
+  // on both roles; this tick does the same on the game's frame without a hook on that function.
+  if (g_declinedSinks) binding_heal_server::FlushDeclinedMarkers();
   if (!g_wanted) return;
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
   if (g_wired && messages == nullptr) {

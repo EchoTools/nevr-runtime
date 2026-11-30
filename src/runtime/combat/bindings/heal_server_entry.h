@@ -13,6 +13,7 @@
 
 namespace nevr_combat::overcharge {
 struct OverchargeUse;
+struct DeclinedReport;
 }  // namespace nevr_combat::overcharge
 
 namespace binding_heal_server {
@@ -25,6 +26,15 @@ extern StockHealFn g_stock_heal;
 // route reads, and whether this process is the server (a server takes no marker here: the use comes to it as the OVERCHARGE message).
 // Call it before InstallPassThrough attaches the hook; the route reads these under its marker lock.
 void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server);
+
+// The cutover's seam for the lines a declined marker writes (heal_marker.h DeclinedCount): the line of each decline (its DeclinedReport, the
+// amount and the damageable) and the count the flush writes. Call it before InstallPassThrough attaches the hook.
+void SetDeclinedSinks(void (*reportDeclined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable),
+                      void (*reportFlushed)(std::uint32_t count));
+
+// Writes, through the flush sink, the count of declined markers no line covered, once none has come for the quiet period. Cheap and
+// lock-guarded: the cutover calls it every frame on both roles.
+void FlushDeclinedMarkers();
 
 // Turns the marker input on or off (on by default). Off, a marker is an ordinary heal amount and the entry does not route it. The cutover
 // turns it off when OVERCHARGE's damage hook did not install, so no marker is swallowed while nothing is wired to take it.
