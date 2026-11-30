@@ -17,10 +17,10 @@
 //   Owner: nevr-pm (the ledger's owner column reads "nevr-runtime-two binds; nevr-giveyouup proves").
 //   What ends it: an equivalence checker grades the body ACCEPT (ledger row 7ar: "v6.21.0: the body graded ACCEPT").
 //
-// Inert: nothing in the tree installs this binding, and it adds no detour of its own. src/runtime/combat/powerboost.cpp already
-// detours this function (BUBBLE_UPDATE_RVA, 0xd66310), and the binding sits behind that detour: the cutover seam replaces the
-// detour's call to the original with HealBubbleUpdateDetour (ADR 0050 section 10, "Detours already present"; ADR 0039, one
-// owner for each hooked function). The install gate below (CheckInstall) refuses while a PC fact the body relies on is not
+// Inert: nothing in the tree installs this binding, and it adds no detour of its own yet. No detour is installed on this function
+// (BUBBLE_UPDATE_RVA, 0xd66310): the former powerboost detour is not installed, because nothing calls its Install or Start. At the
+// cutover the seam installs this binding's one detour on the function (ADR 0050 section 10; ADR 0039, one owner for each hooked
+// function). The install gate below (CheckInstall) refuses while a PC fact the body relies on is not
 // established (the table kUnestablishedCallees names each one and its reason). Until the cutover g_pc is all null, so every
 // adapter does nothing.
 //

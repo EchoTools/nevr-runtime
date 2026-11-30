@@ -5,8 +5,8 @@
 // binding_heal_server::InstallPassThrough's. This is the one file of the HealServer binding that includes a Windows header (through the
 // hook manager); the binding and its body stay free of it. Inert until the cutover calls InstallHealServer.
 //
-// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal hook, which the repo's
-// src/runtime/combat/powerboost.cpp installs with DetourAttach after the same prologue check.
+// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal hook, which the former
+// powerboost.cpp of this repo installed with DetourAttach after the same prologue check; nothing installs that hook now.
 #include <winsock2.h>
 #include <windows.h>
 

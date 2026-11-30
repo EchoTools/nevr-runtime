@@ -12,9 +12,9 @@
 // The body's inputs are part of the same debt: the PC addresses its comments name (heal_server.cpp:16-21, 23) were not read by
 // this seam, and the value of g_InvalidHandle (PC 0x141FFCEA0) was not read from the binary (kInvalidHandleValue below).
 //
-// Second owner, not decided here: PowerBoost hooks the same VA (src/runtime/combat/powerboost.cpp:107, :2659, Real_Heal). The
-// pass-through below routes the markers and calls the stock HealServer for every other amount, so this binding and PowerBoost's
-// Real_Heal hook must not both install: the cutover seam must settle which owner installs (ADR 0039).
+// Second owner: none is installed. The former PowerBoost hooked the same VA through Real_Heal, and nothing calls its Install or
+// Start, so that hook is not installed. The pass-through below routes the markers and calls the stock HealServer for every other
+// amount; the cutover seam installs it as the one owner of this VA (ADR 0039).
 //
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10).
 #include <cstddef>
