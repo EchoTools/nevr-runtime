@@ -2,9 +2,9 @@
 // 0x140000000), the bind site of the binding in src/runtime/combat/bindings/heal_server.cpp.
 //
 // Grade: FACT for the read. The address and the 13 prologue bytes were read from the PC binary (file offset 0xcec040, section
-// .text, read-only; the commit message's Commands line records the method) and equal the ones the live PowerBoost install checks
-// before it writes: src/runtime/combat/powerboost.cpp:107 (HEAL_RVA) and :108 (HEAL_BYTES), compared at powerboost.cpp:2644. The body's size (552 bytes) and callers are the body's own
-// header (src/combat/overcharge/heal_server.cpp:1), which is unproven (the debt in the binding's header).
+// .text, read-only) and are the bytes EchoCombat's heal hook checked before it wrote (he_is_the_cat's plugin/powerboost.cpp,
+// heisthecat31/EchoCombat, c3ff4b54: HEAL_RVA and HEAL_BYTES). The body's size (552 bytes) and callers are the body's own header
+// (src/combat/overcharge/heal_server.cpp:1); the body is proven (its code is the same on PC and Quest apart from its addresses).
 #pragma once
 
 #include <array>

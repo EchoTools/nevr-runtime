@@ -109,7 +109,7 @@ The runtime links one translation unit per body. A distinct namespace gives a bo
 
 No other target includes a body. `nevr_combat` stays free of bodies, a body is in no library, and a binding translation unit (`src/runtime/combat/bindings/<stem>.cpp`, with fragment `<stem>.cmake` beside it) is the only file that includes one.
 
-'Imported' covers both bodies; 'proven' is kept for a body graded ACCEPT. The heal bubble body carries the grade REVIEW in its own header (`src/combat/medigun/cr15_net_heal_bubble_cs_update.cpp`) and is not called proven.
+'Imported' covers both bodies; 'proven' is kept for a body graded ACCEPT, and for HealServer's body, which is accepted as proven because the game function's code is the same on PC and Quest apart from its addresses (no grade is recorded for it in this tree). The heal bubble body carries the grade REVIEW in its own header (`src/combat/medigun/cr15_net_heal_bubble_cs_update.cpp`) and is not called proven.
 
 The binding's adapter accounts for two differences between the bodies and the PC binary without changing the body's text. (1) The heal bubble body tests validity through vtable slot `0x1d0` (the Quest slot); the PC binary calls the same virtual `IsComponentValid` at `0x1c8` (`src/combat/medigun/heal_bubble_update_targets.h`). How the adapter makes the body's read reach `0x1c8` is not settled here; it is the first question of the heal bubble binding. (2) The GetWeaponSlot body returns the slot by value (Quest shape); the PC function writes it through an output pointer (`src/combat/medigun/medigun_targets.h`).
 

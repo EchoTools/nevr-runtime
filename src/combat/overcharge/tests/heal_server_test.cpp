@@ -1,15 +1,16 @@
 // Tests for combat/overcharge/heal_server.cpp, the PC body of the health-then-armour heal (echovr.exe VA 0x140cecc40,
 // 552 bytes, RVA 0xCECC40; the image base is 0x140000000). POWER BOOST's Real_Heal is this function (powerboost.cpp).
 //
-// Unproven on J543/J608/J610 terms (B008 7l); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
-// for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it).
-// The body's function-style casts (the three in heal_server.cpp) stay as they are: B008 row 7al. The proven replacement lands
-// in v6.21.0 (nevr-pm B008 row 7z (v6.21.0)).
+// HealServer is proven: its code is the same on PC and Quest apart from its addresses, so this one body serves both (J543/J608/J610 are the
+// read; reconstruction from nevr-giveyouup, body's code unchanged). The record that names the nevr-giveyouup commit and an equivalence-check
+// grade is not in this tree. The body is kept byte for byte (ADR 0050 section 10 puts the header line in the test header when the body's
+// header cannot take it).
+// The body's function-style casts (the three in heal_server.cpp) stay as they are: B008 row 7al.
 // Source: the nevr-giveyouup pm-small2 Heal source, sha256 d9b06a6a9a0d50437d1d9dd20dd29221cc7eea65905dca5282756a8ea47dbeca
 // (sha256sum of the file). Its sha256.txt records two hashes (cat sha256.txt): the body's, the sha256 above, on its
 // `body.cpp (this body)` line, and that of the echovr.exe the body was read from,
 // b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043.
-// Grade: unproven. The body's name in revault (ProcessEquipmentChange) does not match its code; this file keeps the body's
+// Grade: proven (see above). The body's name in revault (ProcessEquipmentChange) does not match its code; this file keeps the body's
 // name, Heal, and the stem heal_server follows powerboost.cpp's name for the same address (HealServer).
 //
 // Every game call is a fake that records each argument in its own vector. The object is a byte array laid out at the

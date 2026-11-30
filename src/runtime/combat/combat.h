@@ -31,12 +31,13 @@ std::vector<std::string> ServerFeatures();
 /// boot, and the rules and the messages are wired from the frame.
 namespace overcharge_cutover {
 
-/// Sets the heal route's seam, then installs the pass-throughs at boot, in order: the shooter lookup and the apply pass-through (server
-/// only), then the process-damage pass-through, which runs before the heal pass-through so its first hook call already has the lookup;
-/// the heal pass-through installs only once the process-damage one has (a refused damage install leaves no marker route). Each
-/// install checks its pinned bytes and logs its own refusal (Rule 6). Returns true when the heal and the process-damage
-/// pass-throughs are installed; OVERCHARGE is on only then. The damage path reads no rules until OnFrame wires them, so until
-/// then it runs the stock function for every hit.
+/// Sets the heal route's seam and the declined-marker sinks, then installs at boot, in order: the shooter lookup and the apply pass-through
+/// (server only), the process-damage pass-through, which runs before the heal entry so its first hook call already has the lookup, and the
+/// heal entry (the damageable subsystem's HealServer entry: markers to their input, every other heal to the reconstructed body or the stock
+/// function). The heal entry installs whether or not the damage hook did; a refused damage install turns the marker input off, so no marker
+/// is swallowed with nothing wired. Each install checks its pinned bytes and logs its own refusal (Rule 6). Returns true when the heal entry
+/// and the process-damage pass-through are installed; OVERCHARGE is on only then. The damage path reads no rules until OnFrame wires them,
+/// so until then it runs the stock function for every hit.
 bool Start(bool isServer, std::uintptr_t imageBase);
 
 /// Once per frame on the game-loop thread, after the edge's own frame (frame/tick.cpp). Until the edge's messages exist it asks

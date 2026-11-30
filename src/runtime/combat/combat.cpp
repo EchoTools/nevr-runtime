@@ -448,8 +448,8 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] overcharge pass-throughs installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s",
-        OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(apply), OnOff(shooterLookup));
+        "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input)",
+        OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only");
   } else {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "

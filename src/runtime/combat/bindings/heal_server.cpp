@@ -34,7 +34,7 @@
 namespace binding_heal_server {
 
 // The PC functions the body calls, set by the cutover seam; null until then. Each member names the address the body's comment
-// gives for it (the address is unread: see the debt above).
+// gives for it (heal_server_targets.h kHealCallees pins each address and its first 8 bytes, which the install checks).
 struct PcFunctions {
   // UpdateWeaponSystem (heal_server.cpp:16, 48), PC 0x140cece70: (self, id) returns the heal multiplier in XMM0.
   float (*update_weapon_system)(void* self, std::uint32_t id);
