@@ -7,27 +7,32 @@
 
 #include <cstdint>
 
-#include "combat/equipment/equip_init.h"
-
 namespace nevr_combat::veilnet {
 /// UMBRAL VEIL and the combat net; the match control terminals with `match_control`; the server's MEDIGUN answer is
-/// `medigun_server`; `equip_init_ready` is true when combat.equip_init is off or its binding is bound (equip_init_bind::Install).
-bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init_ready);
+/// `medigun_server`.
+bool Start(bool is_server, bool match_control, bool medigun_server);
 void Stop();
 bool MatchControlStarted();
-/// The slot filter (LOADOUTS) is in place: the one state combat.cpp reads to decide whether the EquipInit binding stays.
-bool SlotFilterInstalled();
-/// The EquipInit binding's observer: the sink equip_init_bind::Install hands each call's fact to.
-void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept;
 /// The event dispatch hooks (stations redraw, PAUSE, the map buttons) are in place.
 bool EventDispatchHooked();
 void Medigun(std::uint32_t id);
 int MedigunAllowed();
+
+/// The LOADOUTS half of one slot-setter call, kept in veilnet.cpp behind this seam: the swap ClassicSwap decides (its
+/// "not a gun -> PULSAR" branch included), the `g_asked` bookkeeping when `local` (this machine's own player), and the
+/// "slot set to" line. The pick's filter (runtime/combat/tac_pick.h) calls it as an input (ADR 0039 decision 2). Returns the
+/// swap: 0 keeps the item.
+std::uint64_t LoadoutFilter(int slot, std::uint32_t handle, std::uint64_t item, bool local);
+
+/// The LOADOUTS half of one observed EquipInit call that filled this machine's own player, kept in veilnet.cpp behind this
+/// seam: the `g_asked` reset, the `g_classic_applied` reset and the "LOADOUTS: own equipment" line. The pick's observer
+/// (runtime/combat/tac_pick.h) calls it when the call is this machine's own record.
+void OnLocalEquipInit(std::uint32_t index, std::uint8_t* entry) noexcept;
 }  // namespace nevr_combat::veilnet
 
 namespace nevr_combat::equip_init_bind {
-/// Installs the port's EquipInit binding once, with the veilnet observer as its sink (combat.equip_init, with the match
-/// control). True when it is bound.
+/// Installs the port's EquipInit binding once, with the tac pick's observer as its sink (combat.equip_init and
+/// combat.veil; the binding rides the combat net's start). True when it is bound.
 bool Install(std::uintptr_t gameBase);
 /// True when the binding is installed.
 bool Bound();

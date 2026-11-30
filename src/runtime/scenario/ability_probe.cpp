@@ -209,8 +209,8 @@ std::string SendActivateForTest(bool active) {
 }
 
 bool ReadLocalEquipForTest(const std::string& phase, std::string* tacText, std::string* why) {
-  const std::uint64_t component = nevr_combat::veilnet::LocalEquipComponent();
-  const std::uint32_t index = nevr_combat::veilnet::LocalEquipIndex();
+  const std::uint64_t component = nevr_combat::tac_pick::LocalEquipComponent();
+  const std::uint32_t index = nevr_combat::tac_pick::LocalEquipIndex();
   std::uint64_t tac = 0;
   if (!nevr_scenario_local_equip::LocalTacMod(Reader{}, component, index, &tac, why)) return false;
   char text[96];

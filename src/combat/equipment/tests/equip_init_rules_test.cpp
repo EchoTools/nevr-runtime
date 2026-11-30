@@ -39,6 +39,10 @@ using nevr_combat_equipment::kEquipInitRva;
 using nevr_combat_equipment::kEquipInitVa;
 using nevr_combat_equipment::kImageBase;
 using nevr_combat_equipment::equip_init::SelectionAfterInit;
+using nevr_combat_equipment::equip_init::InitVerdict;
+using nevr_combat_equipment::equip_init::OnObservedInit;
+using nevr_combat_equipment::equip_init::ReadSetterCall;
+using nevr_combat_equipment::equip_init::SetterVerdict;
 using nevr_combat_equipment::equip_init::kRecordTacModOffset;
 using nevr_combat_equipment::kNoPlayerIndex;
 
@@ -390,7 +394,7 @@ TEST(EquipInitObserver, NullSinkStillReturnsTheResult) {
   EXPECT_TRUE(g_facts.empty());
 }
 
-// A null component is never read through (veilnet.cpp's LocalEntry refuses it): the original still runs, the reader is not
+// A null component is never read through (the pick's local-entry read refuses it): the original still runs, the reader is not
 // called, the fact says no local player, and the result comes back.
 TEST(EquipInitObserver, NullComponentIsNotReadAndIsNotTheLocalPlayer) {
   g_facts.clear();
@@ -443,7 +447,7 @@ TEST(EquipInitLocalEquipment, ALaterLocalFactReplacesTheSystem) {
   EXPECT_EQ(AfterInit(kept, LocalFact(kOtherCs, true)).cs, kOtherCs);
 }
 
-// The slot-setter filter's local test (veilnet.cpp FilterSlot's `local`).
+// The slot-setter filter's local test (runtime/combat/tac_pick.cpp SlotFilter's `local`).
 TEST(EquipInitSlotFilter, TheKeptSystemWithTheLocalIndexIsTheLocalPick) {
   FakeReader reader;
   reader.value = kIndexArg;
@@ -687,6 +691,100 @@ TEST(EquipInitSelection, AnEmptyTacModSlotIsNoSelection) {
 
 TEST(EquipInitSelection, TheTacModSlotIsTheRecordsPlus0x20) {
   EXPECT_EQ(kRecordTacModOffset, kPinnedTacModOffset);
+}
+
+// The slot-setter filter's verdict (src/runtime/combat/tac_pick.cpp runs it for every setter call): the local test, read once,
+// and the pick, which only a local call of the tac mod setter makes. Every slot is covered, each with its own expected verdict.
+constexpr std::uint64_t kSetterItem = 0x0BADC0FFEE15600DULL;  // the item the setter is called with
+constexpr std::size_t kSlotsCovered = nevr_equipment_refire::kSlotCount;
+
+TEST(EquipInitSetterCall, OnlyTheLocalTacModSetterPicksAndEveryLocalSlotIsLocal) {
+  for (std::size_t k = 0; k < kSlotsCovered; ++k) {
+    SCOPED_TRACE(k);
+    const auto slot = static_cast<nevr_equipment_refire::Slot>(k);
+    FakeReader reader;
+    reader.value = kIndexArg;
+    const SetterVerdict v = ReadSetterCall(LocalEquipment{kCsArg}, slot, kCsArg, kIndexArg, kSetterItem, reader);
+    EXPECT_TRUE(v.local) << "a setter on the kept system with the local index sets this machine's own player";
+    EXPECT_EQ(reader.calls, kOneCall) << "the component is read once";
+    EXPECT_EQ(reader.seenCs, kCsArg);
+    if (slot == nevr_equipment_refire::Slot::kTacMod) {
+      ASSERT_TRUE(v.pick.has_value());
+      EXPECT_EQ(*v.pick, kSetterItem) << "the pick is the item the setter was called with";
+    } else {
+      EXPECT_FALSE(v.pick.has_value()) << "a weapon or ordnance setter picks no tac mod";
+    }
+  }
+}
+
+TEST(EquipInitSetterCall, AnotherSystemIsNotLocalPicksNothingAndIsNotRead) {
+  FakeReader reader;
+  reader.value = kIndexArg;
+  const SetterVerdict v =
+      ReadSetterCall(LocalEquipment{kCsArg}, nevr_equipment_refire::Slot::kTacMod, kOtherCs, kIndexArg, kSetterItem, reader);
+  EXPECT_FALSE(v.local);
+  EXPECT_FALSE(v.pick.has_value());
+  EXPECT_EQ(reader.calls, kNoCall);
+}
+
+TEST(EquipInitSetterCall, AnotherPlayersHandleIsNotLocalAndPicksNothing) {
+  FakeReader reader;
+  reader.value = kIndexArg;
+  const SetterVerdict v = ReadSetterCall(LocalEquipment{kCsArg}, nevr_equipment_refire::Slot::kTacMod, kCsArg, kOtherPlayerIndex,
+                                         kSetterItem, reader);
+  EXPECT_FALSE(v.local);
+  EXPECT_FALSE(v.pick.has_value());
+}
+
+TEST(EquipInitSetterCall, NoKeptSystemMeansNoSetterIsLocal) {
+  FakeReader reader;
+  reader.value = kIndexArg;
+  const SetterVerdict v =
+      ReadSetterCall(LocalEquipment{}, nevr_equipment_refire::Slot::kTacMod, kCsArg, kIndexArg, kSetterItem, reader);
+  EXPECT_FALSE(v.local);
+  EXPECT_FALSE(v.pick.has_value());
+}
+
+// What the observer does with one EquipInit call, given the local entry the edge read (found, its index, its tac mod slot).
+constexpr std::uint64_t kEntryTacMod = 0xC8C33E4832761FBCULL;  // Repair Matrix's CSymbol64 (veilnet.cpp TacMod), named for the reader
+
+TEST(EquipInitObservedInit, TheLocalEntryOfTheCallsIndexKeepsItsSystemAndSelectsItsTacMod) {
+  const InitVerdict v =
+      OnObservedInit(LocalEquipment{kOtherCs}, Fact{kCsArg, kIndexArg, kResultArg, false}, true, kIndexArg, kEntryTacMod);
+  EXPECT_TRUE(v.own);
+  EXPECT_EQ(v.state.cs, kCsArg) << "the call's component becomes the kept system";
+  EXPECT_EQ(v.selection, kEntryTacMod) << "the selection is the entry's tac mod slot";
+}
+
+TEST(EquipInitObservedInit, NoLocalEntryChangesNothingAndSelectsNothing) {
+  const InitVerdict v =
+      OnObservedInit(LocalEquipment{kOtherCs}, Fact{kCsArg, kIndexArg, kResultArg, true}, false, kIndexArg, kEntryTacMod);
+  EXPECT_FALSE(v.own);
+  EXPECT_EQ(v.state.cs, kOtherCs) << "the kept system stays";
+  EXPECT_EQ(v.selection, kEmptySlot);
+}
+
+TEST(EquipInitObservedInit, AnEntryOfAnotherIndexChangesNothingAndSelectsNothing) {
+  const InitVerdict v = OnObservedInit(LocalEquipment{kOtherCs}, Fact{kCsArg, kOtherPlayerIndex, kResultArg, true}, true, kIndexArg,
+                                       kEntryTacMod);
+  EXPECT_FALSE(v.own);
+  EXPECT_EQ(v.state.cs, kOtherCs);
+  EXPECT_EQ(v.selection, kEmptySlot);
+}
+
+TEST(EquipInitObservedInit, TheCallsIndexIsComparedInItsLowWord) {
+  const InitVerdict v = OnObservedInit(LocalEquipment{}, Fact{kCsArg, kJunkHighWord | kIndexArg, kResultArg, false}, true, kIndexArg,
+                                       kEntryTacMod);
+  EXPECT_TRUE(v.own);
+  EXPECT_EQ(v.state.cs, kCsArg);
+}
+
+TEST(EquipInitObservedInit, AnOwnEntryWithAnEmptyTacModSlotKeepsTheSystemAndSelectsNone) {
+  const InitVerdict v =
+      OnObservedInit(LocalEquipment{kOtherCs}, Fact{kCsArg, kIndexArg, kResultArg, false}, true, kIndexArg, kEmptySlot);
+  EXPECT_TRUE(v.own);
+  EXPECT_EQ(v.state.cs, kCsArg);
+  EXPECT_EQ(v.selection, kEmptySlot);
 }
 
 }  // namespace

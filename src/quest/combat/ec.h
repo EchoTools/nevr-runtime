@@ -84,7 +84,7 @@ using DroneKilledFn = void (*)(std::uint32_t index) noexcept;
 bool OnNetTick(NetTickFn tick) noexcept;
 // Replaces the handler (null clears it).
 void OnDroneKilled(DroneKilledFn handler) noexcept;
-// The local player's tac mod slot was set to `sym`: the selection is taken from it too (#2242, EchoCombat 2.0.8; PC: veilnet.cpp PickTacMod).
+// The local player's tac mod slot was set to `sym`: the selection is taken from it too (#2242, EchoCombat 2.0.8; PC: runtime/combat/tac_pick.cpp PickTacMod).
 // Stores into the EC page's selection (+0xe80) when `sym` is a known tac mod that is not the selection already standing, and only with the
 // `equip` word. equip_refire.h OnLocalTacMod calls it for every call on the local player's record of that slot. Safe from any thread.
 void TacModPicked(std::uint64_t sym) noexcept;

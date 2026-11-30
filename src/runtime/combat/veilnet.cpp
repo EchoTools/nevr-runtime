@@ -81,13 +81,10 @@
 #include "runtime/combat/payload_speed_rules.h"  // nEVR port (#2242): PAYLOAD SPEED, the payload PAUSE rule, the third row's text
 #include "combat/legacy_wire/send_gate_rules.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
 #include "combat/station/station_cells_rules.h"  // the station's published cell counts (a station grid's cells past them go off the canvas)
-#include "combat/equipment/equip_init_rules.h"  // brief 18 (P2): the selection read from the record's tac mod slot
-#include "combat/equipment/equip_init.h"  // #2876 (B1): the one owner of EquipInit's address (ADR 0039)
 #include "runtime/compat/server_features.h"  // nEVR port (#2333): what the current server states
 #include "runtime/lifecycle/arena_round_time.h"  // nEVR port (#2289): the stored session game type
 #include "runtime/hook/process_memory.h"  // nEVR port: byte patches recorded
 #include "runtime/hook/addresses.h"       // the owner-JSON setter and getter, and the net game's client lobby offsets
-#include "runtime/combat/local_equip.h"   // LocalEquipComponent and LocalEquipIndex, for the scenario's tac-mod selection op (#2875)
 #include "runtime/combat/pass_edge.h"     // PassEdge, the scenario's pass records (#2876)
 #include "runtime/combat/pass_records.h"  // the per-pass counts and the two lines' text (#2876)
 #include "runtime/hook/prologue_head.h"   // the one EntryOk (the stock head, or a hook's jmp in front of it)
@@ -106,6 +103,7 @@
 #include <iterator>
 #include "runtime/combat/station_icon_keys.h"  // nEVR port: path from src/
 #include "runtime/patch/equipment_refire.h"     // nEVR port: the slot setters' owner
+#include "runtime/combat/tac_pick.h"            // the tac mod pick's owner: TakeSelected (Tick), SlotFilterInstalled (MatchControlStarted), LocalEquipSystem (EnforceLocal)
 #include "runtime/patch/invite_choice_hook.h"   // nEVR port: SendComponentEvent's owner
 #include "runtime/patch/menu_version_label.h"   // nEVR port: SetText's owner
 #include "runtime/patch/party_invite_gate.h"    // nEVR port: DispatchEventToSession's owner
@@ -163,10 +161,6 @@ constexpr uint32_t kAnswerMedigun = 1;
 bool g_medigun_on_server = false;               // server: [server] medigun (nEVR port: combat.medigun)
 bool g_match_control = false;                   // nEVR port: combat.match_control
 bool g_dispatch_hooked = false;                 // nEVR port: HookDispatch succeeded
-bool g_slots_hooked = false;                    // nEVR port: HookClassicSlots succeeded
-// #2876 (B1): combat.equip_init is off, or its binding is bound: Start's argument. The binding is installed by combat.cpp
-// (equip_init_bind::Install) before Start, and HookClassicSlots needs this before it installs the slot filter.
-bool g_equip_init_ready = false;
 
 struct Shared {
     volatile LONG tokens;
@@ -183,9 +177,6 @@ using Packet = ecr::Packet;
 
 uint8_t *g_base;
 uint8_t *g_page;                                // nEVR port (#2358): g_base + ecr::kPageRva, the EC page
-// Stored with release once Install has set g_base and g_page; the EquipInit observer loads it with acquire before it reads them,
-// so the observer's thread sees both pointers as Install wrote them (batch 364 review N1: plain pointers read across threads).
-std::atomic<bool> g_equip_page_ready{false};
 Shared *g_shared;
 Shared *g_point;                                // POINT's tokens (+10: walls that went off)
 Shared *g_loc;                                  // TRANSLOCATOR's tokens (+10: teleports shown)
@@ -1871,7 +1862,6 @@ constexpr uint32_t kSlotOffset[3] = {0x18, 0x20, 0x28};
 const uint8_t kSetSlotHead[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83,
                                 0xec, 0x20, 0x48, 0x8b, 0x81, 0xc8, 0x00, 0x00, 0x00};
 setslot_fn g_real_slot[3];
-volatile uint64_t g_equip_cs;                   // the system the local player's entry is in
 uint64_t g_asked[3];                            // a newer item swapped out per slot (given back when off)
 volatile LONG g_classic_applied = -1;           // the rule the local player's gun was last set for (-1: none yet)
 
@@ -1888,9 +1878,10 @@ bool LocalEntry(uint64_t cs, uint32_t *index, uint8_t **entry) {
 }
 
 // The local player's gun set for the rule: one it does not allow swapped (the one asked for
-// kept, to give back), or the kept one given back once allowed. On the game's thread.
+// kept, to give back), or the kept one given back once allowed. On the game's thread. The local
+// equipment system is the pick's (tac_pick::LocalEquipSystem); LOADOUTS reads it as an input (ADR 0039).
 void EnforceLocal(const char *why) {
-    uint64_t cs = g_equip_cs;
+    uint64_t cs = nevr_combat::tac_pick::LocalEquipSystem();
     EC_TRY {
         uint32_t idx;
         uint8_t *entry;
@@ -1908,41 +1899,9 @@ void EnforceLocal(const char *why) {
         }
     } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         Log("LOADOUTS (%s): the equipment system is gone", why);
-        g_equip_cs = 0;
-    }
-}
-
-// nEVR port: the three slot setters are the runtime's detours (patch/equipment_refire.h, #2121); this is their filter: it
-// returns the item the setter is called with, where HookedSlot<I> called through with it.
-void PickTacMod(uint64_t sym);
-uint64_t FilterSlot(int I, void *component, uint32_t idx, uint64_t item) {
-    const uint64_t sys = (uint64_t)component;
-    const char *what = nullptr;
-    uint64_t swap = ClassicSwap(I, item, &what);
-    const bool local = sys == g_equip_cs && (idx & 0xffff) == (*(volatile uint32_t *)(sys + 0x130) & 0xffff);
-    if (local) g_asked[I] = swap ? item : 0;     // the local player's own pick
-    // nEVR (#2242, EchoCombat 2.0.8): the local tac mod slot's setter gives the pick. The profile's log line is not read (brief 18, P2).
-    if (I == 1 && local) PickTacMod(item);
-    if (swap) Log("slot %d of component %u set to %016llx: %s", I, idx & 0xffff, item, what);
-    return swap ? swap : item;
-}
-
-// EquipInit's observer (the port's binding, equip_init.h): the binding calls the game's EquipInit, then hands the call's fact here.
-// This is what the detour did after the original returned. The original's result is fact.result; nothing here calls it.
-void OnEquipInit(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {
-    uint32_t idx;
-    uint8_t *e;
-    if (LocalEntry(fact.cs, &idx, &e) && idx == (fact.index & 0xffff)) {     // this machine's own player
-        g_equip_cs = fact.cs;
-        g_asked[0] = g_asked[1] = g_asked[2] = 0;
-        Log("LOADOUTS: own equipment (component %u): %016llx %016llx %016llx", idx,
-            *(uint64_t *)(e + 0x18), *(uint64_t *)(e + 0x20), *(uint64_t *)(e + 0x28));
-        // The selection EquipInit loaded is this record's tac mod slot (brief 18, P2; ADR 0051 rule 1): read here, not from the
-        // profile's log line. This branch is the local player's record, so the fact's localPlayer is true.
-        const nevr_combat_equipment::equip_init::Fact own{fact.cs, fact.index, fact.result, true};
-        PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(
-            own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));
-        g_classic_applied = -1;                  // the next recvfrom (after the init) applies the rule
+        // The component is gone: forget it (the pick owns it), so a later rule change does not read it again. The observer
+        // sets a fresh one on the next EquipInit.
+        nevr_combat::tac_pick::ClearLocalEquipSystem();
     }
 }
 
@@ -2166,25 +2125,11 @@ bool HookApplyItem() {
     return true;
 }
 
-bool HookClassicSlots() {
-    // nEVR port: the setters are the runtime's detours, which checked their whole bodies (equipment_refire.cpp); their
-    // first bytes are its jump now, so kSetSlotHead is not compared here. LOADOUTS rides them as a filter.
-    for (int i = 0; i < 3; ++i) {
-        g_real_slot[i] = (setslot_fn)nevr_equipment_refire::OriginalSetter(i);
-        if (!g_real_slot[i]) { for (auto &f : g_real_slot) f = nullptr; return false; }
-    }
-    // #2876 (B1): the EquipInit binding is installed by combat.cpp (equip_init_bind::Install), before Start: its one owner of
-    // EquipInit's address (ADR 0039). The slot filter rides it: with combat.equip_init on and the binding not in place, the
-    // filter is not installed (ADR 0052 open point 4).
-    if (!g_equip_init_ready) {
-        for (auto &f : g_real_slot) f = nullptr;
-        return false;
-    }
-    if (!nevr_equipment_refire::SetSlotFilter(&FilterSlot)) {
-        for (auto &f : g_real_slot) f = nullptr;
-        return false;
-    }
-    return true;
+// The slot-setter filter (the tac mod pick's, runtime/combat/tac_pick.cpp) is the one owner of the setters' filter: the pick and
+// LOADOUTS both ride it. veilnet records the original setters here for EnforceLocal (LOADOUTS sets a slot without the filter).
+void RecordSlots() {
+    for (std::size_t i = 0; i < nevr_equipment_refire::kSlotCount; ++i)
+        g_real_slot[i] = reinterpret_cast<setslot_fn>(nevr_equipment_refire::OriginalSetter(static_cast<int>(i)));
 }
 
 // The ordnance list as the station shows it: the stock four under LOADOUTS CLASSIC, whole otherwise.
@@ -2221,16 +2166,8 @@ void TacModsFor(bool server_has_it) {
 
 // Watches this machine's veil uses (client), says hello (client), shows / hides the new
 // tac mods (client) and logs what the barrier walls decided (both).
-// A tac mod picked (FilterSlot, OnEquipInit) hands the selected tac mod to Tick here, so the hook itself never logs;
-// Tick writes the "tac mod picked:" line. One producer, one consumer.
-volatile LONG64 g_selected_pending = 0;
-
-// A tac mod put in the local player's slot (FilterSlot) or read from the local record's tac mod slot (OnEquipInit): the selection the tac mod guard reads.
-void PickTacMod(uint64_t sym) {
-    if (!nevr_combat::gate::PickFromSlot(sym, ecr::Load64(g_page + ecr::kEquipSel))) return;
-    ecr::StoreSelected(g_page, sym);                                  // a new selection: re-runs allowed, then the symbol
-    InterlockedExchange64(&g_selected_pending, (LONG64)sym);         // Tick logs it
-}
+// The pick hands the selected tac mod to Tick through tac_pick::TakeSelected, so the hook itself never logs; Tick writes the
+// "tac mod picked:" line. One producer, one consumer.
 
 DWORD WINAPI Tick(LPVOID) {
     LONG seen_veils = g_shared->veils, seen_barriers = g_shared->barriers;
@@ -2312,7 +2249,7 @@ DWORD WINAPI Tick(LPVOID) {
                 }
             }
         }
-        LONG64 selected = InterlockedExchange64(&g_selected_pending, 0);
+        const LONG64 selected = static_cast<LONG64>(nevr_combat::tac_pick::TakeSelected());
         // #2876 (B1): a change of the selection; the "selected:" line is the pass end's (PassEdge), one per pass
         if (selected) Log("tac mod picked: %s", TacMod((uint64_t)selected));
         LONG v = g_shared->veils, b = g_shared->barriers;
@@ -2606,7 +2543,6 @@ bool Install(bool server) {
     // nEVR port: the capture time patch and the payload speed hook (match control) are written below, once the combat net's
     // hooks are committed.
     g_page = g_base + ecr::kPageRva;                 // nEVR port (#2358)
-    g_equip_page_ready.store(true, std::memory_order_release);
     g_shared = (Shared *)(g_base + TOKEN_RVA);
     g_point = (Shared *)(g_base + POINT_TOKEN_RVA);
     g_loc = (Shared *)(g_base + LOC_TOKEN_RVA);
@@ -2623,6 +2559,9 @@ bool Install(bool server) {
     if (g_match_control) {                              // nEVR port: RULES capture time, PAYLOAD SPEED and PAUSE are match control
         InstallCaptureTime();
         InstallPayloadSpeed();                          // Install calls it (EchoCombat's plugin/veilnet.cpp, its Install)
+        // LOADOUTS sets the local player's slots without the filter (EnforceLocal), and only match control runs it: the
+        // originals stay unrecorded when it is off, so ApplyClassic stays inert.
+        RecordSlots();
     }
     Log(g_server ? "server: relaying UMBRAL VEIL over the game's own connection"
                  : "client: UMBRAL VEIL goes over the game's own connection");
@@ -2632,11 +2571,6 @@ bool Install(bool server) {
     if (g_dispatch_hooked) Log("LOADOUTS / PAUSE: event dispatch hooked");
     else LogWarning("LOADOUTS / PAUSE: event dispatch not hooked (a SetAlpha head mismatch, or a runtime detour it rides is "
                     "not in place; see the lines above): stations not redrawn, PAUSE and MAP SWITCH off");
-    if (g_match_control) {                              // nEVR port: LOADOUTS is match control
-    g_slots_hooked = HookClassicSlots();
-    Log(g_slots_hooked ? "LOADOUTS: equipment slot setters filtered (the runtime's hooks)"
-                       : "LOADOUTS: the runtime's slot setter hooks are not in place, equipment not enforced");
-    }
     g_stop = false;
     g_tick = CreateThread(nullptr, 0, Tick, nullptr, 0, nullptr);
     return true;
@@ -2663,12 +2597,10 @@ void Uninstall() {
     if (!g_server && g_real_dispatch && g_real_settext) nevr_menu_version_label::SetTextFilter(nullptr);   // nEVR port
     if (g_real_apply_item) DetourDetach(&(PVOID &)g_real_apply_item, (PVOID)HookedApplyItem);
     if (g_real_load_apply) DetourDetach(&(PVOID &)g_real_load_apply, (PVOID)HookedLoadApply);
-    if (g_real_slot[0]) {
-        nevr_equipment_refire::SetSlotFilter(nullptr);   // nEVR port
-    }
     DetourTransactionCommit();
-    // #2876 (B1): the EquipInit binding is not removed here. combat.cpp takes it back when the slot filter is not installed; veilnet::Stop
-    // has no caller, so nothing takes it back at teardown (ADR 0039).
+    // #2876 (B1): the EquipInit binding and the slot filter are not removed here (they are the pick's, runtime/combat/tac_pick.h).
+    // combat.cpp takes the binding back when the slot filter is not installed; veilnet::Stop has no caller, so nothing takes them
+    // back at teardown (ADR 0039).
     g_real_dispatch = nullptr; g_real_dce = nullptr; g_real_dce_inner = g_real_dce_inner2 = nullptr;
     g_real_setalpha = nullptr; g_real_settext = nullptr;
     g_real_apply_item = g_real_load_apply = nullptr;
@@ -2693,41 +2625,31 @@ void Uninstall() {
 
 } // namespace
 
-// The EquipInit binding's sink (bindings/equip_init.cpp hands each call's fact here): OnEquipInit, the observer that reads the tac mod.
-void EquipInitObserved(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {
-    // The binding goes in before Install sets g_base and g_page (combat.cpp installs it first): a call in that window has no
-    // EC page to read, so it is not observed. The detour used to go in only after both were set, so such a call was never observed.
-    // The flag is read first, with acquire: it is the one publication of g_base and g_page to this thread.
-    if (!g_equip_page_ready.load(std::memory_order_acquire)) return;
-    OnEquipInit(fact);
+// The LOADOUTS half of one slot-setter call (the pick's filter, runtime/combat/tac_pick.cpp, calls it as an input): the swap
+// ClassicSwap decides (its "not a gun -> PULSAR" branch included), the `g_asked` bookkeeping when `local` (this machine's own
+// player), and the "slot set to" line. Returns the swap: 0 keeps the item. LOADOUTS is match control, so with it off the filter
+// is the pick's alone and changes nothing here (the pick's filter is installed for the pick with match control off).
+std::uint64_t LoadoutFilter(int slot, std::uint32_t handle, std::uint64_t item, bool local) {
+    if (!g_match_control) return 0;
+    const char *what = nullptr;
+    const uint64_t swap = ClassicSwap(slot, item, &what);
+    if (local) g_asked[slot] = swap ? item : 0;     // the local player's own pick
+    if (swap) Log("slot %d of component %u set to %016llx: %s", slot, handle & 0xffff, item, what);
+    return swap;
 }
 
-// The local player's equipment component and index, for the scenario's tac-mod selection op (runtime/scenario/tac_mod_select.cpp,
-// #2875). The component is 0 until EquipInit has run for this player (OnEquipInit sets it), and 0 again when the record is not
-// readable; the index is cs+0x130's low 16 bits, or kLocalNoPlayer when there is none.
-// LocalEntry's own check (its index is not FFFFh, its map and entries are non-null), read under EC_TRY as EnforceLocal reads
-// it. The record is returned only when that check passes: cs 0 and kLocalNoPlayer otherwise.
-static bool LocalEquipRecord(uint64_t *cs, uint32_t *index) {
-    const uint64_t c = g_equip_cs;
-    uint32_t idx = 0;
-    uint8_t *entry = nullptr;
-    bool ok = false;
-    EC_TRY { ok = LocalEntry(c, &idx, &entry); } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { ok = false; }
-    *cs = ok ? c : 0;
-    *index = ok ? idx : kLocalNoPlayer;
-    return ok;
-}
-std::uint64_t LocalEquipComponent() {
-    uint64_t cs = 0;
-    uint32_t idx = 0;
-    LocalEquipRecord(&cs, &idx);
-    return cs;
-}
-std::uint32_t LocalEquipIndex() {
-    uint64_t cs = 0;
-    uint32_t idx = 0;
-    LocalEquipRecord(&cs, &idx);
-    return idx;
+// The LOADOUTS half of one observed EquipInit call that filled this machine's own player (the pick's observer,
+// runtime/combat/tac_pick.cpp, calls it when the call is this machine's own record): the `g_asked` reset, the
+// `g_classic_applied` reset and the "LOADOUTS: own equipment" line. LOADOUTS is match control, so all three run only
+// where match control does: before the pick's gate, the binding itself was match control's, so a run without it wrote no
+// such line. The pick still records the selection from the same call (tac_pick's PickTacMod, after this returns).
+void OnLocalEquipInit(uint32_t idx, uint8_t *e) noexcept {
+    if (!g_match_control) return;
+    g_asked[0] = g_asked[1] = g_asked[2] = 0;
+    Log("LOADOUTS: own equipment (component %u): %016llx %016llx %016llx", idx,
+        *reinterpret_cast<uint64_t *>(e + kSlotOffset[0]), *reinterpret_cast<uint64_t *>(e + kSlotOffset[1]),
+        *reinterpret_cast<uint64_t *>(e + kSlotOffset[2]));
+    g_classic_applied = -1;                  // the next recvfrom (after the init) applies the rule
 }
 
 // The scenario's pass edge (pass_edge.h, #2876): the counters Tick's use watcher reads and the equip cell's skip counter, read at
@@ -2770,19 +2692,14 @@ int __cdecl VeilNet_MedigunAllowed() {
 
 // nEVR port: the plugin's exports and DllMain are replaced by these, which runtime/combat/combat.cpp calls. The server's
 // MEDIGUN answer is combat.medigun, not PowerBoost.ini [server] medigun.
-// `equip_init_ready`: combat.equip_init is off, or its binding (equip_init_bind::Install) is bound before this call.
-bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_init_ready) {
+bool Start(bool is_server, bool match_control, bool medigun_server) {
     g_match_control = match_control;
-    g_equip_init_ready = equip_init_ready;
     g_medigun_on_server = medigun_server;
     return Install(is_server);
 }
 
 
-bool MatchControlStarted() { return g_hooked && g_match_control && g_dispatch_hooked && g_slots_hooked; }
-// The slot filter (LOADOUTS, HookClassicSlots) is in place. It is separate from MatchControlStarted, which also needs the event
-// dispatch hooks: combat.cpp keeps the EquipInit binding while the filter rides it.
-bool SlotFilterInstalled() { return g_slots_hooked; }
+bool MatchControlStarted() { return g_hooked && g_match_control && g_dispatch_hooked && ::nevr_combat::tac_pick::SlotFilterInstalled(); }
 
 bool EventDispatchHooked() { return g_dispatch_hooked; }
 

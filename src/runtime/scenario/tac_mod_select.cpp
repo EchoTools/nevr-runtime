@@ -21,8 +21,8 @@ std::uintptr_t GameBase() { return reinterpret_cast<std::uintptr_t>(EchoVR::g_Ga
 }  // namespace
 
 std::string SelectForTest(std::uint64_t symbol) {
-  const std::uint64_t component = nevr_combat::veilnet::LocalEquipComponent();
-  const std::uint32_t index = nevr_combat::veilnet::LocalEquipIndex();
+  const std::uint64_t component = nevr_combat::tac_pick::LocalEquipComponent();
+  const std::uint32_t index = nevr_combat::tac_pick::LocalEquipIndex();
   const std::string why = nevr_scenario_tac_mod::RefusalFor(symbol, component, index);
   if (!why.empty()) {
     Log(EchoVR::LogLevel::Warning, "[NEVR.SCENARIO] tac mod selection refused: %s", why.c_str());

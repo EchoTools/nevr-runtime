@@ -15,8 +15,8 @@
 // fifth argument, its high word included) is NOT ESTABLISHED here: 2a.md does not give the driver's computation of it.
 // EquipInit then fills the record's three slots (weapon +0x18, tac mod +0x20, ordnance +0x28) from the client profile
 // through CJson lookups, and, when the record is the local player's (the decompiled `*(int *)(param_1 + 0x130) =
-// param_5`), writes this machine's index at cs+0x130. veilnet.cpp reads that same field as this machine's player index
-// (LocalEntry), so FACT: cs+0x130 is the local player's index, and FFFFh is no player.
+// param_5`), writes this machine's index at cs+0x130. runtime/combat/tac_pick.cpp reads that same field as this machine's player index
+// (the pick's local-entry read), so FACT: cs+0x130 is the local player's index, and FFFFh is no player.
 //
 // CALLERS. FACT: ReVault's raw decompilation of FUN_140d02390 (VA 0x140d02390, the name the tree's sdk registry gives
 // VA_EQUIPMENT_INIT in sdk/include/nevr/pc/address_registry.h) passes 0x140cf5e60 as the callback argument of
@@ -27,7 +27,7 @@
 // or per match. No measurement build has counted it (ADR 0038 section 2), so the hot-path form is not chosen here.
 //
 // NAMES. Every name here is ours. The game binary has none for EquipInit; "EquipInit" is the seam's name, and the
-// veilnet.cpp comment calls it "its init".
+// runtime/combat/tac_pick.cpp's comment calls it "its init".
 #pragma once
 
 #include <array>
@@ -66,9 +66,9 @@ inline constexpr std::array<std::uint8_t, kEquipInitPrologueSize> kEquipInitProl
 };
 
 // The offset of the local player's index in the component (cs), written from the call's fifth argument. FACT: the
-// decompilation's `*(int *)(param_1 + 0x130) = param_5`, read by veilnet.cpp's LocalEntry as cs + 0x130.
+// decompilation's `*(int *)(param_1 + 0x130) = param_5`, read by runtime/combat/tac_pick.cpp as cs + 0x130.
 inline constexpr std::uint64_t kEquipInitLocalIndexOffset = 0x130;
-// The value that means no player. FACT as the tree reads it: veilnet.cpp's LocalEntry returns false on `idx == 0xffff`
+// The value that means no player. FACT as the tree reads it: runtime/combat/tac_pick.cpp returns false on `idx == 0xffff`
 // (the game's own reads of cs+0x130 are not in this file; the 0xffff of the decompilation's `local_58` is a different local).
 inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 

@@ -52,6 +52,25 @@ TEST(CombatSettings, EquipInitIsOneSwitchAndNoOtherGroupFollowsIt) {
   EXPECT_TRUE(s.On(Group::kCleanExit));
 }
 
+// The tac mod pick is gated by combat.equip_init and combat.veil (the EC page is the combat net's); match control does not gate it.
+// The slot filter it owns goes in for the pick, and for LOADOUTS (match control, which needs the veil) riding it as an input.
+TEST(CombatSettings, ThePickNeedsEquipInitAndTheVeilNotTheMatchControl) {
+  EXPECT_TRUE(nevr_combat::TacPickWanted(Read({}), true));
+  EXPECT_TRUE(nevr_combat::TacPickWanted(Read({{"match_control", "off"}}), true)) << "match control off still picks";
+  EXPECT_FALSE(nevr_combat::TacPickWanted(Read({{"equip_init", "off"}}), true));
+  EXPECT_FALSE(nevr_combat::TacPickWanted(Read({{"veil", "off"}}), true));
+  EXPECT_FALSE(nevr_combat::TacPickWanted(Read({}), false)) << "the veil's cell gate failed: no page to pick through";
+}
+
+TEST(CombatSettings, TheSlotFilterIsWantedByThePickOrByLoadouts) {
+  EXPECT_TRUE(nevr_combat::SlotFilterWanted(Read({}), true));
+  EXPECT_TRUE(nevr_combat::SlotFilterWanted(Read({{"match_control", "off"}}), true)) << "the pick alone wants the filter";
+  EXPECT_TRUE(nevr_combat::SlotFilterWanted(Read({{"equip_init", "off"}}), true)) << "LOADOUTS alone wants the filter";
+  EXPECT_FALSE(nevr_combat::SlotFilterWanted(Read({{"equip_init", "off"}, {"match_control", "off"}}), true));
+  EXPECT_FALSE(nevr_combat::SlotFilterWanted(Read({{"veil", "off"}}), true)) << "neither runs without the veil";
+  EXPECT_FALSE(nevr_combat::SlotFilterWanted(Read({}), false)) << "the veil's cell gate failed: no page to pick through";
+}
+
 TEST(CombatSettings, ConfigTurnsAGroupOnOrOff) {
   const nevr_combat::Settings s = Read({{"medigun", "true"}, {"drone", "off"}, {"clean_exit", "NO"}});
   EXPECT_TRUE(s.On(Group::kMedigun));

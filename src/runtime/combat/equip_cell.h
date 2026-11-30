@@ -1,6 +1,6 @@
 #pragma once
 
-// The selected-tac-mod cell in echovr.exe's .data tail, shared by the ported VeilNet (veilnet.cpp writes the selection)
+// The selected-tac-mod cell in echovr.exe's .data tail, shared by the ported VeilNet (the pick, runtime/combat/tac_pick.cpp, writes the selection)
 // and the script guards (script_guard.h read it and count their skips): one definition of where it is.
 //  +0x00 u64 the CSymbol64 of the tac mod the local player selected ("[NSUSER] sent profile update: {"ability":...}"), 0
 //        until the first selection;

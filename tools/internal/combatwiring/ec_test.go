@@ -139,20 +139,22 @@ func TestNoCarriedTypeTravelsAsAVeilnetDatagram(t *testing.T) {
 	}
 }
 
-// The selection is read from equipment state, not from another module's log text (brief 18, P2; ADR 0051 rule 1): EquipInit's
-// hook reads the local record's tac mod slot through the rule, and veilnet.cpp reads no log line of the platform modules.
+// The selection is read from equipment state, not from another module's log text (brief 18, P2; ADR 0051 rule 1): the pick's
+// observer reads the local record's tac mod slot through the rule, and neither it nor veilnet.cpp reads a log line of the
+// platform modules.
 func TestTheSelectionIsReadFromTheRecordNotTheLog(t *testing.T) {
 	t.Parallel()
-	src := code(t, veilnet)
-	ordered(t, "OnEquipInit", body(t, src, "void OnEquipInit(const nevr_combat_equipment::equip_init::Fact &fact) noexcept {"),
-		"if (LocalEntry(fact.cs, &idx, &e) && idx == (fact.index & 0xffff)) {",
-		"g_equip_cs = fact.cs;",
-		"const nevr_combat_equipment::equip_init::Fact own{fact.cs, fact.index, fact.result, true};",
-		"PickTacMod(nevr_combat_equipment::equip_init::SelectionAfterInit(",
-		"own, *(uint64_t *)(e + nevr_combat_equipment::equip_init::kRecordTacModOffset)));")
-	for _, gone := range []string{"SawLog", "HookSelectionLogs", "FindProfileLogger", "kLogModules", "HookedLog"} {
-		if strings.Contains(src, gone) {
-			t.Errorf("veilnet.cpp still reads another module's log text (%s is back)", gone)
+	src := code(t, tacPick)
+	ordered(t, "OnEquipInit", body(t, src, "void OnEquipInit(const eq::equip_init::Fact& fact) noexcept {"),
+		"ReadLocalEntry(fact.cs, &read)",
+		"*reinterpret_cast<const volatile std::uint64_t*>(read.entry + rules::kRecordTacModOffset)",
+		"rules::OnObservedInit(",
+		"PickTacMod(v.selection);")
+	for _, file := range []string{veilnet, tacPick} {
+		for _, gone := range []string{"SawLog", "HookSelectionLogs", "FindProfileLogger", "kLogModules", "HookedLog"} {
+			if strings.Contains(code(t, file), gone) {
+				t.Errorf("%s still reads another module's log text (%s is back)", file, gone)
+			}
 		}
 	}
 }

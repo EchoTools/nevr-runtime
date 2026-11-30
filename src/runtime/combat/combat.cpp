@@ -44,6 +44,7 @@
 #include "runtime/combat/rules_state.h"
 #include "runtime/combat/script_guard.h"
 #include "runtime/combat/bindings/station_cells_entry.h"
+#include "runtime/combat/tac_pick.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/content/cargo_pin.h"
@@ -210,14 +211,23 @@ void Install(std::uintptr_t gameBase, bool isServer) {
 
     const bool veilWanted = at(Group::kVeil).on && cells;
     const bool match = at(Group::kMatchControl).on && veilWanted;
-    // #2876 (B1): the EquipInit binding rides the match control: installed before the combat net starts, so the slot filter
-    // that Start installs sees it bound. The observer and the slot filter are on together or not at all: when the filter is not
+    // #2876 (B1): the EquipInit tac mod pick is gated by combat.equip_init and combat.veil (the EC page it writes is the combat
+    // net's); match control no longer gates it. The binding rides the combat net's start: installed before it, so the pick's slot
+    // filter can be installed after. The observer and the slot filter are on together or not at all: when the filter is not
     // installed (refused, or the combat net did not start), the binding is taken back. A dispatch hook that failed leaves the
     // filter in place, so the binding stays, as it did before the move.
-    const bool equipWanted = at(Group::kEquipInit).on && match;
-    const bool equipReady = !equipWanted || equip_init_bind::Install(gameBase);
-    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on, equipReady);
-    if (equipWanted && !veilnet::SlotFilterInstalled() && equip_init_bind::Bound()) equip_init_bind::Remove();
+    const bool pickWanted = TacPickWanted(s, cells);
+    const bool equipReady = !pickWanted || equip_init_bind::Install(gameBase);
+    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on);
+    // The pick's EC page (and the flag that publishes it to the observer's thread) is set after the binding, once the combat
+    // net started: a call in the window before the page is set is not observed.
+    const bool pick = pickWanted && veil && equipReady && tac_pick::Install(gameBase);
+    // The slot filter rides the setters for the pick and for LOADOUTS; it goes in only when the pick's binding is bound (the
+    // observer and the filter are on together or not at all).
+    const bool slotsWanted = veil && SlotFilterWanted(s, cells);
+    const bool slotsReady = !at(Group::kEquipInit).on || equipReady;
+    if (slotsWanted && slotsReady) tac_pick::InstallSlots();
+    if (pick && !tac_pick::SlotFilterInstalled() && equip_init_bind::Bound()) equip_init_bind::Remove();
     // The script guards read the tac mod VeilNet records from the player's profile update (equip_cell.h): with VeilNet off
     // nothing records it, so no guard would ever act.
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
@@ -242,12 +252,13 @@ void Install(std::uintptr_t gameBase, bool isServer) {
              : !veil              ? "combat_net_not_started"
              : !veilnet::EventDispatchHooked() ? "event_dispatch_not_hooked"
                                                : "slot_setter_filter_not_installed");
-  // #2876 (B1): the binding rides the match control's start; with combat.equip_init off nothing is installed and the stock
-  // EquipInit runs.
+  // #2876 (B1): with combat.equip_init off nothing is installed and the stock EquipInit runs. The pick no longer needs
+  // combat.match_control. The state is the binding's, after the removal above (the slot filter failed).
   LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), equip_init_bind::Bound(),
-           !veil                          ? "veilnet_not_started"
-           : !at(Group::kMatchControl).on ? "needs_combat.match_control"
-                                          : "binding_not_installed (see the lines above)");
+           !at(Group::kVeil).on ? "needs_combat.veil"
+           : !cells             ? cellsRefused
+           : !veil              ? "veilnet_not_started"
+                                : "binding_not_installed (see the lines above)");
 
     // POINT RATE and PAUSE also set how fast a capture point's points rise (point_rate.h), from the same mailbox.
     // The RULES page's starting scores reach the capture points through the same mailbox (capture_scores.h).

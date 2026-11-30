@@ -20,9 +20,9 @@ inline constexpr std::uint64_t kOvercharge = 0xc8c33e48386618b6ULL;   // "OVERCH
 // calls it at its entry through the equipment refire hook, which checked the setter's pinned body before it attached.
 inline constexpr std::uint64_t kSetAbilitySlotRva = 0xD43F00;
 
-// A player index of FFFFh means this machine has no player in the component (veilnet.cpp LocalEntry). The value is
+// A player index of FFFFh means this machine has no player in the component (runtime/combat/tac_pick.cpp). The value is
 // kLocalNoPlayer in local_equip.h; this branch adds no other definition of it.
-inline constexpr std::uint32_t kNoPlayerIndex = nevr_combat::veilnet::kLocalNoPlayer;
+inline constexpr std::uint32_t kNoPlayerIndex = nevr_combat::tac_pick::kLocalNoPlayer;
 
 /// True for the three tac mods above; false for 0 and for any other symbol.
 bool IsTacModSymbol(std::uint64_t symbol);

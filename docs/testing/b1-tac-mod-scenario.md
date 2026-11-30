@@ -66,7 +66,7 @@ Each line states its state in the tree now, checked against release/v6.20.0.
 
 4. **Counts per pass: written.** The counts are differences of the game's counters between the two marks (src/runtime/combat/pass_records.h, `Pass`), so the skip count is the pass's own.
 
-5. **No stock value: waived by the owner, 2026-11-27.** The local record reads the component that only the veil group's EquipInit observer sets (src/runtime/combat/veilnet.cpp, `OnEquipInit`). Veilnet starts only with `combat.veil` on (src/runtime/combat/combat.cpp, `Install`), so a stock run has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h, `LocalTacMod`). The op (src/runtime/scenario/scenario_control.cpp, `kReadLocalEquip`) writes `local equipment record: ... source=local record` only when it reads one. Not run.
+5. **No stock value: waived by the owner, 2026-11-27.** The local record reads the component that only the pick's EquipInit observer sets (src/runtime/combat/tac_pick.cpp, `OnEquipInit`). The pick starts only with `combat.equip_init` and `combat.veil` on (src/runtime/combat/combat.cpp, `Install`), so a stock run (equip_init off) has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h, `LocalTacMod`). The op (src/runtime/scenario/scenario_control.cpp, `kReadLocalEquip`) writes `local equipment record: ... source=local record` only when it reads one. Not run.
 
 6. **The run path needs a whole-log read: waived by the owner, 2026-11-27.** It is a harness item. `port`, `cat` and `stock` are read over the run, not a window. No line is missing here.
 

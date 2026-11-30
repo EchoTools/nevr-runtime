@@ -1,7 +1,7 @@
 // equip_init_rules.h: the decisions of the EquipInit observer (seam S52), with no game memory and no hook manager.
 // The pins are equip_init_targets.h; the platform half that installs the detour and reads game memory is equip_init.h.
 // Ported from he_is_the_cat's plugin/veilnet.cpp (heisthecat31/EchoCombat, branch nevr-pack, c3ff4b54), as the runtime
-// carries it in src/runtime/combat/veilnet.cpp: OnEquipInit (the observer's sink), LocalEntry and the local test of FilterSlot, re-expressed
+// carries it in src/runtime/combat/tac_pick.cpp: OnEquipInit (the observer's sink), the local-entry read and the slot filter's local test, re-expressed
 // from a read, not copied.
 //
 // Two decisions:
@@ -37,7 +37,7 @@ inline constexpr std::size_t kHexDigitsPerByte = 2;
 inline constexpr std::size_t kBitsPerNibble = 4;
 inline constexpr std::uint8_t kNibbleMask = 0xF;
 
-// The index is a 16-bit field of the record: only its low word names a player (veilnet.cpp masks with 0xffff).
+// The index is a 16-bit field of the record: only its low word names a player (runtime/combat/tac_pick.cpp masks with 0xffff).
 inline constexpr std::uint32_t kIndexMask = 0xFFFF;
 
 // The buffer for one 64-bit hex field of a log line ("0x" plus at most 16 digits).
@@ -136,7 +136,7 @@ inline bool IsLocalPlayer(std::uint32_t recordIndex, std::uint32_t index) {
 }
 
 // The observer's body: call the original first, read the record's index after it returns, hand one fact to the sink, and
-// return the original's result unchanged. A null component (veilnet.cpp's LocalEntry refuses it too) is not read: its fact
+// return the original's result unchanged. A null component (runtime/combat/tac_pick.cpp's local-entry read refuses it too) is not read: its fact
 // says no local player. A null sink is allowed: nothing is handed and the result still comes back.
 template <typename Original, typename ReadRecordIndex>
 std::uint64_t ObserveCall(const Args& args, Original&& original, ReadRecordIndex&& readRecordIndex, FactSink sink) {
@@ -149,7 +149,7 @@ std::uint64_t ObserveCall(const Args& args, Original&& original, ReadRecordIndex
   return result;
 }
 
-// The equipment system the local player's record is in, as the observer last saw it (veilnet.cpp's g_equip_cs). Zero: none
+// The equipment system the local player's record is in, as the observer last saw it (runtime/combat/tac_pick.cpp). Zero: none
 // seen yet.
 struct LocalEquipment {
   std::uint64_t cs = 0;
@@ -170,13 +170,29 @@ bool IsLocalSlotSet(const LocalEquipment& state, std::uint64_t component, std::u
   return IsLocalPlayer(read(component), handle);
 }
 
+// The slot-setter filter's verdict for one setter call (src/runtime/combat/tac_pick.cpp runs it as the filter
+// patch/equipment_refire.h calls): whether the call sets this machine's own player (IsLocalSlotSet, one read of the component),
+// and the tac mod it picks, which is the item a local call of the tac mod setter is called with. A local call of another slot
+// picks nothing; a call that is not local is neither local nor a pick.
+struct SetterVerdict {
+  bool local;
+  std::optional<std::uint64_t> pick;
+};
+template <typename ReadRecordIndex>
+SetterVerdict ReadSetterCall(const LocalEquipment& state, nevr_equipment_refire::Slot slot, std::uint64_t component,
+                             std::uint32_t handle, std::uint64_t item, ReadRecordIndex&& read) {
+  if (!IsLocalSlotSet(state, component, handle, read)) return SetterVerdict{false, std::nullopt};
+  if (slot == nevr_equipment_refire::Slot::kTacMod) return SetterVerdict{true, item};
+  return SetterVerdict{true, std::nullopt};
+}
+
 // The selected tac mod the local player's record holds after EquipInit ran (ADR 0051 rule 1: equipment state, not a log line).
 // It reads the record through the release's reader (nevr_equipment_refire::RecordValue, which bounds-checks the handle); a call that
 // did not fill this machine's own player names no selection. nullopt: no selection from this call; a value is the selection, and 0
 // a selection of none. Not called: the B1 cutover (#2876) keeps SelectionAfterInit (defined below) as the live rule, and this read waits on the question
 // below.
 // NOT ESTABLISHED: that `fact.index` is a full handle whose high word is the table's generation. The live rule masks to the low
-// word (veilnet.cpp LocalEntry). A cutover that keeps this read must first establish the fifth argument's value (see
+// word (runtime/combat/tac_pick.cpp's local-entry read). A cutover that keeps this read must first establish the fifth argument's value (see
 // equip_init_targets.h, THE FUNCTION).
 template <typename Read>
 std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, Read&& read) {
@@ -208,6 +224,24 @@ std::optional<std::uint64_t> LocalTacModFromSlotSet(const LocalEquipment& state,
 inline constexpr std::size_t kRecordTacModOffset = 0x20;
 inline std::uint64_t SelectionAfterInit(const Fact& fact, std::uint64_t recordTacMod) {
   return fact.localPlayer ? recordTacMod : 0;
+}
+
+// What the observer does with one EquipInit call (src/runtime/combat/tac_pick.cpp, the binding's sink). The edge reads the
+// component's local entry (its index not FFFFh, its index table and records present) and hands what it found: the call filled
+// this machine's own player when that entry was found and its index is the call's index in the low word. Then the kept system
+// becomes the call's component and the selection is the entry's tac mod slot (SelectionAfterInit); any other call keeps the
+// state and selects nothing.
+struct InitVerdict {
+  bool own;
+  LocalEquipment state;
+  std::uint64_t selection;
+};
+inline InitVerdict OnObservedInit(LocalEquipment state, const Fact& fact, bool entryFound, std::uint32_t entryIndex,
+                                  std::uint64_t entryTacMod) {
+  const bool own = entryFound && IsLocalPlayer(entryIndex, fact.index);
+  if (!own) return InitVerdict{false, state, 0};
+  const Fact ownFact{fact.cs, fact.index, fact.result, true};
+  return InitVerdict{true, AfterInit(state, ownFact), SelectionAfterInit(ownFact, entryTacMod)};
 }
 
 }  // namespace nevr_combat_equipment::equip_init

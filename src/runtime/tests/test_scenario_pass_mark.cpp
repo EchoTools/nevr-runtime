@@ -100,7 +100,7 @@ class FakeMemory {
   std::map<std::uintptr_t, std::vector<std::uint8_t>> blocks_;
 };
 
-// LocalEntry's index table layout (veilnet.cpp): the entry for index i is at table + i * 4. The test pins that layout itself,
+// The local-entry read's index table layout (runtime/combat/tac_pick.cpp): the entry for index i is at table + i * 4. The test pins that layout itself,
 // not the header's constant, so a changed stride in the header is caught.
 constexpr std::size_t kTableStride = 4;
 constexpr std::uintptr_t kComponent = 0x10000;
@@ -224,7 +224,7 @@ struct FakeComponents {
   std::map<std::uint64_t, std::uint32_t> indexWord;
   bool Read(std::uint64_t address, std::uint32_t* out) const {
     for (const auto& c : indexWord) {
-      if (address == c.first + 0x130) {  // the game's own offset (veilnet.cpp LocalEntry), pinned here, not taken from the header
+      if (address == c.first + 0x130) {  // the game's own offset (runtime/combat/tac_pick.cpp), pinned here, not taken from the header
         *out = c.second;
         return true;
       }

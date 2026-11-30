@@ -16,8 +16,8 @@
 //   clean exit            combat.clean_exit      on, as his loader always applies it (the TerminateProcess stub is never written while off)
 //   EquipInit             combat.equip_init      on: the port's binding of the game's EquipInit (the tac mod pick); off: EquipInit runs unhooked
 //                                                and LOADOUTS re-applies no rule to the local player's loadout and reads no local tac mod
-//                                                selection (setter changes are still filtered; ADR 0052 open point 4; needs match
-//                                                control, the binding rides it)
+//                                                selection (setter changes are still filtered; ADR 0052 open point 4; needs combat.veil, the
+//                                                binding rides the combat net, and not match control)
 //   unfinished / unsafe   (none)                 never: a client's own damage bonus, CombatBots
 
 #include <array>
@@ -78,6 +78,19 @@ struct Settings {
   std::array<Setting, kGroupCount> groups;
   bool On(Group g) const { return groups[static_cast<std::size_t>(g)].on; }
 };
+
+/// The tac mod pick (runtime/combat/tac_pick.h) runs with combat.equip_init and combat.veil on (the EC page it writes is the combat
+/// net's), where the veil's cell gate passed (`cells`: combat.cpp's write-gate check; the page is in the cells region). Match control
+/// does not gate it.
+inline bool TacPickWanted(const Settings& s, bool cells) {
+  return cells && s.On(Group::kEquipInit) && s.On(Group::kVeil);
+}
+
+/// The slot-setter filter the pick owns goes in for the pick, and for LOADOUTS (match control, which needs combat.veil), which rides
+/// it as an input. Neither runs without the veil or where the veil's cell gate passed.
+inline bool SlotFilterWanted(const Settings& s, bool cells) {
+  return cells && s.On(Group::kVeil) && (s.On(Group::kEquipInit) || s.On(Group::kMatchControl));
+}
 
 /// true/yes/on/1 and false/no/off/0, any case; anything else is unrecognised.
 inline bool ParseSwitch(const char* text, bool* out) {

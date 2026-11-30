@@ -1,7 +1,7 @@
 // local_equip_read.h: the local player's tac mod as the game's own record holds it, and the line that says so (#2875, U5).
 // Header-only and pure (no game call, no log), so a GTest drives it with fake memory (tests/test_scenario_pass_mark.cpp).
 //
-// The layout is the one veilnet.cpp's LocalEntry reads for this machine: the component's index table at +0xC8 (4 bytes per
+// The layout is the one runtime/combat/tac_pick.cpp reads for this machine: the component's index table at +0xC8 (4 bytes per
 // sparse index: u16 dense index, u16 generation), its records at +0xF8 (0x58 bytes each), and the tac mod's value at +0x20 of a
 // record (equipment_refire_rules.h kRecordValueOffset[1]). A local index of FFFFh means no local player.
 #pragma once
@@ -23,7 +23,7 @@ inline constexpr std::size_t kIndexEntryStride = 4;
 template <typename Read>
 bool LocalTacMod(Read read, std::uint64_t component, std::uint32_t index, std::uint64_t* tac, std::string* why) {
   namespace er = nevr_equipment_refire;
-  if (component == 0 || index == nevr_combat::veilnet::kLocalNoPlayer) {
+  if (component == 0 || index == nevr_combat::tac_pick::kLocalNoPlayer) {
     *why = "no local record: the component is absent or the local index is FFFFh";
     return false;
   }

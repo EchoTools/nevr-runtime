@@ -9,15 +9,15 @@
 #include <functional>
 #include <string>
 
-#include "runtime/combat/local_equip.h"  // nevr_combat::veilnet::kLocalNoPlayer (the same FFFFh value, one definition)
+#include "runtime/combat/local_equip.h"  // nevr_combat::tac_pick::kLocalNoPlayer (the same FFFFh value, one definition)
 
 namespace nevr_scenario_setter_probe {
 
 // The index word at component+0x130 holds the local player's sparse index in its low 16 bits, FFFFh when there is none
-// (src/runtime/combat/veilnet.cpp, LocalEntry; src/runtime/combat/local_equip.h).
+// (src/runtime/combat/tac_pick.cpp; src/runtime/combat/local_equip.h).
 inline constexpr std::uint64_t kLocalIndexOffset = 0x130;
 inline constexpr std::uint32_t kSparseIndexMask = 0xffff;  // the low 16 bits: the sparse index of a handle and of the index word
-inline constexpr std::uint32_t kNoPlayerIndex = nevr_combat::veilnet::kLocalNoPlayer;
+inline constexpr std::uint32_t kNoPlayerIndex = nevr_combat::tac_pick::kLocalNoPlayer;
 
 // A setter call's handle is (generation << 16) | sparse index (src/runtime/patch/equipment_refire_rules.h). It belongs to this
 // machine's player when the component has a local player and the handle's sparse index is that player's.
