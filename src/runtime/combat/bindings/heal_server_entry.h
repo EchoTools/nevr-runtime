@@ -14,6 +14,9 @@
 namespace nevr_combat::overcharge {
 struct OverchargeUse;
 struct DeclinedReport;
+struct OverchargeLink;
+struct OverchargeUnlink;
+struct ClientUse;
 }  // namespace nevr_combat::overcharge
 
 namespace binding_heal_server {
@@ -57,6 +60,9 @@ void EnableBody(const HealCallees& callees);
 
 // True once EnableBody has been called.
 bool BodyEnabled();
+
+// This client's OVERCHARGE use (the ClientUse a link marker reads), filled by the heal entry when the client's own use passes through it.
+nevr_combat::overcharge::ClientUse* ClientUseState();
 
 // The subsystem's entry for HealServer (ADR 0039 decision 5): a marker is routed to its input and never reaches the body or the stock
 // function; every other amount runs the reconstructed body when it is enabled, else g_stock_heal with its arguments unchanged.
@@ -110,3 +116,17 @@ namespace binding_heal_server_install {
 bool InstallHealServer(std::uintptr_t imageBase);
 
 }  // namespace binding_heal_server_install
+
+// The damageable subsystem's other binding, CR15NetHealBubbleCS::UpdateActiveHealBubble (update_active_heal_bubble.cpp), declares its cutover
+// seams here beside the entry's: one header for the two bindings the damageable subsystem installs (ADR 0039 decision 5).
+namespace binding_update_active_heal_bubble {
+
+// The link cone's route: the two OVERCHARGE message sends and this client's use, set by the cutover once the edge's messages are registered.
+void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink& link),
+                  void (*sendUnlink)(const nevr_combat::overcharge::OverchargeUnlink& unlink),
+                  nevr_combat::overcharge::ClientUse* const clientUse);
+
+// The component virtuals' adapter (the body's three calls reach the object's PC slots): on after the body's install gate has passed.
+void SetPcVirtuals(bool on);
+
+}  // namespace binding_update_active_heal_bubble

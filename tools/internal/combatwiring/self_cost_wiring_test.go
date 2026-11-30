@@ -38,3 +38,22 @@ func TestTheSelfCostTicksFromOnFrameAndForgetsTheSystemOutOfAMatch(t *testing.T)
 		t.Errorf("TickSelfCost calls the clock %d times (%q), want 1", n, tick)
 	}
 }
+
+// The link cone's route (the cone unit and its follow-up): combat.cpp's OnFrame sets the route once the edge's messages are registered, and
+// the two sends go to the OVERCHARGE messages. The route line and the two thunks are pinned, so a deleted or moved call fails.
+func TestTheLinkConeRouteIsSetFromTheCutover(t *testing.T) {
+	t.Parallel()
+	src := code(t, "src/runtime/combat/combat.cpp")
+	const route = "binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, binding_heal_server::ClientUseState());"
+	if n := exactLineCount(src, route); n != 1 {
+		t.Errorf("combat.cpp has the cone route line %d times, want 1: %q", n, route)
+	}
+	for _, fn := range []string{
+		"void SendConeLink(const nevr_combat::overcharge::OverchargeLink& link) {",
+		"void SendConeUnlink(const nevr_combat::overcharge::OverchargeUnlink& unlink) {",
+	} {
+		if n := exactLineCount(src, fn); n != 1 {
+			t.Errorf("combat.cpp has the cone send %q %d times, want 1", fn, n)
+		}
+	}
+}

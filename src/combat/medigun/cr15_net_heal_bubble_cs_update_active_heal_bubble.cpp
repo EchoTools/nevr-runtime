@@ -206,11 +206,15 @@ public:
     virtual void v48(); virtual void v49(); virtual void v50(); virtual void v51();
     virtual void v52(); virtual void v53(); virtual void v54(); virtual void v55();
     virtual void v56(); virtual void v57();
-    virtual int IsComponentValid(SCompactPoolHandle h) const noexcept;
-    virtual void ComponentGUID();
-    virtual void ComponentID();
-    virtual SActor ComponentOwner(SCompactPoolHandle h) const noexcept;
-    virtual SActorGUID ComponentOwnerGUID(SCompactPoolHandle h) const noexcept;
+    // A virtual call from this Quest numbering would reach a different PC function: PC's IsComponentValid is slot 0x1c8 (FACT,
+    // heal_bubble_update_targets.h: CALL [RAX+0x1c8] at 0x140d664e9), eight bytes below the Quest slot this class declares. The other PC
+    // slots are that numbering's eight bytes lower (not checked on PC; the install reads them). The three the body calls are non-virtual
+    // here, and the PC binding reaches the object's PC slot itself; the Quest slot numbering is not used for them.
+    int IsComponentValid(SCompactPoolHandle h) const noexcept;
+    void ComponentGUID();
+    void ComponentID();
+    SActor ComponentOwner(SCompactPoolHandle h) const noexcept;
+    SActorGUID ComponentOwnerGUID(SCompactPoolHandle h) const noexcept;
 };
 
 // One entry of a compact pool's sparse handle map.

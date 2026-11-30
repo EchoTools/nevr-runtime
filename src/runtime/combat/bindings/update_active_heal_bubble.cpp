@@ -42,6 +42,29 @@ namespace binding_update_active_heal_bubble {
 // the same ClientUse the heal entry fills (heal_marker.h); the cutover sets it (SetConeRoute). Until then no link marker is sent,
 // which is what LinkMarker answers for a client with no use: the decision still holds the target out of the cone.
 namespace {
+// The component virtuals the body calls: IsComponentValid is PC slot 0x1c8 (FACT, heal_bubble_update_targets.h: CALL [RAX+0x1c8] at
+// 0x140d664e9); ComponentOwner and ComponentOwnerGUID are at 0x1e0 and 0x1e8, the Quest numbering's (fire_bullet_local.cpp) eight bytes
+// lower, and those two are NOT checked on PC: the install reads them before SetPcVirtuals(true). The binding reaches the object's PC slot
+// itself; the flag is the install's, so a test or an uninstalled binding keeps the neutral stand-ins and never indirects through a
+// reconstructed object's vtable.
+constexpr std::size_t kPcSlotBytes = sizeof(void*);
+constexpr std::size_t kPcIsComponentValidSlot = 0x1c8 / kPcSlotBytes;
+constexpr std::size_t kPcComponentOwnerSlot = 0x1e0 / kPcSlotBytes;
+constexpr std::size_t kPcComponentOwnerGuidSlot = 0x1e8 / kPcSlotBytes;
+bool g_pc_virtuals = false;
+
+template <typename Fn>
+Fn PcVirtual(const void* object, std::size_t slot) {
+  const void* const* const vtable = *reinterpret_cast<const void* const* const*>(object);
+  return reinterpret_cast<Fn>(const_cast<void*>(vtable[slot]));
+}
+
+std::uint32_t PackedHandle(const NRadEngine::SCompactPoolHandle& h) {
+  std::uint32_t packed = 0;
+  std::memcpy(&packed, &h, sizeof packed);
+  return packed;
+}
+
 nevr_combat::overcharge::ConeLinks g_cones;
 nevr_combat::overcharge::ClientUse g_no_use{};
 nevr_combat::overcharge::ClientUse* g_client_use = nullptr;
@@ -53,6 +76,12 @@ std::uint64_t ConeNowMs() {
   return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
 }
 }  // namespace
+
+// The install's seam for the component virtuals: on only when the body's gate has passed and the objects are the game's. Off, the neutrals
+// above answer and no reconstructed vtable is indirected through. The slots: 0x1c8 is FACT (heal_bubble_update_targets.h:131,250); 0x1e0
+// (ComponentOwner) and 0x1e8 (ComponentOwnerGUID) are the Quest numbering's (0x1e8 fire_bullet_local.cpp:5,108-109; 0x1f0 the body's own
+// class) eight bytes lower, and the install reads them on PC before this is called.
+void SetPcVirtuals(bool on) { g_pc_virtuals = on; }
 
 // The cutover's seam: the two message sends and this client's use (the heal entry's ClientUse), set before the body installs.
 void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink&),
@@ -161,11 +190,32 @@ CAllocator* CMemoryContext::CurrentPtr() noexcept { return nullptr; }
 
 // Not established: the PC slots of the virtuals (IsComponentValid is 0x1c8 on PC, heal_bubble_update_targets.h). A component is
 // invalid, owned by nobody.
-int CComponentSystem::IsComponentValid(SCompactPoolHandle) const noexcept { return 0; }
+// The three calls the body makes on a component system: through the object's PC slot once the install has set the flag, else the neutral
+// answer (nothing installed, or a test's reconstructed object whose vtable is not the game's).
+int CComponentSystem::IsComponentValid(SCompactPoolHandle h) const noexcept {
+  if (!g_pc_virtuals) return 0;
+  using Fn = int (*)(const void*, std::uint32_t);
+  const Fn fn = PcVirtual<Fn>(this, kPcIsComponentValidSlot);
+  return fn != nullptr ? fn(this, PackedHandle(h)) : 0;
+}
 void CComponentSystem::ComponentGUID() {}
 void CComponentSystem::ComponentID() {}
-SActor CComponentSystem::ComponentOwner(SCompactPoolHandle) const noexcept { return SActor{}; }
-SActorGUID CComponentSystem::ComponentOwnerGUID(SCompactPoolHandle) const noexcept { return SActorGUID{}; }
+SActor CComponentSystem::ComponentOwner(SCompactPoolHandle h) const noexcept {
+  if (!g_pc_virtuals) return SActor{};
+  using Fn = SActor* (*)(const void*, SActor*, std::uint32_t);
+  const Fn fn = PcVirtual<Fn>(this, kPcComponentOwnerSlot);
+  SActor out{};
+  if (fn != nullptr) fn(this, &out, PackedHandle(h));
+  return out;
+}
+SActorGUID CComponentSystem::ComponentOwnerGUID(SCompactPoolHandle h) const noexcept {
+  if (!g_pc_virtuals) return SActorGUID{};
+  using Fn = SActorGUID* (*)(const void*, SActorGUID*, std::uint32_t);
+  const Fn fn = PcVirtual<Fn>(this, kPcComponentOwnerGuidSlot);
+  SActorGUID out{};
+  if (fn != nullptr) fn(this, &out, PackedHandle(h));
+  return out;
+}
 void CComponentSystem::v00() {} void CComponentSystem::v01() {} void CComponentSystem::v02() {} void CComponentSystem::v03() {}
 void CComponentSystem::v04() {} void CComponentSystem::v05() {} void CComponentSystem::v06() {} void CComponentSystem::v07() {}
 void CComponentSystem::v08() {} void CComponentSystem::v09() {} void CComponentSystem::v10() {} void CComponentSystem::v11() {}
@@ -279,7 +329,7 @@ struct UnestablishedCallee {
 inline constexpr std::size_t kUnestablishedCalleeCount = 11;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
-     "IsComponentValid is slot 0x1c8 on PC (heal_bubble_update_targets.h); the other two slots were not read."},
+     "IsComponentValid is slot 0x1c8 on PC (FACT, heal_bubble_update_targets.h); the adapter uses 0x1e0/0x1e8 for the other two (the Quest numbering eight bytes lower, fire_bullet_local.cpp) and the install must read those two on PC before SetPcVirtuals."},
     {"CncaGameSpace::GameSpaceMT, StaticRaycastOccluded and SendEventGlobal",
      "StaticRaycastOccluded is PC 0x1405139d0 and SendEventGlobal PC 0x1405100a0 by the body's header and the process-damage binding; their ABIs at this body's call sites, and GameSpaceMT's address, were not read."},
     {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId", "their PC addresses and ABIs were not read for this body."},

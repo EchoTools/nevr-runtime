@@ -32,6 +32,17 @@ constexpr std::int64_t kComponentUnrelated = 0x0A0A0003;
 constexpr std::int64_t kSpaceFirst = 0x5A5A0001;
 constexpr std::int64_t kSpaceSecond = 0x5A5A0002;
 constexpr float kDt = 0.25f;
+// The component virtuals' PC slots and the fake vtable's answers: 0x1c8 is FACT (heal_bubble_update_targets.h:131,250); 0x1e0 and 0x1e8
+// are the Quest numbering's (ComponentOwner 0x1e8, fire_bullet_local.cpp:5,108-109; ComponentOwnerGUID 0x1f0, the body's own class)
+// eight bytes lower, and are not checked on PC.
+constexpr std::size_t kFakeVtableSlots = 64;
+constexpr std::size_t kFakePcSlot = 0x1c8 / sizeof(void*);
+constexpr std::size_t kFakePcOwnerSlot = 0x1e0 / sizeof(void*);
+constexpr std::size_t kFakePcOwnerGuidSlot = 0x1e8 / sizeof(void*);
+constexpr std::uint32_t kFakePackedHandle = 3;
+constexpr int kFakeValidAnswer = 7;
+constexpr std::uint16_t kFakeOwnerIndex = 0x11;
+constexpr std::uint16_t kFakeOwnerGuidIndex = 0x12;
 constexpr int kRefusedExit = 0;  // the guard returned; the child saw no call
 constexpr int kCalledExit = 1;   // the adapter called through a null pointer, or a call was made
 
@@ -211,6 +222,47 @@ TEST_F(BindingTest, DetourOnTheFirstObjectUsesItsOwnGameSpace) {
   buahb::UpdateActiveHealBubbleDetour(&world.first, ne::SCompactPoolHandle{kHandleIndex, 0}, kDt);
   ASSERT_EQ(g_find.calls, 1);
   EXPECT_EQ(g_find.gamespace, static_cast<const ne::CncaGameSpaceMT*>(&world.first_space));
+}
+
+// The component virtuals the body calls (0x1c8 FACT; 0x1e0/0x1e8 Quest numbering minus 8, not checked on PC): with the install's flag set,
+// each call reaches the object's PC vtable slot,
+// 0x1c8 / 0x1e0 / 0x1e8, and not the Quest numbering's. The fake vtable is null except at those PC slots, so a call through any other slot
+// (the Quest ones included) fails.
+struct FakePcSystem : ne::CComponentSystem {
+  void* slots[kFakeVtableSlots] = {};
+};
+
+int FakePcValid(const void*, std::uint32_t handle) { return handle == kFakePackedHandle ? kFakeValidAnswer : 0; }
+
+ne::SActor* FakePcOwner(const void*, ne::SActor* out, std::uint32_t handle) {
+  *out = ne::SActor{kFakeOwnerIndex, static_cast<std::uint16_t>(handle), 0, 0};
+  return out;
+}
+
+ne::SActorGUID* FakePcOwnerGuid(const void*, ne::SActorGUID* out, std::uint32_t handle) {
+  out->actor = ne::SActor{kFakeOwnerGuidIndex, static_cast<std::uint16_t>(handle), 0, 0};
+  return out;
+}
+
+TEST_F(BindingTest, TheComponentVirtualsReachThePcSlotsNotTheQuestSlots) {
+  FakePcSystem fake;
+  *reinterpret_cast<void**>(&fake) = fake.slots;
+  fake.slots[kFakePcSlot] = reinterpret_cast<void*>(&FakePcValid);
+  fake.slots[kFakePcOwnerSlot] = reinterpret_cast<void*>(&FakePcOwner);
+  fake.slots[kFakePcOwnerGuidSlot] = reinterpret_cast<void*>(&FakePcOwnerGuid);
+  const ne::SCompactPoolHandle handle{kHandleIndex, 0};
+  const std::uint32_t packed = static_cast<std::uint32_t>(kHandleIndex);
+
+  buahb::SetPcVirtuals(true);
+  EXPECT_EQ(fake.IsComponentValid(handle), kFakeValidAnswer);
+  const ne::SActor owner = fake.ComponentOwner(handle);
+  EXPECT_EQ(owner.index, kFakeOwnerIndex);
+  EXPECT_EQ(owner.generation, static_cast<std::uint16_t>(packed));
+  const ne::SActorGUID ownerGuid = fake.ComponentOwnerGUID(handle);
+  EXPECT_EQ(ownerGuid.actor.index, kFakeOwnerGuidIndex);
+  buahb::SetPcVirtuals(false);
+  EXPECT_EQ(fake.IsComponentValid(handle), 0);
+  EXPECT_EQ(fake.ComponentOwner(handle).index, 0);
 }
 
 // The body with no PC function set, in a child process: with the null guard in place the stand-in returns an empty table and the

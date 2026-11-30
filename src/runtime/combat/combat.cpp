@@ -389,6 +389,15 @@ void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* me
   }
 }
 
+// The link cone's sends (bindings/update_active_heal_bubble.cpp SetConeRoute): a link or unlink the reconstructed body names goes out as the
+// OVERCHARGE message. The body runs on the game-loop thread, the thread the host's Send needs.
+void SendConeLink(const nevr_combat::overcharge::OverchargeLink& link) {
+  if (auto* messages = nevr_combat_edge::Overcharge()) (void)messages->SendLink(link);
+}
+void SendConeUnlink(const nevr_combat::overcharge::OverchargeUnlink& unlink) {
+  if (auto* messages = nevr_combat_edge::Overcharge()) (void)messages->SendUnlink(unlink);
+}
+
 // OVERCHARGE's cost to its user (self_cost.h): the server takes it from the game's frame, through the apply path (bindings/self_cost_pass.h). The
 // flag says this process is the server: a client never takes it (the use reaches the server as the OVERCHARGE message, and the server's windows
 // are the clock's input).
@@ -608,7 +617,10 @@ void OnFrame() {
     binding_process_damage_pass::g_now_ms = &Clock;
     binding_process_damage_pass::g_rules = &messages->Rules();
     g_wired = true;
-    Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules and the messages are registered");
+    // The link cone's route: the body's cone seam sends through these, with this client's use (heal entry). The body itself installs only
+    // after its gate has passed; SetConeRoute is harmless while it is inert.
+    binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, binding_heal_server::ClientUseState());
+    Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules, the messages are registered, and the link cone's route is set");
   }
   if (messages != nullptr) messages->Tick();
   SendHeldUse(messages);

@@ -132,6 +132,9 @@ inline MarkerSink g_markers{};
 // The host says whether this process is the server (set by the cutover seam). A server takes no marker here (heal_marker.h).
 inline bool g_server = false;
 inline nevr_combat::overcharge::ClientUse g_client_use{};
+
+// This client's use, which a link marker's dr/seconds/rez come from (heal_marker.h ClientUse); the cone's route reads it.
+nevr_combat::overcharge::ClientUse* ClientUseState() { return &g_client_use; }
 inline nevr_combat::overcharge::DeclinedCount g_declined{};
 inline std::mutex g_marker_lock;
 
