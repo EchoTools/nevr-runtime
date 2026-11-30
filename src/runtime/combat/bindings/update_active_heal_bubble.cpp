@@ -182,6 +182,22 @@ struct PcFunctions {
   // PC ABI of this callee was not read. Null: the table comes back empty, so the body visits no target.
   void (*find_all_targets_of_team)(NRadEngine::CTable<NRadEngine::SComponentGUID>& targets, unsigned short teamid,
                                    NRadEngine::CncaGameSpaceMT* gs, NRadEngine::CSymbol64 component);
+  // The body's out-of-line callees, PC shapes from docs/reference/overcharge-heal-bubble-pc-body.md. The handle arguments are the packed
+  // u32 the game's Win64 call passes (EDX/R8D); the return-pointer shapes pass the out pointer in RDX. Null: the neutral stand-in.
+  NRadEngine::CncaGameSpaceMT* (*gamespace_mt)(const NRadEngine::CncaGameSpace* gs, std::int64_t id);
+  int (*static_raycast_occluded)(const NRadEngine::CncaGameSpace* gs, const NRadEngine::C3Vector* a, const NRadEngine::C3Vector* b);
+  void (*send_event_global)(const NRadEngine::CncaGameSpace* gs, std::int64_t symbol, const void* data, std::uint64_t size,
+                            std::int64_t a4, std::uint64_t a5);
+  NRadEngine::NRadGame::SR15NetUserId* (*user_id_from_net_id)(const NRadEngine::NRadGame::CR15NetGame* net,
+                                                             NRadEngine::NRadGame::SR15NetUserId* out, std::uint64_t netid);
+  NRadEngine::CPhTarget* (*primary_body)(const NRadEngine::CPhysicsCS* cs, NRadEngine::CPhTarget* out,
+                                                   std::uint32_t handle);
+  NRadEngine::CPhBody* (*resolve_body)(const NRadEngine::CPhTarget* target);
+  NRadEngine::CTransfQ* (*local_to_world)(const NRadEngine::CTransformCS* cs, NRadEngine::CTransfQ* out, std::uint32_t hxform);
+  float (*value)(const NRadEngine::NRadGame::CR15NetPropertyModifiersCS* cs, std::uint32_t handle, std::int64_t symbol, float def);
+  void (*add_current_shield)(NRadEngine::NRadGame::CR15NetDamageableCS* cs, std::uint32_t handle, float amount, std::uint32_t healer);
+  void (*set_target_outside_bubble)(NRadEngine::NRadGame::CR15NetHealBubbleCS* self, std::uint32_t handle,
+                                    const NRadEngine::CComponentHandle<NRadEngine::NRadGame::CR15NetHealBubbleTargetCS>* target);
 };
 inline PcFunctions g_pc{};
 
@@ -241,14 +257,34 @@ void CComponentSystem::v48() {} void CComponentSystem::v49() {} void CComponentS
 void CComponentSystem::v52() {} void CComponentSystem::v53() {} void CComponentSystem::v54() {} void CComponentSystem::v55() {}
 void CComponentSystem::v56() {} void CComponentSystem::v57() {}
 
-// Not established: PC 0x1405139d0 (StaticRaycastOccluded, the body's header) and the others' ABIs were not read.
-CncaGameSpaceMT* CncaGameSpace::GameSpaceMT(CSymbol64) const noexcept { return nullptr; }
-int CncaGameSpace::StaticRaycastOccluded(const C3Vector&, const C3Vector&) const noexcept { return 0; }
-void CncaGameSpace::SendEventGlobal(CSymbol64, const void*, unsigned long long, CSymbol64, unsigned int) noexcept {}
+// The body's out-of-line callees, through the PC table (docs/reference/overcharge-heal-bubble-pc-body.md). Null answers the neutral
+// value the body already handled before the install.
+CncaGameSpaceMT* CncaGameSpace::GameSpaceMT(CSymbol64 id) const noexcept {
+  if (g_pc.gamespace_mt == nullptr) return nullptr;
+  return g_pc.gamespace_mt(this, id.value);
+}
+int CncaGameSpace::StaticRaycastOccluded(const C3Vector& a, const C3Vector& b) const noexcept {
+  if (g_pc.static_raycast_occluded == nullptr) return 0;
+  return g_pc.static_raycast_occluded(this, &a, &b);
+}
+void CncaGameSpace::SendEventGlobal(CSymbol64 symbol, const void* data, unsigned long long size, CSymbol64 a4, unsigned int a5) noexcept {
+  if (g_pc.send_event_global == nullptr) return;
+  g_pc.send_event_global(this, symbol.value, data, static_cast<std::uint64_t>(size), a4.value, static_cast<std::uint64_t>(a5));
+}
 
-CPhTarget CPhysicsCS::PrimaryBody(SCompactPoolHandle) const noexcept { return CPhTarget{}; }
-CPhBody* CPhTarget::ResolveBody() const noexcept { return nullptr; }
-CTransfQ CTransformCS::ComputeLocalToWorldTransfQ(SCompactPoolHandle) const noexcept { return CTransfQ{}; }
+CPhTarget CPhysicsCS::PrimaryBody(SCompactPoolHandle h) const noexcept {
+  CPhTarget out{};
+  if (g_pc.primary_body != nullptr) g_pc.primary_body(this, &out, PackedHandle(h));
+  return out;
+}
+CPhBody* CPhTarget::ResolveBody() const noexcept {
+  return g_pc.resolve_body != nullptr ? g_pc.resolve_body(this) : nullptr;
+}
+CTransfQ CTransformCS::ComputeLocalToWorldTransfQ(SCompactPoolHandle hxform) const noexcept {
+  CTransfQ out{};
+  if (g_pc.local_to_world != nullptr) g_pc.local_to_world(this, &out, PackedHandle(hxform));
+  return out;
+}
 
 int CJson::Boolean(CSymbol64, unsigned int def) const noexcept { return static_cast<int>(def); }
 CJson* CJsonConfigCS::Json(CSymbol64) noexcept { return nullptr; }
@@ -262,8 +298,15 @@ const SR15NetUserId SR15NetUserId::kInvalid = {kInvalidUserIdValue};
 // "Heal Mod", the PC value (docs/reference/overcharge-heal-bubble-pc-body.md: static 0x1420d39d8 = 0x3ee8951b69f28b62).
 const CSymbol64 CR15NetPropertyModifiersCS::kHealModifier{0x3ee8951b69f28b62};
 
-SR15NetUserId CR15NetGame::UserIdFromNetId(unsigned long long) noexcept { return SR15NetUserId::kInvalid; }
-float CR15NetPropertyModifiersCS::Value(SCompactPoolHandle, CSymbol64, float def) noexcept { return def; }
+SR15NetUserId CR15NetGame::UserIdFromNetId(unsigned long long netid) noexcept {
+  SR15NetUserId out = SR15NetUserId::kInvalid;
+  if (g_pc.user_id_from_net_id != nullptr) g_pc.user_id_from_net_id(this, &out, static_cast<std::uint64_t>(netid));
+  return out;
+}
+float CR15NetPropertyModifiersCS::Value(SCompactPoolHandle h, CSymbol64 symbol, float def) noexcept {
+  if (g_pc.value == nullptr) return def;
+  return g_pc.value(this, PackedHandle(h), symbol.value, def);
+}
 
 // FindAllTargetsOfTeam: the seam, or an empty table.
 void CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam(CTable<SComponentGUID>& targets, unsigned short teamid, CncaGameSpaceMT* gs,
@@ -274,10 +317,16 @@ void CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam(CTable<SComponentGUID>& tar
   g_pc.find_all_targets_of_team(targets, teamid, gs, component);
 }
 
-void CR15NetDamageableCS::AddCurrentShield(SCompactPoolHandle, float, SR15NetUserId) noexcept {}
+void CR15NetDamageableCS::AddCurrentShield(SCompactPoolHandle h, float amount, SR15NetUserId healer) noexcept {
+  if (g_pc.add_current_shield == nullptr) return;
+  g_pc.add_current_shield(this, PackedHandle(h), amount, healer.value);
+}
 void CR15NetHealBubbleCS::SetTargetInsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>, const C3Vector&,
                                                 unsigned int) noexcept {}
-void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>) noexcept {}
+void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle h, CComponentHandle<CR15NetHealBubbleTargetCS> target) noexcept {
+  if (g_pc.set_target_outside_bubble == nullptr) return;
+  g_pc.set_target_outside_bubble(this, PackedHandle(h), &target);
+}
 
 // PC's accessor is a load from the game at +0x8518 (docs/reference/overcharge-heal-bubble-pc-body.md: 0x140113a90 is MOV RAX,[RCX+0x8518]).
 CR15NetGame* CR15Game::NetGameMT() const noexcept {
@@ -335,19 +384,13 @@ struct UnestablishedCallee {
   const char* what;
   const char* reason;
 };
-inline constexpr std::size_t kUnestablishedCalleeCount = 11;
+inline constexpr std::size_t kUnestablishedCalleeCount = 7;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
      "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
-    {"CncaGameSpace::GameSpaceMT, StaticRaycastOccluded and SendEventGlobal",
-     "StaticRaycastOccluded is PC 0x1405139d0 and SendEventGlobal PC 0x1405100a0 by the body's header and the process-damage binding; their ABIs at this body's call sites, and GameSpaceMT's address, were not read."},
-    {"CR15Game::NetGameMT and CR15NetGame::UserIdFromNetId",
-     "read: NetGameMT is the load at +0x8518 (0x140113a90); UserIdFromNetId is 0x1401c9520 (RCX=net, RDX=out, R8=netid; docs/reference/overcharge-heal-bubble-pc-body.md). The adapter is the install tranche's."},
-    {"CR15NetHealBubbleTargetCS::FindAllTargetsOfTeam", "PC 0x140cde8d0 by the body's header; its ABI was not read."},
     {"CComponentHandle Find and RefreshCache for the six component types", "their PC addresses and ABIs were not read."},
-    {"CR15NetHealBubbleCS::SetTargetInsideBubble and SetTargetOutsideBubble, CR15NetDamageableCS::AddCurrentShield, CR15NetPropertyModifiersCS::Value and kHealModifier",
-     "kHealModifier is supplied (0x3ee8951b69f28b62); the functions' addresses and call shapes are the doc's rows; the adapters are the install tranche's."},
-    {"CPhysicsCS::PrimaryBody, CPhTarget::ResolveBody and CTransformCS::ComputeLocalToWorldTransfQ", "their PC addresses and ABIs were not read."},
+    {"CR15NetHealBubbleCS::SetTargetInsideBubble",
+     "the body's call sequence is read (docs/reference/overcharge-heal-bubble-pc-body.md); its find-or-insert, the target write and the entered-bubble setter are the adapter's next piece."},
     {"CJson::Boolean, CJsonConfigCS::Json and the merged statics DAT_038af764", "their PC addresses were not read."},
     {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
      "the two event names are supplied (the PC qwords), kR14CombatHealBubbleStackingEnable is 0 by the PE file, and kInvalid is 0xffffffff; the deferred queue's PC layout and the statics' runtime values are the doc's unread items."},

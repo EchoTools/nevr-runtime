@@ -299,6 +299,140 @@ TEST_F(BindingTest, ThePcDataFactsAreTheTrackedOnes) {
   EXPECT_EQ(reinterpret_cast<const nrg::CR15Game*>(game.data())->NetGameMT(), want);
 }
 
+// ---- the simple PC adapters -----------------------------------------------------------------------------------------------------
+// Each fake records what the adapter passed and answers the PC shape's return. The binding's g_pc is reset by the fixture.
+namespace {
+std::int64_t g_mt_id = 0;
+ne::CncaGameSpaceMT* FakeGamespaceMT(const ne::CncaGameSpace* gs, std::int64_t id) {
+  g_mt_id = id;
+  return reinterpret_cast<ne::CncaGameSpaceMT*>(const_cast<ne::CncaGameSpace*>(gs));
+}
+ne::C3Vector g_ray_a{};
+ne::C3Vector g_ray_b{};
+int g_ray_calls = 0;
+int FakeRaycast(const ne::CncaGameSpace*, const ne::C3Vector* a, const ne::C3Vector* b) {
+  ++g_ray_calls;
+  g_ray_a = *a;
+  g_ray_b = *b;
+  return 1;
+}
+std::int64_t g_event_symbol = 0;
+std::uint64_t g_event_size = 0;
+std::int64_t g_event_a4 = 0;
+std::uint64_t g_event_a5 = 0;
+void FakeSendEvent(const ne::CncaGameSpace*, std::int64_t symbol, const void*, std::uint64_t size, std::int64_t a4, std::uint64_t a5) {
+  g_event_symbol = symbol;
+  g_event_size = size;
+  g_event_a4 = a4;
+  g_event_a5 = a5;
+}
+std::uint64_t g_user_netid = 0;
+nrg::SR15NetUserId* FakeUserId(const nrg::CR15NetGame*, nrg::SR15NetUserId* out, std::uint64_t netid) {
+  g_user_netid = netid;
+  out->value = 42;
+  return out;
+}
+std::uint32_t g_primary_handle = 0;
+ne::CPhTarget* FakePrimaryBody(const ne::CPhysicsCS*, ne::CPhTarget* out, std::uint32_t handle) {
+  g_primary_handle = handle;
+  return out;
+}
+ne::CPhBody g_body{};
+ne::CPhBody* FakeResolveBody(const ne::CPhTarget*) { return &g_body; }
+std::uint32_t g_hxform = 0;
+ne::CTransfQ* FakeLocalToWorld(const ne::CTransformCS*, ne::CTransfQ* out, std::uint32_t hxform) {
+  g_hxform = hxform;
+  return out;
+}
+std::uint32_t g_value_handle = 0;
+std::int64_t g_value_symbol = 0;
+float g_value_def = 0;
+float FakeValue(const nrg::CR15NetPropertyModifiersCS*, std::uint32_t handle, std::int64_t symbol, float def) {
+  g_value_handle = handle;
+  g_value_symbol = symbol;
+  g_value_def = def;
+  return 2.5f;
+}
+std::uint32_t g_shield_handle = 0;
+float g_shield_amount = 0;
+std::uint32_t g_shield_healer = 0;
+void FakeAddShield(nrg::CR15NetDamageableCS*, std::uint32_t handle, float amount, std::uint32_t healer) {
+  g_shield_handle = handle;
+  g_shield_amount = amount;
+  g_shield_healer = healer;
+}
+std::uint32_t g_outside_handle = 0;
+bool g_outside_target = false;
+void FakeSetTargetOutside(nrg::CR15NetHealBubbleCS*, std::uint32_t handle,
+                          const ne::CComponentHandle<nrg::CR15NetHealBubbleTargetCS>* target) {
+  g_outside_handle = handle;
+  g_outside_target = target != nullptr;
+}
+}  // namespace
+
+TEST_F(BindingTest, TheSimpleAdaptersCallThePcTable) {
+  World world;
+  buahb::g_pc.gamespace_mt = &FakeGamespaceMT;
+  buahb::g_pc.static_raycast_occluded = &FakeRaycast;
+  buahb::g_pc.send_event_global = &FakeSendEvent;
+  buahb::g_pc.user_id_from_net_id = &FakeUserId;
+  buahb::g_pc.primary_body = &FakePrimaryBody;
+  buahb::g_pc.resolve_body = &FakeResolveBody;
+  buahb::g_pc.local_to_world = &FakeLocalToWorld;
+  buahb::g_pc.value = &FakeValue;
+  buahb::g_pc.add_current_shield = &FakeAddShield;
+  buahb::g_pc.set_target_outside_bubble = &FakeSetTargetOutside;
+
+  EXPECT_EQ(world.first_space.GameSpaceMT(ne::CSymbol64{kSpaceFirst}), reinterpret_cast<ne::CncaGameSpaceMT*>(&world.first_space));
+  EXPECT_EQ(g_mt_id, kSpaceFirst);
+
+  const ne::C3Vector a{1.0f, 2.0f, 3.0f};
+  const ne::C3Vector b{4.0f, 5.0f, 6.0f};
+  EXPECT_EQ(world.first_space.StaticRaycastOccluded(a, b), 1);
+  EXPECT_EQ(g_ray_calls, 1);
+  EXPECT_FLOAT_EQ(g_ray_a.z, 3.0f);
+  EXPECT_FLOAT_EQ(g_ray_b.x, 4.0f);
+
+  const std::uint8_t data[16] = {};
+  world.first_space.SendEventGlobal(ne::CSymbol64{kSpaceSecond}, data, sizeof data, ne::CSymbol64{-1}, 1);
+  EXPECT_EQ(g_event_symbol, kSpaceSecond);
+  EXPECT_EQ(g_event_size, 16u);
+  EXPECT_EQ(g_event_a4, -1);
+  EXPECT_EQ(g_event_a5, 1u);
+
+  nrg::CR15NetGame net{};
+  EXPECT_EQ(net.UserIdFromNetId(7).value, 42u);
+  EXPECT_EQ(g_user_netid, 7u);
+
+  const ne::SCompactPoolHandle handle{kHandleIndex, 0};
+  EXPECT_EQ(world.physics.PrimaryBody(handle).raw[0], 0);  // the fake forwards the zeroed out value
+  EXPECT_EQ(g_primary_handle, static_cast<std::uint32_t>(kHandleIndex));
+
+  ne::CPhTarget target{};
+  EXPECT_EQ(target.ResolveBody(), &g_body);
+
+  ne::CTransformCS xform{};
+  xform.ComputeLocalToWorldTransfQ(handle);
+  EXPECT_EQ(g_hxform, static_cast<std::uint32_t>(kHandleIndex));
+
+  nrg::CR15NetPropertyModifiersCS mods{};
+  EXPECT_FLOAT_EQ(mods.Value(handle, nrg::CR15NetPropertyModifiersCS::kHealModifier, 1.0f), 2.5f);
+  EXPECT_EQ(g_value_def, 1.0f);
+  EXPECT_EQ(g_value_symbol, kPcHealModifier);
+
+  nrg::CR15NetDamageableCS damageable{};
+  damageable.AddCurrentShield(handle, 30.0f, nrg::SR15NetUserId{9});
+  EXPECT_EQ(g_shield_handle, static_cast<std::uint32_t>(kHandleIndex));
+  EXPECT_FLOAT_EQ(g_shield_amount, 30.0f);
+  EXPECT_EQ(g_shield_healer, 9u);
+
+  nrg::CR15NetHealBubbleCS bubble{};
+  ne::CComponentHandle<nrg::CR15NetHealBubbleTargetCS> outside_target{};
+  bubble.SetTargetOutsideBubble(handle, outside_target);
+  EXPECT_EQ(g_outside_handle, static_cast<std::uint32_t>(kHandleIndex));
+  EXPECT_TRUE(g_outside_target);
+}
+
 // The body with no PC function set, in a child process: with the null guard in place the stand-in returns an empty table and the
 // child exits kRefusedExit; with the guard removed it calls through a null pointer and the child dies.
 [[noreturn]] void DetourWithNoPcFunctionAndExit() {
