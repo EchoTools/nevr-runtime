@@ -397,6 +397,58 @@ bool g_refresh_called = false;
 void FakeRefresh(const void* handle) { g_refresh_called = handle != nullptr; }
 }  // namespace
 
+namespace {
+std::int64_t g_find_target_index = 2;
+std::uint32_t g_find_bubble_handle = 0;
+std::uint32_t g_inside_system_marker = 0;
+void* g_inside_system = nullptr;
+std::uint32_t g_inside_target_handle = 0;
+std::uint32_t g_inside_flag = 0;
+std::uint8_t g_identity[24] = {};
+std::int64_t FakeFindTargetEntry(nrg::CR15NetHealBubbleCS*, std::uint32_t bubbleHandle,
+                                 const ne::CComponentHandle<nrg::CR15NetHealBubbleTargetCS>*) {
+  g_find_bubble_handle = bubbleHandle;
+  return g_find_target_index;
+}
+void FakeRefreshHandle(const void* target) {
+  auto* const bytes = const_cast<std::uint8_t*>(static_cast<const std::uint8_t*>(target));
+  *reinterpret_cast<void**>(bytes + 0x40) = &g_inside_system_marker;
+  *reinterpret_cast<std::uint32_t*>(bytes + 0x48) = 77;
+}
+void FakeSetInside(void* system, std::uint32_t targetHandle, const void* identity, std::uint32_t inside) {
+  g_inside_system = system;
+  g_inside_target_handle = targetHandle;
+  g_inside_flag = inside;
+  std::memcpy(g_identity, identity, sizeof g_identity);
+}
+void FakeComponentGuid(const void*, void* out, std::uint32_t) { std::memset(out, 0x5a, 24); }
+}  // namespace
+
+// SetTargetInsideBubble's inlined sequence: the find answers an entry index, the position and self flag land in the entry's 0x60-byte
+// target, the bubble's identity comes from the +0x1d0 slot, and the target system's inside setter gets (system, target handle, identity, 1).
+TEST_F(BindingTest, TheSetTargetInsideAdapterWritesTheTargetEntry) {
+  World world;
+  void* vtable[64] = {};
+  vtable[buahb::kPcComponentGuidSlot] = reinterpret_cast<void*>(&FakeComponentGuid);
+  *reinterpret_cast<void**>(&world.first) = vtable;
+  buahb::g_pc.find_target_entry = &FakeFindTargetEntry;
+  buahb::g_pc.refresh_cache = &FakeRefreshHandle;
+  buahb::g_pc.set_inside_bubble = &FakeSetInside;
+  const ne::SCompactPoolHandle handle{kHandleIndex, 0};
+  const ne::C3Vector position{11.0f, 22.0f, 33.0f};
+  world.first.SetTargetInsideBubble(handle, ne::CComponentHandle<nrg::CR15NetHealBubbleTargetCS>{}, position, 9);
+  EXPECT_EQ(g_find_bubble_handle, static_cast<std::uint32_t>(kHandleIndex));
+  EXPECT_EQ(g_inside_system, static_cast<void*>(&g_inside_system_marker));
+  EXPECT_EQ(g_inside_target_handle, 77u);
+  EXPECT_EQ(g_inside_flag, 1u);
+  EXPECT_EQ(g_identity[0], 0x5a);
+  EXPECT_EQ(g_identity[23], 0x5a);
+  const auto* const entry = reinterpret_cast<const std::uint8_t*>(&world.instances[kHandleSlot]);
+  const std::size_t slot = buahb::kPcTargetListOffset + 2 * buahb::kPcTargetEntryStride;
+  EXPECT_EQ(std::memcmp(entry + slot + buahb::kPcTargetPositionOffset, &position, sizeof position), 0);
+  EXPECT_EQ(*reinterpret_cast<const std::uint32_t*>(entry + slot + buahb::kPcTargetSelfOffset), 9u);
+}
+
 // The six Find entry points write the handle; the by-actor variants take the guid's SActor, the by-GUID variants its address.
 TEST_F(BindingTest, TheFindAdaptersUseThePcEntryPoints) {
   World world;

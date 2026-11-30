@@ -52,9 +52,18 @@ namespace {
 constexpr std::size_t kPcNetGameOffset = 0x8518;
 constexpr std::size_t kPcSlotBytes = sizeof(void*);
 constexpr std::size_t kPcIsComponentValidSlot = 0x1c8 / kPcSlotBytes;
+constexpr std::size_t kPcComponentGuidSlot = 0x1d0 / kPcSlotBytes;
 constexpr std::size_t kPcComponentOwnerSlot = 0x1e0 / kPcSlotBytes;
 constexpr std::size_t kPcComponentOwnerGuidSlot = 0x1e8 / kPcSlotBytes;
 bool g_pc_virtuals = false;
+// SetTargetInsideBubble's record layout (the packet's CONFIRMED rows): the bubble entry's target list at +0x58, 0x60-byte targets,
+// the position at the target's +0x50 and the self flag at +0x5c.
+constexpr std::size_t kPcTargetListOffset = 0x58;
+constexpr std::size_t kPcTargetEntryStride = 0x60;
+constexpr std::size_t kPcTargetPositionOffset = 0x50;
+constexpr std::size_t kPcTargetSelfOffset = 0x5c;
+constexpr std::size_t kPcHandleSystemOffset = 0x40;
+constexpr std::size_t kPcHandleValueOffset = 0x48;
 
 template <typename Fn>
 Fn PcVirtual(const void* object, std::size_t slot) {
@@ -206,6 +215,12 @@ struct PcFunctions {
                                     const NRadEngine::CComponentHandle<NRadEngine::NRadGame::CR15NetHealBubbleTargetCS>* target);
   // The balance Boolean wrapper, PC 0x140ce4350: RCX = the settings key, RDX = the flag symbol, R8D = the default; ret EAX.
   int (*balance_boolean)(std::int64_t settings_key, std::int64_t flag, unsigned int def);
+  // SetTargetInsideBubble's two game helpers (the body inlines the sequence; docs/reference/overcharge-heal-bubble-pc-body.md):
+  // 0x140ce13b0 (entry, key)->index|-1 searches the entry's 0x60-byte targets at +0x58 over +0x658, and 0x140d46330
+  // (CR15NetHealBubbleTargetCS's inside setter) walks the 0x20-byte slots at the target's +0x10 with the count at +0x140.
+  std::int64_t (*find_target_entry)(NRadEngine::NRadGame::CR15NetHealBubbleCS* self, std::uint32_t bubble_handle,
+                                    const NRadEngine::CComponentHandle<NRadEngine::NRadGame::CR15NetHealBubbleTargetCS>* target);
+  void (*set_inside_bubble)(void* target_system, std::uint32_t target_handle, const void* identity, std::uint32_t inside);
   // The component handle Find entry points (the six types, docs/reference/overcharge-heal-bubble-pc-body.md) and RefreshCache.
   // The by-actor variants take the SActor in R8; the by-GUID variants take the SActorGUID pointer.
   void (*find_team)(void* handle, NRadEngine::CncaGameSpaceMT* gs, NRadEngine::SActor actor, NRadEngine::CSymbol64 name);
@@ -345,8 +360,30 @@ void CR15NetDamageableCS::AddCurrentShield(SCompactPoolHandle h, float amount, S
   if (g_pc.add_current_shield == nullptr) return;
   g_pc.add_current_shield(this, PackedHandle(h), amount, healer.value);
 }
-void CR15NetHealBubbleCS::SetTargetInsideBubble(SCompactPoolHandle, CComponentHandle<CR15NetHealBubbleTargetCS>, const C3Vector&,
-                                                unsigned int) noexcept {}
+void CR15NetHealBubbleCS::SetTargetInsideBubble(SCompactPoolHandle h, CComponentHandle<CR15NetHealBubbleTargetCS> target,
+                                                const C3Vector& position, unsigned int self) noexcept {
+  if (g_pc.find_target_entry == nullptr || g_pc.set_inside_bubble == nullptr || g_pc.refresh_cache == nullptr) return;
+  // The body's inlined sequence (0x140d6dd82..0x140d6de79, docs/reference/overcharge-heal-bubble-pc-body.md): locate or reuse the
+  // target's entry; -1 skips. The entry is the bubble's 0x60-byte target at [this+0xf8]+0x6c0*dataidx+0x58+0x60*index.
+  const std::int64_t index = g_pc.find_target_entry(this, PackedHandle(h), &target);
+  if (index < 0) return;
+  SR15NetHealBubbleCI& entry = Get(h);
+  auto* const slot = reinterpret_cast<std::uint8_t*>(&entry) + kPcTargetListOffset + index * kPcTargetEntryStride;
+  std::memcpy(slot + kPcTargetPositionOffset, &position, sizeof position);
+  *reinterpret_cast<std::uint32_t*>(slot + kPcTargetSelfOffset) = self;
+  // The identity the setter takes is the bubble's ComponentGUID (vtable +0x1d0), 8-byte context + 16-byte id.
+  NRadEngine::SComponentGUID identity{};
+  using GuidFn = void (*)(const void*, void*, std::uint32_t);
+  const GuidFn guid = PcVirtual<GuidFn>(this, kPcComponentGuidSlot);
+  if (guid == nullptr) return;
+  guid(this, &identity, PackedHandle(h));
+  // The target's system and handle come from its refreshed cache: system +0x40, handle +0x48.
+  g_pc.refresh_cache(&target);
+  auto* const targetBytes = reinterpret_cast<std::uint8_t*>(&target);
+  void* const system = *reinterpret_cast<void**>(targetBytes + kPcHandleSystemOffset);
+  const std::uint32_t targetHandle = *reinterpret_cast<std::uint32_t*>(targetBytes + kPcHandleValueOffset);
+  g_pc.set_inside_bubble(system, targetHandle, &identity, 1);
+}
 void CR15NetHealBubbleCS::SetTargetOutsideBubble(SCompactPoolHandle h, CComponentHandle<CR15NetHealBubbleTargetCS> target) noexcept {
   if (g_pc.set_target_outside_bubble == nullptr) return;
   g_pc.set_target_outside_bubble(this, PackedHandle(h), &target);
@@ -442,15 +479,12 @@ struct UnestablishedCallee {
   const char* what;
   const char* reason;
 };
-inline constexpr std::size_t kUnestablishedCalleeCount = 5;
+inline constexpr std::size_t kUnestablishedCalleeCount = 3;
 inline constexpr std::array<UnestablishedCallee, kUnestablishedCalleeCount> kUnestablishedCallees = {{
     {"the virtual slots of IsComponentValid, ComponentOwner and ComponentOwnerGUID",
      "read: +0x1c8 IsComponentValid (0x140331990 damageable / 0x1403319d0 the other three), +0x1e0 ComponentOwner 0x1402d52b0 and +0x1e8 ComponentOwnerGUID 0x1402d52e0 on all four classes (docs/reference/overcharge-heal-bubble-pc-body.md). The adapter uses those slots behind SetPcVirtuals; this entry closes with the install seam."},
-    {"CR15NetHealBubbleCS::SetTargetInsideBubble",
-     "the body's call sequence is read (docs/reference/overcharge-heal-bubble-pc-body.md); its find-or-insert, the target write and the entered-bubble setter are the adapter's next piece."},
     {"the deferred method queue (QueueFunctor) and the data DAT_02cb19da, DAT_02cb1a03, kR14CombatHealBubbleStackingEnable, SR15NetUserId::kInvalid",
      "the two event names are supplied (the PC qwords), kR14CombatHealBubbleStackingEnable is 0 by the PE file, and kInvalid is 0xffffffff; the deferred queue's PC layout and the statics' runtime values are the doc's unread items."},
-    {"the body's struct layouts on PC", "the offsets are the Quest reads in the body's comments; the PC offsets were not compared."},
     {"calls per frame (ADR 0038 measurement)", "not measured: a hot path by the debt row; owed to the cutover seam."},
 }};
 

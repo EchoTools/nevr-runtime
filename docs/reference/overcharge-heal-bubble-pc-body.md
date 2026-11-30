@@ -112,13 +112,16 @@ The body's `SetTargetInsideBubble` call is inlined; the bytes and their decode (
 | 4 | 0x140d6ddd2..0x140d6ddf0: RAX=[RBP+0x4a0] (this), RCX=[RAX], R9=[RCX+0x1d0], R8D=handle, RDX=[RBP+0x2c0], CALL R9 | the bubble's ComponentGUID through the PC vtable slot +0x1d0 |
 | 5 | 0x140d6ddf3/0x140d6de02 `CALL 0x14011c8a0` (RCX=copy) | RefreshCache on the target handle; then the target system at [copy+0x40] and its handle at [copy+0x48] |
 | 6 | 0x140d6de1f `SHL R8,0x5` on `(index + 18*dataIndex)*3` | the record is at `[this+0xf8] + 0x6c0*dataIndex + 0x60*index` |
-| 7 | 0x140d6de28 `MOVSD [R8+R12+0xa8], XMM0`; 0x140d6de32 `MOV [R8+R12+0xb0], R9D`; 0x140d6de39 `MOV [R8+R12+0xb4], EAX` | the position (8 bytes), the self flag (dword; R9D=[RBP-0x28]) and the dword from [RSP+0x30] |
+| 7 | 0x140d6de28 `MOVSD [R8+R12+0xa8], XMM0`; 0x140d6de32 `MOV [R8+R12+0xb0], R9D`; 0x140d6de39 `MOV [R8+R12+0xb4], EAX` | the 12-byte position in the target's +0x50..+0x5b (+0xa8 x/y, +0xb0 z) and the self flag at +0x5c (+0xb4); the packet's CONFIRMED layout |
 | 8 | 0x140d6de42..0x140d6de74: copy the 24-byte GUID to [RBP+0x1f0]; R9D=1; R8=&[RBP+0x1f0]; RCX=[R13+0x40]; CALL 0x140d46330 | the target system's entered-bubble setter (system, GUID*, 1) |
 
-The copy helper 0x1402902e0 and the find-or-insert 0x140ce13b0 are game functions; their own ABIs (the first takes the destination in
-RCX and the source in RDX and returns the destination; the second takes this, the bubble handle and the copied handle) are as the call
-sites show. The binding's adapter must reproduce the record write on its own structures (the doc's layout row marks the offsets SAME
-only by INFERENCE).
+The copy helper 0x1402902e0 and the find-or-insert 0x140ce13b0 are game functions; the first takes the destination in RCX and the
+source in RDX and returns the destination; the second takes this, the bubble handle and the copied handle and returns the entry index.
+The owner's reconstruction packet (UpdateActiveHealBubble-RECONSTRUCT) confirms the layouts from the listing:
+`map = *(this+0xc8)`, `base = this+0xf8`, the 0x6c0 entry at `base + idx*0x6c0`, the 0x160 target record at `base + idx*0x160`
+(0x20-byte slots from +0x10, count +0x140), the entry's 60-byte target list at +0x58 with its count at +0x658, and the entry's
++0x660 dirty flag. The setter 0x140d46330 is the INSIDE path (Quest `SetTargetInsideBubble`; the call passes the target system from the
+target handle's +0x40, the target handle from +0x48 in EDX, the identity in R8 and 1 in R9D).
 
 ## Layouts and arithmetic
 
