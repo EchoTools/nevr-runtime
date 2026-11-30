@@ -65,7 +65,6 @@
 
 #include "runtime/combat/cat_compat.h"  // nEVR port: first, for winsock2.h before windows.h
 #include "runtime/combat/cat_links.h"   // nEVR port: the other two files, in place of GetProcAddress
-#include "runtime/combat/drone.h"       // nEVR port: the drone observers (in place of DroneFix.dll)
 #include "runtime/combat/write_gate.h"  // nEVR port
 #include "runtime/combat/equip_cell.h"  // nEVR port (#600): the cell the script guards read
 #include "runtime/combat/rules_state.h"  // nEVR port (#600): the RULES mailbox fields, in one place
@@ -167,9 +166,10 @@ struct Shared {
     volatile LONG veils, barriers;
 };
 
-// 'H' hello, 'A' its answer, 'V' veil, 'P' point, 'T' teleport, 'O' overcharge, 'K' a drone killed (server -> clients), 'M' MEDIGUN,
+// 'H' hello, 'A' its answer, 'V' veil, 'P' point, 'T' teleport, 'O' overcharge, 'M' MEDIGUN,
 // 'R' the RULES unlock / capture time (server -> clients), 'C' LOADOUTS asked for (client -> server), 'G' LOADOUTS (server -> clients),
-// 'L' MAP SWITCH (server -> clients). nEVR port (#2358): the packet is ec_rules.h's.
+// 'L' MAP SWITCH (server -> clients). nEVR port (#2358): the packet is ec_rules.h's. A drone killed ('K' in Cat's code) is not sent or
+// taken here: it travels as nevr_combat_drone_killed on the game's broadcaster (runtime/combat/combat_edge.h, ADR 0050 section 4 row 6).
 using Packet = ecr::Packet;
 
 uint8_t *g_base;
@@ -439,18 +439,6 @@ int Relay(const sockaddr_in &from, uint8_t type, uint32_t id) {
             ++n;
         }
     return n;
-}
-
-// DroneFix.dll on the server, when a drone's health runs out: every client shuts that drone
-// down too ('K', the drone's damageable index in the low 16 bits of the id).
-volatile LONG g_kills = 0;
-void __cdecl VeilNet_DroneKilled(uint32_t index) {
-    if (!g_server) return;
-    uint32_t id = ((uint32_t)InterlockedIncrement(&g_kills) << 16) | (index & 0xffff);
-    FirstTime(id);
-    sockaddr_in nobody = {};
-    int n = Relay(nobody, 'K', id);
-    Log("drone %u killed: told %d client(s)", index & 0xffff, n);
 }
 
 // PowerBoost.dll on the client with a MEDIGUN: its beam on / off, to the server and on to everyone.
@@ -936,23 +924,17 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
             if (a.chassis) Log("SERIES-10 ONLY from the server: %s", w.chassis ? "on" : "off");
             PageTexts();
         }
-    } else {   // nEVR port (#2358): 'M', 'K' and the carried types through ecr::BasicState::Client, each once per id
+    } else {   // nEVR port (#2358): 'M', 'K' and the carried types through ecr::BasicState::Client, each once per id; a 'K' is only logged
         AcquireSRWLockExclusive(&g_lock);
         const ecr::ClientResult r = g_ec.Client(g_page, p, InterruptTime());
         ReleaseSRWLockExclusive(&g_lock);
         if (r.act == ecr::ClientAct::kMedigun) {
             // MEDIGUN is cut from this release: a client's MEDIGUN answer has no effect here.
-        } else if (r.act == ecr::ClientAct::kKill) {      // a drone the server killed: the drone observers shut it down
-            using killed_fn = void(__cdecl *)(uint32_t);
-            static killed_fn killed = nullptr;
-            if (!killed)
-                if (::nevr_combat::drone::Started())              // nEVR port: was GetProcAddress(DroneFix.dll); the drone observers (drone.h)
-                    killed = &::nevr_combat::drone::Killed;
-            if (killed) killed(r.drone);
-            if (killed)
-                LogDebug("drone %u killed on the server: shut down here", r.drone);
-            else
-                LogWarning("drone %u killed on the server: NOT shut down here (the drone observers are not installed)", r.drone);
+        } else if (r.act == ecr::ClientAct::kKill) {
+            // A server older than this build still sends a drone kill as a 'K' datagram. This build takes a drone kill only as
+            // nevr_combat_drone_killed (runtime/combat/combat_edge.h), so the 'K' is ignored, with a line that says why.
+            Log("drone %u killed on the server reached here as a VeilNet 'K' datagram and is ignored: this build takes a drone kill only "
+                "as nevr_combat_drone_killed, so the drone stays shown until the server is the same build", r.drone);
         } else if (r.act == ecr::ClientAct::kToken) {
             LogDebug("%s %08x from the server: token here", What(p.type), p.id);
         }
@@ -2831,8 +2813,6 @@ bool Start(bool is_server, bool match_control, bool medigun_server, bool equip_i
 }
 
 
-bool Started() { return g_hooked; }
-
 bool MatchControlStarted() { return g_hooked && g_match_control && g_dispatch_hooked && g_slots_hooked; }
 // The slot filter (LOADOUTS, HookClassicSlots) is in place. It is separate from MatchControlStarted, which also needs the event
 // dispatch hooks: combat.cpp keeps the EquipInit binding while the filter rides it.
@@ -2845,8 +2825,6 @@ void Stop() {
     Uninstall();
     FinalCapped();  // nEVR port (#2358): after the hooks are off, so no datagram is counted after the last line
 }
-
-void DroneKilled(uint32_t index) { VeilNet_DroneKilled(index); }
 
 void Medigun(uint32_t id) { VeilNet_Medigun(id); }
 

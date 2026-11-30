@@ -13,7 +13,7 @@ others is the same, without the peer whose request it answers (Cat's `Relay` ski
 | 3 | `nevr_combat_point` | `0x287dd9a66033b320` | 'P', relayed | S to others | as #2 | 17 |
 | 4 | `nevr_combat_teleport` | `0x8d0b3b5e67c3e216` | 'T', relayed | S to others | as #2 | 17 |
 | 5 | `nevr_combat_overcharge` | `0x4dc76acdb0cd3281` | 'O', relayed | S to others | as #2 | 17 |
-| 6 | `nevr_combat_drone_killed` | `0x183e8372dfe2e8be` | 'K' | S to all | the server, when a drone's health runs out (`VeilNet_DroneKilled`) | 28 |
+| 6 | `nevr_combat_drone_killed` | `0x183e8372dfe2e8be` | 'K' | S to all | the server, when a drone's health runs out (Cat's `VeilNet_DroneKilled`, not in this tree; here `combat/drone/drone_killed.h`) | 28 |
 | 7 | `nevr_combat_medigun_beam` | `0xb18c5cafeb0d9eb9` | 'M', up | C to S | a client holding MEDIGUN; the server takes it only with `combat.medigun` on (`g_medigun_on_server`), else `medigun_off` | 34 |
 | 8 | `nevr_combat_medigun_state` | `0xd5200f5b944bddef` | 'M', relayed | S to others | the server, for a beam message it took; a client acts on it only while its server states MEDIGUN (`MedigunAllowedNow`) | 34 |
 | 9 | `nevr_combat_rules_ask` | `0x908a2fa7953c8a85` | 'C' with a RULES or PAUSE ask | C to S | a client; the server takes it only with `combat.match_control` on (`g_match_control`), else `match_control_off`, and only in a private match (`SessionPrivacy`), else `not_private` | 38 |

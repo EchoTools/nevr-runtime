@@ -1,6 +1,6 @@
 #pragma once
 
-// The DRONE ordnance on PC: what combat.cpp installs and what VeilNet calls. Ported from he_is_the_cat's dronefix.cpp (read as text
+// The DRONE ordnance on PC: what combat.cpp installs and what the drone_killed listener calls (combat_edge.h). Ported from he_is_the_cat's dronefix.cpp (read as text
 // at 82ad7ba): the follow update's crash guard, the drone's death and expiry, its gun's parts, its muzzle, its tracer, its chase and
 // its server hit sphere. The rules are pure headers under src/combat/drone/ and src/runtime/patch/ (dronekill_rules.h,
 // dronemuzzle_rules.h, ecfx_rules.h); the game's side of them is two bindings:
@@ -39,7 +39,7 @@ binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isSe
 /// The observers are in place (Start ran and the death rule's two hooks went in): a drone the server reports killed can be shut down.
 bool Started();
 
-/// The server says the drone whose damageable index is `index` was killed (VeilNet's 'K'): it is shut down here.
+/// The server says the drone whose damageable index is `index` was killed (nevr_combat_drone_killed, combat_edge.h): it is shut down here.
 void Killed(std::uint32_t index);
 
 }  // namespace nevr_combat::drone

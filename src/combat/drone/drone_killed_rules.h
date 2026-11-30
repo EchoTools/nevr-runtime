@@ -117,8 +117,8 @@ inline std::string EncodeDroneKilled(std::uint32_t kill, std::uint32_t drone) {
 /// Sends one drone_killed message to `peer` through the combat core's edge (combat/combat_host.h). `kill` is the server's kill
 /// count, its low 16 bits (the caller masks it), and `drone` the drone's damageable index (index & 0xffff); both must be 0 to
 /// kMaxValue. A value outside that range is refused with kBadArgument and nothing is sent: never clamped. Otherwise the answer
-/// is the edge's. Nothing in the tree calls this yet: the death path that does is the step that wires the drone's death
-/// (ADR 0050 section 7: once per drone death, on the server only).
+/// is the edge's. Its caller is the server's sender, combat/drone/drone_killed.h Messages::Killed (ADR 0050 section 7: once per
+/// drone death, on the server only).
 template <class Host>
   requires nevr_combat::CombatHost<Host>
 nevr_combat::HostStatus SendDroneKilled(Host& host, std::uint64_t peer, std::int64_t kill, std::int64_t drone) {
@@ -178,8 +178,21 @@ struct Decision {
 ///
 /// Kill numbers are the low 16 bits of the server's count, so after 65535 comes 0 again. The ring holds the last
 /// kRememberedKills kill numbers, so 0 is applied again on the wrap, and a number that has left the ring is applied again.
+///
+/// Each server counts its kills from 1, so a kill number names a kill only within one server's session. The ring belongs to the
+/// authority it was filled from: when the authority a client reads changes, or the client has none (it left the session), the ring
+/// is emptied (SeeAuthority), so a new or restarted server's first kills are applied and not taken for duplicates. The key stays
+/// the kill number alone (ADR 0050 section 3).
 class KillLedger {
  public:
+  /// The authority the client reads now (empty: none, between sessions). A value other than the last one seen empties the ring.
+  void SeeAuthority(std::optional<std::uint64_t> authority) {
+    if (authority == authority_) return;
+    authority_ = authority;
+    count_ = 0;
+    next_ = 0;
+  }
+
   /// Decides one decoded message from `sender`. `authority` is the server's peer for a client; empty when no session has one.
   Decision Decide(Role role, std::uint64_t sender, std::optional<std::uint64_t> authority, const DroneKilled& message) {
     Decision out;
@@ -188,6 +201,7 @@ class KillLedger {
       out.refusal = Refusal::kNotForServer;
       return out;
     }
+    SeeAuthority(authority);
     if (!authority || sender != *authority) {
       out.refusal = Refusal::kWrongSender;
       return out;
@@ -218,6 +232,7 @@ class KillLedger {
   std::array<std::uint32_t, kRememberedKills> seen_{};
   std::size_t count_ = 0;
   std::size_t next_ = 0;
+  std::optional<std::uint64_t> authority_;
 };
 
 }  // namespace nevr_drone_killed

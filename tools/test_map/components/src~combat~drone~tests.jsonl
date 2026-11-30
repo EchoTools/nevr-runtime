@@ -23,6 +23,8 @@
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cpp","tests":["gtest:test_drone_kill_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_killed_rules_test.cmake","tests":["gtest:test_drone_killed_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_killed_rules_test.cpp","tests":["gtest:test_drone_killed_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/drone/tests/drone_killed_test.cmake","tests":["gtest:test_drone_killed","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/drone/tests/drone_killed_test.cpp","tests":["gtest:test_drone_killed","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_muzzle_rules_test.cmake","tests":["gtest:test_drone_muzzle_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_muzzle_rules_test.cpp","tests":["gtest:test_drone_muzzle_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_muzzle_targets_test.cmake","tests":["gtest:test_drone_muzzle_targets","go:internal/runtimebindings","pytest:test_werror_live"]}

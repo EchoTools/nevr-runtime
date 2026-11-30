@@ -90,8 +90,13 @@ func TestTheClientBranchGoesThroughTheHeader(t *testing.T) {
 		"ReleaseSRWLockExclusive(&g_lock);",
 		"if (r.act == ecr::ClientAct::kMedigun) {",
 		"} else if (r.act == ecr::ClientAct::kKill) {",
-		"if (killed) killed(r.drone);",
+		"is ignored: this build takes a drone kill only",
 		"} else if (r.act == ecr::ClientAct::kToken) {")
+	// A drone killed travels as nevr_combat_drone_killed on the broadcaster (combat_edge.h), not as a 'K' datagram: a 'K' from an
+	// older server is logged and shuts nothing down (ADR 0051 rule 1, ADR 0050 section 4 row 6).
+	if strings.Contains(fn, "drone::Killed") || strings.Contains(fn, "killed(r.drone)") {
+		t.Errorf("the client branch still shuts a drone down from a 'K' datagram:\n%s", fn)
+	}
 	at := strings.Index(fn, "} else {")
 	if at < 0 {
 		return

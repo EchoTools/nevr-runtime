@@ -52,7 +52,7 @@
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/bullet_spawn_hook.h"
-#include "runtime/combat/cat_links.h"
+#include "runtime/combat/combat_edge.h"
 #include "runtime/combat/drone.h"
 #include "runtime/combat/fault_contain.h"
 #include "runtime/combat/wall_script.h"
@@ -654,13 +654,9 @@ void __fastcall DeathHook(void* cs, std::uint32_t index) {
   g_realDeath(cs, index);
   if (!Shutdown(static_cast<std::uint8_t*>(cs), index, "destroyed")) return;  // not a live drone
   if (!g_isServer) return;
-  if (::nevr_combat::veilnet::Started()) {
-    ::nevr_combat::veilnet::DroneKilled(index & kIndexMask);
-  } else {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] drone killed drone=%u clients_told=false (VeilNet's combat net is not started, so the clients keep showing it)",
-        index & kIndexMask);
-  }
+  // The clients shut this drone down too: the combat edge announces the kill as nevr_combat_drone_killed from the next frame
+  // (combat_edge.h QueueDroneKilled; ADR 0050 section 4 row 6).
+  ::nevr_combat_edge::QueueDroneKilled(index & kIndexMask);
 }
 
 // ---- the drone stays grabbable until it locks on ---------------------------------------------------------------------------------
@@ -1277,6 +1273,14 @@ void InstallGrabRule(std::uintptr_t base) {
   Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] drone grab rule installed (a drone stays grabbable until it locks on)");
 }
 
+// The drone_killed listener's apply (combat_edge.h EnableDroneKilled), on the game-loop thread: the server killed the drone whose
+// damageable index is `drone`. It is shut down here once the observers are in place; false when they are not, which the listener logs.
+bool ApplyKilled(std::uint32_t drone) noexcept {
+  if (!Started()) return false;
+  Killed(drone);
+  return true;
+}
+
 }  // namespace
 
 binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer) {
@@ -1291,6 +1295,9 @@ binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isSe
         "[NEVR.COMBAT] drone fault handler not installed error=%lu (a fault inside the drone's guarded reads is not contained)",
         GetLastError());
   }
+  // A drone the server reports killed is shut down here (a client), and this server's kills are announced (a server): the combat edge
+  // carries nevr_combat_drone_killed from its next frame (combat_edge.h EnableDroneKilled).
+  ::nevr_combat_edge::EnableDroneKilled(&ApplyKilled);
   // His Install's order.
   InstallDeathRule(gameBase);
   InstallMuzzle(gameBase);

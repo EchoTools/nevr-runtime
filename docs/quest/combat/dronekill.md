@@ -47,7 +47,7 @@ The step: the libr15 the sentinel attached (its build ID must be the pinned one)
 `base +` its pinned vaddr, `engine_export_missing` otherwise), the frame tick (`tick::Add`, `tick_table_full` otherwise), then the hooks: Actor,
 Enter, FireBulletLocal (when `lockon` or `shot`), AttackTarget (when `chase`). Every wanted slot is read before the first install and must hold
 its pinned function (`slot_not_pinned_function`); a failed install removes the earlier ones (`GotHook::Remove`, a `combat_dronekill_rollback`
-Warning, an Error when one cannot be removed). Last, the kill feed: `ec::OnDroneKilled(&dronekill::OnKilled)` (ec.h).
+Warning, an Error when one cannot be removed). Last, the kill feed: `ec::OnDroneKilled(&dronekill::OnKilled)` (ec.h), which only a server that sends 'K' datagrams feeds. A PC server of this tree sends no 'K': it announces a drone kill as `nevr_combat_drone_killed` on the game's broadcaster (`src/runtime/combat/combat_edge.h`), and the Quest has no broadcaster edge (ADR 0050), so on a PC server this handler is never called and the Quest client keeps showing a drone the server killed.
 
 ### What each handler does in a combat map (all reads through `SafeRead`; on any doubt the real function runs untouched)
 

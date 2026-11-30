@@ -11,12 +11,14 @@
 // the edge: the runtime's owner is leaked (combat_edge.cpp, Owner) and has no static destructor. A destructor at DLL detach
 // would run under the loader lock after ExitProcess ended every other thread, and Release takes the peer dispatch table's mutex
 // and writes a log line through the log's locks; a thread ended while it held one of them leaves it held, and the detach would
-// wait forever. Nothing is lost by not releasing: no listener is registered in this tree, and none can fire once the process
-// has ended. The seam that registers the first listener decides its production removal.
+// wait forever. Nothing is lost by not releasing: the combat listeners (OVERCHARGE's, drone_killed's) cannot fire once the process
+// has ended, and the OS reclaims what they hold.
 
+#include <cstdint>
 #include <memory>
 
 #include "combat/combat_host_windows.h"
+#include "combat/drone/drone_killed.h"
 #include "combat/overcharge/overcharge.h"
 
 namespace nevr_combat_edge {
@@ -52,6 +54,23 @@ OverchargeInstall InstallOvercharge(bool overchargeOn);
 /// seam sends through it, and calls its Tick once per frame on a server.
 nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* Overcharge();
 
+/// The drone_killed sender and listener the edge holds (combat/drone/drone_killed.h).
+using DroneKilledMessages = nevr_drone_killed::Messages<nevr_combat::WindowsHost>;
+
+/// Asks the edge to carry drone_killed (combat.drone on; drone_observers.cpp Start calls it at boot). From the next frame that has the
+/// edge's host, the edge registers the listener: on a client a kill from the server goes to `apply` (the drone observers' shut-down),
+/// on a server a kill queued with QueueDroneKilled is announced to every peer of the match; on a client each frame hands the authority
+/// peer to the ledger (DroneKilledMessages::Tick). Any thread; the last call's `apply` wins.
+void EnableDroneKilled(DroneKilledMessages::ApplyFn apply);
+
+/// A server's drone whose damageable index is `drone` was killed (drone_observers.cpp DeathHook, which may run on any thread). The kill
+/// waits for the next frame, which announces it from the game-loop thread, as the host's Send requires. At most
+/// nevr_drone_killed::kMaxPendingKills wait at once; the rest are dropped and counted in a Warning. Any thread.
+void QueueDroneKilled(std::uint32_t drone);
+
+/// The drone_killed messages the edge holds, or null before the frame that registered them (or after Shutdown).
+DroneKilledMessages* DroneKilled();
+
 namespace detail {
 
 /// The owner of the edge. The runtime holds one, leaked, behind OnFrame, Host and Shutdown, so it is never destroyed. Its
@@ -75,6 +94,13 @@ class EdgeOwner {
   OverchargeInstall InstallOvercharge();
   /// The OVERCHARGE messages, or null before InstallOvercharge and after Release.
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* Overcharge() const;
+  /// Creates the drone_killed messages on the host, the all-peers peer as their destination, and registers their listener. A status
+  /// other than kOk or kNotReady is final and leaves no messages behind. Call once, with a host.
+  nevr_combat::HostStatus InstallDroneKilled(DroneKilledMessages::ApplyFn apply);
+  /// The drone_killed messages, or null before InstallDroneKilled and after Release.
+  DroneKilledMessages* DroneKilled() const;
+  /// True when the host was created for a server.
+  bool Server() const;
   /// Tests only: drops the host without the broadcast call.
   void Forget();
 
@@ -83,7 +109,12 @@ class EdgeOwner {
   std::unique_ptr<nevr_combat::WindowsHost> host_;
   bool server_ = false;
   std::unique_ptr<nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>> overcharge_;
+  std::unique_ptr<DroneKilledMessages> droneKilled_;
 };
+
+/// The frame's drone_killed step (OnFrame calls it after the host's Tick): once EnableDroneKilled has asked, it registers the messages
+/// on the first frame with a host, then announces every kill QueueDroneKilled queued. A final refusal drops the kills with a Warning.
+void TickDroneKilled(EdgeOwner& owner);
 
 /// Tests only: forgets the edge and the shutdown without the broadcast calls, so one test binary can run each case from a clean
 /// state. Nothing in the runtime calls it.

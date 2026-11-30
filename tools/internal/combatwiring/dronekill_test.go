@@ -97,7 +97,8 @@ func TestTheDeathHookShutsDownOnlyALiveDrone(t *testing.T) {
 	t.Parallel()
 	src := code(t, droneObservers)
 	fn := body(t, src, "void __fastcall DeathHook(")
-	ordered(t, "DeathHook", fn, "g_realDeath(cs, index);", "if (!Shutdown(", "if (!g_isServer) return;", "DroneKilled(index & kIndexMask);")
+	ordered(t, "DeathHook", fn, "g_realDeath(cs, index);", "if (!Shutdown(", "if (!g_isServer) return;",
+		"::nevr_combat_edge::QueueDroneKilled(index & kIndexMask);")
 }
 
 func TestAddTouchJoinsTheNewestGroupThroughTheRules(t *testing.T) {

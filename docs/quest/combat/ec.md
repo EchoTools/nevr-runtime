@@ -125,7 +125,7 @@ first. The platform library's slot may hold its own WriteLogV or libr15's (which
   compare-and-swap); it is put back when the server answers, and never cut while one of the three is selected. Reload and Unload of the
   equipment config hold the gate and bump a generation, so a rebuilt list starts again.
 - **The net tick**: the end of every recvfrom on the game's own socket, on the thread that received a datagram of the current server on it,
-  calls up to four callbacks (`ec::OnNetTick`): ecfx and powerboost hang there. A first-time 'K' goes to `ec::OnDroneKilled`'s handler (dronekill).
+  calls up to four callbacks (`ec::OnNetTick`): ecfx and powerboost hang there. A first-time 'K' goes to `ec::OnDroneKilled`'s handler (dronekill). A PC server of this tree sends no 'K': it announces a drone kill as `nevr_combat_drone_killed` on the game's broadcaster (`src/runtime/combat/combat_edge.h`), and the Quest has no broadcaster edge (ADR 0050), so on a PC server this handler is never called and the Quest client keeps showing a drone the server killed.
 - **ecfx**: once the wall library `libac4e9374a146d3a4.so` is loaded (looked for once a second by its own thread, quietly), its four entries
   `re33_ecent_ac4e93_17900` / `_17700` / `_17b00` / `_17b60` are resolved and re-checked by `dladdr` (name and exact start) before each call; on
   the net tick the queue is drained (one entry per ctx, the lowest kind first, each run as the drain reaches its slot and its slot freed after

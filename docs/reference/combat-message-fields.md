@@ -9,8 +9,8 @@ It is 1 to 4294967295: Cat's ring is zero-filled, so an id of 0 is never "first"
 | `item_use` | `item` | word | `veil`, `point`, `teleport`, `overcharge` | the carried types, `nevr_ec::Carried` ("VPTO") |
 | `item_use` | `id` | integer | 1 to 4294967295 | `WatchUses`, `FirstTime` |
 | `veil`, `point`, `teleport`, `overcharge` | `id` | integer | 1 to 4294967295; the id of the `item_use` it answers | `Handle`'s relay of a carried type |
-| `drone_killed` | `kill` | integer | 0 to 65535: the server's kill count, low 16 bits | `VeilNet_DroneKilled` (`g_kills << 16`) |
-| `drone_killed` | `drone` | integer | 0 to 65535: the drone's damageable index | `VeilNet_DroneKilled` (`index & 0xffff`), `ClientResult::drone` |
+| `drone_killed` | `kill` | integer | 0 to 65535: the server's kill count, low 16 bits | Cat's `VeilNet_DroneKilled` (`g_kills << 16`; not in this tree) |
+| `drone_killed` | `drone` | integer | 0 to 65535: the drone's damageable index | Cat's `VeilNet_DroneKilled` (`index & 0xffff`; not in this tree), `ClientResult::drone` |
 | `medigun_beam`, `medigun_state` | `slot` | integer | 0 to 15: the beam owner's heal-bubble slot | `SlotOfBubble` (16 slots), `g_local_slot` |
 | `medigun_beam`, `medigun_state` | `on` | flag | | `SendMedigun` (bit 16 of Cat's id) |
 | `medigun_beam`, `medigun_state` | `seq` | integer | 0 to 32767 | `SendMedigun` (`g_seq & 0x7fff`, bits 17 to 31) |
