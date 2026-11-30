@@ -1191,8 +1191,8 @@ test-native-unit: _vcpkg-quest-host go-tools
 # One native GTest binary, for a unit check that must not run the whole native set. It builds only the CMake target BIN
 # through the build gate, on the native preset test-native-unit uses, then runs that binary alone, with GTEST_FILTER when
 # FILTER is given, held to the test ceiling. It runs no other binary and no Wine. BIN is the target's name: the basename of
-# its line in build/linux-native-debug/native_unit_tests.list. Fail-close: a missing BIN, a configure or build failure,
-# or a failed or timed-out run exits nonzero.
+# its line in build/linux-native-debug/native_unit_tests.list.
+# Fail-close: a missing BIN, a configure or build failure, a run that executes no test, or a failed or timed-out run exits nonzero.
 test-native-one BIN FILTER="": _vcpkg-quest-host go-tools
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1205,9 +1205,14 @@ test-native-one BIN FILTER="": _vcpkg-quest-host go-tools
     [[ -n "$bin" ]] || { echo "test-native-one: FAIL — {{ BIN }} is not in $list" >&2; exit 1; }
     if [[ -n "{{ FILTER }}" ]]; then export GTEST_FILTER="{{ FILTER }}"; else unset GTEST_FILTER; fi
     code=0
-    timeout {{ test_ceiling_s }} "$bin" || code=$?
+    out=$(timeout {{ test_ceiling_s }} "$bin" 2>&1) || code=$?
+    printf '%s\n' "$out"
     echo "test-native-one: {{ BIN }} exit=$code"
     [[ $code -eq 0 ]] || exit 1
+    if grep -q 'Running 0 tests from 0 test suites' <<<"$out"; then
+        echo "test-native-one: FAIL — {{ BIN }} executed no test; a FILTER that matches none (or a binary with no tests) is not a pass" >&2
+        exit 1
+    fi
     echo "test-native-one: OK"
 
 # Run the C++ GTest suite under Wine (cross-compiled). Fail-close: exits nonzero if
