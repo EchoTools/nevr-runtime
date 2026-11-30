@@ -565,6 +565,9 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   const bool damage = binding_process_damage_pass::InstallProcessDamageServer(imageBase);
   binding_heal_server::SetMarkerInput(damage);
   const bool heal = binding_heal_server_install::InstallHealServer(imageBase);
+  // The damageable subsystem's other binding: its gate refuses while update_active_heal_bubble.cpp lists its entries, and the call is
+  // the seam's one entry point (it logs the refusal; it writes nothing until the gate passes).
+  binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,

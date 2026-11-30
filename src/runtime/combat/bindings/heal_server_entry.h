@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "combat/overcharge/heal_server_targets.h"
 
@@ -129,4 +130,22 @@ void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink
 // The component virtuals' adapter (the body's three calls reach the object's PC slots): on after the body's install gate has passed.
 void SetPcVirtuals(bool on);
 
+// The body's install gate and its data, for the cutover seam (heal_server_install.cpp): the pinned VA and prologue, the count of
+// kUnestablishedCallees entries still open, and the Rule 6 text of a refusal. Nothing here writes.
+enum class InstallGate : std::uint8_t { kPass, kPrologueMismatch, kUnestablished };
+std::uintptr_t UpdateActiveHealBubbleVa();
+std::size_t UpdateActiveHealBubblePrologueBytes();
+const std::uint8_t* UpdateActiveHealBubblePrologue();
+std::size_t UnestablishedCalleeCount();
+InstallGate CheckInstallGate(const std::uint8_t* live, std::size_t* firstDifference);
+std::string PrologueRefusalText(const std::uint8_t* live, std::size_t firstDifference);
+
 }  // namespace binding_update_active_heal_bubble
+
+namespace binding_update_active_heal_bubble_install {
+
+// The install seam: resolve the body at the image base + the pinned VA, read its 16 live bytes, ask the gate, and (when it passes)
+// attach the detour and turn the component-virtual adapter on. Returns false, with nothing written, while the gate refuses.
+bool InstallUpdateActiveHealBubble(std::uintptr_t imageBase);
+
+}  // namespace binding_update_active_heal_bubble_install

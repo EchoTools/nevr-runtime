@@ -30,6 +30,7 @@
 #include <type_traits>
 
 #include "combat/overcharge/cone_edge.h"
+#include "runtime/combat/bindings/heal_server_entry.h"
 
 namespace binding_update_active_heal_bubble {
 
@@ -84,6 +85,7 @@ std::uint64_t ConeNowMs() {
 // (ComponentOwner) and 0x1e8 (ComponentOwnerGUID) are the Quest numbering's (0x1e8 fire_bullet_local.cpp:5,108-109; 0x1f0 the body's own
 // class) eight bytes lower, and the install reads them on PC before this is called.
 void SetPcVirtuals(bool on) { g_pc_virtuals = on; }
+
 
 // The cutover's seam: the two message sends and this client's use (the heal entry's ClientUse), set before the body installs.
 void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink&),
@@ -418,6 +420,28 @@ inline std::string PrologueMismatchWarning(const std::uint8_t* live, std::size_t
 inline void UpdateActiveHealBubbleDetour(NRadEngine::NRadGame::CR15NetHealBubbleCS* self, NRadEngine::SCompactPoolHandle hhealbubble,
                                          float dt) {
   self->UpdateActiveHealBubble(hhealbubble, dt);
+}
+
+// The gate's data for the cutover seam (heal_server_entry.h). CheckInstall and PrologueMismatchWarning stay the one definition; these
+// only expose them to the install, which is compiled apart.
+std::uintptr_t UpdateActiveHealBubbleVa() { return static_cast<std::uintptr_t>(kUpdateActiveHealBubbleVa); }
+std::size_t UpdateActiveHealBubblePrologueBytes() { return kPrologueBytes; }
+const std::uint8_t* UpdateActiveHealBubblePrologue() { return kPrologue.data(); }
+std::size_t UnestablishedCalleeCount() { return kUnestablishedCalleeCount; }
+
+InstallGate CheckInstallGate(const std::uint8_t* live, std::size_t* firstDifference) {
+  const InstallCheck check = CheckInstall(live, kUnestablishedCalleeCount);
+  if (firstDifference != nullptr) *firstDifference = check.first_difference;
+  switch (check.result) {
+    case InstallResult::kInstall: return InstallGate::kPass;
+    case InstallResult::kPrologueMismatch: return InstallGate::kPrologueMismatch;
+    case InstallResult::kUnestablished: return InstallGate::kUnestablished;
+  }
+  return InstallGate::kUnestablished;
+}
+
+std::string PrologueRefusalText(const std::uint8_t* live, std::size_t firstDifference) {
+  return PrologueMismatchWarning(live, firstDifference);
 }
 
 }  // namespace binding_update_active_heal_bubble

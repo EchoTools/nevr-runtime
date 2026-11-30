@@ -141,3 +141,43 @@ bool InstallHealServer(std::uintptr_t imageBase) {
 }
 
 }  // namespace binding_heal_server_install
+
+// The damageable subsystem's other binding, UpdateActiveHealBubble (update_active_heal_bubble.cpp): the gate first, then the detour.
+// This is the cutover seam the binding's file names: the binding holds no Windows header, so the image base, the live bytes and the
+// attach live here. Inert until the cutover calls it; it refuses while the gate lists an entry and writes nothing.
+namespace binding_update_active_heal_bubble_install {
+
+bool InstallUpdateActiveHealBubble(std::uintptr_t imageBase) {
+  const std::uintptr_t va = binding_update_active_heal_bubble::UpdateActiveHealBubbleVa();
+  void* const at = nevr::ResolveVA_Checked(imageBase, va);
+  if (at == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] hook failed name=CR15NetHealBubbleCS::UpdateActiveHealBubble va=unresolved pin_va=0x%llX check=prologue (the "
+        "stock update runs; the combat core's radius test stays the byte patch)",
+        static_cast<unsigned long long>(va));
+    return false;
+  }
+  const std::size_t bytes = binding_update_active_heal_bubble::UpdateActiveHealBubblePrologueBytes();
+  const std::uint8_t* const live = static_cast<const std::uint8_t*>(at);
+  std::size_t firstDifference = bytes;
+  const binding_update_active_heal_bubble::InstallGate gate =
+      binding_update_active_heal_bubble::CheckInstallGate(live, &firstDifference);
+  if (gate == binding_update_active_heal_bubble::InstallGate::kPrologueMismatch) {
+    const std::string text = binding_update_active_heal_bubble::PrologueRefusalText(live, firstDifference);
+    Log(EchoVR::LogLevel::Warning, "%s", text.c_str());
+    return false;
+  }
+  if (gate == binding_update_active_heal_bubble::InstallGate::kUnestablished) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.PATCH] the heal bubble body's install gate refuses: %zu unestablished entries remain (the stock update runs; the cone's "
+        "byte patch stays)",
+        binding_update_active_heal_bubble::UnestablishedCalleeCount());
+    return false;
+  }
+  // kPass needs the detour's attach, which the adapters' commit adds: until then the gate's 11 entries keep this unreachable.
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.PATCH] the heal bubble body's gate passed but the detour attach is not written yet (the stock update runs)");
+  return false;
+}
+
+}  // namespace binding_update_active_heal_bubble_install
