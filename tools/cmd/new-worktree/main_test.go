@@ -359,7 +359,7 @@ func TestEveryFlagADocumentedUsageNamesIsDefinedByThisBuild(t *testing.T) {
 	}
 	root := filepath.Join("..", "..", "..")
 	named := 0
-	for _, doc := range []string{"AGENTS.md", "RELEASING.md", "justfile"} {
+	for _, doc := range []string{"AGENTS.md", "docs/standards/branches.md", "RELEASING.md", "justfile"} {
 		data, err := os.ReadFile(filepath.Join(root, doc))
 		if err != nil {
 			t.Fatal(err)

@@ -133,17 +133,17 @@ class ReleaseAssetsTest(unittest.TestCase):
         text = (REPO / "RELEASING.md").read_text()
         for name in listed("X.Y.Z"):
             self.assertIn(f"`{name}`", text, f"RELEASING.md does not list {name}")
-        agents = (REPO / "AGENTS.md").read_text()
+        agents = (REPO / "docs" / "standards" / "builds.md").read_text()
         self.assertIn("Every release follows RELEASING.md:", agents)
 
     def test_releasing_md_carries_the_preflight_the_tag_and_the_one_step_publish_and_agents_md_points_at_it(self):
         # RELEASING.md is the one home of the steps: the preflight, the annotated tag created by the publish, and one
-        # `gh release create` that makes the tag, the release and its assets. AGENTS.md names the recipe and points at it.
+        # `gh release create` that makes the tag, the release and its assets. docs/standards/builds.md (imported by AGENTS.md) names the recipe and points at it.
         releasing = (REPO / "RELEASING.md").read_text()
         for step in ("just release-preflight", 'git tag -a vX.Y.Z -m "X.Y.Z"',
                      "gh release create vX.Y.Z --prerelease <staged files…>"):
             self.assertIn(step, releasing)
-        agents = (REPO / "AGENTS.md").read_text()
+        agents = (REPO / "docs" / "standards" / "builds.md").read_text()
         self.assertIn("just release-preflight", agents)
         self.assertIn("Every release follows RELEASING.md:", agents)
 
@@ -186,8 +186,8 @@ class ReleaseAssetsTest(unittest.TestCase):
 
     def test_agents_md_marks_the_draft_the_build_still_attaches_to_as_known_wrong(self):
         # KNOWN-WRONG #1865: build.yml still attaches the signed files to a draft; RELEASING.md (the one home of the
-        # steps) says a release is never left a draft. AGENTS.md says so at the site, and this test goes with #1865.
-        text = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+        # steps) says a release is never left a draft. docs/standards/builds.md says so at the site, and this test goes with #1865.
+        text = (REPO / "docs" / "standards" / "builds.md").read_text(encoding="utf-8")
         self.assertIn("KNOWN-WRONG #1865", text)
         self.assertIn("draft", text)
         self.assertIn("never left as a draft", " ".join((REPO / "RELEASING.md").read_text().split()))
