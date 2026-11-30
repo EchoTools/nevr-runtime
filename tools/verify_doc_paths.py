@@ -115,10 +115,10 @@ BARE_ALLOWED = {
 # runs on. It excuses that citation in that document only: another document that names the same path or filename
 # is still checked. That is why these rows are not in ALLOWED_ABSENT or BARE_ALLOWED, which excuse every document.
 #
-# The rows are the Quest combat documents. They are out of scope for this release and are not edited in it. Each
-# citation below was absent from at least one tree the check ran on. On the release tree they all resolve, so a row
-# changes no result there; it excuses the citation where the file is absent. A row leaves the table when its document
-# is edited: its citations are then checked like any other.
+# The rows are the Quest combat documents. They are out of scope for this release and are not edited in it. A row excuses one
+# citation of one of them when the file it names is absent from the checkout. On the release tree as it stands, every file
+# these rows name is present, so they change no result there; no check keeps that true. A row leaves the table when its
+# document is edited: its citations are then checked like any other.
 ALLOWED_ABSENT_IN_DOCUMENT = {
     "docs/quest/combat/ceasefire_filter.md": {
         "src/combat/match_control/ceasefire_filter_rules.h",
