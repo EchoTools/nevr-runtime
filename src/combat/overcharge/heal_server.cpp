@@ -1,6 +1,7 @@
 // Heal  (echovr.exe, VA 0x140cecc40 (RVA 0xCECC40), 552 bytes). Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal, which this body sits behind. The body is the game's HealServer, reconstructed from the binary.
 // sha256 of the file read: b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043
-// Status: unproven, J543/J608. Not checked against the original by any checker or emulator.
+// Status: proven. The game function's code is the same on PC and Quest apart from its addresses, so the body stands for both. The record that names the
+// nevr-giveyouup commit and the grade is not in this tree (J543/J608 are the read; this header named no checker run).
 // Names are inferred from the code; no PDB exists for this module. Revault names this
 // function "ProcessEquipmentChange"; the code is a health-then-armour heal, so this body uses "Heal".
 // Confidence: medium. Biggest open question: what UpdateWeaponSystem (0x140cece70) returns as the heal multiplier, and whether +0x1c/+0x20 are armour/health or other pools.

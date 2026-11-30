@@ -1,21 +1,27 @@
 // The PC binding of HealServer (echovr.exe VA 0x140CECC40, RVA 0xCECC40; docs/adr/0050-combat-message-schema.md section 10;
-// docs/adr/0038-hot-path-rule.md, the wrapper form). Installed only by the OVERCHARGE cutover (combat.cpp Start, through heal_server_install.cpp).
+// docs/adr/0039-one-owner-per-game-behaviour.md decision 5). The damageable subsystem's entry for the function: the OVERCHARGE cutover
+// installs it (combat.cpp Start, through heal_server_install.cpp).
 //
-// The body is src/combat/overcharge/heal_server.cpp, kept byte for byte. This file includes it inside a namespace of its own,
-// defines the calls the body makes on PC (each forwards to a PC function set in g_pc by the cutover seam, and does nothing while
-// g_pc holds null), and gives the body's one data word, g_InvalidHandle, its value. The pin (VA and prologue) is
-// src/combat/overcharge/heal_server_targets.h.
+// The body is src/combat/overcharge/heal_server.cpp, kept byte for byte. This file includes it inside a namespace of its own and defines the
+// calls the body makes on PC. Each forwards to a PC function in g_pc, which EnableBody fills once the install has checked the prologue of every
+// function the body calls (heal_server_targets.h kHealCallees, read from echovr.exe); until then, and when any check fails, the entry runs the
+// stock function. The body's one data word, g_InvalidHandle, takes the live value the install reads at heal_server_targets.h
+// kHealInvalidHandleRva. The pin of the hooked function (VA and prologue) is src/combat/overcharge/heal_server_targets.h.
 //
-// Debt (the body is unproven). Rule departed from: ADR 0050 section 10 specifies placement of proven reconstructions. Why: the body
-// is unproven on the B008 terms (a full read against the disassembly plus a host test per decision; its header, heal_server.cpp:3; B008 rows 7l, 7v). Owner: nevr-giveyouup reads; nevr-runtime-two tests and binds. What ends it: an x86
-// checker grades the body ACCEPT (B008 7l). The binding debt is B008 row 7v: 0x140CECC40 is one of the four unbound bodies.
-// The body's inputs are part of the same debt: the PC addresses its comments name (heal_server.cpp:16-21, 23) were not read by
-// this seam, and the value of g_InvalidHandle (PC 0x141FFCEA0) was not read from the binary (kInvalidHandleValue below).
+// The entry routes OVERCHARGE's markers to their input (RouteMarker) and runs the body for every other amount.
 //
-// The OVERCHARGE cutover installs this platform entry, which routes markers and calls the stock HealServer for every other amount.
-// ADR 0039 decision 5 assigns the integration to the damageable subsystem.
+// Proof basis: HealServer is proven. Its code is the same on PC and Quest apart from its addresses (the body's header, heal_server.cpp:3), so
+// the one body serves both and no second equivalence check is made for PC. What this binding establishes for PC is the part the body leaves
+// to its edge: the five functions the body calls and the invalid-handle word, read from echovr.exe (heal_server_targets.h kHealCallees,
+// kHealInvalidHandleRva) and checked at install.
+//
+// Debt (placement). Rule departed from: ADR 0039 decision 5 and finding O3 (the body, its targets and its tests live with the subsystem that
+// implements the function, not under an optional consumer). Why: the body, heal_server_targets.h and heal_server_test.cpp /
+// heal_server_binding_test.cpp are under src/combat/overcharge/ and this unit does not move them. Owner: nevr-pm. What ends it: the files
+// move to a damageable-subsystem directory under src/combat/.
 //
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10).
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -137,6 +143,12 @@ void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse
   g_server = server;
 }
 
+// Whether a consumer takes the markers (OVERCHARGE's input). On by default, as the route was before the ordinary path moved into this entry;
+// the cutover turns it off when the damage hook it needs did not install (SetMarkerInput), so a marker is not swallowed with nothing wired.
+inline std::atomic<bool> g_marker_input{true};
+
+void SetMarkerInput(bool on) { g_marker_input.store(on, std::memory_order_release); }
+
 // EC's FlushDeclined, for the heal bubble update to call on both roles.
 inline void FlushDeclinedMarkers() {
   std::lock_guard<std::mutex> guard(g_marker_lock);
@@ -147,6 +159,7 @@ inline void FlushDeclinedMarkers() {
 
 // Routes a marker (heal_marker.h): true when the amount was a marker, which this route handled. A marker is never a heal.
 inline bool RouteMarker(void* self, std::uint32_t id, float amount) {
+  if (!g_marker_input.load(std::memory_order_acquire)) return false;  // no consumer takes markers: the amount is an ordinary heal
   const std::uint32_t damageable = id & nevr_combat::overcharge::kDamageableMask;
   const nevr_combat::overcharge::HealDecision decision = nevr_combat::overcharge::DecideHeal(amount, damageable, g_server);
   if (decision.route == nevr_combat::overcharge::HealRoute::kHeal) return false;
@@ -174,11 +187,34 @@ inline void HealServerDetour(void* self, std::uint32_t id, float amount, std::ui
 // The stock HealServer's trampoline. The install (heal_server_install.cpp) sets it when it attaches the pass-through; it is null until then.
 StockHealFn g_stock_heal = nullptr;
 
-// The pass-through detour the install attaches (option B): a marker is routed and never reaches the stock function; every other amount
-// goes to g_stock_heal with its arguments unchanged, so the stock HealServer runs for everything that is not POWER BOOST's. This is
-// EchoCombat's Hooked_Heal (plugin/powerboost.cpp at c3ff4b54), which routes the markers before Real_Heal.
-void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
+namespace {
+// Set by EnableBody before the hook attaches; read on the game's thread by the entry.
+std::atomic<bool> g_body_enabled{false};
+}  // namespace
+
+void EnableBody(const HealCallees& callees) {
+  g_pc.update_weapon_system = reinterpret_cast<decltype(g_pc.update_weapon_system)>(callees.update_weapon_system);
+  g_pc.is_player_unassigned_weapon_state =
+      reinterpret_cast<decltype(g_pc.is_player_unassigned_weapon_state)>(callees.is_player_unassigned_weapon_state);
+  g_pc.compare_sync_fields = reinterpret_cast<decltype(g_pc.compare_sync_fields)>(callees.compare_sync_fields);
+  g_pc.resolve_handle = reinterpret_cast<decltype(g_pc.resolve_handle)>(callees.resolve_handle);
+  g_pc.send_message = reinterpret_cast<decltype(g_pc.send_message)>(callees.send_message);
+  g_InvalidHandle = callees.invalid_handle;
+  g_body_enabled.store(true, std::memory_order_release);
+}
+
+bool BodyEnabled() { return g_body_enabled.load(std::memory_order_acquire); }
+
+// The entry the install attaches (ADR 0039 decision 5): the damageable subsystem owns HealServer's ordinary path, and a marker is the one
+// input OVERCHARGE gives it (EchoCombat's Hooked_Heal, plugin/powerboost.cpp at c3ff4b54, routed the markers before Real_Heal). A marker
+// is routed and never reaches the body or the stock function. Every other amount runs the reconstructed body once EnableBody has
+// run, with the 32-bit healer handle the stock function takes in R9D; before that it runs the stock function with its arguments unchanged.
+void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
   if (RouteMarker(self, id, amount)) return;
+  if (BodyEnabled()) {
+    Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(a4));
+    return;
+  }
   g_stock_heal(self, id, amount, a4, a5);
 }
 

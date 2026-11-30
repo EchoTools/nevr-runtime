@@ -1,7 +1,7 @@
 #pragma once
-// The entry points of the HealServer binding that the install (heal_server_install.cpp) attaches: a pass-through, so that the stock
-// HealServer runs for every heal except POWER BOOST's own markers, so stock healing keeps running for every player. This header includes no Windows
-// header, so the binding, its native tests and the install can all see it.
+// The entry points of the HealServer binding that the install (heal_server_install.cpp) attaches: the damageable subsystem's entry, which
+// routes OVERCHARGE's markers to their input and runs the reconstructed body for every other amount (the stock function while the body is
+// not enabled). This header includes no Windows header, so the binding, its native tests and the install can all see it.
 //
 // Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal, which routes the markers
 // before Real_Heal and calls Real_Heal for every other amount.
@@ -26,8 +26,31 @@ extern StockHealFn g_stock_heal;
 // Call it before InstallPassThrough attaches the hook; the route reads these under its marker lock.
 void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server);
 
-// The pass-through detour: a marker is routed and never reaches g_stock_heal; every other amount goes to g_stock_heal unchanged.
-void HealServerPassThroughEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5);
+// Turns the marker input on or off (on by default). Off, a marker is an ordinary heal amount and the entry does not route it. The cutover
+// turns it off when OVERCHARGE's damage hook did not install, so no marker is swallowed while nothing is wired to take it.
+void SetMarkerInput(bool on);
+
+// The PC addresses the reconstructed body calls, and the value of its one data word. The install fills it from the live image after it
+// has checked each callee's prologue (heal_server_install.cpp), then calls EnableBody.
+struct HealCallees {
+  void* update_weapon_system;
+  void* is_player_unassigned_weapon_state;
+  void* compare_sync_fields;
+  void* resolve_handle;
+  void* send_message;
+  std::uint32_t invalid_handle;
+};
+
+// Turns the reconstructed body on for ordinary heals: from now on every amount that is not a marker runs the body (heal_server.cpp Heal)
+// and not the stock function. Call it before the hook attaches. Until it is called the entry runs the stock function (the trampoline).
+void EnableBody(const HealCallees& callees);
+
+// True once EnableBody has been called.
+bool BodyEnabled();
+
+// The subsystem's entry for HealServer (ADR 0039 decision 5): a marker is routed to its input and never reaches the body or the stock
+// function; every other amount runs the reconstructed body when it is enabled, else g_stock_heal with its arguments unchanged.
+void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5);
 
 // The prologue check the install makes before it writes: true when the live bytes at the target are the pinned ones.
 inline bool PrologueMatches(const std::uint8_t* live) {

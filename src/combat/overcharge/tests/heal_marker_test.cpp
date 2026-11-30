@@ -537,7 +537,7 @@ TEST(HealPassThroughInstall, AnUnresolvedTargetRefusesWithNothingAttached) {
 
 TEST(HealPassThrough, APlainAmountGoesToTheStockFunctionWithItsArgumentsUnchanged) {
   Reset();
-  bh::HealServerPassThroughEntry(&g_selfObject, kIndexWithHighBits, kHealAmount, kHealerArg, kStackArg);
+  bh::HealServerEntry(&g_selfObject, kIndexWithHighBits, kHealAmount, kHealerArg, kStackArg);
   EXPECT_EQ(g_stockRec.calls, 1);
   EXPECT_EQ(g_stockRec.self, static_cast<void*>(&g_selfObject));
   EXPECT_EQ(g_stockRec.index, kIndexWithHighBits);
@@ -550,13 +550,13 @@ TEST(HealPassThrough, APlainAmountGoesToTheStockFunctionWithItsArgumentsUnchange
 
 TEST(HealPassThrough, AMarkerNeverReachesTheStockFunction) {
   Reset();
-  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kUseAmount, kHealerArg, kStackArg);
+  bh::HealServerEntry(&g_selfObject, kDamageable, kUseAmount, kHealerArg, kStackArg);
   EXPECT_EQ(g_stockRec.calls, 0);
   EXPECT_EQ(g_rec.sendUseCalls, 1);
-  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kLinkAmount, kHealerArg, kStackArg);
-  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kUnlinkAmount, kHealerArg, kStackArg);
+  bh::HealServerEntry(&g_selfObject, kDamageable, kLinkAmount, kHealerArg, kStackArg);
+  bh::HealServerEntry(&g_selfObject, kDamageable, kUnlinkAmount, kHealerArg, kStackArg);
   EXPECT_EQ(g_stockRec.calls, 0);
-  bh::HealServerPassThroughEntry(&g_selfObject, kDamageable, kDeclinedUse, kHealerArg, kStackArg);
+  bh::HealServerEntry(&g_selfObject, kDamageable, kDeclinedUse, kHealerArg, kStackArg);
   EXPECT_EQ(g_stockRec.calls, 0);
   EXPECT_EQ(g_rec.declinedCalls, 1);
 }

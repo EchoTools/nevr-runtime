@@ -1,6 +1,6 @@
-// The install of HealServer's pass-through (option B: stock healing keeps running for every heal except POWER BOOST's own markers). It checks
-// the pinned prologue at the checked game
-// address (nevr::ResolveVA_Checked, nevr::ValidatePrologue), then attaches binding_heal_server::HealServerPassThroughEntry through the one
+// The install of the damageable subsystem's HealServer entry: markers go to their input and every other heal runs the reconstructed body, or
+// the stock function when a callee check failed. It first checks and resolves the functions the body calls, then checks the pinned prologue at the checked game
+// address (nevr::ResolveVA_Checked, nevr::ValidatePrologue), then attaches binding_heal_server::HealServerEntry through the one
 // hook manager (PatchDetour: HookGuard records the target, and a failed attach is a Warning there). The order is
 // binding_heal_server::InstallPassThrough's. This is the one file of the HealServer binding that includes a Windows header (through the
 // hook manager); the binding and its body stay free of it. Inert until the cutover calls InstallHealServer.
@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -62,11 +63,63 @@ void ReportRefusal(void* at) {
       actual.c_str(), firstDifference.c_str());
 }
 
+// Rule 6 line for a callee whose address did not resolve or whose bytes are not the pinned ones: the name, the pinned VA, the expected
+// and the actual prologue.
+void ReportCalleeRefusal(const nevr_combat_overcharge::HealCalleePin& pin, void* at) {
+  const std::string expected = Hex(pin.prologue.data(), pin.prologue.size());
+  const std::string actual = at != nullptr ? Hex(static_cast<const std::uint8_t*>(at), pin.prologue.size()) : std::string("unresolved");
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.PATCH] hook failed name=\"HealServer callee %s\" va=%p pin_va=0x%llX expected=%s actual=%s check=prologue (the reconstructed "
+      "HealServer body is not enabled; ordinary heals run the stock HealServer)",
+      pin.name, at, static_cast<unsigned long long>(nevr_combat_overcharge::kHealServerImageBase + pin.rva), expected.c_str(),
+      actual.c_str());
+}
+
+// Resolves the five functions the body calls and reads its data word. Every callee's pinned prologue is compared before its address is
+// kept; one that does not match leaves the body off (the stock function keeps running ordinary heals) and is named at Warning.
+bool EnableReconstructedBody(std::uintptr_t imageBase) {
+  void* resolved[nevr_combat_overcharge::kHealCalleeCount] = {};
+  bool ok = true;
+  for (std::size_t i = 0; i < nevr_combat_overcharge::kHealCalleeCount; ++i) {
+    const nevr_combat_overcharge::HealCalleePin& pin = nevr_combat_overcharge::kHealCallees[i];
+    void* at = nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kHealServerImageBase + pin.rva);
+    if (at == nullptr || !nevr::ValidatePrologue(at, pin.prologue.data(), pin.prologue.size())) {
+      ReportCalleeRefusal(pin, at);
+      ok = false;
+      continue;
+    }
+    resolved[i] = at;
+  }
+  const std::uint64_t wordVa = nevr_combat_overcharge::kHealServerImageBase + nevr_combat_overcharge::kHealInvalidHandleRva;
+  const void* const word = nevr::ResolveVA_Checked(imageBase, wordVa);
+  if (word == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] heal body not enabled reason=invalid_handle_word_unresolved va=0x%llX (ordinary heals run the stock HealServer)",
+        static_cast<unsigned long long>(wordVa));
+    return false;
+  }
+  if (!ok) return false;
+  binding_heal_server::HealCallees callees{};
+  callees.update_weapon_system = resolved[0];
+  callees.is_player_unassigned_weapon_state = resolved[1];
+  callees.compare_sync_fields = resolved[2];
+  callees.resolve_handle = resolved[3];
+  callees.send_message = resolved[4];
+  std::memcpy(&callees.invalid_handle, word, sizeof callees.invalid_handle);
+  binding_heal_server::EnableBody(callees);
+  Log(EchoVR::LogLevel::Debug,
+      "[NEVR.COMBAT] heal body callees resolved invalid_handle=0x%08x callees=%zu (the entry runs the body once it attaches)",
+      static_cast<unsigned>(callees.invalid_handle), nevr_combat_overcharge::kHealCalleeCount);
+  return true;
+}
+
 }  // namespace
 
 bool InstallHealServer(std::uintptr_t imageBase) {
   std::lock_guard<std::mutex> guard(g_installLock);
   if (g_installed) return true;  // one attach per process: a second call is not a mismatch, and nothing is written again
+  // The body is enabled before the hook attaches, so the first heal the detour sees already runs it; a refusal leaves the stock path.
+  EnableReconstructedBody(imageBase);
   const bool ok = binding_heal_server::InstallPassThrough(
       [imageBase]() -> void* { return nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kHealServerVa); },
       [](void* at) -> bool {
@@ -74,14 +127,15 @@ bool InstallHealServer(std::uintptr_t imageBase) {
                                       nevr_combat_overcharge::kHealServerPrologueBytes);
       },
       [](binding_heal_server::StockHealFn* slot, const char* name) -> bool {
-        return PatchDetour(slot, reinterpret_cast<PVOID>(&binding_heal_server::HealServerPassThroughEntry), name) != FALSE;
+        return PatchDetour(slot, reinterpret_cast<PVOID>(&binding_heal_server::HealServerEntry), name) != FALSE;
       },
       [](void* at) { ReportRefusal(at); });
   if (ok) {
     g_installed = true;
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] heal pass-through installed va=0x%llX (markers are routed; every other heal runs the stock HealServer)",
-        static_cast<unsigned long long>(nevr_combat_overcharge::kHealServerVa));
+        "[NEVR.COMBAT] heal entry installed va=0x%llX body=%s (markers are routed first; every other heal runs the %s HealServer)",
+        static_cast<unsigned long long>(nevr_combat_overcharge::kHealServerVa), binding_heal_server::BodyEnabled() ? "on" : "off",
+        binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
   }
   return ok;
 }

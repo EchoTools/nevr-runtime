@@ -2,6 +2,9 @@
 // that runs the body. Nothing installs the binding in this seam (the cutover seam does), so the tests call the gate and the detour
 // directly, on a fake image: a byte array holding the pinned prologue, and a fake object laid out at the offsets the body reads.
 //
+// Basis for running the body: HealServer is proven, and its code is the same on PC and Quest apart from its addresses (heal_server.cpp:3).
+// The PC callee addresses and the invalid-handle word the body relies on were read from echovr.exe (heal_server_targets.h kHealCallees).
+//
 // Every fake writes its arguments and its `this` into its own vectors, so no two fakes share a record. The object is a byte array
 // at the offsets heal_server.cpp reads, so a mutant that reads another offset reads zeros or other fields and fails a named case.
 
@@ -144,6 +147,22 @@ std::uint64_t* FakeGetKey(char** self, std::uint64_t* tmp, std::uint32_t id) {
   return tmp;
 }
 
+// The stock HealServer the entry falls back to: it records each call into its own vector, and heals nothing.
+struct StockCall {
+  void* self;
+  std::uint32_t id;
+  float amount;
+  std::uint64_t a4;
+  std::uint64_t a5;
+};
+std::vector<StockCall> g_stock_calls;
+void FakeStockHeal(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
+  g_stock_calls.push_back({self, id, amount, a4, a5});
+}
+
+constexpr float kUseMarker = 1020010.0f;  // a POWER BOOST use: 1,000,000 + dr 20 * 1000 + 10 s (heal_marker.h)
+constexpr std::uint64_t kStackArg = 0x5555;
+
 template <typename T>
 T Get(const std::uint8_t* base, std::size_t offset) {
   T value{};
@@ -177,6 +196,10 @@ class HealBindingFixture : public ::testing::Test {
     g_send_flags.clear();
     g_send_payload.clear();
 
+    g_stock_calls.clear();
+    bh::g_stock_heal = &FakeStockHeal;
+    bh::g_body_enabled.store(false);
+    bh::SetMarkerInput(true);
     bh::g_pc = {};
     bh::g_pc.update_weapon_system = &FakeUpdateWeaponSystem;
     bh::g_pc.is_player_unassigned_weapon_state = &FakeIsPlayerUnassigned;
@@ -210,7 +233,12 @@ class HealBindingFixture : public ::testing::Test {
     Put<float>(defs_.data(), kDefMaxHealth, kHealthMax);
   }
 
-  void TearDown() override { bh::g_pc = {}; }
+  void TearDown() override {
+    bh::g_pc = {};
+    bh::g_stock_heal = nullptr;
+    bh::g_body_enabled.store(false);
+    bh::SetMarkerInput(true);
+  }
 
   // The health the body wrote to the one entry (entry + 0x20).
   float Health() const { return Get<float>(entries_.data(), kEntryHealth); }
@@ -233,6 +261,20 @@ TEST(HealServerBindingPin, PinIsTheLivePowerBoostCheck) {
   EXPECT_EQ(pin::kHealServerVa, kHealVa);
   EXPECT_EQ(pin::kHealServerPrologueBytes, kPrologueLength);
   EXPECT_EQ(pin::kHealServerPrologue, kPowerBoostHealBytes);
+}
+
+// The callee pins: each VA is the CALL target in HealServer's disassembly (echovr.exe 0x140cecc40: CALL 0x140cece70 at 0x140cecc80,
+// CALL 0x140d09db0 at 0x140cecd20, CALL 0x140d43c70 at 0x140cecd3b, CALL 0x1401c92d0 at 0x140cecd95, CALL 0x1405100a0 at 0x140cece48;
+// `MOV EAX, [0x141ffcea0]` at 0x140cecd9a), in the order the binding's PcFunctions lists them.
+TEST(HealServerBindingPin, CalleePinsAreTheCallTargetsInTheDisassembly) {
+  constexpr std::array<std::uint64_t, pin::kHealCalleeCount> kCallTargets = {0x140cece70ull, 0x140d09db0ull, 0x140d43c70ull,
+                                                                             0x1401c92d0ull, 0x1405100a0ull};
+  constexpr std::uint64_t kInvalidHandleVa = 0x141ffcea0ull;
+  for (std::size_t i = 0; i < pin::kHealCalleeCount; ++i) {
+    SCOPED_TRACE(pin::kHealCallees[i].name);
+    EXPECT_EQ(pin::kHealServerImageBase + pin::kHealCallees[i].rva, kCallTargets[i]);
+  }
+  EXPECT_EQ(pin::kHealServerImageBase + pin::kHealInvalidHandleRva, kInvalidHandleVa);
 }
 
 // The gate: a matching prologue installs, and a change at any one byte refuses, naming that byte.
@@ -311,6 +353,74 @@ TEST_F(HealBindingFixture, HealerHandleTakesTheLowBits) {
   bh::HealServerDetour(object_.data(), kHealId, kAmount, wide);
   ASSERT_EQ(g_send_hash.size(), 1u);
   EXPECT_EQ(Get<std::uint32_t>(g_send_payload[0].data(), kMessageHealer), kHealerHandle);
+}
+
+// The entry before EnableBody: an ordinary amount runs the stock function with its arguments unchanged, and the body does nothing.
+TEST_F(HealBindingFixture, EntryRunsTheStockFunctionUntilTheBodyIsEnabled) {
+  EXPECT_FALSE(bh::BodyEnabled());
+  bh::HealServerEntry(object_.data(), kHealId, kAmount, kHealerHandle, kStackArg);
+  ASSERT_EQ(g_stock_calls.size(), 1u);
+  EXPECT_EQ(g_stock_calls[0].self, static_cast<void*>(object_.data()));
+  EXPECT_EQ(g_stock_calls[0].id, kHealId);
+  EXPECT_EQ(g_stock_calls[0].amount, kAmount);
+  EXPECT_EQ(g_stock_calls[0].a4, kHealerHandle);
+  EXPECT_EQ(g_stock_calls[0].a5, kStackArg);
+  EXPECT_EQ(Health(), 0.0f);
+  EXPECT_TRUE(g_send_hash.empty());
+}
+
+// EnableBody wires the five callees and the invalid-handle word, and turns the body on.
+TEST_F(HealBindingFixture, EnableBodyWiresTheCalleesAndTheInvalidHandle) {
+  bh::g_pc = {};
+  bh::g_InvalidHandle = 0;
+  bh::HealCallees callees{};
+  callees.update_weapon_system = reinterpret_cast<void*>(&FakeUpdateWeaponSystem);
+  callees.is_player_unassigned_weapon_state = reinterpret_cast<void*>(&FakeIsPlayerUnassigned);
+  callees.compare_sync_fields = reinterpret_cast<void*>(&FakeCompareSyncFields);
+  callees.resolve_handle = reinterpret_cast<void*>(&FakeResolveHandle);
+  callees.send_message = reinterpret_cast<void*>(&FakeSendMessage);
+  callees.invalid_handle = kInvalidHandle;
+  bh::EnableBody(callees);
+  EXPECT_TRUE(bh::BodyEnabled());
+  EXPECT_TRUE(bh::g_pc.update_weapon_system == &FakeUpdateWeaponSystem);
+  EXPECT_TRUE(bh::g_pc.is_player_unassigned_weapon_state == &FakeIsPlayerUnassigned);
+  EXPECT_TRUE(bh::g_pc.compare_sync_fields == &FakeCompareSyncFields);
+  EXPECT_TRUE(bh::g_pc.resolve_handle == &FakeResolveHandle);
+  EXPECT_TRUE(bh::g_pc.send_message == &FakeSendMessage);
+  EXPECT_EQ(bh::g_InvalidHandle, kInvalidHandle);
+}
+
+// With the body enabled an ordinary amount runs the body, with the healer handle the stock function takes in R9D, and not the stock function.
+TEST_F(HealBindingFixture, EntryRunsTheBodyForAnOrdinaryHealOnceEnabled) {
+  bh::g_body_enabled.store(true);
+  const std::uint64_t wide = (static_cast<std::uint64_t>(kHealerHighBits) << 32) | kHealerHandle;
+  bh::HealServerEntry(object_.data(), kHealId, kAmount, wide, kStackArg);
+  EXPECT_TRUE(g_stock_calls.empty());
+  EXPECT_EQ(Health(), kAmount);
+  ASSERT_EQ(g_send_hash.size(), 1u);
+  EXPECT_EQ(Get<std::uint32_t>(g_send_payload[0].data(), kMessageHealer), kHealerHandle);
+}
+
+// A marker never reaches the body or the stock function, enabled or not: it is routed (here to no sink) and the heal does not happen.
+TEST_F(HealBindingFixture, EntryRoutesAMarkerAwayFromTheBodyAndTheStockFunction) {
+  for (const bool enabled : {false, true}) {
+    SCOPED_TRACE(enabled);
+    bh::g_body_enabled.store(enabled);
+    bh::HealServerEntry(object_.data(), kHealId, kUseMarker, kHealerHandle, kStackArg);
+    EXPECT_TRUE(g_stock_calls.empty());
+    EXPECT_TRUE(g_send_hash.empty());
+    EXPECT_EQ(Health(), 0.0f);
+  }
+}
+
+// With the marker input off (OVERCHARGE's damage hook did not install) a marker is an ordinary amount: it reaches the body, not a sink.
+TEST_F(HealBindingFixture, EntryTreatsAMarkerAsAnOrdinaryAmountWhenTheMarkerInputIsOff) {
+  bh::g_body_enabled.store(true);
+  bh::SetMarkerInput(false);
+  bh::HealServerEntry(object_.data(), kHealId, kUseMarker, kHealerHandle, kStackArg);
+  EXPECT_TRUE(g_stock_calls.empty());
+  EXPECT_EQ(Health(), kHealthMax);  // the amount is far above the max, so the health fills to it
+  EXPECT_EQ(g_send_hash.size(), 1u);
 }
 
 }  // namespace

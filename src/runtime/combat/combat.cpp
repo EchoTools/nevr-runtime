@@ -389,11 +389,14 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
     shooterLookup = binding_process_damage_pass::InstallShooterLookup(imageBase);
     apply = binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
   }
-  // The heal hook attaches only with the damage hook: a refused damage install leaves no marker route behind, so no marker is swallowed
-  // while OVERCHARGE is off. A refused heal install after a good damage install leaves the damage hook, which runs the stock function (no
-  // rules are wired, since g_wanted is false).
+  // The heal entry is the damageable subsystem's (ADR 0039 decision 5): it installs whenever a consumer is enabled, whether or not the damage
+  // hook installed, because its ordinary path (the reconstructed HealServer body) does not depend on OVERCHARGE's damage rules. OVERCHARGE
+  // supplies the marker input through SetMarkerRoute above. A refused damage install leaves OVERCHARGE unwired (g_wanted is false) and turns
+  // the marker input off (SetMarkerInput below), so the entry runs only the ordinary path. A refused heal install after a good damage install
+  // leaves the damage hook, which runs the stock function (no rules are wired, since g_wanted is false).
   const bool damage = binding_process_damage_pass::InstallProcessDamageServer(imageBase);
-  const bool heal = damage && binding_heal_server_install::InstallHealServer(imageBase);
+  binding_heal_server::SetMarkerInput(damage);
+  const bool heal = binding_heal_server_install::InstallHealServer(imageBase);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,
@@ -401,8 +404,9 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
         OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(apply), OnOff(shooterLookup));
   } else {
     Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s (the stock functions run; the OVERCHARGE rules are not wired)",
-        OnOff(isServer), OnOff(heal), OnOff(damage));
+        "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
+        "stock function and ordinary heals run the %s function)",
+        OnOff(isServer), OnOff(heal), OnOff(damage), heal && binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
   }
   return g_wanted;
 }

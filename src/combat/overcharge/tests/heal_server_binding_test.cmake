@@ -8,3 +8,6 @@ target_include_directories(test_heal_server_binding PRIVATE "${CMAKE_SOURCE_DIR}
 target_link_libraries(test_heal_server_binding PRIVATE GTest::gtest GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(test_heal_server_binding DISCOVERY_MODE PRE_TEST)
 set_property(GLOBAL APPEND PROPERTY NEVR_COMBAT_TESTS test_heal_server_binding)
+# It includes the binding whole, which compiles no Windows header and calls no Windows function, so the host build runs it too
+# (NEVR_NATIVE_UNIT_TESTS; just test-native-unit): the entry's choice between the body, the stock function and a marker is native logic.
+set_property(GLOBAL APPEND PROPERTY NEVR_NATIVE_UNIT_TESTS test_heal_server_binding)
