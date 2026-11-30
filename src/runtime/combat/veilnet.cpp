@@ -73,6 +73,7 @@
 #include "runtime/combat/match_type.h"  // nEVR port (#2289)
 #include "runtime/combat/payload_speed_rules.h"  // nEVR port (#2242): PAYLOAD SPEED, the payload PAUSE rule, the third row's text
 #include "combat/legacy_wire/send_gate_rules.h"  // nEVR port (#2242): the send gate, the destination recency, the hello tries
+#include "combat/station/station_cells_rules.h"  // the station's published cell counts (a station grid's cells past them go off the canvas)
 #include "combat/equipment/equip_init_rules.h"  // brief 18 (P2): the selection read from the record's tac mod slot
 #include "combat/equipment/equip_init.h"  // #2876 (B1): the one owner of EquipInit's address (ADR 0039)
 #include "runtime/compat/server_features.h"  // nEVR port (#2333): what the current server states
@@ -467,7 +468,6 @@ float *g_rules_total = nullptr;
 constexpr uint32_t RULES_BELOW_PAGE_END = 0x140;
 constexpr uint32_t CLASSIC_SHOWN = nevr_combat::rules::kClassicShown, CLASSIC_REQUESTS = nevr_combat::rules::kClassicRequests,
                    CLASSIC_WANT = nevr_combat::rules::kClassicWant;
-constexpr uint32_t STATION_CELLS = nevr_combat::rules::kStationCells;  // +14..+16: equipment station cells shown per gear type
 constexpr uint64_t CLASSIC_ITEMS = 4;           // each gear list's stock items come first
 uint8_t *g_rules = nullptr;                     // the RULES mailbox
 volatile LONG g_classic = 0;                    // server: LOADOUTS (LOADOUT_*)
@@ -1719,10 +1719,13 @@ void StationView(uint8_t *list, uint8_t *entries, uint64_t count, uint64_t skip)
             g_station_changed = GetTickCount64();
         }
         if (*row_count != count) { *row_count = count; g_station_changed = GetTickCount64(); }
-        // the station's cells in use for this row (the items and the lock after them), for
-        // tools/fix_station_cells.py: cells past it are moved off the canvas on the next layout
-        if (g_rules && k < 3 && g_rules[STATION_CELLS + k] != (uint8_t)(count + 1)) {
-            g_rules[STATION_CELLS + k] = (uint8_t)(count + 1);
+        // the station's cells in use for this row (the items and the lock after them): published to the station cells component
+        // (station_cells_rules.h GameCellCounts), whose script hooks move the cells past it off the canvas on the next layout
+        if (k < static_cast<std::uint64_t>(nevr_combat::station_cells_rules::kGearTypes) &&
+            nevr_combat::station_cells_rules::GameCellCounts().Get(static_cast<std::int32_t>(k)) !=
+                static_cast<std::uint8_t>(count + 1)) {
+            nevr_combat::station_cells_rules::GameCellCounts().Set(static_cast<std::int32_t>(k),
+                                                                   static_cast<std::uint8_t>(count + 1));
             g_station_changed = GetTickCount64();
         }
         return;

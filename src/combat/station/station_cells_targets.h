@@ -1,10 +1,8 @@
 #pragma once
 
 // The game addresses and bytes of the equipment station's icon grids (#600; he_is_the_cat's fix_station_cells.py, read as text,
-// reconstructed as hooks on the station's script, mp_combat_equip_podium_logic e0fdfda9a944e8ff). A copy of the values in
-// src/runtime/combat/station_cells.h at 6cc9babd6, in src/combat (S7 of the B19 cutover; ADR 0050 section 10). The old header
-// keeps them until step B. The binding that exposes them, inert (nothing calls it), is src/runtime/combat/bindings/station_cells.cpp, and its test compares
-// every value here with the old header's.
+// reconstructed as hooks on the station's script, mp_combat_equip_podium_logic e0fdfda9a944e8ff), in src/combat (S7 of the B19 cutover;
+// ADR 0050 section 10). The PC binding that hooks them is src/runtime/combat/bindings/station_cells.cpp.
 //
 // The count is expression d45bb367, RVA 0x16710 (the stock function at 0x180016710); the position of a cell is expression
 // 34396d3 newposition, RVA 0x1D130. The thread data both read is ctx[0x19] (the offset kThreadDataOffset); the script's
@@ -20,6 +18,7 @@ inline constexpr std::uint64_t kScript = 0xe0fdfda9a944e8ffULL;
 inline constexpr std::uint32_t kCountRva = 0x16710;
 inline constexpr std::uint32_t kPositionRva = 0x1D130;
 inline constexpr std::uintptr_t kThreadDataOffset = 0xc8;  // ctx[0x19]
+inline constexpr std::uintptr_t kScriptDataOffset = 0x68;  // [*ctx + 0x68]: the script's data, which holds max_icons
 inline constexpr std::uintptr_t kMaxIconsOffset = 0xb0;    // in the script's data, [*ctx + 0x68]
 
 // `mov [rsp+8],rbx; mov [rsp+0x10],rbp; mov [rsp+0x18],rsi; push rdi`

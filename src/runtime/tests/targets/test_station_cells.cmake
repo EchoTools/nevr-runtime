@@ -1,5 +1,5 @@
-    # #600: the equipment station's grid hooks (runtime/combat/station_cells.h), on a fake station script.
-    add_executable(test_station_cells tests/test_station_cells.cpp combat/station_cells.cpp hook/script_hooks.cpp
+    # #600: the equipment station's grid hooks (runtime/combat/bindings/station_cells.cpp), on a fake station script.
+    add_executable(test_station_cells tests/test_station_cells.cpp combat/bindings/station_cells.cpp hook/script_hooks.cpp
       hook/hook_guard.cpp)
     set_target_properties(test_station_cells PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 

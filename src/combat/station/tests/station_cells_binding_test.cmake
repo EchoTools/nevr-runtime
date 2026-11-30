@@ -1,8 +1,8 @@
-# test_station_cells_binding: the inert PC binding's rows against the old registration, and the decision against the old file's functions
-# (station_cells_binding_test.cpp; the binding src/runtime/combat/bindings/station_cells.cpp; the old file src/runtime/combat/station_cells.cpp,
-# included by the test). A fragment of the shape src/combat/CMakeLists.txt includes: it defines its target and appends the name to
-# NEVR_COMBAT_TESTS. The native stand-in for core/logging.h (src/combat/tests/native_include, first on the path) lets the old file's
-# Log() call compile with the host compiler.
+# test_station_cells_binding: the PC binding of the equipment station's icon grids (station_cells_binding_test.cpp; the binding
+# src/runtime/combat/bindings/station_cells.cpp, which the test includes whole): the pins of its two rows, the registration and the two
+# detours on a fake station context. A fragment of the shape src/combat/CMakeLists.txt includes: it defines its target and appends the
+# name to NEVR_COMBAT_TESTS. The native stand-in for core/logging.h (src/combat/tests/native_include, first on the path) lets the
+# binding's Log() call compile with the host compiler.
 add_executable(test_station_cells_binding "${CMAKE_CURRENT_LIST_DIR}/station_cells_binding_test.cpp")
 set_target_properties(test_station_cells_binding PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_compile_options(test_station_cells_binding PRIVATE -Werror)

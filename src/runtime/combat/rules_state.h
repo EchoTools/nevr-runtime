@@ -33,7 +33,6 @@ inline constexpr std::uint32_t kBlueStartScore = 0x00;
 inline constexpr std::uint32_t kOrangeStartScore = 0x04;
 inline constexpr std::uint32_t kRoundTotal = 0x08;
 inline constexpr std::uint32_t kCaptureTime = 0x0C;
-inline constexpr std::uint32_t kStationCells = 0x14;
 inline constexpr std::uint32_t kPointRate = 0x2d;
 inline constexpr std::uint32_t kPausedShown = 0x2e;
 inline constexpr std::uint32_t kMatchLive = 0x2f;
@@ -89,7 +88,6 @@ class RulesState {
     *reinterpret_cast<volatile float*>(m_ + kRoundTotal) = total;
     *reinterpret_cast<volatile float*>(m_ + kCaptureTime) = capture;
   }
-  const volatile std::uint8_t* StationCells() const { return m_ != nullptr ? m_ + kStationCells : nullptr; }
 
  private:
   volatile std::uint8_t* m_;

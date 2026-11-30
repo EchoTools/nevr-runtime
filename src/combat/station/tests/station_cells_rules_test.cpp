@@ -1,7 +1,6 @@
 // Tests for the decision of the equipment station's icon grids (src/combat/station/station_cells_rules.h): which count a gear type's
-// grid is laid out with, and which cells go off the canvas. The rules are copies of the pure functions of
-// src/runtime/combat/station_cells.cpp, whose hooks are not in this test; the hooks and the constants they install are the
-// binding test's (station_cells_binding_test.cpp).
+// grid is laid out with, which cells go off the canvas, and the counts the owner of the tac mod list publishes (CellCounts). The hooks
+// that read them and the constants they install are the binding test's (station_cells_binding_test.cpp).
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -64,6 +63,41 @@ TEST(StationCellsRules, NothingGoesOffTheCanvasWithoutAPublishedCountOrOutsideTh
   EXPECT_FALSE(rules::OffCanvas(kTypeZero, kCellFarOut, nullptr));
   EXPECT_FALSE(rules::OffCanvas(rules::kGearTypes, kCellFarOut, counts));
   EXPECT_FALSE(rules::OffCanvas(kTypeBelow, kCellFarOut, counts));
+}
+
+// The counts are the component's own, one byte per gear type: Set publishes, Get and Data read, Reset forgets.
+TEST(StationCellsCounts, ASetCountIsReadBackByItsTypeAndNoOther) {
+  rules::CellCounts counts;
+  counts.Set(kTypeOne, kPublishedThird);
+  EXPECT_EQ(counts.Get(kTypeOne), kPublishedThird);
+  EXPECT_EQ(counts.Get(kTypeZero), 0);
+  EXPECT_EQ(counts.Get(kTypeTwo), 0);
+  EXPECT_EQ(rules::Published(counts.Data(), kTypeOne), kPublishedThird) << "the decision reads what was set";
+}
+
+TEST(StationCellsCounts, ATypeThatIsNotAStationGearTypeIsNeitherSetNorRead) {
+  rules::CellCounts counts;
+  counts.Set(kTypeBelow, kPublishedFirst);
+  counts.Set(rules::kGearTypes, kPublishedFirst);
+  EXPECT_EQ(counts.Get(kTypeBelow), 0);
+  EXPECT_EQ(counts.Get(rules::kGearTypes), 0);
+  for (std::int32_t type = 0; type < rules::kGearTypes; ++type) EXPECT_EQ(counts.Get(type), 0) << "no real type was written";
+}
+
+TEST(StationCellsCounts, ResetForgetsEveryPublishedCount) {
+  rules::CellCounts counts;
+  counts.Set(kTypeZero, kPublishedFirst);
+  counts.Set(kTypeTwo, kPublishedThird);
+  counts.Reset();
+  for (std::int32_t type = 0; type < rules::kGearTypes; ++type) EXPECT_EQ(counts.Get(type), 0) << "type " << type;
+}
+
+TEST(StationCellsCounts, TheGameHasOneSetOfCounts) {
+  rules::GameCellCounts().Reset();
+  rules::GameCellCounts().Set(kTypeTwo, kPublishedThird);
+  EXPECT_EQ(rules::GameCellCounts().Get(kTypeTwo), kPublishedThird);
+  EXPECT_EQ(&rules::GameCellCounts(), &rules::GameCellCounts());
+  rules::GameCellCounts().Reset();
 }
 
 }  // namespace

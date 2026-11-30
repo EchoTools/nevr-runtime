@@ -41,7 +41,7 @@
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/rules_state.h"
 #include "runtime/combat/script_guard.h"
-#include "runtime/combat/station_cells.h"
+#include "runtime/combat/bindings/station_cells_entry.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/content/cargo_pin.h"
@@ -218,12 +218,9 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // The script guards read the tac mod VeilNet records from the player's profile update (equip_cell.h): with VeilNet off
     // nothing records it, so no guard would ever act.
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
-    // The equipment station's grids follow the cell counts VeilNet publishes for LOADOUTS (station_cells.h); with VeilNet
-    // off none is published and the station keeps its stock layout.
-    if (veil) {
-      station_cells::Register(reinterpret_cast<const volatile std::uint8_t*>(gameBase + station_cells::kRulesMailboxRva +
-                                                                             station_cells::kCellCountsOffset));
-    }
+    // The equipment station's grids follow the cell counts VeilNet publishes for the tac mod list (station_cells_rules.h GameCellCounts);
+    // with VeilNet off none is published and the station keeps its stock layout.
+    if (veil) binding_station_cells::Register();
     // The translocator fix (bindings/loc_script.cpp, its rules src/combat/loc/loc_script_rules.h) writes the LOC token and counter,
     // which VeilNet fills (veilnet.cpp). Both sit in the cells region GateWrite checked above, and veil implies cells (veilWanted),
     // so the fix is installed only where that check passed (#2805).

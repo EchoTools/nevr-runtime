@@ -30,7 +30,7 @@
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/script_guard.h"
-#include "runtime/combat/station_cells.h"
+#include "runtime/combat/bindings/station_cells_entry.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hook_calls.h"
@@ -268,8 +268,8 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::capture_time::Register(mailbox);
   c::unlock_time::ResetForTest();
   c::unlock_time::Register(mailbox);
-  c::station_cells::ResetForTest();
-  c::station_cells::Register(mailbox);
+  binding_station_cells::ResetForTest();
+  binding_station_cells::Register();
   c::podium_pages::ResetForTest();
   c::podium_pages::Register();
   EXPECT_EQ(Count("hook row refused", EchoVR::LogLevel::Warning), 0)
