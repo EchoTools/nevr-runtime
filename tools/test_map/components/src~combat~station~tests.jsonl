@@ -1,3 +1,7 @@
 {"component":"src/combat/station/tests","dir":"src/combat/station/tests"}
 {"file":"src/combat/station/tests/setalpha_targets_test.cmake","tests":["gtest:test_setalpha_targets","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/station/tests/setalpha_targets_test.cpp","tests":["gtest:test_setalpha_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/tests/station_cells_binding_test.cmake","tests":["gtest:test_station_cells_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/tests/station_cells_binding_test.cpp","tests":["build","gtest:test_station_cells_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/tests/station_cells_rules_test.cmake","tests":["gtest:test_station_cells_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/tests/station_cells_rules_test.cpp","tests":["build","gtest:test_station_cells_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

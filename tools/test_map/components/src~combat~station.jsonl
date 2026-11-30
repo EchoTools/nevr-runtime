@@ -1,2 +1,4 @@
 {"component":"src/combat/station","dir":"src/combat/station"}
 {"file":"src/combat/station/setalpha_targets.h","tests":["gtest:test_setalpha_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/station_cells_rules.h","tests":["build","gtest:test_station_cells","gtest:test_station_cells_binding","gtest:test_station_cells_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/station/station_cells_targets.h","tests":["build","gtest:test_station_cells","gtest:test_station_cells_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

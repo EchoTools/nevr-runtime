@@ -13,9 +13,9 @@
 {"file":"src/combat/drone/drone_muzzle_targets.h","tests":["gtest:test_drone_muzzle_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_observer_rules.h","tests":["gtest:test_drone_observer_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_observer_targets.h","tests":["gtest:test_drone_observer_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/drone/drone_tracer_rules.h","tests":["gtest:test_drone_tracer_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_script_pins.h","tests":["gtest:test_drone_script_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/drone_script_rules.h","tests":["gtest:test_drone_script_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/drone/drone_tracer_rules.h","tests":["gtest:test_drone_tracer_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/emit_on_death.cpp","tests":["gtest:test_emit_on_death","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/fire_bullet_local.cpp","tests":["gtest:test_fire_bullet_local","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_naming_inventory","pytest:test_werror_live"]}
 {"file":"src/combat/drone/follow_player_update.cpp","tests":["gtest:test_drone_fx_drain_rules","gtest:test_follow_player_update","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
