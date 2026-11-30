@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -28,6 +29,12 @@
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
 #include "combat/overcharge/heal_marker.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
+#include "runtime/combat/bindings/self_cost_pass.h"
+#include "abi/echovr.h"
+#include "runtime/hook/addresses.h"
+#include "runtime/lifecycle/config.h"
+#include "runtime/lifecycle/readable_memory.h"
+#include "runtime/lifecycle/return_to_lobby_queue.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/combat/combat_edge.h"
 #include "runtime/combat/podium_pages.h"
@@ -367,8 +374,86 @@ void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* me
   }
 }
 
+// OVERCHARGE's cost to its user (self_cost.h): the server takes it from the game's frame, through the apply path (bindings/self_cost_pass.h). The
+// flag says this process is the server: a client never takes it (the use reaches the server as the OVERCHARGE message, and the server's windows
+// are the clock's input).
+bool g_selfCostServer = false;
 // Set by Start once the declined sinks are set: the per-frame flush has something to write through.
 bool g_declinedSinks = false;
+nevr_combat::overcharge::SelfCostClock g_selfCost;
+std::atomic<bool> g_selfCostRefusedLogged{false};
+std::atomic<bool> g_selfCostNotOwnedLogged{false};
+
+// True while the net game is in a match (EchoVR::NetGameState::InGame): the damageable system the apply path last ran on belongs to the level
+// of that match. The state is the net game's first field (hook/addresses.h NETGAME_STATE_OFFSET); the net game is read from the game context as
+// the game's own GetNetGameFromContext does.
+bool NetGameInGame() {
+  if (g_pGame == nullptr ||
+      !nevr_crash_recovery::IsReadableMemory(g_pGame, nevr_patch_addresses::CONTEXT_NETGAME_OFFSET + sizeof(void*))) {
+    return false;
+  }
+  const void* const netGame = nevr_return_to_lobby_queue::NetGameFromContext(g_pGame);
+  if (netGame == nullptr ||
+      !nevr_crash_recovery::IsReadableMemory(netGame, nevr_patch_addresses::NETGAME_STATE_OFFSET + sizeof(std::uint32_t))) {
+    return false;
+  }
+  std::uint32_t state = 0;
+  std::memcpy(&state, static_cast<const std::uint8_t*>(netGame) + nevr_patch_addresses::NETGAME_STATE_OFFSET, sizeof state);
+  return state == static_cast<std::uint32_t>(EchoVR::NetGameState::InGame);
+}
+
+// Whether the peer that sent an OVERCHARGE use owns the damageable the use names. A client names its own damageable, and the server can read
+// only what the client claims: ADR 0050 section 3 leaves the sender-to-damageable check open ("Open: whether the server can check that ... an
+// overcharge_*'s damageable belongs to the sender"). No mapping from a peer to its damageable is established in this tree, so no use is
+// owned, and the cost is taken from nobody: taking it from a damageable a client merely names would let a client damage another player.
+// Until this answers, OVERCHARGE has no cost to its user (the debt row of the commit that adds the cost names the owner and what ends it).
+bool OwnsDamageable(std::uint64_t /*peer*/, std::uint32_t /*damageable*/) { return false; }
+
+// One server frame of the cost. A step that faulted ends that window's cost and says so; a window past the clock's slots, and a window whose
+// sender's ownership cannot be shown, are each logged once.
+void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
+  if (!g_selfCostServer || messages == nullptr) return;
+  if (!NetGameInGame()) {
+    // Out of a match the damageable system is being rebuilt, and the pointer the apply path saw may be freed: forget it. The first hit of the
+    // next match notes the new one.
+    binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);
+    return;
+  }
+  g_selfCost.Tick(
+      messages->Rules(), Clock(), &OwnsDamageable,
+      [](std::uint32_t damageable) {
+        const nevr_combat::overcharge::SelfCostStep step = binding_self_cost::Step(damageable);
+        if (step == nevr_combat::overcharge::SelfCostStep::kFaulted) {
+          Log(EchoVR::LogLevel::Warning,
+              "[NEVR.COMBAT] overcharge cost stopped damageable=%u reason=step_faulted (the read of the user's row or the apply faulted, or the guard "
+              "or the stock apply is not installed; the cost ends for this use and a later use starts it again)",
+              static_cast<unsigned>(damageable));
+        }
+        return step;
+      },
+      [](std::uint32_t damageable, std::uint64_t endMs) {
+        Log(EchoVR::LogLevel::Info,
+            "[NEVR.COMBAT] overcharge cost started damageable=%u amount=%.1f tick_ms=%llu ends_ms=%llu lethal=%s (the user takes the amount every tick "
+            "while the use lasts, and never the last point of health)",
+            static_cast<unsigned>(damageable), static_cast<double>(nevr_combat::overcharge::kSelfDamagePerTick),
+            static_cast<unsigned long long>(nevr_combat::overcharge::kSelfDamageTickMs), static_cast<unsigned long long>(endMs),
+            nevr_combat::overcharge::kSelfDamageLethal ? "true" : "false");
+      },
+      [](std::uint32_t damageable, nevr_combat::overcharge::SelfCostRefusal why) {
+        const bool notOwned = why == nevr_combat::overcharge::SelfCostRefusal::kNotOwned;
+        if ((notOwned ? g_selfCostNotOwnedLogged : g_selfCostRefusedLogged).exchange(true, std::memory_order_relaxed)) return;
+        if (notOwned) {
+          Log(EchoVR::LogLevel::Warning,
+              "[NEVR.COMBAT] overcharge cost not taken damageable=%u reason=owner_unverified (the server cannot show that the sender of the use owns "
+              "that damageable, so no cost is taken from it; later ones are not logged)",
+              static_cast<unsigned>(damageable));
+        } else {
+          Log(EchoVR::LogLevel::Warning,
+              "[NEVR.COMBAT] overcharge cost not started damageable=%u reason=no_free_slot slots=%zu (this user pays no cost; later ones are not logged)",
+              static_cast<unsigned>(damageable), nevr_combat::overcharge::kSelfCostSlots);
+        }
+      });
+}
 
 // The lines of a declined marker (a use or link whose value rounds out of its band): never a buff and never a heal, counted, and written by
 // the rule's DeclinedCount (heal_marker.h) as EchoCombat's Hooked_Heal wrote them. Rule 4: the amount and the damageable are numbers.
@@ -434,6 +519,7 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
   // it as the OVERCHARGE message. A client sends its use as that message.
   binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
+  g_selfCostServer = isServer;
   binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
   g_declinedSinks = true;
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
@@ -508,6 +594,7 @@ void OnFrame() {
   }
   if (messages != nullptr) messages->Tick();
   SendHeldUse(messages);
+  TickSelfCost(messages);
 }
 
 }  // namespace overcharge_cutover

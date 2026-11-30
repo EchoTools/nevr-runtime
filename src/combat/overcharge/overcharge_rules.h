@@ -399,6 +399,17 @@ class OverchargeRules {
     return false;
   }
 
+  // Calls `f(peer, damageable, endMs)` for the user of each window open at nowMs: the peer that opened it, the damageable its use named and the time the window ends. The
+  // self-cost clock (self_cost.h) reads the windows through this, so it keeps no second record of who used OVERCHARGE. A user whose handle is
+  // kNoDamageable is skipped, as SelfOpen skips it.
+  template <class F>
+  void ForEachOpenSelf(std::uint64_t nowMs, F&& f) const {
+    for (const Player& p : players_) {
+      if (!Active(p, nowMs) || p.self == kNoDamageable) continue;
+      f(p.peer, p.self, p.endMs);
+    }
+  }
+
   // The claim of the peer's last accepted use while its window is open at nowMs; 0 when the peer has no open window, whether or
   // not Tick has closed an expired one. Recorded for the log, never read for a reduction.
   std::uint32_t ClaimedDrPermille(std::uint64_t peer, std::uint64_t nowMs) const {

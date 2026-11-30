@@ -9,6 +9,7 @@
 //
 // This header includes no Windows header. The entry takes the stock function's ten arguments (the four register ones and the six on the
 // stack), so the trampoline passes them on unchanged.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -37,6 +38,10 @@ struct ApplyContext {
 // The stock function, null until the install publishes it.
 inline StockApplyFn g_stock_apply = nullptr;
 
+// The damageable system (`cs`) the apply path last ran on. The self-cost step (self_cost_pass.h) damages its user through this system: the server
+// sees the system here, on every hit. Null until the first apply.
+inline std::atomic<void*> g_last_system{nullptr};
+
 // The thread's context. Cat's thread_local set, as ported at c3ff4b54 (plugin/powerboost.cpp, Hooked_Apply).
 inline thread_local ApplyContext t_apply{};
 
@@ -48,6 +53,7 @@ inline void ApplyDamageAndNotifyPassThroughEntry(void* cs, std::uint64_t handle,
                                                  std::uint64_t a6, std::uint64_t a7, std::uint64_t a8, std::uint64_t a9,
                                                  std::uint64_t a10) {
   if (g_stock_apply == nullptr) return;
+  g_last_system.store(cs, std::memory_order_release);
   const ApplyContext saved = t_apply;
   t_apply = ApplyContext{true, shooter, a8, static_cast<int>(static_cast<std::uint8_t>(a7)), cs};
   g_stock_apply(cs, handle, damage, shooter, a5, a6, a7, a8, a9, a10);
