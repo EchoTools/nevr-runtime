@@ -81,14 +81,23 @@ hidden-return convention is the adapter's to supply, and the body's own conventi
 | 9 | deferred queue | in 0x140cc46f0 | [cs+0x80]+0x338 buffer, +0x358 cursor, +0x180 registration; 0x28-byte functor {invoke, object, method, handle, amount, healer} | FACT |
 | 11 | calls per frame | — | — | NOT ESTABLISHED (needs a run) |
 
-The six Find entry points the body uses load a `CSymbol64` from a global (`LEA ...; AND -8; MOV`) rather than a string: Team is
-confirmed (0x1416d7600 = csymbol.Hash("Team") = 0xc8c33e482e761fbd), and the five non-team globals hold
-0x1416d7058 = 0xcfb89f03903773da (0x140c8de80 and 0x140cdd760), 0x1416d9a58 = 0xc9dc08cfc2f5920f (0x140cdd810),
-0x141c46b50 = 0xfe890df455e0f3f8 (0x140ce0090) and 0x1416d7078 = 0x81bd4a38d5636ad5 (0x140cdd940); 0x140c8e290's type-specific find
-was not reached. A candidate-name set (Team, Actor, Damageable, HealBubble, HealBubbleTarget, PropertyModifiers and class-name
-variants) matched none, so the five types stay **NOT ESTABLISHED** (FACT for the shapes and the loaded values; the type binding remains
-the adapter's inference). The four prologues are read; the 8-byte prefixes are byte prefixes, not eight bytes of whole instructions (first boundaries
-0x140d0b177, 0x1405ee992/996, 0x1404b4344, 0x1403c4472/476).
+The six Find entry points load a `CSymbol64` hash rather than a string. The repository's symbol cache
+(`src/runtime/log/symcache_data.cpp`) records each hash's name, which names the six component types:
+
+| Entry point | Call site | Hash (global) | Name (symbol cache) |
+|---|---|---|---|
+| 0x14016a830 | 0x140d6d4b8 region (Team) | 0x1416d7600 = 0xc8c33e482e761fbd | `team` |
+| 0x140c8de80 (by-GUID ctor) | 0x140d6d4b8 | 0x1416d7058 = 0xcfb89f03903773da | `R14NetActor` |
+| 0x140cdd760 | 0x140d6daaa | 0x1416d7058 = 0xcfb89f03903773da | `R14NetActor` |
+| 0x140cdd810 | 0x140d6d67b | 0x1416d9a58 = 0xc9dc08cfc2f5920f | `R14NetDamageable` |
+| 0x140ce0090 | 0x140d6d776 | 0x141c46b50 = 0xfe890df455e0f3f8 | `R14NetHealBubbleTarget` |
+| 0x140cdd940 | 0x140d6d846 | 0x1416d7078 = 0x81bd4a38d5636ad5 | `R15NetPropertyModifiers` |
+| 0x140c8e290 (by-GUID ctor) | 0x140d6d8e2 | (its global was not read) | `R14NetHealBubble` = 0xb1fda2a83f3debd1 (the type exists; the ctor's hash is the inference) |
+
+The hash-to-name pairs are FACT (the cache's rows and the globals read); the class binding follows the body's parameter type. The
+earlier candidate-name set matched none because it did not include the cache's prefixed forms. The four prologues are read; the
+8-byte prefixes are byte prefixes, not eight bytes of whole instructions (first boundaries 0x140d0b177, 0x1405ee992/996,
+0x1404b4344, 0x1403c4472/476).
 
 ## Layouts and arithmetic
 
@@ -101,8 +110,12 @@ reconstruction writes `healamt*dt/dur` and `min - t*min + t` (INFERENCE: differe
 
 ## Not established
 
-- The component-type symbols of the five non-team Find entry points: their globals hold `CSymbol64` hashes (values above) and the
-  candidate-name set did not match; the type binding stays the adapter's inference. Team is FACT.
+- The 0x140c8e290 by-GUID ctor's hash: the symbol cache names `R14NetHealBubble` (0xb1fda2a83f3debd1), but the ctor's global was not
+  read; the binding to that type is the inference.
+- Whether the body runs with the game space's mainthread flag ([game space+0x368]) at 0, which decides whether its deferred-queue path is
+  reachable: the call chain (0x140d6d1d0 at 0x140d66564 inside the per-component loop FUN_140d66310, no measured caller) and the
+  queue/direct branch at 0x140cc4714 (`CMP [RBP+0x368],0; JBE queue; CALL 0x140ca6b90`) are FACT, the flag's value at the body's call
+  is not. A live run logging it would settle it (the hold prevents that).
 - The identities graded INFERENCE: PrimaryBody, ResolveBody, RefreshCache, UserIdFromNetId, Value, SetTargetOutsideBubble,
   AddCurrentShield, CJson::Boolean, CJsonConfigCS::Json, ComputeLocalToWorldTransfQ, 0x140ce13b0, 0x140d46330. The slot functions
   0x1402d52b0/0x1402d52e0/0x1402d5250/0x1402d5280 are read (above); 0x1403319d0, 0x1402d51a0 and 0x1402d51e0 are not read.
