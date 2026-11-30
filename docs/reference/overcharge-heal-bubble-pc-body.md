@@ -9,26 +9,34 @@ before the body can install. This file is that data's tracked home.
 nr-three) and copied here so the facts have a tracked home. ReVault is reachable through the harness's MCP server `revault` (verified
 by nr-three on 2026-11-30: `revault_orientation(project="echovr")` reported 1041 binaries and the server reading
 `127.0.0.1:5432/revault`; a disassemble of 0x140d6d1d0 read the prologue below). A direct `psql -l` as the seat's user does not list
-the database, so the server's connection sees it and the seat's shell does not; the rows here were recorded before that access and
-are being re-read (nr-four, work-root report folded in when it lands). Grades are the evidence's: **FACT** = read in the disassembly
-or the bytes (VA given); **INFERENCE** = reasoned from the named basis; **NOT ESTABLISHED** = not read.
+the database, so the server's connection sees it and the seat's shell does not. The rows were independently re-read by nr-four against
+the same database (courier 20261130-112911-483655; work-root `nr-four/cone-gate-facts.md`, read whole here, read-only); the slot table,
+the slot functions and the body pin below carry that second read, and the corrections it found are in place. Grades are the evidence's:
+**FACT** = read in the disassembly or the bytes (VA given); **INFERENCE** = reasoned from the named basis; **NOT ESTABLISHED** = not
+read.
 
 Whole body: 1110 instructions, 0x140d6d1d0..0x140d6e652 (RET), extent 0x1483 = 5251 bytes (FACT); first 16 bytes
 `48 8b c4 48 89 58 18 48 89 48 08 55 56 57 41 54` (FACT; agrees with the binding's `kPrologue` and size).
 
 ## Component virtuals (the Quest numbering is one slot higher)
 
-| Slot | PC | Quest (the body's class) | Function |
-|---|---|---|---|
-| +0x1c8 | IsComponentValid | +0x1d0 | FACT: two implementations, 0x140331990 (handle map +0xd0: damageable, team) and 0x1403319d0 (+0xc8: heal bubble, target, modifiers, actor) |
-| +0x1d0 | ComponentGUID | +0x1d8 | FACT: 0x1402d51e0 (+0xc8 family) / 0x1402d51a0 (+0xd0); writes 24 bytes through RDX |
-| +0x1d8 | ComponentID | +0x1e0 | not read |
-| +0x1e0 | ComponentOwner | +0x1e8 | FACT: 0x1402d52b0, RCX=this, RDX=ret*, R8D=handle; writes the 8-byte SActor |
-| +0x1e8 | ComponentOwnerGUID | +0x1f0 | FACT: 0x1402d52e0, writes 16 bytes |
+nr-four read 48 bytes at each vtable+0x1c8 for the four classes (FACT; the vtables are CR15NetDamageableCS 0x141ca5f58 at 0x141ca6120,
+CR15NetHealBubbleCS 0x141cad130 at 0x141cad2f8, CR15NetHealBubbleTargetCS 0x141cad458 at 0x141cad620, CR15NetPropertyModifiersCS
+0x141ca4a48 at 0x141ca4c10). All four agree at +0x1d8..+0x1f0; +0x1c8 and +0x1d0 split by class:
 
-Call sites in the body (FACT): 0x140d6d350 `CALL [RAX+0x1e0]` (ComponentOwner, heal bubble); 0x140d6d8ac/0x140d6d8cb
-`[RAX+0x1e8]` (ComponentOwnerGUID, target); 0x140d6d92b, 0x140d6db40, 0x140d6dbcd, 0x140d6dc19 `[RAX+0x1c8]` (IsComponentValid on
-the other bubble, modifiers, damageable, target); 0x140d6dddc `[RCX+0x1d0]` (ComponentGUID, this).
+| PC slot | Quest (the body's class) | DamageableCS | the other three | Function |
+|---|---|---|---|---|
+| +0x1c8 | +0x1d0 | 0x140331990 | 0x1403319d0 | IsComponentValid; 0x140331990's body re-read (+0xd0 table, +0xf8/+0xfa bounds); 0x1403319d0 identity not re-read |
+| +0x1d0 | +0x1d8 | 0x1402d51a0 | 0x1402d51e0 | ComponentGUID; pointers FACT, the two functions' identities not re-read |
+| +0x1d8 | +0x1e0 | 0x1402d5250 | same | ComponentID: calls the object's +0x1d0 and copies 16 bytes at GUID+0x8 (FACT) |
+| +0x1e0 | +0x1e8 | 0x1402d52b0 | same | ComponentOwner: RCX=this, RDX=out, R8D=handle; calls +0x1d0 and writes the 8-byte SActor (FACT) |
+| +0x1e8 | +0x1f0 | 0x1402d52e0 | same | ComponentOwnerGUID: calls +0x1d0 and writes 16 bytes (FACT) |
+| +0x1f0 | +0x1f8 | 0x1402d5280 | same | ComponentName: calls +0x1d0 and returns the 8 bytes at GUID+0x10 (FACT) |
+
+The body's slot reads (FACT for the bytes; a CORRECTION to the earlier wording, which called them call sites): 0x140d6d350 `CALL
+[RAX+0x1e0]` (ComponentOwner) is the only direct call; 0x140d6d8ac `MOV R15,[RAX+0x1e8]` with the call at 0x140d6d8cb `CALL R15`
+(ComponentOwnerGUID, target); 0x140d6d92b, 0x140d6db40, 0x140d6dbcd and 0x140d6dc19 load `[RAX+0x1c8]` (IsComponentValid on the other
+bubble, modifiers, damageable, target) and 0x140d6dddc loads `[RCX+0x1d0]` (ComponentGUID, this); each load feeds a register call later.
 
 **ABI note (FACT at the sites; the bridge is the adapter's).** Every PC member call returning a struct passes RCX=this, RDX=hidden
 return pointer, R8D=handle and returns the pointer in RAX, even for the 8-byte SActor and the 4-byte SR15NetUserId. The body does not
@@ -76,6 +84,16 @@ the body's own convention never reaches the game.
 | 9 | deferred queue | in 0x140cc46f0 | [cs+0x80]+0x338 buffer, +0x358 cursor, +0x180 registration; 0x28-byte functor {invoke, object, method, handle, amount, healer} | FACT |
 | 11 | calls per frame | — | — | NOT ESTABLISHED (needs a run) |
 
+The six Find entry points the body uses load a `CSymbol64` from a global (`LEA ...; AND -8; MOV`) rather than a string: Team is
+confirmed (0x1416d7600 = csymbol.Hash("Team") = 0xc8c33e482e761fbd), and the five non-team globals hold
+0x1416d7058 = 0xcfb89f03903773da (0x140c8de80 and 0x140cdd760), 0x1416d9a58 = 0xc9dc08cfc2f5920f (0x140cdd810),
+0x141c46b50 = 0xfe890df455e0f3f8 (0x140ce0090) and 0x1416d7078 = 0x81bd4a38d5636ad5 (0x140cdd940); 0x140c8e290's type-specific find
+was not reached. A candidate-name set (Team, Actor, Damageable, HealBubble, HealBubbleTarget, PropertyModifiers and class-name
+variants) matched none, so the five types stay **NOT ESTABLISHED** (FACT for the shapes and the loaded values; the type binding remains
+the adapter's inference). The four prologues the table above called unread are now read (bytes and first instruction boundaries in
+nr-four's report); the 8-byte prefixes are byte prefixes, not eight bytes of whole instructions (first boundaries 0x140d0b177,
+0x1405ee992/996, 0x1404b4344, 0x1403c4472/476).
+
 ## Layouts and arithmetic
 
 Every data offset the Quest body reads is SAME on PC (the evidence's section 3 table: the CI, CS, tables, handles, CTransfQ, events),
@@ -84,19 +102,23 @@ merged block), `NetGameMT` (PC is a load from +0x8518), and the queued functor (
 sequence the body performs is the same; the PC body associates `healamt * (dt / dur)` and lerps `(1-t)*min + t` where the
 reconstruction writes `healamt*dt/dur` and `min - t*min + t` (INFERENCE: different float rounding).
 
-## Not established (from the evidence, read it for the full list)
+## Not established
 
-- The component-type symbols of the five non-team Find entry points (the shapes are FACT; the types are INFERENCE).
-- The identities graded INFERENCE (PrimaryBody, ResolveBody, RefreshCache, UserIdFromNetId, Value, SetTargetOutsideBubble,
-  AddCurrentShield, CJson::Boolean, CJsonConfigCS::Json, ComputeLocalToWorldTransfQ, 0x140ce13b0, 0x140d46330).
-- The MinGW hidden-return convention for the body's struct-returning declarations (needs the compiled object).
+- The component-type symbols of the five non-team Find entry points: their globals hold `CSymbol64` hashes (values above) and the
+  candidate-name set did not match; the type binding stays the adapter's inference. Team is FACT.
+- The identities graded INFERENCE: PrimaryBody, ResolveBody, RefreshCache, UserIdFromNetId, Value, SetTargetOutsideBubble,
+  AddCurrentShield, CJson::Boolean, CJsonConfigCS::Json, ComputeLocalToWorldTransfQ, 0x140ce13b0, 0x140d46330. The slot functions
+  0x1402d52b0/0x1402d52e0/0x1402d5250/0x1402d5280 are read (above); 0x1403319d0, 0x1402d51a0 and 0x1402d51e0 were not re-read.
+- The PE section characteristics of 0x1416cbda0, 0x141ca3bf8 and 0x141ccfb90: ReVault exposes no section flags for this binary and
+  read_memory refuses 0x140000000, so whether those sections are writable at run time is not established.
 - The runtime values of the stacking switch and the bubble-actor handle name (file values read).
-- Prologue8 of 0x140d0b170, 0x1405ee990, 0x1404b4340, 0x1403c4470.
 - The ADR 0038 calls per frame of 0x140d6d1d0 (needs a run; ADR 0051 rule 5 debt at install).
 
 ## Reproduction
 
 The evidence's section 6 records every `revault` call (disassemble, read_memory, xrefs, search_instructions, resolve_virtual_call,
-vtable, class_hierarchy) with its VAs; a re-read needs the ReVault database named above or the game binary. The binding's constants
+vtable, class_hierarchy) with its VAs; nr-four's work-root `cone-gate-facts.md` records the re-read (the 48 bytes at each vtable+0x1c8,
+the slot function disassemblies, the four prologues, the Find global reads and the body pin) with its commands. ReVault is reachable
+through the MCP server `revault`. The binding's constants
 (kPrologue, kUpdateActiveHealBubbleSize 5251, kRadiusTestCaveRva 0xd6dcc6, FindAllTargetsOfTeam 0x140cde8d0, StaticRaycastOccluded
 0x1405139d0, SendEventGlobal 0x1405100a0) agree with the reads (FACT).
