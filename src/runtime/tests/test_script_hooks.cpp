@@ -31,7 +31,6 @@
 #include "runtime/combat/podium_pages.h"
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/script_guard.h"
-#include "runtime/combat/shared_magazine.h"
 #include "runtime/combat/station_cells.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/hook/hook_guard.h"
@@ -44,6 +43,12 @@
 namespace binding_announcer_callouts {
 void Register();
 }  // namespace binding_announcer_callouts
+
+// The shared magazine's binding (src/runtime/combat/bindings/shared_magazine.cpp, linked into this test) has no header either.
+namespace binding_shared_magazine {
+void Register();
+void ResetForTest();
+}  // namespace binding_shared_magazine
 
 namespace {
 
@@ -248,8 +253,8 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::script_guard::Register(&equip_cell, false);
   c::dot_script::ResetForTest();
   c::dot_script::Register();
-  c::shared_magazine::ResetForTest();
-  c::shared_magazine::Register();
+  ::binding_shared_magazine::ResetForTest();
+  ::binding_shared_magazine::Register();
   binding_announcer_callouts::Register();
   c::point_rate::ResetForTest();
   c::point_rate::Register(mailbox);

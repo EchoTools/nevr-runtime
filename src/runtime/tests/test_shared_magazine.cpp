@@ -1,5 +1,6 @@
-// #600: the shared magazine's frisbee condition (runtime/combat/shared_magazine.h): the decisions, and the hook and the
-// slot installed through the script hook table under MinHook on a fake shared magazine script.
+// #600: the shared magazine script fix's PC binding (runtime/combat/bindings/shared_magazine.cpp, its decisions in
+// combat/shared_magazine/shared_magazine_rules.h): the hooks and the slot installed through the script hook table under MinHook on
+// a fake shared magazine script. The decisions alone are tested on the host too (src/combat/shared_magazine/tests).
 //
 // The fake condition at RVA 0x1F290 starts with the real first bytes (its movdqa reads a 16-byte constant placed at an
 // aligned RVA), then does what the script's does: loads the type field's id as a dword (`mov edx, dword [rip+0x2B194]`,
@@ -23,14 +24,22 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
-#include "runtime/combat/shared_magazine.h"
-#include "runtime/combat/shared_magazine_rules.h"
+#include "combat/shared_magazine/shared_magazine_rules.h"
+#include "combat/shared_magazine/shared_magazine_targets.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hooks.h"
+
+// The binding (linked into this test) has no header: the entry points this test calls are declared here.
+namespace binding_shared_magazine {
+void Register();
+bool RecordedType(std::uint64_t* type);
+void ResetForTest();
+}  // namespace binding_shared_magazine
 
 namespace {
 
 namespace sm = nevr_combat::shared_magazine;
+namespace binding = binding_shared_magazine;
 namespace sh = nevr_script_hooks;
 
 constexpr std::uint32_t kTypeField = 0x77;
@@ -78,17 +87,17 @@ TEST(SharedMagazineDecision, NoFrisbeeForTheDotOrTheDrone) {
 }
 
 TEST(SharedMagazineField, OnlyTheTypeFieldInsideTheConditionIsRecorded) {
-  sm::ResetForTest();
+  sm::TypeRecord record;
   g_type = sm::kDot;
   std::uint64_t out = 0;
-  std::uint64_t type = 0;
-  EXPECT_EQ(sm::ReadField(&EngineAccessor, kTypeField, false, nullptr, kTypeField, &out), 0x55u);
-  EXPECT_FALSE(sm::RecordedType(&type)) << "outside the condition";
-  sm::ReadField(&EngineAccessor, kTypeField, true, nullptr, kTypeField + 1, &out);
-  EXPECT_FALSE(sm::RecordedType(&type)) << "another field";
-  sm::ReadField(&EngineAccessor, kTypeField, true, nullptr, (std::uint64_t{0xffff} << 32) | kTypeField, &out);
-  EXPECT_TRUE(sm::RecordedType(&type)) << "the id is a dword: the register's upper half does not matter";
-  EXPECT_EQ(type, sm::kDot);
+  EXPECT_EQ(sm::ReadField(&EngineAccessor, kTypeField, record, nullptr, kTypeField, &out), 0x55u);
+  EXPECT_FALSE(record.seen) << "outside the condition";
+  const sm::ConditionScope scope(record);
+  sm::ReadField(&EngineAccessor, kTypeField, record, nullptr, kTypeField + 1, &out);
+  EXPECT_FALSE(record.seen) << "another field";
+  sm::ReadField(&EngineAccessor, kTypeField, record, nullptr, (std::uint64_t{0xffff} << 32) | kTypeField, &out);
+  EXPECT_TRUE(record.seen) << "the id is a dword: the register's upper half does not matter";
+  EXPECT_EQ(record.type, sm::kDot);
 }
 
 class SharedMagazineInstalled : public ::testing::Test {
@@ -97,7 +106,7 @@ class SharedMagazineInstalled : public ::testing::Test {
     ASSERT_TRUE(Hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     sh::ResetForTest();
-    sm::ResetForTest();
+    binding::ResetForTest();
     g_logged.clear();
     SetBootLogSink(&CaptureLog);
     base_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x30000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
@@ -148,7 +157,7 @@ class SharedMagazineInstalled : public ::testing::Test {
     MH_RemoveHook(base_ + sm::kFrisbeeDisableRva);
     VirtualFree(base_, 0, MEM_RELEASE);
     sh::ResetForTest();
-    sm::ResetForTest();
+    binding::ResetForTest();
     SetBootLogSink(nullptr);
   }
   bool Condition(std::uint64_t type) {
@@ -178,7 +187,7 @@ class SharedMagazineInstalled : public ::testing::Test {
 TEST_F(SharedMagazineInstalled, TheDotAndTheDroneGetNoFrisbee) {
   EXPECT_FALSE(Condition(sm::kArc)) << "stock: not the arc";
   EXPECT_TRUE(Condition(sm::kDot)) << "stock: the DOT asks for a frisbee";
-  sm::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Count("script hooks installed script=190ed14fe6c74dd3"), 1);
   EXPECT_EQ(Count("hooks=2 slots=1 pins=1"), 2) << "the registration line and the install line";
@@ -190,7 +199,7 @@ TEST_F(SharedMagazineInstalled, TheDotAndTheDroneGetNoFrisbee) {
   // The accessor's other callers record nothing, and a condition after one starts afresh.
   OtherCaller(sm::kDot);
   std::uint64_t type = 0;
-  EXPECT_TRUE(sm::RecordedType(&type)) << "the last condition's record stands";
+  EXPECT_TRUE(binding::RecordedType(&type)) << "the last condition's record stands";
   EXPECT_EQ(type, kNotDot) << "the other caller's read was not recorded";
   EXPECT_TRUE(Condition(kDet));
   sh::OnUnloading(sm::kScript, base_);
@@ -200,7 +209,7 @@ TEST_F(SharedMagazineInstalled, TheDotAndTheDroneGetNoFrisbee) {
 
 TEST_F(SharedMagazineInstalled, TheDotAndTheDroneSkipTheFrisbeeDisable) {
   EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult) << "stock: the executor asks the engine";
-  sm::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Executor(sm::kDot), sm::kNodeDone);
   EXPECT_EQ(Executor(sm::kDrone), sm::kNodeDone);
@@ -212,7 +221,7 @@ TEST_F(SharedMagazineInstalled, TheDotAndTheDroneSkipTheFrisbeeDisable) {
 }
 
 TEST_F(SharedMagazineInstalled, AnExecutorWhoseConditionReadsNoTypeRunsStock) {
-  sm::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Executor(sm::kDot), sm::kNodeDone);
   // The condition at 0x22230 now loads the next dword as its field id: no type is read, so the stock executor runs.
@@ -226,14 +235,14 @@ TEST_F(SharedMagazineInstalled, AnExecutorWhoseConditionReadsNoTypeRunsStock) {
 
 TEST_F(SharedMagazineInstalled, ADifferentConditionAt22230RefusesTheScript) {
   base_[sm::kExplodedConditionRva] ^= 0xff;  // the pinned condition is not the one the row was written against
-  sm::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Count("script hooks refused script=190ed14fe6c74dd3"), 1);
   EXPECT_EQ(Executor(sm::kDot), kStockExecutorResult) << "the script runs stock";
 }
 
 TEST_F(SharedMagazineInstalled, AConditionThatReadsNoTypeKeepsTheGamesAnswer) {
-  sm::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_FALSE(Condition(sm::kDot)) << "a DOT, recorded";
   // The condition now loads the next dword as its field id, so the accessor's read is not the type field: nothing is
@@ -247,8 +256,8 @@ TEST_F(SharedMagazineInstalled, AConditionThatReadsNoTypeKeepsTheGamesAnswer) {
 }
 
 TEST_F(SharedMagazineInstalled, RegisteringTwiceAddsTheRowsOnce) {
-  sm::Register();
-  sm::Register();
+  binding::Register();
+  binding::Register();
   sh::OnLoaded(sm::kScript, base_);
   EXPECT_EQ(Count("shared magazine fix registered"), 1);
   EXPECT_EQ(Count("script hooks installed script=190ed14fe6c74dd3 base="), 1);

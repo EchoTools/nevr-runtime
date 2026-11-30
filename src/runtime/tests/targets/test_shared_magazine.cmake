@@ -1,5 +1,5 @@
-    # #600: the shared magazine's frisbee condition (runtime/combat/shared_magazine.h), on a fake shared magazine script.
-    add_executable(test_shared_magazine tests/test_shared_magazine.cpp combat/shared_magazine.cpp hook/script_hooks.cpp
+    # #600: the shared magazine script fix's PC binding (combat/bindings/shared_magazine.cpp), on a fake shared magazine script.
+    add_executable(test_shared_magazine tests/test_shared_magazine.cpp combat/bindings/shared_magazine.cpp hook/script_hooks.cpp
       hook/hook_guard.cpp)
     set_target_properties(test_shared_magazine PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 

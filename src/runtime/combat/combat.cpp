@@ -35,7 +35,6 @@
 #include "runtime/combat/point_rate.h"
 #include "runtime/combat/rules_state.h"
 #include "runtime/combat/script_guard.h"
-#include "runtime/combat/shared_magazine.h"
 #include "runtime/combat/station_cells.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/combat/write_gate.h"
@@ -44,6 +43,12 @@
 #include "runtime/lifecycle/game_image_guard.h"
 #include "runtime/lifecycle/service_config.h"
 #include "runtime/patch/resource_override.h"
+
+// The shared magazine script fix's PC binding (src/runtime/combat/bindings/shared_magazine.cpp): a binding has no header, so its one
+// entry point is declared here, where it is called.
+namespace binding_shared_magazine {
+void Register();
+}  // namespace binding_shared_magazine
 
 namespace nevr_combat {
 
@@ -156,9 +161,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // looking for a model it does not have (dot_script.h). It changes no gameplay value, so no group gates it.
     dot_script::Register();
 
-    // A stock-script fix: a thrown DOT FIELD or drone no longer asks for a frisbee component it does not have
-    // (shared_magazine.h). It changes no gameplay value, so no group gates it.
-    shared_magazine::Register();
+    // A stock-script fix: a thrown DOT FIELD or drone no longer asks for a frisbee component it does not have, nor, when it
+    // explodes, asks the engine to disable one (bindings/shared_magazine.cpp, its rules src/combat/shared_magazine/). It changes no
+    // gameplay value, so no group gates it.
+    ::binding_shared_magazine::Register();
 
     // The DOT trigger fix (dot_trigger.h) gates on the script hook table, not a combat group, and the DOT FIELD has no combat.*
     // key of its own, so it is called ungated beside dot_script (#2805).

@@ -2,7 +2,7 @@
     # The production tables are linked in too: R1's test registers every one of them together (ADR 0039).
     set(NEVR_SCRIPT_TABLE_SOURCES combat/bindings/announcer_callouts.cpp combat/capture_scores.cpp combat/capture_time.cpp
       combat/dot_script.cpp combat/bindings/drone_script.cpp combat/podium_pages.cpp
-      combat/point_rate.cpp combat/script_guard.cpp combat/shared_magazine.cpp combat/station_cells.cpp
+      combat/point_rate.cpp combat/script_guard.cpp combat/bindings/shared_magazine.cpp combat/station_cells.cpp
       combat/unlock_time.cpp "${CMAKE_SOURCE_DIR}/src/core/resource_shadow.cpp")
 
     add_executable(test_script_hooks tests/test_script_hooks.cpp hook/script_hooks.cpp hook/script_resource_hook.cpp

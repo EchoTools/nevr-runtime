@@ -1,6 +1,6 @@
-# test_shared_magazine_rules: the decision half of the shared magazine's frisbee-disable skip (shared_magazine_rules_test.cpp;
-# src/runtime/combat/shared_magazine_rules.h). A fragment of the shape src/combat/CMakeLists.txt includes: it defines its target and
-# appends the name to NEVR_COMBAT_TESTS. The header compiles no Windows header, so the host build runs it too.
+# test_shared_magazine_rules: the decisions of the shared magazine script fix (shared_magazine_rules_test.cpp;
+# src/combat/shared_magazine/shared_magazine_rules.h). A fragment of the shape src/combat/CMakeLists.txt includes: it defines its target
+# and appends the name to NEVR_COMBAT_TESTS. The header compiles no Windows header, so the host build runs it too.
 add_executable(test_shared_magazine_rules "${CMAKE_CURRENT_LIST_DIR}/shared_magazine_rules_test.cpp")
 set_target_properties(test_shared_magazine_rules PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 target_compile_options(test_shared_magazine_rules PRIVATE -Werror)
