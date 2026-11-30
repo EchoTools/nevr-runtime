@@ -13,23 +13,23 @@ Each value is a `gamelog.Query` with one named capture. `Capture` names the grou
 ```go
 // Read from the window of one pass. Each comment names the item of the list below that answers the value.
 harness.Expect{Name: "selected", Capture: "selected", Query: gamelog.Query{Tag: "NEVR.COMBAT",
-    Msg: `selected: (?P<selected>.+)$`}} // I06. Written once per pass at the pass end (src/runtime/combat/pass_records.h:52-55). Its name is compared as text with WantText (item 3)
+    Msg: `selected: (?P<selected>.+)$`}} // I06. Written once per pass at the pass end (src/runtime/combat/pass_records.h, `SelectedText`). Its name is compared as text with WantText (item 3)
 
 harness.Expect{Name: "used", Capture: "used", Query: gamelog.Query{Tag: "NEVR.COMBAT",
     Msg: `item_use sent role=client kind=item_use peer=(?P<used>[0-9]+) bytes=[0-9]+ unlogged_before=[0-9]+`}} // I08. Written once per local use the relay sent (docs/quest/combat/item_use.md: the edge's `<kind> sent` record, one per request); the line does not name the item, which is the request's body, so the `used` value is the peer the request went to (criterion change: it no longer carries the type; a scenario keeps one local use per pass, see below)
 
 harness.Expect{Name: "skipped", Capture: "skipped", Query: gamelog.Query{Tag: "NEVR.COMBAT",
-    Msg: `pass records: uses V=[0-9]+ P=[0-9]+ T=[0-9]+ O=[0-9]+ skipped=(?P<skipped>[0-9]+)$`}} // I09. Written once per pass at the pass end; the count is that pass's own (items 2 and 4; src/runtime/combat/pass_records.h:58-60)
+    Msg: `pass records: uses V=[0-9]+ P=[0-9]+ T=[0-9]+ O=[0-9]+ skipped=(?P<skipped>[0-9]+)$`}} // I09. Written once per pass at the pass end; the count is that pass's own (items 2 and 4; src/runtime/combat/pass_records.h, `CountsText`)
 ```
 
-The `used` line is the relay's `item_use sent` record (one per local use the client's frame sent; `src/combat/item_use/item_use.h`, `OnFrame`). It does not name the item, which is the request's body: the pass rule that compared the used type with the selected tac mod's type has no source in the line any more, and the spec records that criterion change rather than a fallback. The captured value is the peer the request was sent to, which the pass compares as text like every other value. The record is written once for each local use, and `ReadPass` errors when two records match one pass, so a scenario makes exactly one local use between its pass markers; a use is the relay's request for an item whose token the pass's effect line then shows. A use the relay could not send is the `message not sent kind=item_use` Warning, which the `used` query does not match.
+The `used` line is the relay's `item_use sent` record (one per local use the client's frame sent; `src/combat/item_use/item_use.h`, `OnFrame`). It does not name the item, which is the request's body: the pass rule that compared the used type with the selected tac mod's type has no source in the line any more, and the spec records that criterion change rather than a fallback. The captured value is the peer the request was sent to; the pass does not compare it yet, because no expected text exists for it (item 5). The record is written once for each local use, and `ReadPass` errors when two records match one pass, so a scenario makes exactly one local use between its pass markers; a use is the relay's request for an item whose token the pass's effect line then shows. A use the relay could not send is the `message not sent kind=item_use` Warning, which the `used` query does not match.
 
 The effect lines of I08 (`a barrier wall took a token`, `a heal bubble took an overcharge token` and the others) read counters that the relayed uses of other players can also move: the item-use relay adds the tokens (`src/combat/item_use/item_use.h`, `AddToken` on the EC page), and `veilnet.cpp`'s Tick still reads the effect counters. Whether a given effect counter moves for another player's use is not checked. The spec does not read the effect lines for the pass values.
 
 ## The pass window
 
 ```go
-// Written by the pass-mark op (item 1; src/runtime/scenario/scenario_control.cpp:792).
+// Written by the pass-mark op (item 1; src/runtime/scenario/scenario_control.cpp, `kPassMark`).
 from := gamelog.Query{Tag: "NEVR.SCENARIO", Msg: `pass start n=(?P<pass>[0-9]+)`}
 to := gamelog.Query{Tag: "NEVR.SCENARIO", Msg: `pass end n=(?P<pass>[0-9]+)`}
 ```
@@ -58,19 +58,19 @@ This tree's `src/runtime/combat/veilnet.cpp` names no `HookedEquipInit`, so a ru
 
 Each line states its state in the tree now, checked against release/v6.20.0.
 
-1. **Pass boundaries: written.** `pass start n=<k>` and `pass end n=<k>` come from the pass-mark op (src/runtime/scenario/scenario_protocol.h:32-33 for the text; src/runtime/scenario/scenario_control.cpp:792 for the op). Once per pass.
+1. **Pass boundaries: written.** `pass start n=<k>` and `pass end n=<k>` come from the pass-mark op (src/runtime/scenario/scenario_protocol.h, `PassMarkerText`, for the text; src/runtime/scenario/scenario_control.cpp, `kPassMark`, for the op). Once per pass.
 
-2. **One record per value per pass: written at the pass end.** `PassEdge` writes one `selected: <name>` line and one `pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>` line (src/runtime/combat/veilnet.cpp:2867-2881; src/runtime/combat/pass_edge.h:9-10). The `used` line is still written once per counter change in a tick, not per pass.
+2. **One record per value per pass: written at the pass end.** `PassEdge` writes one `selected: <name>` line and one `pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>` line (src/runtime/combat/veilnet.cpp, `PassEdge`; src/runtime/combat/pass_edge.h). The `used` line is written once for each local use the item-use relay sent, not at the pass end.
 
-3. **The value is text: answered in the harness.** A text capture is compared exactly with `WantText` (tools/internal/harness/harness.go:28-30). The selection is still written as a name, and the local record writes the name or the hex id when the name is unknown (src/runtime/scenario/local_equip_read.h:56-57). The counts are decimal.
+3. **The value is text: answered in the harness.** A text capture is compared exactly with `WantText` (tools/internal/harness/harness.go, `Expect.WantText`). The selection is still written as a name, and the local record writes the name or the hex id when the name is unknown (src/runtime/scenario/ability_probe.cpp, `ReadLocalEquipForTest` through `FormatSymbolId`; the line's shape is src/runtime/scenario/local_equip_read.h, `LocalEquipLine`). The counts are decimal.
 
-4. **Counts per pass: written.** The counts are differences of the game's counters between the two marks (src/runtime/combat/pass_records.h:5), so the skip count is the pass's own.
+4. **Counts per pass: written.** The counts are differences of the game's counters between the two marks (src/runtime/combat/pass_records.h, `Pass`), so the skip count is the pass's own.
 
-5. **No stock value: waived by the owner, 2026-11-27.** The local record reads the component that only the veil group's EquipInit observer sets (src/runtime/combat/veilnet.cpp:1983, in `OnEquipInit`). Veilnet starts only with `combat.veil` on (src/runtime/combat/combat.cpp:175-177), so a stock run has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h:25-28). The op (src/runtime/scenario/scenario_control.cpp:840) writes `local equipment record: ... source=local record` only when it reads one. Not run.
+5. **No stock value: waived by the owner, 2026-11-27.** The local record reads the component that only the veil group's EquipInit observer sets (src/runtime/combat/veilnet.cpp, `OnEquipInit`). Veilnet starts only with `combat.veil` on (src/runtime/combat/combat.cpp, `Install`), so a stock run has no local record: `LocalTacMod` returns false on a zero component (src/runtime/scenario/local_equip_read.h, `LocalTacMod`). The op (src/runtime/scenario/scenario_control.cpp, `kReadLocalEquip`) writes `local equipment record: ... source=local record` only when it reads one. Not run.
 
 6. **The run path needs a whole-log read: waived by the owner, 2026-11-27.** It is a harness item. `port`, `cat` and `stock` are read over the run, not a window. No line is missing here.
 
-7. **Caps: partly.** The counts come from the game's counters, not from log lines (src/runtime/combat/pass_records.h:6; src/runtime/combat/veilnet.cpp:2853), so a dropped line cannot change them. The `selected` and `pass records` lines go through veilnet's `Log`, whose Info lines stop after `kInfoCap` = 20000 (src/runtime/combat/veilnet.cpp:189-200), so a very long run can drop them.
+7. **Caps: partly.** The counts come from the game's counters, not from log lines (src/runtime/combat/pass_records.h, `Pass`; src/runtime/combat/veilnet.cpp, `PassCounters`), so a dropped line cannot change them. The `selected` and `pass records` lines go through veilnet's `Log`, whose Info lines stop after `kInfoCap` = 20000 (src/runtime/combat/veilnet.cpp, `kInfoCap`), so a very long run can drop them.
 
 ## Not checked
 

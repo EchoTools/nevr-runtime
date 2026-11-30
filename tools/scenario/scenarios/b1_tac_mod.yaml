@@ -6,8 +6,8 @@
 #                 PORT expects UMBRAL VEIL (smoke), the tac mod this scenario selects (select_tac_mod, symbol 0xe32dc7c9d4804fb5).
 #   pass records  "module=veilnet pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>", also at the pass end (U2). The counts
 #                 are the four use counters and the skip counter, read at the pass start and the pass end: they do not depend on
-#                 the Info lines the log cap can drop. A PORT PASS has every used record of the selected type and no skip in the
-#                 pass, so P, T and O are 0 and skipped is 0. V is not fixed here: its expected value is the stock run's (owed, below).
+#                 the Info lines the log cap can drop. A PORT PASS has one `item_use sent` record (a local use was sent) and no skip
+#                 in the pass, so P, T and O are 0 and skipped is 0. V is not fixed here: its expected value is the stock run's (owed, below).
 #   local record  "local equipment record: role=client phase=<label> tac_mod=<text> source=local record" from the U5 probe. The probe
 #                 writes it only when read_local_equip is sent (ability_probe.cpp, LocalEquipLine), so each read is an op step
 #                 before its expect. The probe prints the tac mod by its corpus name when the corpus has one, and as hex when it has
