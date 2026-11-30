@@ -29,7 +29,7 @@ OpenXR model: an application suggests bindings once per interaction profile it s
 
 ## Finding a violation
 
-Scope: `src/quest` and its plugins, and the Python tools that patch the Quest APK; for C3, also `docs/design/`, `docs/adr/` and the open issues. Out of scope: tests, the reconstructions of the game's code (the unproven ones kept in nevr-giveyouup; the proven bodies a component compiles in its src/combat directory, ADR 0050 section 10), the logging-only reads in `hand_pose_log_hook.cpp`, and dev-only input drivers that replay inputs per hand and never ship to players (the autopilot, `docs/adr/0025-quest-autopilot-route.md`).
+Scope: `src/quest` and its plugins, and the Python tools that patch the Quest APK; for C3, also `docs/design/`, `docs/adr/` and the open issues. Out of scope: tests, reconstructed game bodies (unproven bodies in nevr-giveyouup and proven bodies placed under ADR 0050 section 10), the logging-only reads in `hand_pose_log_hook.cpp`, and dev-only input drivers that replay inputs per hand and never ship to players (the autopilot, `docs/adr/0025-quest-autopilot-route.md`).
 
 - **C1.** Outside the VrApi layer, a read of the controller's identity (its model: a Touch Pro or Touch Plus bit, a capability flag that tells one controller model from another, the headset model used as a stand-in for the controller) that changes a pose, a button or a binding. Neither the hand a controller is held in nor an input device type that separates controllers from tracked hands is a controller's identity: code that addresses the left or right controller, or skips hands, is not a hit.
 

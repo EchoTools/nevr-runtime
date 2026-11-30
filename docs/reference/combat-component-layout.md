@@ -2,6 +2,7 @@
 - A **directory** under `src/combat/` groups the components of one area, named for the area, in lower case with `_`
   (`src/combat/drone/` groups the drone components, `drone_kill` and `drone_muzzle` among them; `medigun/` and
   `overcharge/` are the medigun and overcharge areas).
+- Choose the area for a game function and its reconstruction using [ADR 0039 decision 5](../adr/0039-one-owner-per-game-behaviour.md).
 - A **component** is a stem: its name is the file stem without its role suffix, and is named by naming.md "The name".
   `drone_kill_targets.h` is the `drone_kill` component's pins; `drone_muzzle_targets.h` is `drone_muzzle`'s.
 - A component has at most one `<component>_rules.h`, the decisions, the message codec among them (encode, decode, the

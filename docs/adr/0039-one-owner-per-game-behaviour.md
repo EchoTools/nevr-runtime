@@ -4,12 +4,12 @@ read: whole
 read_via: cat docs/adr/0039-one-owner-per-game-behaviour.md
 audience: all
 areas: [hook-rules]
-summary: Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
+summary: Game subsystems own function integrations and receive feature inputs. The broader behaviour-owner rules are proposed.
 ---
 
 # ADR 0039: each game behaviour this repo changes has one owner, and every other module is an input to it
 
-Status: proposed. Applies to the runtime, the Quest sentinel and every plugin, on both platforms. Builds on AGENTS.md 'Project' (one implementation per game function for PC and Quest) and ADR 0034 (one hook manager per process).
+Status: proposed for decisions 1–4. Decision 5 is accepted for new and migrated integrations. Applies to the runtime, the shared core, the Quest sentinel and every plugin, on both platforms. Builds on AGENTS.md 'Project' (one implementation per game function for PC and Quest) and ADR 0034 (one hook manager per process).
 
 ## Context
 
@@ -27,12 +27,23 @@ The sentinel already has the pattern: `src/quest/sentinel/clock_levels_hook.h` '
 
 4. **The owner is named where the behaviour is.** The owning file's header says it owns the decision and lists its inputs, as `clock_levels_hook.h` does.
 
+5. **The game subsystem owns the integration for its function.** Place the reconstructed body, target metadata and tests with the game subsystem that implements the function's ordinary behaviour. The platform binding adapts the ABI and installs one subsystem entry through ADR 0034. The subsystem defines the installation conditions, default behaviour and order of feature inputs. ADR 0038 and ADR 0051 rule 3 govern the choice of integration form.
+
+   Keep feature policy in the feature component. The subsystem defines the interface for each feature input, and runtime startup wires the feature into that interface. A feature's enablement controls its input. Base-game replacements and other enabled consumers use the subsystem's installation conditions independently of that feature's startup. Apply this boundary even when one feature is the first consumer, so another can use the function without moving its body or inheriting the first feature's lifecycle.
+
 ## Finding a violation
 
-Scope: `src/quest`, its plugins, `src/runtime`, `src/modules`.
+Scope: `src/quest`, its plugins, `src/runtime`, `src/modules`, and shared subsystem and feature code under `src/`.
 
 - **O1.** Two modules that each change the same behaviour: the arguments or the result of the same game call, or the same game setting. A handler that only observes is not a hit.
 - **O2.** A behaviour whose owner's decision line does not name the inputs it combined.
+- **O3.** Reconstructed game code or its binding is organised as part of an optional consumer, or that consumer's startup controls installation needed by the base-game replacement or another consumer.
+
+## Acceptance for decision 5
+
+Review a new or migrated integration with its first feature disabled. The subsystem still supplies the function to any other enabled consumer. A base-game replacement, when selected, still runs its ordinary behaviour. Enabling the feature adds its input to the same subsystem entry.
+
+`HealServer` is the combat example. The damageable subsystem owns the entry and the ordinary healing path. OVERCHARGE supplies marker handling through that entry. A handled marker completes the call before ordinary healing. Once the reconstruction meets ADR 0050 section 10, the replacement entry runs the proven body for ordinary heals.
 
 ## Not claimed
 

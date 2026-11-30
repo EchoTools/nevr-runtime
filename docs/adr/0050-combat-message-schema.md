@@ -99,7 +99,7 @@ naming.md places a component whose core runs on both platforms in its own direct
 
 Moved: `docs/reference/combat-component-layout.md`.
 
-A proven reconstruction body (a game function rewritten from the disassembly and graded ACCEPT by the equivalence check) lives in the directory of the component it serves, `src/combat/<dir>/<stem>.cpp`, beside that component's targets header and tests. Its header names the nevr-giveyouup commit and the grade; where the body is kept byte for byte and its header cannot take that line, the header of its test names them. No proven body lives anywhere else in nevr-runtime. Shared infrastructure that more than one body includes (`pipeline_prelude.h`) lives directly under `src/combat/`, and a test reaches it through its include path.
+Apply ADR 0039 decision 5 to choose the combat subsystem directory, `src/combat/<area>/`. Put the proven reconstruction body (a game function rewritten from the disassembly and graded ACCEPT by the equivalence check) in `<stem>.cpp` beside the corresponding targets header and tests in that directory. Its header names the nevr-giveyouup commit and the grade. Where the body is kept byte for byte and its header cannot take that line, the header of its test names them. No proven body lives anywhere else in nevr-runtime. Shared infrastructure that more than one body includes (`pipeline_prelude.h`) lives directly under `src/combat/`, and a test reaches it through its include path.
 
 Moved: `docs/reference/combat-body-binding.md`.
 
@@ -113,7 +113,7 @@ No other target includes a body. `nevr_combat` stays free of bodies, a body is i
 
 The binding's adapter accounts for two differences between the bodies and the PC binary without changing the body's text. (1) The heal bubble body tests validity through vtable slot `0x1d0` (the Quest slot); the PC binary calls the same virtual `IsComponentValid` at `0x1c8` (`src/combat/medigun/heal_bubble_update_targets.h`). How the adapter makes the body's read reach `0x1c8` is not settled here; it is the first question of the heal bubble binding. (2) The GetWeaponSlot body returns the slot by value (Quest shape); the PC function writes it through an output pointer (`src/combat/medigun/medigun_targets.h`).
 
-`src/runtime/combat/powerboost.cpp` already detours both targets: GetWeaponSlot at `SLOT_RVA` (`0xcea200`) and the heal bubble update at `BUBBLE_UPDATE_RVA` (`0xd66310`). A binding for either body sits behind that detour and adds no detour of its own, because one owner holds each hooked function (ADR 0039).
+Apply ADR 0039 decision 5 to the bindings for GetWeaponSlot at `SLOT_RVA` (`0xcea200`) and the heal bubble update at `BUBBLE_UPDATE_RVA` (`0xd66310`), named in `src/runtime/combat/powerboost.cpp`. Each body's binding uses the subsystem entry for that function and the installation rules of ADR 0034.
 
 A binding that calls the body in place of `Real_Slot` or `Real_BubbleUpdate` replaces the original of a per-frame function: a full replacement under ADR 0038, which needs an ADR 0038 measurement recorded before it ships. The binding task owns that measurement.
 

@@ -47,7 +47,9 @@ Moved: `docs/runbooks/game-harness-run-lifecycle.md`.
 
 4. **Ground truth, two classes.** Stock behaviour we reproduce (B1's tac-mod selection at EquipInit, #2876): the same scenario with our feature switched off. A new feature (OVERCHARGE and the other EchoCombat additions): the same scenario on the EchoCombat author's working build. A value neither settles is the owner's call, written where the value is, dated. A value read from our port, its reconstruction or its tests is never ground truth.
 
-   The switch is one `config.yaml` key per combat feature (table in `src/runtime/combat/combat_settings.h`), never an environment variable (AGENTS.md 'Config and service redirects'), reaching the game through `launch-client.sh --config <config.json>`. A build preset is not the switch: two builds differ in more than one variable. The feature run and its stock run differ in that one key and nothing else.
+   Use one `config.yaml` key per combat feature (table in `src/runtime/combat/combat_settings.h`) under AGENTS.md 'Config and service redirects'. Pass it through `launch-client.sh --config <config.json>`. Compare feature-on and feature-off runs with the same build and change only that key.
+
+   Apply ADR 0039 decision 5 when a feature and a base-game replacement share an entry. The feature switch controls the feature input. To measure equivalence of the replacement itself, take ground truth from a run of the game's stock implementation.
 
 5. **Must-fail check.** Before a scenario is trusted for a feature, a copy with one expected value no correct run can produce is run the same way and must come back red on that step, naming it; the red result is kept in the record. A copy that passes means the pattern or the read is wrong; fix the scenario before use.
 

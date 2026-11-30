@@ -33,6 +33,8 @@ Prior art: Reproducible Builds (a build is reproducible if, given the same sourc
 
 3. **Every reconstruction has a row in one tracked index**: the binary, its build ID, the function and its RVA; the bytes or hash it was derived from; its origin (our RE, or another project's file and line at a commit); the people credited; the source file in this repo and the test that pins it. A tools test checks the index against the pinned addresses in the source in both directions: every pinned address has a row, and every row's address is pinned in the source (stronger than the patch map's check today).
 
+   Use ADR 0039 decision 5 to determine the source file's subsystem. ADR 0050 section 10 specifies the combat paths and the equivalence evidence required for a proven body.
+
 4. **Outside inputs whose bytes reach a shipped file are environment variables or recipe parameters** (AGENTS.md). The tree pins each by commit or sha256 and the recipe refuses any other, as `tools/quest_release_base.py` refuses any base but `REFERENCE_APK_SHA256`; the manifest records the pin each build used.
 
 5. **No patch row and no shipped library is built from an input the tree does not pin**: a file kept outside the repository with no commit or sha256 here (an extra-rows file, a build directory an environment variable names). ADR 0021's mechanism for rows outside the repository is retired under #1737.

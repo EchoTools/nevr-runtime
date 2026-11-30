@@ -173,7 +173,7 @@ How a game function is changed on either platform: one hook manager, the hot-pat
 - [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; Quest service is dev-only.
 - [ADR 0037](0037-measurement-instrumentation-is-gated-by-the-build.md): Measurement instrumentation is proposed to compile in only for dev builds or an off-by-default option, never a release.
 - [ADR 0038](0038-hot-path-rule.md): Calls per frame decide; a hot function gets one tested full replacement, a non-hot one a hook unless over 10 us.
-- [ADR 0039](0039-one-owner-per-game-behaviour.md): Each game behaviour this repo changes is proposed to have one owner module; every other module is an input to it.
+- [ADR 0039](0039-one-owner-per-game-behaviour.md): Game subsystems own function integrations and receive feature inputs. The broader behaviour-owner rules are proposed.
 - [ADR 0051](0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md): Bans socket hooks, net-thread loads; hot paths rebuilt, one implementation; departures and EchoCombat's hooks are debt.
 
 ## logging
