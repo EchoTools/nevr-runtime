@@ -39,12 +39,10 @@ namespace binding_match_control_messages {
 namespace mc = nevr_combat::match_control;
 namespace rules = nevr_combat::rules;
 
-/// The payload's facts, which only VeilNet's payload state holds today (brief 19 hands them over when the payload is ported).
-struct PayloadFacts {
-  bool map = false;                  // the match is on a payload map
-  bool waitsForCheckpoint = false;   // a pause on it waits for the next checkpoint (payload_speed::PauseWaitsForCheckpoint)
-  bool drivingToCheckpoint = false;  // the server is driving the payload to a checkpoint
-};
+/// The payload's facts, the shared value type (combat/match_control/payload_facts.h). VeilNet's payload state is their
+/// source in the runtime: nevr_combat::veilnet::PayloadFactsForRules (runtime/combat/cat_links.h) returns them, and the
+/// cutover hands that function to Sources.payload. Nothing here reads VeilNet's globals.
+using PayloadFacts = mc::PayloadFacts;
 
 /// What the caller supplies for a server: the things this file cannot reach from here. Each is a plain function pointer so the
 /// struct is trivially copyable; a null one reads as "nothing" (no peers, no session, no payload facts).

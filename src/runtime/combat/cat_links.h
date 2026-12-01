@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "combat/match_control/payload_facts.h"
+
 namespace nevr_combat::veilnet {
 /// UMBRAL VEIL and the combat net; the match control terminals with `match_control`; the server's MEDIGUN answer is
 /// `medigun_server`.
@@ -15,6 +17,11 @@ void Stop();
 bool MatchControlStarted();
 /// The event dispatch hooks (stations redraw, PAUSE, the map buttons) are in place.
 bool EventDispatchHooked();
+/// The payload's facts for the rules path (combat/match_control/payload_facts.h), from VeilNet's payload state: the map
+/// (g_payload_map), whether a pause waits for a checkpoint (payload_speed::PauseWaitsForCheckpoint over the moved flag and
+/// the payload's flags) and whether the server is driving the payload to a checkpoint (g_skipping). B4 stage 2: the typed
+/// rules path takes them through this seam instead of reading VeilNet's globals.
+nevr_combat::match_control::PayloadFacts PayloadFactsForRules();
 void Medigun(std::uint32_t id);
 int MedigunAllowed();
 

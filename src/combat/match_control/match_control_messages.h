@@ -35,6 +35,7 @@
 #include "combat/combat_host.h"
 #include "combat/combat_messages.h"
 #include "combat/match_control/match_control_messages_rules.h"
+#include "combat/match_control/payload_facts.h"
 #include "combat/match_control/match_control_state.h"
 
 namespace nevr_combat::match_control {

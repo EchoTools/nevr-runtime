@@ -2713,4 +2713,17 @@ void Medigun(uint32_t id) { VeilNet_Medigun(id); }
 
 int MedigunAllowed() { return VeilNet_MedigunAllowed(); }
 
+// The payload's facts for the typed rules path (B4 stage 2, runtime/combat/cat_links.h): the same state the 'G' word packs
+// (RulesWord: payload map bit 5, driving to the checkpoint bit 6) and the pause rule Handle's PAUSE branch calls
+// (PauseWaitsForCheckpoint at :820; ApplyPause consumes that decision), read here once so the typed path never reads VeilNet's
+// globals itself.
+nevr_combat::match_control::PayloadFacts PayloadFactsForRules() {
+    nevr_combat::match_control::PayloadFacts facts;
+    facts.map = g_payload_map != 0;
+    facts.waitsForCheckpoint =
+        nevr_combat::payload_speed::PauseWaitsForCheckpoint(facts.map, g_payload_moved != 0, g_payload_flags);
+    facts.drivingToCheckpoint = (g_skipping & 1) != 0;
+    return facts;
+}
+
 }  // namespace nevr_combat::veilnet
