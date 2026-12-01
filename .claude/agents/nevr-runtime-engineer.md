@@ -130,7 +130,7 @@ stale snapshot.
   loads at process startup before WinMain.
 - **`platform_compat` and `token_auth` are NOT separate DLLs.** They are STATIC
   libraries (`add_library(nevr_platform_compat STATIC` in
-  `src/modules/platform-compat/CMakeLists.txt`, `add_library(nevr_token_auth STATIC`
+  `src/modules/platform_compat/CMakeLists.txt`, `add_library(nevr_token_auth STATIC`
   in `src/modules/token-auth/CMakeLists.txt`), pulled in by `add_subdirectory` in the
   root `CMakeLists.txt` and named in `target_link_libraries(nevr_runtime ...)` in
   `src/runtime/CMakeLists.txt` (AGENTS.md "Runtime-loaded modules"). No build tree
@@ -138,7 +138,7 @@ stale snapshot.
   directory (`ls -d .../bin/modules` → no match; maintainers only). **`ws-bridge` is not a module
   either**: it is compiled into `nevr-runtime.dll` (`src/runtime/compat/ws_bridge.cpp`,
   N92), and `git ls-tree origin/main src/modules/ws-bridge` returns nothing.
-  `src/modules/` holds exactly `platform-compat/` and `token-auth/`.
+  `src/modules/` holds exactly `platform_compat/` and `token-auth/`.
 - A second, optional module mechanism exists: the root `CMakeLists.txt` block under
   "Optional drop-in build modules" does `file(GLOB NEVR_MODULE_LISTS
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/*/CMakeLists.txt")` and `add_subdirectory`s each
@@ -365,7 +365,7 @@ inside a throwaway COPY (maintainers only: the owner's install).
   `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`: `nevr-runtime.dll`, `config.yaml`, `plugins/**`,
   `logs/**`, `crashes/**` (the runtime's crash reports, in the folder `CrashesDir` names, `src/core/nevr_root.h`),
   `game/_local/**` and `game/_temp/**` (the game's own `_local` and `_temp`, which the redirect moves under the nEVR root when
-  it is installed; `src/modules/platform-compat/src/game_folder_redirect_rules.h`), and `.credentials.json`.
+  it is installed; `src/modules/platform_compat/src/game_folder_redirect_rules.h`), and `.credentials.json`.
 - **NEVER TOUCH (stock game files):** `echovr.exe`, `pnsrad.dll`,
   `pnsradmatchmaking.dll`, `pnsdemo.dll`, `pnsovr.dll`, `amd_ags_x64.dll`,
   `BsSndRpt64.exe`, `BugSplatRc64.dll`, `OculusSpatializerWwise.dll`,

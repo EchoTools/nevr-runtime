@@ -3,7 +3,7 @@
 
 #include <winsock2.h>  // before windows.h (game_folder_redirect.h): core/logging.h pulls winsock2 in
 
-#include "modules/platform-compat/src/game_folder_redirect.h"
+#include "modules/platform_compat/src/game_folder_redirect.h"
 
 #include <atomic>
 #include <new>
@@ -13,7 +13,7 @@
 #include "core/hooking.h"
 #include "core/logging.h"
 #include "core/nevr_root.h"
-#include "modules/platform-compat/src/game_folder_redirect_rules.h"
+#include "modules/platform_compat/src/game_folder_redirect_rules.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/patching.h"
 

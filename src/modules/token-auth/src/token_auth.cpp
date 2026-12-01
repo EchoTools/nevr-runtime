@@ -285,7 +285,7 @@ std::string DeviceAuth::RequestDeviceCode() {
     // and LoadLibraryA fallbacks for hook install", 2026-04-10) added `&unwrap` to
     // both device-auth endpoints in src/runtime/token_auth.cpp. This module was
     // extracted the SAME DAY and the fix never crossed. That commit fixed two
-    // things; the LoadLibraryA half reached platform-compat, this half did not.
+    // things; the LoadLibraryA half reached platform_compat, this half did not.
     //
     // Without &unwrap, Nakama wraps an RPC response as {"payload":"<json string>"},
     // so the parse below looks for "token"/"status" at the top level and finds

@@ -41,8 +41,8 @@ var patternCases = []patternCase{
 	{"S24/fail", "S24", scoreLogFailField, "src/runtime/server/gameserver_callbacks.cpp", "[NEVR.GAMESERVER] error received before registration"},
 	{"S42/fail", "S42", scoreLogFailField, "src/runtime/patch/xpid_patch.cpp", "[NEVR.XPID] warn; validation FAILED"},
 	{"C06/fail", "C06", scoreLogFailField, "src/modules/token-auth/src/token_auth.cpp", "[NEVR.AUTH] failed to write .credentials.json"},
-	{"M05/fail CreateDirectoryW", "M05", scoreLogFailField, "src/modules/platform-compat/src/platform_compat.cpp", "[NEVR.PATCH] failed to install CreateDirectoryW hook"},
-	{"M05/fail CreateDirectoryA", "M05", scoreLogFailField, "src/modules/platform-compat/src/platform_compat.cpp", "[NEVR.PATCH] failed to install CreateDirectoryA hook"},
+	{"M05/fail CreateDirectoryW", "M05", scoreLogFailField, "src/modules/platform_compat/src/platform_compat.cpp", "[NEVR.PATCH] failed to install CreateDirectoryW hook"},
+	{"M05/fail CreateDirectoryA", "M05", scoreLogFailField, "src/modules/platform_compat/src/platform_compat.cpp", "[NEVR.PATCH] failed to install CreateDirectoryA hook"},
 	{"S06/fail unexpected bytes", "S06", scoreLogFailField, "src/runtime/patch/pnsrad_enabler.cpp", "[NEVR.PATCH] pnsrad unexpected bytes"},
 	{"S06/fail LdrRegisterDllNotification", "S06", scoreLogFailField, "src/runtime/patch/pnsrad_enabler.cpp", "[NEVR.PATCH] pnsrad LdrRegisterDllNotification failed"},
 	{"S06/pass init complete", "S06", scoreLogPassField, "src/runtime/patch/pnsrad_enabler.cpp", "[NEVR.PATCH] pnsrad init complete"},
@@ -60,7 +60,7 @@ var patternCases = []patternCase{
 	{"C07/fail cached token expired", "C07", scoreLogFailField, "src/modules/token-auth/src/token_auth.cpp", "[NEVR.AUTH] Cached token expired, no refresh token"},
 	{"C08/fail token refresh failed", "C08", scoreLogFailField, "src/modules/token-auth/src/token_auth.cpp", "[NEVR.AUTH] token refresh failed during cache load"},
 	{"C12/fail no game base address", "C12", scoreLogFailField, "src/runtime/server/gameserver_callbacks.cpp", "[SAVE_LOADOUT] No game base address"},
-	{"M04/fail MSXML6 not installed", "M04", scoreLogFailField, "src/modules/platform-compat/src/platform_compat.cpp", "[NEVR.MODULE] MSXML6 pass-through hook NOT installed"},
+	{"M04/fail MSXML6 not installed", "M04", scoreLogFailField, "src/modules/platform_compat/src/platform_compat.cpp", "[NEVR.MODULE] MSXML6 pass-through hook NOT installed"},
 	{"P03/fail init failed with code", "P03", scoreLogFailField, "src/runtime/lifecycle/boot.cpp", "[NEVR.MODULE] platform_compat: init failed with code"},
 }
 

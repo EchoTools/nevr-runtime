@@ -18,7 +18,7 @@
 #include "runtime/patch/mic_policy.h"
 #include "runtime/patch/dinput_enumerate.h"
 #include "runtime/patch/mode_patches.h"
-// platform_compat lives in src/modules/platform-compat (loaded in boot.cpp).
+// platform_compat lives in src/modules/platform_compat (loaded in boot.cpp).
 #include "runtime/patch/resource_override.h"
 #include "runtime/lifecycle/return_to_lobby.h"
 #include "runtime/lifecycle/return_to_lobby_queue.h"

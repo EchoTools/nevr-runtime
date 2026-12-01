@@ -33,9 +33,9 @@
 #include "core/logging.h"
 #include "core/schannel_cred_guard.h"
 #include "runtime/hook/patching.h"  // PatchDetour records each hook in HookGuard under its name
-#include "modules/platform-compat/src/nt_path_log.h"  // #1845: the level of the relative \\?\ path line
-#include "modules/platform-compat/src/game_folder_redirect.h"  // #575: _local and _temp live in the nEVR root
-#include "modules/platform-compat/src/platform_compat.h"
+#include "modules/platform_compat/src/nt_path_log.h"  // #1845: the level of the relative \\?\ path line
+#include "modules/platform_compat/src/game_folder_redirect.h"  // #575: _local and _temp live in the nEVR root
+#include "modules/platform_compat/src/platform_compat.h"
 
 // ---------------------------------------------------------------------------
 // Schannel TLS hook

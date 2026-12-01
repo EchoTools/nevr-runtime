@@ -1,8 +1,8 @@
     # platform_compat's CreateDirectory hooks (the Wine _temp fix and the game folder redirect's folder creation), installed for real
     # (MinHook on kernelbase.dll) in the test process, with the nEVR root of the test's own under the run root.
     add_executable(test_platform_compat_createdir tests/test_platform_compat_createdir.cpp
-                   ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/platform_compat.cpp
-                   ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
+                   ${CMAKE_SOURCE_DIR}/src/modules/platform_compat/src/platform_compat.cpp
+                   ${CMAKE_SOURCE_DIR}/src/modules/platform_compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
     set_target_properties(test_platform_compat_createdir PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 

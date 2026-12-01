@@ -591,7 +591,7 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
     def test_platform_compat_reports_a_failed_xmlhttp_creation_loudly(self):
         # Issue #242: the pass-through line logged a failed CoCreateInstance (hr=0x80040154) at Info.
         # A failure is Warning or higher; an observe-only hook that fails to attach is a Warning too.
-        source = (ROOT / "src/modules/platform-compat/src/platform_compat.cpp").read_text()
+        source = (ROOT / "src/modules/platform_compat/src/platform_compat.cpp").read_text()
         hook = extract_braced_function(source, "HRESULT WINAPI CoCreateInstanceHook(")
         self.assertRegex(hook, r"Log\(SUCCEEDED\(hr\)\s*\?\s*EchoVR::LogLevel::Info\s*:\s*EchoVR::LogLevel::Warning")
         install = extract_braced_function(source, "static bool InstallMsxml6PassThroughHook(")
@@ -602,7 +602,7 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
     def test_platform_compat_hooks_install_through_patchdetour_and_retire_at_shutdown(self):
         # HookGuard guards only the hooks it records. Each install goes through PatchDetour under the export's name,
         # and the shutdown forgets each record before MH_Uninitialize restores the game's bytes.
-        source = strip_comments((ROOT / "src/modules/platform-compat/src/platform_compat.cpp").read_text())
+        source = strip_comments((ROOT / "src/modules/platform_compat/src/platform_compat.cpp").read_text())
         self.assertNotIn("Hooking::Attach(", source, "a raw attach is not recorded in HookGuard")
         for export in ("AcquireCredentialsHandleW", "CreateDirectoryW", "CreateDirectoryA", "CoCreateInstance"):
             self.assertRegex(source, r'PatchDetour\(&\w+,[^;]*"' + export + r'"\)', export)

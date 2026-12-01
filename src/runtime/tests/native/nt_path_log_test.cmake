@@ -1,4 +1,4 @@
-# #1845: the log level of a relative \\?\ path the CreateDirectoryW hook creates (platform-compat's nt_path_log.h): header only, pure.
+# #1845: the log level of a relative \\?\ path the CreateDirectoryW hook creates (platform_compat's nt_path_log.h): header only, pure.
 # Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it compiles includes a Windows header or calls
 # Windows.
 # src/runtime/tests/native/CMakeLists.txt includes this fragment in two configures: the MinGW build (from

@@ -1,5 +1,5 @@
 #include "runtime/lifecycle/config.h"
-#include "modules/platform-compat/src/game_folder_redirect.h"  // #575: ResolvedForLog
+#include "modules/platform_compat/src/game_folder_redirect.h"  // #575: ResolvedForLog
 #include "runtime/compat/status_redirect_check.h"
 #include "runtime/lifecycle/config_redirect_result.h"
 #include "runtime/lifecycle/login_redirect_override.h"

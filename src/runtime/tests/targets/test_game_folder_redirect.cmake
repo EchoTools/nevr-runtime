@@ -1,7 +1,7 @@
     # #575: the game folder redirect's hooks, installed for real (MinHook on kernelbase.dll's file calls) in the test
     # process, with an install and an nEVR root of the test's own under the run root.
     add_executable(test_game_folder_redirect tests/test_game_folder_redirect.cpp
-                   ${CMAKE_SOURCE_DIR}/src/modules/platform-compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
+                   ${CMAKE_SOURCE_DIR}/src/modules/platform_compat/src/game_folder_redirect.cpp hook/hook_guard.cpp)
     set_target_properties(test_game_folder_redirect PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 

@@ -1,4 +1,4 @@
-# #575: which paths the game folder redirect moves to the nEVR root (platform-compat's game_folder_redirect_rules.h):
+# #575: which paths the game folder redirect moves to the nEVR root (platform_compat's game_folder_redirect_rules.h):
 # header only, pure.
 # Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it compiles includes a Windows header or calls
 # Windows.

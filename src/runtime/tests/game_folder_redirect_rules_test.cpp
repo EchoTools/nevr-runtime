@@ -1,12 +1,12 @@
 // game_folder_redirect_rules_test.cpp: which paths the game folder redirect moves to the nEVR root, and where (#575).
-// The rules are pure (modules/platform-compat/src/game_folder_redirect_rules.h); the hooks are Windows-only.
+// The rules are pure (modules/platform_compat/src/game_folder_redirect_rules.h); the hooks are Windows-only.
 
 #include <gtest/gtest.h>
 
 #include <optional>
 #include <string>
 
-#include "modules/platform-compat/src/game_folder_redirect_rules.h"
+#include "modules/platform_compat/src/game_folder_redirect_rules.h"
 
 namespace {
 

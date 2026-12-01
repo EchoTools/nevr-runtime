@@ -1,4 +1,4 @@
-// platform_compat's CreateDirectoryW and CreateDirectoryA hooks (src/modules/platform-compat/src/platform_compat.cpp), installed for
+// platform_compat's CreateDirectoryW and CreateDirectoryA hooks (src/modules/platform_compat/src/platform_compat.cpp), installed for
 // real (InstallEarlyFileHooks: MinHook on kernelbase.dll) in this test process. Each test calls kernel32's CreateDirectory on a path of
 // its own under the run root and checks what the system did: the Wine _temp fix (missing parents made, an existing folder a success, a
 // relative path behind \\?\ made under the current directory), that only paths with `_temp` get it, and that a folder under the game's
@@ -12,8 +12,8 @@
 
 #include <string>
 
-#include "modules/platform-compat/src/game_folder_redirect.h"
-#include "modules/platform-compat/src/platform_compat.h"
+#include "modules/platform_compat/src/game_folder_redirect.h"
+#include "modules/platform_compat/src/platform_compat.h"
 #include "runtime/tests/run_root.h"
 
 namespace gfr = nevr_platform_compat::game_folder_redirect;
@@ -38,7 +38,7 @@ class PlatformCompatCreateDir : public ::testing::Test {
  protected:
   // One install per process: the hooks and the redirect's plan are process state, as in the game.
   static void SetUpTestSuite() {
-    g_layout.base = nevr_test::NewDir(L"platform-compat-createdir");
+    g_layout.base = nevr_test::NewDir(L"platform_compat-createdir");
     ASSERT_FALSE(g_layout.base.empty());
     g_layout.local_app = g_layout.base + L"\\appdata";
     ASSERT_TRUE(CreateDirectoryW(g_layout.local_app.c_str(), nullptr)) << GetLastError();

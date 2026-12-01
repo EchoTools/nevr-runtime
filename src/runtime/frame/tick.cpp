@@ -41,7 +41,7 @@
 #include "runtime/combat/combat.h"  // the OVERCHARGE and item-use cutovers' frames (overcharge_cutover::OnFrame, item_use_cutover::OnFrame below)
 #include "runtime/compat/peer_message.h"  // Poll
 #include "runtime/compat/self_check.h"  // Flush
-#include "modules/platform-compat/src/game_folder_redirect.h"  // #575: LogFirstUses
+#include "modules/platform_compat/src/game_folder_redirect.h"  // #575: LogFirstUses
 #include "runtime/ext/module_loader.h"    // TickModules
 #include "runtime/content/map_session_pin_game.h"  // nevr_map_session_pin::Tick (ADR 0048 decision 9)
 #include "runtime/ext/plugin_loader.h"    // TickPlugins

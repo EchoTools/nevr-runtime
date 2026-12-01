@@ -1,0 +1,2 @@
+{"component":"src/modules/platform_compat","dir":"src/modules/platform_compat"}
+{"file":"src/modules/platform_compat/CMakeLists.txt","tests":["build","pytest:test_config_yaml_source"]}

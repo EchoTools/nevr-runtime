@@ -14,7 +14,7 @@
 #include <cwctype>
 #include <string>
 
-#include "modules/platform-compat/src/game_folder_redirect.h"
+#include "modules/platform_compat/src/game_folder_redirect.h"
 #include "runtime/tests/run_root.h"
 
 namespace gfr = nevr_platform_compat::game_folder_redirect;

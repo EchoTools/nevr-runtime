@@ -55,7 +55,7 @@
 #include "runtime/ext/self_provenance.h"
 #include "generated/nevr_build_info.h"  // nevr_build::kIsDev, the build-kind rule
 #include "extension/module_interface.h"
-#include "modules/platform-compat/src/platform_compat.h"  // #575: InstallEarlyFileHooks, before PreprocessCommandLine
+#include "modules/platform_compat/src/platform_compat.h"  // #575: InstallEarlyFileHooks, before PreprocessCommandLine
 
 // Statically-linked module entry points (the modules are linked into
 // BugSplat64.dll). Each module's symbols are prefixed to avoid

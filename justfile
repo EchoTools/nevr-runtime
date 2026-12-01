@@ -3439,8 +3439,8 @@ verify: go-tools
     # The aggregate is what makes a partial install visible: a Warning there, not a
     # silent success. Two components carry it: platform_compat (its three hooks) and
     # pnsrad_enabler (the echovr.exe patches). The sensor reads the aggregate only.
-    N17_PC_RC=0; N17_PC=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/platform-compat/src/platform_compat.cpp) || N17_PC_RC=$?
-    sensor_stage1 "N17 platform_compat aggregate" "src/modules/platform-compat/src/platform_compat.cpp" "$N17_PC_RC"
+    N17_PC_RC=0; N17_PC=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/platform_compat/src/platform_compat.cpp) || N17_PC_RC=$?
+    sensor_stage1 "N17 platform_compat aggregate" "src/modules/platform_compat/src/platform_compat.cpp" "$N17_PC_RC"
     sensor_nonempty "N17 platform_compat aggregate" "non-comment lines of platform_compat.cpp" "$N17_PC"
     if ! grep -qF 'Log(okCount == 3 ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,' <<<"$N17_PC" || ! grep -qF 'platform_compat initialized: %d/3 hooks installed' <<<"$N17_PC" || ! grep -qF 'tls=%s createdir=%s msxml6=%s' <<<"$N17_PC"; then
         echo "verify: FAIL — N17 platform_compat no longer reports its three hooks by name with an aggregate at Info." >&2
@@ -3787,8 +3787,8 @@ verify: go-tools
 
     # platform_compat returned 0 even when the TLS hook had failed. It must report failure so module_loader's
     # existing FatalError fires at the point of the defect.
-    N120_RC2=0; N120_PC=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/platform-compat/src/platform_compat.cpp) || N120_RC2=$?
-    sensor_stage1 "N120 platform_compat reports failure" "src/modules/platform-compat/src/platform_compat.cpp" "$N120_RC2"
+    N120_RC2=0; N120_PC=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/platform_compat/src/platform_compat.cpp) || N120_RC2=$?
+    sensor_stage1 "N120 platform_compat reports failure" "src/modules/platform_compat/src/platform_compat.cpp" "$N120_RC2"
     sensor_nonempty "N120 platform_compat reports failure" "non-comment lines of platform_compat.cpp" "$N120_PC"
     if ! grep -q 'NEVR_MODULE_HOST_IS_SERVER' <<<"$N120_PC"; then
         echo "verify: FAIL — N120 platform_compat no longer distinguishes server from client." >&2

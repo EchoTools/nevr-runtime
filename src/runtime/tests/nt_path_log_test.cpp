@@ -1,9 +1,9 @@
 // #1845: the CreateDirectoryW hook's log level for a relative path behind the \\?\ prefix. The decision is
-// pure (modules/platform-compat/src/nt_path_log.h); the hook itself is Windows-only.
+// pure (modules/platform_compat/src/nt_path_log.h); the hook itself is Windows-only.
 
 #include <gtest/gtest.h>
 
-#include "modules/platform-compat/src/nt_path_log.h"
+#include "modules/platform_compat/src/nt_path_log.h"
 
 namespace {
 

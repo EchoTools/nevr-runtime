@@ -80,8 +80,8 @@ def takes_create_file(line: str) -> bool:
 
 # #575: the game folder redirect hooks CreateFileW/A to move the game's _local and _temp to the nEVR root. It is the one
 # runtime source allowed to, because it serves no pack file: its rules move those two folder names and nothing else.
-GAME_FOLDER_REDIRECT = "src/modules/platform-compat/src/game_folder_redirect.cpp"
-GAME_FOLDER_REDIRECT_RULES = "src/modules/platform-compat/src/game_folder_redirect_rules.h"
+GAME_FOLDER_REDIRECT = "src/modules/platform_compat/src/game_folder_redirect.cpp"
+GAME_FOLDER_REDIRECT_RULES = "src/modules/platform_compat/src/game_folder_redirect_rules.h"
 # The only lines of that file allowed to take CreateFileW/A: its two hook installs and the two Redirect calls naming them.
 GAME_FOLDER_REDIRECT_LINE = re.compile(
     r'^(?:installed \+= Hook\(file_module, "CreateFile[WA]", &g_createFile[WA], &CreateFile[WA]Hook, &failed\) \? 1 : 0;'
@@ -140,7 +140,7 @@ class ThePackIsServedThroughTheGamesOwnOpen(unittest.TestCase):
         # A scope that reads nothing passes every check above.
         seen = {str(p.relative_to(REPO)) for p in runtime_sources()}
         for expected in ("src/runtime/hook/dll_load_hook.cpp", "src/core/logging.cpp",
-                         "src/modules/platform-compat/src/platform_compat.cpp"):
+                         "src/modules/platform_compat/src/platform_compat.cpp"):
             self.assertIn(expected, seen)
 
 

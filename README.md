@@ -227,7 +227,7 @@ there is copied to `game\_local\config.json` once, when that has none, and the o
 | `game\_local\config.json` | Optional. Only the keys the stock engine reads. | `LoadEarlyConfig` in `src/runtime/lifecycle/config.cpp` |
 | `game\_local\r14logs\*.log` | The game's network log (SYSNET, NSUSER). The runtime only reads the newest. | `CreateLogFile` (echovr.exe 0x140100790); `src/runtime/lifecycle/state_machine.cpp` |
 | `game\_temp\crashes\` | The game's own crash dumps and logs, made only when the game's crash handler runs. | `HandleCrashDump` (echovr.exe 0x1401cefe0) |
-| (all of the above) | The rewrite: the hooks, and the rules it decides by. | `src/modules/platform-compat/src/game_folder_redirect.cpp`, `src/modules/platform-compat/src/game_folder_redirect_rules.h` |
+| (all of the above) | The rewrite: the hooks, and the rules it decides by. | `src/modules/platform_compat/src/game_folder_redirect.cpp`, `src/modules/platform_compat/src/game_folder_redirect_rules.h` |
 
 ### In `%LOCALAPPDATA%\nevr\echovr\`
 
@@ -299,7 +299,7 @@ The `platform_compat` and `token_auth` modules are statically linked into
 
 | Module | Linked into | Purpose |
 | ------ | ----------- | ------- |
-| `platform-compat` | `nevr-runtime.dll` | Schannel TLS modernization, MSXML6 pass-through hook, Wine `_temp` fix |
+| `platform_compat` | `nevr-runtime.dll` | Schannel TLS modernization, MSXML6 pass-through hook, Wine `_temp` fix |
 | `token-auth` | `nevr-runtime.dll` | Device-code auth, token cache |
 
 The bridge is why the game never negotiates TLS for its WebSocket traffic: it
@@ -383,7 +383,7 @@ For the community beta on Windows, follow [`docs/beta/INSTALL.md`](docs/beta/INS
 
 ```
 src/runtime/   nevr-runtime.dll — hooks, modes, crash recovery, gameserver; src/runtime/host/ is BugSplat64.dll
-src/modules/       statically linked module implementations (platform-compat, token-auth)
+src/modules/       statically linked module implementations (platform_compat, token-auth)
 src/abi/           libnevr_abi.a  — the echovr.exe ABI surface
 src/core/          libnevr_core.a — our own primitives (links nevr_abi)
 src/extension/     header-only C ABI of the static modules and the scripting host
