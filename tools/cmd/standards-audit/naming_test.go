@@ -48,7 +48,7 @@ func TestFlatKeyFindings(t *testing.T) {
 }
 
 // knownSectionsFixture is shaped like nevr_config.cpp: the definition, then the combat entry with keys on several lines.
-// dronemuzzle is in the embedded inherited-names.json; a_bad-Key is not snake_case; nevr_combat_shape is both.
+// dronemuzzle is in the inheritedNames table; a_bad-Key is not snake_case; nevr_combat_shape is both.
 const knownSectionsFixture = `#include "x.h"
 const std::map<std::string, std::set<std::string>>& KnownSections() {
   static const std::map<std::string, std::set<std::string>> kSections = WithPcCombatKeys({
@@ -109,9 +109,19 @@ int kThing;
 namespace sentinel::glue {
 int glue(void);
 }
+namespace ix {
+class WebSocket;
+struct WebSocketMessage;
+}
+namespace telemetry::v2 {
+class EchoArenaFrame;
+}
+namespace ix {
+int a_definition_not_a_forward_declaration;
+}
 `
 	got := namespaceFindings(lex("x.h", []byte(fixture)))
-	want := map[string]int{"Hooking": 2, "sentinel::glue": 13}
+	want := map[string]int{"Hooking": 2, "sentinel::glue": 13, "ix": 23}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
 	}
@@ -126,16 +136,18 @@ int glue(void);
 func TestDirectoryFindings(t *testing.T) {
 	entries := []blobEntry{
 		{path: "src/core/x.cpp"}, {path: "src/modules/platform-compat/src/y.cpp"},
-		{path: "tools/cmd/build-gate/main.go"}, {path: "docs/anything/x.md"},
+		{path: "tools/cmd/build-gate/main.go"}, {path: "tools/not-a-command/bad-dir/x.go"},
+		{path: "src/quest/vcpkg-overlay-ports/yaml-cpp/portfile.cmake"},
+		{path: "src/quest/combat/mutants.d/meshstep.sh"}, {path: "docs/anything/x.md"},
 	}
 	got := directoryFindings(entries)
-	want := map[string]bool{"src/modules/platform-compat": true, "tools/cmd/build-gate": true}
+	want := map[string]bool{"src/modules/platform-compat": true, "tools/not-a-command/bad-dir": true, "tools/not-a-command": true}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
 	}
 	for _, f := range got {
 		if !want[f.File] || f.Rule != ruleDirectory {
-			t.Errorf("finding %+v; want the two hyphenated directories", f)
+			t.Errorf("finding %+v; want the hyphenated directories the standard does not exempt", f)
 		}
 	}
 }

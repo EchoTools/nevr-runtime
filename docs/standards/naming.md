@@ -205,7 +205,8 @@ the name and has to make sense as one.
 
 ### What checks it
 
-The review checks these (no automated check reads them):
+The review checks these (the gate reads no item below except the N-DIRS shape, and reads it in the stricter
+`[a-z0-9_]` form):
 
 - **N-COLLIDE.** No two entries of one directory (files by stem, and directories) are equal after lower-casing and
   removing `_` and `-`.
@@ -278,13 +279,15 @@ the alternatives.
 - `NEVRProtobufJSONMessageV1` (`src/abi/symbols.h`): its spelling is fixed by the hashed protocol string.
 - `NevrCfg*` functions are global, not in `namespace nevr`; `NevrConfig` and `NevrConfigError` are in it.
 
-What is checked: `just naming-audit` (`tools/cmd/standards-audit/naming.go`) holds a tree to this standard and exits 1
-on a finding, printing each offending name with its `file:line`: an identifier's spelling of the project name, a flat
+What is checked: `just naming-audit` (`tools/cmd/standards-audit/naming.go`) holds the source and directory names of a
+tree to this standard and exits 1 on a finding, printing each offending name with its `file:line`: an identifier's spelling of the project name, a flat
 config key, a combat (component) key, a namespace's root, a source file's and a directory's own name, a CMake target, and
-a DLL export, including an `NEVR_MODULE_API` export without the `NEVR_` prefix. `tools/naming_inventory.py` lists breaks
+a DLL export, including an `NEVR_MODULE_API` export without the `NEVR_` prefix. It reads no test path (a `/tests/` or
+`/test/` directory, or a `test_*` or `*_test.*` base): ADRs 0034, 0035 and 0038 put tests out of scope, so a test's
+own namespaces and names are not in its count or its output. `tools/naming_inventory.py` lists breaks
 in its seven categories (`spellings`, `lifecycle-namespaces`, `pascal-namespaces`, `log-tags`, `cmake-targets`, `macros`,
 `exports`) with `file:line`; `--summary` gives the counts, and it exits 0 whatever it finds. `tools/tests/test_naming_inventory.py`
 pins the reconstruction rule, and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
 in `tools/tests/test_runtime_lifecycle_invariants.py` fails when the deprecated `NvrPluginShutdown` spelling appears in
-`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the macro names, the log tags) is
-guidance for review, not a gate.
+`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the log tags, the N-COLLIDE pairing, the
+N-ROLES stem rules) is guidance for review, not a gate.

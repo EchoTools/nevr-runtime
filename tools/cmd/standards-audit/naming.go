@@ -25,7 +25,7 @@ import (
 //
 //	naming:flat-config-key  docs/standards/naming.md "A flat config key ... carries the `nevr_` prefix" and its table
 //	                        row "Flat config key | `nevr_<snake_case>`"
-//	naming:combat-key       the same two lines, plus the inherited names (inherited-names.json) a native name MUST NOT
+//	naming:combat-key       the same two lines, plus the inherited names (the inheritedNames table below) a native name MUST NOT
 //	                        reuse, and the component-name rule's prohibited abbreviations (`snd`, `inst`, `wd`, `ctx`,
 //	                        `pfx`): a key is snake_case, is not inherited, and is not a shortened word
 //	naming:export           the table's "DLL export | `NEVR_<Verb><Noun>`", "Published C ABI ... never `Nvr*`", and an
@@ -145,7 +145,7 @@ var sourceNameExts = map[string]bool{".c": true, ".cc": true, ".cpp": true, ".h"
 
 // Trees whose files and code the naming rules read. A path outside them (docs, scripts, build output) is read by no
 // code rule; the documents keep their own rules (naming.md's Markdown row).
-var namingCodeRoots = []string{"src", "sdk", "tools", "installer/src"}
+var namingCodeRoots = []string{"src", "sdk", "tools", "installer"}
 
 // treeFiles is the tree at the rev being checked: every tracked file with its blob id, read once.
 type treeFiles struct {
@@ -443,14 +443,54 @@ func exportDecls(src source) []exportDecl {
 	return out
 }
 
+// reForwardDeclBody matches a namespace body that holds only forward declarations (with optional line comments) of
+// classes, structs or scoped enums. Such a namespace names another party's type — the game's, a dependency's or a
+// generated protocol header's — which naming.md:51 keeps in its own spelling; a body with any definition is the
+// tree's own and is judged.
+var reForwardDeclBody = regexp.MustCompile(`^\s*(?:(?://[^\n]*)?\s*(?:class|struct|enum\s+(?:class|struct))\s+[A-Za-z_][A-Za-z0-9_:]*\s*;\s*)*$`)
+
+// namespaceBody returns the text between the braces of the namespace opened at line `open` (0-based), comments and all.
+func namespaceBody(src source, open int) string {
+	var b strings.Builder
+	depth, started := 0, false
+	for i := open; i < len(src.code); i++ {
+		for _, r := range src.code[i] {
+			switch r {
+			case '{':
+				depth++
+				started = true
+				continue
+			case '}':
+				depth--
+				if started && depth == 0 {
+					return b.String()
+				}
+				continue
+			}
+			if started && depth > 0 {
+				b.WriteRune(r)
+			}
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 // allowedNamespaceRoot reports whether a namespace's root component is one the standard allows: nevr, nevr_<area>, or a
-// name that belongs to the game (EchoVR, NRadEngine) or the standard library.
+// name that belongs to the game (EchoVR, NRadEngine), the standard library, or a third party whose spelling the tree
+// keeps (naming.md:51).
 func allowedNamespaceRoot(root string) bool {
 	switch root {
 	case "nevr", "EchoVR", "NRadEngine", "std":
 		return true
 	}
 	return strings.HasPrefix(root, "nevr_") && reSnake.MatchString(root)
+}
+
+// namespaceIsForwardDeclOnly reports whether the namespace opened at line `open` (0-based) holds only forward
+// declarations: its body names another party's types, not a name of the tree's.
+func namespaceIsForwardDeclOnly(src source, open int) bool {
+	return reForwardDeclBody.MatchString(namespaceBody(src, open))
 }
 
 // namespaceFindings flags a namespace defined at a file's root whose name is not one the standard allows. A namespace
@@ -471,10 +511,10 @@ func namespaceFindings(src source) []namingFinding {
 				root = stack[len(stack)-1].root
 			} else {
 				root = strings.SplitN(name, "::", 2)[0]
-				if !allowedNamespaceRoot(root) {
+				if !allowedNamespaceRoot(root) && !namespaceIsForwardDeclOnly(src, i) {
 					out = append(out, namingFinding{Rule: ruleNamespace, File: src.path, Line: i + 1, Subject: name,
 						Evidence: strings.TrimSpace(src.raw[i]),
-						Want:     "a namespace is nevr or nevr_<area> (the game's EchoVR and NRadEngine keep their own)"})
+						Want:     "a namespace is nevr or nevr_<area> (the game's and a third party's own names keep their spelling)"})
 				}
 			}
 			stack = append(stack, open{root: root, depth: depth})
@@ -487,8 +527,29 @@ func namespaceFindings(src source) []namingFinding {
 	return out
 }
 
-// directoryFindings checks every directory with a tracked file: its name is lower case, whole words joined by `_`.
+// exemptDirectory reports whether a directory keeps the name an outside thing gives it, which the standard allows
+// (naming.md:200-202): a vcpkg overlay port (`src/quest/vcpkg-overlay-ports/<port>`, named as the port is), a Go command
+// (`tools/cmd/<command>`, named as its binary is), and the `mutants.d` folder naming.md itself writes.
+func exemptDirectory(dir string, goCommands map[string]bool) bool {
+	const overlay = "src/quest/vcpkg-overlay-ports"
+	if dir == overlay || path.Dir(dir) == overlay {
+		return true
+	}
+	if path.Base(dir) == "mutants.d" {
+		return true
+	}
+	return goCommands[dir]
+}
+
+// directoryFindings checks every directory with a tracked file: its name is lower case, whole words joined by `_`, but
+// the two kinds the standard keeps and the `mutants.d` folder it writes.
 func directoryFindings(entries []blobEntry) []namingFinding {
+	goCommands := map[string]bool{}
+	for _, e := range entries {
+		if path.Base(e.path) == "main.go" {
+			goCommands[path.Dir(e.path)] = true
+		}
+	}
 	seen := map[string]bool{}
 	var out []namingFinding
 	for _, e := range entries {
@@ -500,6 +561,9 @@ func directoryFindings(entries []blobEntry) []namingFinding {
 				continue
 			}
 			seen[dir] = true
+			if exemptDirectory(dir, goCommands) {
+				continue
+			}
 			if base := path.Base(dir); !reDirName.MatchString(base) {
 				out = append(out, namingFinding{Rule: ruleDirectory, File: dir, Line: 1, Subject: base, Evidence: dir,
 					Want: "a directory's name is lower case, whole words joined by _"})
