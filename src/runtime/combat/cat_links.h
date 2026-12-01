@@ -22,6 +22,11 @@ bool EventDispatchHooked();
 /// the payload's flags) and whether the server is driving the payload to a checkpoint (g_skipping). B4 stage 2: the typed
 /// rules path takes them through this seam instead of reading VeilNet's globals.
 nevr_combat::match_control::PayloadFacts PayloadFactsForRules();
+/// The rules effects applied from the game-loop frame: the LOADOUTS and SERIES-10 ONLY rules, PAUSE (with the map switch
+/// ApplyPause carries), the payload rules and the station cells. The frame calls this once per frame on the game thread;
+/// it is empty until VeilNet's hooks are installed. B4 stage 1: these used to run from the receive hook, which is their
+/// only home and which B4 removes.
+void ApplyRulesEffects();
 void Medigun(std::uint32_t id);
 int MedigunAllowed();
 

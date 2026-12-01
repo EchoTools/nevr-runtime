@@ -36,8 +36,9 @@ func TestBothPortsIncludeTheSharedEcRules(t *testing.T) {
 func TestTheReceiveHookTakesOutOnlyWhatTheHeaderCallsOurs(t *testing.T) {
 	t.Parallel()
 	fn := body(t, code(t, veilnet), "int WSAAPI Hooked_recvfrom(")
+	// B4 stage 1: the rules appliers moved to the game-loop frame (veilnet_effects_frame_test.go), so this hook starts at the
+	// packet loop; what it takes out is still only what the header calls ours.
 	ordered(t, "Hooked_recvfrom", fn,
-		"ApplyClassic();",
 		"for (int consumed = 0;; ++consumed) {",
 		"int n = Real_recvfrom(s, buf, len, flags, f, fl);",
 		"if (!ecr::TakeOut(buf, n, len < 0 ? 0ull : static_cast<unsigned long long>(len), (flags & MSG_PEEK) != 0, fl != nullptr,",

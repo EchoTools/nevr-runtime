@@ -931,12 +931,11 @@ int WSAAPI Hooked_sendto(SOCKET s, const char *buf, int len, int flags, const so
 
 // VeilNet's packets are taken out here; the game gets the next datagram, or "nothing
 // waiting" (WSAEWOULDBLOCK) when there is none, instead of a packet it cannot read.
+//
+// The rules effects (LOADOUTS, SERIES-10 ONLY, PAUSE with the map switch it carries, the payload rules and the station
+// cells) are NOT applied here: they run from the game-loop frame through ApplyRulesEffects, so they no longer depend on
+// this hook, which B4 removes (stage 1). This hook carries only the remaining wire.
 int WSAAPI Hooked_recvfrom(SOCKET s, char *buf, int len, int flags, sockaddr *from, int *fromlen) {
-    ApplyClassic();                                  // the game's thread: LOADOUTS changes land here
-    ApplyChassisRule();                              // ... and SERIES-10 ONLY ones
-    ApplyPause();                                    // ... and PAUSE
-    ApplyPayload();                                  // ... and the payload rules
-    RefreshStations();
     for (int consumed = 0;; ++consumed) {
         sockaddr_storage own;
         int own_len = sizeof(own);
@@ -2724,6 +2723,21 @@ nevr_combat::match_control::PayloadFacts PayloadFactsForRules() {
         nevr_combat::payload_speed::PauseWaitsForCheckpoint(facts.map, g_payload_moved != 0, g_payload_flags);
     facts.drivingToCheckpoint = (g_skipping & 1) != 0;
     return facts;
+}
+
+// The five rules appliers, from the game-loop frame (B4 stage 1): the frame calls this once per frame on the game thread,
+// where Hooked_recvfrom used to call them at the top of every call to that hook. Each applier is guard-first, so a change
+// applies as soon as it lands; the per-frame work is the guards plus what some of them do (ApplyPause's ApplyMapSwitch runs
+// seven uncached prologue EntryOk checks, :672-686, and the map state machine, :1425-1506, whenever a net game exists). That
+// per-frame cost is NOT MEASURED; the commit's second ADR 0051 rule 5 debt row records it (ADR 0038).
+// Empty until VeilNet's hooks are installed; the map switch ApplyPause carries moves with it.
+void ApplyRulesEffects() {
+    if (!g_hooked) return;
+    ApplyClassic();
+    ApplyChassisRule();
+    ApplyPause();
+    ApplyPayload();
+    RefreshStations();
 }
 
 }  // namespace nevr_combat::veilnet

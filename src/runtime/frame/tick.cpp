@@ -37,6 +37,7 @@
 #include "core/globals.h"
 #include "core/logging.h"
 #include "runtime/combat/combat_edge.h"  // S58: the combat core's PC edge (OnFrame below)
+#include "runtime/combat/cat_links.h"  // the rules effects the frame applies for VeilNet (ApplyRulesEffects, B4 stage 1)
 #include "runtime/combat/combat.h"  // the OVERCHARGE and item-use cutovers' frames (overcharge_cutover::OnFrame, item_use_cutover::OnFrame below)
 #include "runtime/compat/peer_message.h"  // Poll
 #include "runtime/compat/self_check.h"  // Flush
@@ -218,6 +219,9 @@ void DispatchPerFrameWork(uint64_t nowUs) {
         // The item-use relay, after the edge's frame: it installs on the first frame that has the edge's host, then a client watches its
         // four use counters and sends one request per use (runtime/combat/combat.h, item_use_cutover).
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::item_use_cutover::OnFrame();
+        // B4 stage 1: VeilNet's rules effects run here, on the game-loop thread, instead of from the receive hook, their only other
+        // home, which B4 removes (runtime/combat/cat_links.h, ApplyRulesEffects).
+        if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::veilnet::ApplyRulesEffects();
     }
 
 #ifdef NEVR_SCENARIO_CONTROL
