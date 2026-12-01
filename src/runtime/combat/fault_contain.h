@@ -75,29 +75,6 @@ inline void ReportContained(unsigned long code, const void* address) {
       code, static_cast<unsigned long long>(t_last.address));
 }
 
-/// One guarded block: the same frame and handler as Contained, for the `NEVR_FAULT_TRY` shape (runtime/combat/fault_guard.h).
-/// Enter() pushes the frame the first time (setjmp returned 0) and says "run the block"; after a fault the handler has popped it and
-/// longjmp'd here, setjmp returns 1, Enter() says "run the except block". The destructor pops a frame the block left by falling off
-/// its end, a return or a break. One mechanism, two spellings: no second handler and no second frame stack.
-struct Guard {
-  Frame frame;
-  bool armed = false;
-  bool Enter(int jumped) {
-    if (jumped != 0) {
-      armed = false;
-      return false;
-    }
-    frame.prev = t_top;
-    t_top = &frame;
-    armed = true;
-    return true;
-  }
-  ~Guard() {
-    if (armed && t_top == &frame) t_top = frame.prev;
-    armed = false;
-  }
-};
-
 inline LONG CALLBACK Handler(EXCEPTION_POINTERS* info) {
   Frame* frame = t_top;
   if (frame == nullptr || info == nullptr || info->ExceptionRecord == nullptr) return EXCEPTION_CONTINUE_SEARCH;
