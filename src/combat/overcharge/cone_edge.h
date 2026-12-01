@@ -82,14 +82,14 @@ class ConeLinks {
 
   // EC's LinkState, client half. A link or unlink of this client's own damageable (made by another bubble) sets its boost: to the
   // use's seconds left from now when linked, to now when not. Then the message: a link with the use's claim, or an unlink; nothing
-  // when this client has no use within the window (LinkMarker is 0).
+  // when this client has no use within the window (HasUseToLink).
   static void Changed(const ConeInput& in, bool linked, ClientUse& client, std::uint64_t nowMs, ConeStep& step) {
     const std::uint32_t damageable = in.index & kDamageableMask;
     const std::uint32_t left = nevr_powerboost::LeftSeconds(client.use, nowMs);
     if (client.use.usedAt != 0 && in.dcs == client.dcs && damageable == client.damageable) {
       client.boostedUntilMs = linked ? nowMs + static_cast<std::uint64_t>(left) * kMsPerSecond : nowMs;
     }
-    if (nevr_powerboost::LinkMarker(client.use, linked, nowMs) == 0.0f) return;
+    if (!nevr_powerboost::HasUseToLink(client.use, nowMs)) return;
     if (linked) {
       step.link = OverchargeLink{damageable, client.use.drPermille, left, client.use.rez};
     } else {

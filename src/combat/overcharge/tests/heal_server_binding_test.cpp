@@ -23,6 +23,11 @@ namespace {
 namespace bh = nevr_combat::binding_heal_server;
 namespace pin = nevr_combat_overcharge;
 
+// The reconstructed body, called directly: what the entry runs for every amount once EnableBody has run.
+void Detour(void* self, std::uint32_t id, float amount, std::uint64_t healer) {
+  bh::Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
+}
+
 // Named literals of this file (AGENTS.md "No magic numbers").
 // The live PowerBoost check's bytes and RVA: powerboost.cpp:107 (HEAL_RVA) and :108 (HEAL_BYTES). powerboost.cpp includes windows.h,
 // so its values are copied here with their lines, and the pin test compares the header with them.
@@ -160,7 +165,6 @@ void FakeStockHeal(void* self, std::uint32_t id, float amount, std::uint64_t a4,
   g_stock_calls.push_back({self, id, amount, a4, a5});
 }
 
-constexpr float kUseMarker = 1020010.0f;  // a POWER BOOST use: 1,000,000 + dr 20 * 1000 + 10 s (heal_marker.h)
 constexpr std::uint64_t kStackArg = 0x5555;
 
 template <typename T>
@@ -199,7 +203,6 @@ class HealBindingFixture : public ::testing::Test {
     g_stock_calls.clear();
     bh::g_stock_heal = &FakeStockHeal;
     bh::g_body_enabled.store(false);
-    bh::SetMarkerInput(true);
     bh::g_pc = {};
     bh::g_pc.update_weapon_system = &FakeUpdateWeaponSystem;
     bh::g_pc.is_player_unassigned_weapon_state = &FakeIsPlayerUnassigned;
@@ -237,7 +240,6 @@ class HealBindingFixture : public ::testing::Test {
     bh::g_pc = {};
     bh::g_stock_heal = nullptr;
     bh::g_body_enabled.store(false);
-    bh::SetMarkerInput(true);
   }
 
   // The health the body wrote to the one entry (entry + 0x20).
@@ -298,7 +300,7 @@ TEST(HealServerBindingGate, EveryChangedByteRefusesAndIsNamed) {
 
 // The detour runs the body: the entry's health is raised, and the heal message goes to the game with the two handles and the total.
 TEST_F(HealBindingFixture, DetourCallsTheBodyAndSendsTheHeal) {
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, kHealerHandle);
+  Detour(object_.data(), kHealId, kAmount, kHealerHandle);
   EXPECT_EQ(Health(), kAmount);
   ASSERT_EQ(g_send_hash.size(), 1u);
   EXPECT_EQ(g_send_target[0], static_cast<void*>(game_.data()));
@@ -314,7 +316,7 @@ TEST_F(HealBindingFixture, DetourCallsTheBodyAndSendsTheHeal) {
 // The adapter forwards the multiplier the callee returns, and the arguments the body passes it.
 TEST_F(HealBindingFixture, UpdateWeaponSystemMultiplierScalesTheHealAndGetsTheArguments) {
   g_update_result = kDoubledMultiplier;
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, kHealerHandle);
+  Detour(object_.data(), kHealId, kAmount, kHealerHandle);
   EXPECT_EQ(Health(), kAmount * kDoubledMultiplier);
   ASSERT_EQ(g_update_self.size(), 1u);
   EXPECT_EQ(g_update_self[0], static_cast<void*>(object_.data()));
@@ -324,7 +326,7 @@ TEST_F(HealBindingFixture, UpdateWeaponSystemMultiplierScalesTheHealAndGetsTheAr
 // An unassigned weapon state of zero runs the sync comparison, with the same two arguments.
 TEST_F(HealBindingFixture, ZeroUnassignedStateRunsCompareSyncFields) {
   g_unassigned_result = static_cast<int>(kUnassignedNo);
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, kHealerHandle);
+  Detour(object_.data(), kHealId, kAmount, kHealerHandle);
   ASSERT_EQ(g_compare_self.size(), 1u);
   EXPECT_EQ(g_compare_self[0], static_cast<void*>(object_.data()));
   EXPECT_EQ(g_compare_id[0], kHealId);
@@ -334,7 +336,7 @@ TEST_F(HealBindingFixture, ZeroUnassignedStateRunsCompareSyncFields) {
 // A non-zero unassigned state sets the flag and does not run the comparison.
 TEST_F(HealBindingFixture, NonZeroUnassignedStateSetsTheFlagAndSkipsCompare) {
   g_unassigned_result = static_cast<int>(kUnassignedYes);
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, kHealerHandle);
+  Detour(object_.data(), kHealId, kAmount, kHealerHandle);
   EXPECT_TRUE(g_compare_self.empty());
   EXPECT_EQ(Get<std::uint32_t>(object_.data(), kOffSync), kUnassignedYes);
 }
@@ -342,7 +344,7 @@ TEST_F(HealBindingFixture, NonZeroUnassignedStateSetsTheFlagAndSkipsCompare) {
 // No resolved target: the handle is the invalid one, the body returns before the send, and the health is still written.
 TEST_F(HealBindingFixture, UnresolvedTargetRefusesTheSend) {
   bh::g_pc.resolve_handle = nullptr;
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, kHealerHandle);
+  Detour(object_.data(), kHealId, kAmount, kHealerHandle);
   EXPECT_TRUE(g_send_hash.empty());
   EXPECT_EQ(Health(), kAmount);
 }
@@ -350,7 +352,7 @@ TEST_F(HealBindingFixture, UnresolvedTargetRefusesTheSend) {
 // The healer handle is 64 bits in the register; the body takes its low 32 bits, and the message carries them.
 TEST_F(HealBindingFixture, HealerHandleTakesTheLowBits) {
   const std::uint64_t wide = (static_cast<std::uint64_t>(kHealerHighBits) << 32) | kHealerHandle;
-  bh::HealServerDetour(object_.data(), kHealId, kAmount, wide);
+  Detour(object_.data(), kHealId, kAmount, wide);
   ASSERT_EQ(g_send_hash.size(), 1u);
   EXPECT_EQ(Get<std::uint32_t>(g_send_payload[0].data(), kMessageHealer), kHealerHandle);
 }
@@ -402,25 +404,4 @@ TEST_F(HealBindingFixture, EntryRunsTheBodyForAnOrdinaryHealOnceEnabled) {
 }
 
 // A marker never reaches the body or the stock function, enabled or not: it is routed (here to no sink) and the heal does not happen.
-TEST_F(HealBindingFixture, EntryRoutesAMarkerAwayFromTheBodyAndTheStockFunction) {
-  for (const bool enabled : {false, true}) {
-    SCOPED_TRACE(enabled);
-    bh::g_body_enabled.store(enabled);
-    bh::HealServerEntry(object_.data(), kHealId, kUseMarker, kHealerHandle, kStackArg);
-    EXPECT_TRUE(g_stock_calls.empty());
-    EXPECT_TRUE(g_send_hash.empty());
-    EXPECT_EQ(Health(), 0.0f);
-  }
-}
-
-// With the marker input off (OVERCHARGE's damage hook did not install) a marker is an ordinary amount: it reaches the body, not a sink.
-TEST_F(HealBindingFixture, EntryTreatsAMarkerAsAnOrdinaryAmountWhenTheMarkerInputIsOff) {
-  bh::g_body_enabled.store(true);
-  bh::SetMarkerInput(false);
-  bh::HealServerEntry(object_.data(), kHealId, kUseMarker, kHealerHandle, kStackArg);
-  EXPECT_TRUE(g_stock_calls.empty());
-  EXPECT_EQ(Health(), kHealthMax);  // the amount is far above the max, so the health fills to it
-  EXPECT_EQ(g_send_hash.size(), 1u);
-}
-
 }  // namespace

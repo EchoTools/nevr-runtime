@@ -5,8 +5,6 @@
 {"file":"src/combat/overcharge/tests/apply_damage_and_notify_test.cpp","tests":["gtest:test_apply_damage_and_notify","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/cone_edge_test.cmake","tests":["gtest:test_cone_edge","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/cone_edge_test.cpp","tests":["gtest:test_cone_edge","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/overcharge/tests/heal_marker_test.cmake","tests":["gtest:test_heal_marker","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/overcharge/tests/heal_marker_test.cpp","tests":["gtest:test_heal_marker","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/heal_server_binding_test.cmake","tests":["gtest:test_heal_server_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/heal_server_binding_test.cpp","tests":["gtest:test_heal_server_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/overcharge/tests/heal_server_test.cmake","tests":["gtest:test_heal_server","go:internal/runtimebindings","pytest:test_werror_live"]}

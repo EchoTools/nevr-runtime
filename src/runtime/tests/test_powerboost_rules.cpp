@@ -20,15 +20,6 @@ constexpr float kInf = std::numeric_limits<float>::infinity();
 
 // The constants the ports read: the least marker (PC's hit boost skips anything from it up; the Quest's heal wrappers look at nothing
 // below it) and the owner's distance (closer to the aim's origin than this is the owner, never linked).
-TEST(PowerBoostRules, TheConstantsAreV200s) {
-  EXPECT_EQ(pbr::kMarkerMin, 1000000.0f);
-  EXPECT_EQ(pbr::kOwnerMinDist, 0.3f);
-  EXPECT_EQ(pbr::kConeSlackDeg, 5.0f);
-  EXPECT_EQ(pbr::kLinkMinMs, 250u);
-  EXPECT_EQ(pbr::kBubbleReuseMs, 2000u);
-  EXPECT_EQ(pbr::kUseWindowMs, 30000u);
-}
-
 // ---- Rotate and AngleTo
 
 TEST(PowerBoostRules, TheIdentityQuaternionLeavesAVector) {
@@ -287,100 +278,11 @@ TEST(PowerBoostRules, TheSecondsLeftAreRoundedUpAndAtLeastOne) {
   EXPECT_EQ(pbr::LeftSeconds(pbr::UseState{0, 20, 0, false}, 1000), 1u);
 }
 
-TEST(PowerBoostRules, NoMarkerWithoutAUseOrPast30s) {
-  const pbr::UseState none{0, 20, 10, false};
-  EXPECT_EQ(pbr::LinkMarker(none, true, 5000), 0.0f);
-  EXPECT_EQ(pbr::LinkMarker(none, false, 5000), 0.0f);
-  const pbr::UseState u{1000, 20, 10, false};
-  EXPECT_EQ(pbr::LinkMarker(u, true, 31001), 0.0f) << "30,001 ms after the use";
-  EXPECT_EQ(pbr::LinkMarker(u, false, 31001), 0.0f);
-  EXPECT_NE(pbr::LinkMarker(u, true, 31000), 0.0f) << "exactly 30,000 ms after the use";
-  EXPECT_NE(pbr::LinkMarker(u, false, 31000), 0.0f);
-}
+// The marker decode and the link marker were here; both went with Cat defect 4 (the decoder had no caller).
 
-TEST(PowerBoostRules, TheMarkersAreUnlinkLinkAndLinkPlusRez) {
-  const pbr::UseState u{1000, 20, 10, false};
-  EXPECT_EQ(pbr::LinkMarker(u, false, 2000), 6000000.0f);
-  EXPECT_EQ(pbr::LinkMarker(u, true, 3500), 2000000.0f + 20.0f * 1000.0f + 8.0f) << "dr 20, 8 s left";
-  const pbr::UseState rez{1000, 500, 10, true};
-  EXPECT_EQ(pbr::LinkMarker(rez, true, 4000), 2000000.0f + 500000.0f + 7.0f + 2000000.0f);
-  EXPECT_EQ(pbr::LinkMarker(rez, false, 4000), 6000000.0f) << "an unlink carries no rez";
-}
-
-// v2.0.0 keeps dr as (v / 1000) / 1000.0f and re-encodes (unsigned)(dr * 1000.0f + 0.5f); the header keeps the integer. They agree for
-// every dr_permille a decode can give.
-TEST(PowerBoostRules, TheIntegerDrIsV200sFloatDrForEveryPermille) {
-  for (uint32_t p = 0; p <= 999; ++p) {
-    const float dr = static_cast<float>(p) / 1000.0f;
-    ASSERT_EQ(static_cast<uint32_t>(dr * 1000.0f + 0.5f), p) << p;
-    const pbr::UseState u{1000, p, 10, false};
-    const float v200 = 2000000.0f + static_cast<float>(static_cast<uint32_t>(dr * 1000.0f + 0.5f) * 1000u + 10u);
-    ASSERT_EQ(pbr::LinkMarker(u, true, 1000), v200) << p;
-    const pbr::Marker m = pbr::Decode(1000000.0f + static_cast<float>(p * 1000u + 10u));
-    ASSERT_EQ(m.drPermille, p);
-    ASSERT_EQ(m.seconds, 10u);
-  }
-}
-
-// ---- the marker decode
-
-struct Row {
-  float amount;
-  int kind, rez;
-  uint32_t v, dr, s;
-};
-
-void ExpectDecode(const Row& c) {
-  const pbr::Marker m = pbr::Decode(c.amount);
-  EXPECT_EQ(m.kind, c.kind) << c.amount;
-  EXPECT_EQ(m.rez, c.rez) << c.amount;
-  EXPECT_EQ(m.v, c.v) << c.amount;
-  EXPECT_EQ(m.drPermille, c.dr) << c.amount;
-  EXPECT_EQ(m.seconds, c.s) << c.amount;
-}
-
-TEST(PowerBoostRules, TheDecodeTableOfTheQuestHostTest) {
-  const Row rows[] = {
-      {1250030.0f, 1, 0, 250030, 250, 30}, {2000045.0f, 2, 0, 45, 0, 45}, {3500007.0f, 1, 1, 500007, 500, 7},
-      {4000001.0f, 2, 1, 1, 0, 1},         {6000000.0f, 3, 0, 0, 0, 0},   {6000123.0f, 3, 0, 123, 0, 0},
-      {999999.0f, 0, 0, 0, 0, 0},          {5000000.0f, 0, 0, 0, 0, 0},   {5999999.0f, 0, 0, 0, 0, 0},
-      {7000000.0f, 0, 0, 0, 0, 0},         {1e9f, 0, 0, 0, 0, 0},         {-1250030.0f, 0, 0, 0, 0, 0},
-      {kNaN, 0, 0, 0, 0, 0},               {kInf, 0, 0, 0, 0, 0},         {1000000.0f, 1, 0, 0, 0, 0},
-  };
-  for (const Row& c : rows) ExpectDecode(c);
-  ExpectDecode({-kInf, 0, 0, 0, 0, 0});
-  ExpectDecode({1020010.0f, 1, 0, 20010, 20, 10});
-  ExpectDecode({2000000.0f, 2, 0, 0, 0, 0});
-  ExpectDecode({4000000.0f, 2, 1, 0, 0, 0});
-  ExpectDecode({2999999.0f, 2, 0, 999999, 999, 999});
-  ExpectDecode({3000000.0f, 1, 1, 0, 0, 0});
-  ExpectDecode({4999999.0f, 2, 1, 999999, 999, 999});
-}
 
 // The decode rounds what is past the base (+ 0.5f), as v2.0.0 does.
-TEST(PowerBoostRules, AFractionalAmountIsRounded) {
-  ExpectDecode({1020009.75f, 1, 0, 20010, 20, 10});
-  ExpectDecode({3020009.75f, 1, 1, 20010, 20, 10});
-  ExpectDecode({1020009.25f, 1, 0, 20009, 20, 9});
-  ExpectDecode({2000045.5f, 2, 0, 46, 0, 46});
-}
-
 // An amount whose rounding carries it out of its band (1,999,999.75 rounds to v 1,000,000: dr 1.0 for 0 s) is declined: kDeclined, no
 // buff data. The rez flag is kept. An amount that rounds to the band's top (999,999) is still a marker.
-TEST(PowerBoostRules, AnAmountThatRoundsOutOfItsBandIsDeclined) {
-  ExpectDecode({1999999.75f, pbr::kDeclined, 0, 0, 0, 0});
-  ExpectDecode({1999999.5f, pbr::kDeclined, 0, 0, 0, 0});
-  ExpectDecode({2999999.75f, pbr::kDeclined, 0, 0, 0, 0});
-  ExpectDecode({3999999.75f, pbr::kDeclined, 1, 0, 0, 0});
-  ExpectDecode({4999999.5f, pbr::kDeclined, 1, 0, 0, 0});
-  ExpectDecode({1999999.25f, pbr::kUse, 0, 999999, 999, 999});
-  ExpectDecode({2999999.0f, pbr::kLink, 0, 999999, 999, 999});
-}
-
 // An unlink needs no v: the amount is in its band, so the buff ends, whatever it rounds to.
-TEST(PowerBoostRules, AnUnlinkIsNeverDeclined) {
-  ExpectDecode({6999999.5f, pbr::kUnlink, 0, 1000000, 0, 0});
-  ExpectDecode({6999999.0f, pbr::kUnlink, 0, 999999, 0, 0});
-}
-
 }  // namespace

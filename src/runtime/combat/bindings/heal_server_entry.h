@@ -1,10 +1,7 @@
 #pragma once
 // The entry points of the HealServer binding that the install (heal_server_install.cpp) attaches: the damageable subsystem's entry, which
-// routes OVERCHARGE's markers to their input and runs the reconstructed body for every other amount (the stock function while the body is
-// not enabled). This header includes no Windows header, so the binding, its native tests and the install can all see it.
-//
-// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal, which routes the markers
-// before Real_Heal and calls Real_Heal for every other amount.
+// runs the reconstructed body for every amount (the stock function while the body is not enabled). This header includes no Windows header,
+// so the binding, its native tests and the install can all see it.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -13,8 +10,6 @@
 #include "combat/overcharge/heal_server_targets.h"
 
 namespace nevr_combat::overcharge {
-struct OverchargeUse;
-struct DeclinedReport;
 struct OverchargeLink;
 struct OverchargeUnlink;
 struct ClientUse;
@@ -25,24 +20,6 @@ namespace nevr_combat::binding_heal_server {
 // The stock HealServer: (damageable system, index, amount, a4, a5). Its trampoline is what MinHook writes when the install attaches.
 using StockHealFn = void (*)(void* self, std::uint32_t index, float amount, std::uint64_t a4, std::uint64_t a5);
 extern StockHealFn g_stock_heal;
-
-// The cutover's seam for the marker route (heal_server.cpp): the sink a client's use goes to (the OVERCHARGE use message), the clock the
-// route reads, and whether this process is the server (a server takes no marker here: the use comes to it as the OVERCHARGE message).
-// Call it before InstallPassThrough attaches the hook; the route reads these under its marker lock.
-void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server);
-
-// The cutover's seam for the lines a declined marker writes (heal_marker.h DeclinedCount): the line of each decline (its DeclinedReport, the
-// amount and the damageable) and the count the flush writes. Call it before InstallPassThrough attaches the hook.
-void SetDeclinedSinks(void (*reportDeclined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable),
-                      void (*reportFlushed)(std::uint32_t count));
-
-// Writes, through the flush sink, the count of declined markers no line covered, once none has come for the quiet period. Cheap and
-// lock-guarded: the cutover calls it every frame on both roles.
-void FlushDeclinedMarkers();
-
-// Turns the marker input on or off (on by default). Off, a marker is an ordinary heal amount and the entry does not route it. The cutover
-// turns it off when OVERCHARGE's damage hook did not install, so no marker is swallowed while nothing is wired to take it.
-void SetMarkerInput(bool on);
 
 // The PC addresses the reconstructed body calls, and the value of its one data word. The install fills it from the live image after it
 // has checked each callee's prologue (heal_server_install.cpp), then calls EnableBody.
@@ -62,11 +39,12 @@ void EnableBody(const HealCallees& callees);
 // True once EnableBody has been called.
 bool BodyEnabled();
 
-// This client's OVERCHARGE use (the ClientUse a link marker reads), filled by the heal entry when the client's own use passes through it.
+// This client's OVERCHARGE use, which the cone's link reads. Nothing fills it today: the use's Cat-free producer is not wired
+// (reports/overcharge-use-source.md); the state stays for the producer.
 nevr_combat::overcharge::ClientUse* ClientUseState();
 
-// The subsystem's entry for HealServer (ADR 0039 decision 5): a marker is routed to its input and never reaches the body or the stock
-// function; every other amount runs the reconstructed body when it is enabled, else g_stock_heal with its arguments unchanged.
+// The subsystem's entry for HealServer (ADR 0039 decision 5): every amount runs the reconstructed body when it is enabled, else
+// g_stock_heal with its arguments unchanged.
 void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5);
 
 // The prologue check the install makes before it writes: true when the live bytes at the target are the pinned ones.

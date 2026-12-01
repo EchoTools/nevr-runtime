@@ -8,7 +8,8 @@
 // stock function. The body's one data word, g_InvalidHandle, takes the live value the install reads at heal_server_targets.h
 // kHealInvalidHandleRva. The pin of the hooked function (VA and prologue) is src/combat/overcharge/heal_server_targets.h.
 //
-// The entry routes OVERCHARGE's markers to their input (RouteMarker) and runs the body for every other amount.
+// The entry runs the reconstructed body for every amount. It routed OVERCHARGE's heal markers once; that route is deleted with Cat
+// defect 4 (nothing in this tree produced a marker: reports/overcharge-use-source.md).
 //
 // Proof basis: HealServer is proven. Its code is the same on PC and Quest apart from its addresses (the body's header, heal_server.cpp:3), so
 // the one body serves both and no second equivalence check is made for PC. What this binding establishes for PC is the part the body leaves
@@ -118,84 +119,12 @@ inline InstallCheck CheckInstall(const std::uint8_t* live) {
   return {InstallResult::kInstall, first};
 }
 
-// ---- the marker route (heal_marker.h): EC's Hooked_Heal in front of the body ------------------------------------------------------------
+// This client's OVERCHARGE use, which a link marker would read and the cone reads today. Nothing fills it since the marker route was
+// deleted with defect 4: the use's Cat-free producer is not wired (reports/overcharge-use-source.md), so the cone sees "no use" and
+// links nothing. The state stays because the cone's route takes it (combat.cpp, SetConeRoute) and the producer will fill it.
+nevr_combat::overcharge::ClientUse g_client_use{};
 
-// What a marker does outside the rule: the send of the client's use, the report of a declined marker and of the count the flush
-// writes, and the clock. Each is null until the cutover seam sets it; a null one does nothing, and a null clock reads 0 (no use).
-struct MarkerSink {
-  void (*send_use)(const nevr_combat::overcharge::OverchargeUse& use);
-  void (*report_declined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable);
-  void (*report_flushed)(std::uint32_t count);
-  std::uint64_t (*now_ms)();
-};
-inline MarkerSink g_markers{};
-// The host says whether this process is the server (set by the cutover seam). A server takes no marker here (heal_marker.h).
-inline bool g_server = false;
-inline nevr_combat::overcharge::ClientUse g_client_use{};
-
-// This client's use, which a link marker's dr/seconds/rez come from (heal_marker.h ClientUse); the cone's route reads it.
 nevr_combat::overcharge::ClientUse* ClientUseState() { return &g_client_use; }
-inline nevr_combat::overcharge::DeclinedCount g_declined{};
-inline std::mutex g_marker_lock;
-
-// The cutover's seam (heal_server_entry.h SetMarkerRoute): the sinks and the server flag, set before the hook attaches.
-void SetMarkerRoute(void (*sendUse)(const nevr_combat::overcharge::OverchargeUse& use), std::uint64_t (*nowMs)(), bool server) {
-  std::lock_guard<std::mutex> guard(g_marker_lock);
-  g_markers.send_use = sendUse;
-  g_markers.now_ms = nowMs;
-  g_server = server;
-}
-
-// Whether a consumer takes the markers (OVERCHARGE's input). On by default, as the route was before the ordinary path moved into this entry;
-// the cutover turns it off when the damage hook it needs did not install (SetMarkerInput), so a marker is not swallowed with nothing wired.
-inline std::atomic<bool> g_marker_input{true};
-
-void SetMarkerInput(bool on) { g_marker_input.store(on, std::memory_order_release); }
-
-// The cutover's seam for the declined markers' lines (heal_server_entry.h): the line of each decline and the flush's count. Set before the hook
-// attaches; each is null until then and a null one writes nothing.
-void SetDeclinedSinks(void (*reportDeclined)(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable),
-                      void (*reportFlushed)(std::uint32_t count)) {
-  std::lock_guard<std::mutex> guard(g_marker_lock);
-  g_markers.report_declined = reportDeclined;
-  g_markers.report_flushed = reportFlushed;
-}
-
-// EC's FlushDeclined: the count the last written line did not cover, once no decline has come for the quiet period. The cutover calls it from
-// its per-frame tick on both roles (EC called it from the heal bubble update, which runs per frame on both).
-void FlushDeclinedMarkers() {
-  std::lock_guard<std::mutex> guard(g_marker_lock);
-  const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
-  const std::optional<std::uint32_t> count = g_declined.Flush(now);
-  if (count.has_value() && g_markers.report_flushed != nullptr) g_markers.report_flushed(*count);
-}
-
-// Routes a marker (heal_marker.h): true when the amount was a marker, which this route handled. A marker is never a heal.
-inline bool RouteMarker(void* self, std::uint32_t id, float amount) {
-  if (!g_marker_input.load(std::memory_order_acquire)) return false;  // no consumer takes markers: the amount is an ordinary heal
-  const std::uint32_t damageable = id & nevr_combat::overcharge::kDamageableMask;
-  const nevr_combat::overcharge::HealDecision decision = nevr_combat::overcharge::DecideHeal(amount, damageable, g_server);
-  if (decision.route == nevr_combat::overcharge::HealRoute::kHeal) return false;
-  std::lock_guard<std::mutex> guard(g_marker_lock);
-  const std::uint64_t now = g_markers.now_ms != nullptr ? g_markers.now_ms() : 0;
-  if (decision.route == nevr_combat::overcharge::HealRoute::kClientUse) {
-    nevr_combat::overcharge::RecordClientUse(g_client_use, decision.use, now, reinterpret_cast<std::uintptr_t>(self));
-    if (g_markers.send_use != nullptr) g_markers.send_use(decision.use);
-    return true;
-  }
-  if (decision.route == nevr_combat::overcharge::HealRoute::kDeclined) {
-    const nevr_combat::overcharge::DeclinedReport report = g_declined.Decline(now);
-    if (g_markers.report_declined != nullptr) g_markers.report_declined(report, amount, damageable);
-    return true;
-  }
-  return true;  // kSwallow: a marker that does nothing on this side.
-}
-
-// The body's detour, which the native tests call: a marker is routed, and a plain amount runs the body.
-inline void HealServerDetour(void* self, std::uint32_t id, float amount, std::uint64_t healer) {
-  if (RouteMarker(self, id, amount)) return;
-  Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(healer));
-}
 
 // The stock HealServer's trampoline. The install (heal_server_install.cpp) sets it when it attaches the pass-through; it is null until then.
 StockHealFn g_stock_heal = nullptr;
@@ -223,7 +152,6 @@ bool BodyEnabled() { return g_body_enabled.load(std::memory_order_acquire); }
 // is routed and never reaches the body or the stock function. Every other amount runs the reconstructed body once EnableBody has
 // run, with the 32-bit healer handle the stock function takes in R9D; before that it runs the stock function with its arguments unchanged.
 void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
-  if (RouteMarker(self, id, amount)) return;
   if (BodyEnabled()) {
     Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(a4));
     return;

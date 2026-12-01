@@ -41,52 +41,9 @@
 
 namespace nevr_powerboost {
 
-// ---- the markers. A heal amount of 1,000,000 or more that falls in a band is not a heal: base + v, v = dr_permille * 1000 + seconds.
-//   [1e6, 2e6) use "I used POWER BOOST"     [3e6, 4e6) use + rez (the rez flag, 2e6, on top)
-//   [2e6, 3e6) link "you are linked"        [4e6, 5e6) link + rez
-//   [6e6, 7e6) unlink "this one left my cone", its buff ends: checked before the other bands, no rez, no dr; v = what is past its base
-// Anything else (below 1e6, [5e6, 6e6), 7e6 and above, NaN, the infinities) is a heal.
-constexpr float kMarkerMin = 1000000.0f;   // the least amount a marker can be
-constexpr float kUseBase = 1000000.0f, kUseEnd = 2000000.0f;
-constexpr float kLinkBase = 2000000.0f, kLinkEnd = 3000000.0f;
-constexpr float kRezFlag = 2000000.0f;
-constexpr float kUnlinkBase = 6000000.0f, kUnlinkEnd = 7000000.0f;
-constexpr uint32_t kValueMax = 999999;     // the largest v a use or link band holds
-
-// kDeclined: a use or link amount whose rounded value is outside its band (see Decode). It is not a heal and carries no buff.
-enum MarkerKind : int { kHeal = 0, kUse = 1, kLink = 2, kUnlink = 3, kDeclined = 4 };
-
-struct Marker { int kind; int rez; uint32_t v, drPermille, seconds; };
-
-// What is past a band's base, rounded. `past` is in [0, 1e6) (the band compares run first), so the conversion is always in range; the
-// result is at most 1,000,000.
-inline uint32_t BandValue(float past) { return static_cast<uint32_t>(past + 0.5f); }
-
-// The compares run before any conversion: a NaN fails every one, so no out-of-range float is converted. rez is 0 unless the kind is use
-// or link. A use or link whose rounded v exceeds kValueMax is kDeclined (rez kept, v, dr and seconds 0).
-inline Marker Decode(float amount) {
-    Marker m{ kHeal, 0, 0, 0, 0 };
-    if (amount >= kUnlinkBase && amount < kUnlinkEnd) {
-        m.kind = kUnlink;
-        m.v = BandValue(amount - kUnlinkBase);
-        return m;
-    }
-    const bool rez = amount >= kUseBase + kRezFlag;
-    const float a = rez ? amount - kRezFlag : amount;
-    if (a >= kUseBase && a < kUseEnd) m.kind = kUse;
-    else if (a >= kLinkBase && a < kLinkEnd) m.kind = kLink;
-    else return m;
-    m.rez = rez ? 1 : 0;
-    const uint32_t v = BandValue(a - (m.kind == kUse ? kUseBase : kLinkBase));
-    if (v > kValueMax) {
-        m.kind = kDeclined;
-        return m;
-    }
-    m.v = v;
-    m.drPermille = v / 1000u;
-    m.seconds = v % 1000u;
-    return m;
-}
+// The heal-marker bands and their decode were here (use, link, unlink, rez, declined) until Cat defect 4 was closed: nothing in this
+// tree produced a marker, so the decoder had no caller (reports/overcharge-use-source.md). What is left is the cone geometry and the
+// link's arithmetic, which the cone uses.
 
 // ---- the cone geometry
 
@@ -197,11 +154,10 @@ inline uint32_t LeftSeconds(const UseState& u, uint64_t now) {
     return left < 1 ? 1 : left;
 }
 
-// The marker a client sends for a link made (linked) or broken, or 0: nothing to send (no use of ours, or none within kUseWindowMs).
-inline float LinkMarker(const UseState& u, bool linked, uint64_t now) {
-    if (u.usedAt == 0 || now - u.usedAt > kUseWindowMs) return 0.0f;
-    if (!linked) return kUnlinkBase;
-    return kLinkBase + static_cast<float>(u.drPermille * 1000u + LeftSeconds(u, now)) + (u.rez ? kRezFlag : 0.0f);
+// Whether this client has a use to link with: one inside kUseWindowMs. The cone's gate; the message it sends is the typed
+// OverchargeLink (combat.cpp SetConeRoute), not a marker amount.
+inline bool HasUseToLink(const UseState& u, uint64_t now) {
+    return u.usedAt != 0 && now - u.usedAt <= kUseWindowMs;
 }
 
 }  // namespace nevr_powerboost

@@ -360,56 +360,9 @@ void ProbeLocalUse() {
       static_cast<unsigned>(count), static_cast<unsigned>(index), cs != 0 ? "set" : "unset");
 }
 
-// The heal route's use sink (heal_server.cpp, MarkerSink::send_use): a client's use of POWER BOOST goes to the server as the OVERCHARGE use
-// message. The route can run on any thread and the host's Send requires the game-loop thread, so the sink only holds the use; SendHeldUse
-// sends it from the frame.
-std::mutex g_useLock;
-nevr_combat::overcharge::PendingUse g_heldUse;
-bool g_useWaitLogged = false;
-
-void SendUseToAuthority(const nevr_combat::overcharge::OverchargeUse& use) {
-  std::lock_guard<std::mutex> guard(g_useLock);
-  if (g_heldUse.Refused()) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use dropped reason=closed (OVERCHARGE is off: the edge refused a message type or was released, so the use is not held)");
-    return;
-  }
-  if (g_heldUse.Hold(use, Clock())) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use superseded damageable=%u (the use held for the game loop was replaced by a newer one)",
-        static_cast<unsigned>(use.damageable));
-  }
-}
-
-// Sends the held use from the game-loop thread. A use the authority is not ready for stays held: it is logged once as waiting, and sent on
-// the first frame the connection takes it. A use still waiting after kHeldUseMaxMs is dropped with a log line.
-void SendHeldUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
-  std::lock_guard<std::mutex> guard(g_useLock);
-  if (messages == nullptr) return;
-  const nevr_combat::overcharge::PendingOutcome outcome =
-      g_heldUse.Offer(Clock(), [messages](const nevr_combat::overcharge::OverchargeUse& use) {
-        return messages->SendUse(use).status != nevr_combat::HostStatus::kNotReady;
-      });
-  switch (outcome) {
-    case nevr_combat::overcharge::PendingOutcome::kWaiting:
-      if (!g_useWaitLogged) {
-        g_useWaitLogged = true;
-        Log(EchoVR::LogLevel::Info,
-            "[NEVR.COMBAT] overcharge use waiting for the authority connection (not_ready); it is sent when the connection takes it");
-      }
-      break;
-    case nevr_combat::overcharge::PendingOutcome::kExpired:
-      g_useWaitLogged = false;
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.COMBAT] overcharge use dropped reason=expired (it waited for the authority longer than the limit and was not sent)");
-      break;
-    case nevr_combat::overcharge::PendingOutcome::kSent:
-      g_useWaitLogged = false;
-      break;
-    case nevr_combat::overcharge::PendingOutcome::kNone:
-      break;
-  }
-}
+// The local use has no producer in this tree yet: the heal marker route that used to feed it was Cat's and is deleted (defect 4); the
+// Cat-free producer waits on the live check the probe above answers (reports/overcharge-use-source.md). The typed use sender is
+// Messages::SendUse; nothing calls it from a client until that producer is wired.
 
 // The link cone's sends (bindings/update_active_heal_bubble.cpp SetConeRoute): a link or unlink the reconstructed body names goes out as the
 // OVERCHARGE message. The body runs on the game-loop thread, the thread the host's Send needs.
@@ -425,8 +378,6 @@ void SendConeUnlink(const nevr_combat::overcharge::OverchargeUnlink& unlink) {
 // reaches the server as the OVERCHARGE message, and the server's windows are the clock's input), and with the switch off the whole cost path is
 // inert and OVERCHARGE ships without its cost.
 bool g_selfCostServer = false;
-// Set by Start once the declined sinks are set: the per-frame flush has something to write through.
-bool g_declinedSinks = false;
 nevr_combat::overcharge::SelfCostClock g_selfCost;
 std::atomic<bool> g_selfCostRefusedLogged{false};
 std::atomic<bool> g_selfCostNotOwnedLogged{false};
@@ -507,76 +458,13 @@ void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* m
       });
 }
 
-// The lines of a declined marker (a use or link whose value rounds out of its band): never a buff and never a heal, counted, and written by
-// the rule's DeclinedCount (heal_marker.h) as EchoCombat's Hooked_Heal wrote them. Rule 4: the amount and the damageable are numbers.
-void ReportDeclined(const nevr_combat::overcharge::DeclinedReport& report, float amount, std::uint32_t damageable) {
-  if (report.first) {
-    Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] declined marker route first call thread=%lu (the thread the heal route runs on; the count and the flush are guarded by one lock)",
-        static_cast<unsigned long>(GetCurrentThreadId()));
-  }
-  switch (report.line) {
-    case nevr_combat::overcharge::DeclinedLine::kEach:
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.COMBAT] marker declined damageable=%u amount=%.2f count=%u (its value rounds out of its band: no buff, and not a heal)",
-          static_cast<unsigned>(damageable), static_cast<double>(amount), static_cast<unsigned>(report.count));
-      break;
-    case nevr_combat::overcharge::DeclinedLine::kFirstRest:
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.COMBAT] declined markers count=%u so far (later ones are counted, not logged, and the count follows at most every 10 s)",
-          static_cast<unsigned>(report.count));
-      break;
-    case nevr_combat::overcharge::DeclinedLine::kSummary:
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.COMBAT] declined markers count=%u so far (the ones since the last line are counted, not logged)",
-          static_cast<unsigned>(report.count));
-      break;
-    case nevr_combat::overcharge::DeclinedLine::kNone:
-      break;
-  }
-}
-
-// The flush: the count no line covered, once no decline has come for the quiet period.
-void ReportDeclinedFlushed(std::uint32_t count) {
-  Log(EchoVR::LogLevel::Warning,
-      "[NEVR.COMBAT] declined markers count=%u in all (the ones since the last line are counted, not logged, and none has come for 10 s)",
-      static_cast<unsigned>(count));
-}
-
-// The edge refused a message type for good: OVERCHARGE is off, no use is held from now on, and a use held now is released with its log.
-void RefuseUses() {
-  std::lock_guard<std::mutex> guard(g_useLock);
-  g_useWaitLogged = false;
-  if (g_heldUse.Refuse()) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use dropped reason=refused (a use was still held when the edge refused a message type, and was not sent)");
-  }
-}
-
-// The combat edge was released (it shut down): a use still held is dropped and logged. It runs on the game-loop thread, from the first
-// frame after the release, since the frame is the only place that runs.
-void DropHeldUse() {
-  std::lock_guard<std::mutex> guard(g_useLock);
-  g_useWaitLogged = false;
-  // The release closes the use path for good, as a refusal does: no use is held after it, and a later use is logged as closed.
-  if (g_heldUse.Refuse()) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use dropped reason=edge_released (a use was still held when the combat edge shut down, and was not sent)");
-  }
-}
-
 }  // namespace
 
 bool Start(bool isServer, std::uintptr_t imageBase) {
   g_probeImageBase = imageBase;
-  // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
-  // it as the OVERCHARGE message. A client sends its use as that message.
-  nevr_combat::binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
   // The cost's one decision point: the owner's switch (self_cost.h kSelfCostShips) and the role, through the one helper that reads both, so
   // flipping the switch enables or disables the whole cost path and nothing else changes. With it off, TickSelfCost returns before any cost work.
   g_selfCostServer = nevr_combat::overcharge::SelfCostEnabledFor(nevr_combat::overcharge::kSelfCostShips, isServer);
-  nevr_combat::binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
-  g_declinedSinks = true;
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
   // see the lookup). Cat's Install gates the apply path and the lookup to the server (EchoCombat's Install, `if (g_server && ...)`).
   bool shooterLookup = false;
@@ -586,12 +474,10 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
     apply = nevr_combat::binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
   }
   // The heal entry is the damageable subsystem's (ADR 0039 decision 5): it installs whenever a consumer is enabled, whether or not the damage
-  // hook installed, because its ordinary path (the reconstructed HealServer body) does not depend on OVERCHARGE's damage rules. OVERCHARGE
-  // supplies the marker input through SetMarkerRoute above. A refused damage install leaves OVERCHARGE unwired (g_wanted is false) and turns
-  // the marker input off (SetMarkerInput below), so the entry runs only the ordinary path. A refused heal install after a good damage install
-  // leaves the damage hook, which runs the stock function (no rules are wired, since g_wanted is false).
+  // hook installed, because its ordinary path (the reconstructed HealServer body) does not depend on OVERCHARGE's damage rules. A refused
+  // damage install leaves OVERCHARGE unwired (g_wanted is false), so the entry runs only the ordinary path. A refused heal install after a
+  // good damage install leaves the damage hook, which runs the stock function (no rules are wired, since g_wanted is false).
   const bool damage = nevr_combat::binding_process_damage_pass::InstallProcessDamageServer(imageBase);
-  nevr_combat::binding_heal_server::SetMarkerInput(damage);
   const bool heal = nevr_combat::binding_heal_server_install::InstallHealServer(imageBase);
   // The damageable subsystem's other binding: the game's heal bubble update is replaced by the reconstructed body, whose radius test calls
   // the OVERCHARGE link cone. It installs whenever the OVERCHARGE group starts, on either role; a refusal (prologue, the stacking switch's
@@ -614,10 +500,6 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
 }
 
 void OnFrame() {
-  // The flush runs whenever the declined sinks are set, above the wiring's early returns: after a refusal or an edge release the marker input is
-  // still on, and the count of the last declines is still owed its line. EchoCombat flushed from the heal bubble update, which runs every frame
-  // on both roles; this tick does the same on the game's frame without a hook on that function.
-  if (g_declinedSinks) nevr_combat::binding_heal_server::FlushDeclinedMarkers();
   // The heals the body queued on the game's deferred method queue and the queue stand-in dropped (the binding's debt row): a rise is the
   // live sighting that decides the debt's end condition.
   const std::uint64_t queuedDrops = nevr_combat::binding_update_active_heal_bubble::TakeDeferredDrops();
@@ -631,8 +513,7 @@ void OnFrame() {
   ProbeLocalUse();
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
   if (g_wired && messages == nullptr) {
-    // The edge was released: nothing more is wired, and a use still held is dropped with its log.
-    DropHeldUse();
+    // The edge was released: nothing more is wired.
     g_wired = false;
     g_wanted = false;
     return;
@@ -647,7 +528,6 @@ void OnFrame() {
     switch (nevr_combat::overcharge::WireStepFor(registered, refused)) {
       case nevr_combat::overcharge::WireStep::kRefuse:
         g_wanted = false;
-        RefuseUses();
         Log(EchoVR::LogLevel::Warning,
             "[NEVR.COMBAT] overcharge not wired reason=refused (the edge refused a message type; the stock functions run)");
         return;
@@ -667,7 +547,6 @@ void OnFrame() {
     Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules, the messages are registered, and the link cone's route is set");
   }
   if (messages != nullptr) messages->Tick();
-  SendHeldUse(messages);
   TickSelfCost(messages);
 }
 
