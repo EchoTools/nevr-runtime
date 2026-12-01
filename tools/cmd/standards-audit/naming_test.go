@@ -54,7 +54,7 @@ const std::map<std::string, std::set<std::string>>& KnownSections() {
   static const std::map<std::string, std::set<std::string>> kSections = WithPcCombatKeys({
       {"identity", {"discord_id"}},
       {"combat", {"nevr_combat_shape", "dronemuzzle", "a_bad-Key",
-                  "force", "meshstep"}},
+                  "force", "meshstep", "impactsnd"}},
   });
   // A quoted token after the list is not a key; the parser stops at the list's close.
   static const char* kNotAKey = "not-a-key";
@@ -72,7 +72,7 @@ func TestCombatKeyFindings(t *testing.T) {
 	want := []struct {
 		key  string
 		line int
-	}{{"dronemuzzle", 5}, {"meshstep", 6}, {"a_bad-Key", 5}}
+	}{{"dronemuzzle", 5}, {"meshstep", 6}, {"a_bad-Key", 5}, {"impactsnd", 6}}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
 	}
@@ -96,6 +96,66 @@ func TestCombatKeyFindings(t *testing.T) {
 	}
 }
 
+func TestNamespaceFindings(t *testing.T) {
+	fixture := `#include "x.h"
+namespace Hooking {
+int Attach(void);
+}  // namespace Hooking
+namespace nevr {
+namespace detail {
+int helper(void);
+}  // namespace detail
+}  // namespace nevr
+namespace EchoVR::Symbols {
+int kThing;
+}
+namespace sentinel::glue {
+int glue(void);
+}
+`
+	got := namespaceFindings(lex("x.h", []byte(fixture)))
+	want := map[string]int{"Hooking": 2, "sentinel::glue": 13}
+	if len(got) != len(want) {
+		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
+	}
+	for _, f := range got {
+		line, ok := want[f.Subject]
+		if !ok || f.Line != line || f.Rule != ruleNamespace {
+			t.Errorf("finding %+v; want %v", f, want)
+		}
+	}
+}
+
+func TestDirectoryFindings(t *testing.T) {
+	entries := []blobEntry{
+		{path: "src/core/x.cpp"}, {path: "src/modules/platform-compat/src/y.cpp"},
+		{path: "tools/cmd/build-gate/main.go"}, {path: "docs/anything/x.md"},
+	}
+	got := directoryFindings(entries)
+	want := map[string]bool{"src/modules/platform-compat": true, "tools/cmd/build-gate": true}
+	if len(got) != len(want) {
+		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
+	}
+	for _, f := range got {
+		if !want[f.File] || f.Rule != ruleDirectory {
+			t.Errorf("finding %+v; want the two hyphenated directories", f)
+		}
+	}
+}
+
+func TestShortenedWord(t *testing.T) {
+	for _, k := range []string{"impactsnd", "sensorwd", "custctx", "pfx", "instmodel"} {
+		if shortenedWord(k) == "" {
+			t.Errorf("%s: no prohibited abbreviation found", k)
+		}
+	}
+	for _, k := range []string{"force", "refresh_rate", "drone_muzzle", "music"} {
+		if a := shortenedWord(k); a != "" {
+			t.Errorf("%s: %q found", k, a)
+		}
+	}
+}
+
 // codeFixture holds one site per code rule, and one commented and one string mention that no rule may flag.
 const codeFixture = `#include "nevr/plugin_interface.h"
 // NvrPluginInit and nEVRThing in a comment are prose.
@@ -104,6 +164,9 @@ extern "C" __declspec(dllexport) int NEVR_GetRuntimeApi(void);
 extern "C" __declspec(dllexport) int NEVR_bad_name(void);
 int NvrLegacyAlias(void);
 int nEVRThing(void);
+#define NEVR_MODULE_API extern "C" __declspec(dllexport)
+NEVR_MODULE_API int token_auth_Init(void);
+NEVR_MODULE_API int NEVR_ModuleThing(void);
 `
 
 func TestCodeNamingFindings(t *testing.T) {
@@ -117,6 +180,7 @@ func TestCodeNamingFindings(t *testing.T) {
 		{ruleExport, 5, "NvrLegacyAlias"}, // the published C ABI is Nevr*, never Nvr*
 		{ruleExport, 6, "NEVR_bad_name"},
 		{ruleSpelling, 7, "nEVRThing"},
+		{ruleExport, 9, "token_auth_Init"},
 	}
 	seen := map[string]bool{}
 	for _, f := range got {

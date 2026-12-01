@@ -14,8 +14,9 @@ import (
 
 // naming.go holds the naming rules of docs/standards/naming.md as checks, so a name that breaks the standard fails the
 // gate with its file and its line instead of living in prose. The ADR-rule audit (catalog.go) answers "does this code
-// keep its ADRs"; this pass answers "is this name one the standard allows", and it reads every file kind a name lives
-// in (documents, config examples, CMake and code), not only C and C++.
+// keep its ADRs"; this pass answers "is this name one the standard allows". It reads each surface the standard's table
+// gives a mechanical rule: the code, the config readers, the tracked paths, and the CMake files, on every tree the
+// rules name, not only C and C++.
 //
 //	standards-audit naming -rev <rev> [-repo <dir>]
 //
@@ -27,11 +28,16 @@ import (
 //	naming:flat-config-key  docs/standards/naming.md "A flat config key ... carries the `nevr_` prefix" and its table
 //	                        row "Flat config key | `nevr_<snake_case>`"
 //	naming:combat-key       the same two lines, plus the inherited names (inherited-names.json) a native name MUST NOT
-//	                        reuse: a name is snake_case and is not one the tree inherited from he_is_the_cat's EchoCombat
-//	naming:export           the table's "DLL export | `NEVR_<Verb><Noun>`" and "Published C ABI ... never `Nvr*`"
+//	                        reuse, and the component-name rule's prohibited abbreviations (`snd`, `inst`, `wd`, `ctx`,
+//	                        `pfx`): a key is snake_case, is not inherited, and is not a shortened word
+//	naming:export           the table's "DLL export | `NEVR_<Verb><Noun>`", "Published C ABI ... never `Nvr*`", and an
+//	                        `NEVR_MODULE_API` export without the `NEVR_` prefix (naming.md's "Names in the tree that are
+//	                        not models")
 //	naming:spelling         "Those three are the only spellings of the project name in an identifier" (the table's three
 //	                        cases): nEVR, NeVR, NEvR and NevR are anti-patterns in an identifier
-//	naming:file             the table's "Directory, source file | lower case, whole words joined by `_`"
+//	naming:file             the table's "Directory, source file | lower case, whole words joined by `_`" for a file's name
+//	naming:directory        the same row for a directory's name
+//	naming:namespace        the table's "Namespace | `nevr` or `nevr_<area>`" (the game's EchoVR and NRadEngine keep their own)
 //	naming:cmake-target     the table's "CMake target | `nevr_<name>`"
 
 // inheritedNames is the record of names the tree took from he_is_the_cat's EchoCombat. It travels with the check, so a
@@ -72,11 +78,14 @@ const (
 	ruleExport        = "naming:export"
 	ruleSpelling      = "naming:spelling"
 	ruleFile          = "naming:file"
+	ruleDirectory     = "naming:directory"
+	ruleNamespace     = "naming:namespace"
 	ruleCMakeTarget   = "naming:cmake-target"
 )
 
 // namingRules is the rule list in the order the summary counts them.
-var namingRules = []string{ruleFlatConfigKey, ruleCombatKey, ruleExport, ruleSpelling, ruleFile, ruleCMakeTarget}
+var namingRules = []string{ruleFlatConfigKey, ruleCombatKey, ruleExport, ruleSpelling, ruleFile, ruleDirectory,
+	ruleNamespace, ruleCMakeTarget}
 
 // namingFinding is one violation: the rule, where it is, the name it is about, and the line as written. Subject is the
 // offending name (a config key, a target, an export), empty for a finding about a whole line or a file's name.
@@ -111,8 +120,15 @@ var (
 	reQuoted = regexp.MustCompile(`"([^"]+)"`)
 	// reCMakeTarget finds a literal target name in add_library or add_executable.
 	reCMakeTarget = regexp.MustCompile(`^\s*add_(?:library|executable)\(\s*([A-Za-z0-9_:-]+)`)
-	// reSourceName is a source file's name the file rule checks.
+	// reSourceName is a source file's name the file rule checks, and reDirName a directory's name.
 	reSourceName = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*(\.[a-z0-9]+)+$`)
+	reDirName    = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*$`)
+	// reModuleExport finds an `NEVR_MODULE_API` export declaration's name, the one surface an export without the
+	// `NEVR_` prefix shows on (tools/naming_inventory.py's `exports_without_prefix` reads the same line).
+	reModuleExport = regexp.MustCompile(`NEVR_MODULE_API\s+[^;(]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	// reNamespaceOpen finds a namespace definition and its name, `nevr` or `a::b`; an alias (`namespace x = y;`) and a
+	// forward declaration have no `{`, so neither matches.
+	reNamespaceOpen = regexp.MustCompile(`^\s*namespace\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\{`)
 )
 
 // exactFileNames are the names a tool reads by exact spelling, which the file rule does not hold: Python finds a
@@ -232,9 +248,11 @@ func namingFindings(r repo, rev string) ([]namingFinding, error) {
 			// rules read the product's code, as the ADR-rule scan does; the file rules still read a test's own name.
 			if !isTestPath(e.path) {
 				add(codeNamingFindings(e.path, blobs[e.blob])...)
+				add(namespaceFindings(lex(e.path, blobs[e.blob]))...)
 			}
 		}
 	}
+	add(directoryFindings(tree.entries)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].File != out[j].File {
 			return out[i].File < out[j].File
@@ -303,7 +321,22 @@ func initializerRange(lines []string, decl, open string) (start, end int) {
 	return -1, -1
 }
 
-// combatKeyFindings checks the combat section's key list: each key is snake_case and is not a name the tree inherited.
+// prohibitedAbbreviations is the list docs/standards/naming.md's component-name rule names as words a name MUST NOT be:
+// a component name is whole words, never shortened ones.
+var prohibitedAbbreviations = []string{"snd", "inst", "wd", "ctx", "pfx"}
+
+// shortenedWord returns the prohibited abbreviation a key's name carries, or "".
+func shortenedWord(key string) string {
+	for _, a := range prohibitedAbbreviations {
+		if strings.Contains(key, a) {
+			return a
+		}
+	}
+	return ""
+}
+
+// combatKeyFindings checks the combat section's key list: each key is snake_case, is not a name the tree inherited, and
+// carries no prohibited abbreviation.
 func combatKeyFindings(file string, text []byte, inherited map[string]inheritedName) []namingFinding {
 	lines := strings.Split(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n")
 	start, end := initializerRange(lines, "KnownSections()", `{"combat", {`)
@@ -332,6 +365,10 @@ func combatKeyFindings(file string, text []byte, inherited map[string]inheritedN
 				why = fmt.Sprintf("the name is inherited from he_is_the_cat's EchoCombat and is no model (%s)", inherited[key].Origin)
 			case !reSnake.MatchString(key):
 				why = "a key is lower-case whole words joined by _"
+			default:
+				if a := shortenedWord(key); a != "" {
+					why = fmt.Sprintf("a component name MUST NOT shorten a word: %s (docs/standards/naming.md, Component names)", a)
+				}
 			}
 			if why == "" {
 				continue
@@ -362,6 +399,18 @@ func codeNamingFindings(file string, text []byte) []namingFinding {
 				Want: "the project name in an identifier is NEVR, Nevr or nevr"})
 		}
 	}
+	for i, code := range src.code {
+		// The macro's own definition names the macro, not an export. tools/naming_inventory.py skips the same lines.
+		if strings.HasPrefix(strings.TrimSpace(code), "#") {
+			continue
+		}
+		m := reModuleExport.FindStringSubmatch(code)
+		if m == nil || strings.HasPrefix(m[1], "NEVR_") {
+			continue
+		}
+		out = append(out, namingFinding{Rule: ruleExport, File: file, Line: i + 1, Subject: m[1],
+			Evidence: strings.TrimSpace(src.raw[i]), Want: "a DLL export other DLLs may resolve by name is NEVR_<Verb><Noun>"})
+	}
 	for _, decl := range exportDecls(src) {
 		if validNEVRName(decl.name) || reLegacyABI.MatchString(decl.name) {
 			continue
@@ -389,6 +438,72 @@ func exportDecls(src source) []exportDecl {
 	for i, line := range src.code {
 		for _, m := range reExportDecl.FindAllStringSubmatch(line, -1) {
 			out = append(out, exportDecl{name: m[1], line: i + 1, evidence: strings.TrimSpace(src.raw[i])})
+		}
+	}
+	return out
+}
+
+// allowedNamespaceRoot reports whether a namespace's root component is one the standard allows: nevr, nevr_<area>, or a
+// name that belongs to the game (EchoVR, NRadEngine) or the standard library.
+func allowedNamespaceRoot(root string) bool {
+	switch root {
+	case "nevr", "EchoVR", "NRadEngine", "std":
+		return true
+	}
+	return strings.HasPrefix(root, "nevr_") && reSnake.MatchString(root)
+}
+
+// namespaceFindings flags a namespace defined at a file's root whose name is not one the standard allows. A namespace
+// nested inside an allowed one (namespace detail inside namespace nevr) takes its root's name and is not re-judged.
+func namespaceFindings(src source) []namingFinding {
+	type open struct {
+		root  string
+		depth int
+	}
+	var stack []open
+	depth := 0
+	var out []namingFinding
+	for i, line := range src.code {
+		if m := reNamespaceOpen.FindStringSubmatch(line); m != nil {
+			name := m[1]
+			root := name
+			if len(stack) > 0 {
+				root = stack[len(stack)-1].root
+			} else {
+				root = strings.SplitN(name, "::", 2)[0]
+				if !allowedNamespaceRoot(root) {
+					out = append(out, namingFinding{Rule: ruleNamespace, File: src.path, Line: i + 1, Subject: name,
+						Evidence: strings.TrimSpace(src.raw[i]),
+						Want:     "a namespace is nevr or nevr_<area> (the game's EchoVR and NRadEngine keep their own)"})
+				}
+			}
+			stack = append(stack, open{root: root, depth: depth})
+		}
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
+		for len(stack) > 0 && depth <= stack[len(stack)-1].depth {
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return out
+}
+
+// directoryFindings checks every directory with a tracked file: its name is lower case, whole words joined by `_`.
+func directoryFindings(entries []blobEntry) []namingFinding {
+	seen := map[string]bool{}
+	var out []namingFinding
+	for _, e := range entries {
+		if !underRoot(e.path) {
+			continue
+		}
+		for dir := path.Dir(e.path); dir != "." && dir != "/" && underRoot(dir); dir = path.Dir(dir) {
+			if seen[dir] {
+				continue
+			}
+			seen[dir] = true
+			if base := path.Base(dir); !reDirName.MatchString(base) {
+				out = append(out, namingFinding{Rule: ruleDirectory, File: dir, Line: 1, Subject: base, Evidence: dir,
+					Want: "a directory's name is lower case, whole words joined by _"})
+			}
 		}
 	}
 	return out
