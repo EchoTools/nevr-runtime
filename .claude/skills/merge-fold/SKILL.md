@@ -156,7 +156,10 @@ e. `just configure-tests`, then the mingw build (`just build`) for a CODE change
    the test targets in the graph; the build's own `configure` keeps the cached value, so the build compiles them. Without it
    every test target is absent and a fold that adds a test, or breaks one, builds green. `fold.sh` records each stage's exit
    and wall time as one line in `fold.log` (`configure-tests=… ms`, `build=… ms`, `gate-b=… ms`, `doc-paths=… ms`, and a UTC
-   stamp on every line), so a fold's cost is read from its log rather than remembered.
+   stamp on every line), so a fold's cost is read from its log rather than remembered. A change to `fold.sh` itself is
+   **CODE**, not TOOLS: the gate's own change must run the gate. The batch is seeded from `NEVR_BUILD_CHECKOUT` (default
+   `$WORK_ROOT/build-checkout/nevr-runtime`), and the script refuses at start, naming the variable, when that checkout has not
+   built `mingw-release`.
 a2. `just quest-config-syntax`, after a. It compiles `src/quest/tests/quest_config_test.cpp` on the host with
    `g++ -std=c++17 -fsyntax-only -I src`. The file is built by the `test-quest-shared` host group and by the Android build,
    but no fold gate runs either, so a member it takes after the tree deletes it goes unseen (the break that sat on main from

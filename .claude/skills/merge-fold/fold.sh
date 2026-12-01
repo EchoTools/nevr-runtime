@@ -16,6 +16,15 @@ WORK_ROOT_LIB=$(dirname "$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")"
 [ -f "$WORK_ROOT_LIB" ] || { echo "fold.sh: $WORK_ROOT_LIB is missing, so the work root cannot be named" >&2; exit 2; }
 W=$(. "$WORK_ROOT_LIB" && printf '%s' "$NEVR_RUNTIME_WORK_ROOT")
 [ -n "$W" ] || exit 2
+# The batch is seeded from a checkout that has built mingw-release. Without one, worktree-setup refuses (`the worktree is
+# not built cold`) and the fold dies before its first gate, which reads like a fault in the piece (2026-12-01). The seed is
+# named here, and refused here, rather than discovered halfway through.
+SEED_CHECKOUT=${NEVR_BUILD_CHECKOUT:-$W/build-checkout/nevr-runtime}
+[ -f "$SEED_CHECKOUT/build/mingw-release/.ninja_log" ] || {
+  echo "fold.sh: the seed checkout $SEED_CHECKOUT has no build/mingw-release/.ninja_log; set NEVR_BUILD_CHECKOUT to a checkout that has built mingw-release" >&2
+  exit 2
+}
+export NEVR_BUILD_CHECKOUT=$SEED_CHECKOUT
 REL_BRANCH=${FOLD_RELEASE_BRANCH:-release/v6.20.0}
 REL=$(git worktree list --porcelain | awk -v b="refs/heads/$REL_BRANCH" '/^worktree /{w=substr($0,10)} $0=="branch "b {print w}')
 [ -n "$REL" ] || { echo "fold.sh: no worktree has $REL_BRANCH checked out" >&2; exit 2; }
@@ -85,6 +94,10 @@ piece_class() {
     any=1
     if [[ ( $p =~ ^docs/ && ! $p =~ \.sh$ ) || $p =~ \.md$ || ( $p =~ ^\.claude/skills/ && ! $p =~ \.sh$ ) ]]; then
       :
+    elif [[ $p == .claude/skills/merge-fold/fold.sh ]]; then
+      # The fold script is CODE, not TOOLS (the coordinator's ruling after the 2026-12-01 unit that could not prove the
+      # build path): a change to the gate is a change to what every fold depends on, and its own fold must run the build.
+      echo CODE; return
     elif [[ $p =~ ^\.claude/skills/.*\.sh$ || $p =~ ^tools/test_map/ || $p =~ ^tools/([^/]+/)*[^/]+\.go$ || $p =~ ^tools/go\.(mod|sum)$ || $p == justfile ]]; then
       any_tools=1
     elif [[ $p =~ ^tools/([^/]+/)*[^/]+\.(py|sh)$ && -n "$ref" ]]; then
@@ -478,7 +491,13 @@ CCS=$(ccache -s 2>/dev/null | grep -i -E 'cache size|^ *hits:|^ *misses:' | tr -
   cat "$LOG"
 } > "$D/BATCH.md"
 printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/run-$K/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
-echo "FOLDED" > "$D/RESULT.txt"
+{
+  echo "FOLDED"
+  echo "piece tip: $TIP"
+  echo "release tip before: $PREV"
+  echo "release tip after: $RT"
+  echo "gates: commit-evidence OK; go-tools OK; quest-config-syntax OK; gate-b $([ "$RUN_TESTS" = 1 ] && echo 'exit 0' || echo WAIVED); configure-tests and build $([ "$CLASS" = CODE ] && echo 'exit 0' || echo "skipped ($CLASS class)"); native-unit $NATIVE_RC"
+} > "$D/RESULT.txt"
 MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on $REL_BRANCH; the tip is now $RT, replayed onto ${PREV:0:9}. Gates: commit-evidence OK; tests $TEST_NOTE; native-unit $NATIVE_RC. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
 if [ -n "${FOLD_NOTIFY:-}" ]; then
   for to in "$FOREMAN" ${FOLD_NOTIFY_TO:-}; do "$FOLD_NOTIFY" "$to" "$MSG" >> "$LOG" 2>&1 || say "notify failed for $to"; done
