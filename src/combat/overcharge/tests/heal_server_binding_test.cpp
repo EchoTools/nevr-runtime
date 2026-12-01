@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -404,4 +405,29 @@ TEST_F(HealBindingFixture, EntryRunsTheBodyForAnOrdinaryHealOnceEnabled) {
 }
 
 // A marker never reaches the body or the stock function, enabled or not: it is routed (here to no sink) and the heal does not happen.
+
+// A heal of a million or more is not a heal (the content set's POWER BOOST marker): neither the body nor the stock function runs, and the
+// entry counts it. One just under the bound is still a heal.
+TEST_F(HealBindingFixture, AnAmountOfAMillionIsDroppedAndCountedNotRunAsAHeal) {
+  (void)bh::TakeLargeHealDrops();
+  for (const bool enabled : {false, true}) {
+    SCOPED_TRACE(enabled);
+    bh::g_body_enabled.store(enabled);
+    bh::HealServerEntry(object_.data(), kHealId, 1020010.0f, kHealerHandle, 0);
+    bh::HealServerEntry(object_.data(), kHealId, std::numeric_limits<float>::quiet_NaN(), kHealerHandle, 0);
+    EXPECT_TRUE(g_stock_calls.empty());
+    EXPECT_EQ(Health(), 0.0f);
+    EXPECT_EQ(bh::TakeLargeHealDrops(), 2u);
+    EXPECT_EQ(bh::TakeLargeHealDrops(), 0u) << "reading clears it";
+  }
+}
+
+TEST_F(HealBindingFixture, AnAmountJustUnderAMillionStillRunsTheBody) {
+  (void)bh::TakeLargeHealDrops();
+  bh::g_body_enabled.store(true);
+  bh::HealServerEntry(object_.data(), kHealId, 999999.0f, kHealerHandle, 0);
+  EXPECT_EQ(bh::TakeLargeHealDrops(), 0u);
+  EXPECT_EQ(Health(), kHealthMax) << "the body ran and filled health to its maximum";
+}
+
 }  // namespace

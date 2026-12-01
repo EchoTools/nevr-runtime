@@ -553,6 +553,13 @@ void OnFrame() {
         "is not wired; the heal was lost)",
         static_cast<unsigned long long>(queuedDrops));
   }
+  // A heal of a million or more is not a heal (his marker from the content set's POWER BOOST script); the entry drops it and says so here.
+  if (const std::uint64_t drops = nevr_combat::binding_heal_server::TakeLargeHealDrops(); drops != 0) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] heal dropped count=%llu reason=amount_not_a_heal (a heal of 1,000,000 or more is the content set's POWER BOOST marker, "
+        "not a heal; nothing reads its value, the use comes from the game's counter)",
+        static_cast<unsigned long long>(drops));
+  }
   if (!g_wanted) return;
   NoticeLocalUse();
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();

@@ -47,6 +47,10 @@ nevr_combat::overcharge::ClientUse* ClientUseState();
 // g_stock_heal with its arguments unchanged.
 void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5);
 
+// The heals the entry dropped because the amount was not a heal (a million or more, or not a number), since the last call. Reading it
+// clears it; the cutover logs a rise once per frame it sees one.
+std::uint64_t TakeLargeHealDrops();
+
 // The prologue check the install makes before it writes: true when the live bytes at the target are the pinned ones.
 inline bool PrologueMatches(const std::uint8_t* live) {
   return std::memcmp(live, nevr_combat_overcharge::kHealServerPrologue.data(), nevr_combat_overcharge::kHealServerPrologueBytes) == 0;

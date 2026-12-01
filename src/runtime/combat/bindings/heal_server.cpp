@@ -151,7 +151,21 @@ bool BodyEnabled() { return g_body_enabled.load(std::memory_order_acquire); }
 // input OVERCHARGE gives it (EchoCombat's Hooked_Heal, plugin/powerboost.cpp at c3ff4b54, routed the markers before Real_Heal). A marker
 // is routed and never reaches the body or the stock function. Every other amount runs the reconstructed body once EnableBody has
 // run, with the 32-bit healer handle the stock function takes in R9D; before that it runs the stock function with its arguments unchanged.
+// No heal in this game is near a million: the largest is a player's health plus armour. The EchoCombat content set's POWER BOOST script
+// heals its user with an amount of that size (his marker, fix_buff.py marker_stub) as a signal for his plugin; ours reads the use from
+// the game's counter instead (combat.cpp NoticeLocalUse). Run as a heal, such an amount fills health and armour on every use, so it is
+// dropped here and counted (TakeLargeHealDrops). A NaN fails the compare and is dropped with it. Not a decode of his marker: nothing
+// reads its value.
+constexpr float kLargestPossibleHeal = 1000000.0f;
+std::atomic<std::uint64_t> g_largeHealDrops{0};
+
+std::uint64_t TakeLargeHealDrops() { return g_largeHealDrops.exchange(0, std::memory_order_acq_rel); }
+
 void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a4, std::uint64_t a5) {
+  if (!(amount < kLargestPossibleHeal)) {
+    g_largeHealDrops.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
   if (BodyEnabled()) {
     Heal(reinterpret_cast<char**>(self), id, amount, static_cast<std::uint32_t>(a4));
     return;
