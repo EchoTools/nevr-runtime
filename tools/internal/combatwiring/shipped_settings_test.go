@@ -19,7 +19,7 @@ func TestTheIniShimAsksConfigFirstThenTheShippedValue(t *testing.T) {
 	if cfg < 0 || shipped < 0 || cfg > shipped {
 		t.Fatalf("Value no longer asks config.yaml and then the shipped value:\n%s", b)
 	}
-	if !strings.Contains(b, "nevr_combat::balance::kCatWeaponSettings") {
+	if !strings.Contains(b, "nevr_combat::balance::kCombatWeaponSettings") {
 		t.Errorf("the shipped values no longer come from the embedded settings:\n%s", b)
 	}
 	if !strings.Contains(b, "LogSourceOnce(") {

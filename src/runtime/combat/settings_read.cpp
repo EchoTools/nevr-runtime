@@ -48,7 +48,7 @@ const char* Value(const char* section, const char* key) {
     std::lock_guard<std::mutex> lock(g_lock);
     auto it = g_shipped.find(name);
     if (it == g_shipped.end()) {
-      static const nlohmann::json settings = nlohmann::json::parse(nevr_combat::balance::kCatWeaponSettings, nullptr, false);
+      static const nlohmann::json settings = nlohmann::json::parse(nevr_combat::balance::kCombatWeaponSettings, nullptr, false);
       if (const std::optional<std::string> shipped = nevr_combat::ShippedSetting(settings, section, key)) {
         it = g_shipped.emplace(name, *shipped).first;
       }

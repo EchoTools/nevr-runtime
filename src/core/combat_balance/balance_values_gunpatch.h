@@ -54,7 +54,7 @@ inline constexpr char kGunPatchWeaponSettings[] = R"ec({
 /// 82ad7ba): the gun patch's (the base fix_dot.py stages), then his config's over it (apply_config.py:33-35), then the
 /// values added only when that result still lacks them (fix_drone.py:79, `setdefault`, run on the merged JSON).
 inline Result ApplyShippedValues(const std::uint8_t* blob, std::size_t size, std::string* out, std::size_t* changed) {
-  return ApplyLayers(blob, size, {kGunPatchWeaponSettings, kCatWeaponSettings}, out, changed, kCatAbsentValues);
+  return ApplyLayers(blob, size, {kGunPatchWeaponSettings, kCombatWeaponSettings}, out, changed, kCombatAbsentValues);
 }
 
 }  // namespace nevr_combat::balance

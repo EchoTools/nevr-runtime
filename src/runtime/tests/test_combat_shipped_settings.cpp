@@ -13,7 +13,7 @@ namespace {
 
 using nevr_combat::ShippedSetting;
 
-nlohmann::json His() { return nlohmann::json::parse(nevr_combat::balance::kCatWeaponSettings); }
+nlohmann::json His() { return nlohmann::json::parse(nevr_combat::balance::kCombatWeaponSettings); }
 
 std::string At(const nlohmann::json& j, const char* section, const char* key) {
   const auto v = ShippedSetting(j, section, key);

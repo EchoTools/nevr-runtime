@@ -12,6 +12,6 @@
 
 namespace nevr_combat::balance {
 
-inline constexpr const char kCatAbsentValues[] = R"ec({"damage_table":{"drone":{"head":1,"arm":1,"leg":1,"torso":1,"ordnance":1,"barrier":1,"ssi":1}}})ec";
+inline constexpr const char kCombatAbsentValues[] = R"ec({"damage_table":{"drone":{"head":1,"arm":1,"leg":1,"torso":1,"ordnance":1,"barrier":1,"ssi":1}}})ec";
 
 }  // namespace nevr_combat::balance

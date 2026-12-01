@@ -5,7 +5,7 @@
 // (`combat.settings.<section>.<key>`, settings_read.h), and without this a key config.yaml leaves out fell back to the code's
 // own literal, which in several places is not his shipped value (OVERCHARGE self-damage 2 against his 5; MEDIGUN beam 40 s
 // against 15). ShippedSetting gives the value his release would have written, from the same JSON the runtime embeds
-// (balance_values.h, kCatWeaponSettings), by his mapping:
+// (balance_values.h, kCombatWeaponSettings), by his mapping:
 //
 //   [buff]    body_bonus <- ability_properties.buff.damage_bonus_body, head_bonus <- .damage_bonus_head,
 //             head_part <- .head_body_part, self_damage <- .self_damage_per_tick,

@@ -149,7 +149,7 @@ TEST(CombatBalance, AStockDocumentWithoutTheDroneDamageRowGetsIt) {
   std::string out;
   std::size_t changed = 0;
   ASSERT_EQ(nevr_combat::balance::Apply(reinterpret_cast<const std::uint8_t*>(in.data()), in.size(), "{}", &out, &changed,
-                                        nevr_combat::balance::kCatAbsentValues),
+                                        nevr_combat::balance::kCombatAbsentValues),
             nevr_combat::balance::Result::kApplied);
   EXPECT_EQ(changed, 7u);
   const auto body = nlohmann::json::parse(out.substr(nevr_combat::balance::kHeaderSize));
@@ -163,7 +163,7 @@ TEST(CombatBalance, ADocumentWithAnotherDroneDamageRowKeepsIt) {
   std::string out = "untouched";
   std::size_t changed = 0;
   const auto r = nevr_combat::balance::Apply(reinterpret_cast<const std::uint8_t*>(in.data()), in.size(), "{}", &out, &changed,
-                                             nevr_combat::balance::kCatAbsentValues);
+                                             nevr_combat::balance::kCombatAbsentValues);
   ASSERT_EQ(r, nevr_combat::balance::Result::kApplied);  // the keys the row lacks are added, the ones it has are not touched
   const auto body = nlohmann::json::parse(out.substr(nevr_combat::balance::kHeaderSize));
   EXPECT_EQ(body["damage_table"]["drone"]["head"].get<int>(), 2);
@@ -171,7 +171,7 @@ TEST(CombatBalance, ADocumentWithAnotherDroneDamageRowKeepsIt) {
   const std::string whole = Resource(R"({"damage_table":{"drone":{"head":2,"arm":2,"leg":2,"torso":2,"ordnance":2,"barrier":2,"ssi":2}}})");
   std::string out2 = "untouched";
   EXPECT_EQ(nevr_combat::balance::Apply(reinterpret_cast<const std::uint8_t*>(whole.data()), whole.size(), "{}", &out2, &changed,
-                                        nevr_combat::balance::kCatAbsentValues),
+                                        nevr_combat::balance::kCombatAbsentValues),
             nevr_combat::balance::Result::kUnchanged);
   EXPECT_EQ(out2, "untouched");
 }
@@ -181,7 +181,7 @@ TEST(CombatBalance, CatsValuesParseAndSetSomething) {
   std::string out;
   std::size_t changed = 0;
   EXPECT_EQ(nevr_combat::balance::Apply(reinterpret_cast<const std::uint8_t*>(in.data()), in.size(),
-                                        nevr_combat::balance::kCatWeaponSettings, &out, &changed),
+                                        nevr_combat::balance::kCombatWeaponSettings, &out, &changed),
             nevr_combat::balance::Result::kApplied);
   EXPECT_GT(changed, 0u);
   const auto parsed = nlohmann::json::parse(out.substr(nevr_combat::balance::kHeaderSize), nullptr, false);
@@ -194,7 +194,7 @@ TEST(CombatBalance, TheProbeReadsCatsValuesBackFromTheMergedResource) {
   std::string out;
   std::size_t changed = 0;
   ASSERT_EQ(nevr_combat::balance::Apply(reinterpret_cast<const std::uint8_t*>(in.data()), in.size(),
-                                        nevr_combat::balance::kCatWeaponSettings, &out, &changed),
+                                        nevr_combat::balance::kCombatWeaponSettings, &out, &changed),
             nevr_combat::balance::Result::kApplied);
   const nevr_combat::balance::Probe p =
       nevr_combat::balance::ReadProbe(reinterpret_cast<const std::uint8_t*>(out.data()), out.size());
@@ -290,7 +290,7 @@ void Leaves(const nlohmann::json& j, const std::string& path, std::set<std::stri
 TEST(CombatGunPatch, NoFieldIsSetByBothValueFiles) {
   std::set<std::string> gun, cat;
   Leaves(nlohmann::json::parse(nevr_combat::balance::kGunPatchWeaponSettings), "", &gun);
-  Leaves(nlohmann::json::parse(nevr_combat::balance::kCatWeaponSettings), "", &cat);
+  Leaves(nlohmann::json::parse(nevr_combat::balance::kCombatWeaponSettings), "", &cat);
   EXPECT_EQ(gun.size(), 4u * 7 + 6 + 1 + 2);  // four full rows, magnum without head, loc cooldown, two switches
   for (const std::string& leaf : gun) EXPECT_EQ(cat.count(leaf), 0u) << leaf << " has two writers";
 }

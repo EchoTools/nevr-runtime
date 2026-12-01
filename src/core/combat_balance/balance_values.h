@@ -7,7 +7,7 @@
 
 namespace nevr_combat::balance {
 
-inline constexpr const char kCatWeaponSettings[] = R"ec({
+inline constexpr const char kCombatWeaponSettings[] = R"ec({
  "_about": "EchoCombat's values, in the shape of the game's mp_weapon_settings.json. Every deploy / release merges them into the game's own mp_weapon_settings (packed with the rest of the game data, so change a value here, then deploy or make the release again). Keys the game itself does not use (OVERCHARGE's damage_bonus_* / head_body_part / cheat_death_* / link_window_ms / heal_fraction, the veil_* smoke look, POINT's and the translocator's effect_* / sound_copies) are read by the build tools, and OVERCHARGE's by PowerBoost.dll through PowerBoost.ini.",
  "damage_table": {
   "magnum": {
