@@ -107,9 +107,12 @@ Sensor N109 fails if `${CMAKE_CURRENT_SOURCE_DIR}` returns to that target.
 returns nothing). A defect you find and do not fix gets a GitHub issue in the same turn
 (AGENTS.md "Documentation, plans and findings", "Fix it or file it, in the same turn"),
 written as a falsifiable claim (AGENTS.md "Write an issue as a falsifiable claim"). The `N<number>` rules are tags in code comments and in the
-`just verify` recipe, indexed in `docs/standards/n-rules.md` (AGENTS.md "The N-rules index" says how to look a file up). The highest tag in
-`src`, `tools` and `justfile` on origin/main is **N151**
-(`git grep -ohE '\bN[0-9]+\b' origin/main -- src tools justfile | sort -V | uniq`; `N802` in that list is a Python lint code in two `# noqa` comments, not a rule). Read the
+`just verify` recipe, indexed in `docs/standards/n-rules.md` (AGENTS.md "The N-rules index" says how to look a file up). The
+index's rows are the rules in force, and the highest tag is the largest `N<number>` an entry there carries: read it from the
+index (`git grep -ohE '\bN[0-9]+\b' origin/main -- docs/standards/n-rules.md | sort -V | tail -1`), or from the tree the same
+way (`git grep -ohE '\bN[0-9]+\b' origin/main -- src tools justfile | sort -V | uniq`; `N802` in that second list is a Python
+lint code in two `# noqa` comments, not a rule). This paragraph carries no number of its own on purpose: a number here is a
+snapshot that rots, and the index is the list a reader can check. Read the
 rule's comment at the site before changing a file the index guards. Anything asserting
 a ledger of N-entries, "N119 is OPEN", or that the tags stop near N92 or N120 is a
 stale snapshot.
