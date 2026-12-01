@@ -1440,7 +1440,7 @@ void CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides() {
                       {"gate_bots", &nevr_quest::CombatConfig::gateBots, true},
                       {"gate_link", &nevr_quest::CombatConfig::gateLink, true},
                       // The particle-renderer gate and the event-effect decision (#2188): on unless the file says false.
-                      {"pfx", &nevr_quest::CombatConfig::pfx, true},
+                      {"particle_renderer", &nevr_quest::CombatConfig::particle_renderer, true},
                       {"particle_event", &nevr_quest::CombatConfig::particle_event, true},
                       // Gun connect, practice AI bots and the gun hand default (#2185): on unless the file says false.
                       {"gunconnect", &nevr_quest::CombatConfig::gunconnect, true},

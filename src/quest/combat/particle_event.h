@@ -1,5 +1,5 @@
 /* The event-effect decision (#2188, #1642, docs/adr/0046): the six event-effect ids (GPU events that spawn child effects) the particle renderer
- * may create. A decision only: the renderer that would ask is #1631 (the pfx gate, pfx.h), which is not in the tree, so nothing calls
+ * may create. A decision only: the renderer that would ask is #1631 (the particle_renderer gate, particle_renderer.h), which is not in the tree, so nothing calls
  * `Allows` or `AllowsIn` yet and the switch changes nothing on a headset. The id list is the particle renderer's event tier.
  *
  * Which APKs (ADR 0046 rule 5). The combat variants only.
@@ -9,15 +9,15 @@
  *
  * Arena (same APK). The event ids are combat effects. `AllowsIn(id, inCombatMap)` answers false for one of the six outside a combat map
  * whatever the switch says, so an arena match, which loads none of them, never has one created. It is the only decision call: none skips the level.
- * `inCombatMap` is the cached map-only answer taken at a level change (pfx.h "Callers"), never a scan per create. An id that is not one of the
+ * `inCombatMap` is the cached map-only answer taken at a level change (particle_renderer.h "Callers"), never a scan per create. An id that is not one of the
  * six is not this switch's: true.
  *
  * Frequency (ADR 0038). The install runs once. A decision is an array scan of six words, an atomic load and, up to the 64-line cap, one
  * log line; no caller exists in the tree, so today none runs on any frame, in arena or in combat. particle_event_test prints the cost of a decision.
  *
  * Origin. The six ids and the switch's place in the renderer come from the event tier of kotorvr's
- * echoquest-combat repository (commit c5a67e8): `kTierIds` at native/afkxr/afk_pfx.cpp:1914, the event row at :1915-1916, and the level gate at
- * runtime/native/afkxr/afk_pfx.cpp:1943-1955 (read as text; docs/quest/combat/particle_event.md). Nothing is copied: the ids are six symbol hashes (each
+ * echoquest-combat repository (commit c5a67e8): `kTierIds` at native/afkxr/afk_particle_renderer.cpp:1914, the event row at :1915-1916, and the level gate at
+ * runtime/native/afkxr/afk_particle_renderer.cpp:1943-1955 (read as text; docs/quest/combat/particle_event.md). Nothing is copied: the ids are six symbol hashes (each
  * the CSymbol64 of an effect name, checked by particle_event_test) and the decision is written here.
  *
  * Lines (sentinel log):
@@ -48,7 +48,7 @@ inline constexpr std::size_t kIdCount = sizeof kIds / sizeof kIds[0];
 ModuleResult Install(bool configOn) noexcept;
 
 // True when the renderer may create `id` given whether a combat map is loaded: an event id is refused outside one whatever the switch says; any
-// other id is true. There is no call that skips the level: the answer needs `inCombatMap` (the cached map-only answer, see pfx.h "Callers").
+// other id is true. There is no call that skips the level: the answer needs `inCombatMap` (the cached map-only answer, see particle_renderer.h "Callers").
 bool AllowsIn(std::uint64_t id, bool inCombatMap) noexcept;
 
 struct Stats {

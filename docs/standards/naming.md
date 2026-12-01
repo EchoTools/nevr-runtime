@@ -112,7 +112,7 @@ events and its config key, so a grep for the name finds all of it.
   become `mesh_table_growth`, `shader_construct_table_growth` and `shader_create_table_growth`.
 - A component name MUST be lower-case whole words joined by `_` (`impact_sound`, `drone_muzzle`, `refresh_rate`). It
   MUST NOT squash words together (`impactsnd`, `dronemuzzle`, `tablestep`) or shorten a word (`snd`, `inst`, `wd`,
-  `ctx`, `pfx`).
+  `ctx`, `particle_renderer`).
 - An abbreviation MAY be a word of the name only when it passes one of two tests, and the review states which:
   1. **The game spells it that way.** It is a whole word, in that spelling, of the game's own symbol, script element or
      resource for the thing the component acts on (`bvh` from `CBVHTree`, `ai` from `CR15NetAIScenarios`), and the

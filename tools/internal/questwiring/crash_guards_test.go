@@ -30,7 +30,7 @@ var guards = []guard{
 		`Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd}`},
 }
 
-func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuardAndBeforeThePfxDecisions(t *testing.T) {
+func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuardAndBeforeTheParticleRendererDecisions(t *testing.T) {
 	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
 	before(t, table, `Module{"scope", nullptr, &ScopeNormal}`, guards[0].row)
 	prev := `Module{"send_guard", nullptr, &SendGuardNormal,`
@@ -43,7 +43,7 @@ func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuar
 	stage1 := `Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1}`
 	before(t, table, guards[2].row, stage1)
 	before(t, table, stage1, guards[3].row)
-	before(t, table, guards[3].row, `Module{"pfx", nullptr, &PfxNormal}`)
+	before(t, table, guards[3].row, `Module{"particle_renderer", nullptr, &ParticleRendererNormal}`)
 	// the scope's refresh is on while one of the readers of its answer is on, and these three are readers
 	scopeRow := body(t, table, "ModuleResult ScopeNormal()")
 	for _, want := range []string{"g_config.fxtrail.on", "g_config.peerclamp.on", "g_config.custctx.on"} {

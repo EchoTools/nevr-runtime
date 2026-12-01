@@ -27,7 +27,7 @@
 #include "quest/combat/meshstep.h"
 #include "quest/combat/music.h"
 #include "quest/combat/peerclamp.h"
-#include "quest/combat/pfx.h"
+#include "quest/combat/particle_renderer.h"
 #include "quest/combat/particle_event.h"
 #include "quest/combat/refresh_rate.h"
 #include "quest/combat/script_redirect.h"
@@ -139,7 +139,7 @@ ModuleResult BvhNormal() noexcept {
 ModuleResult WallfireNormal() noexcept {
   return wallfire::Install(g_config.wallfire.on);
 }
-ModuleResult PfxNormal() noexcept { return pfx::Install(g_config.pfx.on); }
+ModuleResult ParticleRendererNormal() noexcept { return particle_renderer::Install(g_config.particle_renderer.on); }
 ModuleResult ParticleEventNormal() noexcept { return particle_event::Install(g_config.particle_event.on); }
 ModuleResult SendGuardNormal() noexcept { return send_guard::Install(g_config.send_guard.on); }
 ModuleResult SensorwdNormal() noexcept { return sensorwd::Install(g_config.sensorwd.on); }
@@ -239,8 +239,8 @@ constexpr std::array kModules{
     Module{"custctx", nullptr, &CustctxNormal, "combat.custctx", &nevr_quest::CombatConfig::custctx, &custctx::NoteEnd},
     Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1},
     Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd},
-    // pfx, then particle_event (#2188): a decision and no hook, so after the modules that install one; the event ids sit under the gate.
-    Module{"pfx", nullptr, &PfxNormal},
+    // particle_renderer, then particle_event (#2188): a decision and no hook, so after the modules that install one; the event ids sit under the gate.
+    Module{"particle_renderer", nullptr, &ParticleRendererNormal},
     Module{"particle_event", nullptr, &ParticleEventNormal},
     // hudmeter, then shieldgamma (#2186): the plugin installed both after its crash guards and before levelname and sensorwd. Both read the combat level
     // answer (combat_scope.h), so they come after the scope's row. shieldgamma_gamma and shieldgamma_tube_mirror are switches of shieldgamma's with no step of
@@ -375,7 +375,7 @@ void LogConfig(const nevr_quest::CombatConfig& config) noexcept {
                        {"refresh_rate_lobby", config.refreshRateLobby.on ? 1 : 0}, {"refresh_rate_lobby_source", source(config.refreshRateLobby.source)},
                        {"refresh_rate_quest2_72", config.refreshRateQuest2At72.on ? 1 : 0},
                        {"refresh_rate_quest2_72_source", source(config.refreshRateQuest2At72.source)},
-                       {"pfx", config.pfx.on ? 1 : 0}, {"pfx_source", source(config.pfx.source)},
+                       {"particle_renderer", config.particle_renderer.on ? 1 : 0}, {"particle_renderer_source", source(config.particle_renderer.source)},
                        {"particle_event", config.particle_event.on ? 1 : 0}, {"particle_event_source", source(config.particle_event.source)},
                        {"msg", "combat.force asks for the folded combat modules whatever the APK's variant; only a development build "
                                "honours it (see combat_active); a module's own key set to false turns that module off"}});

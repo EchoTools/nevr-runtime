@@ -340,7 +340,7 @@ nevr_ht_test(render_config_hook_test GROUP hooks ${_hf} OBJS ${_core} ${_ident}
   SRC src/quest/tests/render_config_hook_test.cpp src/quest/sentinel/render_config_hook.cpp
       src/quest/sentinel/texture_quality_hook.cpp src/quest/sentinel/clock_levels_hook.cpp
       src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/combat_tick.cpp src/quest/combat/combat_install.cpp src/quest/combat/script_redirect.cpp src/quest/plugin/script_redirect.cpp src/quest/combat/levelname.cpp src/quest/combat/boosterpool.cpp
-      src/quest/combat/combat_active.cpp src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/combat/send_guard.cpp src/quest/sentinel/build_variant.cpp
+      src/quest/combat/combat_active.cpp src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/combat/send_guard.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/headset_gates.cpp src/quest/combat/meshstep.cpp src/quest/combat/instmodel.cpp src/quest/combat/shaderstep.cpp
       src/quest/combat/tablestep.cpp src/quest/combat/table_step.cpp src/quest/combat/gunconnect.cpp src/quest/combat/aibots.cpp
       src/quest/combat/weapon_arm.cpp src/quest/combat/gamespace.cpp src/quest/combat/season.cpp src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp

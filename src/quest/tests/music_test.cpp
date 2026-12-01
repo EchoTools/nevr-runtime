@@ -72,7 +72,7 @@ std::uint64_t FakePost(void* self, std::uint32_t event, std::uint32_t object, st
   return kResult;
 }
 
-// ---- the game's levels (as pfx_test spells them) ----------------------------------------------------------------------------------------
+// ---- the game's levels (as particle_renderer_test spells them) ----------------------------------------------------------------------------------------
 constexpr std::size_t kTable0 = 0x1f48, kCount0 = 0x1f78, kGamespaceOwner = 0x8, kGamespaceLevel = 0x58;
 struct Gamespace {
   std::uintptr_t words[0x60 / 8 + 1] = {};

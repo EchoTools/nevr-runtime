@@ -15,14 +15,14 @@ const shippedList = "../../quest-afk-default-on.txt"
 // carried it: the list a fresh install used to turn on.
 var referenceList = strings.Fields(`fxsndguard.on fxfireguard.on depthrt.on droneguard.on dronekill2.on dronefx.on dronemuzzle.on ecplayo.on
 fxchassisfork.on fxchassisforklobby.on fxchassisforksoc.on fxdecal.on fxoutlinefix2.on fxpool18.on fxsprite.on fxvfx.on g40guard.on
-hudmeter.on hzlobby90.on neutronfx.on olgate.on peerclamp.on pfx.on pfxlowq.off pfxmesh.on pfxmeshwarm.on pfxnoflow.on pfxribspan.on
-pfxtburst.on particle_event.on pfxtkid.on pfxtmesh.on pfxtovc.on pfxtpar.on pfxtphase.on pfxwarm.on powerboost.on pfxtcomet.on pfxmeteorflow.on
-ffr.off drrc.on pvs.off pfxveillow.off p18add.on drrlow.on sensorwd.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
-pfxargsclear.on volpfx.on pfxgpubar.on`)
+hudmeter.on hzlobby90.on neutronfx.on olgate.on peerclamp.on particle_renderer.on particle_rendererlowq.off particle_renderermesh.on particle_renderermeshwarm.on particle_renderernoflow.on particle_rendererribspan.on
+particle_renderertburst.on particle_event.on particle_renderertkid.on particle_renderertmesh.on particle_renderertovc.on particle_renderertpar.on particle_renderertphase.on particle_rendererwarm.on powerboost.on particle_renderertcomet.on particle_renderermeteorflow.on
+ffr.off drrc.on pvs.off particle_rendererveillow.off p18add.on drrlow.on sensorwd.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
+particle_rendererargsclear.on volparticle_renderer.on particle_renderergpubar.on`)
 
-// The switches the task named, pfxwarm.on first: reported to hang the GPU in the social lobby on its own on an older reference
+// The switches the task named, particle_rendererwarm.on first: reported to hang the GPU in the social lobby on its own on an older reference
 // APK, with no recorded run; untested on the final-1116 base.
-var namedByTheOwner = []string{"pfxwarm.on", "pfxmeshwarm.on", "particle_event.on", "pfxtkid.on", "pfxtmesh.on", "pfxtovc.on", "pfxtpar.on", "pfxtphase.on", "pfxtburst.on", "pfxtcomet.on"}
+var namedByTheOwner = []string{"particle_rendererwarm.on", "particle_renderermeshwarm.on", "particle_event.on", "particle_renderertkid.on", "particle_renderertmesh.on", "particle_renderertovc.on", "particle_renderertpar.on", "particle_renderertphase.on", "particle_renderertburst.on", "particle_renderertcomet.on"}
 
 func shipped(t *testing.T) []string {
 	t.Helper()
@@ -71,7 +71,7 @@ func TestTheReferenceListIsRefused(t *testing.T) {
 	t.Parallel()
 	problems := strings.Join(Problems(referenceList), "\n")
 	for _, n := range namedByTheOwner {
-		if !strings.Contains(problems, n+" is TEST only (runtime/native/afkxr/afk_pfx.cpp:") {
+		if !strings.Contains(problems, n+" is TEST only (runtime/native/afkxr/afk_particle_renderer.cpp:") {
 			t.Errorf("%s is not refused with its source line:\n%s", n, problems)
 		}
 	}
@@ -81,7 +81,7 @@ func TestTheReferenceListIsRefused(t *testing.T) {
 // carries one is refused.
 func TestTheJudgedSwitchesAreRefused(t *testing.T) {
 	t.Parallel()
-	for _, n := range []string{"depthrt.on", "ecplayo.on", "afklog.on", "fxchassisforklobby.on", "pfxtcomet.on", "dronekill2.on", "dronefx.on"} {
+	for _, n := range []string{"depthrt.on", "ecplayo.on", "afklog.on", "fxchassisforklobby.on", "particle_renderertcomet.on", "dronekill2.on", "dronefx.on"} {
 		if len(Problems([]string{n})) != 1 {
 			t.Errorf("%s is not refused", n)
 		}

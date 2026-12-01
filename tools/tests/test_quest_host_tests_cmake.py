@@ -100,7 +100,7 @@ PROGRAMS = {
         "shaderstep_test",
         "tablestep_test",
         "voipdrop_test",
-        "pfx_test",
+        "particle_renderer_test",
         "particle_event_test",
         "shieldgamma_test",
         "powerboost_test",

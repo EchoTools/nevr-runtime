@@ -1,11 +1,11 @@
-// Host test of the particle-renderer gate (src/quest/combat/pfx.cpp, #2188, #1631). The decision is on
-// by default and off only when `combat.pfx` is false; the gate reads off until the install step has decided; the plugin's `pfx.off` kill
+// Host test of the particle-renderer gate (src/quest/combat/particle_renderer.cpp, #2188, #1631). The decision is on
+// by default and off only when `combat.particle_renderer` is false; the gate reads off until the install step has decided; the plugin's `particle_renderer.off` kill
 // file is no longer read and one found is a Warning. New with the move: the gate is scoped to combat maps, because arena runs on the same
 // APK, and a fake CR15Game (the two gamespace tables, read by process_vm_readv as in production) shows it shut on every Echo Arena level.
 //
 // Built and run by `just test-quest-combat`.
 
-#include "quest/combat/pfx.h"
+#include "quest/combat/particle_renderer.h"
 
 #include <unistd.h>
 
@@ -23,7 +23,7 @@
 
 namespace {
 
-namespace pfx = nevr_quest::combat::pfx;
+namespace particle_renderer = nevr_quest::combat::particle_renderer;
 using EchoVR::CSymbol64Hash;
 
 struct Line {
@@ -43,8 +43,8 @@ std::vector<Line> Lines(const char* event) {
 }
 void Fresh() {
   g_lines.clear();
-  pfx::ResetForTest();
-  pfx::SetLegacyDirForTest(nullptr);
+  particle_renderer::ResetForTest();
+  particle_renderer::SetLegacyDirForTest(nullptr);
 }
 
 // CR15Game as the module reads it: the offsets are spelled here, not taken from the header (combat_level_test does the same).
@@ -76,50 +76,50 @@ void LoadLevels(std::initializer_list<const char*> names) {
 
 // 0: the first call of the process, before any Install or reset: the gate reads off (a fresh process has not decided; the static starts false).
 void TheGateReadsOffInAFreshProcess() {
-  QCHECK(!pfx::GateOn());
-  QCHECK(!pfx::GateOpenIn(GameAddress()));
+  QCHECK(!particle_renderer::GateOn());
+  QCHECK(!particle_renderer::GateOpenIn(GameAddress()));
 }
 
 // 1 and 2: the decision from the one fact, the key.
 void TheDecisionIsOnByDefaultAndOffOnlyWithTheKeyFalse() {
-  const pfx::GateDecision on = pfx::Decide(true);
+  const particle_renderer::GateDecision on = particle_renderer::Decide(true);
   QCHECK(on.on);
-  QCHECK(on.reason == pfx::GateReason::kDefault);
-  const pfx::GateDecision off = pfx::Decide(false);
+  QCHECK(on.reason == particle_renderer::GateReason::kDefault);
+  const particle_renderer::GateDecision off = particle_renderer::Decide(false);
   QCHECK(!off.on);
-  QCHECK(off.reason == pfx::GateReason::kConfigOff);
+  QCHECK(off.reason == particle_renderer::GateReason::kConfigOff);
 }
 
 // 3 and 5: before the install the gate reads off; the reset forgets the decision.
 void TheGateReadsOffUntilTheInstallHasDecided() {
   Fresh();
-  QCHECK(!pfx::GateOn());
-  QCHECK(pfx::Install(true).installed);
-  QCHECK(pfx::GateOn());
-  pfx::ResetForTest();
-  QCHECK(!pfx::GateOn());
+  QCHECK(!particle_renderer::GateOn());
+  QCHECK(particle_renderer::Install(true).installed);
+  QCHECK(particle_renderer::GateOn());
+  particle_renderer::ResetForTest();
+  QCHECK(!particle_renderer::GateOn());
 }
 
 // 4: the install stores the decision and writes one line that names it.
 void TheInstallStoresTheDecisionAndWritesOneLine() {
   Fresh();
-  const nevr_quest::combat::ModuleResult r = pfx::Install(true);
+  const nevr_quest::combat::ModuleResult r = particle_renderer::Install(true);
   QCHECK(r.installed && std::string(r.status) == "installed");
-  const std::vector<Line> lines = Lines("combat_pfx_install");
+  const std::vector<Line> lines = Lines("combat_particle_renderer_install");
   QCHECK(lines.size() == 1U);
   if (lines.size() == 1U) {
     QCHECK(lines[0].level == sentinel::LogLevel::kInfo);
     QCHECK(Has(lines[0].text, "\"state\":\"on\""));
     QCHECK(Has(lines[0].text, "\"reason\":\"default\""));
-    QCHECK(Has(lines[0].text, "\"switch\":\"combat.pfx\""));
+    QCHECK(Has(lines[0].text, "\"switch\":\"combat.particle_renderer\""));
     QCHECK(Has(lines[0].text, "\"scope\":\"combat_map\""));
     QCHECK(Has(lines[0].text, "installs no hook") && !Has(lines[0].text, "stays shut"));  // the on message, not the off one
   }
   Fresh();
-  const nevr_quest::combat::ModuleResult off = pfx::Install(false);
+  const nevr_quest::combat::ModuleResult off = particle_renderer::Install(false);
   QCHECK(!off.installed && off.off && std::string(off.status) == "off_config");
-  QCHECK(!pfx::GateOn());
-  const std::vector<Line> offLines = Lines("combat_pfx_install");
+  QCHECK(!particle_renderer::GateOn());
+  const std::vector<Line> offLines = Lines("combat_particle_renderer_install");
   QCHECK(offLines.size() == 1U);
   if (offLines.size() == 1U) {
     QCHECK(offLines[0].level == sentinel::LogLevel::kInfo);  // a choice, not a failure
@@ -131,59 +131,59 @@ void TheInstallStoresTheDecisionAndWritesOneLine() {
 // The plugin's kill file is not read: it turns nothing off, and one found is a Warning naming the key that replaces it.
 void TheKillFileIsNotReadAndIsWarnedAbout() {
   Fresh();
-  char dir[] = "/tmp/pfx_legacy_XXXXXX";
+  char dir[] = "/tmp/particle_renderer_legacy_XXXXXX";
   QCHECK(mkdtemp(dir) != nullptr);
-  pfx::SetLegacyDirForTest(dir);
-  pfx::Install(true);
-  QCHECK(Lines("combat_pfx_legacy_switch").empty());  // no file, no line
-  const std::string file = std::string(dir) + "/pfx.off";
+  particle_renderer::SetLegacyDirForTest(dir);
+  particle_renderer::Install(true);
+  QCHECK(Lines("combat_particle_renderer_legacy_switch").empty());  // no file, no line
+  const std::string file = std::string(dir) + "/particle_renderer.off";
   if (std::FILE* f = std::fopen(file.c_str(), "w")) std::fclose(f);
   Fresh();
-  pfx::SetLegacyDirForTest(dir);
-  pfx::Install(true);
-  QCHECK(pfx::GateOn());  // the file changed nothing
-  const std::vector<Line> w = Lines("combat_pfx_legacy_switch");
+  particle_renderer::SetLegacyDirForTest(dir);
+  particle_renderer::Install(true);
+  QCHECK(particle_renderer::GateOn());  // the file changed nothing
+  const std::vector<Line> w = Lines("combat_particle_renderer_legacy_switch");
   QCHECK(w.size() == 1U);
   if (w.size() == 1U) {
     QCHECK(w[0].level == sentinel::LogLevel::kWarn);
-    QCHECK(Has(w[0].text, "\"file\":\"pfx.off\"") && Has(w[0].text, "combat.pfx: false"));
+    QCHECK(Has(w[0].text, "\"file\":\"particle_renderer.off\"") && Has(w[0].text, "combat.particle_renderer: false"));
     QCHECK(Has(w[0].text, "no longer read and changes nothing"));  // the kill file is said to change nothing, which the GateOn check above shows
   }
   std::remove(file.c_str());
   rmdir(dir);
-  pfx::SetLegacyDirForTest(nullptr);
+  particle_renderer::SetLegacyDirForTest(nullptr);
 }
 
 // Arena shares the APK: the gate is open on a combat map only, and shut on every Echo Arena level and every other level.
 void TheGateIsOpenOnACombatMapOnlyAndShutInArena() {
   Fresh();
-  pfx::Install(true);
+  particle_renderer::Install(true);
   for (const char* combat : {"mpl_combat_dyson", "mpl_combat_combustion", "mpl_combat_fission", "mpl_combat_gauss"}) {
     LoadLevels({combat});
-    QCHECK(pfx::InCombatMap(GameAddress()));
-    QCHECK(pfx::GateOpenIn(GameAddress()));
+    QCHECK(particle_renderer::InCombatMap(GameAddress()));
+    QCHECK(particle_renderer::GateOpenIn(GameAddress()));
   }
   for (const char* other : {"mpl_arena_a", "mpl_arena_a_lowspec", "mpl_arena_b", "mpl_tutorial_a", "mpl_lobby_b", "mpl_lobby_b2", "mpl_lobby_b2_lowspec",
                             "mpl_lobby_b_social", "mpl_lobby_b_arena", "mpl_lobby_b_combat"}) {
     LoadLevels({other});
-    QCHECK(!pfx::InCombatMap(GameAddress()));
-    QCHECK(!pfx::GateOpenIn(GameAddress()));
+    QCHECK(!particle_renderer::InCombatMap(GameAddress()));
+    QCHECK(!particle_renderer::GateOpenIn(GameAddress()));
   }
   // An arena level still loaded during a transition wins over the combat map.
   LoadLevels({"mpl_combat_dyson", "mpl_arena_a"});
-  QCHECK(!pfx::GateOpenIn(GameAddress()));
+  QCHECK(!particle_renderer::GateOpenIn(GameAddress()));
   // An unreadable game is no level: shut.
-  QCHECK(!pfx::GateOpenIn(0));
+  QCHECK(!particle_renderer::GateOpenIn(0));
   // The switch off shuts it on a combat map too.
-  pfx::Install(false);
+  particle_renderer::Install(false);
   LoadLevels({"mpl_combat_dyson"});
-  QCHECK(pfx::InCombatMap(GameAddress()) && !pfx::GateOpenIn(GameAddress()));
+  QCHECK(particle_renderer::InCombatMap(GameAddress()) && !particle_renderer::GateOpenIn(GameAddress()));
 }
 
 // Arena pays nothing at install: the step registers no tick and installs no hook, and it writes one line.
 void TheInstallTouchesNoHookAndNoTick() {
   Fresh();
-  pfx::Install(true);
+  particle_renderer::Install(true);
   QCHECK(g_lines.size() == 1U);
 }
 
@@ -191,18 +191,18 @@ void TheInstallTouchesNoHookAndNoTick() {
 // an arena level (the shut gate is the case that matters for arena), so the first caller starts from a number.
 void PrintTheCostOfTheGateInAnArenaLevel() {
   Fresh();
-  pfx::Install(true);
+  particle_renderer::Install(true);
   LoadLevels({"mpl_arena_a"});
   constexpr int kCalls = 200000;
   volatile bool sink = false;
   auto t0 = std::chrono::steady_clock::now();
-  for (int i = 0; i < kCalls; ++i) sink = pfx::GateOn();
+  for (int i = 0; i < kCalls; ++i) sink = particle_renderer::GateOn();
   auto t1 = std::chrono::steady_clock::now();
-  for (int i = 0; i < kCalls; ++i) sink = pfx::InCombatMap(GameAddress());
+  for (int i = 0; i < kCalls; ++i) sink = particle_renderer::InCombatMap(GameAddress());
   auto t2 = std::chrono::steady_clock::now();
   (void)sink;
   const auto ns = [&](auto a, auto b) { return static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count()) / kCalls; };
-  std::printf("pfx_test: cost on the host in an arena level: GateOn %.1f ns/call, InCombatMap (the level scan) %.1f ns/call, %d calls each\n",
+  std::printf("particle_renderer_test: cost on the host in an arena level: GateOn %.1f ns/call, InCombatMap (the level scan) %.1f ns/call, %d calls each\n",
               ns(t0, t1), ns(t1, t2), kCalls);
 }
 
@@ -220,9 +220,9 @@ int main() {
   PrintTheCostOfTheGateInAnArenaLevel();
   sentinel::SetLogSink(previous);
   if (quest_test::Failures() != 0) {
-    std::fprintf(stderr, "pfx_test: %d failure(s)\n", quest_test::Failures());
+    std::fprintf(stderr, "particle_renderer_test: %d failure(s)\n", quest_test::Failures());
     return 1;
   }
-  std::printf("pfx_test: all checks passed\n");
+  std::printf("particle_renderer_test: all checks passed\n");
   return 0;
 }

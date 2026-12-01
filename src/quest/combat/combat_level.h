@@ -51,7 +51,7 @@ struct Loaded {
 // acts while resources are built (the table-step modules) needs this source; the same rules apply to a level found there, an Echo Arena level
 // winning wherever it is found. The init-fiber table is read first and the two tables second: when a fiber finishes, the game inserts its gamespace
 // into the loaded table before it removes the fiber (0x17ed480, then 0x17ed4a8 to 0x17ed4b4), so this order sees a finishing gamespace in at least one
-// of them, and the other order can miss it in both. Callers that decide per frame on a level that is up (refresh_rate, pfx) leave it false and see what they always did.
+// of them, and the other order can miss it in both. Callers that decide per frame on a level that is up (refresh_rate, particle_renderer) leave it false and see what they always did.
 Loaded Scan(std::uintptr_t game, bool inFlight = false) noexcept;
 
 // What the loaded gamespaces decide: an Echo Arena level is kEchoArena and wins always; else a combat map (or, with `lobby`, the combat lobby)

@@ -172,7 +172,7 @@ void AMapThatIsOnlyInTheFiberTableIsSeenOnlyWhenAsked() {
     QCHECK(lv::Classify(GameAddress(), true, &level, true) == lv::Kind::kCombatOrLobby && level == CSymbol64Hash("mpl_combat_gauss"));
     const lv::Loaded loaded = lv::Scan(GameAddress(), true);
     QCHECK(loaded.combatMap && loaded.combatMapLevel == CSymbol64Hash("mpl_combat_gauss") && !loaded.echoArena);
-    // not asked (refresh_rate, pfx): unchanged, the lobby alone
+    // not asked (refresh_rate, particle_renderer): unchanged, the lobby alone
     QCHECK(lv::Classify(GameAddress(), false, &level) == lv::Kind::kNone && level == 0);
     QCHECK(!lv::CombatMapLoaded(GameAddress(), &level));
     const lv::Loaded plain = lv::Scan(GameAddress());

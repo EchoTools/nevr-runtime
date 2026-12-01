@@ -27,7 +27,7 @@ The source build checkout. the disassembly (libr15, build id b243509c…, VA = E
    passes unchanged, i.e. 120"; 90 in matches is an opt-in file (`hzmatch90.on`, `:13-19`). A parity requirement would not be
    an opt-in.
 3. **The source build asked the parity question and measured it.** the source build's hz:11: `hz72.on` exists "for a frame-locked
-   game logic check, planner 10-16". `the source build's pfx:9856-9860`: the RE-47 game-clock witness ("is any
+   game logic check, planner 10-16". `the source build's particle_renderer:9856-9860`: the RE-47 game-clock witness ("is any
    game logic frame-locked at 90 Hz?"): R ≈ 1.00 means the game clock runs at wall speed; 1.25 at 90 Hz would mean a fixed
    1/72 step per frame. Result, the source build's tools: "RESULT 2026-10-16 … 90 Hz … RE47_CLK game / wall =
    1.000, mean dt 11.16 ms = 1/90". The game clock is not frame-locked.

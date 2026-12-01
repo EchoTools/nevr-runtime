@@ -11,7 +11,7 @@
 //
 // The fix, from the stock data alone: each of the four gets copies of the scout bullet's rows, owned by its own actor
 // and sized to its own pool, and its slots name them the way the scout's slots do. The scout's effects are the shared
-// ones (pfx_wpn_cbt_shared_trail_base, pfx_wpn_cbt_assault_collision, pfx_wpn_cbt_scout_aoe_hit_b), all loaded with the
+// ones (particle_renderer_wpn_cbt_shared_trail_base, particle_renderer_wpn_cbt_assault_collision, particle_renderer_wpn_cbt_scout_aoe_hit_b), all loaded with the
 // level. The magnum, whose bullet explodes like the scout's (both carry CR15NetExplosionCR), also gets the scout's
 // explosion; the other three get the trail and the impact.
 //

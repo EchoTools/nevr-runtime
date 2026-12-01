@@ -23,7 +23,7 @@ Owner decisions are in section 6. The tracking issue this plan needs is not file
 | --- | --- | --- | --- |
 | 1 | the source files of the runtime: `runtime/native/afkxr/*.cpp` (62 compiled) and their headers | the final tree, `runtime/native/afkxr/` (93 md5 rows in its `SHIPPED.md5`) | 92 of 93 rows equal. afk_ec.cpp is a redacted copy (see 1a) |
 | 1a | afk_ec.cpp, the unredacted file | **not held**. The redacted copy's sha256 is `ad9cbac6f09f55aa1a8051e96461a30084c45bc34e5616a8841dd874170530e1`; the `SHIPPED.md5` row wants md5 `fdd3c59a…`. BUILD.md lines 59-61 say the export changes the test-server host in two comment lines (the file's lines 10 and 111, both `//` comments) | not checked: that the code is identical |
-| 2 | three generated headers: afk_pvs_dyson_blob.h, afk_pfx_fxcap_table.h, afk_ec_core.h | the final tree's git history: **not in its working tree at head**, present in the commit that added them (found by `git log --all -- runtime/native/afkxr/<name>`) | md5 `a175fbc24640ac0efa0273cbef013abc` / sha256 `a35c4ceb76d5b64f161dca9ce9f6cd46b63fd9db8893887388563a85e3c47632`; md5 `904ea5ea8caf1dd8e75ae186530eaa66` / sha256 `e22b43042ec00f3645a2e751922fbf855ccd46aeba7b22fa341b0cd48108abbf`; md5 `6a1c7561fe831a4f8b156c4b4219f82d` / sha256 `039e4bf2423886603c7a285f446c573675b3418fc264b93f3dbebd6f8327b323` |
+| 2 | three generated headers: afk_pvs_dyson_blob.h, afk_particle_renderer_fxcap_table.h, afk_ec_core.h | the final tree's git history: **not in its working tree at head**, present in the commit that added them (found by `git log --all -- runtime/native/afkxr/<name>`) | md5 `a175fbc24640ac0efa0273cbef013abc` / sha256 `a35c4ceb76d5b64f161dca9ce9f6cd46b63fd9db8893887388563a85e3c47632`; md5 `904ea5ea8caf1dd8e75ae186530eaa66` / sha256 `e22b43042ec00f3645a2e751922fbf855ccd46aeba7b22fa341b0cd48108abbf`; md5 `6a1c7561fe831a4f8b156c4b4219f82d` / sha256 `039e4bf2423886603c7a285f446c573675b3418fc264b93f3dbebd6f8327b323` |
 | 3 | the build script and its wrapper | `runtime/tools/build_runtime.py`, `runtime/tools/build_rt_ef.py` (the recipe runs a copy from another directory: whether it is identical is **not checked**) | build_rt_ef.py sha256 `c40a67b8…0f58`; build_runtime.py sha256 `586cd97c…9963` |
 | 4 | EchoFrame, commit `f250b2902817f228e67e84bd3f0daacfd9a05789` | the EchoFrame checkout; clean, `VERSION` 0.5.5 | the commit |
 | 4a | EchoFrame's files the build reads: `runtime/vrapi_openxr.cpp`, `runtime/vrapi_layouts.h`, `logger/exports.txt` (114 lines), tools/apkpack.py, `runtime/build.py` | the EchoFrame checkout | `88a7ccb4…d751`, `d770f7c8…bfc46`, `b08c085c…b762`, `62f3e4b3…91b0`, `cc4bfe2d…add5b` |
@@ -55,7 +55,7 @@ has its own answer:
   `72e4349798ae3ea1`. The canvas is in the Quest data set `48037dc70b0ecab2`, package `_1` (the wave-19 overlay, 689,617,013 bytes;
   the final's own `_1` is 690,771,113 bytes); its md5 `aaf9aacc6e6837534e89aca05f3fe020` matches what the generator names.
   Its imports are `zstandard` and `lz4`, both in the venv. **Derivable from held data.** Running it was not done.
-- **afk_pfx_fxcap_table.h (effect caps).** Made by tools/fxstreak4/mk_fxcap_table.py (1042 lines), from the shipped effects
+- **afk_particle_renderer_fxcap_table.h (effect caps).** Made by tools/fxstreak4/mk_fxcap_table.py (1042 lines), from the shipped effects
   (tools/vfxport/extract.py, the PC store, and the `dxil-spirv` and `dxc` compilers). The PC store is held, in the PC data set
   `48037dc70b0ecab2`. **Not held**: `dxil-spirv` and `dxc` (the generator expects them as Windows `.exe` files), and the arguments
   of the `--v8` run that produced the pinned table (not found in the tree). **Not derivable as the tree stands.**
@@ -104,7 +104,7 @@ Options for the build step:
   input. build_runtime.py is about 90 lines (its compile and link lines, the copies); the port is tested by comparing the
   command lines it builds with a golden list taken from the Python script's output. Modest cost.
 - **C. Keep the three headers pinned and do not remake them.** Zero cost for the byte build. The remake of afk_ec_core.h in Go
-  (a 56-line generator, its inputs held) is the one remake that is cheap; afk_pfx_fxcap_table.h and the PVS blob are blocked
+  (a 56-line generator, its inputs held) is the one remake that is cheap; afk_particle_renderer_fxcap_table.h and the PVS blob are blocked
   by inputs not held (section 2, section 3).
 
 **Recommendation.** B for the build and C for the headers. The remake of afk_ec_core.h in Go is a separate, later unit. No new

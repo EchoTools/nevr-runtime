@@ -30,8 +30,8 @@
  * Switch. `combat.season` in config.yaml, on unless the file says false (upstream's season module is on in its shipped build; with no marker nothing
  * changes, so on is safe).
  *
- * Not ported, and why. The season effect words' consumer (upstream's afk_pfx reads FxAnswer and Live in every season effect and hub record gate) is not in
- * this repository's pfx module: FxAnswer and Live have no caller yet. The marker's writer (the installer or the nEVR config) is another piece.
+ * Not ported, and why. The season effect words' consumer (upstream's afk_particle_renderer reads FxAnswer and Live in every season effect and hub record gate) is not in
+ * this repository's particle_renderer module: FxAnswer and Live have no caller yet. The marker's writer (the installer or the nEVR config) is another piece.
  *
  * Inputs. The package name (/proc/self/cmdline up to ':') and the path of libr15.so (the image name the install found it by, `ElfImage::name`: the
  * system loader maps libr15 by path from the APK's extracted lib dir, where the table is; this library is no source of the folder, because the shim
@@ -156,7 +156,7 @@ class Engine {
 // Makes the verdict: the marker, the table, the code words, the slot and the early check of the table's row. It logs its line.
 Verdict Decide(const Inputs& inputs, Files& files, Engine& engine, Table& table) noexcept;
 
-// afk_pfx's answer for one fx word file: -1 = not decided here (the word file decides, as before), 0 = off, 1 = on.
+// afk_particle_renderer's answer for one fx word file: -1 = not decided here (the word file decides, as before), 0 = off, 1 = on.
 int FxAnswer(const Verdict& verdict, const char* word) noexcept;
 // "xmassnow.on xmasfx.on ..." for season s (s < 0: none). Writes "none" when the list is empty.
 void FxList(int season, char* out, std::size_t n) noexcept;

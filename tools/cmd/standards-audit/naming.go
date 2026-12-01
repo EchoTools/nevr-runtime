@@ -27,7 +27,7 @@ import (
 //	                        row "Flat config key | `nevr_<snake_case>`"
 //	naming:combat-key       the same two lines, plus the inherited names (the inheritedNames table below) a native name MUST NOT
 //	                        reuse, and the component-name rule's prohibited abbreviations (`snd`, `inst`, `wd`, `ctx`,
-//	                        `pfx`): a key is snake_case, is not inherited, and is not a shortened word
+//	                        `particle_renderer`): a key is snake_case, is not inherited, and is not a shortened word
 //	naming:export           the table's "DLL export | `NEVR_<Verb><Noun>`", "Published C ABI ... never `Nvr*`", and an
 //	                        `NEVR_MODULE_API` export without the `NEVR_` prefix (naming.md's "Names in the tree that are
 //	                        not models")

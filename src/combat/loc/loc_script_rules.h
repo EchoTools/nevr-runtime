@@ -90,7 +90,7 @@ inline constexpr std::uint32_t kTokenCount = 0x00;
 inline constexpr std::uint32_t kTokenExpiry = 0x08;
 inline constexpr std::uint32_t kTokenShown = 0x10;
 
-// The stun field's burst: pfx_wpn_combat_stun_field_pulse, with fix_loc_fx.py's defaults for the config keys. The fields are the
+// The stun field's burst: particle_renderer_wpn_combat_stun_field_pulse, with fix_loc_fx.py's defaults for the config keys. The fields are the
 // spawn node's (combat/drone/drone_script_rules.h SpawnSpec: asset, particle life, size, seconds before the kill); the binding converts them to it.
 struct SpawnValues {
     std::uint64_t asset;

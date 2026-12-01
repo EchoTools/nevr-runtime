@@ -1,7 +1,7 @@
 # nevr-quest-default-on
 # The switch files a fresh Quest install turns on, when a repack is asked for this list (default_on=repository; the default keeps
 # the source APK's own list). It leaves out every switch the reference source marks TEST; internal/afkdefaulton.TestOnly names
-# each such switch and the source line. Whether pfxwarm.on alone hangs the GPU in the social lobby is untested on this base.
+# each such switch and the source line. Whether particle_rendererwarm.on alone hangs the GPU in the social lobby is untested on this base.
 fxsndguard.on
 fxfireguard.on
 fxdecal.on
@@ -12,11 +12,11 @@ fxvfx.on
 g40guard.on
 hudmeter.on
 hzlobby90.on
-pfxlowq.off
+particle_rendererlowq.off
 ffr.off
 drrc.on
 pvs.off
-pfxveillow.off
+particle_rendererveillow.off
 drrlow.on
 sensorwd.on
 drrq2.on

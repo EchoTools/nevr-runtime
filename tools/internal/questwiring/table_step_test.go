@@ -133,11 +133,11 @@ func TestNoTableStepHasASwitchRecord(t *testing.T) {
 	}
 }
 
-// combat_level's in-flight source is for the callers that act while resources are built; refresh_rate and pfx decide per frame on a level that is up
+// combat_level's in-flight source is for the callers that act while resources are built; refresh_rate and particle_renderer decide per frame on a level that is up
 // and keep what they always read.
 func TestOnlyTheTableStepsAskForTheGamespacesStillLoading(t *testing.T) {
 	asked := regexp.MustCompile(`(?:Classify|Scan)\([^;]*\btrue\)`)
-	for _, f := range []string{"src/quest/combat/refresh_rate.cpp", "src/quest/combat/pfx.cpp", "src/quest/combat/headset_gates.cpp"} {
+	for _, f := range []string{"src/quest/combat/refresh_rate.cpp", "src/quest/combat/particle_renderer.cpp", "src/quest/combat/headset_gates.cpp"} {
 		if asked.MatchString(stripComments(read(t, f))) {
 			t.Errorf("%s asks for the gamespaces still loading", f)
 		}

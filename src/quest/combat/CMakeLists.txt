@@ -39,7 +39,7 @@ add_library(nevr_quest_combat STATIC
   music.cpp
   new_unlocks_clear.cpp
   peerclamp.cpp
-  pfx.cpp
+  particle_renderer.cpp
   particle_event.cpp
   powerboost.cpp
   refresh_rate.cpp

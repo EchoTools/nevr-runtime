@@ -1,10 +1,10 @@
 // Package afkdefaulton is the list of switch files a fresh Quest install turns on by itself (the APK's
 // assets/afk_default_on.txt), and the rule that no switch the reference runtime marks TEST in its source is in it.
 //
-// The reference combat build's own list turns on switches its source marks TEST (pfx.on, pfxgpubar.on, pfxwarm.on and
+// The reference combat build's own list turns on switches its source marks TEST (particle_renderer.on, particle_renderergpubar.on, particle_rendererwarm.on and
 // others), and the bullets need them. A repack keeps that list by default (the recipe's default_on=source); with
 // default_on=repository it writes the list kept in this repository (tools/quest-afk-default-on.txt), after Problems finds
-// nothing wrong with it. That pfxwarm.on alone hangs the GPU in the social lobby was reported on an older reference APK
+// nothing wrong with it. That particle_rendererwarm.on alone hangs the GPU in the social lobby was reported on an older reference APK
 // and has no recorded run; it is untested on the final-1116 base.
 package afkdefaulton
 
@@ -27,8 +27,8 @@ const UpstreamCommit = "c5a67e8"
 // TestOnly names every switch the reference runtime's source marks TEST (or QA only) on the line that defines or reads
 // it, with that line: runtime/native/afkxr/<file>:<line> at UpstreamCommit. A switch in this table is never in the shipped list.
 // fxchassisforklobby.on carries no mark of its own; it does nothing without fxchassisfork.on (afk_fx.cpp:7706), which is marked.
-// pfxtcomet.on is named by the tier log's "(TEST ONLY)" string (afk_pfx.cpp:32346, its name on 32348), which lists it.
-// pfxribspan.on is a mode bit of the afk_pfx module, whose header reads "pfx.on (TEST ONLY" (afk_pfx.cpp:1).
+// particle_renderertcomet.on is named by the tier log's "(TEST ONLY)" string (afk_particle_renderer.cpp:32346, its name on 32348), which lists it.
+// particle_rendererribspan.on is a mode bit of the afk_particle_renderer module, whose header reads "particle_renderer.on (TEST ONLY" (afk_particle_renderer.cpp:1).
 // The ec* switches configure the afk_ec module, whose header reads "TEST ONLY: own gs only (C5)" (afk_ec.cpp:2); depthrt.on is
 // the header of afk_depthrt.cpp ("RE-47 depthrt (TEST ONLY)").
 var TestOnly = map[string]string{
@@ -51,25 +51,25 @@ var TestOnly = map[string]string{
 	"olgate.on":             "afk_olgate.cpp:1",
 	"p18add.on":             "afk_gpuprobe.cpp:292",
 	"peerclamp.on":          "afk_peerclamp.cpp:1",
-	"pfx.on":                "afk_pfx.cpp:1",
-	"pfxargsclear.on":       "afk_pfx.cpp:2646",
-	"pfxgpubar.on":          "afk_pfx.cpp:32083",
-	"pfxmesh.on":            "afk_pfx.cpp:1721",
-	"pfxmeshwarm.on":        "afk_pfx.cpp:1768",
-	"pfxmeteorflow.on":      "afk_pfx.cpp:4811",
-	"pfxnoflow.on":          "afk_pfx.cpp:4740",
-	"pfxribspan.on":         "afk_pfx.cpp:1",
-	"pfxtburst.on":          "afk_pfx.cpp:31944",
-	"pfxtcomet.on":          "afk_pfx.cpp:32346",
-	"particle_event.on":             "afk_pfx.cpp:31933",
-	"pfxtkid.on":            "afk_pfx.cpp:31935",
-	"pfxtmesh.on":           "afk_pfx.cpp:31934",
-	"pfxtovc.on":            "afk_pfx.cpp:31943",
-	"pfxtpar.on":            "afk_pfx.cpp:31936",
-	"pfxtphase.on":          "afk_pfx.cpp:31937",
-	"pfxwarm.on":            "afk_pfx.cpp:31929",
+	"particle_renderer.on":                "afk_particle_renderer.cpp:1",
+	"particle_rendererargsclear.on":       "afk_particle_renderer.cpp:2646",
+	"particle_renderergpubar.on":          "afk_particle_renderer.cpp:32083",
+	"particle_renderermesh.on":            "afk_particle_renderer.cpp:1721",
+	"particle_renderermeshwarm.on":        "afk_particle_renderer.cpp:1768",
+	"particle_renderermeteorflow.on":      "afk_particle_renderer.cpp:4811",
+	"particle_renderernoflow.on":          "afk_particle_renderer.cpp:4740",
+	"particle_rendererribspan.on":         "afk_particle_renderer.cpp:1",
+	"particle_renderertburst.on":          "afk_particle_renderer.cpp:31944",
+	"particle_renderertcomet.on":          "afk_particle_renderer.cpp:32346",
+	"particle_event.on":             "afk_particle_renderer.cpp:31933",
+	"particle_renderertkid.on":            "afk_particle_renderer.cpp:31935",
+	"particle_renderertmesh.on":           "afk_particle_renderer.cpp:31934",
+	"particle_renderertovc.on":            "afk_particle_renderer.cpp:31943",
+	"particle_renderertpar.on":            "afk_particle_renderer.cpp:31936",
+	"particle_renderertphase.on":          "afk_particle_renderer.cpp:31937",
+	"particle_rendererwarm.on":            "afk_particle_renderer.cpp:31929",
 	"powerboost.on":         "afk_powerboost.cpp:1",
-	"volpfx.on":             "afk_fx.cpp:48",
+	"volparticle_renderer.on":             "afk_fx.cpp:48",
 }
 
 // a switch file name: lower case letters, digits and underscores, then .on or .off

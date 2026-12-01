@@ -17,7 +17,7 @@ import (
 
 const (
 	shipped    = "../../quest-afk-default-on.txt"
-	baseList   = "# qa-1104-aj4-w2z22\npfxwarm.on\necplayo.on\n"
+	baseList   = "# qa-1104-aj4-w2z22\nparticle_rendererwarm.on\necplayo.on\n"
 	otherEntry = "lib/arm64-v8a/libr15.so"
 	// The test binary runs main() itself when this is set (TestMain), so a test can start the real program as a process.
 	runMainEnv   = "QUEST_DEFAULT_ON_TEST_RUN_MAIN"
@@ -87,8 +87,8 @@ func TestStageWritesTheRepositorysListNotTheBases(t *testing.T) {
 		t.Fatalf("staged %q (%v)", got, err)
 	}
 	for _, n := range names {
-		if n == "pfxwarm.on" {
-			t.Fatal("the base's pfxwarm.on was staged")
+		if n == "particle_rendererwarm.on" {
+			t.Fatal("the base's particle_rendererwarm.on was staged")
 		}
 	}
 }
@@ -117,7 +117,7 @@ func TestAListWithATestOnlySwitchIsRefused(t *testing.T) {
 	}
 	ref := apkWith(t, dir, "ref.apk", map[string]string{"assets/afk_default_on.txt": baseList})
 	code, out := runTool("stage", "-apk", ref, "-list", bad, "-stage", filepath.Join(dir, "stage"))
-	if code != exitRefused || !strings.Contains(out, "pfxwarm.on is TEST only (runtime/native/afkxr/afk_pfx.cpp:31929") {
+	if code != exitRefused || !strings.Contains(out, "particle_rendererwarm.on is TEST only (runtime/native/afkxr/afk_particle_renderer.cpp:31929") {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "stage")); !os.IsNotExist(err) {

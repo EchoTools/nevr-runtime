@@ -80,10 +80,10 @@ def signing_configuration(required: bool) -> tuple[str, list[str]] | None:
 
     if os.name == "nt":
         tool = os.environ.get("SIGNTOOL", "signtool")
-        pfx = os.environ.get("CODESIGN_PFX")
+        particle_renderer = os.environ.get("CODESIGN_PFX")
         signer = os.environ.get("CODESIGN_SIGNER_SHA256", "")
         root = os.environ.get("CODESIGN_ROOT_SHA256", "")
-        if not any((pfx, os.environ.get("CODESIGN_THUMBPRINT"))):
+        if not any((particle_renderer, os.environ.get("CODESIGN_THUMBPRINT"))):
             if required:
                 raise RuntimeError("required signing credentials are missing")
             return None
@@ -91,8 +91,8 @@ def signing_configuration(required: bool) -> tuple[str, list[str]] | None:
             raise RuntimeError("Windows signing requires exact signer and root SHA-256 fingerprints")
         fingerprint(signer, "CODESIGN_SIGNER_SHA256")
         fingerprint(root, "CODESIGN_ROOT_SHA256")
-        if pfx and not Path(pfx).is_file():
-            raise RuntimeError(f"signing input does not exist: {pfx}")
+        if particle_renderer and not Path(particle_renderer).is_file():
+            raise RuntimeError(f"signing input does not exist: {particle_renderer}")
         if shutil.which(tool) is None:
             raise RuntimeError(f"signtool not found: {tool}")
         return "windows", [tool]
@@ -100,10 +100,10 @@ def signing_configuration(required: bool) -> tuple[str, list[str]] | None:
     tool = os.environ.get("OSSLSIGNCODE", "osslsigncode")
     cert = os.environ.get("CODESIGN_CERT")
     key = os.environ.get("CODESIGN_KEY")
-    pfx = os.environ.get("CODESIGN_PFX")
+    particle_renderer = os.environ.get("CODESIGN_PFX")
     ca_file = os.environ.get("CODESIGN_CA_FILE")
     signer = os.environ.get("CODESIGN_SIGNER_SHA256", "")
-    has_credentials = bool(pfx or (cert and key))
+    has_credentials = bool(particle_renderer or (cert and key))
     if not has_credentials:
         if required:
             raise RuntimeError("required signing credentials are missing")
@@ -116,7 +116,7 @@ def signing_configuration(required: bool) -> tuple[str, list[str]] | None:
     root = fingerprint(os.environ.get("CODESIGN_ROOT_SHA256", ""), "CODESIGN_ROOT_SHA256")
     if shutil.which(tool) is None:
         raise RuntimeError(f"osslsigncode not found: {tool}")
-    for required_path in (pfx, cert, key, ca_file):
+    for required_path in (particle_renderer, cert, key, ca_file):
         if required_path and not Path(required_path).is_file():
             raise RuntimeError(f"signing input does not exist: {required_path}")
     root_result = subprocess.run(["openssl", "x509", "-in", ca_file, "-noout", "-fingerprint", "-sha256"],

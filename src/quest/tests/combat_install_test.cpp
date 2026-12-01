@@ -352,7 +352,7 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
 
 // The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impactsnd and its write-switch row
 // after the first and decals with its two flip-switch rows after the last, the explosion and hold switch rows of dronekill (#1737) and no row for the Cat-derived modules, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
-// its two switch rows, wallfire, send_guard, pfx, particle_event, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
+// its two switch rows, wallfire, send_guard, particle_renderer, particle_event, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
 // adds its row without
 // renumbering this test; the order the plugin installed them in is checked between the named rows.
 void TheShippedTableRowsAreWiredToTheirSteps() {
@@ -380,7 +380,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
          table[4].switchKey == nullptr && table[4].end == nullptr);
   QCHECK(4 < at("tick"));
   const std::size_t gates = at("gates"), bvhRow = at("bvh"), bvhGate = at("bvh_gate"), bvhTouch = at("bvh_touch"), wallfire = at("wallfire"),
-                    send_guard = at("send_guard"), pfx = at("pfx"), particle_event = at("particle_event"), sensorwd = at("sensorwd"), music = at("music");
+                    send_guard = at("send_guard"), particle_renderer = at("particle_renderer"), particle_event = at("particle_event"), sensorwd = at("sensorwd"), music = at("music");
   // the six Cat-derived modules have no row: none of them is in the table
   for (const char* gone : {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"}) QCHECK(at(gone) == count);
   QCHECK(at("shaderstep") < gates);
@@ -420,9 +420,9 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   // gunconnect, aibots and weapon_arm (#2185): each registers a tick callback, so each comes after the tick's row, and before the gates, which the plugin installed after all its modules
   QCHECK(at("tick") < at("gunconnect") && at("gunconnect") < at("aibots") && at("aibots") < at("weapon_arm") && at("weapon_arm") < gates);
   QCHECK(table[at("gunconnect")].early == nullptr && table[at("gunconnect")].normal != nullptr && table[at("aibots")].normal != nullptr && table[at("weapon_arm")].normal != nullptr);
-  QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < send_guard && send_guard < pfx && pfx < count);
+  QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < send_guard && send_guard < particle_renderer && particle_renderer < count);
   // sensorwd, then music (#2184): after the decisions, as the plugin installed them after the modules that move before them.
-  QCHECK(pfx < particle_event && particle_event < sensorwd && sensorwd < music && music < count);
+  QCHECK(particle_renderer < particle_event && particle_event < sensorwd && sensorwd < music && music < count);
   if (music < count) {
     const combat::Module& sd = table[sensorwd];
     QCHECK(sd.switchKey != nullptr && std::strcmp(sd.switchKey, "combat.sensorwd") == 0 && sd.switchMember == &nevr_quest::CombatConfig::sensorwd);
@@ -431,7 +431,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
     QCHECK(mu.switchKey != nullptr && std::strcmp(mu.switchKey, "combat.music") == 0 && mu.switchMember == &nevr_quest::CombatConfig::music);
     QCHECK(mu.early == nullptr && mu.normal != nullptr);
   }
-  if (pfx < count) {
+  if (particle_renderer < count) {
     const combat::Module& sg = table[send_guard];
     QCHECK(sg.switchKey != nullptr && std::strcmp(sg.switchKey, "combat.send_guard") == 0 && sg.switchMember == &nevr_quest::CombatConfig::send_guard);
     QCHECK(sg.early == nullptr && sg.normal != nullptr && sg.end != nullptr);
@@ -498,7 +498,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
 
 // The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 33 modules have a normal one (the script redirect, the tick,
 // the combat level answer, the refresh-rate rule, the four table steps, impactsnd, decals, gunconnect, aibots, weapon_arm, the gates,
-// bvh, wallfire, send_guard, pfx, particle_event, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
+// bvh, wallfire, send_guard, particle_renderer, particle_event, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
 // hook refuse with their fixed token and each line names them; the rule and the two decisions install.
 void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTableStepsNormal() {
   nevr_quest::combat::heaps::ResetForTest();
@@ -516,7 +516,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
   QCHECK(early.ran && early.modules == 4 && early.installed == 1 && early.failed == 3 && early.off == 0);  // season refuses too: no libr15
   // The normal step runs the tick (combat_tick.h) first, the refresh-rate rule after it (#2172), the four resource table steps in the plugin's order
   // (#2177) with the impact sounds (#2183) after the first and the level decals after the last, the headset gates (#2180), the static BVH and the wall-fire check (#2182: the BVH is refused for want of a
-  // libr15, and the wall-fire check for want of the BVH), send_guard (#2179), the pfx gate and the event-effect decision, which hook nothing (#2188),
+  // libr15, and the wall-fire check for want of the BVH), send_guard (#2179), the particle_renderer gate and the event-effect decision, which hook nothing (#2188),
   // then gunconnect, aibots and weapon_arm (#2185), levelname with the booster pool (#2181) and, last, the scanner-sphere watchdog and the combat music (#2184), on by default. On the host no libr15 is loaded, so the tick, the table
   // steps, the impact sounds, gunconnect, aibots, weapon_arm, the gates, the BVH, the wall-fire check, send_guard,
   // levelname, the watchdog and the music are refused and named (the booster pool refuses without levelname); the rule
@@ -535,7 +535,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
                "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
                "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
-               "peerclamp=scope_not_live pfx=installed particle_event=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
+               "peerclamp=scope_not_live particle_renderer=installed particle_event=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
     // one record per module with a step, early first: 4 early (heaps, memsys, the texel-buffer guard, season) and 33 normal
     const std::vector<Line> records = Lines("combat_install_module");
     QCHECK(records.size() == 37U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
@@ -567,7 +567,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
 // The shipped rows switched off by the configuration the constructor's step handed over: each answers off, and the phase line counts it
 // apart (neither installed nor failed), at Info, with the message saying so. heaps off and memsys on: heaps is off, memsys (no libr15 here)
 // fails; send_guard off in the normal phase: the tick, the table steps, the impact sounds, the gates, the BVH, the wall-fire check, the watchdog
-// and the music still fail (no libr15), the level decals are off for want of a decals.bin, and the rule, pfx and particle_event install.
+// and the music still fail (no libr15), the level decals are off for want of a decals.bin, and the rule, particle_renderer and particle_event install.
 void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   nevr_quest::combat::heaps::ResetForTest();
   nevr_quest::combat::memsys::ResetForTest();
@@ -586,7 +586,7 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
     QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"" && Has(lines[0].text, "\"off\":1"));
     QCHECK(Has(lines[0].text, "1 of 4 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick
-    QCHECK(Has(ResultsOf(lines[1]), "send_guard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live pfx=installed particle_event=installed"));
+    QCHECK(Has(ResultsOf(lines[1]), "send_guard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live particle_renderer=installed particle_event=installed"));
     QCHECK(Has(lines[1].text, "\"off\":4"));
     QCHECK(Has(lines[1].text, "3 of 33 combat modules installed in this phase; 4 off by their config key or with nothing to act on; the others keep"));
   }
@@ -700,7 +700,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
     QCHECK(Has(lines[1].text, "\"refresh_rate_lobby\":0") && Has(lines[1].text, "\"refresh_rate_lobby_source\":\"config\""));
     QCHECK(Has(lines[1].text, "\"refresh_rate\":1"));
     // The particle-renderer gate and the event-effect decision (#2188): on by default, from the default.
-    QCHECK(Has(lines[0].text, "\"pfx\":1") && Has(lines[0].text, "\"pfx_source\":\"default\""));
+    QCHECK(Has(lines[0].text, "\"particle_renderer\":1") && Has(lines[0].text, "\"particle_renderer_source\":\"default\""));
     QCHECK(Has(lines[0].text, "\"particle_event\":1") && Has(lines[0].text, "\"particle_event_source\":\"default\""));
     QCHECK(Has(lines[2].text, "\"force\":0") && Has(lines[2].text, "\"force_source\":\"config\""));
     QCHECK(Has(lines[1].text, "\"msg\":"));
@@ -984,23 +984,23 @@ void TheGatesRowReadsItsKeysFromTheResolvedSection() {
   Done();
 }
 
-// The pfx gate and the event-effect decision read their keys from the resolved section (#2188): on with the defaults, off by the file's word.
-void ThePfxRowsReadTheirKeysFromTheResolvedSection() {
+// The particle_renderer gate and the event-effect decision read their keys from the resolved section (#2188): on with the defaults, off by the file's word.
+void TheParticleRendererRowsReadTheirKeysFromTheResolvedSection() {
   Process(bv::Variant::kCombat);
   combat::SetConfig(nevr_quest::CombatConfig{});
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "pfx=installed particle_event=installed"));
-  QCHECK(Has(Lines("combat_pfx_install")[0].text, "\"state\":\"on\""));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "particle_renderer=installed particle_event=installed"));
+  QCHECK(Has(Lines("combat_particle_renderer_install")[0].text, "\"state\":\"on\""));
   QCHECK(Has(Lines("combat_particle_event_install")[0].text, "\"state\":\"on\""));
   Done();
-  // Each row reads its own key: pfx off alone, then particle_event off alone.
+  // Each row reads its own key: particle_renderer off alone, then particle_event off alone.
   Process(bv::Variant::kCombat);
-  nevr_quest::CombatConfig pfxOff;
-  pfxOff.pfx = {false, nevr_quest::Source::kFile};
-  combat::SetConfig(pfxOff);
+  nevr_quest::CombatConfig particle_rendererOff;
+  particle_rendererOff.particle_renderer = {false, nevr_quest::Source::kFile};
+  combat::SetConfig(particle_rendererOff);
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "pfx=off_config particle_event=installed"));
-  QCHECK(Has(Lines("combat_pfx_install")[0].text, "\"reason\":\"off_config\""));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "particle_renderer=off_config particle_event=installed"));
+  QCHECK(Has(Lines("combat_particle_renderer_install")[0].text, "\"reason\":\"off_config\""));
   QCHECK(Has(Lines("combat_particle_event_install")[0].text, "\"state\":\"on\""));
   Done();
   Process(bv::Variant::kCombat);
@@ -1008,14 +1008,14 @@ void ThePfxRowsReadTheirKeysFromTheResolvedSection() {
   tevOff.particle_event = {false, nevr_quest::Source::kFile};
   combat::SetConfig(tevOff);
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "pfx=installed particle_event=off_config"));
-  QCHECK(Has(Lines("combat_pfx_install")[0].text, "\"state\":\"on\""));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "particle_renderer=installed particle_event=off_config"));
+  QCHECK(Has(Lines("combat_particle_renderer_install")[0].text, "\"state\":\"on\""));
   QCHECK(Has(Lines("combat_particle_event_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   // A plain release installs neither, and neither writes a line.
   Process(bv::Variant::kNone);
   combat::InstallNormal();
-  QCHECK(Lines("combat_pfx_install").empty() && Lines("combat_particle_event_install").empty());
+  QCHECK(Lines("combat_particle_renderer_install").empty() && Lines("combat_particle_event_install").empty());
   Done();
 }
 
@@ -1406,7 +1406,7 @@ void TheBvhRowsReadTheirKeysFromTheResolvedSection() {
   Done();
 }
 
-// The crash and timing guards' rows (#2178): the plugin's order after send_guard and before the pfx decisions, a normal-phase step and an end-of-process step
+// The crash and timing guards' rows (#2178): the plugin's order after send_guard and before the particle_renderer decisions, a normal-phase step and an end-of-process step
 // each (droneguard_stage1 has neither: it is a switch of droneguard's, a row so the switch is one generated `combat_config_switch` record), no early step.
 void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
   std::size_t count = 0;
@@ -1419,7 +1419,7 @@ void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
   };
   const char* const names[] = {"fxtrail", "voipdrop", "custctx", "droneguard_stage1", "peerclamp"};
   const std::size_t first = at("fxtrail");
-  QCHECK(first < count && at("send_guard") + 1 == first && first + 5 == at("pfx") && at("scope") < first);
+  QCHECK(first < count && at("send_guard") + 1 == first && first + 5 == at("particle_renderer") && at("scope") < first);
   for (std::size_t i = 0; i < 5 && first + i < count; ++i) QCHECK(std::strcmp(table[first + i].name, names[i]) == 0);
   for (const char* name : {"fxtrail", "voipdrop", "custctx", "peerclamp"}) {
     const combat::Module& m = table[at(name)];
@@ -1662,7 +1662,7 @@ void TheHandWrittenConfigFieldsReadTheirOwnMembers() {
   cfg.memsys = {false, nevr_quest::Source::kFile};
   cfg.refreshRate = {false, nevr_quest::Source::kFile};
   cfg.refreshRateQuest2At72 = {false, nevr_quest::Source::kFile};
-  cfg.pfx = {false, nevr_quest::Source::kFile};
+  cfg.particle_renderer = {false, nevr_quest::Source::kFile};
   cfg.particle_event = {true, nevr_quest::Source::kFile};
   cfg.gatePerm = {false, nevr_quest::Source::kFile};
   cfg.gateLink = {false, nevr_quest::Source::kFile};
@@ -1672,7 +1672,7 @@ void TheHandWrittenConfigFieldsReadTheirOwnMembers() {
   if (main.size() == 1U) {
     for (const char* want : {"\"memsys\":0,\"memsys_source\":\"config\"", "\"refresh_rate\":0,\"refresh_rate_source\":\"config\"",
                              "\"refresh_rate_lobby\":0,\"refresh_rate_lobby_source\":\"default\"",
-                             "\"refresh_rate_quest2_72\":0,\"refresh_rate_quest2_72_source\":\"config\"", "\"pfx\":0,\"pfx_source\":\"config\"",
+                             "\"refresh_rate_quest2_72\":0,\"refresh_rate_quest2_72_source\":\"config\"", "\"particle_renderer\":0,\"particle_renderer_source\":\"config\"",
                              "\"particle_event\":1,\"particle_event_source\":\"config\""}) {
       QCHECK(Has(main[0].text, want));
     }
@@ -1884,7 +1884,7 @@ int main() {
   TheHudmeterAndShieldgammaRowsReadTheirKeysFromTheResolvedSection();
   TheGatesKeysHaveALineOfTheirOwn();
   TheGatesRowReadsItsKeysFromTheResolvedSection();
-  ThePfxRowsReadTheirKeysFromTheResolvedSection();
+  TheParticleRendererRowsReadTheirKeysFromTheResolvedSection();
   TheThreeSwitchesAreReportedOneRecordEachFromTheTable();
   TheGunAndBotRowsReadTheirKeysFromTheResolvedSection();
   TheBotsRowTellsTheModuleWhetherThisIsADevelopmentBuild();

@@ -1,4 +1,4 @@
-#include "quest/combat/pfx.h"
+#include "quest/combat/particle_renderer.h"
 
 #include <atomic>
 
@@ -6,7 +6,7 @@
 #include "quest/combat/legacy_switch.h"
 #include "quest/sentinel/hook_log.h"
 
-namespace nevr_quest::combat::pfx {
+namespace nevr_quest::combat::particle_renderer {
 
 namespace {
 
@@ -24,18 +24,18 @@ GateDecision Decide(bool configOn) noexcept {
 ModuleResult Install(bool configOn) noexcept {
   const GateDecision decision = Decide(configOn);
   g_on.store(decision.on, std::memory_order_release);
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_pfx_install",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_particle_renderer_install",
                       {{"state", decision.on ? "on" : "off"},
                        {"reason", decision.reason == GateReason::kConfigOff ? "off_config" : "default"},
-                       {"switch", "combat.pfx"},
+                       {"switch", "combat.particle_renderer"},
                        {"scope", "combat_map"},
                        {"msg", decision.on ? "the particle-renderer gate is on in combat maps only; it installs no hook and the renderer is not ported, so nothing "
                                              "changes in the game yet"
-                                           : "combat.pfx is false: the particle-renderer gate stays shut"}});
-  if (legacy::Present("pfx.off")) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_pfx_legacy_switch",
-                        {{"file", "pfx.off"},
-                         {"replaced_by", "combat.pfx: false"},
+                                           : "combat.particle_renderer is false: the particle-renderer gate stays shut"}});
+  if (legacy::Present("particle_renderer.off")) {
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_particle_renderer_legacy_switch",
+                        {{"file", "particle_renderer.off"},
+                         {"replaced_by", "combat.particle_renderer: false"},
                          {"msg", "the plugin's kill file is no longer read and changes nothing; set the combat key in config.yaml instead"}});
   }
   return {decision.on, decision.on ? "installed" : "off_config", !decision.on};  // switched off by its key: counted apart (#2308)
@@ -57,4 +57,4 @@ void ResetForTest() noexcept {
 
 void SetLegacyDirForTest(const char* dir) noexcept { legacy::SetDirectoryForTest(dir); }
 
-}  // namespace nevr_quest::combat::pfx
+}  // namespace nevr_quest::combat::particle_renderer

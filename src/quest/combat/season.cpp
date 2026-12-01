@@ -41,7 +41,7 @@ constexpr std::size_t kMaxPackageName = 160;  // the package name the marker and
 constexpr std::size_t kMaxPath = 640;         // a path of a package file (the engine's strings are 512 bytes)
 constexpr std::size_t kPathBytes = 512;       // the engine's own path strings
 constexpr std::size_t kEngineDirBytes = 3 * kPathBytes;  // out dir, project and root, each up to kPathBytes
-constexpr int kFxWords = 7;  // the season fx words afk_pfx reads (kFx below)
+constexpr int kFxWords = 7;  // the season fx words afk_particle_renderer reads (kFx below)
 constexpr std::size_t kLibFileRoom = 32;  // the file name the table is found by, with its slash and the NUL
 // A table row's fields: word, name, manifest md5, manifest size, package count, then md5 and size for each package.
 constexpr std::size_t kFieldWord = 0;
@@ -73,7 +73,7 @@ constexpr int kNone = -1;
 constexpr int kMany = -2;
 
 // -- the marker and the fx words ----------------------------------------------------------------------------------------------
-// every season fx word afk_pfx reads today, per season (XMAS-SEASONPKG-1 + planner 38). Not here: the plain test files xmassnowdiag.on and
+// every season fx word afk_particle_renderer reads today, per season (XMAS-SEASONPKG-1 + planner 38). Not here: the plain test files xmassnowdiag.on and
 // xmassnowen.on (the latter acts only when xmassnow is on).
 struct FxWord {
   const char* file;
