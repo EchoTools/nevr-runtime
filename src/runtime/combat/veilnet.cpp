@@ -419,7 +419,6 @@ int Relay(const sockaddr_in &from, uint8_t type, uint32_t id) {
     for (const Client &c : list)
         if (c.last && now - c.last < 30000 && !Same(c.addr, from)) {
             Send(c.sock, c.addr, type, id);
-            Send(c.sock, c.addr, type, id);                     // once more, against loss
             ++n;
         }
     return n;
@@ -430,7 +429,6 @@ void __cdecl VeilNet_Medigun(uint32_t id) {
     if (g_server) return;
     FirstTime(id);
     SendToServer('M', id);
-    SendToServer('M', id);                                  // once more, against loss
 }
 
 float *g_capture_time = nullptr;                // RULES capture time in the mailbox (InstallCaptureTime)
@@ -702,7 +700,6 @@ void MapSwitchEvent(uint64_t event) {
         if (now - g_map_asked_at < 1500) return;              // one ask per press
         g_map_asked_at = now;
         SendToServer('C', WANT_MAP | (uint32_t)k);
-        SendToServer('C', WANT_MAP | (uint32_t)k);             // once more, against loss
         g_map_grey = 1;                                        // greyed on the game thread
         Log("MAP SWITCH: %s pressed, asked of the server", kMapNames[k]);
         return;
@@ -2220,7 +2217,7 @@ DWORD WINAPI Tick(LPVOID) {
                               : asked <= LOADOUT_NEW ? (uint32_t)asked : (uint32_t)LOADOUT_ALL;   // nEVR port: one type
                 if ((asked & 0xF0) == WANT_CHECKPOINT) continue;               // row 4 (CHECKPOINT USED) was dropped
                 SendToServer('C', want);
-                SendToServer('C', want);                                     // once more, against loss
+                SendToServer('C', want);
                 if (want & WANT_PAUSE) Log("PAUSE %s asked of the server", want & 1 ? "on" : "off");
                 else if (want & WANT_RATE) Log("RULES page 2: POINT RATE %d/4 asked of the server", (int)(want >> 8));
                 else if (want & WANT_CHASSIS) Log("RULES page 2: SERIES-10 ONLY %s asked of the server", want & 1 ? "on" : "off");
