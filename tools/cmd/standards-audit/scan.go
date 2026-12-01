@@ -33,11 +33,12 @@ func isTestPath(p string) bool {
 
 // rePCHook's calls take, at a real site, the address of the saved original (`&(PVOID &)Real_X`, `&g_real`) as their
 // first argument. A call whose first argument is not an address (`real`, `h->original`) is a wrapper forwarding its own
-// parameter, and its callers are the sites. MH_CreateHook and Hooking::Attach (reRawHook) take the target itself; a
+// parameter, and its callers are the sites. MH_CreateHook and nevr_hooking::Attach (reRawHook; the old `Hooking::` spelling
+// is matched too, for a tree that has not been renamed) take the target itself; a
 // function that only forwards its own parameter to one of them is a wrapper too (rawWrappers).
 var (
 	rePCHook       = regexp.MustCompile(`\b(DetourAttach|AttachTracked|PatchDetour)\s*\(\s*(&?)`)
-	reRawHook      = regexp.MustCompile(`\b(MH_CreateHook|Hooking::Attach)\s*\(\s*([A-Za-z_]\w*\b)?`)
+	reRawHook      = regexp.MustCompile(`\b(MH_CreateHook|Hooking::Attach|nevr_hooking::Attach)\s*\(\s*([A-Za-z_]\w*\b)?`)
 	reOutsideHook  = regexp.MustCompile(`\b(InstallImportHook|InstallChainedImportHook|SwapWord|got_swap)\s*\(`)
 	reQuestHook    = regexp.MustCompile(`\b(InstallOne|InstallThunk)\s*<|\bInstallAsmEntry\s*\(`)
 	reObserver     = regexp.MustCompile(`\bnevr_\w+::(Install\w*Observer|Set\w*Filter)\s*\(`)

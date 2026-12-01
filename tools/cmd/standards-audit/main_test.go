@@ -181,6 +181,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 			"    nevr_hook_guard::Record(s.target, s.name);\n  }\n  return 0;\n}\n}  // namespace nevr_loader\n",
 		"src/runtime/hook/raw.cpp": "void Before() {\n  nevr_hook_guard::Record(early, \"before\");\n}\nvoid Boot() {\n" +
 			"  BOOL r1 = Hooking::Attach(reinterpret_cast<PVOID*>(&Fn), reinterpret_cast<PVOID>(FnHook));\n" +
+			"  BOOL r2 = nevr_hooking::Attach(reinterpret_cast<PVOID*>(&Fn2), reinterpret_cast<PVOID>(FnHook2));\n" +
 			"  MH_CreateHook(early, d, &o);\n  MH_CreateHook(late, d, &o);\n}\n" +
 			"void After() {\n  nevr_hook_guard::Record(late, \"after\");\n}\n",
 		"src/quest/combat/other.cpp": "// docs/quest/combat/levelname.md has the disassembly reads.\nvoid I() { InstallOne<T>(g_o, target, lookup); }\n",
@@ -233,6 +234,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 	for _, w := range []struct{ file, rule, needle, verdict string }{
 		{"src/runtime/hook/loader.cpp", rule0034H2, "if (HookCreate(", verdictCompliant},
 		{"src/runtime/hook/raw.cpp", rule0034H2, "Hooking::Attach", verdictUnverified},
+		{"src/runtime/hook/raw.cpp", rule0034H2, "nevr_hooking::Attach", verdictUnverified},
 		{"src/runtime/hook/raw.cpp", rule0034H2, "MH_CreateHook(early", verdictUnverified},
 		{"src/runtime/hook/raw.cpp", rule0034H2, "MH_CreateHook(late", verdictUnverified},
 		{"src/quest/combat/legacy.cpp", rule0034H2, "InstallImportHook", verdictViolates},
