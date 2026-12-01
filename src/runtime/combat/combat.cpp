@@ -215,7 +215,6 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     if (guard && drone) nevr_combat::binding_drone_script::Register();
 
     const bool veilWanted = at(Group::kVeil).on && cells;
-    const bool match = at(Group::kMatchControl).on && veilWanted;
     // #2876 (B1): the EquipInit tac mod pick is gated by combat.equip_init and combat.veil (the EC page it writes is the combat
     // net's); match control no longer gates it. The binding rides the combat net's start: installed before it, so the pick's slot
     // filter can be installed after. The observer and the slot filter are on together or not at all: when the filter is not
@@ -223,7 +222,9 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // filter in place, so the binding stays, as it did before the move.
     const bool pickWanted = TacPickWanted(s, cells);
     const bool equipReady = !pickWanted || equip_init_bind::Install(gameBase);
-    const bool veil = veilWanted && veilnet::Start(isServer, match, at(Group::kMedigun).on);
+    // The EC page's cells are the only net the kept bindings need; VeilNet's transport is gone (RULES, LOADOUTS, SERIES-10 and
+    // PAUSE are cut to v6.21.0, POR).
+    const bool veil = veilWanted;
     // The pick's EC page (and the flag that publishes it to the observer's thread) is set after the binding, once the combat
     // net started: a call in the window before the page is set is not observed.
     const bool pick = pickWanted && veil && equipReady && tac_pick::Install(gameBase);
@@ -255,12 +256,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // created when the script loads.
     if (veil) nevr_combat::binding_wall_script::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
-    LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),
-             !at(Group::kVeil).on ? "needs_combat.veil"
-             : !cells             ? cellsRefused
-             : !veil              ? "combat_net_not_started"
-             : !veilnet::EventDispatchHooked() ? "event_dispatch_not_hooked"
-                                               : "slot_setter_filter_not_installed");
+    LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), false, "cut_to_v6.21.0");
   // #2876 (B1): with combat.equip_init off nothing is installed and the stock EquipInit runs. The pick no longer needs
   // combat.match_control. The state is the binding's, after the removal above (the slot filter failed).
   LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), equip_init_bind::Bound(),
@@ -268,17 +264,6 @@ void Install(std::uintptr_t gameBase, bool isServer) {
            : !cells             ? cellsRefused
            : !veil              ? "veilnet_not_started"
                                 : "binding_not_installed (see the lines above)");
-
-    // POINT RATE and PAUSE also set how fast a capture point's points rise (point_rate.h), from the same mailbox.
-    // The RULES page's starting scores reach the capture points through the same mailbox (capture_scores.h).
-    // The RULES page's page 2 (LOADOUTS) pages on NEXT and starts where the mailbox's payload map says (podium_pages.h).
-    if (veilnet::MatchControlStarted()) {
-      point_rate::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
-      capture_scores::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
-      capture_time::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
-      unlock_time::Register(reinterpret_cast<volatile std::uint8_t*>(gameBase + rules::kMailboxRva));
-      podium_pages::Register();
-    }
 
     const bool overcharge = at(Group::kOvercharge).on && cells && overcharge_cutover::Start(isServer, gameBase);
     // logging.md Rule 11: the settings PowerBoost (and MEDIGUN, when on) just read, by where each came from; the per-key
@@ -296,12 +281,12 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     LogGroup(spec(Group::kMedigun), at(Group::kMedigun), false, "not_in_this_release");
 
     int enabled = guard ? 1 : 0;
-    enabled += (guard && drone) + veil + veilnet::MatchControlStarted() + overcharge;
+    enabled += (guard && drone) + veil + overcharge;
     Log(EchoVR::LogLevel::Info,
         "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s medigun=%s veil=%s "
         "match_control=%s (balance is reported when mp_weapon_settings loads)",
         isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
-        OnOff(false), OnOff(veil), OnOff(veilnet::MatchControlStarted()));
+        OnOff(false), OnOff(veil));
 
     // #2333: the features a server states to its clients, from what actually started (server_features.h). PLAN-v7 5.5 F7: a server
     // states EchoCombat only with a whole set of its own; its boot set was published in StartServer, before this Install (boot.cpp).

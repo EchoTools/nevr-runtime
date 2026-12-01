@@ -92,7 +92,6 @@ void OnEquipInit(const eq::equip_init::Fact& fact) noexcept {
   const rules::InitVerdict v = rules::OnObservedInit(rules::LocalEquipment{g_equip_cs}, fact, found, read.index, entryTacMod);
   g_equip_cs = v.state.cs;
   if (v.own) {
-    veilnet::OnLocalEquipInit(read.index, read.entry);  // LOADOUTS bookkeeping and the "own equipment" line
     PickTacMod(v.selection);
   }
 }
@@ -168,7 +167,8 @@ std::uint64_t SlotFilter(int slot, void* component, std::uint32_t handle, std::u
       rules::LocalEquipment{g_equip_cs}, static_cast<refire::Slot>(slot), sys, handle, item, [](std::uint64_t cs) {
         return *reinterpret_cast<const volatile std::uint32_t*>(cs + eq::kEquipInitLocalIndexOffset);
       });
-  const std::uint64_t swap = veilnet::LoadoutFilter(slot, handle, item, v.local);  // the LOADOUTS input
+  // LOADOUTS is cut to v6.21.0 (POR): the filter is the pick's alone and changes no item.
+  const std::uint64_t swap = 0;
   // The pick runs only when its page is set (the pick is gated by combat.equip_init and the page is published with the flag);
   // LOADOUTS rides the same filter without it.
   if (g_equip_page_ready.load(std::memory_order_acquire) && v.pick.has_value()) PickTacMod(*v.pick);

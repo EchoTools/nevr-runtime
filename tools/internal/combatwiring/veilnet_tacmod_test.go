@@ -5,18 +5,10 @@ import (
 	"testing"
 )
 
+const tacPick = "src/runtime/combat/tac_pick.cpp"
+
 // nevr-cat-removal step 4: the pick's functions moved to tac_pick.cpp (its one owner, ADR 0039), and veilnet.cpp must not take
 // them back. A second definition in veilnet.cpp would be a second owner of the pick, which is the cutover's whole point.
-func TestTheTacPickStaysOffVeilnet(t *testing.T) {
-	t.Parallel()
-	src := code(t, veilnet)
-	for _, gone := range []string{"PickTacMod", "OnEquipInit", "FilterSlot", "HookClassicSlots"} {
-		if strings.Contains(src, gone) {
-			t.Errorf("veilnet.cpp names %s: the tac pick's owner is tac_pick.cpp (ADR 0039)", gone)
-		}
-	}
-}
-
 // #2242 (EchoCombat 2.0.8): the tac mod pick also comes from the local player's tac mod slot(the slot setter's filter), because
 // nEVR sends the profile itself and the platform module's profile log line is not written under it. This pins that the pick's
 // SlotFilter takes the local slot's pick through PickTacMod (which asks the gate header and writes the selection the guard reads),
@@ -24,9 +16,11 @@ func TestTheTacPickStaysOffVeilnet(t *testing.T) {
 func TestTacPickTakesTheTacModPickFromTheLocalSlot(t *testing.T) {
 	src := code(t, tacPick)
 	filter := body(t, src, "std::uint64_t SlotFilter(int slot, void* component, std::uint32_t handle, std::uint64_t item) {")
+	if strings.Contains(filter, "veilnet::LoadoutFilter") {
+		t.Error("SlotFilter still takes LOADOUTS' swap: LOADOUTS is cut, the filter must be the pick's alone")
+	}
 	for _, want := range []string{
 		"rules::ReadSetterCall(",
-		"veilnet::LoadoutFilter(slot, handle, item, v.local)",
 		"g_equip_page_ready.load(std::memory_order_acquire) && v.pick.has_value()) PickTacMod(*v.pick)",
 	} {
 		if !strings.Contains(filter, want) {

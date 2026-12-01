@@ -794,7 +794,7 @@ nlohmann::json Handle(const std::string& line) {
       const std::string text = nevr_scenario_protocol::PassMarkerText(cmd.passEdge, cmd.passIndex);
       // #2876 (B1 items 2 and 7): the pass edge first, so at the end its "selected:" line and counts line fall inside the pass's
       // window, before the "pass end" marker. pass_edge: whether the edge was taken (PassEdge's return).
-      const bool edgeTaken = nevr_combat::veilnet::PassEdge(cmd.passEdge == "start");
+      const bool edgeTaken = nevr_combat::pass_edge::PassEdge(cmd.passEdge == "start");
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] %s", text.c_str());
       return {{"ok", true}, {"marked", text}, {"pass_edge", edgeTaken}};
     }

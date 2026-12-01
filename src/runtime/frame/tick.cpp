@@ -219,9 +219,6 @@ void DispatchPerFrameWork(uint64_t nowUs) {
         // The item-use relay, after the edge's frame: it installs on the first frame that has the edge's host, then a client watches its
         // four use counters and sends one request per use (runtime/combat/combat.h, item_use_cutover).
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::item_use_cutover::OnFrame();
-        // B4 stage 1: VeilNet's rules effects run here, on the game-loop thread, instead of from the receive hook, their only other
-        // home, which B4 removes (runtime/combat/combat_wiring.h, ApplyRulesEffects).
-        if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::veilnet::ApplyRulesEffects();
     }
 
 #ifdef NEVR_SCENARIO_CONTROL
