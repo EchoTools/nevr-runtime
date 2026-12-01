@@ -361,7 +361,7 @@ func (t *tree) scan() []site {
 	return out
 }
 
-// recorded decides ADR 0034 H2 for a direct MinHook or Hooking::Attach install, or a call of a wrapper of one: COMPLIANT
+// recorded decides ADR 0034 H2 for a direct MinHook or nevr_hooking::Attach install, or a call of a wrapper of one: COMPLIANT
 // when the installing function records with HookGuard.
 func (t *tree) recorded(p string, line int, fn, target string) (string, string) {
 	s := t.files[p]
@@ -427,7 +427,7 @@ func firstArgCore(code string, open int) string {
 	return names[len(names)-1]
 }
 
-// rawWrappers finds the file's functions that only forward their own parameter to MH_CreateHook or Hooking::Attach.
+// rawWrappers finds the file's functions that only forward their own parameter to MH_CreateHook or nevr_hooking::Attach.
 // Each such call is not a site; each call of the wrapper is.
 func (t *tree) rawWrappers(p string) map[string]int {
 	s := t.files[p]
@@ -645,7 +645,7 @@ func (t *tree) scanFile(p string) []site {
 		for _, name := range sortedKeys(wrappers) {
 			call := regexp.MustCompile(`\b` + name + `\s*\(`)
 			if call.MatchString(c) && !isDefinition(t.factsOf(p), i) {
-				verdict, basis := t.recorded(p, i, name+", a wrapper of MH_CreateHook or Hooking::Attach", callTarget(c, call))
+				verdict, basis := t.recorded(p, i, name+", a wrapper of MH_CreateHook or nevr_hooking::Attach", callTarget(c, call))
 				add(rule0034H2, i, verdict, basis)
 				hookLine()
 			}
