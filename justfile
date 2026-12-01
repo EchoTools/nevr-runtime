@@ -2702,6 +2702,16 @@ test-quest-plugins: _vcpkg-quest-host go-tools
     {{ gate }} ctest --preset quest-host-plugins
     echo "test-quest-plugins: all plugin loader tests pass on the host"
 
+# Host syntax check of the Quest config test (src/quest/tests/quest_config_test.cpp). The file is compiled by the
+# `test-quest-shared` host group and by the Android build, but the fold gate runs neither, so a member the tree removes can
+# rot there unbuilt: on 2026-12-01 the naming unit deleted seven CombatConfig fields and this file kept taking their
+# addresses; `just build-android` was red on main from 867f754c9 to 05acf02b4 while every gate we ran passed. The whole
+# group is not a usable gate line today (it is red on main for `tls_ca_test.cpp:86`, an unrelated OpenSSL const error),
+# where `-fsyntax-only` needs no NDK, about half a second, and catches exactly this class. The fold gate runs it
+# (.claude/skills/merge-fold). Widen the file list here when another Quest test is compiled only by a target no gate runs.
+quest-config-syntax:
+    g++ -std=c++17 -fsyntax-only -I src src/quest/tests/quest_config_test.cpp
+
 # The combat area's host tests (src/quest/combat, docs/adr/0046-combat-is-part-of-the-quest-runtime.md): the gate, the two install
 # steps and each module, built without exceptions as the sentinel links them (src/quest/host_tests/groups/combat.cmake). A module's
 # test programs have its name in theirs: `just test-quest-combat <module>` runs those, then the module's arm64 checks. The arm64

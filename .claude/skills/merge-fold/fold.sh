@@ -194,6 +194,12 @@ just go-tools > "$D/go-tools.txt" 2>&1; rc=$?; say "go-tools=$rc (the fold's one
 build/go-tools/commit-evidence -rev HEAD > "$D/commit-evidence.txt" 2>&1; rc=$?
 say "commit-evidence=$rc $(tail -1 "$D/commit-evidence.txt")"
 [ $rc = 0 ] || red "commit-evidence exit $rc"
+# The Quest config test is compiled by the Android build alone; no PC or host target builds it, so a member the tree changes
+# can rot there unbuilt (the 2026-12-01 break sat on main from 867f754c9 to 05acf02b4). The host syntax compile is about half
+# a second and needs no NDK.
+just quest-config-syntax > "$D/quest-config-syntax.txt" 2>&1; rc=$?
+say "quest-config-syntax=$rc $(tail -1 "$D/quest-config-syntax.txt")"
+[ $rc = 0 ] || red "quest-config-syntax exit $rc"
 if [ "$RUN_TESTS" = 1 ]; then
 build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate > "$D/gate-b.txt" 2>&1; rc=$?
 say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"

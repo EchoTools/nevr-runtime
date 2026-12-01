@@ -91,18 +91,20 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
 **Test gates waived.** A reviewed piece folds without a test run: the merge rule, while the test gates cannot run before the
 cutover. Unless `FOLD_RUN_TESTS=1` is set, fold.sh does not run gate b (with the map coverage check), the changed-package
 tests, the plan's go and pytest ids, or the native-unit smoke; each is recorded `WAIVED` in fold.log. Still run: the
-verdict check (section 1), the patch-id checks (section 3), go-tools, commit-evidence (a), the mingw build of step e for a
-CODE change, doc-paths where the plan selects it, the backup, the fast-forward and the record. The rest of this section
+verdict check (section 1), the patch-id checks (section 3), go-tools, commit-evidence (a), the host syntax check of the
+Quest config test (a2, `just quest-config-syntax`, about half a second), the mingw build of step e for a CODE change,
+doc-paths where the plan selects it, the backup, the fast-forward and the record. The rest of this section
 describes each gate as it was written before the waiver; the list above is what fold.sh runs by default.
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
-six Go packages, the host smoke and the mingw build of step e (for a CODE change; the change class below sets the rest). The six packages include the coverage
+host syntax check of the Quest config test (a2), the six Go packages, the host smoke and the mingw build of step e (for a
+CODE change; the change class below sets the rest). The six packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
 drift (row order, a missing id, rows a base shift left stale), and none was a code defect. The rows are regenerated
 periodically (section 5). `just test-changed` is not the fold gate either: the fold records the plan and runs `just build` for a CODE change whatever the plan says (step e), and its other
-ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order: a (go-tools, commit-evidence), b (gate b), then the mingw build of step e for a CODE change, then the plan's ids, then c (the host smoke and the other class gates). The build comes before the plan's ids (a ruling after batch 225): a build-reading test (a pytest or a go test that reads build/) then reads the piece's own configure, not the tree the setup seeded (the #2894 class). Each exit code goes in the batch record.
+ids (the Wine GTests and the heavy suites) are not on the cheap set; the branch's own quick check runs them. Run in this order: a (go-tools, commit-evidence), a2 (the host syntax check), b (gate b), then the mingw build of step e for a CODE change, then the plan's ids, then c (the host smoke and the other class gates). The build comes before the plan's ids (a ruling after batch 225): a build-reading test (a pytest or a go test that reads build/) then reads the piece's own configure, not the tree the setup seeded (the #2894 class). Each exit code goes in the batch record.
 
 **The change class.** The paths the piece changes set the class, through one function, `piece_class` in `fold.sh`, read
 before the seed and checked again on the replay. DOCS: every path is a `*.md`, under `docs/`, or under `.claude/skills/` and
@@ -146,6 +148,13 @@ each call still re-runs its own steps, so the fold makes one call.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
+a2. `just quest-config-syntax`, after a. It compiles `src/quest/tests/quest_config_test.cpp` on the host with
+   `g++ -std=c++17 -fsyntax-only -I src`. The file is built by the `test-quest-shared` host group and by the Android build,
+   but no fold gate runs either, so a member it takes after the tree deletes it goes unseen (the break that sat on main from
+   `867f754c9` to `05acf02b4`). The whole host group is not a usable gate line today (red on main for `tls_ca_test.cpp`'s
+   OpenSSL const error); this line is about half a second, needs no NDK, every class runs it, and a non-zero exit is RED. It
+   is a syntax check, not the Android build: a Quest-side file compiled only by a target no gate runs still needs the file
+   added to the recipe's list.
 b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`
    (not a recipe, so it is gated by hand; the gate is `build/go-tools/build-gate`, built by `just go-tools`).
    Every package prints `ok`, with no test skipped by name. The set includes `TestTheRepositoryMapCoversEveryTrackedFile`
