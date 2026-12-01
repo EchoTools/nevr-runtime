@@ -1,9 +1,9 @@
-# sendguard: a script send to a game space that is not loaded is dropped, not faulted
+# send_guard: a script send to a game space that is not loaded is dropped, not faulted
 
-Source: `src/quest/combat/sendguard.{h,cpp}`, targets `sendguard_targets.h`. Namespace `nevr_quest::combat::sendguard`, log events
-`combat_sendguard_*`. Switch: `combat.sendguard` in `config.yaml` (default `true`). Runs where `combat::Active()` is true (the combat
-variants; `src/quest/combat/combat_active.h`). Host test: `src/quest/tests/sendguard_test.cpp` (`just test-quest-combat
-sendguard`); mutants: `src/quest/combat/mutants.d/sendguard.sh`.
+Source: `src/quest/combat/send_guard.{h,cpp}`, targets `send_guard_targets.h`. Namespace `nevr_quest::combat::send_guard`, log events
+`combat_send_guard_*`. Switch: `combat.send_guard` in `config.yaml` (default `true`). Runs where `combat::Active()` is true (the combat
+variants; `src/quest/combat/combat_active.h`). Host test: `src/quest/tests/send_guard_test.cpp` (`just test-quest-combat
+send_guard`); mutants: `src/quest/combat/mutants.d/send_guard.sh`.
 
 Origin: written for this project (#1604) from the game's code (below). The reference build and EchoCombat have no counterpart, and
 `docs/audits/2026-11-05-q15t-origin-citations.md` lists no origin token for it.
@@ -34,7 +34,7 @@ Disassembly, libr15 (ELF vaddr = disassembly VA - 0x100000), build b243509c08ce6
 
 ## What the module does
 
-- Reads the build ID of the loaded libr15 and the ten code pins of `sendguard_targets.h` (thirteen words: the reads the wrapper repeats,
+- Reads the build ID of the loaded libr15 and the ten code pins of `send_guard_targets.h` (thirteen words: the reads the wrapper repeats,
   the faulting load and the four words of the `GameSpaceMT` stub) before the slot is touched. A mismatch refuses the module with one Error
   line that names the pin, and changes nothing.
 - Installs one thunk on the JUMP_SLOT with `InstallThunk`, checked against `base + 0x2725a80`. A slot that holds anything else is refused
@@ -46,10 +46,10 @@ Disassembly, libr15 (ELF vaddr = disassembly VA - 0x100000), build b243509c08ce6
   `ScriptActorError`; the guard returns without the report. This is logged, not passed through: each of the first eight drop lines says the
   stock function "would fault, or report a missing actor, which is now not reported". Passing that case on would mean evaluating the actor
   lookup, which is game code with effects of its own.
-- With `combat.sendguard: false` it installs nothing and says so at Info (`reason: off_config`); the phase line counts it as `off`, neither
-  installed nor failed. The old plugin's `sendguard.off` file is not read; one found in the data directory below the sentinel's files folder
+- With `combat.send_guard: false` it installs nothing and says so at Info (`reason: off_config`); the phase line counts it as `off`, neither
+  installed nor failed. The old plugin's `send_guard.off` file is not read; one found in the data directory below the sentinel's files folder
   (`legacy_switch.h` `kDataSubdir` below `sentinel::FilesDir()`, the same folder the sentinel's config and log use) is a Warning that names the key.
-- Counts: `passed` (sends that reached the game's function) and `dropped` are kept. A Debug `combat_sendguard_stats` line is written every
+- Counts: `passed` (sends that reached the game's function) and `dropped` are kept. A Debug `combat_send_guard_stats` line is written every
   16384 passes and every 1024 drops after the eighth, and one Info line at the end of the process (`final: 1`, when the wrapper is installed),
   so a headset run gives the call rate and the drops after the eighth leave a trace.
 
@@ -60,14 +60,14 @@ Which level the node names, and whether it is combat content, is not shown by th
 
 All lines are in the sentinel log, one JSON object each:
 
-- `combat_sendguard_install`: `result` `installed` (Info, with `hook: ok`), `off` (Info, `reason: off_config`) or `refused` (Error, with `why`
+- `combat_send_guard_install`: `result` `installed` (Info, with `hook: ok`), `off` (Info, `reason: off_config`) or `refused` (Error, with `why`
   `module_not_loaded`, `no_build_id`, `build_id_mismatch` or `pin_mismatch` and the pin's `pin` name, or `hook` set to the hook manager's status),
   and the consequence in words.
-- `combat_sendguard_dropped`: Info, the first eight in the process, with `n`, `level_key`, `event_key`, `actor_key`. Every drop is counted.
-- `combat_sendguard_stats`: `passed`, `dropped`, `final`. Debug while the process runs, Info once at its end.
-- `combat_sendguard_legacy_switch`: Warning, when `sendguard.off` is found.
-- `combat_install_module` (phase `normal`, `module` `sendguard`) carries its `outcome` and `status`, and `combat_install` (the combat area's line for
-  the normal phase) counts it in `installed`, `failed` or `off`. The switch is reported by its own `combat_config_switch` record, `{"module":"sendguard","key":"combat.sendguard","on":0|1,
+- `combat_send_guard_dropped`: Info, the first eight in the process, with `n`, `level_key`, `event_key`, `actor_key`. Every drop is counted.
+- `combat_send_guard_stats`: `passed`, `dropped`, `final`. Debug while the process runs, Info once at its end.
+- `combat_send_guard_legacy_switch`: Warning, when `send_guard.off` is found.
+- `combat_install_module` (phase `normal`, `module` `send_guard`) carries its `outcome` and `status`, and `combat_install` (the combat area's line for
+  the normal phase) counts it in `installed`, `failed` or `off`. The switch is reported by its own `combat_config_switch` record, `{"module":"send_guard","key":"combat.send_guard","on":0|1,
   "source":"config|default"}`, generated from the module's table row (`Module::switchKey`), not by a field of the `combat_config` line.
 
 ## Arena cost
@@ -81,6 +81,6 @@ runs is not known; the stats lines are how a headset run measures it.
 
 ## Headset check
 
-Log only; no player-visible change. On a combat APK, `combat_sendguard_install` with `"result":"installed"` and no Warning in the same
-run; with the menu gate on and no combat content pack, pressing PLAY gives no SIGSEGV and the lobby loads, and `combat_sendguard_dropped`
+Log only; no player-visible change. On a combat APK, `combat_send_guard_install` with `"result":"installed"` and no Warning in the same
+run; with the menu gate on and no combat content pack, pressing PLAY gives no SIGSEGV and the lobby loads, and `combat_send_guard_dropped`
 names the level key the menu addressed. Not run: no headset.

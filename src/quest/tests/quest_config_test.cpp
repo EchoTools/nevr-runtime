@@ -1309,7 +1309,7 @@ void InviteCodesNeedsLoginAndAServiceAddress() {
   CHECK(r.fileRejected && !r.config.requested.inviteCodes && !r.config.effective.inviteCodes);
 }
 
-// combat.heaps, combat.memsys and combat.sendguard (#2175, #2179, docs/adr/0046 rule 4): a folded module's switch is on unless the file says false. Absent is on, from
+// combat.heaps, combat.memsys and combat.send_guard (#2175, #2179, docs/adr/0046 rule 4): a folded module's switch is on unless the file says false. Absent is on, from
 // the default; a boolean is the file's word; anything else is on, with one Warning that names the key and not the value. Each is
 // independent, and a file rejected as a whole contributes nothing.
 void CombatModuleSwitchesAreOnUnlessTheFileSaysFalse() {
@@ -1319,7 +1319,7 @@ void CombatModuleSwitchesAreOnUnlessTheFileSaysFalse() {
   };
   const Key keys[] = {{"heaps", &nevr_quest::CombatConfig::heaps},
                       {"memsys", &nevr_quest::CombatConfig::memsys},
-                      {"sendguard", &nevr_quest::CombatConfig::sendguard}};
+                      {"send_guard", &nevr_quest::CombatConfig::send_guard}};
   for (const Key& key : keys) {
     const std::string section = std::string("combat:\n  ") + key.name + ": ";
     const std::string full = std::string("combat.") + key.name;

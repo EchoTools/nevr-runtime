@@ -77,7 +77,7 @@ constexpr const char* kCombatBvhKey = "combat.bvh";                // Quest only
 constexpr const char* kCombatBvhGateKey = "combat.bvh_gate";       // Quest only (default true, #2182)
 constexpr const char* kCombatBvhTouchKey = "combat.bvh_touch";     // Quest only (default true, #2182)
 constexpr const char* kCombatWallfireKey = "combat.wallfire";      // Quest only (default true, #2182)
-constexpr const char* kCombatSendguardKey = "combat.sendguard";   // Quest only (default true, #2179)
+constexpr const char* kCombatSendGuardKey = "combat.send_guard";   // Quest only (default true, #2179)
 constexpr const char* kCombatMusicKey = "combat.music";            // Quest only (default true, #2184)
 constexpr const char* kCombatSensorwdKey = "combat.sensorwd";      // Quest only (default true, #2184)
 constexpr const char* kCombatDronekillExplosionKey = "combat.dronekill_explosion";  // Quest only (default true, #1737)
@@ -563,7 +563,7 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.bvhGate = ReadCombatSwitch(cfg, kCombatBvhGateKey, r);
   r.config.combat.bvhTouch = ReadCombatSwitch(cfg, kCombatBvhTouchKey, r);
   r.config.combat.wallfire = ReadCombatSwitch(cfg, kCombatWallfireKey, r);
-  r.config.combat.sendguard = ReadCombatSwitch(cfg, kCombatSendguardKey, r);
+  r.config.combat.send_guard = ReadCombatSwitch(cfg, kCombatSendGuardKey, r);
   r.config.combat.music = ReadCombatSwitch(cfg, kCombatMusicKey, r);
   r.config.combat.sensorwd = ReadCombatSwitch(cfg, kCombatSensorwdKey, r);
   r.config.combat.dronekillExplosion = ReadCombatSwitch(cfg, kCombatDronekillExplosionKey, r);

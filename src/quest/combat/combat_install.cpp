@@ -36,7 +36,7 @@
 #include "quest/combat/sound_symbol_guard.h"
 #include "quest/combat/texel_buffer_guard.h"
 #include "quest/combat/texture_quest2.h"
-#include "quest/combat/sendguard.h"
+#include "quest/combat/send_guard.h"
 #include "quest/combat/sensorwd.h"
 #include "quest/combat/shaderstep.h"
 #include "quest/combat/tablestep.h"
@@ -141,7 +141,7 @@ ModuleResult WallfireNormal() noexcept {
 }
 ModuleResult PfxNormal() noexcept { return pfx::Install(g_config.pfx.on); }
 ModuleResult PfxtevNormal() noexcept { return pfxtev::Install(g_config.pfxtev.on); }
-ModuleResult SendguardNormal() noexcept { return sendguard::Install(g_config.sendguard.on); }
+ModuleResult SendGuardNormal() noexcept { return send_guard::Install(g_config.send_guard.on); }
 ModuleResult SensorwdNormal() noexcept { return sensorwd::Install(g_config.sensorwd.on); }
 ModuleResult MusicNormal() noexcept { return music::Install(g_config.music.on); }
 // The crash and timing guards (#2178). fxtrail, peerclamp and custctx read the combat level answer, so their switches are readers of the scope row above.
@@ -152,7 +152,7 @@ ModuleResult PeerclampNormal() noexcept { return peerclamp::Install(g_config.pee
 
 // The registration table, in install order (combat_install.h, "The table"). Each module's unit adds its row at the position the combat
 // plugin imported in #1591 installed it, and nowhere else; the count is deduced.
-//   sendguard is installed where the plugin installed it: in the normal phase after the modules that hook the tick, before the two decisions.
+//   send_guard is installed where the plugin installed it: in the normal phase after the modules that hook the tick, before the two decisions.
 //   heaps, then memsys: the heap sizes are ours before the pool and the witness hook go in (the plugin's order); both are early,
 //   before android_main reads the sizes.
 constexpr std::array kModules{
@@ -228,8 +228,8 @@ constexpr std::array kModules{
     Module{"bvh_gate", nullptr, nullptr, "combat.bvh_gate", &nevr_quest::CombatConfig::bvhGate},
     Module{"bvh_touch", nullptr, nullptr, "combat.bvh_touch", &nevr_quest::CombatConfig::bvhTouch},
     Module{"wallfire", nullptr, &WallfireNormal, "combat.wallfire", &nevr_quest::CombatConfig::wallfire},
-    // sendguard: the script-event guard, installed after the modules that hook the tick and before the decisions (#2179).
-    Module{"sendguard", nullptr, &SendguardNormal, "combat.sendguard", &nevr_quest::CombatConfig::sendguard, &sendguard::NoteEnd},
+    // send_guard: the script-event guard, installed after the modules that hook the tick and before the decisions (#2179).
+    Module{"send_guard", nullptr, &SendGuardNormal, "combat.send_guard", &nevr_quest::CombatConfig::send_guard, &send_guard::NoteEnd},
     // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, custctx, peerclamp. They hook the game's own slots and
     // read the scope's answer where they change a value (fxtrail, peerclamp, custctx's pool refusal), so they come after the scope's row; each writes its
     // counts at the end of the process. droneguard is not installed, and droneguard_stage1 is a switch with no module behind it: its row

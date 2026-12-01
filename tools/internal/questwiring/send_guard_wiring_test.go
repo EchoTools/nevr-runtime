@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #2179: combat::NoteProcessEnd writes each combat module's final counts (sendguard's combat_sendguard_stats). The host tests drive it through
+// #2179: combat::NoteProcessEnd writes each combat module's final counts (send_guard's combat_send_guard_stats). The host tests drive it through
 // the shipped table; this pins the production call that reaches it, which they cannot see: the process-end callback calls the forward, the
 // forward calls the combat area's function, and the call comes after the not-started record (a step that never ran has nothing to report).
 func TestTheProcessEndCallbackReachesTheCombatModulesFinalCounts(t *testing.T) {
@@ -22,7 +22,7 @@ func TestTheProcessEndCallbackReachesTheCombatModulesFinalCounts(t *testing.T) {
 		t.Error("entry_hooks.h does not declare NoteCombatProcessEnd")
 	}
 	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
-	if !strings.Contains(table, "&sendguard::NoteEnd") {
-		t.Error("sendguard's row has no end step")
+	if !strings.Contains(table, "&send_guard::NoteEnd") {
+		t.Error("send_guard's row has no end step")
 	}
 }

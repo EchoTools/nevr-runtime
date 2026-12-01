@@ -104,7 +104,7 @@ PROGRAMS = {
         "pfxtev_test",
         "shieldgamma_test",
         "powerboost_test",
-        "sendguard_test",
+        "send_guard_test",
         "wallfire_test",
         "weapon_arm_test",
     ),

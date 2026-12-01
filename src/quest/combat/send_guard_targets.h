@@ -1,4 +1,4 @@
-/* The game words sendguard reads and hooks (#2179), as ELF vaddrs of the store libr15 (the disassembly lists each 0x100000 higher).
+/* The game words send_guard reads and hooks (#2179), as ELF vaddrs of the store libr15 (the disassembly lists each 0x100000 higher).
  * got_pinned_test.cpp checks every line below against the store file: the relocation, the symbol's definition and each code word.
  *
  * CSendEventNode::Enter is defined in libr15 at 0x2725a80 (476 bytes, `.dynsym` FUNC). It is called through one JUMP_SLOT, 0x36f7928
@@ -19,7 +19,7 @@
 #include "quest/sentinel/got_hook.h"
 #include "quest/sentinel/pinned_targets.h"
 
-namespace nevr_quest::combat::sendguard {
+namespace nevr_quest::combat::send_guard {
 
 inline constexpr const char* kEnterSymbol = "_ZN10NRadEngine14CSendEventNode5EnterERKNS_18SSendEventNodeDataE";
 inline constexpr std::uint64_t kEnterVaddr = 0x2725a80ULL;
@@ -59,4 +59,4 @@ inline constexpr sentinel::pinned::PinnedCode kCode[] = {
 };
 inline constexpr std::size_t kCodeCount = sizeof(kCode) / sizeof(kCode[0]);
 
-}  // namespace nevr_quest::combat::sendguard
+}  // namespace nevr_quest::combat::send_guard

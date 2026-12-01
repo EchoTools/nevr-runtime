@@ -19,7 +19,7 @@
 # that has nothing to do with the module under test (another unit's row not yet in that program's source list).
 #
 # Run it in the build slice, from the repository root's checkout, after `just test-quest-combat` has configured the tree:
-#   systemd-run --user --scope --slice=nevr-builds.slice -p MemoryMax=8G src/quest/combat/mutants.sh sendguard
+#   systemd-run --user --scope --slice=nevr-builds.slice -p MemoryMax=8G src/quest/combat/mutants.sh send_guard
 set -uo pipefail
 module="${1:?usage: mutants.sh <module> [name-regex]}"
 only="${2:-}"

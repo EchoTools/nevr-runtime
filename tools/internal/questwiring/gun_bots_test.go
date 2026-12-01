@@ -96,7 +96,7 @@ func TestTheMarkerDirectoryStaysWherePlayersProfilesAre(t *testing.T) {
 		!strings.Contains(legacy, `"/sdcard/Android/data/%.160s/files/%s", pkg, kDataSubdir`) {
 		t.Error("legacy_switch.h does not name the data directory players' gun-hand markers are in")
 	}
-	for _, f := range []string{"src/quest/combat/table_step.cpp", "src/quest/combat/sendguard.cpp"} {
+	for _, f := range []string{"src/quest/combat/table_step.cpp", "src/quest/combat/send_guard.cpp"} {
 		if code := stripComments(read(t, f)); strings.Contains(code, "/files/") || !strings.Contains(code, "legacy::") {
 			t.Errorf("%s names the data directory itself: it takes it from legacy_switch.h", f)
 		}

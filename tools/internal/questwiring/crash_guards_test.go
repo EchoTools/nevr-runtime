@@ -30,10 +30,10 @@ var guards = []guard{
 		`Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd}`},
 }
 
-func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendguardAndBeforeThePfxDecisions(t *testing.T) {
+func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuardAndBeforeThePfxDecisions(t *testing.T) {
 	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
 	before(t, table, `Module{"scope", nullptr, &ScopeNormal}`, guards[0].row)
-	prev := `Module{"sendguard", nullptr, &SendguardNormal,`
+	prev := `Module{"send_guard", nullptr, &SendGuardNormal,`
 	for _, g := range guards {
 		before(t, table, prev, g.row)
 		prev = g.row

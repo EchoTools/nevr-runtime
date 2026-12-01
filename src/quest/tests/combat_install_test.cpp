@@ -54,7 +54,7 @@
 #include "quest/tests/combat_libr15_image.h"
 #include "quest/tests/test_check.h"
 
-// sendguard's table row reads the sentinel's files folder (the plugin's old switch file); the test names a folder that does not exist.
+// send_guard's table row reads the sentinel's files folder (the plugin's old switch file); the test names a folder that does not exist.
 namespace sentinel {
 const char* FilesDir() { return "/nonexistent-nevr-files"; }
 }  // namespace sentinel
@@ -352,7 +352,7 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
 
 // The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impactsnd and its write-switch row
 // after the first and decals with its two flip-switch rows after the last, the explosion and hold switch rows of dronekill (#1737) and no row for the Cat-derived modules, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
-// its two switch rows, wallfire, sendguard, pfx, pfxtev, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
+// its two switch rows, wallfire, send_guard, pfx, pfxtev, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
 // adds its row without
 // renumbering this test; the order the plugin installed them in is checked between the named rows.
 void TheShippedTableRowsAreWiredToTheirSteps() {
@@ -380,7 +380,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
          table[4].switchKey == nullptr && table[4].end == nullptr);
   QCHECK(4 < at("tick"));
   const std::size_t gates = at("gates"), bvhRow = at("bvh"), bvhGate = at("bvh_gate"), bvhTouch = at("bvh_touch"), wallfire = at("wallfire"),
-                    sendguard = at("sendguard"), pfx = at("pfx"), pfxtev = at("pfxtev"), sensorwd = at("sensorwd"), music = at("music");
+                    send_guard = at("send_guard"), pfx = at("pfx"), pfxtev = at("pfxtev"), sensorwd = at("sensorwd"), music = at("music");
   // the six Cat-derived modules have no row: none of them is in the table
   for (const char* gone : {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"}) QCHECK(at(gone) == count);
   QCHECK(at("shaderstep") < gates);
@@ -420,7 +420,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   // gunconnect, aibots and weapon_arm (#2185): each registers a tick callback, so each comes after the tick's row, and before the gates, which the plugin installed after all its modules
   QCHECK(at("tick") < at("gunconnect") && at("gunconnect") < at("aibots") && at("aibots") < at("weapon_arm") && at("weapon_arm") < gates);
   QCHECK(table[at("gunconnect")].early == nullptr && table[at("gunconnect")].normal != nullptr && table[at("aibots")].normal != nullptr && table[at("weapon_arm")].normal != nullptr);
-  QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < sendguard && sendguard < pfx && pfx < count);
+  QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < send_guard && send_guard < pfx && pfx < count);
   // sensorwd, then music (#2184): after the decisions, as the plugin installed them after the modules that move before them.
   QCHECK(pfx < pfxtev && pfxtev < sensorwd && sensorwd < music && music < count);
   if (music < count) {
@@ -432,8 +432,8 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
     QCHECK(mu.early == nullptr && mu.normal != nullptr);
   }
   if (pfx < count) {
-    const combat::Module& sg = table[sendguard];
-    QCHECK(sg.switchKey != nullptr && std::strcmp(sg.switchKey, "combat.sendguard") == 0 && sg.switchMember == &nevr_quest::CombatConfig::sendguard);
+    const combat::Module& sg = table[send_guard];
+    QCHECK(sg.switchKey != nullptr && std::strcmp(sg.switchKey, "combat.send_guard") == 0 && sg.switchMember == &nevr_quest::CombatConfig::send_guard);
     QCHECK(sg.early == nullptr && sg.normal != nullptr && sg.end != nullptr);
     const combat::Module& b = table[bvhRow];
     QCHECK(b.switchKey != nullptr && std::strcmp(b.switchKey, "combat.bvh") == 0 && b.switchMember == &nevr_quest::CombatConfig::bvh);
@@ -498,7 +498,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
 
 // The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 33 modules have a normal one (the script redirect, the tick,
 // the combat level answer, the refresh-rate rule, the four table steps, impactsnd, decals, gunconnect, aibots, weapon_arm, the gates,
-// bvh, wallfire, sendguard, pfx, pfxtev, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
+// bvh, wallfire, send_guard, pfx, pfxtev, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
 // hook refuse with their fixed token and each line names them; the rule and the two decisions install.
 void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTableStepsNormal() {
   nevr_quest::combat::heaps::ResetForTest();
@@ -516,9 +516,9 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
   QCHECK(early.ran && early.modules == 4 && early.installed == 1 && early.failed == 3 && early.off == 0);  // season refuses too: no libr15
   // The normal step runs the tick (combat_tick.h) first, the refresh-rate rule after it (#2172), the four resource table steps in the plugin's order
   // (#2177) with the impact sounds (#2183) after the first and the level decals after the last, the headset gates (#2180), the static BVH and the wall-fire check (#2182: the BVH is refused for want of a
-  // libr15, and the wall-fire check for want of the BVH), sendguard (#2179), the pfx gate and the event-effect decision, which hook nothing (#2188),
+  // libr15, and the wall-fire check for want of the BVH), send_guard (#2179), the pfx gate and the event-effect decision, which hook nothing (#2188),
   // then gunconnect, aibots and weapon_arm (#2185), levelname with the booster pool (#2181) and, last, the scanner-sphere watchdog and the combat music (#2184), on by default. On the host no libr15 is loaded, so the tick, the table
-  // steps, the impact sounds, gunconnect, aibots, weapon_arm, the gates, the BVH, the wall-fire check, sendguard,
+  // steps, the impact sounds, gunconnect, aibots, weapon_arm, the gates, the BVH, the wall-fire check, send_guard,
   // levelname, the watchdog and the music are refused and named (the booster pool refuses without levelname); the rule
   // installs (it registers its callback for a tick that may come later), and so do the two decisions; the level decals, on by default, find no
   // decals.bin and are off: counted apart, neither installed nor failed.
@@ -534,7 +534,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
            std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impactsnd=module_not_loaded tablestep=module_not_loaded "
                "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
-               "wallfire=bvh_not_installed sendguard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
+               "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
                "peerclamp=scope_not_live pfx=installed pfxtev=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
     // one record per module with a step, early first: 4 early (heaps, memsys, the texel-buffer guard, season) and 33 normal
     const std::vector<Line> records = Lines("combat_install_module");
@@ -566,7 +566,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
 
 // The shipped rows switched off by the configuration the constructor's step handed over: each answers off, and the phase line counts it
 // apart (neither installed nor failed), at Info, with the message saying so. heaps off and memsys on: heaps is off, memsys (no libr15 here)
-// fails; sendguard off in the normal phase: the tick, the table steps, the impact sounds, the gates, the BVH, the wall-fire check, the watchdog
+// fails; send_guard off in the normal phase: the tick, the table steps, the impact sounds, the gates, the BVH, the wall-fire check, the watchdog
 // and the music still fail (no libr15), the level decals are off for want of a decals.bin, and the rule, pfx and pfxtev install.
 void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   nevr_quest::combat::heaps::ResetForTest();
@@ -574,7 +574,7 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig cfg;
   cfg.heaps = {false, nevr_quest::Source::kFile};
-  cfg.sendguard = {false, nevr_quest::Source::kFile};
+  cfg.send_guard = {false, nevr_quest::Source::kFile};
   combat::SetConfig(cfg);
   const combat::Outcome early = combat::InstallEarly();
   const combat::Outcome normal = combat::InstallNormal();
@@ -586,7 +586,7 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
     QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"" && Has(lines[0].text, "\"off\":1"));
     QCHECK(Has(lines[0].text, "1 of 4 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick
-    QCHECK(Has(ResultsOf(lines[1]), "sendguard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live pfx=installed pfxtev=installed"));
+    QCHECK(Has(ResultsOf(lines[1]), "send_guard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live pfx=installed pfxtev=installed"));
     QCHECK(Has(lines[1].text, "\"off\":4"));
     QCHECK(Has(lines[1].text, "3 of 33 combat modules installed in this phase; 4 off by their config key or with nothing to act on; the others keep"));
   }
@@ -605,7 +605,7 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
   const std::vector<Line> offLines = Lines("combat_install");
   QCHECK(offLines.size() == 1U);
   if (offLines.size() == 1U) {
-    QCHECK(Has(ResultsOf(offLines[0]), "bvh=off_config wallfire=off_config sendguard=module_not_loaded"));
+    QCHECK(Has(ResultsOf(offLines[0]), "bvh=off_config wallfire=off_config send_guard=module_not_loaded"));
     QCHECK(Has(offLines[0].text, "\"off\":5") && Has(offLines[0].text, "3 of 33 combat modules installed in this phase; 5 off by their config key or with nothing to act on"));
   }
   combat::SetConfig(nevr_quest::CombatConfig{});
@@ -622,7 +622,7 @@ void TheRealStepsConsultTheGate() {
     QCHECK(lines.size() == 1U);
     QCHECK(lines.size() == 1U && Has(lines[0].text, "\"state\":\"skipped\""));
     QCHECK(Lines("combat_install_removed").empty());  // nothing ran, so the removed-modules record is not written either
-    QCHECK(Lines("combat_sendguard_install").empty() && Lines("combat_sendguard_stats").empty());  // no module of combat's ran or spoke
+    QCHECK(Lines("combat_send_guard_install").empty() && Lines("combat_send_guard_stats").empty());  // no module of combat's ran or spoke
     QCHECK(Lines("combat_bvh_install").empty() && Lines("combat_wallfire_install").empty());
     // the script redirect (#2189): a plain release or the arena APK asks the host for nothing, so every script loads under its own name
     QCHECK(Lines("combat_script_redirect_install").empty() && nevr_quest::script_redirect::ArmedCount() == 0);
@@ -637,7 +637,7 @@ void TheRealStepsConsultTheGate() {
     // the impact sounds and the level decals (#2183): neither installs, refuses or reads its table, so the arena APK keeps the game's own table and draws no decal
     QCHECK(Lines("combat_impactsnd_install").empty() && Lines("combat_impactsnd_refused").empty() && Lines("combat_decals_install").empty());
     combat::NoteProcessEnd();
-    QCHECK(Lines("combat_sendguard_stats").empty());
+    QCHECK(Lines("combat_send_guard_stats").empty());
     QCHECK(Lines("combat_dronekill_stats").empty());  // the arena build: no module installed, no stats record
     Done();
   }
@@ -685,7 +685,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   cfg.refreshRateLobby = {false, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
   cfg.force = {false, nevr_quest::Source::kFile};  // the file said false: not asked, but the source is the file's
-  cfg.sendguard = {false, nevr_quest::Source::kFile};
+  cfg.send_guard = {false, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
   const std::vector<Line> lines = Lines("combat_config");
   QCHECK(lines.size() == 3U);
@@ -708,7 +708,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
     QCHECK(Has(lines[0].text, "\"heaps\":1") && Has(lines[0].text, "\"heaps_source\":\"default\""));
     QCHECK(Has(lines[0].text, "\"memsys\":1") && Has(lines[0].text, "\"memsys_source\":\"default\""));
     // The four resource table steps (#2177) are records of their own (combat_config_switch), not keys of this full line.
-    QCHECK(!Has(lines[0].text, "meshstep") && !Has(lines[0].text, "tablestep") && !Has(lines[0].text, "sendguard") &&
+    QCHECK(!Has(lines[0].text, "meshstep") && !Has(lines[0].text, "tablestep") && !Has(lines[0].text, "send_guard") &&
            !Has(lines[0].text, "levelname"));  // levelname (#2181) too
   }
   g_lines.clear();
@@ -730,15 +730,15 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   tables.levelname = {false, nevr_quest::Source::kFile};
   tables.hudmeter = {false, nevr_quest::Source::kFile};  // the wrist HUD's and the shield colour's records (#2186) are generated from their rows too
   tables.shieldgammaGamma = {true, nevr_quest::Source::kFile};
-  tables.sendguard = {false, nevr_quest::Source::kFile};  // sendguard's record (#2179) is generated from its table row like the four
+  tables.send_guard = {false, nevr_quest::Source::kFile};  // send_guard's record (#2179) is generated from its table row like the four
   combat::LogConfig(tables);
   const std::vector<Line> records = Lines("combat_config_switch");
   // per call, in the table's order: the table steps with impactsnd and its write key after meshstep and decals with its two flip keys after
-  // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and sendguard's (#2182, #2179), the
+  // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and send_guard's (#2182, #2179), the
   // levelname's (#2181), the watchdog's and the combat music's (#2184);
   // the texel-buffer guard's (#1650) first, its row being early, then the season package's (C1), the next early row
   const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impactsnd",     "impactsnd_write",
-                               "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "sendguard",
+                               "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "send_guard",
                                "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
   constexpr std::size_t kSwitches = sizeof(order) / sizeof(order[0]);
@@ -754,7 +754,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
         name == "dronekill_hold" || name == "texture_quest2_step_down")
       return kOffDefault;  // the flips, droneguard's second stage, the sound-symbol guard and the drone explosion's hold are off by default
     if (name == "shieldgamma_gamma") return call == 1 ? kOnConfig : kOffDefault;  // the shield gamma is a test switch: off by default
-    if (call == 1 && (name == "sendguard" || name == "hudmeter" || name == "levelname")) return kOffConfig;
+    if (call == 1 && (name == "send_guard" || name == "hudmeter" || name == "levelname")) return kOffConfig;
     return kOnDefault;
   };
   if (records.size() == 2 * kPerCall) {
@@ -1406,7 +1406,7 @@ void TheBvhRowsReadTheirKeysFromTheResolvedSection() {
   Done();
 }
 
-// The crash and timing guards' rows (#2178): the plugin's order after sendguard and before the pfx decisions, a normal-phase step and an end-of-process step
+// The crash and timing guards' rows (#2178): the plugin's order after send_guard and before the pfx decisions, a normal-phase step and an end-of-process step
 // each (droneguard_stage1 has neither: it is a switch of droneguard's, a row so the switch is one generated `combat_config_switch` record), no early step.
 void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
   std::size_t count = 0;
@@ -1419,7 +1419,7 @@ void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
   };
   const char* const names[] = {"fxtrail", "voipdrop", "custctx", "droneguard_stage1", "peerclamp"};
   const std::size_t first = at("fxtrail");
-  QCHECK(first < count && at("sendguard") + 1 == first && first + 5 == at("pfx") && at("scope") < first);
+  QCHECK(first < count && at("send_guard") + 1 == first && first + 5 == at("pfx") && at("scope") < first);
   for (std::size_t i = 0; i < 5 && first + i < count; ++i) QCHECK(std::strcmp(table[first + i].name, names[i]) == 0);
   for (const char* name : {"fxtrail", "voipdrop", "custctx", "peerclamp"}) {
     const combat::Module& m = table[at(name)];

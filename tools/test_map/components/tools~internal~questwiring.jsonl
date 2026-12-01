@@ -21,7 +21,7 @@
 {"file":"tools/internal/questwiring/refresh_rate_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/removed_cat_modules_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/script_redirect_suffix_test.go","tests":["go:internal/questwiring"]}
-{"file":"tools/internal/questwiring/sendguard_wiring_test.go","tests":["go:internal/questwiring"]}
+{"file":"tools/internal/questwiring/send_guard_wiring_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/table_step_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/whole_game_test.go","tests":["go:internal/questwiring"]}
 {"file":"tools/internal/questwiring/wrist_hud_test.go","tests":["go:internal/questwiring"]}

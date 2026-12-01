@@ -1,4 +1,4 @@
-#include "quest/combat/sendguard.h"
+#include "quest/combat/send_guard.h"
 
 #include <unistd.h>
 
@@ -11,7 +11,7 @@
 #include "quest/sentinel/hook_log.h"
 #include "quest/sentinel/sentinel_log.h"
 
-namespace nevr_quest::combat::sendguard {
+namespace nevr_quest::combat::send_guard {
 
 namespace {
 
@@ -52,7 +52,7 @@ bool NamedLevelAbsent(const void* context, const std::uint64_t* data) noexcept {
 
 // The counts so far. Debug while the process runs, Info once at its end.
 void LogStats(bool final) noexcept {
-  sentinel::LogFields(final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, "combat_sendguard_stats",
+  sentinel::LogFields(final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, "combat_send_guard_stats",
                       {{"passed", g_passed.load(std::memory_order_relaxed)},
                        {"dropped", g_dropped.load(std::memory_order_relaxed)},
                        {"final", final ? 1 : 0},
@@ -70,7 +70,7 @@ void LogDrop(const std::uint64_t* data) noexcept {
   char level[19];
   char event[19];
   char actor[19];
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sendguard_dropped",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_send_guard_dropped",
                       {{"n", n},
                        {"level_key", sentinel::HexString(level, data[0])},
                        {"event_key", sentinel::HexString(event, data[1])},
@@ -104,10 +104,10 @@ const char* FirstPinMismatch(const unsigned char* base) noexcept {
 
 ModuleResult Refused(const char* why, const char* pin) noexcept {
   if (pin != nullptr) {
-    sentinel::LogFields(sentinel::LogLevel::kError, "combat_sendguard_install",
+    sentinel::LogFields(sentinel::LogLevel::kError, "combat_send_guard_install",
                         {{"result", "refused"}, {"why", why}, {"pin", pin}, {"consequence", kRefusedConsequence}});
   } else {
-    sentinel::LogFields(sentinel::LogLevel::kError, "combat_sendguard_install",
+    sentinel::LogFields(sentinel::LogLevel::kError, "combat_send_guard_install",
                         {{"result", "refused"}, {"why", why}, {"consequence", kRefusedConsequence}});
   }
   return {false, why};
@@ -117,7 +117,7 @@ ModuleResult Refused(const char* why, const char* pin) noexcept {
 bool LegacySwitchPresent(const char* dir) noexcept {
   if (dir == nullptr) return false;
   char path[320];
-  const int wrote = std::snprintf(path, sizeof(path), "%s/sendguard.off", dir);
+  const int wrote = std::snprintf(path, sizeof(path), "%s/send_guard.off", dir);
   return wrote >= 0 && static_cast<std::size_t>(wrote) < sizeof(path) && access(path, F_OK) == 0;
 }
 
@@ -126,16 +126,16 @@ bool LegacySwitchPresent(const char* dir) noexcept {
 ModuleResult InstallAt(sentinel::ImageLookup lookup, bool enabled, const char* legacySwitchDir) noexcept {
   // The old plugin's switch file changes nothing now; one that is there is told so.
   if (LegacySwitchPresent(legacySwitchDir)) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_sendguard_legacy_switch",
-                        {{"key", "combat.sendguard"},
-                         {"file", "sendguard.off"},
-                         {"consequence", "the file is no longer read; set combat.sendguard: false in config.yaml to turn the module off"}});
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_send_guard_legacy_switch",
+                        {{"key", "combat.send_guard"},
+                         {"file", "send_guard.off"},
+                         {"consequence", "the file is no longer read; set combat.send_guard: false in config.yaml to turn the module off"}});
   }
   if (!enabled) {
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sendguard_install",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_send_guard_install",
                         {{"result", "off"},
                          {"reason", "off_config"},
-                         {"consequence", "combat.sendguard is false: a send to a game space that is not loaded reaches the stock function"}});
+                         {"consequence", "combat.send_guard is false: a send to a game space that is not loaded reaches the stock function"}});
     return {false, "off_config", true};
   }
   sentinel::ElfImage image;
@@ -149,7 +149,7 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, bool enabled, const char* l
   GameSpaceMtSig* const stand = g_testLookup.load(std::memory_order_acquire);
   g_lookup.store(stand != nullptr ? reinterpret_cast<std::uintptr_t>(stand) : image.base + kGameSpaceMtStubVaddr,
                  std::memory_order_release);
-  sentinel::GotTarget target = EnterTarget().Owned("combat/sendguard");
+  sentinel::GotTarget target = EnterTarget().Owned("combat/send_guard");
   // The slot must still hold Enter itself: a word something else already replaced is refused, not chained over.
   target.expectedOriginal = reinterpret_cast<const void*>(image.base + kEnterVaddr);
   EnterThunk::Arm(kEnterHook);
@@ -157,7 +157,7 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, bool enabled, const char* l
   const bool installed = status == sentinel::GotStatus::kOk;
   // A refused slot keeps the game's call as it is; the handler goes off with it.
   if (!installed && !g_hook.installed()) EnterThunk::Disarm();
-  sentinel::LogFields(installed ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kError, "combat_sendguard_install",
+  sentinel::LogFields(installed ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kError, "combat_send_guard_install",
                       {{"result", installed ? "installed" : "refused"},
                        {"hook", sentinel::GotStatusName(status)},
                        {"consequence", installed ? kConsequence : kRefusedConsequence}});
@@ -188,4 +188,4 @@ void ResetForTest() noexcept {
   g_passed.store(0);
 }
 
-}  // namespace nevr_quest::combat::sendguard
+}  // namespace nevr_quest::combat::send_guard

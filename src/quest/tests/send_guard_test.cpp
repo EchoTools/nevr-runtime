@@ -1,4 +1,4 @@
-// Host test of sendguard on Quest (#2179, #1603): the real wrapper (src/quest/combat/sendguard.cpp), built without exceptions as the sentinel
+// Host test of send_guard on Quest (#2179, #1603): the real wrapper (src/quest/combat/send_guard.cpp), built without exceptions as the sentinel
 // builds it, installed by the real GotHook into the data word of a libr15 image built in memory, and called the way the game calls it:
 // through the word. The game side is a model: CSendEventNode::Enter (what the stock function does with a send that reaches it), the
 // GameSpaceMT lookup (loaded, or not), and the node's execution context laid out where the game's code reads it (the offsets are
@@ -28,7 +28,7 @@
 
 #include "quest/combat/combat_install.h"
 #include "quest/combat/combat_active.h"
-#include "quest/combat/sendguard.h"
+#include "quest/combat/send_guard.h"
 #include "quest/tests/test_check.h"
 
 // The sentinel's files folder, which the module's production path reads through sentinel::FilesDir(): the test names a folder of its own.
@@ -39,7 +39,7 @@ const char* FilesDir() { return g_filesDir.c_str(); }
 
 namespace {
 
-namespace sg = nevr_quest::combat::sendguard;
+namespace sg = nevr_quest::combat::send_guard;
 namespace combat = nevr_quest::combat;
 namespace pinned = sentinel::pinned;
 
@@ -345,10 +345,10 @@ void AnInstallPutsTheThunkInTheOneWordAndChangesNothingElse() {
   std::memcpy(before.data() + kSlot, after.data() + kSlot, 8);  // the one word that changes
   QCHECK(before == after);
   QCHECK(std::memcmp(g_image.mem + kUnwind, kUnwindBytes, sizeof(kUnwindBytes)) == 0);
-  QCHECK(OneLine("combat_sendguard_install") ==
-         "\"event\":\"combat_sendguard_install\",\"result\":\"installed\",\"hook\":\"ok\","
+  QCHECK(OneLine("combat_send_guard_install") ==
+         "\"event\":\"combat_send_guard_install\",\"result\":\"installed\",\"hook\":\"ok\","
          "\"consequence\":\"a script send to a game space that is not loaded is dropped, not faulted\"}");
-  QCHECK(LinesOf("combat_sendguard_install")[0].level == sentinel::LogLevel::kInfo);
+  QCHECK(LinesOf("combat_send_guard_install")[0].level == sentinel::LogLevel::kInfo);
   QCHECK(ProblemLines() == 0);  // the plugin's second slot was refused with a Warning on every launch
   Finish();
 }
@@ -364,11 +364,11 @@ void ASendToAnUnloadedGameSpaceIsDropped() {
   QCHECK(g_enterCalls == 0);
   QCHECK(g_lookupCalls == 1 && g_lookupSpace == kSpace && g_lookupLevel == 0x77);
   QCHECK(sg::CurrentStats().dropped == 1 && sg::CurrentStats().passed == 0);
-  QCHECK(OneLine("combat_sendguard_dropped") ==
-         "\"event\":\"combat_sendguard_dropped\",\"n\":1,\"level_key\":\"0x0000000000000077\",\"event_key\":\"0x0000000000000088\","
+  QCHECK(OneLine("combat_send_guard_dropped") ==
+         "\"event\":\"combat_send_guard_dropped\",\"n\":1,\"level_key\":\"0x0000000000000077\",\"event_key\":\"0x0000000000000088\","
          "\"actor_key\":\"0x0000000000000099\",\"consequence\":\"the send was dropped: the game space the node names is not loaded "
          "(the stock function would fault, or report a missing actor, which is now not reported)\"}");
-  QCHECK(LinesOf("combat_sendguard_dropped")[0].level == sentinel::LogLevel::kInfo);
+  QCHECK(LinesOf("combat_send_guard_dropped")[0].level == sentinel::LogLevel::kInfo);
   Finish();
 }
 
@@ -382,7 +382,7 @@ void ASendToALoadedGameSpaceReachesTheStockFunction() {
   QCHECK(g_enterCalls == 1 && g_enterContext == g_ctx && g_enterData == data);
   QCHECK(g_lookupCalls == 1 && g_lookupSpace == kSpace && g_lookupLevel == 0x77);
   QCHECK(sg::CurrentStats().dropped == 0 && sg::CurrentStats().passed == 1);
-  QCHECK(LinesOf("combat_sendguard_dropped").empty());
+  QCHECK(LinesOf("combat_send_guard_dropped").empty());
   Finish();
 }
 
@@ -431,8 +431,8 @@ void OnlyTheFirstDropsAreWrittenAndEveryOneIsCounted() {
   for (int i = 0; i < 12; ++i) CallThroughSlot(g_ctx, data);
   QCHECK(g_enterCalls == 0);
   QCHECK(sg::CurrentStats().dropped == 12);
-  QCHECK(LinesOf("combat_sendguard_dropped").size() == sg::kDropLines);
-  QCHECK(Has(LinesOf("combat_sendguard_dropped").back().text, "\"n\":8,"));
+  QCHECK(LinesOf("combat_send_guard_dropped").size() == sg::kDropLines);
+  QCHECK(Has(LinesOf("combat_send_guard_dropped").back().text, "\"n\":8,"));
   Finish();
 }
 
@@ -442,7 +442,7 @@ void AWordThatDiffersRefusesTheModuleAndSwapsNothing() {
     const combat::ModuleResult r = InstallFresh(ImageOptions{nullptr, true, static_cast<int>(i), nullptr});
     QCHECK(!r.installed && std::strcmp(r.status, "pin_mismatch") == 0);
     QCHECK(*SlotPtr() == StockWord());
-    const std::vector<Line> lines = LinesOf("combat_sendguard_install");
+    const std::vector<Line> lines = LinesOf("combat_send_guard_install");
     QCHECK(lines.size() == 1 && lines[0].level == sentinel::LogLevel::kError);
     QCHECK(lines.size() == 1 && Has(lines[0].text, "\"result\":\"refused\",\"why\":\"pin_mismatch\",\"pin\":\"Enter: ") == (i < 9));
     QCHECK(lines.size() == 1 && Has(lines[0].text, "\"consequence\":\"a script send to a game space that is not loaded still faults the game\""));
@@ -450,7 +450,7 @@ void AWordThatDiffersRefusesTheModuleAndSwapsNothing() {
   }
   // The stub's rows name the stub.
   InstallFresh(ImageOptions{nullptr, true, 12, nullptr});
-  QCHECK(Has(OneLine("combat_sendguard_install"), "\"pin\":\"GameSpaceMT stub\""));
+  QCHECK(Has(OneLine("combat_send_guard_install"), "\"pin\":\"GameSpaceMT stub\""));
   Finish();
 }
 
@@ -460,8 +460,8 @@ void AWordThatIsNotEnterIsRefused() {
   const combat::ModuleResult r = InstallFresh(ImageOptions{nullptr, true, -1, reinterpret_cast<const void*>(&ModelEnter)});
   QCHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0);
   QCHECK(*SlotPtr() == reinterpret_cast<void*>(&ModelEnter));
-  QCHECK(Has(OneLine("combat_sendguard_install"), "\"result\":\"refused\",\"hook\":\"original_mismatch\""));
-  QCHECK(LinesOf("combat_sendguard_install")[0].level == sentinel::LogLevel::kError);
+  QCHECK(Has(OneLine("combat_send_guard_install"), "\"result\":\"refused\",\"hook\":\"original_mismatch\""));
+  QCHECK(LinesOf("combat_send_guard_install")[0].level == sentinel::LogLevel::kError);
   // The refused slot leaves the handler off: the thunk, called by itself, goes straight to the original and does not guard.
   const std::uint64_t data[3] = {0x77, 1, 2};
   g_lookupAnswer = nullptr;
@@ -477,21 +477,21 @@ void TheOtherRefusalsSayWhy() {
     BuildImage(ImageOptions{});
     const combat::ModuleResult r = sg::InstallAt(&NoLibr15, true, nullptr);
     QCHECK(!r.installed && std::strcmp(r.status, "module_not_loaded") == 0);
-    QCHECK(Has(OneLine("combat_sendguard_install"), "\"result\":\"refused\",\"why\":\"module_not_loaded\",\"consequence\""));
+    QCHECK(Has(OneLine("combat_send_guard_install"), "\"result\":\"refused\",\"why\":\"module_not_loaded\",\"consequence\""));
     QCHECK(*SlotPtr() == StockWord());
     Finish();
   }
   {
     const combat::ModuleResult r = InstallFresh(ImageOptions{nullptr, false, -1, nullptr});
     QCHECK(!r.installed && std::strcmp(r.status, "no_build_id") == 0);
-    QCHECK(Has(OneLine("combat_sendguard_install"), "\"why\":\"no_build_id\""));
+    QCHECK(Has(OneLine("combat_send_guard_install"), "\"why\":\"no_build_id\""));
     QCHECK(*SlotPtr() == StockWord());
     Finish();
   }
   {
     const combat::ModuleResult r = InstallFresh(ImageOptions{"0000000000000000000000000000000000000000", true, -1, nullptr});
     QCHECK(!r.installed && std::strcmp(r.status, "build_id_mismatch") == 0);
-    QCHECK(Has(OneLine("combat_sendguard_install"), "\"why\":\"build_id_mismatch\""));
+    QCHECK(Has(OneLine("combat_send_guard_install"), "\"why\":\"build_id_mismatch\""));
     QCHECK(*SlotPtr() == StockWord());
     Finish();
   }
@@ -503,16 +503,16 @@ void TheOtherRefusalsSayWhy() {
   }
 }
 
-// combat.sendguard false: the module is off, says so at Info with the reason, reports nothing wrong, and touches nothing. The Info line
-// and the status are what the sendguard row of the combat_install line shows.
+// combat.send_guard false: the module is off, says so at Info with the reason, reports nothing wrong, and touches nothing. The Info line
+// and the status are what the send_guard row of the combat_install line shows.
 void TheSwitchTurnsTheModuleOff() {
   const combat::ModuleResult r = InstallFresh(ImageOptions{}, /*enabled=*/false);
   QCHECK(!r.installed && r.off && std::strcmp(r.status, "off_config") == 0);  // off is its own answer: not installed, not failed
   QCHECK(*SlotPtr() == StockWord());
-  QCHECK(OneLine("combat_sendguard_install") ==
-         "\"event\":\"combat_sendguard_install\",\"result\":\"off\",\"reason\":\"off_config\","
-         "\"consequence\":\"combat.sendguard is false: a send to a game space that is not loaded reaches the stock function\"}");
-  QCHECK(LinesOf("combat_sendguard_install")[0].level == sentinel::LogLevel::kInfo);
+  QCHECK(OneLine("combat_send_guard_install") ==
+         "\"event\":\"combat_send_guard_install\",\"result\":\"off\",\"reason\":\"off_config\","
+         "\"consequence\":\"combat.send_guard is false: a send to a game space that is not loaded reaches the stock function\"}");
+  QCHECK(LinesOf("combat_send_guard_install")[0].level == sentinel::LogLevel::kInfo);
   QCHECK(ProblemLines() == 0);
   Finish();
 }
@@ -520,12 +520,12 @@ void TheSwitchTurnsTheModuleOff() {
 // The plugin's switch file is not read: with it present the module installs, and one Warning names the key; with the module off by
 // its key, the file changes nothing and the Warning is still written.
 void TheOldSwitchFileChangesNothingAndIsToldSo() {
-  char tmpl[] = "/tmp/nevr-sendguard-XXXXXX";
+  char tmpl[] = "/tmp/nevr-send_guard-XXXXXX";
   QCHECK(mkdtemp(tmpl) != nullptr);
   const std::string dir = tmpl;
-  const std::string file = dir + "/sendguard.off";
+  const std::string file = dir + "/send_guard.off";
   QCHECK(InstallFresh(ImageOptions{}, true, dir.c_str()).installed);
-  QCHECK(LinesOf("combat_sendguard_legacy_switch").empty());  // no file, no line
+  QCHECK(LinesOf("combat_send_guard_legacy_switch").empty());  // no file, no line
   Finish();
   FILE* f = std::fopen(file.c_str(), "w");
   QCHECK(f != nullptr);
@@ -533,13 +533,13 @@ void TheOldSwitchFileChangesNothingAndIsToldSo() {
   const combat::ModuleResult r = InstallFresh(ImageOptions{}, true, dir.c_str());
   QCHECK(r.installed && std::strcmp(r.status, "installed") == 0);
   QCHECK(*SlotPtr() == sg::EnterThunk::EntryAddress());  // the file did not turn the module off
-  QCHECK(OneLine("combat_sendguard_legacy_switch") ==
-         "\"event\":\"combat_sendguard_legacy_switch\",\"key\":\"combat.sendguard\",\"file\":\"sendguard.off\","
-         "\"consequence\":\"the file is no longer read; set combat.sendguard: false in config.yaml to turn the module off\"}");
-  QCHECK(LinesOf("combat_sendguard_legacy_switch")[0].level == sentinel::LogLevel::kWarn);
+  QCHECK(OneLine("combat_send_guard_legacy_switch") ==
+         "\"event\":\"combat_send_guard_legacy_switch\",\"key\":\"combat.send_guard\",\"file\":\"send_guard.off\","
+         "\"consequence\":\"the file is no longer read; set combat.send_guard: false in config.yaml to turn the module off\"}");
+  QCHECK(LinesOf("combat_send_guard_legacy_switch")[0].level == sentinel::LogLevel::kWarn);
   Finish();
   const combat::ModuleResult off = InstallFresh(ImageOptions{}, false, dir.c_str());
-  QCHECK(off.off && std::strcmp(off.status, "off_config") == 0 && LinesOf("combat_sendguard_legacy_switch").size() == 1);
+  QCHECK(off.off && std::strcmp(off.status, "off_config") == 0 && LinesOf("combat_send_guard_legacy_switch").size() == 1);
   Finish();
   unlink(file.c_str());
   rmdir(dir.c_str());
@@ -564,24 +564,24 @@ void TheCountsAreWrittenSoAHeadsetRunGivesTheRate() {
   g_lines.clear();
   const std::uint64_t pass[3] = {kNoLevel, 1, 2};
   for (unsigned i = 0; i < sg::kStatsEvery - 1; ++i) CallThroughSlot(g_ctx, pass);
-  QCHECK(LinesOf("combat_sendguard_stats").empty());
+  QCHECK(LinesOf("combat_send_guard_stats").empty());
   CallThroughSlot(g_ctx, pass);
-  QCHECK(OneLine("combat_sendguard_stats") ==
-         "\"event\":\"combat_sendguard_stats\",\"passed\":16384,\"dropped\":0,\"final\":0,\"consequence\":\"passed is the sends that reached "
+  QCHECK(OneLine("combat_send_guard_stats") ==
+         "\"event\":\"combat_send_guard_stats\",\"passed\":16384,\"dropped\":0,\"final\":0,\"consequence\":\"passed is the sends that reached "
          "the game's own function, dropped the sends to a game space that is not loaded; their sum over the run's time is the call rate of "
          "CSendEventNode::Enter\"}");
-  QCHECK(LinesOf("combat_sendguard_stats")[0].level == sentinel::LogLevel::kDebug);
+  QCHECK(LinesOf("combat_send_guard_stats")[0].level == sentinel::LogLevel::kDebug);
   g_lines.clear();
   const std::uint64_t drop[3] = {0x77, 1, 2};
   for (unsigned i = 0; i < sg::kStatsDropEvery; ++i) CallThroughSlot(g_ctx, drop);
-  QCHECK(LinesOf("combat_sendguard_dropped").size() == sg::kDropLines);  // the ninth and later drops write no dropped line ...
-  QCHECK(LinesOf("combat_sendguard_stats").size() == 1);                // ... the 1024th leaves the count
-  QCHECK(Has(LinesOf("combat_sendguard_stats")[0].text, "\"passed\":16384,\"dropped\":1024,\"final\":0"));
+  QCHECK(LinesOf("combat_send_guard_dropped").size() == sg::kDropLines);  // the ninth and later drops write no dropped line ...
+  QCHECK(LinesOf("combat_send_guard_stats").size() == 1);                // ... the 1024th leaves the count
+  QCHECK(Has(LinesOf("combat_send_guard_stats")[0].text, "\"passed\":16384,\"dropped\":1024,\"final\":0"));
   g_lines.clear();
   sg::NoteEnd();
-  QCHECK(LinesOf("combat_sendguard_stats").size() == 1);
-  QCHECK(Has(LinesOf("combat_sendguard_stats")[0].text, "\"passed\":16384,\"dropped\":1024,\"final\":1"));
-  QCHECK(LinesOf("combat_sendguard_stats")[0].level == sentinel::LogLevel::kInfo);
+  QCHECK(LinesOf("combat_send_guard_stats").size() == 1);
+  QCHECK(Has(LinesOf("combat_send_guard_stats")[0].text, "\"passed\":16384,\"dropped\":1024,\"final\":1"));
+  QCHECK(LinesOf("combat_send_guard_stats")[0].level == sentinel::LogLevel::kInfo);
   Finish();
   // Not installed (a refused slot, or off): nothing at the end.
   InstallFresh(ImageOptions{nullptr, true, 0, nullptr});
@@ -608,12 +608,12 @@ void TheShippedProcessEndWritesTheFinalLineOnce() {
   combat::Resolve(/*devBuild=*/false, /*forceAsked=*/false);
   g_lines.clear();
   combat::NoteProcessEnd();
-  QCHECK(LinesOf("combat_sendguard_stats").empty());  // the normal step has not run
+  QCHECK(LinesOf("combat_send_guard_stats").empty());  // the normal step has not run
   combat::InstallNormal();                           // the host has no libr15: the row refuses, the hook installed above stays
   g_lines.clear();
   combat::NoteProcessEnd();
-  QCHECK(LinesOf("combat_sendguard_stats").size() == 1);
-  QCHECK(Has(LinesOf("combat_sendguard_stats")[0].text, "\"passed\":1,\"dropped\":0,\"final\":1"));
+  QCHECK(LinesOf("combat_send_guard_stats").size() == 1);
+  QCHECK(Has(LinesOf("combat_send_guard_stats")[0].text, "\"passed\":1,\"dropped\":0,\"final\":1"));
   combat::ResetForTest();
   combat::ResetInstallForTest();
   combat::SetVariant(nevr_quest::build_variant::Variant::kNone);
@@ -621,7 +621,7 @@ void TheShippedProcessEndWritesTheFinalLineOnce() {
   combat::InstallNormal();
   g_lines.clear();
   combat::NoteProcessEnd();
-  QCHECK(LinesOf("combat_sendguard_stats").empty());  // a plain release
+  QCHECK(LinesOf("combat_send_guard_stats").empty());  // a plain release
   combat::ResetForTest();
   combat::ResetInstallForTest();
   Finish();
@@ -630,7 +630,7 @@ void TheShippedProcessEndWritesTheFinalLineOnce() {
 // The table's row finds the old switch file in the data directory below the sentinel's files folder; the directory's name is
 // pinned here as players' devices hold it (legacy_switch.h kDataSubdir).
 void TheProductionPathLooksWhereThePluginKeptItsSwitchFile() {
-  char tmpl[] = "/tmp/nevr-sendguard-files-XXXXXX";
+  char tmpl[] = "/tmp/nevr-send_guard-files-XXXXXX";
   QCHECK(mkdtemp(tmpl) != nullptr);
   g_filesDir = tmpl;
   const std::string sub = g_filesDir + "/q15t";
@@ -638,15 +638,15 @@ void TheProductionPathLooksWhereThePluginKeptItsSwitchFile() {
   Reset();
   combat::ResetInstallForTest();
   combat::ModuleResult r = sg::Install(true);
-  QCHECK(!r.installed && LinesOf("combat_sendguard_legacy_switch").empty());  // no file: no Warning
-  const std::string file = sub + "/sendguard.off";
+  QCHECK(!r.installed && LinesOf("combat_send_guard_legacy_switch").empty());  // no file: no Warning
+  const std::string file = sub + "/send_guard.off";
   FILE* f = std::fopen(file.c_str(), "w");
   QCHECK(f != nullptr);
   if (f != nullptr) std::fclose(f);
   g_lines.clear();
   r = sg::Install(true);
-  QCHECK(LinesOf("combat_sendguard_legacy_switch").size() == 1);
-  QCHECK(LinesOf("combat_sendguard_legacy_switch")[0].level == sentinel::LogLevel::kWarn);
+  QCHECK(LinesOf("combat_send_guard_legacy_switch").size() == 1);
+  QCHECK(LinesOf("combat_send_guard_legacy_switch")[0].level == sentinel::LogLevel::kWarn);
   unlink(file.c_str());
   rmdir(sub.c_str());
   rmdir(g_filesDir.c_str());
@@ -675,9 +675,9 @@ int main() {
   TheProductionPathLooksWhereThePluginKeptItsSwitchFile();
   TheShippedProcessEndWritesTheFinalLineOnce();
   if (quest_test::Failures() != 0) {
-    std::fprintf(stderr, "sendguard_test: %d check(s) failed\n", quest_test::Failures());
+    std::fprintf(stderr, "send_guard_test: %d check(s) failed\n", quest_test::Failures());
     return 1;
   }
-  std::puts("sendguard_test: all checks passed");
+  std::puts("send_guard_test: all checks passed");
   return 0;
 }

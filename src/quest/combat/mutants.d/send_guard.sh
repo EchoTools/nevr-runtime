@@ -1,8 +1,8 @@
-# sendguard: each rule of src/quest/combat/sendguard.cpp and sendguard_targets.h removed or bent once; src/quest/tests/sendguard_test.cpp
+# send_guard: each rule of src/quest/combat/send_guard.cpp and send_guard_targets.h removed or bent once; src/quest/tests/send_guard_test.cpp
 # must fail on every one. Sourced by ../mutants.sh, which defines `runm <name> <file> <sed>`.
-S=src/quest/combat/sendguard.cpp
-T=src/quest/combat/sendguard_targets.h
-H=src/quest/combat/sendguard.h
+S=src/quest/combat/send_guard.cpp
+T=src/quest/combat/send_guard_targets.h
+H=src/quest/combat/send_guard.h
 # the decision: a named level the lookup does not find is dropped (the null-space drop), and only then
 runm sg_drop_inverted      $S "s/return lookup(space, data\[0\]) == nullptr;/return lookup(space, data[0]) != nullptr;/"
 runm sg_never_drops        $S "s/return lookup(space, data\[0\]) == nullptr;/return lookup(space, data[0]) == nullptr \&\& false;/"
@@ -32,7 +32,7 @@ runm sg_drop_no_cap        $S "s/  if (n > kDropLines) {/  if (false \&\& n > kD
 runm sg_drop_level_key     $S "s/sentinel::HexString(level, data\[0\])/sentinel::HexString(level, data[1])/"
 runm sg_drop_event_key     $S "s/sentinel::HexString(event, data\[1\])/sentinel::HexString(event, data[2])/"
 runm sg_drop_actor_key     $S "s/sentinel::HexString(actor, data\[2\])/sentinel::HexString(actor, data[0])/"
-runm sg_drop_level_info    $S "s/sentinel::LogFields(sentinel::LogLevel::kInfo, \"combat_sendguard_dropped\"/sentinel::LogFields(sentinel::LogLevel::kDebug, \"combat_sendguard_dropped\"/"
+runm sg_drop_level_info    $S "s/sentinel::LogFields(sentinel::LogLevel::kInfo, \"combat_send_guard_dropped\"/sentinel::LogFields(sentinel::LogLevel::kDebug, \"combat_send_guard_dropped\"/"
 # the install: the slot must hold Enter itself, the pins gate it, the build ID gates it
 runm sg_no_expected_word   $S "s/  target.expectedOriginal = reinterpret_cast<const void\*>(image.base + kEnterVaddr);/  (void)kEnterVaddr;/"
 runm sg_expected_wrong     $S "s/image.base + kEnterVaddr);/image.base + kEnterVaddr + 4);/"
@@ -45,7 +45,7 @@ runm sg_no_build_id_ok     $S "s/  if (!sentinel::ReadBuildId(image, id, sizeof(
 runm sg_refusal_quiet      $S "s/ModuleResult Refused(const char\* why, const char\* pin) noexcept {/ModuleResult Refused(const char* why, const char* pin) noexcept {\n  return {false, why};/"
 runm sg_refused_reports_ok $S "s/  return {installed, installed ? \"installed\" : sentinel::GotStatusName(status)};/  return {true, \"installed\"};/"
 runm sg_refused_installed  $S "s/  return {false, why};/  return {true, why};/"
-runm sg_install_level      $S "s/sentinel::LogFields(installed ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kError, \"combat_sendguard_install\",/sentinel::LogFields(sentinel::LogLevel::kInfo, \"combat_sendguard_install\",/"
+runm sg_install_level      $S "s/sentinel::LogFields(installed ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kError, \"combat_send_guard_install\",/sentinel::LogFields(sentinel::LogLevel::kInfo, \"combat_send_guard_install\",/"
 # the target: the symbol, the slot, the pins' words
 runm sg_slot_vaddr         $T "s/kEnterSlotVaddr = 0x36f7928ULL;/kEnterSlotVaddr = 0x36f7930ULL;/"
 runm sg_unwind_as_slot     $T "s/kEnterSlotVaddr = 0x36f7928ULL;/kEnterSlotVaddr = 0x356a6b0ULL;/"
@@ -62,13 +62,13 @@ runm sg_off_not_logged     $S "s/{\"result\", \"off\"},/{\"result\", \"on\"},/"
 runm sg_legacy_not_told    $S "s/  if (LegacySwitchPresent(legacySwitchDir)) {/  if (false \&\& LegacySwitchPresent(legacySwitchDir)) {/"
 runm sg_legacy_always      $S "s/ \&\& access(path, F_OK) == 0;/;/"
 runm sg_legacy_turns_off   $S "s/  if (!enabled) {/  if (!enabled || LegacySwitchPresent(legacySwitchDir)) {/"
-runm sg_legacy_quiet       $S "s/sentinel::LogLevel::kWarn, \"combat_sendguard_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_sendguard_legacy_switch\"/"
+runm sg_legacy_quiet       $S "s/sentinel::LogLevel::kWarn, \"combat_send_guard_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_send_guard_legacy_switch\"/"
 # the counts: a Debug line every kStatsEvery passes and kStatsDropEvery drops, one Info line at the end when the wrapper is installed
 runm sg_stats_pass_never   $S "s/  if ((n \& (kStatsEvery - 1)) == 0) LogStats(false);/  (void)n;/"
 runm sg_stats_pass_early   $S "s/  if ((n \& (kStatsEvery - 1)) == 0) LogStats(false);/  if ((n \& (kStatsEvery \/ 2 - 1)) == 0) LogStats(false);/"
 runm sg_stats_drop_never   $S "s/    if ((n \& (kStatsDropEvery - 1)) == 0) LogStats(false);  \/\/ the drops after the eighth leave a trace/    (void)n;/"
 runm sg_stats_final_flag   $S "s/{\"final\", final ? 1 : 0},/{\"final\", 0},/"
-runm sg_stats_level        $S "s/final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, \"combat_sendguard_stats\"/sentinel::LogLevel::kInfo, \"combat_sendguard_stats\"/"
+runm sg_stats_level        $S "s/final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, \"combat_send_guard_stats\"/sentinel::LogLevel::kInfo, \"combat_send_guard_stats\"/"
 runm sg_stats_passed_field $S "s/{{\"passed\", g_passed.load(std::memory_order_relaxed)},/{{\"passed\", g_dropped.load(std::memory_order_relaxed)},/"
 runm sg_end_always         $S "s/  if (g_hook.installed()) LogStats(true);/  LogStats(true);/"
 runm sg_end_never          $S "s/  if (g_hook.installed()) LogStats(true);/  (void)g_hook;/"
@@ -86,20 +86,20 @@ runm ci_off_no_message     $CI "s/    if (outcome.off != 0) std::snprintf/    if
 runm ci_end_before_step    $CI "s/ || StateOf(Phase::kNormal).load(std::memory_order_acquire) != kDone) return;  \/\/ nothing was installed/) return;/" quest-host-combat combat_install_test
 runm ci_end_when_inactive  $CI "s/  if (!Active() || StateOf(Phase::kNormal)/  if (StateOf(Phase::kNormal)/" quest-host-combat combat_install_test
 runm ci_end_not_called     $CI "s/    if (table\[i\].end != nullptr) table\[i\].end();/    (void)table;/" quest-host-combat combat_install_test
-runm ci_row_end_null       $CI "s/&nevr_quest::CombatConfig::sendguard, \&sendguard::NoteEnd}/\&nevr_quest::CombatConfig::sendguard, nullptr}/" quest-host-combat combat_install_test
-runm ci_row_early          $CI "s/Module{\"sendguard\", nullptr, \&SendguardNormal,/Module{\"sendguard\", \&SendguardNormal, nullptr,/" quest-host-combat combat_install_test
-runm ci_row_key_typo       $CI "s/\"combat.sendguard\", \&nevr_quest::CombatConfig::sendguard/\"combat.sendguards\", \&nevr_quest::CombatConfig::sendguard/" quest-host-combat combat_install_test
-runm ci_row_no_record      $CI "s/\"combat.sendguard\", \&nevr_quest::CombatConfig::sendguard, /nullptr, nullptr, /" quest-host-combat combat_install_test
+runm ci_row_end_null       $CI "s/&nevr_quest::CombatConfig::send_guard, \&send_guard::NoteEnd}/\&nevr_quest::CombatConfig::send_guard, nullptr}/" quest-host-combat combat_install_test
+runm ci_row_early          $CI "s/Module{\"send_guard\", nullptr, \&SendGuardNormal,/Module{\"send_guard\", \&SendGuardNormal, nullptr,/" quest-host-combat combat_install_test
+runm ci_row_key_typo       $CI "s/\"combat.send_guard\", \&nevr_quest::CombatConfig::send_guard/\"combat.send_guards\", \&nevr_quest::CombatConfig::send_guard/" quest-host-combat combat_install_test
+runm ci_row_no_record      $CI "s/\"combat.send_guard\", \&nevr_quest::CombatConfig::send_guard, /nullptr, nullptr, /" quest-host-combat combat_install_test
 QC=src/quest/sentinel/quest_config.cpp
 runm qc_default_off        $QC "s/const bool on = ReadBool(cfg, key, fallback, r);/const bool on = ReadBool(cfg, key, !fallback, r);/" quest-host-shared quest_config_test
-runm qc_key_typo           $QC "s/kCombatSendguardKey = \"combat.sendguard\";/kCombatSendguardKey = \"combat.sendguards\";/" quest-host-shared quest_config_test
-runm qc_not_assigned       $QC "s/  r.config.combat.sendguard = ReadCombatSwitch(cfg, kCombatSendguardKey, r);/  (void)ReadCombatSwitch(cfg, kCombatSendguardKey, r);/" quest-host-shared quest_config_test
+runm qc_key_typo           $QC "s/kCombatSendGuardKey = \"combat.send_guard\";/kCombatSendGuardKey = \"combat.send_guards\";/" quest-host-shared quest_config_test
+runm qc_not_assigned       $QC "s/  r.config.combat.send_guard = ReadCombatSwitch(cfg, kCombatSendGuardKey, r);/  (void)ReadCombatSwitch(cfg, kCombatSendGuardKey, r);/" quest-host-shared quest_config_test
 runm qc_source_absent      $QC "s/return {on, given ? Source::kFile : Source::kAbsent};/return {on, given ? Source::kAbsent : Source::kAbsent};/" quest-host-shared quest_config_test
 runm qc_no_kind_warn       $QC "s/  if (!cfg.GetString(key) \&\& cfg.Kind(key) != nevr::NodeKind::kAbsent) {/  if (false) {/" quest-host-shared quest_config_test
-runm nc_known_key          src/core/nevr_config.cpp "s/, \"sendguard\"\([,}]\)/\1/" quest-host-shared quest_config_test
-runm ci_row_ignores_switch  $CI "s/sendguard::Install(g_config.sendguard.on)/sendguard::Install(true)/" quest-host-combat combat_install_test
+runm nc_known_key          src/core/nevr_config.cpp "s/, \"send_guard\"\([,}]\)/\1/" quest-host-shared quest_config_test
+runm ci_row_ignores_switch  $CI "s/send_guard::Install(g_config.send_guard.on)/send_guard::Install(true)/" quest-host-combat combat_install_test
 runm ci_off_counts_heaps    src/quest/combat/heaps.cpp "s/    return {false, \"off\", true};/    return {false, \"off\", false};/" quest-host-combat combat_install_test
 runm ci_off_counts_memsys   src/quest/combat/memsys.cpp "s/    return {false, \"off\", true};/    return {false, \"off\", false};/" quest-host-combat heap_step_test
 # the process end over the shipped table: called, and called once
-runm ci_end_call_dropped   $CI "s/^void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); }/void NoteProcessEnd() noexcept {}/" quest-host-combat sendguard_test
-runm ci_end_call_twice     $CI "s/^void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); }/void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); RunEnd(kModules.data(), kModules.size()); }/" quest-host-combat sendguard_test
+runm ci_end_call_dropped   $CI "s/^void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); }/void NoteProcessEnd() noexcept {}/" quest-host-combat send_guard_test
+runm ci_end_call_twice     $CI "s/^void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); }/void NoteProcessEnd() noexcept { RunEnd(kModules.data(), kModules.size()); RunEnd(kModules.data(), kModules.size()); }/" quest-host-combat send_guard_test

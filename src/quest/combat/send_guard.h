@@ -1,6 +1,6 @@
 /* A script send to a game space that is not loaded is dropped, not faulted (#2179, #1603).
  *
- * What the game does (store libr15; addresses are the ELF vaddr, sendguard_targets.h; the disassembly lists each 0x100000 higher).
+ * What the game does (store libr15; addresses are the ELF vaddr, send_guard_targets.h; the disassembly lists each 0x100000 higher).
  * NRadEngine::CSendEventNode::Enter (0x2725a80, 476 bytes) is the script node that sends a component event to the game space it names
  * (CncaGameSpace::SendComponentEvent, 0x2725b90): the script-event path inside the game, not the network send path. As C++ (x0 the
  * node's execution context, x1 the node data):
@@ -29,19 +29,19 @@
  * game code with effects of its own.)
  *
  * The one slot. Enter is called through one JUMP_SLOT (0x36f7928). The address 0x356a6b0, which the combat plugin imported in #1591 also
- * swapped as a second "slot", is an unwind record inside `.eh_frame` and no pointer (sendguard_targets.h); nothing here installs on it.
+ * swapped as a second "slot", is an unwind record inside `.eh_frame` and no pointer (send_guard_targets.h); nothing here installs on it.
  *
  * Which APKs (docs/adr/0046 rule 5). It runs where combat::Active() is true (combat_active.h): the combat variants. Its switch
- * is `combat.sendguard` in config.yaml (default true). The `sendguard.off` file is no longer read; one found in the data
+ * is `combat.send_guard` in config.yaml (default true). The `send_guard.off` file is no longer read; one found in the data
  * directory (legacy_switch.h) is a Warning that names the key.
  *
- * Install. The build ID, then the code pins (sendguard_targets.h), then the JUMP_SLOT, checked against base + Enter's address (a word
+ * Install. The build ID, then the code pins (send_guard_targets.h), then the JUMP_SLOT, checked against base + Enter's address (a word
  * that holds anything else, such as a word another runtime replaced, is refused and logged by GotHook with its chain). A pin that
  * differs, or a refused slot, leaves the game's calls as they are. It registers in combat::InstallNormal()'s table, at the position the
  * plugin installed it: in the normal phase after the headset gates and the table steps, before the pfx and pfxtev decisions.
  *
  * Frequency (ADR 0038). Enter runs once per script send-event node executed, from the game's script update. Calls per frame were not
- * measured; the module counts them (passed and dropped) and writes the counts, so a headset run gives the rate (combat_sendguard_stats,
+ * measured; the module counts them (passed and dropped) and writes the counts, so a headset run gives the rate (combat_send_guard_stats,
  * below). The cost, counted from the arm64 code: every call pays two atomic increments (the thunk's call counter and `passed`) and two
  * indirect branches; a call that names a level also pays five dependent loads and one GameSpaceMT lookup. No time was measured.
  * It acts in every level on purpose: the fault it exists for happened in the lobby (a menu script's event to a combat sub-level a Quest
@@ -54,16 +54,16 @@
  * have no counterpart, and docs/audits/2026-11-05-q15t-origin-citations.md lists no origin token for it.
  *
  * Lines (sentinel log):
- *   install  {"event":"combat_sendguard_install","result":"installed|refused","hook":<GotStatus>,"consequence":".."}
- *            or {"event":"combat_sendguard_install","result":"refused","why":"module_not_loaded|no_build_id|build_id_mismatch|
+ *   install  {"event":"combat_send_guard_install","result":"installed|refused","hook":<GotStatus>,"consequence":".."}
+ *            or {"event":"combat_send_guard_install","result":"refused","why":"module_not_loaded|no_build_id|build_id_mismatch|
  *            pin_mismatch","pin":"<name>" (pin_mismatch only),"consequence":".."}, Error
- *            or {"event":"combat_sendguard_install","result":"off","reason":"off_config","consequence":".."}, Info
- *   dropped  {"event":"combat_sendguard_dropped","n":<count>,"level_key":"0x..","event_key":"0x..","actor_key":"0x..","consequence":".."}
+ *            or {"event":"combat_send_guard_install","result":"off","reason":"off_config","consequence":".."}, Info
+ *   dropped  {"event":"combat_send_guard_dropped","n":<count>,"level_key":"0x..","event_key":"0x..","actor_key":"0x..","consequence":".."}
  *            Info, the first kDropLines of the process; every drop is counted (CurrentStats).
- *   stats    {"event":"combat_sendguard_stats","passed":<n>,"dropped":<n>,"final":0|1,"consequence":".."}: Info once at the end of the process
+ *   stats    {"event":"combat_send_guard_stats","passed":<n>,"dropped":<n>,"final":0|1,"consequence":".."}: Info once at the end of the process
  *            (final 1, written by NoteEnd when the wrapper is installed), and Debug every kStatsEvery passes and every kStatsDropEvery drops
  *            (final 0), so a process that is killed still leaves the rate and the drops after the eighth leave a trace.
- *   legacy   {"event":"combat_sendguard_legacy_switch","key":"combat.sendguard","file":"sendguard.off","consequence":".."}, Warning,
+ *   legacy   {"event":"combat_send_guard_legacy_switch","key":"combat.send_guard","file":"send_guard.off","consequence":".."}, Warning,
  *            when the switch file is found; the file changes nothing.
  *
  * Built with -fno-exceptions, like every translation unit that includes callback_thunk.h.
@@ -74,22 +74,22 @@
 #include <cstdint>
 
 #include "quest/combat/combat_install.h"
-#include "quest/combat/sendguard_targets.h"
+#include "quest/combat/send_guard_targets.h"
 #include "quest/sentinel/got_hook.h"
 
-namespace nevr_quest::combat::sendguard {
+namespace nevr_quest::combat::send_guard {
 
 inline constexpr unsigned kDropLines = 8;        // `dropped` lines written per process, then counted only
 inline constexpr unsigned kStatsEvery = 16384;   // a Debug stats line every this many passes (a power of two)
 inline constexpr unsigned kStatsDropEvery = 1024;  // and every this many drops after the first kDropLines (a power of two)
 
-// Installs on the libr15 `lookup` finds. `enabled` is combat.sendguard; `legacySwitchDir` is where a `sendguard.off` of the old plugin
-// would sit (nullptr: not looked for). Logs one combat_sendguard_install line.
+// Installs on the libr15 `lookup` finds. `enabled` is combat.send_guard; `legacySwitchDir` is where a `send_guard.off` of the old plugin
+// would sit (nullptr: not looked for). Logs one combat_send_guard_install line.
 // installed true: the wrapper is in. A module that is off by its switch answers `off` (status "off_config"): nothing is wrong and nothing
 // was done, and the phase line counts it apart from the installed ones.
 ModuleResult InstallAt(sentinel::ImageLookup lookup, bool enabled, const char* legacySwitchDir) noexcept;
 
-// The table's row: InstallAt on the loaded libr15, with `enabled` the value of combat.sendguard (the registration table reads it from the
+// The table's row: InstallAt on the loaded libr15, with `enabled` the value of combat.send_guard (the registration table reads it from the
 // configuration the constructor's step handed to SetConfig).
 ModuleResult Install(bool enabled) noexcept;
 
@@ -99,7 +99,7 @@ struct Stats {
 };
 Stats CurrentStats() noexcept;
 
-// The table's end-of-process step: writes the final combat_sendguard_stats line when the wrapper is installed, nothing otherwise.
+// The table's end-of-process step: writes the final combat_send_guard_stats line when the wrapper is installed, nothing otherwise.
 void NoteEnd() noexcept;
 
 // ---- test support ------------------------------------------------------------------------------------------------------
@@ -110,4 +110,4 @@ void SetLookupForTest(GameSpaceMtSig* lookup) noexcept;
 // Forgets the hook, clears the thunk, the counters and the log budget.
 void ResetForTest() noexcept;
 
-}  // namespace nevr_quest::combat::sendguard
+}  // namespace nevr_quest::combat::send_guard
