@@ -236,7 +236,6 @@ void LogWarning(const char *fmt, ...) {
     va_end(args);
 }
 
-ULONGLONG InterruptTime() { return *(volatile ULONGLONG *)0x7ffe0008; }
 
 const char *Addr(const sockaddr_in &a, char *buf, size_t n) {
     char ip[32];
@@ -267,13 +266,6 @@ const char *TacMod(uint64_t s) {
 // the broadcaster (runtime/combat/item_use_relay.h), so a carried datagram reaches the client branch as ecr::ClientAct::kDropped.
 constexpr uint32_t kCarriesNoType = 0;   // bit k of "VPTO" (ec_rules.h kAllTypes): no bit set
 ecr::BasicState<SOCKET> g_ec(kCarriesNoType);
-
-bool FirstTime(uint32_t id) {
-    AcquireSRWLockExclusive(&g_lock);
-    const bool first = g_ec.FirstTime(id);
-    ReleaseSRWLockExclusive(&g_lock);
-    return first;
-}
 
 using sendto_fn = int(WSAAPI *)(SOCKET, const char *, int, int, const sockaddr *, int);
 using recvfrom_fn = int(WSAAPI *)(SOCKET, char *, int, int, sockaddr *, int *);
@@ -422,13 +414,6 @@ int Relay(const sockaddr_in &from, uint8_t type, uint32_t id) {
             ++n;
         }
     return n;
-}
-
-// PowerBoost.dll on the client with a MEDIGUN: its beam on / off, to the server and on to everyone.
-void __cdecl VeilNet_Medigun(uint32_t id) {
-    if (g_server) return;
-    FirstTime(id);
-    SendToServer('M', id);
 }
 
 float *g_capture_time = nullptr;                // RULES capture time in the mailbox (InstallCaptureTime)
@@ -782,12 +767,8 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
         NoticeNewSession();
         if (p.type == 'C' && !g_match_control) return;   // nEVR port: match control off (combat.match_control)
         if (p.type == 'H') {
-            // nEVR port (#2333): the 'A' ("this server has EchoCombat") stays for clients of older builds only: the Quest combat
-            // APK players have (Ducky's base, r15 61700999, EchoQuestCombat) shows the three tac mods only after one. A client of this
-            // build reads no 'A' and follows the server's lobby settings (server_features.h). It reaches a client once the sendto /
-            // recvfrom hooks see the game's datagrams (#2334), and goes when no 6.17.0-era client remains.
-            Send(s, from, 'A', g_medigun_on_server ? kAnswerMedigun : 0);
-            // its RULES unlock / capture time, 0 too: a new session's reset has to reach the clients (#2242)
+            // nEVR port (#2333): the 'A' answer is gone with MEDIGUN (cut to v6.21.0, POR). A hello still gets the RULES it asks for:
+            // its unlock / capture time, 0 too, so a new session's reset reaches the clients (#2242).
             if (g_rules_total) Send(s, from, 'R', *(volatile uint32_t *)g_rules_total);
             Send(s, from, 'G', RulesWord());                                 // its LOADOUTS / SERIES-10 ONLY
         }
@@ -863,9 +844,6 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
                 Log("LOADOUTS %s (asked by %s): told %d client(s)", LoadoutName(want), Addr(from, buf, sizeof(buf)), n);
             }
         }
-        if (p.type == 'M' && g_medigun_on_server && FirstTime(p.id)) {
-            Relay(from, 'M', p.id);
-        }
         // nEVR port (ADR 0051 rule 1): a carried type ('V', 'P', 'T', 'O') is not relayed: the item-use relay carries it on the broadcaster.
     } else if (p.type == 'L') {   // nEVR port (#2333): an 'A' is no longer read (the server sends none)
         Dest d;
@@ -899,20 +877,9 @@ void Handle(SOCKET s, const Packet &p, const sockaddr_in &from) {
             if (a.chassis) Log("SERIES-10 ONLY from the server: %s", w.chassis ? "on" : "off");
             PageTexts();
         }
-    } else {   // nEVR port (#2358): 'M' and 'K' through ecr::BasicState::Client, each once per id; a 'K' is only logged, and
-               // a carried type is dropped there: the item-use relay carries V/P/T/O on the broadcaster (runtime/combat/item_use_relay.h)
-        AcquireSRWLockExclusive(&g_lock);
-        const ecr::ClientResult r = g_ec.Client(g_page, p, InterruptTime());
-        ReleaseSRWLockExclusive(&g_lock);
-        if (r.act == ecr::ClientAct::kMedigun) {
-            // MEDIGUN is cut from this release: a client's MEDIGUN answer has no effect here.
-        } else if (r.act == ecr::ClientAct::kKill) {
-            // A server older than this build still sends a drone kill as a 'K' datagram. This build takes a drone kill only as
-            // nevr_combat_drone_killed (runtime/combat/combat_edge.h), so the 'K' is ignored, with a line that says why.
-            Log("drone %u killed on the server reached here as a VeilNet 'K' datagram and is ignored: this build takes a drone kill only "
-                "as nevr_combat_drone_killed, so the drone stays shown until the server is the same build", r.drone);
-        }
     }
+    // 'M' (MEDIGUN, cut to v6.21.0) and 'K' (a drone kill, now the typed nevr_combat_drone_killed) are no longer read here: there is
+    // nothing left for ecr::BasicState::Client to act on, and a carried type is the item-use relay's (ADR 0050 rows 1 to 5).
 }
 
 // --- the hooks ----------------------------------------------------------------------
@@ -2704,8 +2671,6 @@ void Stop() {
     Uninstall();
     FinalCapped();  // nEVR port (#2358): after the hooks are off, so no datagram is counted after the last line
 }
-
-void Medigun(uint32_t id) { VeilNet_Medigun(id); }
 
 int MedigunAllowed() { return VeilNet_MedigunAllowed(); }
 
