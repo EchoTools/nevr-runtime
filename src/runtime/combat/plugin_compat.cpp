@@ -1,4 +1,4 @@
-#include "runtime/combat/cat_compat.h"
+#include "runtime/combat/plugin_compat.h"
 
 #include <cstdlib>
 #include <map>
@@ -14,7 +14,7 @@
 #include "runtime/hook/patching.h"
 #include "runtime/lifecycle/service_config.h"
 
-namespace nevr_combat::cat {
+namespace nevr_combat::plugin_compat {
 
 // --- __try / __except --------------------------------------------------------------------------------------------
 
@@ -301,4 +301,4 @@ DWORD IniString(const char* section, const char* key, const char* fallback, char
   return n < 0 ? 0 : static_cast<DWORD>(static_cast<DWORD>(n) < size ? n : size - 1);
 }
 
-}  // namespace nevr_combat::cat
+}  // namespace nevr_combat::plugin_compat

@@ -7,9 +7,9 @@ import (
 
 // #600: a PowerBoost.ini key config.yaml leaves out takes the value his release ships (combat/shipped_settings.h, which
 // test_combat_shipped_settings.cpp drives). These pin that the shim the port's ini reads go through
-// (cat_compat.cpp, IniValue) asks config.yaml first and his shipped value second, from the embedded settings.
+// (plugin_compat.cpp, IniValue) asks config.yaml first and his shipped value second, from the embedded settings.
 
-const catCompat = "src/runtime/combat/cat_compat.cpp"
+const catCompat = "src/runtime/combat/plugin_compat.cpp"
 
 func TestTheIniShimAsksConfigFirstThenTheShippedValue(t *testing.T) {
 	src := code(t, catCompat)

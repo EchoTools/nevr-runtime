@@ -79,15 +79,15 @@ func withDocs(files map[string]string) map[string]string {
 	return out
 }
 
-// shim is the DetourAttach macro and the file behind it that installs through PatchDetour, as cat_compat does.
+// shim is the DetourAttach macro and the file behind it that installs through PatchDetour, as plugin_compat does.
 var shim = map[string]string{
-	"src/runtime/combat/cat_compat.h":   "#define DetourAttach(real, detour) \\\n  ::cat::Attach(real, detour)\n",
-	"src/runtime/combat/cat_compat.cpp": "LONG Attach(PVOID* real, PVOID detour) {\n  if (!PatchDetour(real, detour, \"x\")) return 1;\n  return 0;\n}\n",
+	"src/runtime/combat/plugin_compat.h":   "#define DetourAttach(real, detour) \\\n  ::plugin_compat::Attach(real, detour)\n",
+	"src/runtime/combat/plugin_compat.cpp": "LONG Attach(PVOID* real, PVOID detour) {\n  if (!PatchDetour(real, detour, \"x\")) return 1;\n  return 0;\n}\n",
 }
 
 // planted holds one instance of every shape the catalog refuses.
 const planted = `// nEVR port of he_is_the_cat's VeilNet, compiled into the runtime nearly as he wrote it.
-#include "runtime/combat/cat_compat.h"
+#include "runtime/combat/plugin_compat.h"
 sendto_fn Real_sendto = sendto;
 void Send() { Real_sendto(s, buf, 1, 0, to, 2); }
 int Hooked_sendto(int s) { return Real_sendto(s, buf, 1, 0, to, 2); }
@@ -337,7 +337,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		{rule0034H2, script, verdictCompliant},
 		{rule0034H1, script, verdictViolates},
 		{rule0038T1, script, verdictViolates},
-		{rule0034H2, "src/runtime/combat/cat_compat.h", verdictCompliant},
+		{rule0034H2, "src/runtime/combat/plugin_compat.h", verdictCompliant},
 	} {
 		if !has(rep.Findings, w) {
 			t.Errorf("missing %s %s %s", w.rule, w.file, w.verdict)
@@ -368,7 +368,7 @@ func TestPlantedViolationsAreFound(t *testing.T) {
 		if f.File == bad && f.Rule == rule0051S1 && strings.HasPrefix(f.Evidence, "int Hooked_sendto") {
 			t.Errorf("the detour's own call of the real sendto was counted as a datagram of our own: %+v", f)
 		}
-		if f.File == "src/runtime/combat/cat_compat.cpp" && f.Rule == rule0034H2 {
+		if f.File == "src/runtime/combat/plugin_compat.cpp" && f.Rule == rule0034H2 {
 			t.Errorf("the shim's forwarding call was counted as a site: %+v", f)
 		}
 		if f.File == "src/runtime/hook/script_hooks.cpp" {
@@ -582,13 +582,13 @@ void Install() {
 
 func TestAShimThatDoesNotReachPatchDetourIsRefused(t *testing.T) {
 	files := withDocs(map[string]string{
-		"src/runtime/combat/cat_compat.h":   shim["src/runtime/combat/cat_compat.h"],
-		"src/runtime/combat/cat_compat.cpp": "LONG Attach(PVOID* real, PVOID detour) { return MH_CreateHook(*real, detour, real); }\n",
+		"src/runtime/combat/plugin_compat.h":   shim["src/runtime/combat/plugin_compat.h"],
+		"src/runtime/combat/plugin_compat.cpp": "LONG Attach(PVOID* real, PVOID detour) { return MH_CreateHook(*real, detour, real); }\n",
 		"src/runtime/combat/user.cpp":       "void I() { DetourAttach(&(PVOID &)Real_A, Hooked_A); }\n",
 	})
 	repoDir, _ := fixture(t, files)
 	rep := runFixture(t, repoDir, "src/runtime/combat")
-	for _, w := range []want{{rule0034H2, "src/runtime/combat/cat_compat.h", verdictViolates},
+	for _, w := range []want{{rule0034H2, "src/runtime/combat/plugin_compat.h", verdictViolates},
 		{rule0034H2, "src/runtime/combat/user.cpp", verdictViolates}} {
 		if !has(rep.Findings, w) {
 			t.Errorf("missing %s %s %s", w.rule, w.file, w.verdict)

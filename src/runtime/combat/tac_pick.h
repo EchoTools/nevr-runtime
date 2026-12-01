@@ -41,7 +41,7 @@ std::uint64_t TakeSelected();
 /// caller (LOADOUTS's EnforceLocal) reads the entry itself and contains the read. The pick owns this state (ADR 0039).
 std::uint64_t LocalEquipSystem();
 
-/// Forgets the kept system, for the caller whose contained read faulted (LOADOUTS's EnforceLocal on the EC_EXCEPT): the
+/// Forgets the kept system, for the caller whose contained read faulted (LOADOUTS's EnforceLocal on the NEVR_FAULT_EXCEPT): the
 /// component is gone, so a later read must not point at it again; the observer sets a fresh one on the next EquipInit. Runs on
 /// the game's thread (the one that faulted), as the parent's `g_equip_cs = 0` did.
 void ClearLocalEquipSystem() noexcept;

@@ -82,7 +82,7 @@ inline const std::uint64_t* g_player_symbol = nullptr;
 // The apply context of the hit being adjusted (apply_damage_pass_entry.h).
 using nevr_combat::binding_apply_damage_pass::t_apply;
 
-// The guard around one whole lookup: runs fn(ctx) under fault containment and returns false when it faulted (Cat's EC_TRY covers all of
+// The guard around one whole lookup: runs fn(ctx) under fault containment and returns false when it faulted (Cat's NEVR_FAULT_TRY covers all of
 // SlotDamageable). The install sets it to a Contained wrapper. Null means no lookup is made (ShooterDamageableGuarded): the lookup is never run
 // unguarded.
 using GuardRunEdge = bool (*)(void (*fn)(void*), void* ctx);

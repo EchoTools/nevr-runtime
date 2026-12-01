@@ -95,7 +95,7 @@ var managerFiles = map[string]bool{
 // row or call site they serve is its own finding, so counting them too would state one fact twice.
 var mechanismFiles = map[string]string{
 	"src/runtime/hook/script_hooks.cpp": "applies the rows of the script-hook tables; each row is its own finding",
-	"src/runtime/combat/cat_compat.cpp": "the shim the ported files call; each call site is its own finding",
+	"src/runtime/combat/plugin_compat.cpp": "the shim the ported files call; each call site is its own finding",
 }
 
 // crashRecovery is the one file N125 and N82 allow.

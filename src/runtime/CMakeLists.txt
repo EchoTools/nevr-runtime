@@ -110,11 +110,11 @@ add_subdirectory(lifecycle)
 include("${CMAKE_SOURCE_DIR}/cmake/NevrRuntimeBindings.cmake")
 nevr_runtime_collect_bindings("${CMAKE_CURRENT_SOURCE_DIR}/combat/bindings")
 # he_is_the_cat's one remaining EchoCombat source, combat/veilnet.cpp (his plugin/veilnet.cpp, ported nearly as he
-# wrote it), and the shim it builds through, combat/cat_compat.cpp and .h. combat/combat.h beside them is nEVR's module
-# header, not one of his files. veilnet.cpp's MSVC __try/__except blocks are EC_TRY/EC_EXCEPT (cat_compat.h): a setjmp,
+# wrote it), and the shim it builds through, combat/plugin_compat.cpp and .h. combat/combat.h beside them is nEVR's module
+# header, not one of his files. veilnet.cpp's MSVC __try/__except blocks are NEVR_FAULT_TRY/NEVR_FAULT_EXCEPT (plugin_compat.h): a setjmp,
 # so GCC warns (-Wclobbered) for every local that is live across it. A local is stale after a fault only if the block
 # wrote it before the fault and code after the block reads it; that is not audited block by block here, and replacing
-# EC_TRY with checked reads is listed as debt for the careful path in the PR that adds this. Every other warning stays
+# NEVR_FAULT_TRY with checked reads is listed as debt for the careful path in the PR that adds this. Every other warning stays
 # an error for this file.
 set_source_files_properties(combat/veilnet.cpp
   PROPERTIES COMPILE_OPTIONS "-Wno-clobbered")
@@ -714,16 +714,16 @@ if(BUILD_TESTING)
     gtest_discover_tests(test_combat_bullet_spawn DISCOVERY_MODE PRE_TEST)
 
 
-    # The Detours and __try shims of the EchoCombat ports (runtime/combat/cat_compat.cpp): the transaction, the fault handler and
+    # The Detours and __try shims of the EchoCombat ports (runtime/combat/plugin_compat.cpp): the transaction, the fault handler and
     # the settings reads, against the real HookGuard, write gate and MinHook, on hand-assembled targets.
-    add_executable(test_combat_cat_compat tests/test_combat_cat_compat.cpp combat/cat_compat.cpp combat/write_gate.cpp
+    add_executable(test_combat_plugin_compat tests/test_combat_plugin_compat.cpp combat/plugin_compat.cpp combat/write_gate.cpp
       hook/hook_guard.cpp log/boot_log_tee.cpp)
-    set_target_properties(test_combat_cat_compat PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
-    target_compile_definitions(test_combat_cat_compat PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
-    target_include_directories(test_combat_cat_compat PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    target_link_libraries(test_combat_cat_compat PRIVATE GTest::gtest GTest::gtest_main minhook nevr_core
+    set_target_properties(test_combat_plugin_compat PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+    target_compile_definitions(test_combat_plugin_compat PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
+    target_include_directories(test_combat_plugin_compat PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_combat_plugin_compat PRIVATE GTest::gtest GTest::gtest_main minhook nevr_core
       nlohmann_json::nlohmann_json nevr::plugin_sdk)
-    gtest_discover_tests(test_combat_cat_compat DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(test_combat_plugin_compat DISCOVERY_MODE PRE_TEST)
 
 
     if(MINGW)

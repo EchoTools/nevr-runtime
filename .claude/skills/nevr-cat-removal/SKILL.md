@@ -6,7 +6,7 @@ description: Use when a seam removes ported EchoCombat code from the PC runtime 
 # Removing ported EchoCombat code
 
 The PC runtime carries he_is_the_cat's EchoCombat code, ported whole: three feature files and a compatibility shim
-under `src/runtime/combat/` (`git grep -l -e 'cat_compat' -- src/runtime/combat` lists the feature files, the shim,
+under `src/runtime/combat/` (`git grep -l -e 'plugin_compat' -- src/runtime/combat` lists the feature files, the shim,
 `combat.cpp` and `shipped_settings.h`; `station_icon_keys.h` is found by step 1's reference sort). This skill names none
 of them by path, so it stays true as they go. Each is replaced by components built beside it, inert until a cutover seam
 switches the install and deletes the file. Removal is the riskiest step of the port: a fix that lives only in the
@@ -56,7 +56,7 @@ for that code.
 ## 4. The guard
 
 The last removal seam adds a Go test in `tools/internal/combatwiring/` that fails if the removed shape returns:
-no `DetourAttach` outside `src/core/hooking.h`, no `EC_TRY`, no `cat_compat`. Prove it red by planting one of each in a
+no `DetourAttach` outside `src/core/hooking.h`, no `NEVR_FAULT_TRY`, no `plugin_compat`. Prove it red by planting one of each in a
 scratch commit, green after (`mutant-proof`).
 
 ## 5. Credit

@@ -1,8 +1,8 @@
-// The Detours and __try shims every EchoCombat port runs through (runtime/combat/cat_compat.cpp): the transaction a
+// The Detours and __try shims every EchoCombat port runs through (runtime/combat/plugin_compat.cpp): the transaction a
 // feature group installs its detours in (all of them or none, newest rolled back first), the fault handler behind
-// EC_TRY / EC_EXCEPT, and the settings reads that fall back from config.yaml to his shipped values to the code's literal.
+// NEVR_FAULT_TRY / NEVR_FAULT_EXCEPT, and the settings reads that fall back from config.yaml to his shipped values to the code's literal.
 //
-// cat_compat.cpp is the production code, with the real HookGuard, write gate, PatchDetour and MinHook. The targets are
+// plugin_compat.cpp is the production code, with the real HookGuard, write gate, PatchDetour and MinHook. The targets are
 // hand-assembled functions on a page the test allocates; the game is not involved. config.yaml is stood in for by
 // NevrCfgCombatValue below.
 //
@@ -25,7 +25,7 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
-#include "runtime/combat/cat_compat.h"
+#include "runtime/combat/plugin_compat.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/lifecycle/service_config.h"
 
@@ -43,15 +43,15 @@ const char* NevrCfgCombatValue(const char* path) {
 
 namespace {
 
-namespace cat = nevr_combat::cat;
+namespace plugin_compat = nevr_combat::plugin_compat;
 
 constexpr std::size_t kPageBytes = 0x2000;
 constexpr std::size_t kStubStride = 32;  // beyond the 16 bytes HookGuard records for each hook
 constexpr int kStubCount = 128;
 constexpr uint32_t kOriginalBase = 1000;
 constexpr uint32_t kDetourResult = 7777;
-constexpr int kMaxPendingHooks = 32;  // kMaxPending in cat_compat.cpp
-constexpr int kMaxHookTable = 96;     // kMaxHooks in cat_compat.cpp
+constexpr int kMaxPendingHooks = 32;  // kMaxPending in plugin_compat.cpp
+constexpr int kMaxHookTable = 96;     // kMaxHooks in plugin_compat.cpp
 constexpr uint8_t kMovEaxImm32 = 0xB8;
 constexpr uint8_t kRet = 0xC3;
 constexpr uint8_t kInt3 = 0xCC;
@@ -107,10 +107,10 @@ LONG CALLBACK EarlierHandler(EXCEPTION_POINTERS* info) {
 TEST(CatFaultOrder, TheShimsHandlerRunsBeforeOneAddedEarlier) {
   PVOID earlier = AddVectoredExceptionHandler(1, &EarlierHandler);
   ASSERT_NE(earlier, nullptr);
-  cat::InstallFaultHandler();
+  plugin_compat::InstallFaultHandler();
   volatile bool excepted = false;
-  EC_TRY { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
+  NEVR_FAULT_TRY { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
   EXPECT_TRUE(excepted);
   EXPECT_EQ(g_earlierSaw, 0u);
   RemoveVectoredExceptionHandler(earlier);
@@ -141,13 +141,13 @@ class CatCompat : public ::testing::Test {
     ASSERT_NE(dataPage_, nullptr) << "VirtualAlloc error=" << GetLastError();
     std::memcpy(dataPage_, page_, kStubStride);
     dataReal_ = dataPage_;
-    cat::TransactionAbort();  // a transaction left open on this thread by an earlier test
+    plugin_compat::TransactionAbort();  // a transaction left open on this thread by an earlier test
     g_logged.clear();
   }
 
   void TearDown() override {
-    cat::TransactionAbort();
-    for (int i = 0; i < kStubCount; ++i) cat::Detach(&real_[i], reinterpret_cast<PVOID>(&Detour));
+    plugin_compat::TransactionAbort();
+    for (int i = 0; i < kStubCount; ++i) plugin_compat::Detach(&real_[i], reinterpret_cast<PVOID>(&Detour));
     nevr_hook_guard::ResetForTest();
     SetBootLogSink(nullptr);
     VirtualFree(page_, 0, MEM_RELEASE);
@@ -159,10 +159,10 @@ class CatCompat : public ::testing::Test {
   uint32_t CallReal(int i) const { return reinterpret_cast<StubFn>(real_[i])(); }
   bool IsHooked(int i) const { return CallTarget(i) == kDetourResult; }
   LONG Attach(int i, const char* name) {
-    return cat::Attach(&real_[i], reinterpret_cast<PVOID>(&Detour), name, "test");
+    return plugin_compat::Attach(&real_[i], reinterpret_cast<PVOID>(&Detour), name, "test");
   }
 
-  LONG AttachData(const char* name) { return cat::Attach(&dataReal_, reinterpret_cast<PVOID>(&Detour), name, "test"); }
+  LONG AttachData(const char* name) { return plugin_compat::Attach(&dataReal_, reinterpret_cast<PVOID>(&Detour), name, "test"); }
 
   uint8_t* page_ = nullptr;
   uint8_t* dataPage_ = nullptr;
@@ -173,10 +173,10 @@ class CatCompat : public ::testing::Test {
 // ---- the transaction ----
 
 TEST_F(CatCompat, ACommittedTransactionHooksEveryTargetItAttached) {
-  EXPECT_EQ(cat::TransactionBegin(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionBegin(), NO_ERROR);
   EXPECT_EQ(Attach(0, "first"), NO_ERROR);
   EXPECT_EQ(Attach(1, "second"), NO_ERROR);
-  EXPECT_EQ(cat::TransactionCommit(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), NO_ERROR);
 
   EXPECT_TRUE(IsHooked(0));
   EXPECT_TRUE(IsHooked(1));
@@ -191,12 +191,12 @@ TEST_F(CatCompat, ACommittedTransactionHooksEveryTargetItAttached) {
 }
 
 TEST_F(CatCompat, AnAttachThatFailsFailsTheCommitAndRollsBackEarlierHooksNewestFirst) {
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   ASSERT_EQ(Attach(0, "first"), NO_ERROR);
   ASSERT_EQ(Attach(1, "second"), NO_ERROR);
   PVOID none = nullptr;
-  EXPECT_EQ(cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "third", "test"), ERROR_INVALID_PARAMETER);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "third", "test"), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_PARAMETER);
 
   // Nothing of the transaction is left: both targets run their own code, and the caller's pointers are the targets again.
   EXPECT_FALSE(IsHooked(0));
@@ -215,10 +215,10 @@ TEST_F(CatCompat, AnAttachThatFailsFailsTheCommitAndRollsBackEarlierHooksNewestF
 
 TEST_F(CatCompat, ARefusedWriteIsAccessDeniedAndRollsBackTheTransaction) {
   nevr_hook_guard::Record(Target(1), "OurHook");
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   ASSERT_EQ(Attach(0, "first"), NO_ERROR);
   EXPECT_EQ(Attach(1, "second"), ERROR_ACCESS_DENIED);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_ACCESS_DENIED);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_ACCESS_DENIED);
   EXPECT_FALSE(IsHooked(0));
   EXPECT_FALSE(IsHooked(1));
   EXPECT_EQ(Count("hook refused module=test name=second"), 1);
@@ -226,30 +226,30 @@ TEST_F(CatCompat, ARefusedWriteIsAccessDeniedAndRollsBackTheTransaction) {
 }
 
 TEST_F(CatCompat, ATargetThatCannotBeHookedIsInvalidOperationAndLeavesNoRecord) {
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   EXPECT_EQ(AttachData("data"), ERROR_INVALID_OPERATION);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_OPERATION);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_OPERATION);
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 0);
   EXPECT_EQ(Count("hook refused module=test name=data"), 1);
 }
 
 TEST_F(CatCompat, ANullPointerOrDetourIsInvalidParameter) {
-  cat::TransactionBegin();
-  EXPECT_EQ(cat::Attach(nullptr, reinterpret_cast<PVOID>(&Detour), "a", "test"), ERROR_INVALID_PARAMETER);
+  plugin_compat::TransactionBegin();
+  EXPECT_EQ(plugin_compat::Attach(nullptr, reinterpret_cast<PVOID>(&Detour), "a", "test"), ERROR_INVALID_PARAMETER);
   PVOID none = nullptr;
-  EXPECT_EQ(cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "b", "test"), ERROR_INVALID_PARAMETER);
-  EXPECT_EQ(cat::Attach(&real_[0], nullptr, "c", "test"), ERROR_INVALID_PARAMETER);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "b", "test"), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::Attach(&real_[0], nullptr, "c", "test"), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_PARAMETER);
   EXPECT_FALSE(IsHooked(0));
 }
 
 TEST_F(CatCompat, TheFirstFailureOfATransactionIsTheOneCommitReturns) {
   PVOID none = nullptr;
-  cat::TransactionBegin();
-  EXPECT_EQ(cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
+  plugin_compat::TransactionBegin();
+  EXPECT_EQ(plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
   nevr_hook_guard::Record(Target(1), "OurHook");
   EXPECT_EQ(Attach(1, "refused"), ERROR_ACCESS_DENIED);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_PARAMETER);
 }
 
 // Each way an Attach fails records its failure only when none is recorded yet, so a transaction reports its first one.
@@ -258,80 +258,80 @@ TEST_F(CatCompat, EachKindOfFailureIsKeptOnlyWhenItIsTheFirst) {
   nevr_hook_guard::Record(Target(kDenied), "OurHook");
   PVOID none = nullptr;
   // A refusal first, then an invalid argument and an unhookable target: commit says "refused".
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   EXPECT_EQ(Attach(kDenied, "refused"), ERROR_ACCESS_DENIED);
-  EXPECT_EQ(cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
   EXPECT_EQ(AttachData("data"), ERROR_INVALID_OPERATION);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_ACCESS_DENIED);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_ACCESS_DENIED);
   // An unhookable target first: commit says that, not the refusal after it.
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   EXPECT_EQ(AttachData("data"), ERROR_INVALID_OPERATION);
   EXPECT_EQ(Attach(kDenied, "refused"), ERROR_ACCESS_DENIED);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_OPERATION);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_OPERATION);
   // A refusal, then the transaction filling up: commit says "refused".
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   for (int i = 0; i < kMaxPendingHooks; ++i) ASSERT_EQ(Attach(i, "pending"), NO_ERROR) << i;
   EXPECT_EQ(Attach(kDenied, "refused"), ERROR_ACCESS_DENIED);
   EXPECT_EQ(Attach(kMaxPendingHooks, "full"), ERROR_NOT_ENOUGH_MEMORY);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_ACCESS_DENIED);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_ACCESS_DENIED);
 }
 
 TEST_F(CatCompat, AFailureOutsideATransactionDoesNotFailTheNextOne) {
   PVOID none = nullptr;
-  EXPECT_EQ(cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
-  cat::TransactionBegin();
+  EXPECT_EQ(plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test"), ERROR_INVALID_PARAMETER);
+  plugin_compat::TransactionBegin();
   EXPECT_EQ(Attach(0, "fine"), NO_ERROR);
-  EXPECT_EQ(cat::TransactionCommit(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), NO_ERROR);
   EXPECT_TRUE(IsHooked(0));
 }
 
 TEST_F(CatCompat, ACommitReportsAFailureOnceAndTheNextCommitStartsClean) {
   PVOID none = nullptr;
-  cat::TransactionBegin();
-  cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test");
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_INVALID_PARAMETER);
-  EXPECT_EQ(cat::TransactionCommit(), NO_ERROR);
+  plugin_compat::TransactionBegin();
+  plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test");
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_PARAMETER);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), NO_ERROR);
 }
 
 TEST_F(CatCompat, ABeginStartsFromNoFailureAfterAFailedTransaction) {
   PVOID none = nullptr;
-  cat::TransactionBegin();
-  cat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test");
-  ASSERT_EQ(cat::TransactionCommit(), ERROR_INVALID_PARAMETER);
+  plugin_compat::TransactionBegin();
+  plugin_compat::Attach(&none, reinterpret_cast<PVOID>(&Detour), "invalid", "test");
+  ASSERT_EQ(plugin_compat::TransactionCommit(), ERROR_INVALID_PARAMETER);
 
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   EXPECT_EQ(Attach(0, "again"), NO_ERROR);
-  EXPECT_EQ(cat::TransactionCommit(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), NO_ERROR);
   EXPECT_TRUE(IsHooked(0));
 }
 
 TEST_F(CatCompat, AnAbortTakesOutWhatTheTransactionAttached) {
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   ASSERT_EQ(Attach(0, "first"), NO_ERROR);
   ASSERT_TRUE(IsHooked(0));
-  EXPECT_EQ(cat::TransactionAbort(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionAbort(), NO_ERROR);
   EXPECT_FALSE(IsHooked(0));
   EXPECT_EQ(real_[0], Target(0));
   EXPECT_EQ(Count("hook rolled back name=first"), 1);
   // The transaction is closed: a commit after it has nothing to fail or undo.
-  EXPECT_EQ(cat::TransactionCommit(), NO_ERROR);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), NO_ERROR);
 }
 
 TEST_F(CatCompat, AnAbortLeavesAHookMadeOutsideATransaction) {
   ASSERT_EQ(Attach(0, "standing"), NO_ERROR);
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   ASSERT_EQ(Attach(1, "pending"), NO_ERROR);
-  cat::TransactionAbort();
+  plugin_compat::TransactionAbort();
   EXPECT_TRUE(IsHooked(0));
   EXPECT_FALSE(IsHooked(1));
 }
 
 TEST_F(CatCompat, ATransactionHoldsAtMostThirtyTwoHooks) {
-  cat::TransactionBegin();
+  plugin_compat::TransactionBegin();
   for (int i = 0; i < kMaxPendingHooks; ++i) ASSERT_EQ(Attach(i, "pending"), NO_ERROR) << i;
   EXPECT_EQ(Attach(kMaxPendingHooks, "one too many"), ERROR_NOT_ENOUGH_MEMORY);
   EXPECT_EQ(Count("reason=hook_table_full"), 1);
-  EXPECT_EQ(cat::TransactionCommit(), ERROR_NOT_ENOUGH_MEMORY);
+  EXPECT_EQ(plugin_compat::TransactionCommit(), ERROR_NOT_ENOUGH_MEMORY);
   for (int i = 0; i <= kMaxPendingHooks; ++i) EXPECT_FALSE(IsHooked(i)) << i;
 }
 
@@ -340,7 +340,7 @@ TEST_F(CatCompat, TheTableHoldsAtMostNinetySixHooks) {
   EXPECT_EQ(Attach(kMaxHookTable, "one too many"), ERROR_NOT_ENOUGH_MEMORY);
   EXPECT_FALSE(IsHooked(kMaxHookTable));
   // A removal makes room again.
-  EXPECT_EQ(cat::Detach(&real_[0], reinterpret_cast<PVOID>(&Detour)), NO_ERROR);
+  EXPECT_EQ(plugin_compat::Detach(&real_[0], reinterpret_cast<PVOID>(&Detour)), NO_ERROR);
   EXPECT_EQ(Attach(kMaxHookTable, "fits now"), NO_ERROR);
   EXPECT_TRUE(IsHooked(kMaxHookTable));
 }
@@ -350,7 +350,7 @@ TEST_F(CatCompat, TheTableHoldsAtMostNinetySixHooks) {
 TEST_F(CatCompat, DetachRemovesTheHookAndPutsTheTargetBackInThePointer) {
   ASSERT_EQ(Attach(kDetachedStub, "standing"), NO_ERROR);
   ASSERT_TRUE(IsHooked(kDetachedStub));
-  EXPECT_EQ(cat::Detach(&real_[kDetachedStub], reinterpret_cast<PVOID>(&Detour)), NO_ERROR);
+  EXPECT_EQ(plugin_compat::Detach(&real_[kDetachedStub], reinterpret_cast<PVOID>(&Detour)), NO_ERROR);
   EXPECT_FALSE(IsHooked(kDetachedStub));
   EXPECT_EQ(real_[kDetachedStub], Target(kDetachedStub));
   EXPECT_EQ(Count("hook removed name=standing"), 1);
@@ -358,15 +358,15 @@ TEST_F(CatCompat, DetachRemovesTheHookAndPutsTheTargetBackInThePointer) {
 }
 
 TEST_F(CatCompat, DetachOfAHookItDidNotMakeIsInvalidHandle) {
-  EXPECT_EQ(cat::Detach(&real_[kMismatchStub], reinterpret_cast<PVOID>(&Detour)), ERROR_INVALID_HANDLE);
+  EXPECT_EQ(plugin_compat::Detach(&real_[kMismatchStub], reinterpret_cast<PVOID>(&Detour)), ERROR_INVALID_HANDLE);
   ASSERT_EQ(Attach(kMismatchStub, "standing"), NO_ERROR);
   int other = 0;
-  EXPECT_EQ(cat::Detach(&real_[kMismatchStub], &other), ERROR_INVALID_HANDLE);  // right pointer, another detour
-  EXPECT_EQ(cat::Detach(&real_[kUnhookedPointerStub], reinterpret_cast<PVOID>(&Detour)), ERROR_INVALID_HANDLE);  // another pointer
+  EXPECT_EQ(plugin_compat::Detach(&real_[kMismatchStub], &other), ERROR_INVALID_HANDLE);  // right pointer, another detour
+  EXPECT_EQ(plugin_compat::Detach(&real_[kUnhookedPointerStub], reinterpret_cast<PVOID>(&Detour)), ERROR_INVALID_HANDLE);  // another pointer
   EXPECT_TRUE(IsHooked(kMismatchStub));
 }
 
-// ---- the fault handler behind EC_TRY ----
+// ---- the fault handler behind NEVR_FAULT_TRY ----
 
 DWORD g_passedCode = 0;
 LONG CALLBACK LastResort(EXCEPTION_POINTERS* info) {
@@ -379,8 +379,8 @@ LONG CALLBACK LastResort(EXCEPTION_POINTERS* info) {
 class CatFaults : public ::testing::Test {
  protected:
   void SetUp() override {
-    cat::InstallFaultHandler();
-    cat::InstallFaultHandler();  // idempotent
+    plugin_compat::InstallFaultHandler();
+    plugin_compat::InstallFaultHandler();  // idempotent
     lastResort_ = AddVectoredExceptionHandler(0, &LastResort);  // after the shim's, which is first in the chain
     ASSERT_NE(lastResort_, nullptr);
     g_passedCode = 0;
@@ -395,14 +395,14 @@ TEST_F(CatFaults, AnAccessViolationInATryBlockRunsTheExceptBlockWithItsCode) {
   volatile bool bodyFinished = false;
   volatile bool excepted = false;
   volatile DWORD code = 0;
-  EC_TRY {
+  NEVR_FAULT_TRY {
     volatile uint8_t sink = *static_cast<volatile uint8_t*>(bad);
     static_cast<void>(sink);
     bodyFinished = true;
   }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
     excepted = true;
-    code = EC_EXCEPTION_CODE();
+    code = NEVR_FAULT_CODE();
   }
   EXPECT_FALSE(bodyFinished);
   EXPECT_TRUE(excepted);
@@ -414,8 +414,8 @@ TEST_F(CatFaults, AnAccessViolationInATryBlockRunsTheExceptBlockWithItsCode) {
 TEST_F(CatFaults, ATryBlockThatDoesNotFaultRunsToTheEndAndSkipsTheExceptBlock) {
   volatile bool bodyFinished = false;
   volatile bool excepted = false;
-  EC_TRY { bodyFinished = true; }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
+  NEVR_FAULT_TRY { bodyFinished = true; }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
   EXPECT_TRUE(bodyFinished);
   EXPECT_FALSE(excepted);
 }
@@ -427,11 +427,11 @@ TEST_F(CatFaults, EveryListedFaultCodeIsCaught) {
   for (const DWORD raised : codes) {
     volatile DWORD seen = 0;
     volatile bool bodyFinished = false;
-    EC_TRY {
+    NEVR_FAULT_TRY {
       RaiseException(raised, 0, 0, nullptr);
       bodyFinished = true;
     }
-    EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { seen = EC_EXCEPTION_CODE(); }
+    NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { seen = NEVR_FAULT_CODE(); }
     EXPECT_FALSE(bodyFinished) << std::hex << raised;
     EXPECT_EQ(seen, raised);
   }
@@ -441,11 +441,11 @@ TEST_F(CatFaults, EveryListedFaultCodeIsCaught) {
 TEST_F(CatFaults, AnExceptionNotOnTheListPassesToTheRestOfTheChain) {
   volatile bool bodyFinished = false;
   volatile bool excepted = false;
-  EC_TRY {
+  NEVR_FAULT_TRY {
     RaiseException(kTestCode, 0, 0, nullptr);  // a C++-style exception code: not Cat's to catch
     bodyFinished = true;
   }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
   EXPECT_TRUE(bodyFinished);
   EXPECT_FALSE(excepted);
   EXPECT_EQ(g_passedCode, kTestCode);
@@ -458,8 +458,8 @@ TEST_F(CatFaults, WithNoTryBlockOpenAFaultPassesToTheRestOfTheChain) {
 
 TEST_F(CatFaults, AfterAFaultWasCaughtTheBlockIsClosedAndALaterFaultPassesOn) {
   volatile bool excepted = false;
-  EC_TRY { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
+  NEVR_FAULT_TRY { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
   ASSERT_TRUE(excepted);
   RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
   EXPECT_EQ(g_passedCode, static_cast<DWORD>(EXCEPTION_ACCESS_VIOLATION));
@@ -469,14 +469,14 @@ TEST_F(CatFaults, TheInnermostBlockTakesTheFaultAndTheOuterOneStaysOpen) {
   volatile bool innerExcepted = false;
   volatile bool outerExcepted = false;
   volatile bool outerBodyFinished = false;
-  EC_TRY {
-    EC_TRY { RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr); }
-    EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { innerExcepted = true; }
+  NEVR_FAULT_TRY {
+    NEVR_FAULT_TRY { RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr); }
+    NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { innerExcepted = true; }
     // The outer block is still open: a second fault is its own.
     RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr);
     outerBodyFinished = true;
   }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { outerExcepted = true; }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { outerExcepted = true; }
   EXPECT_TRUE(innerExcepted);
   EXPECT_TRUE(outerExcepted);
   EXPECT_FALSE(outerBodyFinished);
@@ -484,23 +484,23 @@ TEST_F(CatFaults, TheInnermostBlockTakesTheFaultAndTheOuterOneStaysOpen) {
 
 TEST_F(CatFaults, AFinishedBlockIsPoppedSoALaterOuterFaultIsNotLostToIt) {
   volatile bool outerExcepted = false;
-  EC_TRY {
-    EC_TRY { /* falls off its end */ }
-    EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {}
+  NEVR_FAULT_TRY {
+    NEVR_FAULT_TRY { /* falls off its end */ }
+    NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {}
     RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
   }
-  EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { outerExcepted = true; }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { outerExcepted = true; }
   EXPECT_TRUE(outerExcepted);
 }
 
 // ---- the plugin logger and the settings reads ----
 
 TEST_F(CatCompat, HostLogMapsCatsLevelsAndTagsTheModule) {
-  cat::HostLog("dronefix", NEVR_LOG_DEBUG, "d");
-  cat::HostLog("dronefix", NEVR_LOG_INFO, "i");
-  cat::HostLog("dronefix", NEVR_LOG_WARNING, "w");
-  cat::HostLog("dronefix", NEVR_LOG_ERROR, "e");
-  cat::HostLog(nullptr, NEVR_LOG_INFO, nullptr);
+  plugin_compat::HostLog("dronefix", NEVR_LOG_DEBUG, "d");
+  plugin_compat::HostLog("dronefix", NEVR_LOG_INFO, "i");
+  plugin_compat::HostLog("dronefix", NEVR_LOG_WARNING, "w");
+  plugin_compat::HostLog("dronefix", NEVR_LOG_ERROR, "e");
+  plugin_compat::HostLog(nullptr, NEVR_LOG_INFO, nullptr);
   ASSERT_EQ(g_logged.size(), kLoggedLineCount);
   EXPECT_EQ(g_logged[0].first, EchoVR::LogLevel::Debug);
   EXPECT_EQ(g_logged[1].first, EchoVR::LogLevel::Info);
@@ -513,29 +513,29 @@ TEST_F(CatCompat, HostLogMapsCatsLevelsAndTagsTheModule) {
 TEST_F(CatCompat, ASettingComesFromConfigThenHisShippedValueThenTheCodesLiteral) {
   // config.yaml wins; the leading digits are read, as GetPrivateProfileInt does.
   g_combatConfig["settings.testsec.configured"] = "42abc";
-  EXPECT_EQ(cat::IniInt("testsec", "configured", -1), kConfiguredValue);
+  EXPECT_EQ(plugin_compat::IniInt("testsec", "configured", -1), kConfiguredValue);
   // Present but empty or not a number: the fallback.
   g_combatConfig["settings.testsec.empty"] = "";
   g_combatConfig["settings.testsec.word"] = "abc";
-  EXPECT_EQ(cat::IniInt("testsec", "empty", -1), -1);
-  EXPECT_EQ(cat::IniInt("testsec", "word", -1), -1);
+  EXPECT_EQ(plugin_compat::IniInt("testsec", "empty", -1), -1);
+  EXPECT_EQ(plugin_compat::IniInt("testsec", "word", -1), -1);
   // Absent from config.yaml and from his PowerBoost.ini: the code's literal.
-  EXPECT_EQ(cat::IniInt("testsec", "absent", kCodeFallback), kCodeFallback);
+  EXPECT_EQ(plugin_compat::IniInt("testsec", "absent", kCodeFallback), kCodeFallback);
   // Absent from config.yaml, in his PowerBoost.ini: his value (OVERCHARGE self damage is 5, the code's literal is 2).
-  EXPECT_EQ(cat::IniInt("buff", "self_damage", kCodeSelfDamage), kShippedSelfDamage);
+  EXPECT_EQ(plugin_compat::IniInt("buff", "self_damage", kCodeSelfDamage), kShippedSelfDamage);
   // A null section or key is no setting.
-  EXPECT_EQ(cat::IniInt(nullptr, "x", kNullArgFallback), kNullArgFallback);
-  EXPECT_EQ(cat::IniInt("buff", nullptr, kNullArgFallback), kNullArgFallback);
+  EXPECT_EQ(plugin_compat::IniInt(nullptr, "x", kNullArgFallback), kNullArgFallback);
+  EXPECT_EQ(plugin_compat::IniInt("buff", nullptr, kNullArgFallback), kNullArgFallback);
 }
 
 TEST_F(CatCompat, IniSourcesCountsEachKeyOnceBySource) {
-  const cat::IniSourceCounts before = cat::IniSources();
+  const plugin_compat::IniSourceCounts before = plugin_compat::IniSources();
   g_combatConfig["settings.countsec.a"] = "1";
-  cat::IniInt("countsec", "a", 0);
-  cat::IniInt("countsec", "a", 0);  // the same key again is not counted again
-  cat::IniInt("countsec", "b", 0);  // code literal
-  cat::IniInt("buff", "head_bonus", 0);  // shipped
-  const cat::IniSourceCounts after = cat::IniSources();
+  plugin_compat::IniInt("countsec", "a", 0);
+  plugin_compat::IniInt("countsec", "a", 0);  // the same key again is not counted again
+  plugin_compat::IniInt("countsec", "b", 0);  // code literal
+  plugin_compat::IniInt("buff", "head_bonus", 0);  // shipped
+  const plugin_compat::IniSourceCounts after = plugin_compat::IniSources();
   EXPECT_EQ(after.config - before.config, 1);
   EXPECT_EQ(after.code - before.code, 1);
   EXPECT_EQ(after.shipped - before.shipped, 1);
@@ -544,17 +544,17 @@ TEST_F(CatCompat, IniSourcesCountsEachKeyOnceBySource) {
 TEST_F(CatCompat, IniStringCopiesTheValueTruncatesToTheBufferAndReportsTheLength) {
   g_combatConfig["settings.strsec.name"] = "hello";
   char out[kOutBufferBytes];
-  EXPECT_EQ(cat::IniString("strsec", "name", "fallback", out, sizeof(out)), kHelloLength);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "name", "fallback", out, sizeof(out)), kHelloLength);
   EXPECT_STREQ(out, "hello");
   char small[kSmallBufferBytes];
-  EXPECT_EQ(cat::IniString("strsec", "name", "fallback", small, sizeof(small)), kTruncatedLength);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "name", "fallback", small, sizeof(small)), kTruncatedLength);
   EXPECT_STREQ(small, "hel");
-  EXPECT_EQ(cat::IniString("strsec", "missing", "fallback", out, sizeof(out)), kFallbackLength);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "missing", "fallback", out, sizeof(out)), kFallbackLength);
   EXPECT_STREQ(out, "fallback");
-  EXPECT_EQ(cat::IniString("strsec", "missing", nullptr, out, sizeof(out)), 0u);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "missing", nullptr, out, sizeof(out)), 0u);
   EXPECT_STREQ(out, "");
-  EXPECT_EQ(cat::IniString("strsec", "name", "x", nullptr, sizeof(out)), 0u);
-  EXPECT_EQ(cat::IniString("strsec", "name", "x", out, 0), 0u);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "name", "x", nullptr, sizeof(out)), 0u);
+  EXPECT_EQ(plugin_compat::IniString("strsec", "name", "x", out, 0), 0u);
 }
 
 }  // namespace

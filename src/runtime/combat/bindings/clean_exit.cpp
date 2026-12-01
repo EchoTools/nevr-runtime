@@ -10,7 +10,7 @@
 
 #include "runtime/combat/clean_exit.h"
 
-#include "runtime/combat/cat_compat.h"  // first, for winsock2.h before windows.h (as veilnet.cpp)
+#include "runtime/combat/plugin_compat.h"  // first, for winsock2.h before windows.h (as veilnet.cpp)
 
 #include <cstdint>
 #include <cstring>

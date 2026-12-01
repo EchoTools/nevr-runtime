@@ -9,7 +9,7 @@ import (
 // shipped values and from the code, once PowerBoost has read them; the per-key source lines stay Debug.
 
 func TestTheSettingSourcesAreCountedOnceAndLoggedAtInfoAfterPowerBoostStarts(t *testing.T) {
-	compat := code(t, "src/runtime/combat/cat_compat.cpp")
+	compat := code(t, "src/runtime/combat/plugin_compat.cpp")
 	once := body(t, compat, "void LogSourceOnce(const std::string& name, const char* source, const char* value)")
 	emplace := strings.Index(once, "g_sourceLogged.emplace(name, true).second")
 	count := strings.Index(once, "++g_counts.")
@@ -35,7 +35,7 @@ func TestTheSettingSourcesAreCountedOnceAndLoggedAtInfoAfterPowerBoostStarts(t *
 		t.Fatal("combat.cpp no longer logs the setting sources after PowerBoost starts")
 	}
 	block := combat[start:line]
-	if !strings.Contains(block, "cat::IniSources()") || !strings.Contains(combat[line-200:line], "EchoVR::LogLevel::Info") {
+	if !strings.Contains(block, "plugin_compat::IniSources()") || !strings.Contains(combat[line-200:line], "EchoVR::LogLevel::Info") {
 		t.Errorf("the setting-sources line is not an Info line over IniSources():\n%s", combat[start:line+80])
 	}
 }

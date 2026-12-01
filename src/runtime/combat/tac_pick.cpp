@@ -98,7 +98,7 @@ void OnEquipInit(const eq::equip_init::Fact& fact) noexcept {
 }
 
 // The local player's record, for the scenario reads, contained against a system that may be gone (veilnet.cpp's
-// LocalEquipRecord, which wrapped LocalEntry in EC_TRY).
+// LocalEquipRecord, which wrapped LocalEntry in NEVR_FAULT_TRY).
 bool LocalEquipRecord(std::uint64_t* cs, std::uint32_t* index) {
   const std::uint64_t c = g_equip_cs;
   volatile bool ok = false;

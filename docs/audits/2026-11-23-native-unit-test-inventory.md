@@ -90,7 +90,7 @@ Host dependencies beyond gtest, nlohmann-json, yaml-cpp and zlib, among the 103:
 | `test_cmdline_strip` | D1 | `src/runtime/CMakeLists.txt` | `src/abi/echovr_functions.cpp`, `src/abi/echovr_functions.h`, `src/core/owned_remove_win32.cpp` |  |
 | `test_cmdline_waiver` | A | `src/runtime/CMakeLists.txt` |  |  |
 | `test_combat_bullet_spawn` | P | `src/runtime/CMakeLists.txt` | `src/core/hooking.h`, `src/runtime/hook/hook_guard.cpp`, `src/runtime/hook/process_memory.h` and 2 more | minhook |
-| `test_combat_cat_compat` | P | `src/runtime/CMakeLists.txt` | `src/core/hooking.h`, `src/runtime/combat/cat_compat.cpp`, `src/runtime/hook/hook_guard.cpp` and 3 more | minhook |
+| `test_combat_cat_compat` | P | `src/runtime/CMakeLists.txt` | `src/core/hooking.h`, `src/runtime/combat/plugin_compat.cpp`, `src/runtime/hook/hook_guard.cpp` and 3 more | minhook |
 | `test_combat_edge` | P | `src/runtime/CMakeLists.txt` | `src/runtime/tests/combat_edge_test.cpp` (the test's own `<winsock2.h>` and `<windows.h>`), `src/abi/echovr_functions.h` |  |
 | `test_combat_host (built and run on the host)` | B | `src/combat/tests/combat_host_test.cmake` | only `#ifdef _WIN32` branches: `sdk/include/nevr/plugin_interface.h` |  |
 | `test_combat_host_windows` | P | `src/combat/tests/combat_host_windows_test.cmake` | `src/combat/tests/combat_host_windows_test.cpp` | protobuf |

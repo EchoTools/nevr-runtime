@@ -285,7 +285,7 @@ inline bool OurSelected(std::uint64_t sym) { return sym == kSymSmoke || sym == k
 // entries pointer and its full count again. Nothing is touched unless the last three are ours.
 //
 // Env reads the game's memory: `bool Read(std::uintptr_t address, void* out, std::size_t length)`, false when it cannot (the Quest reads
-// through SafeRead; PC reads plainly inside its EC_TRY frame and returns true).
+// through SafeRead; PC reads plainly inside its NEVR_FAULT_TRY frame and returns true).
 constexpr std::uint32_t kTacEntry = 0x88;
 constexpr std::uint64_t kMaxTacCapacity = 4096;  // a larger capacity is a list read as garbage (an unreadable or freed one)
 constexpr char kNewTacMods[3][8] = {"smoke", "buff", "point"};

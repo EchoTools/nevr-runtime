@@ -167,7 +167,7 @@ func TestTacModsGuardedDecidesCapsThenWritesThroughTheHeader(t *testing.T) {
 	src := code(t, veilnet)
 	fn := body(t, src, "int TacModsGuarded(bool server_has_it, uint64_t *now_count) {")
 	ordered(t, "TacModsGuarded", fn,
-		"EC_TRY {",
+		"NEVR_FAULT_TRY {",
 		"const uint64_t selected = ecr::Load64(g_page + ecr::kEquipSel);",
 		"const bool settled = g_tac_settle.Look(selected, GetTickCount64());",
 		"const ecr::TacPlan plan = ecr::PlanTacMods(g_tac_list, reader, list, server_has_it, 0, ecr::OurSelected(selected), settled);",
@@ -176,7 +176,7 @@ func TestTacModsGuardedDecidesCapsThenWritesThroughTheHeader(t *testing.T) {
 		"if (LoadoutMode() == LOADOUT_CLASSIC && want > CLASSIC_ITEMS) want = CLASSIC_ITEMS;",
 		"StationView(reinterpret_cast<uint8_t *>(list), reinterpret_cast<uint8_t *>(plan.entries), want, 0);",
 		"return ecr::WriteTacMods(list, plan, want, true, now_count);",
-		"} EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {")
+		"} NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {")
 	if strings.Contains(fn, "*count = want") || strings.Contains(fn, "count == want") {
 		t.Errorf("TacModsGuarded writes or compares the count itself:\n%s", fn)
 	}

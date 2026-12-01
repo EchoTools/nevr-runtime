@@ -1,8 +1,8 @@
 // nEVR port: he_is_the_cat's plugin/veilnet.cpp from heisthecat31/EchoCombat (branch nevr-pack, c3ff4b54), compiled into
 // nevr-runtime.dll as part of the combat module (runtime/combat/combat.cpp) nearly as he wrote it. Every change to his
-// text is marked "nEVR port:". cat_compat.h maps Detours, EC_TRY/__except, his .ini reads and his logger onto the
+// text is marked "nEVR port:". plugin_compat.h maps Detours, NEVR_FAULT_TRY/__except, his .ini reads and his logger onto the
 // runtime; every write to the game passes runtime/combat/write_gate.h first. __try, __except and
-// GetExceptionCode are spelled EC_TRY, EC_EXCEPT and EC_EXCEPTION_CODE (cat_compat.h).
+// GetExceptionCode are spelled NEVR_FAULT_TRY, NEVR_FAULT_EXCEPT and NEVR_FAULT_EXCEPTION_CODE (plugin_compat.h).
 
 // VeilNet: carries UMBRAL VEIL (and POINT) to every machine.
 //
@@ -70,7 +70,7 @@
 // MEDIGUN is cut from this release. A client's 'M' packet (owner key, on / off, a sequence) is still relayed by the server, but
 // nothing on this side acts on it: the ending of the owner's heal bubble has no code here.
 
-#include "runtime/combat/cat_compat.h"  // nEVR port: first, for winsock2.h before windows.h
+#include "runtime/combat/plugin_compat.h"  // nEVR port: first, for winsock2.h before windows.h
 #include "runtime/combat/combat_wiring.h"   // nEVR port: the other two files, in place of GetProcAddress
 #include "runtime/combat/write_gate.h"  // nEVR port
 #include "runtime/combat/equip_cell.h"  // nEVR port (#600): the cell the script guards read
@@ -756,9 +756,9 @@ void InstantCapture() {
 // A map switch keeps them: its session start is the engine's, not a new session.
 void ResetRules() {
     if (g_rules) {
-        EC_TRY {
+        NEVR_FAULT_TRY {
             nevr_combat::rules::ApplyDefaults(g_rules);
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         }
     }
     g_classic = LOADOUT_ALL;
@@ -976,7 +976,7 @@ ecr::SelectionSettle g_tac_settle;  // under g_lists_lock
 // (+0xC4EBA0) fills once, with the counts the lists had then. So a trimmed list still showed
 // every item there. StationView sets a list's row to `count` items, from item `skip` on: with a
 // skip, the row points at a header of our own (the list's, entries moved on by `skip`); the
-// list itself is untouched. Called under the callers' EC_TRY.
+// list itself is untouched. Called under the callers' NEVR_FAULT_TRY.
 constexpr uintptr_t GEAR_TYPE_TABLE_RVA = 0x20d3440;
 constexpr size_t GEAR_TYPE_ENTRY = 0x98;
 struct GearListHeader { uint64_t allocator; uint8_t *entries; uint64_t count, capacity; };
@@ -1039,9 +1039,9 @@ void PlainGearShown(uint64_t cs, uint32_t index, uint64_t key, float alpha, int 
         if (g.cs == cs && g.index == index && g.kind == kind && (g.key == key || alpha > 0.0f)) {
             if (g.key != key) {
                 Log("gear icon %016llx hidden in %llx/%u: %016llx shown there", g.key, cs, index & 0xffff, key);
-                EC_TRY {
+                NEVR_FAULT_TRY {
                     g_real_setalpha(g.cs, g.index, g.key, 0.0f);
-                } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+                } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
                 }
             }
             g = g_shown_gear[--g_shown_gear_count];
@@ -1076,9 +1076,9 @@ void HideStationIcons() {
     int n = g_shown_count;
     g_shown_count = 0;
     for (int k = 0; k < n; ++k) {
-        EC_TRY {
+        NEVR_FAULT_TRY {
             g_real_setalpha(g_shown[k].cs, g_shown[k].index, g_shown[k].key, 0.0f);
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         }
     }
 }
@@ -1211,7 +1211,7 @@ void ForEachCapturePoint(bool reset_it, bool announce) {
     auto dispatch = DceFn();
     bool can_announce = dispatch != nullptr;
     auto reset = (capture_reset_fn)(g_base + CAPTURE_RESET_RVA);
-    EC_TRY {
+    NEVR_FAULT_TRY {
         auto ref = *(component_ref_fn *)(*(uint64_t *)cs + 0x1D8);
         uint16_t n = *(uint16_t *)(cs + 0xFC);
         uint16_t *dense_to_sparse = *(uint16_t **)(cs + 0xE0);
@@ -1229,7 +1229,7 @@ void ForEachCapturePoint(bool reset_it, bool announce) {
             Log("PAUSE: capture point %u (cs %llx, handle %08x):%s%s", i, cs, handle,
                 reset_it ? " reset" : "", announce && can_announce ? " possession change raised" : "");
         }
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         Log("PAUSE: capture point reset failed (cs %llx)", cs);
     }
 }
@@ -1249,7 +1249,7 @@ void TraceCapture() {
     uint64_t cs = g_capture_tick.cs;
     char line[512];
     int n = 0;
-    EC_TRY {
+    NEVR_FAULT_TRY {
         float t = g_rules_total ? *(volatile float *)g_rules_total : -1.0f;
         float c = g_capture_time ? *(volatile float *)g_capture_time : -1.0f;
         n += sprintf_s(line + n, sizeof(line) - n, "T %.0f cap %.3f ticking %d", t, c, CaptureTicking() ? 1 : 0);
@@ -1268,7 +1268,7 @@ void TraceCapture() {
                                    *(float *)(teams + 4), *(float *)(teams + 12));
             }
         }
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         n += sprintf_s(line + n, sizeof(line) - n, " (read failed)");
     }
     if (strcmp(line, last)) {
@@ -1424,7 +1424,7 @@ void ApplyMapSwitch() {
     }
     if (!g_netgame || !MapSwitchCallable()) return;
     ULONGLONG now = GetTickCount64();
-    EC_TRY {
+    NEVR_FAULT_TRY {
         uint64_t lobby = NetLobby(g_netgame);
         if (!lobby) return;
         if (g_server && g_map_want) {                     // step 1: the clients leave the game
@@ -1504,7 +1504,7 @@ void ApplyMapSwitch() {
                 g_real_dispatch(g_netgame, EVT_NETGAME_LOADING_MP);
             }
         }
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         g_map_want = 0;                              // nEVR port: one store each (a chained volatile store is deprecated)
         g_map_announce = 0;
         g_map_target = 0;
@@ -1529,7 +1529,7 @@ void ApplyPause() {
     if (paused != g_pause_applied && g_real_dispatch && g_netgame) {
         LONG was = g_pause_applied;
         g_pause_applied = paused;
-        EC_TRY {
+        NEVR_FAULT_TRY {
             if (g_server) {
                 if ((was == PAUSE_OFF) != (paused == PAUSE_OFF)) {
                     g_own_cease = 1;
@@ -1548,7 +1548,7 @@ void ApplyPause() {
             // the client's point script hears the neutral point once the server's reset is here
             if (!g_server && paused != PAUSE_OFF) g_possession_poke_at = GetTickCount64() + 600;
             Log("PAUSE %d -> %d (%s)", (int)was, (int)paused, g_server ? "server" : "client");
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
             g_netgame = 0;
         }
     }
@@ -1556,10 +1556,10 @@ void ApplyPause() {
     if (!g_server && paused == PAUSE_ON && g_respawn_sent < RESPAWN_TRIES && g_real_dispatch && g_netgame &&
         GetTickCount64() - g_respawn_started >= RESPAWN_AGAIN_MS[g_respawn_sent]) {
         ++g_respawn_sent;
-        EC_TRY {
+        NEVR_FAULT_TRY {
             g_real_dispatch(g_netgame, EVT_FORCE_RESPAWN);
             Log("PAUSE: back to the war room (again, %d)", g_respawn_sent);
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
             g_netgame = 0;
         }
     }
@@ -1572,9 +1572,9 @@ void ApplyPause() {
         int left = 5 - (int)((GetTickCount64() - g_countdown_start) / 1000);
         if (left >= 1 && left < g_countdown_said) {
             g_countdown_said = left;
-            EC_TRY {
+            NEVR_FAULT_TRY {
                 g_real_dispatch(g_netgame, EVT_VO_COUNTDOWN[left]);
-            } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+            } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
                 g_netgame = 0;
             }
         }
@@ -1587,10 +1587,10 @@ void ApplyPause() {
         uint8_t want_ok = g_live_since && now - g_live_since >= PAUSE_OK_DELAY_MS;
         if (want_ok != ok) {
             g_rules[PAUSE_OK] = want_ok;
-            EC_TRY {
+            NEVR_FAULT_TRY {
                 g_real_dispatch(g_netgame, EVT_ALL_UPDATE_STATE);
                 g_real_dispatch(g_netgame, EVT_ALIGNMENT_CHANGED);  // the podium's UpdateAll: TEAM READY / PAUSE grey
-            } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+            } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
                 g_netgame = 0;
             }
             Log("PAUSE: TEAM READY %s", want_ok ? "becomes PAUSE (1 s after the match went live)" : "is TEAM READY again");
@@ -1603,9 +1603,9 @@ void ApplyPause() {
     g_ready_shown = want;
     g_settext_own = 1;
     for (int k = 0; k < g_ready_label_count; ++k) {
-        EC_TRY {
+        NEVR_FAULT_TRY {
             g_real_settext(g_ready_labels[k].cs, g_ready_labels[k].handle, g_ready_labels[k].element, want);
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         }
     }
     g_settext_own = 0;
@@ -1656,10 +1656,10 @@ void RefreshStations() {
     if (!changed || GetTickCount64() - changed < STATION_SETTLE_MS || !g_real_dispatch || !g_netgame) return;
     g_station_changed = 0;
     HideStationIcons();                              // the redraw shows the right ones again
-    EC_TRY {
+    NEVR_FAULT_TRY {
         g_real_dispatch(g_netgame, EVT_LOBBY_SETTINGS_RECEIVED);
         Log("LOADOUTS: equipment stations told to redraw");
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         g_netgame = 0;
     }
 }
@@ -1710,7 +1710,7 @@ void StationView(uint8_t *list, uint8_t *entries, uint64_t count, uint64_t skip)
 
 // The list is rebuilt (and its old one freed) on the game's thread: everything here is
 // guarded. 0: unchanged, 1: shown, 2: hidden, 3: kept whole (one of ours is selected on a server without EchoCombat).
-// nEVR port (#2358): the reads of the list run inside this EC_TRY frame, so GuardedReader reads plainly.
+// nEVR port (#2358): the reads of the list run inside this NEVR_FAULT_TRY frame, so GuardedReader reads plainly.
 struct GuardedReader {
     bool Read(uintptr_t address, void *out, size_t length) const {
         memcpy(out, reinterpret_cast<const void *>(address), length);
@@ -1718,7 +1718,7 @@ struct GuardedReader {
     }
 };
 int TacModsGuarded(bool server_has_it, uint64_t *now_count) {
-    EC_TRY {
+    NEVR_FAULT_TRY {
         const uintptr_t list = reinterpret_cast<uintptr_t>(*(uint8_t *volatile *)(g_base + TACMOD_LIST_RVA));
         // One of ours selected: the list stays whole. Cut short, the selection pointed past
         // its end (a loading match hides them until its server answers): kept, it is only
@@ -1732,7 +1732,7 @@ int TacModsGuarded(bool server_has_it, uint64_t *now_count) {
         if (LoadoutMode() == LOADOUT_CLASSIC && want > CLASSIC_ITEMS) want = CLASSIC_ITEMS;   // LOADOUTS CLASSIC: the stock four
         StationView(reinterpret_cast<uint8_t *>(list), reinterpret_cast<uint8_t *>(plan.entries), want, 0);   // the equipment station's copy of the count
         return ecr::WriteTacMods(list, plan, want, true, now_count);
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
 }
@@ -1743,7 +1743,7 @@ uint8_t *g_weapon_entries;
 uint64_t g_weapon_full;
 
 int MedigunListGuarded(bool allowed, uint64_t *now_count) {
-    EC_TRY {
+    NEVR_FAULT_TRY {
         uint8_t *list = *(uint8_t *volatile *)(g_base + WEAPON_LIST_RVA);
         if (!list) return 0;
         uint8_t *entries = *(uint8_t *volatile *)(list + 0x08);
@@ -1769,7 +1769,7 @@ int MedigunListGuarded(bool allowed, uint64_t *now_count) {
         *count = want;
         *now_count = want;
         return want == full ? 1 : 2;
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
 }
@@ -1881,7 +1881,7 @@ bool LocalEntry(uint64_t cs, uint32_t *index, uint8_t **entry) {
 // equipment system is the pick's (tac_pick::LocalEquipSystem); LOADOUTS reads it as an input (ADR 0039).
 void EnforceLocal(const char *why) {
     uint64_t cs = nevr_combat::tac_pick::LocalEquipSystem();
-    EC_TRY {
+    NEVR_FAULT_TRY {
         uint32_t idx;
         uint8_t *entry;
         if (!LocalEntry(cs, &idx, &entry)) return;
@@ -1896,7 +1896,7 @@ void EnforceLocal(const char *why) {
             g_real_slot[k](cs, idx, target);
             Log("LOADOUTS %s (%s): slot %d %016llx -> %016llx (%s)", LoadoutName(LoadoutMode()), why, k, cur, target, what);
         }
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         Log("LOADOUTS (%s): the equipment system is gone", why);
         // The component is gone: forget it (the pick owns it), so a later rule change does not read it again. The observer
         // sets a fresh one on the next EquipInit.
@@ -2014,10 +2014,10 @@ int __fastcall HookedNetFlag(uint64_t netgame, uint64_t sym) {
 // rule" path never runs; the depth guard (t_chassis_depth) is then what keeps our swap from feeding the engine's.
 bool StandardChassisSet(uint64_t cs) {
     if (!g_real_net_flag) return false;
-    EC_TRY {
+    NEVR_FAULT_TRY {
         uint64_t vars = *reinterpret_cast<const uint64_t *>(cs + CS_NET_VARS);
         return vars && g_real_net_flag(vars, nevr_combat::gate::kStandardChassisFlag) != 0;
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
@@ -2065,10 +2065,10 @@ void ApplyChassisRule() {
     for (int k = 0; k < n; ++k) {
         ChassisCall c = g_chassis_calls[k];
         ++t_chassis_depth;
-        EC_TRY {
+        NEVR_FAULT_TRY {
             g_real_load_apply(c.cs, c.player, on ? SYM_CHASSIS_S10 : c.item, c.slot, c.flag);
             ++done;
-        } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         }
         --t_chassis_depth;
     }
@@ -2135,7 +2135,7 @@ void RecordSlots() {
 uint8_t *g_ord_entries;
 uint64_t g_ord_full;
 void OrdnanceListFor() {
-    EC_TRY {
+    NEVR_FAULT_TRY {
         uint8_t *list = *(uint8_t *volatile *)(g_base + ORDNANCE_LIST_RVA);
         if (!list) return;
         uint8_t *entries = *(uint8_t *volatile *)(list + 0x08);
@@ -2151,7 +2151,7 @@ void OrdnanceListFor() {
         uint64_t want = LoadoutMode() == LOADOUT_CLASSIC && g_ord_full > CLASSIC_ITEMS ? CLASSIC_ITEMS : g_ord_full;
         if (*count != want) *count = want;
         StationView(list, entries, want, 0);
-    } EC_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+    } NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
     }
 }
 

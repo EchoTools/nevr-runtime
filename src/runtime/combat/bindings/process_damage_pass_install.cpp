@@ -64,7 +64,7 @@ void ReportRefusal(void* at) {
 
 }  // namespace
 
-// ---- the shooter lookup's calls into the game, each under the fault containment of Cat's EC_TRY (fault_contain.h) --------------------------
+// ---- the shooter lookup's calls into the game, each under the fault containment of Cat's NEVR_FAULT_TRY (fault_contain.h) --------------------------
 
 namespace {
 

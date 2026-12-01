@@ -1,15 +1,15 @@
 #pragma once
 
-// What he_is_the_cat's EchoCombat sources (his powerboost and veilnet plugins, ported from
-// heisthecat31/EchoCombat nevr-pack at c3ff4b54 nearly as he wrote them) need to build inside nevr-runtime.dll with
-// MinGW instead of as three MSVC plugins:
+// plugin_compat: the compatibility layer that lets the ported EchoCombat plugin sources (he_is_the_cat's powerboost and
+// veilnet, from heisthecat31/EchoCombat nevr-pack c3ff4b54, nearly as he wrote them) build inside nevr-runtime.dll with
+// MinGW instead of as three MSVC plugins. It supplies what those sources expect from their old build:
 //
 //  * Microsoft Detours' calls become the runtime's PatchDetour (MinHook, recorded by HookGuard), and every detour first
 //    passes the combat write gate (write_gate.h): a target that overlaps anything the runtime hooked or wrote is refused,
 //    and the transaction it is in fails, as a Detours commit does.
-//  * MSVC's __try / __except (spelled EC_TRY / EC_EXCEPT in the ported files) become a frame on a thread-local stack and one vectored handler that jumps back to the
-//    innermost frame on a fault (setjmp / longjmp, as crash_recovery.cpp's game-loop recovery does). The filter
-//    expression is not evaluated: the handler takes the faults listed in cat_compat.cpp, whatever the filter said.
+//  * MSVC's __try / __except (spelled NEVR_FAULT_TRY / NEVR_FAULT_EXCEPT in the ported files) become a frame on a
+//    thread-local stack and one vectored handler that jumps back to the innermost frame on a fault (setjmp / longjmp, as crash_recovery.cpp's game-loop recovery does). The filter
+//    expression is not evaluated: the handler takes the faults listed in plugin_compat.cpp, whatever the filter said.
 //  * PowerBoost.ini reads become config.yaml reads (`combat.settings.<section>.<key>`); no file beside
 //    the DLL is read.
 //  * The plugin logger becomes Log() with the tag [NEVR.COMBAT] and `module=<file>`.
@@ -29,7 +29,7 @@
 
 #include "nevr/plugin_interface.h"  // NEVR_LOG_* levels, as Cat's logger names them
 
-namespace nevr_combat::cat {
+namespace nevr_combat::plugin_compat {
 
 // --- __try / __except ---------------------------------------------------------------------------------------------
 
@@ -80,35 +80,35 @@ struct IniSourceCounts {
 };
 IniSourceCounts IniSources();
 
-}  // namespace nevr_combat::cat
+}  // namespace nevr_combat::plugin_compat
 
-// Cat's `__try`, `__except (filter)` and `GetExceptionCode()` are spelled EC_TRY, EC_EXCEPT(filter) and
-// EC_EXCEPTION_CODE() in the ported files: libstdc++ defines `__try` itself, and MinGW's excpt.h GetExceptionCode.
-#define EC_TRY                                                        \
-  if (::nevr_combat::cat::SehFrame nevr_combat_seh_frame_{};          \
+// Cat's `__try`, `__except (filter)` and `GetExceptionCode()` are spelled NEVR_FAULT_TRY, NEVR_FAULT_EXCEPT(filter) and
+// NEVR_FAULT_CODE() in the ported files: libstdc++ defines `__try` itself, and MinGW's excpt.h GetExceptionCode.
+#define NEVR_FAULT_TRY                                                        \
+  if (::nevr_combat::plugin_compat::SehFrame nevr_combat_seh_frame_{};          \
       nevr_combat_seh_frame_.Enter(setjmp(nevr_combat_seh_frame_.buf)))
-#define EC_EXCEPT(...) else
-#define EC_EXCEPTION_CODE() ::nevr_combat::cat::LastExceptionCode()
+#define NEVR_FAULT_EXCEPT(...) else
+#define NEVR_FAULT_CODE() ::nevr_combat::plugin_compat::LastExceptionCode()
 #define _ReturnAddress() __builtin_return_address(0)
 
-#define DetourTransactionBegin() ::nevr_combat::cat::TransactionBegin()
-#define DetourTransactionCommit() ::nevr_combat::cat::TransactionCommit()
-#define DetourTransactionAbort() ::nevr_combat::cat::TransactionAbort()
+#define DetourTransactionBegin() ::nevr_combat::plugin_compat::TransactionBegin()
+#define DetourTransactionCommit() ::nevr_combat::plugin_compat::TransactionCommit()
+#define DetourTransactionAbort() ::nevr_combat::plugin_compat::TransactionAbort()
 #define DetourUpdateThread(thread) ((void)(thread), static_cast<LONG>(NO_ERROR))
 #define DetourAttach(real, detour) \
-  ::nevr_combat::cat::Attach(reinterpret_cast<PVOID*>(real), (PVOID)(detour), #detour, kCatModule)
-#define DetourDetach(real, detour) ::nevr_combat::cat::Detach(reinterpret_cast<PVOID*>(real), (PVOID)(detour))
+  ::nevr_combat::plugin_compat::Attach(reinterpret_cast<PVOID*>(real), (PVOID)(detour), #detour, kCatModule)
+#define DetourDetach(real, detour) ::nevr_combat::plugin_compat::Detach(reinterpret_cast<PVOID*>(real), (PVOID)(detour))
 
 #define GetPrivateProfileIntA(section, key, fallback, file) \
-  ((void)(file), ::nevr_combat::cat::IniInt((section), (key), (fallback)))
+  ((void)(file), ::nevr_combat::plugin_compat::IniInt((section), (key), (fallback)))
 #define GetPrivateProfileStringA(section, key, fallback, out, size, file) \
-  ((void)(file), ::nevr_combat::cat::IniString((section), (key), (fallback), (out), (size)))
+  ((void)(file), ::nevr_combat::plugin_compat::IniString((section), (key), (fallback), (out), (size)))
 
 // Cat's NEVR_DEFINE_PLUGIN_LOG("[Name]"): the module's name for its log lines, and the logger calls his code makes.
 #define NEVR_DEFINE_PLUGIN_LOG(prefix)                                                                         \
   [[maybe_unused]] static void PluginLogFields(std::uint32_t level, const char* text,                          \
                                                std::initializer_list<std::pair<const char*, const char*>>) {   \
-    ::nevr_combat::cat::HostLog(kCatModule, level, text);                                                      \
+    ::nevr_combat::plugin_compat::HostLog(kCatModule, level, text);                                                      \
   }
 
 // nevr_plugin.h's byte check, which Cat's code calls before each write to the game's code: true only if `len` bytes at

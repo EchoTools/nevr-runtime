@@ -2,7 +2,7 @@
 //
 // His release writes PowerBoost.ini from his mp_weapon_settings.json (tools/echocombat_config.py, powerboost_ini() and
 // medigun_ini() in heisthecat31/EchoCombat at v2.0.0). The port reads the same keys from config.yaml
-// (`combat.settings.<section>.<key>`, cat_compat.h), and without this a key config.yaml leaves out fell back to the code's
+// (`combat.settings.<section>.<key>`, plugin_compat.h), and without this a key config.yaml leaves out fell back to the code's
 // own literal, which in several places is not his shipped value (OVERCHARGE self-damage 2 against his 5; MEDIGUN beam 40 s
 // against 15). ShippedSetting gives the value his release would have written, from the same JSON the runtime embeds
 // (balance_values.h, kCatWeaponSettings), by his mapping:
