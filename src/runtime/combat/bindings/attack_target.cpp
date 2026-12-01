@@ -33,7 +33,7 @@
 
 #include "combat/pipeline_prelude.h"
 
-namespace binding_attack_target {
+namespace nevr_combat::binding_attack_target {
 
 #include "combat/drone/attack_target.cpp"
 
@@ -336,4 +336,4 @@ inline bool InstallAllowed(const std::array<bool, kOpenVtableSiteCount>& closed)
   return true;
 }
 
-}  // namespace binding_attack_target
+}  // namespace nevr_combat::binding_attack_target

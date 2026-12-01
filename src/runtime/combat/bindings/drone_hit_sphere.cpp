@@ -21,7 +21,7 @@
 
 #include "combat/drone/drone_hit_sphere_rules.h"
 
-namespace binding_drone_hit_sphere {
+namespace nevr_combat::binding_drone_hit_sphere {
 
 // ---- the one game call ------------------------------------------------------------------------------------------------------
 // BULLET_DAMAGE, RVA 0xcc02f0 (VA 0x140cc02f0; his dronefix.cpp holds the same RVA). Its signature, read from the PC binary by
@@ -89,4 +89,4 @@ inline std::optional<nevr_drone_hit::HitOutcome> HitFromBullet(const void* pool,
   return nevr_drone_hit::TakeHit(record_flags, health, *damage);
 }
 
-}  // namespace binding_drone_hit_sphere
+}  // namespace nevr_combat::binding_drone_hit_sphere

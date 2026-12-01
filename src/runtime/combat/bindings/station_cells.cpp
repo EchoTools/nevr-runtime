@@ -39,7 +39,7 @@
 #include "runtime/combat/bindings/station_cells_entry.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_station_cells {
+namespace nevr_combat::binding_station_cells {
 
 namespace rules = nevr_combat::station_cells_rules;
 namespace targets = nevr_combat::station_cells_targets;
@@ -106,4 +106,4 @@ void ResetForTest() {
 }
 #endif
 
-}  // namespace binding_station_cells
+}  // namespace nevr_combat::binding_station_cells

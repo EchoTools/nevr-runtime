@@ -18,7 +18,7 @@
 #include "runtime/combat/bindings/pass_through_slot.h"
 #include "runtime/hook/patching.h"
 
-namespace binding_apply_damage_pass {
+namespace nevr_combat::binding_apply_damage_pass {
 
 namespace {
 
@@ -63,7 +63,7 @@ void ReportRefusal(void* at) {
 bool InstallApplyDamageAndNotify(std::uintptr_t imageBase) {
   std::lock_guard<std::mutex> guard(g_installLock);
   if (g_installed) return true;  // one attach per process: a second call is not a mismatch, and nothing is written again
-  const bool ok = binding_pass_through::InstallPassThroughSlot(
+  const bool ok = nevr_combat::binding_pass_through::InstallPassThroughSlot(
       g_stock_apply,
       [imageBase]() -> void* { return nevr::ResolveVA_Checked(imageBase, nevr_combat_overcharge::kApplyDamageAndNotify); },
       [](void* at) -> bool {
@@ -83,4 +83,4 @@ bool InstallApplyDamageAndNotify(std::uintptr_t imageBase) {
   return ok;
 }
 
-}  // namespace binding_apply_damage_pass
+}  // namespace nevr_combat::binding_apply_damage_pass

@@ -1283,7 +1283,7 @@ bool ApplyKilled(std::uint32_t drone) noexcept {
 
 }  // namespace
 
-binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer) {
+nevr_combat::binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer) {
   static bool once = false;
   if (once) return {&FrameBefore, &g_drivers};
   once = true;

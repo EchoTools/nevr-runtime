@@ -190,7 +190,7 @@ const SCompactPoolHandle kSelfHandle(kHandleSlot, kHandleGeneration);
 
 // CComponentSystem's virtual slots. The auto-target object is constructed here, so its vtable needs them; the body calls only
 // ComponentID and ComponentOwner, which record their calls. They are defined in the binding's NRadEngine, where the body's classes are.
-namespace binding_fire_bullet_local::NRadEngine {
+namespace nevr_combat::binding_fire_bullet_local::NRadEngine {
 
 void CComponentSystem::v0() {}
 void CComponentSystem::v1() {}
@@ -270,7 +270,7 @@ SActor CComponentSystem::ComponentOwner(SCompactPoolHandle) const {
     return owner;
 }
 
-}  // namespace binding_fire_bullet_local::NRadEngine
+}  // namespace nevr_combat::binding_fire_bullet_local::NRadEngine
 
 namespace {
 

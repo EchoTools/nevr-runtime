@@ -30,10 +30,10 @@
 
 // The DOT trigger binding (src/runtime/combat/bindings/dot_trigger.cpp, linked into this test) has no header
 // (cmake/NevrRuntimeBindings.cmake): the entry points this test calls are declared here.
-namespace binding_dot_trigger {
+namespace nevr_combat::binding_dot_trigger {
 void Register();
 void ResetForTest();
-}  // namespace binding_dot_trigger
+}  // namespace nevr_combat::binding_dot_trigger
 
 namespace {
 

@@ -17,7 +17,7 @@
 #include "combat/overcharge/process_damage_server_targets.h"
 #include "runtime/combat/bindings/pass_through_slot.h"
 
-namespace binding_apply_damage_pass {
+namespace nevr_combat::binding_apply_damage_pass {
 
 // The stock ApplyDamageAndNotify: (the damageable system, the handle, the damage, the shooter, and the stack arguments a5 to a10). Cat's
 // Real_Apply takes the same ten. Its trampoline is what the install writes.
@@ -73,4 +73,4 @@ inline std::size_t FirstApplyPrologueDifference(const std::uint8_t* live) {
 // true without writing.
 bool InstallApplyDamageAndNotify(std::uintptr_t imageBase);
 
-}  // namespace binding_apply_damage_pass
+}  // namespace nevr_combat::binding_apply_damage_pass

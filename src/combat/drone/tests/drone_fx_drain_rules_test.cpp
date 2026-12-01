@@ -20,7 +20,7 @@
 #include <cstring>
 
 namespace fxd = nevr_drone_fx_drain;
-namespace body = binding_follow_player_update::NRadEngine::nevr_drone;
+namespace body = nevr_combat::binding_follow_player_update::NRadEngine::nevr_drone;
 namespace ft = nevr_combat_drone;
 
 namespace {
@@ -142,9 +142,9 @@ TEST(DroneFxDrainRules, ReplacementRunsTheWorkThenTheReplayThenTheDrainThenTheBo
   g_before_calls = 0;
   g_before_clock = &clock;
 
-  const auto outcome = binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
+  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, binding_follow_player_update::FollowOutcome::kRan);
+  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kRan);
   EXPECT_EQ(g_before_calls, 1);
   EXPECT_EQ(drivers.death_calls, 1);
   EXPECT_EQ(drivers.wall_calls, 1);
@@ -166,9 +166,9 @@ TEST(DroneFxDrainRules, ANullOrbitTargetSkipsTheBodyButNotTheWork) {
   g_before_calls = 0;
   g_before_clock = &clock;
 
-  const auto outcome = binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
+  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, binding_follow_player_update::FollowOutcome::kSkippedNoTarget);
+  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kSkippedNoTarget);
   EXPECT_EQ(ops.fallback_calls, 0) << "the body must not run while the orbit target is null";
   EXPECT_EQ(g_before_calls, 1);
   EXPECT_EQ(drivers.death_calls, 1);
@@ -184,8 +184,8 @@ TEST(DroneFxDrainRules, WithNoWorkOnlyTheBodyRuns) {
   MakeComponent(component, holder.data(), kSomeTarget);
   FakeFollowOps ops(clock, clock_block.data());
 
-  const auto outcome = binding_follow_player_update::FollowFrame(component.data(), nullptr, nullptr, BodyRun{ops, component.data()});
+  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), nullptr, nullptr, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, binding_follow_player_update::FollowOutcome::kRan);
+  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kRan);
   EXPECT_EQ(ops.fallback_calls, 1);
 }

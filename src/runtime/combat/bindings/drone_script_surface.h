@@ -11,7 +11,7 @@
 
 #include "combat/drone/drone_script_rules.h"
 
-namespace binding_drone_script {
+namespace nevr_combat::binding_drone_script {
 
 /// What a spawn node asks the particle effect for (asset, particle life, size, seconds before the kill).
 using SpawnSpec = ::nevr_drone_script::SpawnSpec;
@@ -39,4 +39,4 @@ void RegisterHooks();
 /// Writes the two stub addresses into the exe's death token and adds the row. combat.cpp calls it with the drone's death rule.
 void Register();
 
-}  // namespace binding_drone_script
+}  // namespace nevr_combat::binding_drone_script

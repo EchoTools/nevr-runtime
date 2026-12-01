@@ -27,7 +27,7 @@
 #include "combat/drone/drone_follow_targets.h"
 #include "combat/drone/drone_fx_drain_rules.h"
 
-namespace binding_follow_player_update {
+namespace nevr_combat::binding_follow_player_update {
 #include "combat/drone/follow_player_update.cpp"
 
 // What one call of the replacement did.
@@ -52,7 +52,7 @@ FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::F
   runBody();
   return FollowOutcome::kRan;
 }
-}  // namespace binding_follow_player_update
+}  // namespace nevr_combat::binding_follow_player_update
 
 #ifndef NEVR_FOLLOW_UPDATE_HOST_TEST
 
@@ -72,7 +72,7 @@ FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::F
 #include "runtime/combat/write_gate.h"
 #include "runtime/hook/patching.h"
 
-namespace binding_follow_player_update {
+namespace nevr_combat::binding_follow_player_update {
 namespace {
 
 namespace ft = ::nevr_combat_drone;
@@ -222,6 +222,6 @@ bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
   return true;
 }
 
-}  // namespace binding_follow_player_update
+}  // namespace nevr_combat::binding_follow_player_update
 
 #endif  // NEVR_FOLLOW_UPDATE_HOST_TEST

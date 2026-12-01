@@ -20,11 +20,11 @@
 #include "runtime/combat/wall_script.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_wall_script_nodes {
+namespace nevr_combat::binding_wall_script_nodes {
 void RegisterNodeRows();
-}  // namespace binding_wall_script_nodes
+}  // namespace nevr_combat::binding_wall_script_nodes
 
-namespace binding_wall_script {
+namespace nevr_combat::binding_wall_script {
 
 // The stock bytes at 0x5CC0 and the patched bytes, as read from the file (see the header comment).
 inline constexpr std::uint8_t kGlobalLenStockBytes[6] = {0xb8, 0x58, 0x01, 0x00, 0x00, 0xc3};
@@ -49,7 +49,7 @@ void RegisterGlobalLenRow() {
 /// detour rows, then the global-length patch. Once per process.
 void Register() {
   if (g_registered.exchange(true)) return;
-  binding_wall_script_nodes::RegisterNodeRows();
+  nevr_combat::binding_wall_script_nodes::RegisterNodeRows();
   RegisterGlobalLenRow();
   Log(EchoVR::LogLevel::Info,
       "[NEVR.COMBAT] wall script registered script=%016llx entries=two global_length=0x%x->0x%x (the two node entries, then "
@@ -61,4 +61,4 @@ void Register() {
 /// Test only: clears the once-per-process guard (the script table's ResetForTest does not reach it).
 void ResetForTest() { g_registered.store(false); }
 
-}  // namespace binding_wall_script
+}  // namespace nevr_combat::binding_wall_script

@@ -33,7 +33,7 @@
 #include "combat/medigun/heal_bubble_update_targets.h"
 #include "combat/pipeline_prelude.h"
 
-namespace binding_heal_bubble_update {
+namespace nevr_combat::binding_heal_bubble_update {
 
 #include "combat/medigun/cr15_net_heal_bubble_cs_update.cpp"
 
@@ -194,4 +194,4 @@ inline InstallCheck CheckInstall(const std::uint8_t* live, std::size_t unestabli
 // (the heal bubble system), no other argument.
 inline void HealBubbleUpdateDetour(NRadEngine::NRadGame::CR15NetHealBubbleCS* self) { self->Update(); }
 
-}  // namespace binding_heal_bubble_update
+}  // namespace nevr_combat::binding_heal_bubble_update

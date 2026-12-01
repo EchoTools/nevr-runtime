@@ -57,23 +57,23 @@
 
 // The shared magazine script fix's PC binding (src/runtime/combat/bindings/shared_magazine.cpp): a binding has no header, so its one
 // entry point is declared here, where it is called.
-namespace binding_shared_magazine {
+namespace nevr_combat::binding_shared_magazine {
 void Register();
-}  // namespace binding_shared_magazine
+}  // namespace nevr_combat::binding_shared_magazine
 // The DOT FIELD's two PC bindings (src/runtime/combat/bindings/dot_script.cpp and dot_trigger.cpp, ADR 0050 section 10). A binding is
 // its .cpp and its fragment, with no header (cmake/NevrRuntimeBindings.cmake), so each one's entry point is declared here, where it
 // is called.
-namespace binding_dot_script {
+namespace nevr_combat::binding_dot_script {
 void Register();
-}  // namespace binding_dot_script
-namespace binding_dot_trigger {
+}  // namespace nevr_combat::binding_dot_script
+namespace nevr_combat::binding_dot_trigger {
 void Register();
-}  // namespace binding_dot_trigger
+}  // namespace nevr_combat::binding_dot_trigger
 // The UMBRAL VEIL wall's PC binding (src/runtime/combat/bindings/wall_script.cpp): the two node-entry detour rows and the
 // checked global-length patch, registered in one call (ADR 0050 section 10; a binding has no header).
-namespace binding_wall_script {
+namespace nevr_combat::binding_wall_script {
 void Register();
-}  // namespace binding_wall_script
+}  // namespace nevr_combat::binding_wall_script
 
 namespace nevr_combat {
 
@@ -184,16 +184,16 @@ void Install(std::uintptr_t gameBase, bool isServer) {
 
     // A stock-script fix, like the drone follow guard: the DOT FIELD's own script plays sounds that exist and stops
     // looking for a model it does not have (bindings/dot_script.cpp). It changes no gameplay value, so no group gates it.
-    ::binding_dot_script::Register();
+    ::nevr_combat::binding_dot_script::Register();
 
     // A stock-script fix: a thrown DOT FIELD or drone no longer asks for a frisbee component it does not have, nor, when it
     // explodes, asks the engine to disable one (bindings/shared_magazine.cpp, its rules src/combat/shared_magazine/). It changes no
     // gameplay value, so no group gates it.
-    ::binding_shared_magazine::Register();
+    ::nevr_combat::binding_shared_magazine::Register();
 
     // The DOT trigger fix (bindings/dot_trigger.cpp) gates on the script hook table, not a combat group, and the DOT FIELD has no
     // combat.* key of its own, so it is called ungated beside the DOT FIELD fix (#2805).
-    ::binding_dot_trigger::Register();
+    ::nevr_combat::binding_dot_trigger::Register();
 
     // The shared cells are written by Cat's scripts and code alike: checked once against everything the runtime owns.
     const bool cells = GateWrite(reinterpret_cast<const void*>(gameBase + kCellsRva), kCellsLength,
@@ -203,8 +203,8 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // The drone follow crash guard is a stock-game fix: it runs whatever combat.drone says. With combat.drone on, the drone's
     // observers go in first and hand the follow update its per-frame work (drone.h).
     const bool drone = at(Group::kDrone).on && cells;
-    const binding_follow_player_update::FrameWork work = drone ? drone::Start(gameBase, isServer) : binding_follow_player_update::FrameWork{};
-    const bool guard = binding_follow_player_update::Install(gameBase, isServer, work);
+    const nevr_combat::binding_follow_player_update::FrameWork work = drone ? drone::Start(gameBase, isServer) : nevr_combat::binding_follow_player_update::FrameWork{};
+    const bool guard = nevr_combat::binding_follow_player_update::Install(gameBase, isServer, work);
     Log(guard ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] feature %s name=\"drone follow crash guard\" group=stock-fixes va=0x%llx%s", guard ? "enabled" : "refused",
         static_cast<unsigned long long>(gameBase + nevr_combat_drone::kFollowUpdateRva),
@@ -213,7 +213,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
              !cells ? cellsRefused : "follow_update_hook_not_installed");
     // #2242: the drone's death explosion, from the stock drone script's dispatcher and two stubs (bindings/drone_script.cpp). It is
     // gated on the condition that installed the drone's own hooks (guard && drone), so it is not installed when they failed.
-    if (guard && drone) binding_drone_script::Register();
+    if (guard && drone) nevr_combat::binding_drone_script::Register();
 
     const bool veilWanted = at(Group::kVeil).on && cells;
     const bool match = at(Group::kMatchControl).on && veilWanted;
@@ -239,7 +239,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
     // The equipment station's grids follow the cell counts VeilNet publishes for the tac mod list (station_cells_rules.h GameCellCounts);
     // with VeilNet off none is published and the station keeps its stock layout.
-    if (veil) binding_station_cells::Register();
+    if (veil) nevr_combat::binding_station_cells::Register();
     // The item-use relay (runtime/combat/item_use_relay.h, ADR 0050 rows 1 to 5): the UMBRAL VEIL, POINT, TRANSLOCATOR and OVERCHARGE
     // tokens travel as typed messages on the game's broadcaster (ADR 0051 rule 1). It rides combat.veil (D16) and the cells gate, since its
     // use counters and token blocks are in the cells region; it does not need VeilNet, which carries none of the four types.
@@ -254,7 +254,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // #2242 (H-WALL-a): the barrier wall script's two node entries (0x6D30, 0x7190) run our reconstructed bodies, and its
     // global data length is patched for the decision cell. Registered where VeilNet runs, as the copies are; a wall is
     // created when the script loads.
-    if (veil) binding_wall_script::Register();
+    if (veil) nevr_combat::binding_wall_script::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),
              !at(Group::kVeil).on ? "needs_combat.veil"
@@ -450,19 +450,19 @@ bool OwnsDamageable(std::uint64_t /*peer*/, std::uint32_t /*damageable*/) { retu
 // sender's ownership cannot be shown, are each logged once.
 void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
   if (!g_selfCostServer || messages == nullptr) return;
-  if (binding_apply_damage_pass::t_apply.inApply) return;  // this frame runs inside an apply on this thread (the frame driver is the game's
+  if (nevr_combat::binding_apply_damage_pass::t_apply.inApply) return;  // this frame runs inside an apply on this thread (the frame driver is the game's
                                                            // clock call, which game code may make at any point): the next frame ticks the
                                                            // cost, so the step never applies from inside an apply
   if (!NetGameInGame()) {
     // Out of a match the damageable system is being rebuilt, and the pointer the apply path saw may be freed: forget it. The first hit of the
     // next match notes the new one.
-    binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);
+    nevr_combat::binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);
     return;
   }
   g_selfCost.Tick(
       messages->Rules(), Clock(), &OwnsDamageable,
       [](std::uint32_t damageable) {
-        const nevr_combat::overcharge::SelfCostStep step = binding_self_cost::Step(damageable);
+        const nevr_combat::overcharge::SelfCostStep step = nevr_combat::binding_self_cost::Step(damageable);
         if (step == nevr_combat::overcharge::SelfCostStep::kFaulted) {
           Log(EchoVR::LogLevel::Warning,
               "[NEVR.COMBAT] overcharge cost stopped damageable=%u reason=step_faulted (the read of the user's row or the apply faulted, or the guard "
@@ -558,32 +558,32 @@ void DropHeldUse() {
 bool Start(bool isServer, std::uintptr_t imageBase) {
   // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
   // it as the OVERCHARGE message. A client sends its use as that message.
-  binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
+  nevr_combat::binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
   // The cost's one decision point: the owner's switch (self_cost.h kSelfCostShips) and the role, through the one helper that reads both, so
   // flipping the switch enables or disables the whole cost path and nothing else changes. With it off, TickSelfCost returns before any cost work.
   g_selfCostServer = nevr_combat::overcharge::SelfCostEnabledFor(nevr_combat::overcharge::kSelfCostShips, isServer);
-  binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
+  nevr_combat::binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
   g_declinedSinks = true;
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must
   // see the lookup). Cat's Install gates the apply path and the lookup to the server (EchoCombat's Install, `if (g_server && ...)`).
   bool shooterLookup = false;
   bool apply = false;
   if (isServer) {
-    shooterLookup = binding_process_damage_pass::InstallShooterLookup(imageBase);
-    apply = binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
+    shooterLookup = nevr_combat::binding_process_damage_pass::InstallShooterLookup(imageBase);
+    apply = nevr_combat::binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
   }
   // The heal entry is the damageable subsystem's (ADR 0039 decision 5): it installs whenever a consumer is enabled, whether or not the damage
   // hook installed, because its ordinary path (the reconstructed HealServer body) does not depend on OVERCHARGE's damage rules. OVERCHARGE
   // supplies the marker input through SetMarkerRoute above. A refused damage install leaves OVERCHARGE unwired (g_wanted is false) and turns
   // the marker input off (SetMarkerInput below), so the entry runs only the ordinary path. A refused heal install after a good damage install
   // leaves the damage hook, which runs the stock function (no rules are wired, since g_wanted is false).
-  const bool damage = binding_process_damage_pass::InstallProcessDamageServer(imageBase);
-  binding_heal_server::SetMarkerInput(damage);
-  const bool heal = binding_heal_server_install::InstallHealServer(imageBase);
+  const bool damage = nevr_combat::binding_process_damage_pass::InstallProcessDamageServer(imageBase);
+  nevr_combat::binding_heal_server::SetMarkerInput(damage);
+  const bool heal = nevr_combat::binding_heal_server_install::InstallHealServer(imageBase);
   // The damageable subsystem's other binding: the game's heal bubble update is replaced by the reconstructed body, whose radius test calls
   // the OVERCHARGE link cone. It installs whenever the OVERCHARGE group starts, on either role; a refusal (prologue, the stacking switch's
   // word, the attach) logs its reason and leaves the stock update running.
-  const bool cone = binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
+  const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,
@@ -595,7 +595,7 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
         "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s cone=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
         "stock function and ordinary heals run the %s function)",
         OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(cone),
-        heal && binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
+        heal && nevr_combat::binding_heal_server::BodyEnabled() ? "reconstructed" : "stock");
   }
   return g_wanted;
 }
@@ -604,10 +604,10 @@ void OnFrame() {
   // The flush runs whenever the declined sinks are set, above the wiring's early returns: after a refusal or an edge release the marker input is
   // still on, and the count of the last declines is still owed its line. EchoCombat flushed from the heal bubble update, which runs every frame
   // on both roles; this tick does the same on the game's frame without a hook on that function.
-  if (g_declinedSinks) binding_heal_server::FlushDeclinedMarkers();
+  if (g_declinedSinks) nevr_combat::binding_heal_server::FlushDeclinedMarkers();
   // The heals the body queued on the game's deferred method queue and the queue stand-in dropped (the binding's debt row): a rise is the
   // live sighting that decides the debt's end condition.
-  const std::uint64_t queuedDrops = binding_update_active_heal_bubble::TakeDeferredDrops();
+  const std::uint64_t queuedDrops = nevr_combat::binding_update_active_heal_bubble::TakeDeferredDrops();
   if (queuedDrops != 0) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] heal queued off the main thread dropped count=%llu (the body reached the game's deferred-queue path, whose PC layout "
@@ -644,12 +644,12 @@ void OnFrame() {
     }
     messages = nevr_combat_edge::Overcharge();
     if (messages == nullptr) return;
-    binding_process_damage_pass::g_now_ms = &Clock;
-    binding_process_damage_pass::g_rules = &messages->Rules();
+    nevr_combat::binding_process_damage_pass::g_now_ms = &Clock;
+    nevr_combat::binding_process_damage_pass::g_rules = &messages->Rules();
     g_wired = true;
     // The link cone's route: the body's cone seam sends through these, with this client's use (heal entry). The body itself installs only
     // after its gate has passed; SetConeRoute is harmless while it is inert.
-    binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, binding_heal_server::ClientUseState());
+    nevr_combat::binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, nevr_combat::binding_heal_server::ClientUseState());
     Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules, the messages are registered, and the link cone's route is set");
   }
   if (messages != nullptr) messages->Tick();

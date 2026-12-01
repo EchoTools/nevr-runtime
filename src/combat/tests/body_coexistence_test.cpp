@@ -66,7 +66,7 @@ namespace binding_get_weapon_slot {
 }  // namespace binding_get_weapon_slot
 
 // The heal bubble body, in its own namespace, and the out-of-line members it calls, defined in the same namespace.
-namespace binding_heal_bubble_update {
+namespace nevr_combat::binding_heal_bubble_update {
 #include "combat/medigun/cr15_net_heal_bubble_cs_update.cpp"
 
 namespace NRadEngine {
@@ -124,15 +124,15 @@ void CR15NetHealBubbleCS::DeactivateHealBubbleLocally(SCompactPoolHandle, unsign
 
 }  // namespace NRadGame
 }  // namespace NRadEngine
-}  // namespace binding_heal_bubble_update
+}  // namespace nevr_combat::binding_heal_bubble_update
 
 namespace {
 
 namespace fakes = coexistence_fakes;
 namespace getw = binding_get_weapon_slot::NRadEngine;
-namespace heal = binding_heal_bubble_update::NRadEngine::NRadGame;
-using HealSpace = binding_heal_bubble_update::NRadEngine::CncaGameSpace;
-using HealHandle = binding_heal_bubble_update::NRadEngine::SCompactPoolHandle;
+namespace heal = nevr_combat::binding_heal_bubble_update::NRadEngine::NRadGame;
+using HealSpace = nevr_combat::binding_heal_bubble_update::NRadEngine::CncaGameSpace;
+using HealHandle = nevr_combat::binding_heal_bubble_update::NRadEngine::SCompactPoolHandle;
 using WeaponHandle = binding_get_weapon_slot::NRadEngine::SCompactPoolHandle;
 
 // The GetWeaponSlot body's handle is one u64; the heal bubble body's is a u16 index and a u16 generation.

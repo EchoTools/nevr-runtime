@@ -13,8 +13,8 @@ namespace {
 constexpr std::uint64_t kWallScript = 0xac4e9374a146d3a4ULL;  // ac4e9374a146d3a4.dll, the barrier wall actor
 
 TEST(WallScriptNodesBinding, BothBodiesAreExposedByTheBinding) {
-  using binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableComponentNodeEvaluate;
-  using binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowModelNodeEvaluate;
+  using nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableComponentNodeEvaluate;
+  using nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowModelNodeEvaluate;
   EXPECT_NE(&ShowModelNodeEvaluate, nullptr);
   EXPECT_NE(&EnableComponentNodeEvaluate, nullptr);
 }

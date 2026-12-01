@@ -24,7 +24,7 @@
 
 #include "combat/pipeline_prelude.h"
 
-namespace binding_deferred_disable_component {
+namespace nevr_combat::binding_deferred_disable_component {
 
 #include "combat/drone/deferred_disable_component.cpp"
 
@@ -82,4 +82,4 @@ inline InstallCheck CheckInstall(std::size_t unestablished) {
   return {InstallResult::kInstall};
 }
 
-}  // namespace binding_deferred_disable_component
+}  // namespace nevr_combat::binding_deferred_disable_component

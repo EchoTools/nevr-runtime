@@ -7,6 +7,6 @@
 
 #include "combat/pipeline_prelude.h"
 
-namespace binding_emit_on_death {
+namespace nevr_combat::binding_emit_on_death {
 #include "combat/drone/emit_on_death.cpp"
-}  // namespace binding_emit_on_death
+}  // namespace nevr_combat::binding_emit_on_death

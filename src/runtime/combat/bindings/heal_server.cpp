@@ -31,7 +31,7 @@
 #include "combat/overcharge/heal_server_targets.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
 
-namespace binding_heal_server {
+namespace nevr_combat::binding_heal_server {
 
 // The PC functions the body calls, set by the cutover seam; null until then. Each member names the address the body's comment
 // gives for it (heal_server_targets.h kHealCallees pins each address and its first 8 bytes, which the install checks).
@@ -231,4 +231,4 @@ void HealServerEntry(void* self, std::uint32_t id, float amount, std::uint64_t a
   g_stock_heal(self, id, amount, a4, a5);
 }
 
-}  // namespace binding_heal_server
+}  // namespace nevr_combat::binding_heal_server

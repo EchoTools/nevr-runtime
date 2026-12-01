@@ -21,7 +21,7 @@
 #include "runtime/combat/fault_contain.h"
 #include "runtime/hook/patching.h"
 
-namespace binding_process_damage_pass {
+namespace nevr_combat::binding_process_damage_pass {
 
 namespace {
 
@@ -201,14 +201,14 @@ bool InstallShooterLookup(std::uintptr_t imageBase) {
   }
   g_rawShooterSlot = reinterpret_cast<RawShooterSlotFn>(shooterAt);
   g_rawSlotActor = reinterpret_cast<RawSlotActorFn>(actorAt);
-  binding_process_damage_pass::g_shooter_slot = &GuardedShooterSlot;
-  binding_process_damage_pass::g_slot_actor = &GuardedSlotActor;
-  binding_process_damage_pass::g_find_handle = &GuardedFindHandle;
-  binding_process_damage_pass::g_guard_run = &GuardedRun;
-  binding_process_damage_pass::g_player_symbol = static_cast<const std::uint64_t*>(symbolAt);
+  nevr_combat::binding_process_damage_pass::g_shooter_slot = &GuardedShooterSlot;
+  nevr_combat::binding_process_damage_pass::g_slot_actor = &GuardedSlotActor;
+  nevr_combat::binding_process_damage_pass::g_find_handle = &GuardedFindHandle;
+  nevr_combat::binding_process_damage_pass::g_guard_run = &GuardedRun;
+  nevr_combat::binding_process_damage_pass::g_player_symbol = static_cast<const std::uint64_t*>(symbolAt);
   lookupInstalled = true;
   Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] shooter lookup installed (the boosted shooter's bonus is on for hits in an apply)");
   return true;
 }
 
-}  // namespace binding_process_damage_pass
+}  // namespace nevr_combat::binding_process_damage_pass

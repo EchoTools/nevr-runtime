@@ -8,6 +8,6 @@
 
 #include "combat/pipeline_prelude.h"
 
-namespace binding_deferred_enable_component {
+namespace nevr_combat::binding_deferred_enable_component {
 #include "combat/drone/deferred_enable_component.cpp"
-}  // namespace binding_deferred_enable_component
+}  // namespace nevr_combat::binding_deferred_enable_component

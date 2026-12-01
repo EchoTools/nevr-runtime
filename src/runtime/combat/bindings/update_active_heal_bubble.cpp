@@ -53,7 +53,7 @@
 #include "combat/overcharge/cone_edge.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
 
-namespace binding_update_active_heal_bubble {
+namespace nevr_combat::binding_update_active_heal_bubble {
 
 #include "combat/medigun/cr15_net_heal_bubble_cs_update_active_heal_bubble.cpp"
 
@@ -743,4 +743,4 @@ std::string CalleePinRefusalText(const char* name, std::uint64_t va, const std::
 
 std::string UnresolvedBodyRefusalText() { return UnresolvedBodyWarning(); }
 
-}  // namespace binding_update_active_heal_bubble
+}  // namespace nevr_combat::binding_update_active_heal_bubble

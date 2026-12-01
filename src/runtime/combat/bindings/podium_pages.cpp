@@ -20,7 +20,7 @@
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_podium_pages {
+namespace nevr_combat::binding_podium_pages {
 
 namespace pp = nevr_combat::podium_pages;
 namespace rules = nevr_combat::rules;
@@ -94,4 +94,4 @@ void Rows(nevr_script_hooks::Hook (&out)[pp::kRowCount]) {
   }
 }
 
-}  // namespace binding_podium_pages
+}  // namespace nevr_combat::binding_podium_pages

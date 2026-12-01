@@ -28,7 +28,7 @@
 
 #include "combat/overcharge/process_damage_server_targets.h"
 
-namespace binding_apply_damage_and_notify {
+namespace nevr_combat::binding_apply_damage_and_notify {
 
 #include "combat/overcharge/apply_damage_and_notify.cpp"
 
@@ -116,11 +116,11 @@ inline void ApplyDamageAndNotifyDetour(char* self, std::uint32_t id, float damag
   ApplyDamageAndNotify(self, id, damage, arg4);
 }
 
-}  // namespace binding_apply_damage_and_notify
+}  // namespace nevr_combat::binding_apply_damage_and_notify
 
 // ---- the two chunks the body declares, defined here through g_pc. A null pointer does nothing. ----------------------------------
 
-namespace binding_apply_damage_and_notify {
+namespace nevr_combat::binding_apply_damage_and_notify {
 
 void ApplyDamageAndNotify_Chunk_140CC1110(char* self, uint32_t id, float damage, uint64_t arg4, char* entry, char* def) {
   if (g_pc.chunk_1110 != nullptr) {
@@ -134,4 +134,4 @@ void ApplyDamageAndNotify_Chunk_140CC1395() {
   }
 }
 
-}  // namespace binding_apply_damage_and_notify
+}  // namespace nevr_combat::binding_apply_damage_and_notify

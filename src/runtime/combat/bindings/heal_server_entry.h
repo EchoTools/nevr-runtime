@@ -20,7 +20,7 @@ struct OverchargeUnlink;
 struct ClientUse;
 }  // namespace nevr_combat::overcharge
 
-namespace binding_heal_server {
+namespace nevr_combat::binding_heal_server {
 
 // The stock HealServer: (damageable system, index, amount, a4, a5). Its trampoline is what MinHook writes when the install attaches.
 using StockHealFn = void (*)(void* self, std::uint32_t index, float amount, std::uint64_t a4, std::uint64_t a5);
@@ -107,20 +107,20 @@ bool InstallPassThrough(Resolve resolve, Matches matches, Attach attach, Refuse 
   return true;
 }
 
-}  // namespace binding_heal_server
+}  // namespace nevr_combat::binding_heal_server
 
-namespace binding_heal_server_install {
+namespace nevr_combat::binding_heal_server_install {
 
 // Attaches the pass-through at echovr.exe's image base (heal_server_install.cpp). Returns false, with nothing attached, when the pinned
 // bytes do not match or the hook does not attach; a mismatch is reported at Warning there. A second call, from any thread, returns true
 // without writing.
 bool InstallHealServer(std::uintptr_t imageBase);
 
-}  // namespace binding_heal_server_install
+}  // namespace nevr_combat::binding_heal_server_install
 
 // The damageable subsystem's other binding, CR15NetHealBubbleCS::UpdateActiveHealBubble (update_active_heal_bubble.cpp), declares its cutover
 // seams here beside the entry's: one header for the two bindings the damageable subsystem installs (ADR 0039 decision 5).
-namespace binding_update_active_heal_bubble {
+namespace nevr_combat::binding_update_active_heal_bubble {
 
 // The link cone's route: the two OVERCHARGE message sends and this client's use, set by the cutover once the edge's messages are registered.
 void SetConeRoute(void (*sendLink)(const nevr_combat::overcharge::OverchargeLink& link),
@@ -206,12 +206,12 @@ ConeInstallResult InstallConeInOrder(Gate gate, Callees callees, Stacking stacki
   return ConeInstallResult::kInstalled;
 }
 
-}  // namespace binding_update_active_heal_bubble
+}  // namespace nevr_combat::binding_update_active_heal_bubble
 
-namespace binding_update_active_heal_bubble_install {
+namespace nevr_combat::binding_update_active_heal_bubble_install {
 
 // The install seam: resolve the body at the image base + the pinned VA, read its 16 live bytes, ask the gate, and (when it passes)
 // attach the detour and turn the component-virtual adapter on. Returns false, with nothing written, while the gate refuses.
 bool InstallUpdateActiveHealBubble(std::uintptr_t imageBase);
 
-}  // namespace binding_update_active_heal_bubble_install
+}  // namespace nevr_combat::binding_update_active_heal_bubble_install

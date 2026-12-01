@@ -23,7 +23,7 @@
 #include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_drone_script {
+namespace nevr_combat::binding_drone_script {
 
 namespace rules = nevr_drone_script;
 
@@ -193,4 +193,4 @@ void Register() {
     RegisterHooks();
 }
 
-}  // namespace binding_drone_script
+}  // namespace nevr_combat::binding_drone_script

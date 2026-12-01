@@ -23,7 +23,7 @@
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_dot_trigger {
+namespace nevr_combat::binding_dot_trigger {
 
 namespace rules = nevr_combat::dot_field::dot_trigger;
 namespace targets = nevr_combat::dot_field::dot_trigger_targets;
@@ -90,4 +90,4 @@ void Register() {
 void ResetForTest() { g_registered = false; }
 #endif
 
-}  // namespace binding_dot_trigger
+}  // namespace nevr_combat::binding_dot_trigger

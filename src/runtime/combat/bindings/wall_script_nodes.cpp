@@ -25,11 +25,11 @@
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_wall_script_nodes {
+namespace nevr_combat::binding_wall_script_nodes {
 #include "runtime/combat/wall_script_nodes.h"
-}  // namespace binding_wall_script_nodes
+}  // namespace nevr_combat::binding_wall_script_nodes
 
-namespace binding_wall_script_nodes {
+namespace nevr_combat::binding_wall_script_nodes {
 
 // The two entry sites and their stock bytes (see the header comment). Public so the binding's test pins them against the file.
 inline constexpr std::uint32_t kShowEntryRva = 0x6D30;
@@ -85,8 +85,8 @@ const nevr_script_hooks::Hook* NodeRows() {
   return rows;
 }
 
-/// Adds the two node-entry rows to the script table. The caller (binding_wall_script::Register) registers the global-length
+/// Adds the two node-entry rows to the script table. The caller (nevr_combat::binding_wall_script::Register) registers the global-length
 /// patch after this, so the patch is installed only where both entries are.
 void RegisterNodeRows() { nevr_script_hooks::Register(NodeRows(), kNodeRowCount); }
 
-}  // namespace binding_wall_script_nodes
+}  // namespace nevr_combat::binding_wall_script_nodes

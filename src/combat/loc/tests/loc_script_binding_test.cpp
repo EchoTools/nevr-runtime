@@ -20,7 +20,7 @@ namespace rules = nevr_combat::loc_script_rules;
 
 // Stand-ins for the drone script binding's functions the edge calls (runtime/combat/bindings/drone_script_surface.h). Each keeps its
 // own counters, and the detonator the lookup returns is set by the case. ContextEnabled is the pure rule's (drone_script_rules.h).
-namespace binding_drone_script {
+namespace nevr_combat::binding_drone_script {
 const std::uint8_t* g_stand_in_detonator = nullptr;
 int g_detonator_lookups = 0;
 int g_spawns = 0;
@@ -47,7 +47,7 @@ void PlaySoundEffect(void* ctx, std::uint32_t event) {
     g_last_event = event;
     g_calls += "sound ";
 }
-}  // namespace binding_drone_script
+}  // namespace nevr_combat::binding_drone_script
 
 // Stand-in for the script hook table's row registration: it records each call.
 namespace nevr_script_hooks {
@@ -112,14 +112,14 @@ std::vector<std::uint8_t> Node() {
 class LocScriptBindingClaim : public ::testing::Test {
  protected:
     void SetUp() override {
-        binding_drone_script::g_stand_in_detonator = nullptr;
-        binding_drone_script::g_detonator_lookups = 0;
-        binding_drone_script::g_spawns = 0;
-        binding_drone_script::g_sounds = 0;
-        binding_drone_script::g_last_event = 0;
-        binding_drone_script::g_calls.clear();
+        nevr_combat::binding_drone_script::g_stand_in_detonator = nullptr;
+        nevr_combat::binding_drone_script::g_detonator_lookups = 0;
+        nevr_combat::binding_drone_script::g_spawns = 0;
+        nevr_combat::binding_drone_script::g_sounds = 0;
+        nevr_combat::binding_drone_script::g_last_event = 0;
+        nevr_combat::binding_drone_script::g_calls.clear();
     }
-    void TearDown() override { binding_drone_script::g_stand_in_detonator = nullptr; }
+    void TearDown() override { nevr_combat::binding_drone_script::g_stand_in_detonator = nullptr; }
 
     std::uint8_t detonator = 0;  // a non-null stand-in for the loaded detonator's base
 };
@@ -148,7 +148,7 @@ TEST(LocScriptBindingRows, TheTwoRowsCarryTheRulesScriptRvasAndBytes) {
 }
 
 TEST_F(LocScriptBindingClaim, ClaimsWhenATokenAndAPinnedDetonatorAreThere) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto token = Token(kOneToken, kExpiry);
     auto node = Node();
     EXPECT_TRUE(binding::ClaimEffect(node.data(), token.data(), kEarly));
@@ -162,28 +162,28 @@ TEST_F(LocScriptBindingClaim, RefusesWithoutADetonatorAndKeepsTheToken) {
     EXPECT_FALSE(binding::ClaimEffect(node.data(), token.data(), kEarly));
     EXPECT_EQ(I32(token.data() + rules::kTokenCount), kOneToken);
     EXPECT_EQ(I32(token.data() + rules::kTokenShown), kNoShown);
-    EXPECT_EQ(binding_drone_script::g_detonator_lookups, 1);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_detonator_lookups, 1);
 }
 
 TEST_F(LocScriptBindingClaim, NoDetonatorLookupWhenNoTokenIsHeld) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto token = Token(kNoTokens, kExpiry);
     auto node = Node();
     EXPECT_FALSE(binding::ClaimEffect(node.data(), token.data(), kEarly));
-    EXPECT_EQ(binding_drone_script::g_detonator_lookups, 0);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_detonator_lookups, 0);
 }
 
 TEST_F(LocScriptBindingClaim, RefusesAnExpiredTokenWithoutALookup) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto token = Token(kOneToken, kExpiry);
     auto node = Node();
     EXPECT_FALSE(binding::ClaimEffect(node.data(), token.data(), kAtExpiry));
     EXPECT_EQ(I32(token.data() + rules::kTokenCount), kOneToken);
-    EXPECT_EQ(binding_drone_script::g_detonator_lookups, 0);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_detonator_lookups, 0);
 }
 
 TEST_F(LocScriptBindingClaim, TwoTokensTakeTwoEffectsThenNone) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto token = Token(kTwoTokens, kExpiry);
     auto node = Node();
     EXPECT_TRUE(binding::ClaimEffect(node.data(), token.data(), kEarly));
@@ -194,31 +194,31 @@ TEST_F(LocScriptBindingClaim, TwoTokensTakeTwoEffectsThenNone) {
 }
 
 TEST_F(LocScriptBindingClaim, ANullTokenBlockTakesNothing) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto node = Node();
     EXPECT_FALSE(binding::ClaimEffect(node.data(), nullptr, kEarly));
     EXPECT_FALSE(binding::TakeToken(nullptr, kEarly));
-    EXPECT_EQ(binding_drone_script::g_detonator_lookups, 0);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_detonator_lookups, 0);
 }
 
 // The effect both hooks run: the burst, then the teleport's sound with LOC_EVENT, in Cat's order (his spawn and sound stubs run
 // back to back).
 TEST_F(LocScriptBindingClaim, TheEffectIsTheBurstThenTheSoundWithTheLocEvent) {
-    binding_drone_script::g_stand_in_detonator = &detonator;
+    nevr_combat::binding_drone_script::g_stand_in_detonator = &detonator;
     auto node = Node();
     binding::RunLocEffect(node.data());
-    EXPECT_EQ(binding_drone_script::g_spawns, 1);
-    EXPECT_EQ(binding_drone_script::g_sounds, 1);
-    EXPECT_EQ(binding_drone_script::g_last_event, rules::kLocSoundEvent);
-    EXPECT_EQ(binding_drone_script::g_calls, "spawn sound ");
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_spawns, 1);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_sounds, 1);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_last_event, rules::kLocSoundEvent);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_calls, "spawn sound ");
 }
 
 TEST_F(LocScriptBindingClaim, NoEffectWithoutAPinnedDetonator) {
     auto node = Node();
     binding::RunLocEffect(node.data());
-    EXPECT_EQ(binding_drone_script::g_spawns, 0);
-    EXPECT_EQ(binding_drone_script::g_sounds, 0);
-    EXPECT_EQ(binding_drone_script::g_calls, "");
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_spawns, 0);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_sounds, 0);
+    EXPECT_EQ(nevr_combat::binding_drone_script::g_calls, "");
 }
 
 // The install: a null image does nothing; the first call binds the cells to the image, hands both rows over and logs once; a second

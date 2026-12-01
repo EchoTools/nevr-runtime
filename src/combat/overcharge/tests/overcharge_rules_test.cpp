@@ -1858,7 +1858,7 @@ ApplyInstallFake ApplyPinned() {
 }
 
 bool ApplyInstall(ApplyInstallFake& e, void* resolved) {
-  return ::binding_pass_through::InstallPassThroughSlot(
+  return ::nevr_combat::binding_pass_through::InstallPassThroughSlot(
       ab::g_stock_apply,
       [resolved]() -> void* { return resolved; },
       [](void* at) -> bool { return ab::FirstApplyPrologueDifference(static_cast<const std::uint8_t*>(at)) == pdc::kApplyPrologueBytes; },

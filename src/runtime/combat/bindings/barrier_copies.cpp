@@ -21,7 +21,7 @@
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_barrier_copies {
+namespace nevr_combat::binding_barrier_copies {
 
 namespace rules = nevr_combat::barrier_copies_rules;
 namespace targets = nevr_combat::barrier_copies_targets;
@@ -95,4 +95,4 @@ void Register() {
   nevr_script_hooks::Register(patches, rules::kRowCount);
 }
 
-}  // namespace binding_barrier_copies
+}  // namespace nevr_combat::binding_barrier_copies

@@ -39,20 +39,20 @@
 
 // The announcer callouts' binding (src/runtime/combat/bindings/announcer_callouts.cpp, linked into this test) has no header
 // (cmake/NevrRuntimeBindings.cmake): its one entry this test calls is declared here.
-namespace binding_announcer_callouts {
+namespace nevr_combat::binding_announcer_callouts {
 void Register();
-}  // namespace binding_announcer_callouts
+}  // namespace nevr_combat::binding_announcer_callouts
 
 // The shared magazine's binding (src/runtime/combat/bindings/shared_magazine.cpp, linked into this test) has no header either.
-namespace binding_shared_magazine {
+namespace nevr_combat::binding_shared_magazine {
 void Register();
 void ResetForTest();
-}  // namespace binding_shared_magazine
+}  // namespace nevr_combat::binding_shared_magazine
 // The DOT FIELD binding (src/runtime/combat/bindings/dot_script.cpp, linked into this test) has no header either.
-namespace binding_dot_script {
+namespace nevr_combat::binding_dot_script {
 void Register();
 void ResetForTest();
-}  // namespace binding_dot_script
+}  // namespace nevr_combat::binding_dot_script
 
 namespace {
 
@@ -252,14 +252,14 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   namespace c = nevr_combat;
   static volatile std::uint8_t mailbox[0x40] = {};
   static volatile std::uint64_t equip_cell = 0;
-  ::binding_drone_script::RegisterHooks();
+  ::nevr_combat::binding_drone_script::RegisterHooks();
   c::script_guard::ResetForTest();
   c::script_guard::Register(&equip_cell, false);
-  ::binding_dot_script::ResetForTest();
-  ::binding_dot_script::Register();
-  ::binding_shared_magazine::ResetForTest();
-  ::binding_shared_magazine::Register();
-  binding_announcer_callouts::Register();
+  ::nevr_combat::binding_dot_script::ResetForTest();
+  ::nevr_combat::binding_dot_script::Register();
+  ::nevr_combat::binding_shared_magazine::ResetForTest();
+  ::nevr_combat::binding_shared_magazine::Register();
+  nevr_combat::binding_announcer_callouts::Register();
   c::point_rate::ResetForTest();
   c::point_rate::Register(mailbox);
   c::capture_scores::ResetForTest();
@@ -268,8 +268,8 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   c::capture_time::Register(mailbox);
   c::unlock_time::ResetForTest();
   c::unlock_time::Register(mailbox);
-  binding_station_cells::ResetForTest();
-  binding_station_cells::Register();
+  nevr_combat::binding_station_cells::ResetForTest();
+  nevr_combat::binding_station_cells::Register();
   c::podium_pages::ResetForTest();
   c::podium_pages::Register();
   EXPECT_EQ(Count("hook row refused", EchoVR::LogLevel::Warning), 0)

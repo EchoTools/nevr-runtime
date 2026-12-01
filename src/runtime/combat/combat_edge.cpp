@@ -82,14 +82,14 @@ void EdgeOwner::Release() {
   // The listeners go first: a listener's registration points at the host, and no message may reach it once the host is gone.
   nevr_plugin_broadcast::RemoveListeners(nevr_combat::kCombatPluginId);
   // The damage path reads the OVERCHARGE rules through this pointer (overcharge_cutover::OnFrame, combat.cpp): it stops reading them before they are freed.
-  binding_process_damage_pass::g_rules = nullptr;
+  nevr_combat::binding_process_damage_pass::g_rules = nullptr;
   droneKilled_.reset();
   overcharge_.reset();
   host_.reset();
 }
 
 void EdgeOwner::Forget() {
-  binding_process_damage_pass::g_rules = nullptr;
+  nevr_combat::binding_process_damage_pass::g_rules = nullptr;
   droneKilled_.reset();
   overcharge_.reset();
   host_.reset();

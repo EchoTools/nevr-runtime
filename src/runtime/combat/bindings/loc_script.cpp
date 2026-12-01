@@ -70,27 +70,27 @@ bool ClaimEffect(const std::uint8_t* node, std::uint8_t* token, std::uint64_t no
     if (token == nullptr) return false;
     const bool held = rules::TokenHeld(*reinterpret_cast<const volatile LONG*>(token + rules::kTokenCount),
                                        *reinterpret_cast<const volatile ULONGLONG*>(token + rules::kTokenExpiry), now);
-    if (!rules::DispatchEffectDue(held, held && ::binding_drone_script::DetonatorFor(node) != nullptr)) return false;
+    if (!rules::DispatchEffectDue(held, held && ::nevr_combat::binding_drone_script::DetonatorFor(node) != nullptr)) return false;
     return TakeToken(token, now);
 }
 
 // The stun burst's spawn node, from the rules' values.
-::binding_drone_script::SpawnSpec LocSpawnSpec() {
-    return ::binding_drone_script::SpawnSpec{rules::kLocSpawn.asset, rules::kLocSpawn.life, rules::kLocSpawn.scale, rules::kLocSpawn.duration};
+::nevr_combat::binding_drone_script::SpawnSpec LocSpawnSpec() {
+    return ::nevr_combat::binding_drone_script::SpawnSpec{rules::kLocSpawn.asset, rules::kLocSpawn.life, rules::kLocSpawn.scale, rules::kLocSpawn.duration};
 }
 
 // The burst and the teleport's sound, on the one gate: the spawn node, then the detonator's sound node with LOC_EVENT (his two
 // stubs, back to back; each resets the context's state to 0 first, so neither inherits the other's, as his header says).
 void RunLocEffect(void* ctx) {
-    ::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());
-    ::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);
+    ::nevr_combat::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());
+    ::nevr_combat::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);
 }
 
 // The teleport node runs its effect on its first run, then the original teleport runs with the arguments it was given.
 std::uint64_t TeleportHook(void* ctx, void* a2, void* a3, void* a4) {
     NEVR_SCRIPT_HOOK_CALL("LOC teleport");
     const auto* at = static_cast<const std::uint8_t*>(ctx);
-    if (rules::TeleportEffectDue(::binding_drone_script::ContextEnabled(at), NodeState(at))) {
+    if (rules::TeleportEffectDue(::nevr_combat::binding_drone_script::ContextEnabled(at), NodeState(at))) {
         BumpCounter();
         RunLocEffect(ctx);
     }

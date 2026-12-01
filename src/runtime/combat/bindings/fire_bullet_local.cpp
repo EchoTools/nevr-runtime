@@ -37,7 +37,7 @@
 #include "combat/drone/drone_muzzle_targets.h"
 #include "combat/pipeline_prelude.h"
 
-namespace binding_fire_bullet_local {
+namespace nevr_combat::binding_fire_bullet_local {
 
 // ---- the data labels: PC addresses and values (the PC instructions named in the header read them) ---------------------------
 // The body reads DAT_03283F1F through a tagged address and the mask `& ~7`, so the symbol sits at the address below (its tagged form
@@ -371,4 +371,4 @@ inline std::string Rule6MismatchLine(const std::uint8_t* live, std::size_t first
            " consequence=binding not installed; the stock FireBulletLocal runs unchanged";
 }
 
-}  // namespace binding_fire_bullet_local
+}  // namespace nevr_combat::binding_fire_bullet_local

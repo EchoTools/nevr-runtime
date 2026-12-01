@@ -12,7 +12,7 @@
 // This header includes no Windows header.
 #include <cstdint>
 
-namespace binding_pass_through {
+namespace nevr_combat::binding_pass_through {
 
 template <typename Fn, typename Resolve, typename Matches, typename Attach, typename Refuse>
 bool InstallPassThroughSlot(Fn& slot, Resolve resolve, Matches matches, Attach attach, Refuse refuse, const char* name) {
@@ -29,4 +29,4 @@ bool InstallPassThroughSlot(Fn& slot, Resolve resolve, Matches matches, Attach a
   return true;
 }
 
-}  // namespace binding_pass_through
+}  // namespace nevr_combat::binding_pass_through

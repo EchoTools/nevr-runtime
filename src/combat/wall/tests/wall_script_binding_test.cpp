@@ -47,7 +47,7 @@ class WallGlobalLenRow : public ::testing::Test {
   void SetUp() override {
     nevr_hook_guard::ResetForTest();
     nevr_script_hooks::ResetForTest();
-    binding_wall_script::ResetForTest();
+    nevr_combat::binding_wall_script::ResetForTest();
     image_ = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, kImageBytes, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     ASSERT_NE(image_, nullptr);
   }
@@ -61,25 +61,25 @@ class WallGlobalLenRow : public ::testing::Test {
 };
 
 TEST(WallScriptBinding, RowIsTheWallScriptsGlobalLengthSite) {
-  EXPECT_EQ(binding_wall_script::kGlobalLenRow.script, nevr_combat::wall_script::kScript);
-  EXPECT_EQ(binding_wall_script::kGlobalLenRow.rva, 0x5CC0u);
-  EXPECT_EQ(binding_wall_script::kGlobalLenRow.len, 6u);
+  EXPECT_EQ(nevr_combat::binding_wall_script::kGlobalLenRow.script, nevr_combat::wall_script::kScript);
+  EXPECT_EQ(nevr_combat::binding_wall_script::kGlobalLenRow.rva, 0x5CC0u);
+  EXPECT_EQ(nevr_combat::binding_wall_script::kGlobalLenRow.len, 6u);
 }
 
 TEST(WallScriptBinding, RowExpectedBytesAreTheStockFileBytes) {
-  ASSERT_EQ(binding_wall_script::kGlobalLenRow.len, sizeof kFileStock);
-  EXPECT_EQ(std::memcmp(binding_wall_script::kGlobalLenRow.expected, kFileStock, sizeof kFileStock), 0);
+  ASSERT_EQ(nevr_combat::binding_wall_script::kGlobalLenRow.len, sizeof kFileStock);
+  EXPECT_EQ(std::memcmp(nevr_combat::binding_wall_script::kGlobalLenRow.expected, kFileStock, sizeof kFileStock), 0);
 }
 
 TEST(WallScriptBinding, RowPatchedBytesAreTheStockFilePatchedBytes) {
-  ASSERT_EQ(binding_wall_script::kGlobalLenRow.len, sizeof kFilePatched);
-  EXPECT_EQ(std::memcmp(binding_wall_script::kGlobalLenRow.patched, kFilePatched, sizeof kFilePatched), 0);
+  ASSERT_EQ(nevr_combat::binding_wall_script::kGlobalLenRow.len, sizeof kFilePatched);
+  EXPECT_EQ(std::memcmp(nevr_combat::binding_wall_script::kGlobalLenRow.patched, kFilePatched, sizeof kFilePatched), 0);
 }
 
 TEST(WallScriptBinding, ImmediatesAreTheHeadersStockAndPatchedLengths) {
   // The binding's own row bytes, compared with the header's stock and patched global lengths (not the test's literal).
-  const std::uint8_t* stock = binding_wall_script::kGlobalLenRow.expected;
-  const std::uint8_t* patched = binding_wall_script::kGlobalLenRow.patched;
+  const std::uint8_t* stock = nevr_combat::binding_wall_script::kGlobalLenRow.expected;
+  const std::uint8_t* patched = nevr_combat::binding_wall_script::kGlobalLenRow.patched;
   EXPECT_EQ(stock[0], 0xb8);
   EXPECT_EQ(stock[5], 0xc3);
   EXPECT_EQ(patched[0], 0xb8);
@@ -90,7 +90,7 @@ TEST(WallScriptBinding, ImmediatesAreTheHeadersStockAndPatchedLengths) {
 
 TEST_F(WallGlobalLenRow, RegisteredRowWritesThePatchedLengthWhenTheStockBytesAreThere) {
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  binding_wall_script::RegisterGlobalLenRow();
+  nevr_combat::binding_wall_script::RegisterGlobalLenRow();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
   EXPECT_EQ(std::memcmp(image_ + kGlobalLenRva, kFilePatched, sizeof kFilePatched), 0);
 }
@@ -98,25 +98,25 @@ TEST_F(WallGlobalLenRow, RegisteredRowWritesThePatchedLengthWhenTheStockBytesAre
 TEST_F(WallGlobalLenRow, RegisteredRowWritesNothingWhenTheSiteDiffers) {
   const std::uint8_t other[6] = {0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc};
   std::memcpy(image_ + kGlobalLenRva, other, sizeof other);
-  binding_wall_script::RegisterGlobalLenRow();
+  nevr_combat::binding_wall_script::RegisterGlobalLenRow();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
   EXPECT_EQ(std::memcmp(image_ + kGlobalLenRva, other, sizeof other), 0);
 }
 
 TEST(WallScriptBinding, TheRegistrationIsTwoEntryRowsAndOneLengthPatch) {
-  EXPECT_EQ(binding_wall_script_nodes::kNodeRowCount, 2u);
-  EXPECT_EQ(binding_wall_script_nodes::kShowEntryRva, kShowEntryRva);
-  EXPECT_EQ(binding_wall_script_nodes::kEnableEntryRva, kEnableEntryRva);
-  EXPECT_EQ(binding_wall_script_nodes::kShowEntryBytes[0], kFileShowEntry[0]);
-  EXPECT_EQ(std::memcmp(binding_wall_script_nodes::kShowEntryBytes, kFileShowEntry, sizeof kFileShowEntry), 0);
-  EXPECT_EQ(std::memcmp(binding_wall_script_nodes::kEnableEntryBytes, kFileEnableEntry, sizeof kFileEnableEntry), 0);
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::kNodeRowCount, 2u);
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::kShowEntryRva, kShowEntryRva);
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::kEnableEntryRva, kEnableEntryRva);
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::kShowEntryBytes[0], kFileShowEntry[0]);
+  EXPECT_EQ(std::memcmp(nevr_combat::binding_wall_script_nodes::kShowEntryBytes, kFileShowEntry, sizeof kFileShowEntry), 0);
+  EXPECT_EQ(std::memcmp(nevr_combat::binding_wall_script_nodes::kEnableEntryBytes, kFileEnableEntry, sizeof kFileEnableEntry), 0);
 }
 
 TEST_F(WallGlobalLenRow, TheRegistrationInstallsBothEntriesThenTheLengthPatch) {
   std::memcpy(image_ + kShowEntryRva, kFileShowEntry, sizeof kFileShowEntry);
   std::memcpy(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry);
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  binding_wall_script::Register();
+  nevr_combat::binding_wall_script::Register();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
   EXPECT_EQ(std::memcmp(image_ + kGlobalLenRva, kFilePatched, sizeof kFilePatched), 0);
   EXPECT_NE(std::memcmp(image_ + kShowEntryRva, kFileShowEntry, sizeof kFileShowEntry), 0);
@@ -134,11 +134,11 @@ std::int64_t g_enablePullReturns = 0;
 std::vector<std::uint32_t> g_showPinIds;
 std::vector<std::uint32_t> g_enablePinIds;
 
-std::int64_t FakeShowPull(binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowNodeContext*, std::int32_t) {
+std::int64_t FakeShowPull(nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowNodeContext*, std::int32_t) {
   ++g_showPullCalls;
   return g_showPullReturns;
 }
-std::int64_t FakeEnablePull(binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableNodeContext*, std::int32_t) {
+std::int64_t FakeEnablePull(nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableNodeContext*, std::int32_t) {
   ++g_enablePullCalls;
   return g_enablePullReturns;
 }
@@ -157,14 +157,14 @@ TEST_F(WallGlobalLenRow, TheRegisteredRowsDetourToTheThunksAndKeepTheOriginal) {
   std::memcpy(image_ + kShowEntryRva, kFileShowEntry, sizeof kFileShowEntry);
   std::memcpy(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry);
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  binding_wall_script::Register();
+  nevr_combat::binding_wall_script::Register();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
-  const nevr_script_hooks::Hook* rows = binding_wall_script_nodes::NodeRows();
-  ASSERT_EQ(binding_wall_script_nodes::kNodeRowCount, 2u);
+  const nevr_script_hooks::Hook* rows = nevr_combat::binding_wall_script_nodes::NodeRows();
+  ASSERT_EQ(nevr_combat::binding_wall_script_nodes::kNodeRowCount, 2u);
   EXPECT_EQ(rows[0].rva, kShowEntryRva);
   EXPECT_EQ(rows[1].rva, kEnableEntryRva);
-  EXPECT_EQ(rows[0].detour, reinterpret_cast<void*>(&binding_wall_script_nodes::ShowEntry));
-  EXPECT_EQ(rows[1].detour, reinterpret_cast<void*>(&binding_wall_script_nodes::EnableEntry));
+  EXPECT_EQ(rows[0].detour, reinterpret_cast<void*>(&nevr_combat::binding_wall_script_nodes::ShowEntry));
+  EXPECT_EQ(rows[1].detour, reinterpret_cast<void*>(&nevr_combat::binding_wall_script_nodes::EnableEntry));
   EXPECT_NE(rows[0].original, nullptr);
   EXPECT_NE(rows[1].original, nullptr);
   EXPECT_NE(*rows[0].original, nullptr) << "the table keeps the stock entry";
@@ -179,29 +179,29 @@ TEST_F(WallGlobalLenRow, TheShowThunkReadsTheSlotsAtCallTimeAndDoesNotCallTheOri
   std::memcpy(image_ + kShowEntryRva, kFileShowEntry, sizeof kFileShowEntry);
   std::memcpy(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry);
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPullSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPullSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeShowPull)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadActorSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadActorSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeShowPin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadModelSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadModelSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeShowPin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadShowSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowReadShowSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeShowPin)));
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinActorRva, 31);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinModelRva, 32);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinShowRva, 33);
-  binding_wall_script::Register();
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinActorRva, 31);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinModelRva, 32);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinShowRva, 33);
+  nevr_combat::binding_wall_script::Register();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
 
-  binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowNodeContext ctx{};
+  nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::ShowNodeContext ctx{};
   ctx.pendingCount = 1;  // D1 taken: the body reads the pins, pulls, and returns the pull's value
-  EXPECT_EQ(binding_wall_script_nodes::ShowEntry(&ctx), kBodyResult) << "the thunk returned the body's result";
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::ShowEntry(&ctx), kBodyResult) << "the thunk returned the body's result";
   EXPECT_EQ(g_showPullCalls, 1);
   EXPECT_EQ(g_showPinIds, (std::vector<std::uint32_t>{31, 32, 33}));
 
   // Read at call time, not cached at install: the slot's pin id changes, and the next call sees the new one.
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinActorRva, 34);
-  EXPECT_EQ(binding_wall_script_nodes::ShowEntry(&ctx), kBodyResult);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kShowPinActorRva, 34);
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::ShowEntry(&ctx), kBodyResult);
   EXPECT_EQ(g_showPullCalls, 2);
   EXPECT_EQ(g_showPinIds, (std::vector<std::uint32_t>{31, 32, 33, 34, 32, 33}));
 }
@@ -214,33 +214,33 @@ TEST_F(WallGlobalLenRow, TheEnableThunkReadsTheSlotsAtCallTimeAndDoesNotCallTheO
   std::memcpy(image_ + kShowEntryRva, kFileShowEntry, sizeof kFileShowEntry);
   std::memcpy(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry);
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePullSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePullSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePull)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadActorSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadActorSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadGamespaceSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadGamespaceSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadTypeSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadTypeSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadComponentSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadComponentSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePin)));
-  PutPointer(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadEnableSlotRva,
+  PutPointer(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnableReadEnableSlotRva,
              reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&FakeEnablePin)));
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinActorRva, 41);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinGamespaceRva, 42);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinTypeRva, 43);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinComponentRva, 44);
-  PutId(image_, binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinEnableRva, 45);
-  binding_wall_script::Register();
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinActorRva, 41);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinGamespaceRva, 42);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinTypeRva, 43);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinComponentRva, 44);
+  PutId(image_, nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::kEnablePinEnableRva, 45);
+  nevr_combat::binding_wall_script::Register();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
 
-  binding_wall_script_nodes::nevr_combat::wall_script_nodes::ActorContext actorCtx{};
-  binding_wall_script_nodes::nevr_combat::wall_script_nodes::NodeOwner owner{};
+  nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::ActorContext actorCtx{};
+  nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::NodeOwner owner{};
   owner.actorCtx = &actorCtx;
-  binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableNodeContext ctx{};
+  nevr_combat::binding_wall_script_nodes::nevr_combat::wall_script_nodes::EnableNodeContext ctx{};
   ctx.owner = &owner;
   ctx.pendingCount = 1;
-  EXPECT_EQ(binding_wall_script_nodes::EnableEntry(&ctx), kBodyResult) << "the thunk returned the body's result";
+  EXPECT_EQ(nevr_combat::binding_wall_script_nodes::EnableEntry(&ctx), kBodyResult) << "the thunk returned the body's result";
   EXPECT_EQ(g_enablePullCalls, 1);
   EXPECT_EQ(g_enablePinIds, (std::vector<std::uint32_t>{41, 42, 43, 44, 45}));
 }
@@ -250,7 +250,7 @@ TEST_F(WallGlobalLenRow, ADifferingShowEntryRowLeavesTheLengthUnpatched) {
   image_[kShowEntryRva] = 0xcc;  // the whole script is refused, so the patch row is not written either
   std::memcpy(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry);
   std::memcpy(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock);
-  binding_wall_script::Register();
+  nevr_combat::binding_wall_script::Register();
   nevr_script_hooks::OnLoaded(nevr_combat::wall_script::kScript, image_);
   EXPECT_EQ(std::memcmp(image_ + kGlobalLenRva, kFileStock, sizeof kFileStock), 0);
   EXPECT_EQ(std::memcmp(image_ + kEnableEntryRva, kFileEnableEntry, sizeof kFileEnableEntry), 0);

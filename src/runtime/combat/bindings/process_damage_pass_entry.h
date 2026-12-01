@@ -20,7 +20,7 @@
 #include "combat/overcharge/shooter_slot.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
 
-namespace binding_process_damage_pass {
+namespace nevr_combat::binding_process_damage_pass {
 
 // The stock ProcessDamageServer as a function of (this, the handle, the damage, the damage type, the body part). The install writes its
 // trampoline here when it attaches.
@@ -80,7 +80,7 @@ inline FindHandleEdge g_find_handle = nullptr;
 inline const std::uint64_t* g_player_symbol = nullptr;
 
 // The apply context of the hit being adjusted (apply_damage_pass_entry.h).
-using binding_apply_damage_pass::t_apply;
+using nevr_combat::binding_apply_damage_pass::t_apply;
 
 // The guard around one whole lookup: runs fn(ctx) under fault containment and returns false when it faulted (Cat's EC_TRY covers all of
 // SlotDamageable). The install sets it to a Contained wrapper. Null means no lookup is made (ShooterDamageableGuarded): the lookup is never run
@@ -206,4 +206,4 @@ bool InstallProcessDamageServer(std::uintptr_t imageBase);
 // refusal leaves the edges null (the shooter bonus is off) and says why at Warning.
 bool InstallShooterLookup(std::uintptr_t imageBase);
 
-}  // namespace binding_process_damage_pass
+}  // namespace nevr_combat::binding_process_damage_pass

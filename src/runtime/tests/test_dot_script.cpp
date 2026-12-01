@@ -34,11 +34,11 @@
 
 // The DOT FIELD binding (src/runtime/combat/bindings/dot_script.cpp, linked into this test) has no header
 // (cmake/NevrRuntimeBindings.cmake): the entry points this test calls are declared here.
-namespace binding_dot_script {
+namespace nevr_combat::binding_dot_script {
 void Register();
 void ResetForTest();
 std::uint64_t SceneSetNode(std::uint64_t* node, std::uint16_t flag);
-}  // namespace binding_dot_script
+}  // namespace nevr_combat::binding_dot_script
 
 namespace {
 

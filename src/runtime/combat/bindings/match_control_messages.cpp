@@ -34,7 +34,7 @@
 #include "combat/legacy_wire/rules_word_rules.h"
 #include "runtime/combat/rules_state.h"
 
-namespace binding_match_control_messages {
+namespace nevr_combat::binding_match_control_messages {
 
 namespace mc = nevr_combat::match_control;
 namespace rules = nevr_combat::rules;
@@ -211,4 +211,4 @@ nevr_combat::HostStatus Register(nevr_combat::WindowsHost& host, const Setup& se
 void OnFrame() { OnFrameOn<nevr_combat::WindowsHost>(); }
 void Greet(std::uint64_t peer) { GreetOn<nevr_combat::WindowsHost>(peer); }
 
-}  // namespace binding_match_control_messages
+}  // namespace nevr_combat::binding_match_control_messages

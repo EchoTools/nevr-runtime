@@ -37,7 +37,7 @@
 #include "core/logging.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_shared_magazine {
+namespace nevr_combat::binding_shared_magazine {
 
 namespace sm = nevr_combat::shared_magazine;
 
@@ -122,4 +122,4 @@ void ResetForTest() {
 }
 #endif
 
-}  // namespace binding_shared_magazine
+}  // namespace nevr_combat::binding_shared_magazine

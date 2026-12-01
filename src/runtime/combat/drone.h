@@ -14,7 +14,7 @@
 
 #include "combat/drone/drone_fx_drain_rules.h"
 
-namespace binding_follow_player_update {
+namespace nevr_combat::binding_follow_player_update {
 
 /// The per-frame work combat.drone adds to the follow update, run before its body on every call: `before` (the frame clock and the
 /// server's hit sphere) and then `fx` (the explosion replay, then NEUTRON's drain). Both null with combat.drone off.
@@ -28,13 +28,13 @@ struct FrameWork {
 /// (FxDeferWrites). Once per process; a second call returns the first one's answer.
 bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work);
 
-}  // namespace binding_follow_player_update
+}  // namespace nevr_combat::binding_follow_player_update
 
 namespace nevr_combat::drone {
 
 /// Installs the drone's observers (combat.drone on). Each one that fails is a Warning and leaves its behaviour stock; the rest still go
-/// in. Returns the follow update's per-frame work, which the caller hands to binding_follow_player_update::Install.
-binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer);
+/// in. Returns the follow update's per-frame work, which the caller hands to nevr_combat::binding_follow_player_update::Install.
+nevr_combat::binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer);
 
 /// The observers are in place (Start ran and the death rule's two hooks went in): a drone the server reports killed can be shut down.
 bool Started();

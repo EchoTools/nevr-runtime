@@ -4,7 +4,7 @@
 // game's. The stock ApplyDamageAndNotify is called directly (its trampoline), not through the pass-through entry, so no hit context is recorded;
 // the damage pass-through reads g_selfCostCall and gives the cost no reduction, boost or cheat death (process_damage_pass_entry.h).
 //
-// The damageable system (`this`) is the one the apply path last ran on (binding_apply_damage_pass::g_last_system): the system is one object, and the
+// The damageable system (`this`) is the one the apply path last ran on (nevr_combat::binding_apply_damage_pass::g_last_system): the system is one object, and the
 // apply path is where the server sees it (the shooter lookup relies on the same `t_apply.cs == self`). INFERRED: one damageable system exists at a
 // time, and it belongs to the match's level. The safeguard against a stale pointer is in combat.cpp, not here: overcharge_cutover::TickSelfCost
 // clears the noted system whenever the net game is not in a match (NetGameInGame), so no tick reads a system from a level that ended. The guard does
@@ -27,7 +27,7 @@
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
 
-namespace binding_self_cost {
+namespace nevr_combat::binding_self_cost {
 
 namespace oc = nevr_combat::overcharge;
 
@@ -49,7 +49,7 @@ inline void RunStep(void* ctx) {
   const std::uint8_t* handleTable = nullptr;
   std::memcpy(&rows, object + nevr_combat_overcharge::kThisRows, sizeof rows);
   std::memcpy(&handleTable, object + nevr_combat_overcharge::kThisHandleTable, sizeof handleTable);
-  const oc::Vitals vitals = binding_process_damage_pass::RowVitals(binding_process_damage_pass::RowFor(rows, handleTable, call->damageable));
+  const oc::Vitals vitals = nevr_combat::binding_process_damage_pass::RowVitals(nevr_combat::binding_process_damage_pass::RowFor(rows, handleTable, call->damageable));
   if (vitals.dead) {  // the cost ends with the use
     call->result = oc::SelfCostStep::kEnded;
     return;
@@ -60,8 +60,8 @@ inline void RunStep(void* ctx) {
   // The damage's position and direction are zero vectors (Cat: alignas(16) float pos[4] = {}, dir[4] = {}): four floats, 16-byte aligned.
   alignas(kSelfCostVectorAlign) float position[kSelfCostVectorFloats] = {};
   alignas(kSelfCostVectorAlign) float direction[kSelfCostVectorFloats] = {};
-  binding_process_damage_pass::g_selfCostCall = true;
-  binding_apply_damage_pass::g_stock_apply(call->system, call->damageable, damage, oc::kNoShooter,
+  nevr_combat::binding_process_damage_pass::g_selfCostCall = true;
+  nevr_combat::binding_apply_damage_pass::g_stock_apply(call->system, call->damageable, damage, oc::kNoShooter,
                                            static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(position)),
                                            static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(direction)), 0, 0, 0, 0);
 }
@@ -69,13 +69,13 @@ inline void RunStep(void* ctx) {
 // One tick for `damageable`. kApplied also when there is no damageable system to read yet (nothing has been applied since the process started): the
 // cost waits for the next tick.
 inline oc::SelfCostStep Step(std::uint32_t damageable) {
-  void* const system = binding_apply_damage_pass::g_last_system.load(std::memory_order_acquire);
+  void* const system = nevr_combat::binding_apply_damage_pass::g_last_system.load(std::memory_order_acquire);
   if (system == nullptr) return oc::SelfCostStep::kApplied;
-  if (binding_process_damage_pass::g_guard_run == nullptr || binding_apply_damage_pass::g_stock_apply == nullptr) return oc::SelfCostStep::kFaulted;
+  if (nevr_combat::binding_process_damage_pass::g_guard_run == nullptr || nevr_combat::binding_apply_damage_pass::g_stock_apply == nullptr) return oc::SelfCostStep::kFaulted;
   StepCall call{system, damageable, oc::SelfCostStep::kFaulted};
-  const bool ran = binding_process_damage_pass::g_guard_run(&RunStep, &call);
-  binding_process_damage_pass::g_selfCostCall = false;  // a fault inside the apply leaves no flag behind
+  const bool ran = nevr_combat::binding_process_damage_pass::g_guard_run(&RunStep, &call);
+  nevr_combat::binding_process_damage_pass::g_selfCostCall = false;  // a fault inside the apply leaves no flag behind
   return ran ? call.result : oc::SelfCostStep::kFaulted;
 }
 
-}  // namespace binding_self_cost
+}  // namespace nevr_combat::binding_self_cost

@@ -69,7 +69,7 @@
 #include "core/resource_shadow.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace binding_announcer_callouts {
+namespace nevr_combat::binding_announcer_callouts {
 namespace rules = nevr_combat::announcer_callouts;
 
 // The stock script and its entries (the pins are checked against the stock bytes before anything is installed).
@@ -244,4 +244,4 @@ void OnPublished(const nevr_shadow::Shadow* shadow, const std::vector<std::strin
   }
 }
 
-}  // namespace binding_announcer_callouts
+}  // namespace nevr_combat::binding_announcer_callouts

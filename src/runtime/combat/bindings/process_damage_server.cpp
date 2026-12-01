@@ -24,7 +24,7 @@
 
 #include "combat/overcharge/process_damage_server_targets.h"
 
-namespace binding_process_damage_server {
+namespace nevr_combat::binding_process_damage_server {
 
 #include "combat/overcharge/process_damage_server.cpp"
 
@@ -500,9 +500,9 @@ void CR15NetGame::Broadcast(const T& message, const void* extra, unsigned long l
 
 }  // namespace NRadEngine::NRadGame
 
-}  // namespace binding_process_damage_server
+}  // namespace nevr_combat::binding_process_damage_server
 
-namespace binding_process_damage_server {
+namespace nevr_combat::binding_process_damage_server {
 
 // ---- the entry and the install gate ----------------------------------------------------------------------------------------
 
@@ -588,4 +588,4 @@ inline void ProcessDamageServerDetour(NRadEngine::NRadGame::CR15NetDamageableCS*
   body_this->ProcessDamageServer(hdamage, damage, dmgtype, bodyparthit);
 }
 
-}  // namespace binding_process_damage_server
+}  // namespace nevr_combat::binding_process_damage_server

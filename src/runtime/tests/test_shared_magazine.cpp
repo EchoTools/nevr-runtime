@@ -30,11 +30,11 @@
 #include "runtime/hook/script_hooks.h"
 
 // The binding (linked into this test) has no header: the entry points this test calls are declared here.
-namespace binding_shared_magazine {
+namespace nevr_combat::binding_shared_magazine {
 void Register();
 bool RecordedType(std::uint64_t* type);
 void ResetForTest();
-}  // namespace binding_shared_magazine
+}  // namespace nevr_combat::binding_shared_magazine
 
 namespace {
 
