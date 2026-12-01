@@ -812,6 +812,17 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
   // #1420: the four unfinished weapons (magnum, smg, Chain, rifle) fire the assault's bullet once their netgun entries name
   // it. The transform rewrites the player's own stock CR15NetGunCR in memory; both client and server load it. Registered
   // after InstallResourceOverride, which created the registry.
+  //
+  // The gun component system it belongs to is the game's own, not one the runtime adds: keyed CSymbol64("R14NetGun") =
+  // 0x7a804a0a9b2f5386, its load callback CR15NetGunCRI (0x140839830) is registered by the game's load-callback installer
+  // (0x14088df10, site 0x14088f6ab-0x14088f6cb; the installer loads that 64-bit key and the callback and calls 0x140348190),
+  // and the level load reaches it: CncaGameSpace::LoadLevel (0x1404fe050) calls CreateComponentSystems (0x1404ea030, site
+  // 0x1404fe81c), which walks the level's component-system entries, looks each entry's 64-bit type symbol up in the
+  // gamespace's registered factory table and calls the factory with the entry's value; the loader calls CResource_TryLoad
+  // (0x1408398a1 -> 0x140fa27f0). The registration key above is the name the game looks this component system up by; whether
+  // a shipped level's package lists R14NetGun as its entry is NOT verified (ReVault holds no level packages, and the install
+  // is absent from this checkout). Whether a dedicated server runs the load is the live smoke test. The Quest twin's loader
+  // is LoadResource<CR15NetGunCRI, CR15NetGunCS> (0x1cd17e8).
   nevr_netgun_bullet_ids::Install();
 
   // EchoCombat's balance values: a transform of the player's own stock mp_weapon_settings (runtime/combat/combat.h). It
