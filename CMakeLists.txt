@@ -346,7 +346,7 @@ add_subdirectory(src/modules/token-auth)
 # telemetryagent lives in nevr-runtime-plugins (extras/) — it needs a protobuf-lite
 # refactor before it could be reintegrated here
 
-add_subdirectory(src/libovr-stub)
+add_subdirectory(src/libovr_stub)
 
 # Server launcher — thin CreateProcess wrapper that spawns echovr.exe -server -no-console
 add_subdirectory(src/launcher)

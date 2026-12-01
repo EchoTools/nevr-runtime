@@ -1,0 +1,4 @@
+{"component":"src/libovr_stub","dir":"src/libovr_stub"}
+{"file":"src/libovr_stub/CMakeLists.txt","tests":["build"]}
+{"file":"src/libovr_stub/exports.def","tests":["build"]}
+{"file":"src/libovr_stub/stub.cpp","tests":["build","gtest:test_libovr_stub","pytest:test_dll_load_hook_casts"]}

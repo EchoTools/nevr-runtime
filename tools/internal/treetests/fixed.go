@@ -10,7 +10,7 @@ type FixedRule struct {
 }
 
 // FixedRules are the rules whose coverage needs no build tree: the suites that live outside tools/ and the files a named test
-// or check reads. The generator (tools/cmd/test-map) applies them with its own build rows (the CMake, host, libovr-stub and
+// or check reads. The generator (tools/cmd/test-map) applies them with its own build rows (the CMake, host, libovr_stub and
 // scripting files, which a build tree adds ids to); discovery applies only these, so a file they name needs no map row.
 var FixedRules = []FixedRule{
 	{Glob: "tests/system/**", Tests: []string{"just:test-system-short"},

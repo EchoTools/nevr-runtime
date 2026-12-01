@@ -1,4 +1,4 @@
-// The stub LibOVRPlatform64_1.dll (src/libovr-stub): pnsovr.dll resolves seven init functions with GetProcAddress and imports
+// The stub LibOVRPlatform64_1.dll (src/libovr_stub): pnsovr.dll resolves seven init functions with GetProcAddress and imports
 // the rest through its IAT, so a stub that lacks one of them stops the game at load. This test loads the built DLL under Wine,
 // holds its export table to exports.def (the list the build links against, copied beside the test), and holds the answers the
 // callers branch on: sync init returns 0 (success), async calls return distinct non-zero request ids, there is never a message

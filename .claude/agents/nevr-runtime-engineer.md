@@ -151,7 +151,7 @@ stale snapshot.
   `echovr_server.exe` (each stripped, with a `.dbg` split off), `README.md`,
   `docs/beta/INSTALL.md`, and creates an EMPTY `plugins/`. `modules/` needs no rule
   (the modules are static). `LibOVRPlatform64_1.dll` (built by
-  `src/libovr-stub/CMakeLists.txt`) has no copy rule in `CMakeLists.txt`, `justfile`
+  `src/libovr_stub/CMakeLists.txt`) has no copy rule in `CMakeLists.txt`, `justfile`
   or `tools/build_distribution.py` (`git grep -n LibOVRPlatform64_1 origin/main --
   CMakeLists.txt justfile tools/build_distribution.py cmake plugins` returns nothing),
   so a `just dist` package does not carry it. `DIST_DLLS` / `DIST_DBG_FILES` no
