@@ -81,6 +81,13 @@ generate-symcache: go-tools
 configure: _cold-notice _build-guard generate-symcache _worktree-inputs _vcpkg-mingw _proto-current _build-inputs go-tools
     @unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }} > /dev/null 2>&1 || (unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }})
 
+# Configure with the test targets in the graph. The presets do not set BUILD_TESTING, so a tree configured without it has no
+# test target at all and `just build` compiles none of them: a fold that adds one, or breaks one, would report a green build
+# without ever compiling it (the 2026-12-01 class). The fold gate runs this before its build; `just build`'s own configure
+# keeps the cached value.
+configure-tests: _cold-notice _build-guard generate-symcache _worktree-inputs _vcpkg-mingw _proto-current _build-inputs go-tools
+    @unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }} -DBUILD_TESTING=ON > /dev/null 2>&1 || (unset VCPKG_ROOT && {{ gate }} cmake --preset {{ preset }} -DBUILD_TESTING=ON)
+
 # Regenerate gen/ when it is not the output for the pinned BSR commit (after vcpkg, whose protoc does the work)
 _proto-current:
     @python3 -I tools/proto_stamp.py --root "{{ justfile_directory() }}" ensure --protoc-dir "{{ justfile_directory() }}/build/{{ preset }}/vcpkg_installed/x64-linux/tools/protobuf"

@@ -98,7 +98,9 @@ describes each gate as it was written before the waiver; the list above is what 
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
 host syntax check of the Quest config test (a2), the six Go packages, the host smoke and the mingw build of step e (for a
-CODE change; the change class below sets the rest). The six packages include the coverage
+CODE change; the change class below sets the rest). The CODE build runs `just configure-tests` first: the presets do not set
+`BUILD_TESTING`, so a tree configured without it has no test target and the build compiles none of them — a fold that adds or
+breaks one passed green that way on 2026-12-01. With it, the build is honest about the test targets the tree has. The six packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file
 without its own map rows is RED at this gate, because AGENTS.md "Builds" requires a branch to commit the rows for the
 files it adds. A rebuild of the map trees is not a fold gate: in the batch records 031, 033, 062 and 065 its reds were row
@@ -148,6 +150,9 @@ each call still re-runs its own steps, so the fold makes one call.
 
 a. `just go-tools`, then `build/go-tools/commit-evidence -rev HEAD`. Exit 0 is required. Exit 1 lists what the message
    lacks; exit 2 is a usage error.
+e. `just configure-tests`, then the mingw build (`just build`) for a CODE change. The configure is about a second and puts
+   the test targets in the graph; the build's own `configure` keeps the cached value, so the build compiles them. Without it
+   every test target is absent and a fold that adds a test, or breaks one, builds green.
 a2. `just quest-config-syntax`, after a. It compiles `src/quest/tests/quest_config_test.cpp` on the host with
    `g++ -std=c++17 -fsyntax-only -I src`. The file is built by the `test-quest-shared` host group and by the Android build,
    but no fold gate runs either, so a member it takes after the tree deletes it goes unseen (the break that sat on main from

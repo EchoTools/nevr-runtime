@@ -325,6 +325,12 @@ pytest_chunks() {
 # The CODE build runs before the plan's ids (a ruling after batch 225): a build-reading test (pytest or go) then reads the
 # piece's own configure, not the tree the setup seeded. A DOCS or TOOLS batch skips it, as before.
 if [ "$CLASS" = CODE ]; then
+  # A fresh tree, and any tree configured without BUILD_TESTING, has no test target: `just build` would then compile none of
+  # them and a fold that adds or breaks one passes green. Configure them in before the build; `just build`'s own configure
+  # keeps the cached value.
+  ct0=$(date +%s%N); just configure-tests > "$D/configure-tests.txt" 2>&1; crc=$?; ct1=$(date +%s%N)
+  say "configure-tests=$crc ($(( (ct1 - ct0) / 1000000 )) ms; BUILD_TESTING=ON so the build has every test target)"
+  [ $crc = 0 ] || red "configure-tests exit $crc"
   { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
 say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
 say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
