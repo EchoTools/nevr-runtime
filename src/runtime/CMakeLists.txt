@@ -109,11 +109,13 @@ add_subdirectory(lifecycle)
 # own per-source flags; a source with no fragment, or a fragment that registers nothing, stops the configure.
 include("${CMAKE_SOURCE_DIR}/cmake/NevrRuntimeBindings.cmake")
 nevr_runtime_collect_bindings("${CMAKE_CURRENT_SOURCE_DIR}/combat/bindings")
-# he_is_the_cat's two remaining EchoCombat files (runtime/combat/combat.h), ported nearly as he wrote them. Their MSVC
-# __try/__except blocks are EC_TRY/EC_EXCEPT (cat_compat.h): a setjmp, so GCC warns (-Wclobbered) for every local that
-# is live across it. A local is stale after a fault only if the block wrote it before the fault and code after the
-# block reads it; that is not audited block by block here, and replacing EC_TRY with checked reads is listed as debt
-# for the careful path in the PR that adds this. Every other warning stays an error for these files.
+# he_is_the_cat's one remaining EchoCombat source, combat/veilnet.cpp (his plugin/veilnet.cpp, ported nearly as he
+# wrote it), and the shim it builds through, combat/cat_compat.cpp and .h. combat/combat.h beside them is nEVR's module
+# header, not one of his files. veilnet.cpp's MSVC __try/__except blocks are EC_TRY/EC_EXCEPT (cat_compat.h): a setjmp,
+# so GCC warns (-Wclobbered) for every local that is live across it. A local is stale after a fault only if the block
+# wrote it before the fault and code after the block reads it; that is not audited block by block here, and replacing
+# EC_TRY with checked reads is listed as debt for the careful path in the PR that adds this. Every other warning stays
+# an error for this file.
 set_source_files_properties(combat/veilnet.cpp
   PROPERTIES COMPILE_OPTIONS "-Wno-clobbered")
 
