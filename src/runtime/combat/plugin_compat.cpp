@@ -1,5 +1,7 @@
 #include "runtime/combat/plugin_compat.h"
 
+#include "runtime/combat/fault_contain.h"
+
 #include <cstdlib>
 #include <map>
 #include <mutex>
@@ -51,6 +53,7 @@ LONG CALLBACK FaultHandler(EXCEPTION_POINTERS* info) {
   const DWORD code = info->ExceptionRecord->ExceptionCode;
   if (!Caught(code)) return EXCEPTION_CONTINUE_SEARCH;
   t_lastCode = code;
+  nevr_combat::contain::ReportContained(code, info->ExceptionRecord->ExceptionAddress);
   t_top = frame->prev;
   frame->armed = false;
   longjmp(frame->buf, 1);

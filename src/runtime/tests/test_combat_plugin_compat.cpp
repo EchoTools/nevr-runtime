@@ -25,6 +25,7 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
+#include "runtime/combat/fault_contain.h"
 #include "runtime/combat/plugin_compat.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/lifecycle/service_config.h"
@@ -418,6 +419,27 @@ TEST_F(CatFaults, ATryBlockThatDoesNotFaultRunsToTheEndAndSkipsTheExceptBlock) {
   NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
   EXPECT_TRUE(bodyFinished);
   EXPECT_FALSE(excepted);
+}
+
+// A contained fault is reported, not swallowed: the handler records it (code, site, count) through the same call that
+// writes the [NEVR.COMBAT] line, and the containment still returns to the caller.
+TEST_F(CatFaults, AContainedFaultIsRecordedAndTheCallReturns) {
+  const nevr_combat::contain::FaultRecord before = nevr_combat::contain::LastContained();
+  volatile bool excepted = false;
+  NEVR_FAULT_TRY { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); }
+  NEVR_FAULT_EXCEPT(EXCEPTION_EXECUTE_HANDLER) { excepted = true; }
+  EXPECT_TRUE(excepted);
+  const nevr_combat::contain::FaultRecord after = nevr_combat::contain::LastContained();
+  EXPECT_EQ(after.count, before.count + 1);
+  EXPECT_EQ(after.code, static_cast<unsigned long>(EXCEPTION_INT_DIVIDE_BY_ZERO));
+  EXPECT_NE(after.address, 0u);
+
+  ASSERT_TRUE(nevr_combat::contain::Install());
+  const bool returned = nevr_combat::contain::Contained([] { RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, 0, 0, nullptr); });
+  EXPECT_FALSE(returned);
+  const nevr_combat::contain::FaultRecord contained = nevr_combat::contain::LastContained();
+  EXPECT_EQ(contained.count, after.count + 1);
+  EXPECT_EQ(contained.code, static_cast<unsigned long>(EXCEPTION_INT_DIVIDE_BY_ZERO));
 }
 
 TEST_F(CatFaults, EveryListedFaultCodeIsCaught) {

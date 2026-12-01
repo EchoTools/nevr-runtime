@@ -24,6 +24,10 @@
 
 #include <setjmp.h>
 
+#include <cstdint>
+
+#include "core/logging.h"
+
 namespace nevr_combat::contain {
 
 struct Frame {
@@ -51,10 +55,32 @@ inline bool Caught(DWORD code) {
   }
 }
 
+/// The last fault this thread contained. A fault is reported, never swallowed: the count and the site are queryable and the
+/// same call writes the line, so a contained fault leaves a record even when no log reader is attached.
+struct FaultRecord {
+  unsigned long code = 0;
+  std::uintptr_t address = 0;
+  unsigned long long count = 0;
+};
+inline thread_local FaultRecord t_last;
+
+inline FaultRecord LastContained() { return t_last; }
+
+inline void ReportContained(unsigned long code, const void* address) {
+  t_last.code = code;
+  t_last.address = reinterpret_cast<std::uintptr_t>(address);
+  ++t_last.count;
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.COMBAT] fault contained code=0x%08lX at=0x%llX consequence=the call returned false and the game went on",
+      code, static_cast<unsigned long long>(t_last.address));
+}
+
 inline LONG CALLBACK Handler(EXCEPTION_POINTERS* info) {
   Frame* frame = t_top;
   if (frame == nullptr || info == nullptr || info->ExceptionRecord == nullptr) return EXCEPTION_CONTINUE_SEARCH;
-  if (!Caught(info->ExceptionRecord->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
+  const DWORD code = info->ExceptionRecord->ExceptionCode;
+  if (!Caught(code)) return EXCEPTION_CONTINUE_SEARCH;
+  ReportContained(code, info->ExceptionRecord->ExceptionAddress);
   t_top = frame->prev;
   longjmp(frame->buf, 1);
 }
