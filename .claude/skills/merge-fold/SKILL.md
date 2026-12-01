@@ -97,8 +97,10 @@ doc-paths where the plan selects it, the backup, the fast-forward and the record
 describes each gate as it was written before the waiver; the list above is what fold.sh runs by default.
 
 The gate is the cheap set: patch-id equal, or code-only equal where the full ids differ (section 3), commit-evidence, the
-host syntax check of the Quest config test (a2), the six Go packages, the host smoke and the mingw build of step e (for a
-CODE change; the change class below sets the rest). The CODE build runs `just configure-tests` first: the presets do not set
+host syntax check of the Quest config test (a2), the twelve Go packages (the six map/build ones and the six that read the
+tree or its source text: `internal/combatwiring`, `cmd/standards-audit`, `internal/treetests`, `internal/questwiring`,
+`internal/logwiring`, `internal/afkdefaulton`), the host smoke and the mingw build of step e
+(for a CODE change; the change class below sets the rest). The CODE build runs `just configure-tests` first: the presets do not set
 `BUILD_TESTING`, so a tree configured without it has no test target and the build compiles none of them — a fold that adds or
 breaks one passed green that way on 2026-12-01. With it, the build is honest about the test targets the tree has. The six packages include the coverage
 check of `internal/testmap` (every tracked file is in a component's files or none): a piece that adds a tracked file

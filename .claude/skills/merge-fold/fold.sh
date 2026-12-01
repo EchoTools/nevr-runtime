@@ -201,12 +201,12 @@ just quest-config-syntax > "$D/quest-config-syntax.txt" 2>&1; rc=$?
 say "quest-config-syntax=$rc $(tail -1 "$D/quest-config-syntax.txt")"
 [ $rc = 0 ] || red "quest-config-syntax exit $rc"
 if [ "$RUN_TESTS" = 1 ]; then
-build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate > "$D/gate-b.txt" 2>&1; rc=$?
+build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate ./internal/combatwiring ./cmd/standards-audit ./internal/treetests ./internal/questwiring ./internal/logwiring ./internal/afkdefaulton > "$D/gate-b.txt" 2>&1; rc=$?
 say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"
 [ $rc = 0 ] || red "gate b exit $rc"
 grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (gate b)"
 else
-  say "gate-b: WAIVED (go test of the six tools packages and the map coverage check not run; FOLD_RUN_TESTS unset)"
+  say "gate-b: WAIVED (go test of the twelve tools packages and the map coverage check not run; FOLD_RUN_TESTS unset)"
 fi
 
 # TOOLS: the changed Go packages are built and tested (go help test: a package's tests run once per invocation).
