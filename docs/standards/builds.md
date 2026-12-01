@@ -80,6 +80,16 @@ stripped file to it (`.gnu_debuglink`: name and CRC32; PE has no build-id). `bui
 keeps the `.dbg` files as the `symbols` workflow artifact (not a release asset) and attests them. A build with symbols is the
 ordinary `build/<preset>/bin/` output.
 
+**A build's bytes depend on its build directory.** Two builds of one commit in two directories never produce the same
+`nevr-runtime.dll`: the `installer` Rust static library's import symbols carry the build directory and a per-build suffix
+(`…build_<dir>_installer_lib_x86_64_pc_windows_gnu_release_deps_rust<hash>_…`), so the bytes differ even though the code is
+the same (measured at one commit: two directories 18 bytes and one sha256 apart, and the `strings` diff between the two
+DLLs is exactly those symbols, nothing else; `BugSplat64.dll` was byte-identical). Within one directory at one commit a relink
+is deterministic (measured: delete the DLL and rebuild with ninja -> 0 differing bytes). A release's artifact is therefore
+reproduced only by building in the same directory at the same commit; a published file is identified by its own sha256, and
+`NEVR-BUILD <version> <commit40>` names the commit either way. The `dev.<N>` counter is the commit distance, so it moves when
+the commit does, not when the directory does.
+
 KNOWN-WRONG #1865: this paragraph describes what `build.yml` does today, which is to attach the signed files to a draft; a release is never left a draft (RELEASING.md, step 4), so the paragraph and the `drafts` job go when the build stops using drafts. `tools/release_draft.sh` decides what the build does: a tag with exactly one draft, no published release, and none of the release's names on the draft is
 built and attached; no release, or a published one, is a dry run (nothing is uploaded); a draft that already carries any of the
 release's names fails the run red, so a second dispatch never overwrites signed files. Publishing the filled draft fires `published`,
