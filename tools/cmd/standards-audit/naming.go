@@ -66,6 +66,21 @@ type namingExemptions struct {
 	testPaths     int // naming.md:285, a source file under a test path
 }
 
+// exemptTargetNames are the CMake targets naming.md:263-265 keeps, because each is the name of a file users touch or of a
+// third party: the launcher, the OVR stub DLL, the Quest loader library and the crash reporter.
+var exemptTargetNames = map[string]bool{
+	"echovr_server":       true,
+	"LibOVRPlatform64_1":  true,
+	"ovrplatformloader":   true,
+	"breakpad_client":     true,
+}
+
+// isTestTarget reports whether a CMake target is a test executable, which naming.md:285 puts out of the count: `test_<name>`
+// or `<name>_test`.
+func isTestTarget(name string) bool {
+	return strings.HasPrefix(name, "test_") || strings.HasSuffix(name, "_test")
+}
+
 // inheritedName is one name the tree took from he_is_the_cat's EchoCombat, with the surface it lives on and where it came
 // from. The record is code, so it is reviewed and tested with the rule and cannot be re-inherited by editing the tree;
 // the rename unit deletes an entry when the name goes.
@@ -272,6 +287,11 @@ func namingFindings(r repo, rev string) ([]namingFinding, namingExemptions, erro
 			skipped.cmakeTargets += n
 		}
 		if !underRoot(e.path) || !sourceNameExts[path.Ext(e.path)] {
+			continue
+		}
+		if isTestPath(e.path) {
+			// naming.md:285: the check reads no test path, so a test's own file name and code are not in its count.
+			skipped.testPaths++
 			continue
 		}
 		add(fileFindings(e.path)...)
@@ -616,6 +636,10 @@ func cmakeTargetFindings(file string, text []byte) ([]namingFinding, int) {
 			continue
 		}
 		if strings.HasPrefix(m[1], "nevr_") || strings.HasPrefix(m[1], "nevr::") {
+			continue
+		}
+		if isTestPath(file) || isTestTarget(m[1]) || exemptTargetNames[m[1]] {
+			exempt++  // naming.md:263-265 names the four targets; :285 puts every test path out of the count
 			continue
 		}
 		out = append(out, namingFinding{Rule: ruleCMakeTarget, File: file, Line: i + 1, Subject: m[1],

@@ -20,7 +20,6 @@ const std::unordered_map<std::string, std::string>& FlatKeyMap() {
       {"nevr_serverdb_uri", "services.serverdb_uri"},
       {"external_ip", "network.external_ip"},
       {"nevr_bad-key", "x.y"},
-
   };
   return kMap;
 }
@@ -233,10 +232,18 @@ func TestFileFindings(t *testing.T) {
 }
 
 func TestCMakeTargetFindings(t *testing.T) {
-	src := "add_library(launcher STATIC x.cpp)\nadd_library(nevr_core STATIC y.cpp)\n# add_executable(bad_name z.cpp)\nadd_executable(nevr_test_thing t.cpp)\nadd_library(nevr::plugin_sdk ALIAS nevr_plugin_sdk)\n"
-	got, _ := cmakeTargetFindings("src/CMakeLists.txt", []byte(src))
+	src := "add_library(launcher STATIC x.cpp)\nadd_library(nevr_core STATIC y.cpp)\n# add_executable(bad_name z.cpp)\nadd_executable(nevr_test_thing t.cpp)\nadd_library(nevr::plugin_sdk ALIAS nevr_plugin_sdk)\n" +
+		"add_executable(echovr_server a.cpp)\nadd_library(LibOVRPlatform64_1 b.cpp)\nadd_executable(test_thing c.cpp)\nadd_executable(thing_test d.cpp)\nadd_library(ovrplatformloader e.cpp)\nadd_library(breakpad_client f.cpp)\n"
+	got, exempt := cmakeTargetFindings("src/CMakeLists.txt", []byte(src))
 	if len(got) != 1 || got[0].Line != 1 || !strings.Contains(got[0].Evidence, "launcher") {
 		t.Fatalf("findings = %+v, want one at line 1 (launcher)", got)
+	}
+	if exempt != 6 {
+		t.Errorf("exempt = %d, want 6 (the four named targets and the two test targets)", exempt)
+	}
+	// A test path is out of the count whatever the target is called (naming.md:285).
+	if got, _ := cmakeTargetFindings("src/runtime/tests/targets/x.cmake", []byte("add_library(launcher STATIC x.cpp)\n")); len(got) != 0 {
+		t.Errorf("a target in a test path was reported: %+v", got)
 	}
 }
 
