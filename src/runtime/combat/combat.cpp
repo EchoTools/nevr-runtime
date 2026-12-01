@@ -19,7 +19,6 @@
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/plugin_compat.h"
 #include "runtime/combat/combat_wiring.h"
-#include "runtime/combat/clean_exit.h"
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
 #include "runtime/combat/drone.h"
@@ -296,18 +295,13 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // MEDIGUN does not run in this release: the OVERCHARGE path has no MEDIGUN, so the group is reported off whatever its setting says.
     LogGroup(spec(Group::kMedigun), at(Group::kMedigun), false, "not_in_this_release");
 
-    // On by default, as his loader applies it on every start; the TerminateProcess stub is never written while combat.clean_exit is off.
-    const bool cleanExit = at(Group::kCleanExit).on && clean_exit::Start();
-    LogGroup(spec(Group::kCleanExit), at(Group::kCleanExit), cleanExit, "teardown_call_not_patched (see the line above)");
-
     int enabled = guard ? 1 : 0;
-    enabled += (guard && drone) + veil + veilnet::MatchControlStarted() + overcharge + cleanExit;
+    enabled += (guard && drone) + veil + veilnet::MatchControlStarted() + overcharge;
     Log(EchoVR::LogLevel::Info,
         "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s medigun=%s veil=%s "
-        "match_control=%s clean_exit=%s (balance is reported when mp_weapon_settings loads)",
+        "match_control=%s (balance is reported when mp_weapon_settings loads)",
         isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
-        OnOff(false), OnOff(veil), OnOff(veilnet::MatchControlStarted()),
-        OnOff(cleanExit));
+        OnOff(false), OnOff(veil), OnOff(veilnet::MatchControlStarted()));
 
     // #2333: the features a server states to its clients, from what actually started (server_features.h). PLAN-v7 5.5 F7: a server
     // states EchoCombat only with a whole set of its own; its boot set was published in StartServer, before this Install (boot.cpp).

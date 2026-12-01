@@ -46,7 +46,7 @@ inline constexpr std::size_t kCount = 10;
 inline constexpr std::array<Entry, kCount> kTable = {{
     {"DroneFix.dll", "DroneFix", kReasonBuiltIn, "combat.drone", "", ""},
     {"PowerBoost.dll", "PowerBoost", kReasonBuiltIn, "combat.overcharge,combat.medigun", "", ""},
-    {"VeilNet.dll", "VeilNet", kReasonBuiltIn, "combat.veil,combat.match_control,combat.clean_exit", "", ""},
+    {"VeilNet.dll", "VeilNet", kReasonBuiltIn, "combat.veil,combat.match_control", "", ""},
     // The three plugins the launcher marks required: refused until what is wanted from them is built in.
     {"NvrAssetPatches.dll", "NvrAssetPatches", kReasonBlocked, "", "", ""},
     {"NvrXmlHttpFix.dll", "NvrXmlHttpFix", kReasonBlocked, "", "", ""},

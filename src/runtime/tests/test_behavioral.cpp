@@ -2481,7 +2481,7 @@ TEST_F(PluginLoaderDiagnosticTest, ExternalEchoCombatDllsAreRefusedAsBuiltInAndT
   EXPECT_TRUE(TestLogContainsAtLevel(kWarning,
                                      "plugin_load plugin=VeilNet entry=veilnet file=VeilNet.dll outcome=refused "
                                      "reason=built_in "
-                                     "replaced_by=combat.veil,combat.match_control,combat.clean_exit required=true"));
+                                     "replaced_by=combat.veil,combat.match_control required=true"));
   // The new record is plain ASCII (a console or a grep that reads bytes must not meet a multi-byte dash).
   constexpr unsigned kFirstNonAsciiByte = 0x80;
   const std::vector<std::string> records = TestLogLinesContaining("plugin_load plugin=");
@@ -2497,7 +2497,7 @@ TEST_F(PluginLoaderDiagnosticTest, ExternalEchoCombatDllsAreRefusedAsBuiltInAndT
   EXPECT_EQ(manifest[0].at("loaded"), false);
   EXPECT_EQ(manifest[0].at("error"), "built_in: replaced by combat.drone");
   EXPECT_EQ(manifest[1].at("error"), "built_in: replaced by combat.overcharge,combat.medigun");
-  EXPECT_EQ(manifest[2].at("error"), "built_in: replaced by combat.veil,combat.match_control,combat.clean_exit");
+  EXPECT_EQ(manifest[2].at("error"), "built_in: replaced by combat.veil,combat.match_control");
   EXPECT_EQ(manifest[3].at("loaded"), true);
 }
 

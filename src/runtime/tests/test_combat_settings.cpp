@@ -36,7 +36,6 @@ TEST(CombatSettings, TheDefaultsAreTheGroupTable) {
   EXPECT_TRUE(s.On(Group::kVeil));
   EXPECT_TRUE(s.On(Group::kMatchControl));
   EXPECT_TRUE(s.On(Group::kBalance));
-  EXPECT_TRUE(s.On(Group::kCleanExit));
   EXPECT_TRUE(s.On(Group::kEquipInit));
   for (const auto& g : s.groups) EXPECT_EQ(g.source, Source::kDefault);
 }
@@ -49,7 +48,6 @@ TEST(CombatSettings, EquipInitIsOneSwitchAndNoOtherGroupFollowsIt) {
   EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kEquipInit)].source, Source::kConfig);
   EXPECT_TRUE(s.On(Group::kVeil));
   EXPECT_TRUE(s.On(Group::kMatchControl));
-  EXPECT_TRUE(s.On(Group::kCleanExit));
 }
 
 // The tac mod pick is gated by combat.equip_init and combat.veil (the EC page is the combat net's); match control does not gate it.
@@ -72,18 +70,18 @@ TEST(CombatSettings, TheSlotFilterIsWantedByThePickOrByLoadouts) {
 }
 
 TEST(CombatSettings, ConfigTurnsAGroupOnOrOff) {
-  const nevr_combat::Settings s = Read({{"medigun", "true"}, {"drone", "off"}, {"clean_exit", "NO"}});
+  const nevr_combat::Settings s = Read({{"medigun", "true"}, {"drone", "off"}, {"veil", "NO"}});
   EXPECT_TRUE(s.On(Group::kMedigun));
   EXPECT_FALSE(s.On(Group::kDrone));
-  EXPECT_FALSE(s.On(Group::kCleanExit));
+  EXPECT_FALSE(s.On(Group::kVeil));
   EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kMedigun)].source, Source::kConfig);
 }
 
 TEST(CombatSettings, AnUnrecognisedValueKeepsTheDefaultAndSaysSo) {
-  const nevr_combat::Settings s = Read({{"clean_exit", "maybe"}, {"veil", ""}});
-  EXPECT_TRUE(s.On(Group::kCleanExit));
+  const nevr_combat::Settings s = Read({{"balance", "maybe"}, {"veil", ""}});
+  EXPECT_TRUE(s.On(Group::kBalance));
   EXPECT_TRUE(s.On(Group::kVeil));
-  EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kCleanExit)].source, Source::kUnrecognised);
+  EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kBalance)].source, Source::kUnrecognised);
   EXPECT_EQ(s.groups[static_cast<std::size_t>(Group::kVeil)].source, Source::kUnrecognised);
 }
 
