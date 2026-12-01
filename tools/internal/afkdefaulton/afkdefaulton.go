@@ -61,7 +61,7 @@ var TestOnly = map[string]string{
 	"pfxribspan.on":         "afk_pfx.cpp:1",
 	"pfxtburst.on":          "afk_pfx.cpp:31944",
 	"pfxtcomet.on":          "afk_pfx.cpp:32346",
-	"pfxtev.on":             "afk_pfx.cpp:31933",
+	"particle_event.on":             "afk_pfx.cpp:31933",
 	"pfxtkid.on":            "afk_pfx.cpp:31935",
 	"pfxtmesh.on":           "afk_pfx.cpp:31934",
 	"pfxtovc.on":            "afk_pfx.cpp:31943",

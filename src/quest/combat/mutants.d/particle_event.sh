@@ -1,10 +1,10 @@
-# pfxtev: each rule of src/quest/combat/pfxtev.cpp and the id table of pfxtev.h removed or bent once; src/quest/tests/pfxtev_test.cpp must fail on every one.
-# Sourced by ../mutants.sh, which defines `runm <name> <file> <sed> [<build dir> <test target>]`. Run: src/quest/combat/mutants.sh pfxtev
+# particle_event: each rule of src/quest/combat/particle_event.cpp and the id table of particle_event.h removed or bent once; src/quest/tests/particle_event_test.cpp must fail on every one.
+# Sourced by ../mutants.sh, which defines `runm <name> <file> <sed> [<build dir> <test target>]`. Run: src/quest/combat/mutants.sh particle_event
 #
 # Not listed: `%016llx` to `%llx` or `%08llx` in the decision line's id. Every one of the six ids has a non-zero top nibble, so all three print the same 16
 # digits; no id the function accepts can tell them apart.
-F=src/quest/combat/pfxtev.cpp
-H=src/quest/combat/pfxtev.h
+F=src/quest/combat/particle_event.cpp
+H=src/quest/combat/particle_event.h
 # the six ids: each is the hash of its effect's name (the test compares the table with the hashes), and the count is the table's
 runm tev_id0_bit            $H "s/0x3db472928b4d7c45ull/0x3db472928b4d7c44ull/"
 runm tev_id1_bit            $H "s/0x75db6596e0af110dull/0x75db6596e0af110cull/"
@@ -41,7 +41,7 @@ runm tev_warn_early         $F "s/  if (n == kLogCap + 1) {/  if (n == kLogCap) 
 runm tev_warn_late          $F "s/  if (n == kLogCap + 1) {/  if (n == kLogCap + 2) {/"
 runm tev_warn_every         $F "s/  if (n == kLogCap + 1) {/  if (n >= kLogCap + 1) {/"
 runm tev_warn_never         $F "s/  if (n == kLogCap + 1) {/  if (false) {/"
-runm tev_warn_level         $F "s/sentinel::LogLevel::kWarn, \"combat_pfxtev_log_cap\"/sentinel::LogLevel::kInfo, \"combat_pfxtev_log_cap\"/"
+runm tev_warn_level         $F "s/sentinel::LogLevel::kWarn, \"combat_particle_event_log_cap\"/sentinel::LogLevel::kInfo, \"combat_particle_event_log_cap\"/"
 runm tev_warn_cap_field     $F "s/{{\"cap\", static_cast<long long>(kLogCap)},/{{\"cap\", static_cast<long long>(kLogCap) + 1},/"
 runm tev_warn_msg           $F "s/further event-id decisions are counted but not written/further event-id decisions are written/"
 runm tev_line_at_cap        $F "s/  if (n > kLogCap) return allowed;/  if (n >= kLogCap) return allowed;/"
@@ -49,7 +49,7 @@ runm tev_line_past_cap      $F "s/  if (n > kLogCap) return allowed;/  if (n > k
 runm tev_past_cap_true      $F "s/  if (n > kLogCap) return allowed;/  if (n > kLogCap) return true;/"
 runm tev_past_cap_inverted  $F "s/  if (n > kLogCap) return allowed;/  if (n > kLogCap) return !allowed;/"
 # the decision line
-runm tev_line_level         $F "s/sentinel::LogLevel::kInfo, \"combat_pfxtev_decision\"/sentinel::LogLevel::kDebug, \"combat_pfxtev_decision\"/"
+runm tev_line_level         $F "s/sentinel::LogLevel::kInfo, \"combat_particle_event_decision\"/sentinel::LogLevel::kDebug, \"combat_particle_event_decision\"/"
 runm tev_line_id_upper      $F "s/\"%016llx\"/\"%016llX\"/"
 runm tev_line_id_shifted    $F "s/static_cast<unsigned long long>(id));/static_cast<unsigned long long>(id >> 4));/"
 runm tev_line_id_const        $F "s/{{\"id\", hex},/{{\"id\", \"0\"},/"
@@ -63,19 +63,19 @@ runm tev_line_msg_allowed   $F "s/{\"msg\", allowed ? \"the renderer may create 
 runm tev_install_stores_on  $F "s/  g_on.store(configOn, std::memory_order_relaxed);/  g_on.store(true, std::memory_order_relaxed);/"
 runm tev_install_stores_off $F "s/  g_on.store(configOn, std::memory_order_relaxed);/  g_on.store(false, std::memory_order_relaxed);/"
 runm tev_install_no_store   $F "s/  g_on.store(configOn, std::memory_order_relaxed);/  (void)configOn;/"
-runm tev_install_level      $F "s/sentinel::LogLevel::kInfo, \"combat_pfxtev_install\"/sentinel::LogLevel::kDebug, \"combat_pfxtev_install\"/"
+runm tev_install_level      $F "s/sentinel::LogLevel::kInfo, \"combat_particle_event_install\"/sentinel::LogLevel::kDebug, \"combat_particle_event_install\"/"
 runm tev_install_state      $F "s/{{\"state\", configOn ? \"on\" : \"off\"},/{{\"state\", configOn ? \"off\" : \"on\"},/"
 runm tev_install_reason     $F "s/{\"reason\", configOn ? \"default\" : \"off_config\"},/{\"reason\", configOn ? \"off_config\" : \"default\"},/"
-runm tev_install_switch     $F "s/{\"switch\", \"combat.pfxtev\"},/{\"switch\", \"combat.pfx\"},/"
+runm tev_install_switch     $F "s/{\"switch\", \"combat.particle_event\"},/{\"switch\", \"combat.pfx\"},/"
 runm tev_install_msg        $F "s/{\"msg\", configOn ? \"event-effect ids may be created in combat maps;/{\"msg\", !configOn ? \"event-effect ids may be created in combat maps;/"
-runm tev_legacy_file        $F "s/legacy::Present(\"pfxtev.off\")/legacy::Present(\"pfxtev.on\")/"
-runm tev_legacy_always      $F "s/  if (legacy::Present(\"pfxtev.off\")) {/  if (true) {/"
-runm tev_legacy_never       $F "s/  if (legacy::Present(\"pfxtev.off\")) {/  if (false) {/"
-runm tev_legacy_level       $F "s/sentinel::LogLevel::kWarn, \"combat_pfxtev_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_pfxtev_legacy_switch\"/"
-runm tev_legacy_file_field  $F "s/{{\"file\", \"pfxtev.off\"},/{{\"file\", \"pfx.off\"},/"
-runm tev_legacy_replaced    $F "s/{\"replaced_by\", \"combat.pfxtev: false\"},/{\"replaced_by\", \"combat.pfxtev: true\"},/"
+runm tev_legacy_file        $F "s/legacy::Present(\"particle_event.off\")/legacy::Present(\"particle_event.on\")/"
+runm tev_legacy_always      $F "s/  if (legacy::Present(\"particle_event.off\")) {/  if (true) {/"
+runm tev_legacy_never       $F "s/  if (legacy::Present(\"particle_event.off\")) {/  if (false) {/"
+runm tev_legacy_level       $F "s/sentinel::LogLevel::kWarn, \"combat_particle_event_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_particle_event_legacy_switch\"/"
+runm tev_legacy_file_field  $F "s/{{\"file\", \"particle_event.off\"},/{{\"file\", \"pfx.off\"},/"
+runm tev_legacy_replaced    $F "s/{\"replaced_by\", \"combat.particle_event: false\"},/{\"replaced_by\", \"combat.particle_event: true\"},/"
 runm tev_legacy_msg         $F "s/the plugin's kill file is no longer read and changes nothing;/the plugin's kill file turns the switch off;/"
-runm tev_legacy_turns_off   $F "s/  if (legacy::Present(\"pfxtev.off\")) {/&\n    g_on.store(false, std::memory_order_relaxed);/"
+runm tev_legacy_turns_off   $F "s/  if (legacy::Present(\"particle_event.off\")) {/&\n    g_on.store(false, std::memory_order_relaxed);/"
 runm tev_result_ok          $F "s/  return {configOn, configOn ? \"installed\" : \"off_config\"};/  return {true, configOn ? \"installed\" : \"off_config\"};/"
 runm tev_result_off         $F "s/  return {configOn, configOn ? \"installed\" : \"off_config\"};/  return {false, configOn ? \"installed\" : \"off_config\"};/"
 runm tev_result_on_word     $F "s/configOn ? \"installed\" : \"off_config\"};/configOn ? \"on\" : \"off_config\"};/"

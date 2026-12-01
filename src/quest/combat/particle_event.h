@@ -4,8 +4,8 @@
  *
  * Which APKs (ADR 0046 rule 5). The combat variants only.
  *
- * Switch. `combat.pfxtev` in config.yaml, true unless the file says false. The kill file `pfxtev.off` is no longer read: one found
- * in the data directory is a Warning (`combat_pfxtev_legacy_switch`) that names the key replacing it.
+ * Switch. `combat.particle_event` in config.yaml, true unless the file says false. The kill file `particle_event.off` is no longer read: one found
+ * in the data directory is a Warning (`combat_particle_event_legacy_switch`) that names the key replacing it.
  *
  * Arena (same APK). The event ids are combat effects. `AllowsIn(id, inCombatMap)` answers false for one of the six outside a combat map
  * whatever the switch says, so an arena match, which loads none of them, never has one created. It is the only decision call: none skips the level.
@@ -13,18 +13,18 @@
  * six is not this switch's: true.
  *
  * Frequency (ADR 0038). The install runs once. A decision is an array scan of six words, an atomic load and, up to the 64-line cap, one
- * log line; no caller exists in the tree, so today none runs on any frame, in arena or in combat. pfxtev_test prints the cost of a decision.
+ * log line; no caller exists in the tree, so today none runs on any frame, in arena or in combat. particle_event_test prints the cost of a decision.
  *
  * Origin. The six ids and the switch's place in the renderer come from the event tier of kotorvr's
  * echoquest-combat repository (commit c5a67e8): `kTierIds` at native/afkxr/afk_pfx.cpp:1914, the event row at :1915-1916, and the level gate at
- * runtime/native/afkxr/afk_pfx.cpp:1943-1955 (read as text; docs/quest/combat/pfxtev.md). Nothing is copied: the ids are six symbol hashes (each
- * the CSymbol64 of an effect name, checked by pfxtev_test) and the decision is written here.
+ * runtime/native/afkxr/afk_pfx.cpp:1943-1955 (read as text; docs/quest/combat/particle_event.md). Nothing is copied: the ids are six symbol hashes (each
+ * the CSymbol64 of an effect name, checked by particle_event_test) and the decision is written here.
  *
  * Lines (sentinel log):
- *   install   {"event":"combat_pfxtev_install","state":"on|off","reason":"default|off_config","switch":"combat.pfxtev","msg":".."}
- *   decision  {"event":"combat_pfxtev_decision","id":"%016llx","result":"allowed|refused","reason":"switch|level","msg":".."}   one per
- *             event-id decision, 64 per process, then one Warning `combat_pfxtev_log_cap` and the rest only counted
- *   legacy    {"event":"combat_pfxtev_legacy_switch","file":"pfxtev.off","replaced_by":"combat.pfxtev: false","msg":".."}   Warning
+ *   install   {"event":"combat_particle_event_install","state":"on|off","reason":"default|off_config","switch":"combat.particle_event","msg":".."}
+ *   decision  {"event":"combat_particle_event_decision","id":"%016llx","result":"allowed|refused","reason":"switch|level","msg":".."}   one per
+ *             event-id decision, 64 per process, then one Warning `combat_particle_event_log_cap` and the rest only counted
+ *   legacy    {"event":"combat_particle_event_legacy_switch","file":"particle_event.off","replaced_by":"combat.particle_event: false","msg":".."}   Warning
  *
  * Built with -fno-exceptions, like every combat translation unit.
  */
@@ -35,7 +35,7 @@
 
 #include "quest/combat/combat_install.h"
 
-namespace nevr_quest::combat::pfxtev {
+namespace nevr_quest::combat::particle_event {
 
 // The event-effect ids, as symbol hashes of the pack's effects.
 inline constexpr std::uint64_t kIds[] = {
@@ -64,4 +64,4 @@ void ResetForTest() noexcept;
 // The directory the legacy kill file is looked for in (nullptr restores production).
 void SetLegacyDirForTest(const char* dir) noexcept;
 
-}  // namespace nevr_quest::combat::pfxtev
+}  // namespace nevr_quest::combat::particle_event

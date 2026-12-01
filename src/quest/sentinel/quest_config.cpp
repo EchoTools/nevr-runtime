@@ -59,7 +59,7 @@ constexpr const char* kCombatGateBotsKey = "combat.gate_bots";            // Que
 constexpr const char* kCombatGateLinkKey = "combat.gate_link";            // Quest only (default true, #2180)
 constexpr const char* kCombatGateLinkLibsKey = "combat.gate_link_libs";   // Quest only (default: the 21 libraries of the combat entries, #2180)
 constexpr const char* kCombatPfxKey = "combat.pfx";                // Quest only (default true, #2188)
-constexpr const char* kCombatPfxtevKey = "combat.pfxtev";          // Quest only (default true, #2188)
+constexpr const char* kCombatParticleEventKey = "combat.particle_event";          // Quest only (default true, #2188)
 constexpr const char* kCombatLevelNameKey = "combat.levelname";                       // Quest only (default true, #2181)
 constexpr const char* kCombatHudmeterKey = "combat.hudmeter";                          // Quest only (default true, #2186)
 constexpr const char* kCombatShieldGammaKey = "combat.shieldgamma_gamma";              // Quest only (default FALSE, #2186: a test switch upstream)
@@ -545,7 +545,7 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.gateLink = ReadCombatSwitch(cfg, kCombatGateLinkKey, r);
   r.config.combat.gateLinkLibs = ReadCombatText(cfg, kCombatGateLinkLibsKey, r);
   r.config.combat.pfx = ReadCombatSwitch(cfg, kCombatPfxKey, r);
-  r.config.combat.pfxtev = ReadCombatSwitch(cfg, kCombatPfxtevKey, r);
+  r.config.combat.particle_event = ReadCombatSwitch(cfg, kCombatParticleEventKey, r);
   r.config.combat.levelname = ReadCombatSwitch(cfg, kCombatLevelNameKey, r);
   r.config.combat.hudmeter = ReadCombatSwitch(cfg, kCombatHudmeterKey, r);
   r.config.combat.shieldgammaGamma = ReadCombatSwitch(cfg, kCombatShieldGammaKey, r, /*fallback=*/false);

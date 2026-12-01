@@ -19,7 +19,7 @@
 #
 # The Quest reads exactly these keys: services.socket_uri, auth.http_uri, auth.http_key, auth.server_key,
 # social.facade, social.send_presence_to_meta, diagnostics.hardware_dump, diagnostics.ui_event_probe,
-# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.pfx, combat.pfxtev, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
+# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.pfx, combat.particle_event, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
 # Quest accepts it (it is valid YAML under a known section) and reads nothing from it.
 #
 # A file the parser cannot use as a whole (a YAML error, an unknown top-level key, a top level that is not a
@@ -265,11 +265,11 @@ combat:
   # default, with a warning in the sentinel log that names the key. Read once at launch. Default (absent): true.
   # pfx: false
 
-  # Quest only. A boolean. The event-effect decision of the particle renderer (src/quest/combat/pfxtev.h): its six event effects may be created in
+  # Quest only. A boolean. The event-effect decision of the particle renderer (src/quest/combat/particle_event.h): its six event effects may be created in
   # combat maps only. Nothing asks until the renderer is in the runtime, so `true` changes nothing in the game today; the sentinel log line
-  # `combat_pfxtev_install` says what was read. `false` refuses the six. A value that is not a boolean keeps the default, with a warning that names the
+  # `combat_particle_event_install` says what was read. `false` refuses the six. A value that is not a boolean keeps the default, with a warning that names the
   # key. Read once at launch. Default (absent): true.
-  # pfxtev: false
+  # particle_event: false
 
   # Quest only. Booleans. Three small combat modules that act on the game, each on unless the file says `false` (the reference build has all three on).
   # They run where the combat modules run (see `force`), read once at launch; a value that is not a boolean keeps the default, with a warning in the sentinel

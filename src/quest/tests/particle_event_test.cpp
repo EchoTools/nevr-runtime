@@ -1,11 +1,11 @@
-// Host test of pfxtev (src/quest/combat/pfxtev.cpp, #2188, #1642): the switch, the six event ids, the
+// Host test of particle_event (src/quest/combat/particle_event.cpp, #2188, #1642): the switch, the six event ids, the
 // non-event pass-through, and one line per event-id decision. The assertions are the plugin test's; the fixtures are the combat
-// area's (the key `combat.pfxtev` for the kill file, the sentinel's log sink). New with the move: the decision is scoped to combat
-// maps (`AllowsIn`), because arena runs on the same APK, and the plugin's `pfxtev.off` file is no longer read.
+// area's (the key `combat.particle_event` for the kill file, the sentinel's log sink). New with the move: the decision is scoped to combat
+// maps (`AllowsIn`), because arena runs on the same APK, and the plugin's `particle_event.off` file is no longer read.
 //
 // Built and run by `just test-quest-combat`.
 
-#include "quest/combat/pfxtev.h"
+#include "quest/combat/particle_event.h"
 
 #include <unistd.h>
 
@@ -22,7 +22,7 @@
 
 namespace {
 
-namespace tev = nevr_quest::combat::pfxtev;
+namespace tev = nevr_quest::combat::particle_event;
 
 struct Line {
   sentinel::LogLevel level;
@@ -86,10 +86,10 @@ void TheSwitchIsOnBeforeTheInstall() {
 void WithTheSwitchOnEveryEventIdIsAllowedAndEachDecisionIsOneLine() {
   Fresh();
   QCHECK(tev::Install(true).installed);
-  QCHECK(Count("combat_pfxtev_install", kInfo) == 1);
+  QCHECK(Count("combat_particle_event_install", kInfo) == 1);
   for (std::size_t i = 0; i < tev::kIdCount; ++i) QCHECK(tev::AllowsIn(tev::kIds[i], true));
   QCHECK(tev::AllowsIn(kNonEvent, true));  // a non-event id is not gated
-  QCHECK(Count("combat_pfxtev_decision", kInfo) == 6);  // one INFO line per event-id decision, none for the non-event id
+  QCHECK(Count("combat_particle_event_decision", kInfo) == 6);  // one INFO line per event-id decision, none for the non-event id
   QCHECK(tev::CurrentStats().allowed == 6 && tev::CurrentStats().refused == 0);
 }
 
@@ -97,7 +97,7 @@ void WithTheSwitchOffEveryEventIdIsRefusedAndTheNonEventPasses() {
   Fresh();
   const nevr_quest::combat::ModuleResult r = tev::Install(false);
   QCHECK(!r.installed && r.off && std::string(r.status) == "off_config");
-  QCHECK(Count("combat_pfxtev_install", kInfo) == 1);  // a choice, not a failure
+  QCHECK(Count("combat_particle_event_install", kInfo) == 1);  // a choice, not a failure
   for (std::size_t i = 0; i < tev::kIdCount; ++i) QCHECK(!tev::AllowsIn(tev::kIds[i], true));
   QCHECK(tev::AllowsIn(kNonEvent, true));
   QCHECK(tev::CurrentStats().refused == 6 && tev::CurrentStats().allowed == 0);
@@ -107,24 +107,24 @@ void PastTheCapOneWarningIsWrittenAndTheRestAreOnlyCounted() {
   Fresh();
   tev::Install(true);
   for (int i = 0; i < 64; ++i) tev::AllowsIn(tev::kIds[0], true);
-  QCHECK(Count("combat_pfxtev_decision", kInfo) == 64);
-  QCHECK(Count("combat_pfxtev_log_cap") == 0);  // the 64th decision is still a line; the Warning is the 65th's
+  QCHECK(Count("combat_particle_event_decision", kInfo) == 64);
+  QCHECK(Count("combat_particle_event_log_cap") == 0);  // the 64th decision is still a line; the Warning is the 65th's
   tev::AllowsIn(tev::kIds[0], true);
-  QCHECK(Count("combat_pfxtev_log_cap", kWarn) == 1);
+  QCHECK(Count("combat_particle_event_log_cap", kWarn) == 1);
   for (int i = 65; i < 100; ++i) tev::AllowsIn(tev::kIds[0], true);
-  QCHECK(Count("combat_pfxtev_decision", kInfo) == 64);
-  QCHECK(Count("combat_pfxtev_log_cap") == 1);
+  QCHECK(Count("combat_particle_event_decision", kInfo) == 64);
+  QCHECK(Count("combat_particle_event_log_cap") == 1);
   QCHECK(tev::CurrentStats().allowed == 100);
   // The Warning comes after the 64th line and says what was capped.
   int decisionsBefore = 0;
   bool seen = false;
   for (const Line& l : g_lines) {
-    if (Has(l.text, "\"event\":\"combat_pfxtev_log_cap\"")) {
+    if (Has(l.text, "\"event\":\"combat_particle_event_log_cap\"")) {
       seen = true;
       QCHECK(Has(l.text, "\"cap\":64") && Has(l.text, "counted but not written"));
       break;
     }
-    if (Has(l.text, "\"event\":\"combat_pfxtev_decision\"")) ++decisionsBefore;
+    if (Has(l.text, "\"event\":\"combat_particle_event_decision\"")) ++decisionsBefore;
   }
   QCHECK(seen && decisionsBefore == 64);
 }
@@ -150,14 +150,14 @@ void TheInstallLineStatesTheSwitchAndItsConsequence() {
   Fresh();
   const nevr_quest::combat::ModuleResult on = tev::Install(true);
   QCHECK(on.installed && std::string(on.status) == "installed");
-  const std::string onText = LastText("combat_pfxtev_install");
-  QCHECK(Has(onText, "\"state\":\"on\"") && Has(onText, "\"reason\":\"default\"") && Has(onText, "\"switch\":\"combat.pfxtev\""));
+  const std::string onText = LastText("combat_particle_event_install");
+  QCHECK(Has(onText, "\"state\":\"on\"") && Has(onText, "\"reason\":\"default\"") && Has(onText, "\"switch\":\"combat.particle_event\""));
   QCHECK(Has(onText, "may be created in combat maps") && !Has(onText, "are refused"));
   Fresh();
   const nevr_quest::combat::ModuleResult off = tev::Install(false);
   QCHECK(!off.installed && std::string(off.status) == "off_config");
-  const std::string offText = LastText("combat_pfxtev_install");
-  QCHECK(Has(offText, "\"state\":\"off\"") && Has(offText, "\"reason\":\"off_config\"") && Has(offText, "\"switch\":\"combat.pfxtev\""));
+  const std::string offText = LastText("combat_particle_event_install");
+  QCHECK(Has(offText, "\"state\":\"off\"") && Has(offText, "\"reason\":\"off_config\"") && Has(offText, "\"switch\":\"combat.particle_event\""));
   QCHECK(Has(offText, "are refused") && !Has(offText, "may be created"));
 }
 
@@ -174,8 +174,8 @@ void TheDecisionLineNamesTheIdTheAnswerAndTheReason() {
     tev::Install(c.switchOn);
     g_lines.clear();
     QCHECK(tev::AllowsIn(tev::kIds[1], c.inCombatMap) == (std::string(c.result) == "allowed"));
-    QCHECK(Count("combat_pfxtev_decision", kInfo) == 1);
-    const std::string text = LastText("combat_pfxtev_decision");
+    QCHECK(Count("combat_particle_event_decision", kInfo) == 1);
+    const std::string text = LastText("combat_particle_event_decision");
     char id[24];
     std::snprintf(id, sizeof id, "%016llx", static_cast<unsigned long long>(tev::kIds[1]));
     QCHECK(Has(text, std::string("\"id\":\"") + id + "\""));
@@ -200,7 +200,7 @@ void AnEventIdIsAllowedOnACombatMapOnly() {
   }
   QCHECK(tev::AllowsIn(kNonEvent, true) && tev::AllowsIn(kNonEvent, false));
   QCHECK(tev::CurrentStats().allowed == 6 && tev::CurrentStats().refused == 6);
-  QCHECK(Count("combat_pfxtev_decision") == 12);
+  QCHECK(Count("combat_particle_event_decision") == 12);
   bool level = false;
   for (const Line& l : g_lines) {
     if (Has(l.text, "\"reason\":\"level\"")) level = true;
@@ -210,25 +210,25 @@ void AnEventIdIsAllowedOnACombatMapOnly() {
 
 void TheKillFileIsNotReadAndIsWarnedAbout() {
   Fresh();
-  char dir[] = "/tmp/pfxtev_legacy_XXXXXX";
+  char dir[] = "/tmp/particle_event_legacy_XXXXXX";
   QCHECK(mkdtemp(dir) != nullptr);
   tev::SetLegacyDirForTest(dir);
   tev::Install(true);
-  QCHECK(Count("combat_pfxtev_legacy_switch") == 0);
-  const std::string file = std::string(dir) + "/pfxtev.off";
+  QCHECK(Count("combat_particle_event_legacy_switch") == 0);
+  const std::string file = std::string(dir) + "/particle_event.off";
   if (std::FILE* f = std::fopen(file.c_str(), "w")) std::fclose(f);
   Fresh();
   tev::SetLegacyDirForTest(dir);
   tev::Install(true);
   QCHECK(tev::AllowsIn(tev::kIds[0], true));  // the file turned nothing off
-  QCHECK(Count("combat_pfxtev_legacy_switch", kWarn) == 1);
+  QCHECK(Count("combat_particle_event_legacy_switch", kWarn) == 1);
   bool named = false;
   for (const Line& l : g_lines) {
-    if (Has(l.text, "combat_pfxtev_legacy_switch") && Has(l.text, "combat.pfxtev: false")) named = true;
+    if (Has(l.text, "combat_particle_event_legacy_switch") && Has(l.text, "combat.particle_event: false")) named = true;
   }
   QCHECK(named);
-  const std::string legacy = LastText("combat_pfxtev_legacy_switch");
-  QCHECK(Has(legacy, "\"file\":\"pfxtev.off\"") && Has(legacy, "no longer read and changes nothing"));
+  const std::string legacy = LastText("combat_particle_event_legacy_switch");
+  QCHECK(Has(legacy, "\"file\":\"particle_event.off\"") && Has(legacy, "no longer read and changes nothing"));
   std::remove(file.c_str());
   rmdir(dir);
   tev::SetLegacyDirForTest(nullptr);
@@ -249,7 +249,7 @@ void PrintTheCostOfADecision() {
   auto t2 = std::chrono::steady_clock::now();
   (void)sink;
   const auto ns = [&](auto a, auto b) { return static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count()) / kCalls; };
-  std::printf("pfxtev_test: cost on the host: a non-event id %.1f ns/call, an event id refused past the log cap %.1f ns/call, %d calls each\n",
+  std::printf("particle_event_test: cost on the host: a non-event id %.1f ns/call, an event id refused past the log cap %.1f ns/call, %d calls each\n",
               ns(t0, t1), ns(t1, t2), kCalls);
 }
 
@@ -271,9 +271,9 @@ int main() {
   PrintTheCostOfADecision();
   sentinel::SetLogSink(previous);
   if (quest_test::Failures() != 0) {
-    std::fprintf(stderr, "pfxtev_test: %d failure(s)\n", quest_test::Failures());
+    std::fprintf(stderr, "particle_event_test: %d failure(s)\n", quest_test::Failures());
     return 1;
   }
-  std::printf("pfxtev_test: OK\n");
+  std::printf("particle_event_test: OK\n");
   return 0;
 }

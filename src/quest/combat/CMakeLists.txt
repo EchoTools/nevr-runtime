@@ -40,7 +40,7 @@ add_library(nevr_quest_combat STATIC
   new_unlocks_clear.cpp
   peerclamp.cpp
   pfx.cpp
-  pfxtev.cpp
+  particle_event.cpp
   powerboost.cpp
   refresh_rate.cpp
   script_redirect.cpp

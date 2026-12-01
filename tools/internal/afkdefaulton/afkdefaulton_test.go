@@ -16,13 +16,13 @@ const shippedList = "../../quest-afk-default-on.txt"
 var referenceList = strings.Fields(`fxsndguard.on fxfireguard.on depthrt.on droneguard.on dronekill2.on dronefx.on dronemuzzle.on ecplayo.on
 fxchassisfork.on fxchassisforklobby.on fxchassisforksoc.on fxdecal.on fxoutlinefix2.on fxpool18.on fxsprite.on fxvfx.on g40guard.on
 hudmeter.on hzlobby90.on neutronfx.on olgate.on peerclamp.on pfx.on pfxlowq.off pfxmesh.on pfxmeshwarm.on pfxnoflow.on pfxribspan.on
-pfxtburst.on pfxtev.on pfxtkid.on pfxtmesh.on pfxtovc.on pfxtpar.on pfxtphase.on pfxwarm.on powerboost.on pfxtcomet.on pfxmeteorflow.on
+pfxtburst.on particle_event.on pfxtkid.on pfxtmesh.on pfxtovc.on pfxtpar.on pfxtphase.on pfxwarm.on powerboost.on pfxtcomet.on pfxmeteorflow.on
 ffr.off drrc.on pvs.off pfxveillow.off p18add.on drrlow.on sensorwd.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
 pfxargsclear.on volpfx.on pfxgpubar.on`)
 
 // The switches the task named, pfxwarm.on first: reported to hang the GPU in the social lobby on its own on an older reference
 // APK, with no recorded run; untested on the final-1116 base.
-var namedByTheOwner = []string{"pfxwarm.on", "pfxmeshwarm.on", "pfxtev.on", "pfxtkid.on", "pfxtmesh.on", "pfxtovc.on", "pfxtpar.on", "pfxtphase.on", "pfxtburst.on", "pfxtcomet.on"}
+var namedByTheOwner = []string{"pfxwarm.on", "pfxmeshwarm.on", "particle_event.on", "pfxtkid.on", "pfxtmesh.on", "pfxtovc.on", "pfxtpar.on", "pfxtphase.on", "pfxtburst.on", "pfxtcomet.on"}
 
 func shipped(t *testing.T) []string {
 	t.Helper()

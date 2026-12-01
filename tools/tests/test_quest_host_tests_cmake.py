@@ -101,7 +101,7 @@ PROGRAMS = {
         "tablestep_test",
         "voipdrop_test",
         "pfx_test",
-        "pfxtev_test",
+        "particle_event_test",
         "shieldgamma_test",
         "powerboost_test",
         "send_guard_test",

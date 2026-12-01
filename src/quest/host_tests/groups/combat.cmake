@@ -57,7 +57,7 @@ nevr_ht_test(combat_active_test GROUP combat ${_cf} OBJS ${_ccore}
 # not_started record, and the `combat_config` line.
 nevr_ht_test(combat_install_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/combat_install_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp
-      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/pfxtev.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
+      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/send_guard.cpp
       src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
 # The script redirect (#2189, combat/script_redirect.h): the registry asked once by `combat` for the nine hashes in order, the line for a
@@ -73,7 +73,7 @@ nevr_ht_test(combat_script_redirect_test GROUP combat ${_cf} OBJS ${_ccore}
 # and the pins in the real libr15.
 nevr_ht_test(send_guard_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/send_guard_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp
-      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/pfxtev.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
+      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/send_guard.cpp
       src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
 # Combat name tags on by default (#2090): the real handlers through the two constructor thunks' entries against a stand-in for the
@@ -113,7 +113,7 @@ nevr_ht_test(memsys_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 # the variants the gate allows (and a development build forced on), and each shipped row reads its switch.
 nevr_ht_test(heap_step_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/heap_step_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp
-      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/pfxtev.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
+      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp
       src/quest/combat/send_guard.cpp src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp
       src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
@@ -122,7 +122,7 @@ nevr_ht_test(heap_step_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 # combat, q15t): the runner's normal step installs this module alone, and a plain release installs nothing.
 nevr_ht_test(combat_tick_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/combat_tick_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp
-      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/pfxtev.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
+      src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp
       src/quest/combat/send_guard.cpp src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp
       src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp ${_ctables})
@@ -131,7 +131,7 @@ nevr_ht_test(combat_tick_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 nevr_ht_test(refresh_rate_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/refresh_rate_test.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/combat_level.cpp src/quest/combat/combat_tick.cpp
       src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp
-      src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/pfxtev.cpp src/quest/combat/memsys.cpp
+      src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impactsnd.cpp src/quest/combat/combat_active.cpp src/quest/combat/heaps.cpp src/quest/combat/pfx.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp
       src/quest/combat/send_guard.cpp src/quest/sentinel/build_variant.cpp ${_ctables})
 # What level is loaded (#2172): the answer every combat module asks, so arena (same APK as combat) is told apart by the level. A combat map, the
 # combat lobby and an Echo Arena level, each id checked against the CSymbol64 of its name; the lobbies arena players use are no class; an arena
@@ -207,7 +207,7 @@ nevr_ht_test(peerclamp_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 nevr_ht_test(pfx_test GROUP combat ${_cf} OBJS ${_ccore}
   SRC src/quest/tests/pfx_test.cpp src/quest/combat/pfx.cpp src/quest/combat/combat_level.cpp)
 # The event-effect decision (#2188, #1642; docs/adr/0046): the switch, the six ids, the non-event pass-through, one line per decision up to the cap,
-# the plugin's `pfxtev.off` file not read and warned about, and the scope: an event id is created on a combat map only.
+# the plugin's `particle_event.off` file not read and warned about, and the scope: an event id is created on a combat map only.
 # POWER BOOST (#2187, docs/adr/0046; docs/quest/combat/powerboost.md): the real thunks and the real entry through the real GotHook into the five words
 # of a libr15 image built in memory, called through the slots against fakes of the engine functions. The marker decode, the three stages, the hold,
 # the cone and the link / unlink markers; all three stage-1 words or none; each refusal and its stage; the entry newest on its slot; and the arena
@@ -215,8 +215,8 @@ nevr_ht_test(pfx_test GROUP combat ${_cf} OBJS ${_ccore}
 # got_pinned_test resolves the five relocations, the two called functions and the cone's call word in the real libr15.
 nevr_ht_test(powerboost_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/powerboost_test.cpp src/quest/combat/powerboost.cpp ${_cscope_srcs} src/quest/tests/ec_contract_stub.cpp)
-nevr_ht_test(pfxtev_test GROUP combat ${_cf} OBJS ${_ccore}
-  SRC src/quest/tests/pfxtev_test.cpp src/quest/combat/pfxtev.cpp)
+nevr_ht_test(particle_event_test GROUP combat ${_cf} OBJS ${_ccore}
+  SRC src/quest/tests/particle_event_test.cpp src/quest/combat/particle_event.cpp)
 # Whether a combat level is loaded, as a cache the hooks on shared slots read for free (#2186): the production refresh against a model of the
 # gamespace tables and a fake clock. Fails closed, the combat map and the combat lobby are combat, every Echo Arena level and every lobby arena
 # players use is not, an arena level wins, one look per spacing and not per frame, one Info line per change and none for an arena match.

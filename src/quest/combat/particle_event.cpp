@@ -1,4 +1,4 @@
-#include "quest/combat/pfxtev.h"
+#include "quest/combat/particle_event.h"
 
 #include <atomic>
 #include <cstdio>
@@ -6,7 +6,7 @@
 #include "quest/combat/legacy_switch.h"
 #include "quest/sentinel/hook_log.h"
 
-namespace nevr_quest::combat::pfxtev {
+namespace nevr_quest::combat::particle_event {
 
 namespace {
 
@@ -30,13 +30,13 @@ bool Decide(std::uint64_t id, bool inCombatMap) noexcept {
   (allowed ? g_allowed : g_refused).fetch_add(1, std::memory_order_relaxed);
   const std::uint32_t n = g_lines.fetch_add(1, std::memory_order_relaxed) + 1;
   if (n == kLogCap + 1) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_pfxtev_log_cap",
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_particle_event_log_cap",
                         {{"cap", static_cast<long long>(kLogCap)}, {"msg", "further event-id decisions are counted but not written"}});
   }
   if (n > kLogCap) return allowed;
   char hex[24];
   std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(id));
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_pfxtev_decision",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_particle_event_decision",
                       {{"id", hex},
                        {"result", allowed ? "allowed" : "refused"},
                        {"reason", !switchOn ? "switch" : (inCombatMap ? "switch" : "level")},
@@ -49,16 +49,16 @@ bool Decide(std::uint64_t id, bool inCombatMap) noexcept {
 
 ModuleResult Install(bool configOn) noexcept {
   g_on.store(configOn, std::memory_order_relaxed);
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_pfxtev_install",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_particle_event_install",
                       {{"state", configOn ? "on" : "off"},
                        {"reason", configOn ? "default" : "off_config"},
-                       {"switch", "combat.pfxtev"},
+                       {"switch", "combat.particle_event"},
                        {"msg", configOn ? "event-effect ids may be created in combat maps; nothing asks until the particle renderer lands"
-                                        : "combat.pfxtev is false: event-effect ids are refused"}});
-  if (legacy::Present("pfxtev.off")) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_pfxtev_legacy_switch",
-                        {{"file", "pfxtev.off"},
-                         {"replaced_by", "combat.pfxtev: false"},
+                                        : "combat.particle_event is false: event-effect ids are refused"}});
+  if (legacy::Present("particle_event.off")) {
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_particle_event_legacy_switch",
+                        {{"file", "particle_event.off"},
+                         {"replaced_by", "combat.particle_event: false"},
                          {"msg", "the plugin's kill file is no longer read and changes nothing; set the combat key in config.yaml instead"}});
   }
   return {configOn, configOn ? "installed" : "off_config", !configOn};  // switched off by its key: counted apart (#2308)
@@ -77,4 +77,4 @@ void ResetForTest() noexcept {
 
 void SetLegacyDirForTest(const char* dir) noexcept { legacy::SetDirectoryForTest(dir); }
 
-}  // namespace nevr_quest::combat::pfxtev
+}  // namespace nevr_quest::combat::particle_event
