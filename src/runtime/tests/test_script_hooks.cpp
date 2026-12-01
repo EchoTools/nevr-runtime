@@ -24,14 +24,9 @@
 
 #include "core/hooking.h"
 #include "core/logging.h"
-#include "runtime/combat/capture_scores.h"
-#include "runtime/combat/capture_time.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
-#include "runtime/combat/podium_pages.h"
-#include "runtime/combat/point_rate.h"
 #include "runtime/combat/script_guard.h"
 #include "runtime/combat/bindings/station_cells_entry.h"
-#include "runtime/combat/unlock_time.h"
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hook_calls.h"
 #include "runtime/hook/script_hooks.h"
@@ -250,7 +245,6 @@ TEST_F(ScriptHooks, ASecondSlotAtOneScriptAndRvaIsRefused) {
 // Every table the runtime registers, registered together as combat.cpp does: none is refused for sharing a function.
 TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   namespace c = nevr_combat;
-  static volatile std::uint8_t mailbox[0x40] = {};
   static volatile std::uint64_t equip_cell = 0;
   ::nevr_combat::binding_drone_script::RegisterHooks();
   c::script_guard::ResetForTest();
@@ -260,21 +254,11 @@ TEST_F(ScriptHooks, EveryProductionTableTogetherRefusesNothing) {
   ::nevr_combat::binding_shared_magazine::ResetForTest();
   ::nevr_combat::binding_shared_magazine::Register();
   nevr_combat::binding_announcer_callouts::Register();
-  c::point_rate::ResetForTest();
-  c::point_rate::Register(mailbox);
-  c::capture_scores::ResetForTest();
-  c::capture_scores::Register(mailbox);
-  c::capture_time::ResetForTest();
-  c::capture_time::Register(mailbox);
-  c::unlock_time::ResetForTest();
-  c::unlock_time::Register(mailbox);
   nevr_combat::binding_station_cells::ResetForTest();
   nevr_combat::binding_station_cells::Register();
-  c::podium_pages::ResetForTest();
-  c::podium_pages::Register();
   EXPECT_EQ(Count("hook row refused", EchoVR::LogLevel::Warning), 0)
       << "two production tables hook one (script, rva): one of them must give the function up";
-  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 10) << "all ten modules that log a registration ran";
+  EXPECT_EQ(Count("registered", EchoVR::LogLevel::Info), 5) << "all five modules that log a registration ran";
 }
 
 TEST_F(ScriptHooks, TheLoadedBaseIsKnownFromTheLoadToTheLastFree) {
