@@ -19,6 +19,7 @@ const std::unordered_map<std::string, std::string>& FlatKeyMap() {
       {"loginservice_host", "services.login"},
       {"nevr_serverdb_uri", "services.serverdb_uri"},
       {"external_ip", "network.external_ip"},
+
   };
   return kMap;
 }
@@ -26,7 +27,7 @@ const std::unordered_map<std::string, std::string>& FlatKeyMap() {
 `
 
 func TestFlatKeyFindings(t *testing.T) {
-	got := flatKeyFindings("service_map.cpp", []byte(flatMapFixture))
+	got, _ := flatKeyFindings("service_map.cpp", []byte(flatMapFixture))
 	want := []struct {
 		line int
 		key  string
@@ -175,6 +176,7 @@ inline constexpr const char* kNote = "NevRThing in a string is not an identifier
 extern "C" __declspec(dllexport) int NEVR_GetRuntimeApi(void);
 extern "C" __declspec(dllexport) int NEVR_bad_name(void);
 int NvrLegacyAlias(void);
+using NvrPluginInfo [[deprecated("use NevrPluginInfo")]] = NevrPluginInfo;
 int nEVRThing(void);
 #define NEVR_MODULE_API extern "C" __declspec(dllexport)
 NEVR_MODULE_API int token_auth_Init(void);
@@ -182,7 +184,10 @@ NEVR_MODULE_API int NEVR_ModuleThing(void);
 `
 
 func TestCodeNamingFindings(t *testing.T) {
-	got := codeNamingFindings("x.h", []byte(codeFixture))
+	got, exempt := codeNamingFindings("x.h", []byte(codeFixture))
+	if exempt != 1 {
+		t.Errorf("exempt = %d, want 1 (the deprecated NvrPluginInfo alias, ADR 0043 decision 2)", exempt)
+	}
 	type want struct {
 		rule string
 		line int
@@ -191,8 +196,8 @@ func TestCodeNamingFindings(t *testing.T) {
 	wants := []want{
 		{ruleExport, 5, "NvrLegacyAlias"}, // the published C ABI is Nevr*, never Nvr*
 		{ruleExport, 6, "NEVR_bad_name"},
-		{ruleSpelling, 7, "nEVRThing"},
-		{ruleExport, 9, "token_auth_Init"},
+		{ruleSpelling, 8, "nEVRThing"},
+		{ruleExport, 10, "token_auth_Init"},
 	}
 	seen := map[string]bool{}
 	for _, f := range got {
@@ -225,7 +230,7 @@ func TestFileFindings(t *testing.T) {
 
 func TestCMakeTargetFindings(t *testing.T) {
 	src := "add_library(launcher STATIC x.cpp)\nadd_library(nevr_core STATIC y.cpp)\n# add_executable(bad_name z.cpp)\nadd_executable(nevr_test_thing t.cpp)\nadd_library(nevr::plugin_sdk ALIAS nevr_plugin_sdk)\n"
-	got := cmakeTargetFindings("src/CMakeLists.txt", []byte(src))
+	got, _ := cmakeTargetFindings("src/CMakeLists.txt", []byte(src))
 	if len(got) != 1 || got[0].Line != 1 || !strings.Contains(got[0].Evidence, "launcher") {
 		t.Fatalf("findings = %+v, want one at line 1 (launcher)", got)
 	}

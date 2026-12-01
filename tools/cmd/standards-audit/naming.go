@@ -38,6 +38,34 @@ import (
 //	naming:namespace        the table's "Namespace | `nevr` or `nevr_<area>`" (the game's, a dependency's and a protocol package's roots keep their own)
 //	naming:cmake-target     the table's "CMake target | `nevr_<name>`"
 
+// reUsingDeprecatedAlias matches the SDK's deprecated alias form, `using NvrX [[deprecated("use NevrX")]] = NevrX;`.
+var reUsingDeprecatedAlias = regexp.MustCompile(`\busing\s+(Nvr\w+)\s+\[\[deprecated\("use (Nevr\w+)"\)\]\]\s*=`)
+
+// reDeprecatedFunction matches the one deprecated forwarding function, `[[deprecated("use NevrX")]] constexpr bool NvrX(`.
+var reDeprecatedFunction = regexp.MustCompile(`\[\[deprecated\("use (Nevr\w+)"\)\]\].*\b(Nvr\w+)\s*\(`)
+
+// isDeprecatedNvrAlias reports whether a line is the deprecated Nvr spelling of a Nevr name, which ADR 0043 decision 2
+// keeps and the coordinator's exemption names: a `using NvrX [[deprecated("use NevrX")]] = NevrX;` alias, or a deprecated
+// function whose Nvr name is the Nevr name with the old prefix. Anything else that spells Nvr is a finding.
+func isDeprecatedNvrAlias(code string) bool {
+	if m := reUsingDeprecatedAlias.FindStringSubmatch(code); m != nil {
+		return m[2] == "Nevr"+strings.TrimPrefix(m[1], "Nvr")
+	}
+	if m := reDeprecatedFunction.FindStringSubmatch(code); m != nil {
+		return m[1] == "Nevr"+strings.TrimPrefix(m[2], "Nvr")
+	}
+	return false
+}
+
+// namingExemptions counts what a naming pass did not report because the standard exempts it. It is reported beside the
+// finding count, never folded into it: a class the standard exempts must not look like a rename that happened.
+type namingExemptions struct {
+	exports       int // ADR 0043 decision 2's deprecated Nvr aliases and the one forwarding function
+	flat          int // naming.md:266, a flat config key without the nevr_ prefix
+	cmakeTargets  int // naming.md:263-265's four targets and :285's test executables
+	testPaths     int // naming.md:285, a source file under a test path
+}
+
 // inheritedName is one name the tree took from he_is_the_cat's EchoCombat, with the surface it lives on and where it came
 // from. The record is code, so it is reviewed and tested with the rule and cannot be re-inherited by editing the tree;
 // the rename unit deletes an entry when the name goes.
@@ -218,17 +246,20 @@ const (
 )
 
 // namingFindings applies every naming rule to the tree at rev.
-func namingFindings(r repo, rev string) ([]namingFinding, error) {
+func namingFindings(r repo, rev string) ([]namingFinding, namingExemptions, error) {
 	inherited := loadInheritedNames(inheritedNames)
 	tree, blobs, err := loadTree(r, rev, wantedForNaming)
 	if err != nil {
-		return nil, err
+		return nil, namingExemptions{}, err
 	}
 	var out []namingFinding
+	var skipped namingExemptions
 	add := func(fs ...namingFinding) { out = append(out, fs...) }
 
 	if e, ok := tree.byPath[flatMapPath]; ok {
-		add(flatKeyFindings(flatMapPath, blobs[e.blob])...)
+		fs, n := flatKeyFindings(flatMapPath, blobs[e.blob])
+		add(fs...)
+		skipped.flat += n
 	}
 	if e, ok := tree.byPath[knownSectionsPath]; ok {
 		add(combatKeyFindings(knownSectionsPath, blobs[e.blob], inherited)...)
@@ -236,7 +267,9 @@ func namingFindings(r repo, rev string) ([]namingFinding, error) {
 	for _, e := range tree.entries {
 		base := path.Base(e.path)
 		if base == "CMakeLists.txt" || strings.HasSuffix(e.path, ".cmake") {
-			add(cmakeTargetFindings(e.path, blobs[e.blob])...)
+			fs, n := cmakeTargetFindings(e.path, blobs[e.blob])
+			add(fs...)
+			skipped.cmakeTargets += n
 		}
 		if !underRoot(e.path) || !sourceNameExts[path.Ext(e.path)] {
 			continue
@@ -246,10 +279,10 @@ func namingFindings(r repo, rev string) ([]namingFinding, error) {
 		case ".h", ".hpp", ".cpp", ".cc", ".c", ".inc":
 			// A test names the legacy ABI on purpose (a test that the deprecated aliases still resolve), so the code
 			// rules read the product's code, as the ADR-rule scan does; the file rules still read a test's own name.
-			if !isTestPath(e.path) {
-				add(codeNamingFindings(e.path, blobs[e.blob])...)
-				add(namespaceFindings(lex(e.path, blobs[e.blob]))...)
-			}
+			fs, n := codeNamingFindings(e.path, blobs[e.blob])
+			add(fs...)
+			skipped.exports += n
+			add(namespaceFindings(lex(e.path, blobs[e.blob]))...)
 		}
 	}
 	add(directoryFindings(tree.entries)...)
@@ -262,17 +295,18 @@ func namingFindings(r repo, rev string) ([]namingFinding, error) {
 		}
 		return out[i].Rule < out[j].Rule
 	})
-	return out, nil
+	return out, skipped, nil
 }
 
 // flatKeyFindings checks every row of the flat key map's left column against `nevr_<snake_case>`.
-func flatKeyFindings(file string, text []byte) []namingFinding {
+func flatKeyFindings(file string, text []byte) ([]namingFinding, int) {
 	lines := strings.Split(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n")
 	start, end := initializerRange(lines, "FlatKeyMap()", "kMap = {")
 	if start < 0 {
-		return nil
+		return nil, 0
 	}
 	var out []namingFinding
+	exempt := 0
 	for i := start; i < end; i++ {
 		m := reFlatMapRow.FindStringSubmatch(lines[i])
 		if m == nil {
@@ -285,7 +319,7 @@ func flatKeyFindings(file string, text []byte) []namingFinding {
 		out = append(out, namingFinding{Rule: ruleFlatConfigKey, File: file, Line: i + 1, Subject: key,
 			Evidence: strings.TrimSpace(lines[i]), Want: "nevr_<snake_case> (a flat config key the runtime owns)"})
 	}
-	return out
+	return out, exempt
 }
 
 // validNEVRName reports whether a `NEVR_` name is one of the two shapes the standard allows: a macro's all-capitals
@@ -382,11 +416,16 @@ func combatKeyFindings(file string, text []byte, inherited map[string]inheritedN
 
 // codeNamingFindings applies the export and spelling rules to one code file, on its code only: comments and the
 // contents of string and character literals are blanked first, so a name mentioned in prose is not a name.
-func codeNamingFindings(file string, text []byte) []namingFinding {
+func codeNamingFindings(file string, text []byte) ([]namingFinding, int) {
 	src := lex(file, text)
 	var out []namingFinding
+	exempt := 0
 	for i, code := range src.code {
 		evidence := strings.TrimSpace(src.raw[i])
+		if isDeprecatedNvrAlias(src.raw[i]) {
+			exempt++  // ADR 0043 decision 2: the deprecated alias of the Nevr name, which both loaders still accept
+			continue
+		}
 		for _, m := range reLegacyABI.FindAllString(code, -1) {
 			out = append(out, namingFinding{Rule: ruleExport, File: file, Line: i + 1, Subject: m, Evidence: evidence,
 				Want: "the published C ABI is Nevr*, never Nvr*"})
@@ -418,7 +457,7 @@ func codeNamingFindings(file string, text []byte) []namingFinding {
 		out = append(out, namingFinding{Rule: ruleExport, File: file, Line: decl.line, Subject: decl.name, Evidence: decl.evidence,
 			Want: "a DLL export is NEVR_<Verb><Noun>"})
 	}
-	return out
+	return out, exempt
 }
 
 // exportDecl is one `NEVR_` name declared in code, with the line it is declared on.
@@ -560,9 +599,10 @@ func fileFindings(p string) []namingFinding {
 }
 
 // cmakeTargetFindings checks every literal target name: a CMake target is nevr_<name>.
-func cmakeTargetFindings(file string, text []byte) []namingFinding {
+func cmakeTargetFindings(file string, text []byte) ([]namingFinding, int) {
 	lines := strings.Split(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n")
 	var out []namingFinding
+	exempt := 0
 	for i, line := range lines {
 		if j := strings.Index(line, "#"); j >= 0 {
 			line = line[:j]
@@ -577,7 +617,7 @@ func cmakeTargetFindings(file string, text []byte) []namingFinding {
 		out = append(out, namingFinding{Rule: ruleCMakeTarget, File: file, Line: i + 1, Subject: m[1],
 			Evidence: strings.TrimSpace(lines[i]), Want: "a CMake target is nevr_<name>"})
 	}
-	return out
+	return out, exempt
 }
 
 // cmdNaming is the naming subcommand: the rules over the tree at -rev, one line per violation, exit 1 when there is
@@ -596,7 +636,7 @@ func cmdNaming(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "standards-audit naming: %v\n", err)
 		return exitUsage
 	}
-	findings, err := namingFindings(r, full)
+	findings, skipped, err := namingFindings(r, full)
 	if err != nil {
 		fmt.Fprintf(stderr, "standards-audit naming: %v\n", err)
 		return exitUsage
@@ -619,7 +659,15 @@ func cmdNaming(args []string, stdout, stderr io.Writer) int {
 			parts = append(parts, fmt.Sprintf("%s=%d", strings.TrimPrefix(rule, "naming:"), counts[rule]))
 		}
 	}
-	fmt.Fprintf(stdout, "naming: rev=%s findings=%d %s\n", full[:revPrefixLen], len(findings), strings.Join(parts, " "))
+	exempt := skipped.exports + skipped.flat + skipped.cmakeTargets
+	line := fmt.Sprintf("exempt=%d", exempt)
+	if exempt > 0 {
+		line += fmt.Sprintf(" (export=%d flat=%d cmake-target=%d)", skipped.exports, skipped.flat, skipped.cmakeTargets)
+	}
+	if skipped.testPaths > 0 {
+		line += fmt.Sprintf(" test-path-skipped=%d", skipped.testPaths)
+	}
+	fmt.Fprintf(stdout, "naming: rev=%s findings=%d %s %s\n", full[:revPrefixLen], len(findings), line, strings.Join(parts, " "))
 	if len(findings) > 0 {
 		return exitInvalid
 	}
