@@ -120,11 +120,8 @@ constexpr const char* kStockConsequence = "mesh lists are built by the game's co
 
 }  // namespace
 
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns* fns, bool on) noexcept {
-  table_step::WarnLegacySwitch("combat_meshstep_legacy_switch", "meshstep.off", "combat.meshstep: false");
-  if (!on) {
-    return Done("off", "off_config", "off", pins, "combat.meshstep is false: mesh lists are built by the game's constructor, growth step 32", false);
-  }
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns* fns) noexcept {
+  table_step::WarnLegacySwitchUnconditional("combat_meshstep_legacy_switch", "meshstep.off");
   if (g_ran.exchange(true, std::memory_order_acq_rel)) {
     return Done("refused", "already_ran", "already_ran", pins, "a second step installs nothing", false);
   }
@@ -181,11 +178,11 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns
               true);
 }
 
-ModuleResult Install(bool on) noexcept {
+ModuleResult Install() noexcept {
   const sentinel::ImageLookup lookup = g_lookup.load(std::memory_order_acquire);
   const Pins* const pins = g_pinsOverride.load(std::memory_order_acquire);
   return InstallAt(lookup != nullptr ? lookup : &sentinel::FindLoadedImage, pins != nullptr ? *pins : kPins,
-                   g_fnsOverride.load(std::memory_order_acquire), on);
+                   g_fnsOverride.load(std::memory_order_acquire));
 }
 
 Stats CurrentStats() noexcept { return {g_built.load(std::memory_order_relaxed), g_stock.load(std::memory_order_relaxed)}; }

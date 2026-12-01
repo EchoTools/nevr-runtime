@@ -21,8 +21,9 @@
  *
  * Which APKs. The combat variants (combat::Active()); every other APK keeps the game's function.
  *
- * Switch. `combat.tablestep` (default true) in config.yaml (docs/adr/0046 rule 4). The `tablestep.off` file is not read; one found in the
- * data directory is a Warning naming the key.
+ * No switch. The growth step 1 is the behaviour of a combat map, not a preference of the player's (owner, 2026-12-01): the APKs below
+ * always build the tables with it, and upstream's shipped build turns the same change on (`--resource-table-step-1`). The
+ * `tablestep.off` file is not read; one found in the data directory is a Warning.
  *
  * Pinned code. Before the thunk goes in, the step constant (tablestep_targets.h) is read and compared; a difference refuses the module with
  * nothing hooked.
@@ -39,7 +40,7 @@
  * plugin (#1593), whose host-test harness and checked-pin style it follows.
  *
  * Lines (sentinel log):
- *   install   {"event":"combat_tablestep_install","result":"installed|refused|off","reason":"ok|off_config|<token>","status":"<GotStatus>|..",
+ *   install   {"event":"combat_tablestep_install","result":"installed|refused","reason":"ok|<token>","status":"<GotStatus>|..",
  *              "slot_vaddr":"0x..","consequence":".."}   Error for a refusal, Info otherwise. A pinned word that differs is a Warning
  *              `combat_tablestep_pin` with `vaddr`, `have` and `want` first.
  *   first     {"event":"combat_tablestep_first","from":32,"to":1,"msg":".."}   Info, once
@@ -47,7 +48,7 @@
  *   stock     {"event":"combat_tablestep_stock","scope":"other|unknown","msg":".."}   Info, once: the game's object was left as it is
  *   counts   {"event":"combat_tablestep_counts","level":"0x..","scope":"combat|other|unknown","left_alone":<n>,"changed":<n>,"msg":".."}   Info, one per level
  *            change when there is anything to report: the objects built under the level that ended (table_step.h RegisterCounts)
- *   legacy    {"event":"combat_tablestep_legacy_switch","file":"tablestep.off","replaced_by":"combat.tablestep: false","msg":".."}   Warning
+ *   legacy    {"event":"combat_tablestep_legacy_switch","file":"tablestep.off","msg":".."}   Warning
  *
  * Built with -fno-exceptions, like every combat translation unit.
  */
@@ -62,11 +63,11 @@
 
 namespace nevr_quest::combat::tablestep {
 
-// The normal step: `on` is `combat.tablestep`. Fixed status tokens: "installed", "off", "already_ran", "module_not_loaded", "no_build_id",
+// The normal step. Fixed status tokens: "installed", "already_ran", "module_not_loaded", "no_build_id",
 // "build_id_mismatch", "pinned_word_mismatch", or a GotStatus name.
-ModuleResult Install(bool on) noexcept;
+ModuleResult Install() noexcept;
 // The same on the image `lookup` finds, with `pins` (kPins in production).
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) noexcept;
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins) noexcept;
 
 struct Stats {
   std::uint32_t rewritten;   // steps set from 32 to 1, in a combat match

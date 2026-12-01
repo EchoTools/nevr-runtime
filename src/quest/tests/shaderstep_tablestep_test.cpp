@@ -94,11 +94,11 @@ void EachModuleOwnsItsOwnWordInEitherInstallOrder() {
     Build();
     SetWhere(Where::kCombatMap);
     if (shaderFirst) {
-      QCHECK(ss::InstallAt(&Lookup, g_ss, true).installed);
-      QCHECK(tbs::InstallAt(&Lookup, g_tbs, true).installed);
+      QCHECK(ss::InstallAt(&Lookup, g_ss).installed);
+      QCHECK(tbs::InstallAt(&Lookup, g_tbs).installed);
     } else {
-      QCHECK(tbs::InstallAt(&Lookup, g_tbs, true).installed);
-      QCHECK(ss::InstallAt(&Lookup, g_ss, true).installed);
+      QCHECK(tbs::InstallAt(&Lookup, g_tbs).installed);
+      QCHECK(ss::InstallAt(&Lookup, g_ss).installed);
     }
     QCHECK(SsHooked() && TbsHooked());
     QCHECK(ss::Thunk::EntryAddress() != tbs::Thunk::EntryAddress());
@@ -118,7 +118,7 @@ void InArenaBothWordsPassTheGamesObjectThrough() {
   Begin1();
   Build();
   SetWhere(Where::kArena);
-  QCHECK(ss::InstallAt(&Lookup, g_ss, true).installed && tbs::InstallAt(&Lookup, g_tbs, true).installed);
+  QCHECK(ss::InstallAt(&Lookup, g_ss).installed && tbs::InstallAt(&Lookup, g_tbs).installed);
   alignas(8) std::uint8_t built[kObjBytes] = {};
   SsFn()(nullptr, built, nullptr);
   QCHECK(Step(built) == 0x20);
@@ -135,8 +135,8 @@ void ARefusedWordDoesNotTakeTheOtherModuleDown() {
   Build();
   SetWhere(Where::kCombatMap);
   *g_image.Slot(g_ss.slot) = reinterpret_cast<void*>(&ForeignConstruct);
-  QCHECK(!ss::InstallAt(&Lookup, g_ss, true).installed && !SsHooked());
-  QCHECK(tbs::InstallAt(&Lookup, g_tbs, true).installed && TbsHooked());
+  QCHECK(!ss::InstallAt(&Lookup, g_ss).installed && !SsHooked());
+  QCHECK(tbs::InstallAt(&Lookup, g_tbs).installed && TbsHooked());
   void* const created = TbsFn()(nullptr, nullptr);
   QCHECK(created != nullptr && Step(created) == 1);
   std::free(created);

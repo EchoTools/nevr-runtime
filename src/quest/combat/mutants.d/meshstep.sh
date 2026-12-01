@@ -75,9 +75,8 @@ runm ms_no_expected_ctor    $T "s/^  target.expectedOriginal = .*\$/  (void)base
 runm ms_expected_wrong      $T "s/base + pins.ctor);/base + pins.ctor + 4);/"
 runm ms_slot_pin_off        $T "s/^                             pins.slot);\$/                             pins.slot + 8);/"
 runm ms_kind_glob_dat       $T "s/sentinel::RelocKind::kJumpSlot, sentinel::pinned::LibR15PatchedBuildId(),/sentinel::RelocKind::kGlobDat, sentinel::pinned::LibR15PatchedBuildId(),/"
-runm ms_legacy_not_warned   $S "s/^  table_step::WarnLegacySwitch(.*\$//"
-runm ms_legacy_file_name    $S "s/\"meshstep.off\", \"combat.meshstep: false\"/\"meshstep.of\", \"combat.meshstep: false\"/"
-runm ms_legacy_key_name     $S "s/\"meshstep.off\", \"combat.meshstep: false\"/\"meshstep.off\", \"combat.meshstep: true\"/"
+runm ms_legacy_not_warned   $S "s/^  table_step::WarnLegacySwitchUnconditional(.*\$//"
+runm ms_legacy_file_name    $S "s/\"meshstep.off\"/\"meshstep.of\"/"
 # the lines
 runm ms_refusal_not_error   $S "s/refused ? sentinel::LogLevel::kError : sentinel::LogLevel::kInfo/refused ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kInfo/"
 runm ms_install_slot_text   $S "s/sentinel::HexString(slot, pins.slot)/sentinel::HexString(slot, pins.ctor)/"
@@ -130,7 +129,6 @@ runm lv_arena_wins_not      $LV "s/  if (IsEchoArenaLevel(current) \&\& !out.ech
 runm lv_name_dropped        $LV "s/    if (named.id == level) return named.name;/    if (named.id == level + 1) return named.name;/"
 runm ts_level_name_field    $TS "s/name != nullptr ? name : \"other\"/((void)name, \"other\")/"
 # the default of the switch (quest_config.h; the reader's fallback is quest_config_test's, mutated by hand in the PR body)
-runm ms_default_off         src/quest/sentinel/quest_config.h "s/  CombatSwitch meshstep;  /  CombatSwitch meshstep{false, Source::kAbsent};  /"
 # what is loading decides, and the fiber table is read before the loaded tables (a finishing gamespace is in at least one)
 runm lv_loading_not_deciding $LV "s/  if (inFlight \&\& loaded.loading > 0) {/  if (false) {/"
 runm lv_order_swapped       $LV "/^  if (inFlight) ScanInFlight(out, game);\$/{s/.*/  ScanLoaded(out, game);/;b};/^  ScanLoaded(out, game);\$/s/.*/  if (inFlight) ScanInFlight(out, game);/"

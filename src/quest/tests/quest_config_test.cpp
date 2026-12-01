@@ -1319,11 +1319,6 @@ void CombatModuleSwitchesAreOnUnlessTheFileSaysFalse() {
   };
   const Key keys[] = {{"heaps", &nevr_quest::CombatConfig::heaps},
                       {"memsys", &nevr_quest::CombatConfig::memsys},
-                      // the resource table steps (#2177)
-                      {"meshstep", &nevr_quest::CombatConfig::meshstep},
-                      {"instmodel", &nevr_quest::CombatConfig::instmodel},
-                      {"shaderstep", &nevr_quest::CombatConfig::shaderstep},
-                      {"tablestep", &nevr_quest::CombatConfig::tablestep},
                       {"sendguard", &nevr_quest::CombatConfig::sendguard}};
   for (const Key& key : keys) {
     const std::string section = std::string("combat:\n  ") + key.name + ": ";

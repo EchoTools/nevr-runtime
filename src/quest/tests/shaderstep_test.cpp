@@ -123,7 +123,7 @@ void ACombatMatchSetsTheStepOfTheObjectTheGameBuilt() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins, true);
+  const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins);
   QCHECK(r.installed && std::strcmp(r.status, "installed") == 0 && Hooked());
   alignas(8) std::uint8_t obj[kObjBytes] = {};
   int self = 0;
@@ -151,7 +151,7 @@ void AStepThatIsNotTheStockValueIsLeftAloneAndCounted() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
   g_stockStep = 0x40;
   alignas(8) std::uint8_t obj[kObjBytes] = {};
   for (int i = 0; i < 8; ++i) SlotFn()(nullptr, obj, nullptr);
@@ -175,7 +175,7 @@ void EveryOtherScopeLeavesTheGamesObjectAlone() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
     alignas(8) std::uint8_t obj[kObjBytes] = {};
     const std::uint32_t readsBefore = ts::ScopeReadsForTest();
     void* const built = SlotFn()(nullptr, obj, nullptr);
@@ -196,7 +196,7 @@ void EveryOtherScopeLeavesTheGamesObjectAlone() {
   Begin1();  // no game verified yet: the game's object, and no read of any level
   Build();
   ts::SetGameForTest(&NoModelGame);
-  QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
   alignas(8) std::uint8_t obj[kObjBytes] = {};
   SlotFn()(nullptr, obj, nullptr);
   QCHECK(ts::ScopeReadsForTest() == 0U && ReadWord(obj, kStepOff) == 0x20);
@@ -215,7 +215,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
     alignas(8) std::uint8_t obj[kObjBytes] = {};
     SlotFn()(nullptr, obj, nullptr);
     QCHECK(ReadWord(obj, kStepOff) == 1 && ss::CurrentStats().stepped == 1 && ss::CurrentStats().stock == 0);
@@ -225,7 +225,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
     alignas(8) std::uint8_t obj[kObjBytes] = {};
     SlotFn()(nullptr, obj, nullptr);
     QCHECK(ReadWord(obj, kStepOff) == 0x20 && ss::CurrentStats().stepped == 0 && ss::CurrentStats().stock == 1);
@@ -238,7 +238,7 @@ void ALevelChangeWritesTheCountsOfTheLevelThatEnded() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
   alignas(8) std::uint8_t o[kObjBytes] = {};
   SlotFn()(nullptr, o, nullptr);
   SlotFn()(nullptr, o, nullptr);
@@ -265,7 +265,7 @@ void AnInstallRefusalLeavesTheWordAlone() {
   {  // a word that holds another function (another hook, or another build)
     Begin1();
     Build(/*foreignSlot=*/true);
-    const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins);
     QCHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0);
     QCHECK(!Hooked() && *g_image.Slot(g_pins.slot) == reinterpret_cast<void*>(&ForeignConstruct));
     const std::vector<Line> install = Lines("combat_shaderstep_install");
@@ -276,10 +276,10 @@ void AnInstallRefusalLeavesTheWordAlone() {
     Begin1();
     g_pins = ss::kPins;
     g_image.Build({{ss::kSymbol, g_pins.slot, false, false, g_pins.fn, true}}, "0000000000000000000000000000000000000000");
-    QCHECK(std::strcmp(ss::InstallAt(&Lookup, g_pins, true).status, "build_id_mismatch") == 0);
+    QCHECK(std::strcmp(ss::InstallAt(&Lookup, g_pins).status, "build_id_mismatch") == 0);
     End1();
     Begin1();
-    QCHECK(std::strcmp(ss::InstallAt(&Lookup, g_pins, true).status, "module_not_loaded") == 0);
+    QCHECK(std::strcmp(ss::InstallAt(&Lookup, g_pins).status, "module_not_loaded") == 0);
     End1();
   }
   {  // the symbol has no word in the file at the pinned address (a pin off by one word): the manager refuses it
@@ -288,32 +288,17 @@ void AnInstallRefusalLeavesTheWordAlone() {
     g_image.Build({{ss::kSymbol, g_pins.slot + 8, false, false, g_pins.fn, true}});
     g_pins.fn = reinterpret_cast<std::uintptr_t>(&FakeConstruct) - g_image.Base();
     *g_image.Slot(g_pins.slot + 8) = reinterpret_cast<void*>(&FakeConstruct);
-    const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins);
     QCHECK(!r.installed && std::strcmp(r.status, "slot_offset_mismatch") == 0);
     End1();
   }
 }
 
-void TheSwitchAndASecondStepInstallNothing() {
+void ASecondStepInstallsNothing() {
   {
     Begin1();
     Build();
-    const nevr_quest::combat::ModuleResult r = ss::InstallAt(&Lookup, g_pins, false);
-    QCHECK(!r.installed && r.off && std::strcmp(r.status, "off") == 0 && !Hooked());
-    const std::vector<Line> install = Lines("combat_shaderstep_install");
-    QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
-    if (install.size() == 1U) {
-      QCHECK(Golden(install[0].text) ==
-             "\"event\":\"combat_shaderstep_install\",\"result\":\"off\",\"reason\":\"off_config\",\"status\":\"off\","
-             "\"slot_vaddr\":\"0x000000000365ddc8\","
-             "\"consequence\":\"combat.shaderstep is false: shader sets are the game's, growth step 32\"}");
-    }
-    End1();
-  }
-  {
-    Begin1();
-    Build();
-    QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(ss::InstallAt(&Lookup, g_pins).installed);
     const std::vector<Line> install = Lines("combat_shaderstep_install");
     QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
     if (install.size() == 1U) {
@@ -322,7 +307,7 @@ void TheSwitchAndASecondStepInstallNothing() {
              "\"slot_vaddr\":\"0x000000000365ddc8\","
              "\"consequence\":\"shader sets built by ConstructInstance in a combat match have the table growth step 1; arena keeps the game's object\"}");
     }
-    const nevr_quest::combat::ModuleResult again = ss::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult again = ss::InstallAt(&Lookup, g_pins);
     QCHECK(!again.installed && std::strcmp(again.status, "already_ran") == 0 && Hooked());
     End1();
   }
@@ -333,18 +318,18 @@ void TheKillFileIsOnlyAWarning() {
   Build();
   const std::string dir = MakeLegacyDir("shaderstep.off");
   ts::SetLegacyDirForTest(dir.c_str());
-  QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed && Hooked());
+  QCHECK(ss::InstallAt(&Lookup, g_pins).installed && Hooked());
   const std::vector<Line> w = Lines("combat_shaderstep_legacy_switch");
   QCHECK(w.size() == 1U);
   if (w.size() == 1U) {
     QCHECK(w[0].level == sentinel::LogLevel::kWarn);
-    QCHECK(Has(w[0].text, "\"file\":\"shaderstep.off\"") && Has(w[0].text, "\"replaced_by\":\"combat.shaderstep: false\""));
+    QCHECK(Has(w[0].text, "\"file\":\"shaderstep.off\"") && Has(w[0].text, "\"msg\":\"the plugin's kill file is no longer read"));
   }
   RemoveLegacyDir(dir, "shaderstep.off");
   End1();
   Begin1();
   Build();
-  QCHECK(ss::InstallAt(&Lookup, g_pins, true).installed && Lines("combat_shaderstep_legacy_switch").empty());
+  QCHECK(ss::InstallAt(&Lookup, g_pins).installed && Lines("combat_shaderstep_legacy_switch").empty());
   End1();
 }
 
@@ -359,7 +344,7 @@ int main() {
   AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot();
   ALevelChangeWritesTheCountsOfTheLevelThatEnded();
   AnInstallRefusalLeavesTheWordAlone();
-  TheSwitchAndASecondStepInstallNothing();
+  ASecondStepInstallsNothing();
   TheKillFileIsOnlyAWarning();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "shaderstep_test: %d check(s) failed\n", quest_test::Failures());

@@ -22,8 +22,9 @@
  *
  * Which APKs. The combat variants (combat::Active()); every other APK keeps the game's constructor.
  *
- * Switch. `combat.meshstep` (default true, as upstream's shipped build turns `--resource-table-step-1` on; this replacement of the constructor has not run on a headset) in config.yaml (docs/adr/0046 rule 4). The `meshstep.off` file is not read; one found in the
- * data directory is a Warning naming the key.
+ * No switch. The growth step 1 is the behaviour of a combat map, not a preference of the player's (owner, 2026-12-01): the APKs below
+ * always build the tables with it, and upstream's shipped build turns the same change on (`--resource-table-step-1`). The
+ * `meshstep.off` file is not read; one found in the data directory is a Warning.
  *
  * Pinned code. Before the thunk goes in, the 33 code words of meshstep_targets.h are read and compared; a difference refuses the module with
  * nothing hooked.
@@ -42,14 +43,14 @@
  * plugin (#1595), whose host-test harness and checked-pin style it follows.
  *
  * Lines (sentinel log):
- *   install  {"event":"combat_meshstep_install","result":"installed|refused|off","reason":"ok|off_config|<token>","status":"<GotStatus>|..",
+ *   install  {"event":"combat_meshstep_install","result":"installed|refused","reason":"ok|<token>","status":"<GotStatus>|..",
  *             "slot_vaddr":"0x..","consequence":".."}   Error for a refusal, Info otherwise. A pinned word that differs is a Warning
  *             `combat_meshstep_pin` with `vaddr`, `have` and `want` first.
  *   built    {"event":"combat_meshstep_built","scope":"combat","growth_step":1,"stock_growth_step":32,"msg":".."}   Info, once
  *   stock    {"event":"combat_meshstep_stock","scope":"other|unknown","msg":".."}   Info, once: the game's own constructor ran
  *   counts   {"event":"combat_meshstep_counts","level":"0x..","scope":"combat|other|unknown","left_alone":<n>,"changed":<n>,"msg":".."}   Info, one per level
  *            change when there is anything to report: the objects built under the level that ended (table_step.h RegisterCounts)
- *   legacy   {"event":"combat_meshstep_legacy_switch","file":"meshstep.off","replaced_by":"combat.meshstep: false","msg":".."}   Warning
+ *   legacy   {"event":"combat_meshstep_legacy_switch","file":"meshstep.off","msg":".."}   Warning
  *
  * Built with -fno-exceptions, like every combat translation unit.
  */
@@ -72,11 +73,11 @@ struct Fns {
   void (*memblockCtor)(void* self, std::uint64_t a, std::uint64_t b, void* alloc);   // CMemBlock::CMemBlock
 };
 
-// The normal step: `on` is `combat.meshstep`. Fixed status tokens: "installed", "off", "already_ran", "module_not_loaded", "no_build_id",
+// The normal step. Fixed status tokens: "installed", "already_ran", "module_not_loaded", "no_build_id",
 // "build_id_mismatch", "pinned_word_mismatch", "vtable_unreadable", or a GotStatus name.
-ModuleResult Install(bool on) noexcept;
+ModuleResult Install() noexcept;
 // The same on the image `lookup` finds, with `pins` and the helpers given (production: kPins and the game's own, from base + pins).
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns* fns, bool on) noexcept;
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns* fns) noexcept;
 
 struct Stats {
   std::uint32_t built;  // constructions made by the reconstruction

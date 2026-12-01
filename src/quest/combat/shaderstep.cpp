@@ -86,9 +86,8 @@ constexpr const char* kStockConsequence = "shader sets are built by the game's C
 
 }  // namespace
 
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) noexcept {
-  table_step::WarnLegacySwitch("combat_shaderstep_legacy_switch", "shaderstep.off", "combat.shaderstep: false");
-  if (!on) return Done("off", "off_config", "off", pins, "combat.shaderstep is false: shader sets are the game's, growth step 32", false);
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins) noexcept {
+  table_step::WarnLegacySwitchUnconditional("combat_shaderstep_legacy_switch", "shaderstep.off");
   if (g_ran.exchange(true, std::memory_order_acq_rel)) return Done("refused", "already_ran", "already_ran", pins, "a second step installs nothing", false);
   sentinel::ElfImage image;
   if (const char* const token = table_step::FindPinnedLibR15(lookup, &image)) return Done("refused", token, token, pins, kStockConsequence, false);
@@ -103,10 +102,10 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) 
               true);
 }
 
-ModuleResult Install(bool on) noexcept {
+ModuleResult Install() noexcept {
   const sentinel::ImageLookup lookup = g_lookup.load(std::memory_order_acquire);
   const Pins* const pins = g_pinsOverride.load(std::memory_order_acquire);
-  return InstallAt(lookup != nullptr ? lookup : &sentinel::FindLoadedImage, pins != nullptr ? *pins : kPins, on);
+  return InstallAt(lookup != nullptr ? lookup : &sentinel::FindLoadedImage, pins != nullptr ? *pins : kPins);
 }
 
 Stats CurrentStats() noexcept {

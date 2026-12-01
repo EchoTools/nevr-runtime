@@ -1,8 +1,9 @@
 # instmodel: the instanced-model tables grow by 1 in a combat match
 
 Files: `src/quest/combat/instmodel.{h,cpp}`, `instmodel_targets.h`, `src/quest/tests/instmodel_test.cpp`, `src/quest/combat/mutants.d/instmodel.sh`.
-Switch: `combat.instmodel` in `config.yaml` (default `true`). The plugin's `instmodel.off` is not read; one found in its data directory is a
-Warning (`combat_instmodel_legacy_switch`) that names the key. Runs in the combat APKs only (`combat::Active()`).
+The table growth step 1 is the behaviour of a combat map, not a setting: the APKs below always build the instanced models with
+it. The plugin's `instmodel.off` is not read; one found in its data directory is a Warning (`combat_instmodel_legacy_switch`). Runs in the
+combat APKs only (`combat::Active()`).
 
 ## What the stock code does (store libr15, build ID b243509c; disassembly VA = ELF vaddr + 0x100000)
 

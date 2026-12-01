@@ -154,6 +154,17 @@ StepFix ApplyShaderSetStep(void* obj, std::uint64_t* found) noexcept {
   return backOk && now == kShaderSetStep ? StepFix::kSet : StepFix::kUnreadable;
 }
 
+void WarnLegacySwitchUnconditional(const char* event, const char* file) noexcept {
+  char dir[300] = {};
+  if (!LegacyDir(dir, sizeof(dir))) return;
+  char path[400];
+  std::snprintf(path, sizeof(path), "%s/%s", dir, file);
+  if (access(path, F_OK) != 0) return;
+  sentinel::LogFields(sentinel::LogLevel::kWarn, event,
+                      {{"file", file},
+                       {"msg", "the plugin's kill file is no longer read and changes nothing: the table growth is the combat map's behaviour, not a setting"}});
+}
+
 void WarnLegacySwitch(const char* event, const char* file, const char* key) noexcept {
   char dir[300] = {};
   if (!LegacyDir(dir, sizeof(dir))) return;

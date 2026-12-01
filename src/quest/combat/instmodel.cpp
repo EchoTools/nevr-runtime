@@ -113,9 +113,8 @@ constexpr const char* kStockConsequence = "instanced-model resources are built b
 
 }  // namespace
 
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) noexcept {
-  table_step::WarnLegacySwitch("combat_instmodel_legacy_switch", "instmodel.off", "combat.instmodel: false");
-  if (!on) return Done("off", "off_config", "off", pins, "combat.instmodel is false: instanced-model resources are the game's, growth step 32", false);
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins) noexcept {
+  table_step::WarnLegacySwitchUnconditional("combat_instmodel_legacy_switch", "instmodel.off");
   if (g_ran.exchange(true, std::memory_order_acq_rel)) return Done("refused", "already_ran", "already_ran", pins, "a second step installs nothing", false);
   sentinel::ElfImage image;
   if (const char* const token = table_step::FindPinnedLibR15(lookup, &image)) return Done("refused", token, token, pins, kStockConsequence, false);
@@ -143,10 +142,10 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) 
               pins, "instanced-model resources built in a combat match have the table growth step 1; arena keeps the game's object", true);
 }
 
-ModuleResult Install(bool on) noexcept {
+ModuleResult Install() noexcept {
   const sentinel::ImageLookup lookup = g_lookup.load(std::memory_order_acquire);
   const Pins* const pins = g_pinsOverride.load(std::memory_order_acquire);
-  return InstallAt(lookup != nullptr ? lookup : &sentinel::FindLoadedImage, pins != nullptr ? *pins : kPins, on);
+  return InstallAt(lookup != nullptr ? lookup : &sentinel::FindLoadedImage, pins != nullptr ? *pins : kPins);
 }
 
 Stats CurrentStats() noexcept {

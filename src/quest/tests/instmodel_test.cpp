@@ -115,7 +115,7 @@ void ACombatMatchSetsTheEightStepsAndNothingElse() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins, true);
+  const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins);
   QCHECK(r.installed && std::strcmp(r.status, "installed") == 0 && Hooked());
   unsigned char expect[kObjSize];
   StockObject(expect);
@@ -144,7 +144,7 @@ void AStepThatDoesNotHoldTheStockValueIsLeftAlone() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   g_stockStepIndex = 6;  // the step at 0x1e8 holds 0x21 after the stock constructor
   Construct();
   QCHECK(Read(0x1e8) == 0x21);  // left as it is
@@ -167,7 +167,7 @@ void NoStepHoldingTheStockValueChangesNothing() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   g_stockStepValue = 0x40;  // no step holds 0x20: nothing is written
   Construct();
   for (unsigned long s : kSteps) QCHECK(Read(s) == 0x40);
@@ -183,7 +183,7 @@ void EveryOtherScopeLeavesTheGamesObjectAlone() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(im::InstallAt(&Lookup, g_pins).installed);
     unsigned char expect[kObjSize];
     StockObject(expect);
     const std::uint32_t readsBefore = ts::ScopeReadsForTest();
@@ -202,7 +202,7 @@ void EveryOtherScopeLeavesTheGamesObjectAlone() {
   Begin1();  // no game verified yet: the game's object, and no read of any level
   Build();
   ts::SetGameForTest(&NoModelGame);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   Construct();
   QCHECK(ts::ScopeReadsForTest() == 0U && g_stockCalls == 1 && Read(0x98) == 0x20);
   const std::vector<Line> stock = Lines("combat_instmodel_stock");
@@ -215,7 +215,7 @@ void ANullObjectGoesStraightToTheGame() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   SlotFn()(nullptr, nullptr);
   QCHECK(g_stockCalls == 1 && ts::ScopeReadsForTest() == 0U && im::CurrentStats().objects == 0 && im::CurrentStats().stock == 1);
   const std::vector<Line> stock = Lines("combat_instmodel_stock");
@@ -228,7 +228,7 @@ void TheStepLinesAreCappedAtSixteen() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   for (int i = 0; i < 40; ++i) Construct();
   QCHECK(Lines("combat_instmodel_steps").size() == 16U);
   const std::vector<Line> cap = Lines("combat_instmodel_log_cap");
@@ -247,7 +247,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(im::InstallAt(&Lookup, g_pins).installed);
     Construct();
     for (unsigned long s : kSteps) QCHECK(Read(s) == 1);
     QCHECK(im::CurrentStats().objects == 1 && im::CurrentStats().stock == 0);
@@ -257,7 +257,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(im::InstallAt(&Lookup, g_pins).installed);
     Construct();
     for (unsigned long s : kSteps) QCHECK(Read(s) == 0x20);
     QCHECK(im::CurrentStats().objects == 0 && im::CurrentStats().stock == 1);
@@ -270,7 +270,7 @@ void ALevelChangeWritesTheCountsOfTheLevelThatEnded() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed);
   Construct();
   Construct();
   QCHECK(Lines("combat_instmodel_counts").empty());
@@ -297,7 +297,7 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Begin1();
     Build();
     g_image.Put<std::uint32_t>(vaddr, 0x52800034);
-    const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins);
     QCHECK(!r.installed && std::strcmp(r.status, "pinned_word_mismatch") == 0);
     QCHECK(!Hooked() && *g_image.Slot(g_pins.slot) == reinterpret_cast<void*>(&FakeStockCtor));
     const std::vector<Line> pin = Lines("combat_instmodel_pin");
@@ -309,7 +309,7 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
   {  // a slot that holds another function (another hook, or another build)
     Begin1();
     Build(/*foreignSlot=*/true);
-    const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins);
     QCHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0);
     QCHECK(!Hooked() && *g_image.Slot(g_pins.slot) == reinterpret_cast<void*>(&ForeignCtor));
     const std::vector<Line> install = Lines("combat_instmodel_install");
@@ -320,34 +320,19 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Begin1();
     g_pins = im::kPins;
     g_image.Build({{im::kSymbol, g_pins.slot, false, false, g_pins.ctor}}, "0000000000000000000000000000000000000000");
-    QCHECK(std::strcmp(im::InstallAt(&Lookup, g_pins, true).status, "build_id_mismatch") == 0);
+    QCHECK(std::strcmp(im::InstallAt(&Lookup, g_pins).status, "build_id_mismatch") == 0);
     End1();
     Begin1();
-    QCHECK(std::strcmp(im::InstallAt(&Lookup, g_pins, true).status, "module_not_loaded") == 0);
+    QCHECK(std::strcmp(im::InstallAt(&Lookup, g_pins).status, "module_not_loaded") == 0);
     End1();
   }
 }
 
-void TheSwitchAndASecondStepInstallNothing() {
+void ASecondStepInstallsNothing() {
   {
     Begin1();
     Build();
-    const nevr_quest::combat::ModuleResult r = im::InstallAt(&Lookup, g_pins, false);
-    QCHECK(!r.installed && r.off && std::strcmp(r.status, "off") == 0 && !Hooked());
-    const std::vector<Line> install = Lines("combat_instmodel_install");
-    QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
-    if (install.size() == 1U) {
-      QCHECK(Golden(install[0].text) ==
-             "\"event\":\"combat_instmodel_install\",\"result\":\"off\",\"reason\":\"off_config\",\"status\":\"off\","
-             "\"slot_vaddr\":\"0x00000000036c5c68\","
-             "\"consequence\":\"combat.instmodel is false: instanced-model resources are the game's, growth step 32\"}");
-    }
-    End1();
-  }
-  {
-    Begin1();
-    Build();
-    QCHECK(im::InstallAt(&Lookup, g_pins, true).installed);
+    QCHECK(im::InstallAt(&Lookup, g_pins).installed);
     const std::vector<Line> install = Lines("combat_instmodel_install");
     QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
     if (install.size() == 1U) {
@@ -356,7 +341,7 @@ void TheSwitchAndASecondStepInstallNothing() {
              "\"slot_vaddr\":\"0x00000000036c5c68\","
              "\"consequence\":\"instanced-model resources built in a combat match have the table growth step 1; arena keeps the game's object\"}");
     }
-    const nevr_quest::combat::ModuleResult again = im::InstallAt(&Lookup, g_pins, true);
+    const nevr_quest::combat::ModuleResult again = im::InstallAt(&Lookup, g_pins);
     QCHECK(!again.installed && std::strcmp(again.status, "already_ran") == 0 && Hooked());
     End1();
   }
@@ -367,18 +352,18 @@ void TheKillFileIsOnlyAWarning() {
   Build();
   const std::string dir = MakeLegacyDir("instmodel.off");
   ts::SetLegacyDirForTest(dir.c_str());
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed && Hooked());
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed && Hooked());
   const std::vector<Line> w = Lines("combat_instmodel_legacy_switch");
   QCHECK(w.size() == 1U);
   if (w.size() == 1U) {
     QCHECK(w[0].level == sentinel::LogLevel::kWarn);
-    QCHECK(Has(w[0].text, "\"file\":\"instmodel.off\"") && Has(w[0].text, "\"replaced_by\":\"combat.instmodel: false\""));
+    QCHECK(Has(w[0].text, "\"file\":\"instmodel.off\"") && Has(w[0].text, "\"msg\":\"the plugin's kill file is no longer read"));
   }
   RemoveLegacyDir(dir, "instmodel.off");
   End1();
   Begin1();
   Build();
-  QCHECK(im::InstallAt(&Lookup, g_pins, true).installed && Lines("combat_instmodel_legacy_switch").empty());
+  QCHECK(im::InstallAt(&Lookup, g_pins).installed && Lines("combat_instmodel_legacy_switch").empty());
   End1();
 }
 
@@ -395,7 +380,7 @@ int main() {
   ANullObjectGoesStraightToTheGame();
   TheStepLinesAreCappedAtSixteen();
   AnInstallRefusalLeavesTheSlotAndTheConstructorAlone();
-  TheSwitchAndASecondStepInstallNothing();
+  ASecondStepInstallsNothing();
   TheKillFileIsOnlyAWarning();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "instmodel_test: %d check(s) failed\n", quest_test::Failures());

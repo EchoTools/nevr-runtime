@@ -88,10 +88,10 @@ ModuleResult HudmeterNormal() noexcept { return hudmeter::Install(g_config.hudme
 ModuleResult ShieldgammaNormal() noexcept {
   return shieldgamma::Install(g_config.shieldgammaGamma.on, g_config.shieldgammaTubeMirror.on);
 }
-ModuleResult MeshstepNormal() noexcept { return meshstep::Install(g_config.meshstep.on); }
-ModuleResult TablestepNormal() noexcept { return tablestep::Install(g_config.tablestep.on); }
-ModuleResult InstmodelNormal() noexcept { return instmodel::Install(g_config.instmodel.on); }
-ModuleResult ShaderstepNormal() noexcept { return shaderstep::Install(g_config.shaderstep.on); }
+ModuleResult MeshstepNormal() noexcept { return meshstep::Install(); }
+ModuleResult TablestepNormal() noexcept { return tablestep::Install(); }
+ModuleResult InstmodelNormal() noexcept { return instmodel::Install(); }
+ModuleResult ShaderstepNormal() noexcept { return shaderstep::Install(); }
 
 // levelname and boosterpool are one feature behind one key (combat.levelname); the booster's substitution is right only while levelname's level
 // is the loaded one, so it asks whether levelname installed.
@@ -185,16 +185,17 @@ constexpr std::array kModules{
     Module{"texture_quest2_step_down", nullptr, &TextureQuest2Normal, "combat.texture_quest2_step_down", &nevr_quest::CombatConfig::textureQuest2StepDown},
     Module{"texture_quest2_lobby", nullptr, nullptr, "combat.texture_quest2_lobby", &nevr_quest::CombatConfig::textureQuest2Lobby},
     // The resource table steps (#2177), in the plugin's order: meshstep, tablestep, instmodel, shaderstep. Each acts only while a combat map is
-    // loaded (table_step.h), so they read the game the tick verified: they come after the tick's row.
-    Module{"meshstep", nullptr, &MeshstepNormal, "combat.meshstep", &nevr_quest::CombatConfig::meshstep},
+    // loaded (table_step.h), so they read the game the tick verified: they come after the tick's row. None has a key: the growth policy is the
+    // behaviour, not a preference (owner, 2026-12-01), so these rows are not reported as `combat_config_switch` records.
+    Module{"meshstep", nullptr, &MeshstepNormal},
     // impactsnd (#2183) sits where the plugin installed it, after meshstep and before the other table steps; it acts only in combat levels (impactsnd.h).
     // impactsnd_write, decals_flip_u and decals_flip_v are switches of their module's with no step of their own (as bvh_gate and bvh_touch below): each
     // row exists so the switch is one generated `combat_config_switch` record.
     Module{"impactsnd", nullptr, &ImpactsndNormal, "combat.impactsnd", &nevr_quest::CombatConfig::impactsnd},
     Module{"impactsnd_write", nullptr, nullptr, "combat.impactsnd_write", &nevr_quest::CombatConfig::impactsndWrite},
-    Module{"tablestep", nullptr, &TablestepNormal, "combat.tablestep", &nevr_quest::CombatConfig::tablestep},
-    Module{"instmodel", nullptr, &InstmodelNormal, "combat.instmodel", &nevr_quest::CombatConfig::instmodel},
-    Module{"shaderstep", nullptr, &ShaderstepNormal, "combat.shaderstep", &nevr_quest::CombatConfig::shaderstep},
+    Module{"tablestep", nullptr, &TablestepNormal},
+    Module{"instmodel", nullptr, &InstmodelNormal},
+    Module{"shaderstep", nullptr, &ShaderstepNormal},
     // decals (#2183): last of the plugin's table steps; its Shutdown handler chains above impactsnd's, so impactsnd's row comes first. It acts only in combat
     // levels (decals.h).
     Module{"decals", nullptr, &DecalsNormal, "combat.decals", &nevr_quest::CombatConfig::decals},

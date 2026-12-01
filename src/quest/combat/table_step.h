@@ -86,6 +86,9 @@ StepFix ApplyShaderSetStep(void* obj, std::uint64_t* found = nullptr) noexcept;
 // A Warning (event `combat_<module>_legacy_switch`) when the kill file `file` exists in the data directory, naming `key`. Writes nothing
 // when it does not, or when the directory cannot be named.
 void WarnLegacySwitch(const char* event, const char* file, const char* key) noexcept;
+// The same warning for a module whose behaviour has no key: the file is ignored because the table growth is the combat map's
+// behaviour, not a setting of the player's.
+void WarnLegacySwitchUnconditional(const char* event, const char* file) noexcept;
 
 // ---- test support ------------------------------------------------------------------------------------------------------
 

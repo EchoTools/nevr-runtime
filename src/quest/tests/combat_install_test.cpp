@@ -469,12 +469,11 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
              std::strcmp(m.switchKey, wr.key) == 0);
     }
   }
-  // impactsnd sits after meshstep and before tablestep, decals after shaderstep and before the gates (#2183); each switch of theirs beyond the first
-  // is a row with no step, right after its module, and neither module has an end step.
-  const std::size_t meshstep = at("meshstep"), impact = at("impactsnd"), impactWrite = at("impactsnd_write"), tablestep = at("tablestep"),
-                    shaderstep = at("shaderstep"), decals = at("decals"), flipU = at("decals_flip_u"), flipV = at("decals_flip_v");
-  QCHECK(meshstep < impact && impact + 1 == impactWrite && impactWrite < tablestep && shaderstep < decals && decals + 1 == flipU && flipU + 1 == flipV &&
-         flipV < gates && gates < count);
+  // impactsnd's write key is a row with no step, right after its module, and decals follows the table steps and the gates (#2183); neither
+  // impactsnd nor decals has an end step.
+  const std::size_t impact = at("impactsnd"), impactWrite = at("impactsnd_write"), decals = at("decals"), flipU = at("decals_flip_u"),
+                    flipV = at("decals_flip_v");
+  QCHECK(impact + 1 == impactWrite && decals + 1 == flipU && flipU + 1 == flipV && flipV < gates && gates < count);
   if (flipV < count) {
     const combat::Module& is = table[impact];
     QCHECK(is.early == nullptr && is.normal != nullptr && is.end == nullptr);
@@ -728,8 +727,6 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   g_lines.clear();
   nevr_quest::CombatConfig tables;
   combat::LogConfig(tables);
-  tables.meshstep = {false, nevr_quest::Source::kFile};
-  tables.tablestep = {false, nevr_quest::Source::kFile};
   tables.levelname = {false, nevr_quest::Source::kFile};
   tables.hudmeter = {false, nevr_quest::Source::kFile};  // the wrist HUD's and the shield colour's records (#2186) are generated from their rows too
   tables.shieldgammaGamma = {true, nevr_quest::Source::kFile};
@@ -740,7 +737,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and sendguard's (#2182, #2179), the
   // levelname's (#2181), the watchdog's and the combat music's (#2184);
   // the texel-buffer guard's (#1650) first, its row being early, then the season package's (C1), the next early row
-  const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "meshstep",      "impactsnd",     "impactsnd_write", "tablestep", "instmodel", "shaderstep",
+  const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impactsnd",     "impactsnd_write",
                                "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "sendguard",
                                "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
@@ -757,7 +754,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
         name == "dronekill_hold" || name == "texture_quest2_step_down")
       return kOffDefault;  // the flips, droneguard's second stage, the sound-symbol guard and the drone explosion's hold are off by default
     if (name == "shieldgamma_gamma") return call == 1 ? kOnConfig : kOffDefault;  // the shield gamma is a test switch: off by default
-    if (call == 1 && (name == "meshstep" || name == "tablestep" || name == "sendguard" || name == "hudmeter" || name == "levelname")) return kOffConfig;
+    if (call == 1 && (name == "sendguard" || name == "hudmeter" || name == "levelname")) return kOffConfig;
     return kOnDefault;
   };
   if (records.size() == 2 * kPerCall) {
@@ -1692,22 +1689,9 @@ void TheHandWrittenConfigFieldsReadTheirOwnMembers() {
   Done();
 }
 
-// The rows whose module's own install line or status shows the switch it was handed: the four table steps off, the Quest 2 step-down on and its
-// lobby switch off, the sound-symbol guard on, the refresh-rate rule's Quest 2 key at its default.
+// The rows whose module's own install line or status shows the switch it was handed: the Quest 2 step-down on and its lobby switch off, the
+// sound-symbol guard on, the refresh-rate rule's Quest 2 key at its default.
 void TheRowsHandTheirModulesTheKeysTheFileGave() {
-  for (const char* name : {"meshstep", "tablestep", "instmodel", "shaderstep"}) {
-    Process(bv::Variant::kCombat);
-    nevr_quest::CombatConfig cfg;
-    nevr_quest::CombatSwitch nevr_quest::CombatConfig::*member = std::strcmp(name, "meshstep") == 0    ? &nevr_quest::CombatConfig::meshstep
-                                                                : std::strcmp(name, "tablestep") == 0 ? &nevr_quest::CombatConfig::tablestep
-                                                                : std::strcmp(name, "instmodel") == 0 ? &nevr_quest::CombatConfig::instmodel
-                                                                                                       : &nevr_quest::CombatConfig::shaderstep;
-    cfg.*member = {false, nevr_quest::Source::kFile};
-    combat::SetConfig(cfg);
-    combat::InstallNormal();
-    QCHECK(Has(ResultsOf(Lines("combat_install")[0]), std::string(" ") + name + "=off"));
-    Done();
-  }
   Process(bv::Variant::kCombat);
   combat::SetConfig(nevr_quest::CombatConfig{});
   combat::InstallNormal();

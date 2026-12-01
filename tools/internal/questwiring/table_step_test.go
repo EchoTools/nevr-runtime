@@ -15,10 +15,10 @@ var tableStepModules = []string{"meshstep", "instmodel", "shaderstep", "tableste
 
 func TestTheTableStepsRegisterInTheNormalPhaseInThePluginsOrderAfterTheTick(t *testing.T) {
 	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
-	before(t, table, `Module{"tick", nullptr, &tick::InstallNormal}`, `Module{"meshstep", nullptr, &MeshstepNormal,`)
-	before(t, table, `Module{"meshstep", nullptr, &MeshstepNormal,`, `Module{"tablestep", nullptr, &TablestepNormal,`)
-	before(t, table, `Module{"tablestep", nullptr, &TablestepNormal,`, `Module{"instmodel", nullptr, &InstmodelNormal,`)
-	before(t, table, `Module{"instmodel", nullptr, &InstmodelNormal,`, `Module{"shaderstep", nullptr, &ShaderstepNormal,`)
+	before(t, table, `Module{"tick", nullptr, &tick::InstallNormal}`, `Module{"meshstep", nullptr, &MeshstepNormal}`)
+	before(t, table, `Module{"meshstep", nullptr, &MeshstepNormal}`, `Module{"tablestep", nullptr, &TablestepNormal}`)
+	before(t, table, `Module{"tablestep", nullptr, &TablestepNormal}`, `Module{"instmodel", nullptr, &InstmodelNormal}`)
+	before(t, table, `Module{"instmodel", nullptr, &InstmodelNormal}`, `Module{"shaderstep", nullptr, &ShaderstepNormal}`)
 	for _, m := range tableStepModules {
 		if strings.Contains(table, `Module{"`+m+`", &`) {
 			t.Errorf("%s has an early step: it reads the game the tick verifies, which exists only after the early phase", m)
@@ -46,7 +46,7 @@ func TestEachTableStepIsAThunkInstalledThroughTheManagerWithAnOwnerAndABudgetRow
 		if !strings.Contains(budget, `{"combat/`+m+`.cpp", 1, 0}`) {
 			t.Errorf("no hook budget row for %s", m)
 		}
-		if !strings.Contains(code, `WarnLegacySwitch("combat_`+m+`_legacy_switch", "`+m+`.off", "combat.`+m+`: false")`) {
+		if !strings.Contains(code, `WarnLegacySwitchUnconditional("combat_`+m+`_legacy_switch", "`+m+`.off")`) {
 			t.Errorf("%s does not warn about the plugin's kill file", m)
 		}
 	}
@@ -101,49 +101,35 @@ func TestEachTableStepModuleHasItsFiles(t *testing.T) {
 	}
 }
 
-func TestEveryTableStepIsOnByDefaultInTheReaderToo(t *testing.T) {
+func TestNoTableStepIsReadFromTheConfig(t *testing.T) {
 	reader := read(t, "src/quest/sentinel/quest_config.cpp")
 	for _, m := range tableStepModules {
 		key := "kCombat" + strings.ToUpper(m[:1]) + m[1:] + "Key"
-		if !strings.Contains(reader, "ReadCombatSwitch(cfg, "+key+", r);") {
-			t.Errorf("the reader's fallback for combat.%s is not on", m)
+		if strings.Contains(reader, key) {
+			t.Errorf("the reader still names %s: combat.%s is not a setting (owner, 2026-12-01)", key, m)
 		}
 	}
 }
 
-func TestEachTableStepSwitchIsReportedByARecordGeneratedFromTheTable(t *testing.T) {
+func TestNoTableStepHasASwitchRecord(t *testing.T) {
 	table := stripComments(read(t, "src/quest/combat/combat_install.cpp"))
 	for _, m := range tableStepModules {
-		if !strings.Contains(table, `"combat.`+m+`", &nevr_quest::CombatConfig::`+m+`}`) {
-			t.Errorf("the %s row names no switch key and member", m)
+		if strings.Contains(table, `"combat.`+m+`"`) {
+			t.Errorf("the %s row still names a switch key", m)
+		}
+	}
+	config := stripComments(read(t, "src/quest/sentinel/quest_config.h"))
+	for _, m := range tableStepModules {
+		if strings.Contains(config, "CombatSwitch "+m+";") {
+			t.Errorf("CombatConfig still has a %s switch", m)
 		}
 	}
 	b := body(t, table, "void LogConfig(")
-	if !strings.Contains(b, `"combat_config_switch"`) || !strings.Contains(b, "module.switchMember") {
+	if !strings.Contains(b, "module.switchMember") {
 		t.Error("LogConfig does not write the per-module switch records from the table")
 	}
 	if strings.Contains(table, "combat_config_table_steps") {
 		t.Error("the table steps still have a line of their own")
-	}
-}
-
-func TestEachTableStepKeyIsReadKnownLoggedAndDocumentedAndDefaultsOn(t *testing.T) {
-	reader, schema := read(t, "src/quest/sentinel/quest_config.cpp"), read(t, "src/core/nevr_config.cpp")
-	line, example := read(t, "src/quest/combat/combat_install.cpp"), read(t, "docs/reference/example-config.yaml")
-	header := read(t, "src/quest/sentinel/quest_config.h")
-	for _, key := range tableStepModules {
-		for what, text := range map[string]string{"reader": reader, "schema": schema, "line": line} {
-			if !strings.Contains(text, `"`+key+`"`) && !strings.Contains(text, `"combat.`+key+`"`) {
-				t.Errorf("%s does not name %s", what, key)
-			}
-		}
-		if !regexp.MustCompile(`\n  # ` + key + `: (false|true)\n`).MatchString(example) {
-			t.Errorf("the example config does not document %s", key)
-		}
-		want := "CombatSwitch " + key + ";"
-		if !strings.Contains(header, want) {
-			t.Errorf("CombatConfig lacks %q", want)
-		}
 	}
 }
 

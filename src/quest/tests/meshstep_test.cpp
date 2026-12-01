@@ -175,11 +175,6 @@ std::uint8_t* Construct(std::uint64_t (&init)[3]) {
 
 // ---- the tests ------------------------------------------------------------------------------------------------------------------
 
-// Every table step is on when the file says nothing: upstream's shipped build turns the same change on (--resource-table-step-1).
-void MeshstepIsOnByDefault() {
-  const nevr_quest::CombatConfig defaults;
-  QCHECK(defaults.meshstep.on && defaults.meshstep.source == nevr_quest::Source::kAbsent);
-}
 
 void ThePinsAreTheReadelfAndDisassemblyPins() {
   const ms::Pins& d = ms::kPins;
@@ -258,7 +253,7 @@ void ACombatMatchBuildsTheMeshListInTheStockOrderWithStepOne() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns, true);
+  const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns);
   QCHECK(r.installed && std::strcmp(r.status, "installed") == 0);
   QCHECK(Hooked());
   std::uint64_t init[3] = {0, 0x1111, 0x2222};  // CPresenceInit: +8 and +0x10 are copied
@@ -312,7 +307,7 @@ void EveryOtherScopeIsTheGamesOwnConstructor() {
     Begin1();
     Build();
     SetWhere(c.where);
-    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
     std::uint64_t init[3] = {0, 0x1111, 0x2222};
     const std::uint32_t readsBefore = ts::ScopeReadsForTest();
     std::uint8_t* obj = Construct(init);
@@ -344,7 +339,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
     std::uint64_t init[3] = {0, 1, 2};
     std::free(Construct(init));
     QCHECK(g_stockCalls == 0 && g_blockCalls == 11 && ms::CurrentStats().built == 1);
@@ -355,7 +350,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Build();
     SetWhere(Where::kCombatMapLoading);
     g_game.words[kFiberCount / 8] = 65;
-    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
     std::uint64_t init[3] = {0, 1, 2};
     std::free(Construct(init));
     QCHECK(g_stockCalls == 1 && ms::CurrentStats().built == 0);
@@ -365,7 +360,7 @@ void AMapThatIsStillLoadingIsACombatMatchAndAnArenaLevelThatIsLoadingIsNot() {
     Begin1();
     Build();
     SetWhere(where);
-    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
     std::uint64_t init[3] = {0, 1, 2};
     std::uint8_t* const obj = Construct(init);
     std::uint8_t* const ref = ReferenceObject(init);
@@ -388,7 +383,7 @@ void AMapThatFinishesWhileTheScopeIsReadIsStillCombat() {
   Build();
   ClearGame();
   PutInFlight(0, Level("mpl_combat_gauss"));
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
   nevr_quest::combat::level::SetScanSeamForTest(&FinishTheCombatMap);
   std::uint64_t init[3] = {0, 1, 2};
   std::free(Construct(init));
@@ -403,7 +398,7 @@ void ALevelChangeWritesTheCountsOfTheLevelThatEnded() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
   std::uint64_t init[3] = {0, 1, 2};
   std::free(Construct(init));
   std::free(Construct(init));
@@ -439,7 +434,7 @@ void WhatWasBuiltBeforeAnyGameWasKnownIsReportedWhenOneIs() {
   Begin1();
   Build();
   ts::SetGameForTest(&NoModelGame);
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
   std::uint64_t init[3] = {0, 1, 2};
   std::free(Construct(init));
   std::free(Construct(init));
@@ -479,7 +474,7 @@ void WithNoGameKnownTheGameBuildsItsOwnObject() {
   Begin1();
   Build();
   ts::SetGameForTest(&NoModelGame);
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
   std::uint64_t init[3] = {0, 1, 2};
   std::uint8_t* obj = Construct(init);
   QCHECK(ts::ScopeReadsForTest() == 0U && g_stockCalls == 1 && g_blockCalls == 0);
@@ -497,7 +492,7 @@ void ANullObjectOrInitGoesToTheGame() {
   Begin1();
   Build();
   SetWhere(Where::kCombatMap);
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
   std::uint64_t init[3] = {};
   SlotFn()(nullptr, init);
   QCHECK(g_stockCalls == 1 && g_blockCalls == 0 && g_stockSelf == nullptr);
@@ -517,7 +512,7 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Begin1();
     Build();
     g_image.Put<std::uint32_t>(0xf1bcc0, 0x52800034);
-    const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns, true);
+    const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns);
     QCHECK(!r.installed && std::strcmp(r.status, "pinned_word_mismatch") == 0);
     QCHECK(!Hooked() && *g_image.Slot(g_pins.slot) == reinterpret_cast<void*>(&FakeStockCtor));
     const std::vector<Line> pin = Lines("combat_meshstep_pin");
@@ -531,14 +526,14 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Begin1();
     Build();
     g_image.Put<std::uint32_t>(0x18679b4, 0);
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns, true).status, "pinned_word_mismatch") == 0 && !Hooked());
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns).status, "pinned_word_mismatch") == 0 && !Hooked());
     End1();
   }
   {  // a zero vtable word
     Begin1();
     Build();
     g_image.Put<std::uintptr_t>(g_pins.vtblMesh, 0);
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns, true).status, "vtable_unreadable") == 0 && !Hooked());
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns).status, "vtable_unreadable") == 0 && !Hooked());
     End1();
   }
   {  // a missing helper
@@ -546,13 +541,13 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Build();
     ms::Fns missing = FakeFns();
     missing.memblockCtor = nullptr;
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &missing, true).status, "helper_missing") == 0 && !Hooked());
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &missing).status, "helper_missing") == 0 && !Hooked());
     End1();
   }
   {  // a slot that holds another function (another hook, or another build): the manager refuses it and leaves it
     Begin1();
     Build(/*foreignSlot=*/true);
-    const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns, true);
+    const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns);
     QCHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0);
     QCHECK(!Hooked() && *g_image.Slot(g_pins.slot) == reinterpret_cast<void*>(&ForeignCtor));
     const std::vector<Line> install = Lines("combat_meshstep_install");
@@ -563,37 +558,22 @@ void AnInstallRefusalLeavesTheSlotAndTheConstructorAlone() {
     Begin1();
     g_pins = ms::kPins;
     g_image.Build({{ms::kSymbol, g_pins.slot, false, false, g_pins.ctor}}, "0000000000000000000000000000000000000000");
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns, true).status, "build_id_mismatch") == 0);
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns).status, "build_id_mismatch") == 0);
     g_image.Drop();
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns, true).status, "already_ran") == 0);  // the first refusal used the step
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns).status, "already_ran") == 0);  // the first refusal used the step
     End1();
     Begin1();
-    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns, true).status, "module_not_loaded") == 0);
+    QCHECK(std::strcmp(ms::InstallAt(&Lookup, g_pins, &g_fns).status, "module_not_loaded") == 0);
     End1();
   }
 }
 
-void TheSwitchAndASecondStepInstallNothing() {
-  {  // off: nothing hooked, Info with the key's reason, the module is reported not installed
-    Begin1();
-    Build();
-    const nevr_quest::combat::ModuleResult r = ms::InstallAt(&Lookup, g_pins, &g_fns, false);
-    QCHECK(!r.installed && r.off && std::strcmp(r.status, "off") == 0 && !Hooked());
-    const std::vector<Line> install = Lines("combat_meshstep_install");
-    QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
-    if (install.size() == 1U) {
-      QCHECK(Golden(install[0].text) ==
-             "\"event\":\"combat_meshstep_install\",\"result\":\"off\",\"reason\":\"off_config\",\"status\":\"off\","
-             "\"slot_vaddr\":\"0x00000000036e5548\","
-             "\"consequence\":\"combat.meshstep is false: mesh lists are built by the game's constructor, growth step 32\"}");
-    }
-    End1();
-  }
+void ASecondStepInstallsNothing() {
   {  // installed once; the second step is refused and changes nothing
     Begin1();
     Build();
     SetWhere(Where::kCombatMap);
-    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed);
+    QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed);
     const std::vector<Line> install = Lines("combat_meshstep_install");
     QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
     if (install.size() == 1U) {
@@ -602,7 +582,7 @@ void TheSwitchAndASecondStepInstallNothing() {
              "\"slot_vaddr\":\"0x00000000036e5548\","
              "\"consequence\":\"mesh lists built in a combat match have the table growth step 1; arena keeps the game's constructor\"}");
     }
-    const nevr_quest::combat::ModuleResult again = ms::InstallAt(&Lookup, g_pins, &g_fns, true);
+    const nevr_quest::combat::ModuleResult again = ms::InstallAt(&Lookup, g_pins, &g_fns);
     QCHECK(!again.installed && std::strcmp(again.status, "already_ran") == 0 && Hooked());
     End1();
   }
@@ -614,25 +594,24 @@ void TheKillFileIsOnlyAWarning() {
   Build();
   const std::string dir = MakeLegacyDir("meshstep.off");
   ts::SetLegacyDirForTest(dir.c_str());
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed && Hooked());  // the file turned nothing off
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed && Hooked());  // the file turned nothing off
   const std::vector<Line> w = Lines("combat_meshstep_legacy_switch");
   QCHECK(w.size() == 1U);
   if (w.size() == 1U) {
     QCHECK(w[0].level == sentinel::LogLevel::kWarn);
-    QCHECK(Has(w[0].text, "\"file\":\"meshstep.off\"") && Has(w[0].text, "\"replaced_by\":\"combat.meshstep: false\""));
+    QCHECK(Has(w[0].text, "\"file\":\"meshstep.off\"") && Has(w[0].text, "\"msg\":\"the plugin's kill file is no longer read"));
   }
   RemoveLegacyDir(dir, "meshstep.off");
   End1();
   Begin1();  // no file, no line
   Build();
-  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns, true).installed && Lines("combat_meshstep_legacy_switch").empty());
+  QCHECK(ms::InstallAt(&Lookup, g_pins, &g_fns).installed && Lines("combat_meshstep_legacy_switch").empty());
   End1();
 }
 
 }  // namespace
 
 int main() {
-  MeshstepIsOnByDefault();
   ThePinsAreTheReadelfAndDisassemblyPins();
   ThePinnedWordsNameTheSlotTheVtablesAndTheFourHelpers();
   APinWordThatCannotBeReadIsAMismatch();
@@ -646,7 +625,7 @@ int main() {
   WithNoGameKnownTheGameBuildsItsOwnObject();
   ANullObjectOrInitGoesToTheGame();
   AnInstallRefusalLeavesTheSlotAndTheConstructorAlone();
-  TheSwitchAndASecondStepInstallNothing();
+  ASecondStepInstallsNothing();
   TheKillFileIsOnlyAWarning();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "meshstep_test: %d check(s) failed\n", quest_test::Failures());

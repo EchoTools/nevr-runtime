@@ -20,8 +20,9 @@
  *
  * Which APKs. The combat variants (combat::Active()); every other APK keeps the game's function.
  *
- * Switch. `combat.shaderstep` (default true) in config.yaml (docs/adr/0046 rule 4). The `shaderstep.off` file is not read; one found in
- * the data directory is a Warning naming the key.
+ * No switch. The growth step 1 is the behaviour of a combat map, not a preference of the player's (owner, 2026-12-01): the APKs below
+ * always build the tables with it, and upstream's shipped build turns the same change on (`--resource-table-step-1`). The
+ * `shaderstep.off` file is not read; one found in the data directory is a Warning.
  *
  * Frequency (ADR 0038). Once per shader set the game constructs through this slot; not on a per-frame path. The log is written after the work:
  * one line for the first object set, and a Warning for each of the first five objects whose step was not the game's 0x20.
@@ -36,14 +37,14 @@
  * plugin (#1594), whose host-test harness and checked-pin style it follows.
  *
  * Lines (sentinel log):
- *   install   {"event":"combat_shaderstep_install","result":"installed|refused|off","reason":"ok|off_config|<token>","status":"<GotStatus>|..",
+ *   install   {"event":"combat_shaderstep_install","result":"installed|refused","reason":"ok|<token>","status":"<GotStatus>|..",
  *              "slot_vaddr":"0x..","consequence":".."}   Error for a refusal, Info otherwise
  *   first     {"event":"combat_shaderstep_first","obj":"0x..","step":1,"msg":".."}   Info, once
  *   not_stock {"event":"combat_shaderstep_not_stock","found":"0x..","expected":"0x20","msg":".."}   Warning, the first five
  *   stock     {"event":"combat_shaderstep_stock","scope":"other|unknown","msg":".."}   Info, once: the game's object was left as it is
  *   counts   {"event":"combat_shaderstep_counts","level":"0x..","scope":"combat|other|unknown","left_alone":<n>,"changed":<n>,"msg":".."}   Info, one per level
  *            change when there is anything to report: the objects built under the level that ended (table_step.h RegisterCounts)
- *   legacy    {"event":"combat_shaderstep_legacy_switch","file":"shaderstep.off","replaced_by":"combat.shaderstep: false","msg":".."}   Warning
+ *   legacy    {"event":"combat_shaderstep_legacy_switch","file":"shaderstep.off","msg":".."}   Warning
  *
  * Built with -fno-exceptions, like every combat translation unit.
  */
@@ -62,11 +63,11 @@ namespace nevr_quest::combat::shaderstep {
 using table_step::ApplyShaderSetStep;
 using table_step::StepFix;
 
-// The normal step: `on` is `combat.shaderstep`. Fixed status tokens: "installed", "off", "already_ran", "module_not_loaded", "no_build_id",
+// The normal step. Fixed status tokens: "installed", "already_ran", "module_not_loaded", "no_build_id",
 // "build_id_mismatch", or a GotStatus name.
-ModuleResult Install(bool on) noexcept;
+ModuleResult Install() noexcept;
 // The same on the image `lookup` finds, with `pins` (kPins in production).
-ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, bool on) noexcept;
+ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins) noexcept;
 
 struct Stats {
   std::uint32_t constructed;  // objects the handler saw built in a combat match
