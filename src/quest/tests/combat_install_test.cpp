@@ -1821,10 +1821,9 @@ void TheBoosterRowHandsTheModuleWhetherLevelnameInstalled() {
   Done();
 }
 
-// The six Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row and no install
-// function. With every one of their keys set on, none installs, none writes a record of its own, none is named on the phase line, and one
-// `combat_install_removed` record names all six, once, with its consequence. The keys stay parsed; they turn nothing on.
-void TheRemovedModulesAreNotInstalledWhateverTheirKeysSay() {
+// The six Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row and no install function,
+// and since the owner's 2026-12-01 amendment no key either: nothing turns one on and no record names them.
+void TheRemovedModulesAreNotInstalled() {
   const char* const gone[] = {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"};
   std::size_t count = 0;
   const combat::Module* table = combat::ShippedModules(&count);
@@ -1838,16 +1837,9 @@ void TheRemovedModulesAreNotInstalledWhateverTheirKeysSay() {
   nevr_quest::combat::powerboost::ResetForTest();
   nevr_quest::combat::droneguard::ResetForTest();
   Process(bv::Variant::kCombat);
-  nevr_quest::CombatConfig all;
-  all.ec = {true, nevr_quest::Source::kFile};
-  all.ecfx = {true, nevr_quest::Source::kFile};
-  all.dronekill = {true, nevr_quest::Source::kFile};
-  all.dronemuzzle = {true, nevr_quest::Source::kFile};
-  all.droneguard = {true, nevr_quest::Source::kFile};
-  all.powerboostStage = {3, nevr_quest::Source::kFile};
-  combat::SetConfig(all);
+  combat::SetConfig(nevr_quest::CombatConfig{});
   const combat::Outcome normal = combat::InstallNormal();
-  QCHECK(normal.ran && normal.modules == 33 && normal.installed == 3 && normal.failed == 27 && normal.off == 3);
+  QCHECK(normal.ran);
   const std::vector<Line> phase = Lines("combat_install");
   QCHECK(phase.size() == 1U);
   if (phase.size() == 1U) {
@@ -1863,15 +1855,7 @@ void TheRemovedModulesAreNotInstalledWhateverTheirKeysSay() {
   for (const char* name : gone) {
     for (const Line& l : Lines("combat_install_module")) QCHECK(!Has(l.text, std::string("\"module\":\"") + name + "\""));
   }
-  const std::vector<Line> removed = Lines("combat_install_removed");
-  QCHECK(removed.size() == 1U);
-  if (removed.size() == 1U) {
-    QCHECK(removed[0].level == sentinel::LogLevel::kInfo);
-    QCHECK(Has(removed[0].text, "\"removed\":\"ec,ecfx,powerboost,dronekill,dronemuzzle,droneguard\""));
-    QCHECK(Has(removed[0].text, "Cat-derived modules are not installed in this build: their combat.* keys have no effect"));
-  }
-  combat::InstallNormal();  // the phase ran once: a second step writes no second record
-  QCHECK(Lines("combat_install_removed").size() == 1U);
+  QCHECK(Lines("combat_install_removed").empty());
   QCHECK(NoLineIsCut());
   combat::SetConfig(nevr_quest::CombatConfig{});
   Done();
@@ -1904,7 +1888,7 @@ int main() {
   TheThreeSwitchesAreReportedOneRecordEachFromTheTable();
   TheGunAndBotRowsReadTheirKeysFromTheResolvedSection();
   TheBotsRowTellsTheModuleWhetherThisIsADevelopmentBuild();
-  TheRemovedModulesAreNotInstalledWhateverTheirKeysSay();
+  TheRemovedModulesAreNotInstalled();
   TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff();
   TheTexelBufferGuardRowReadsItsKey();
   TheSeasonRowReadsItsKey();

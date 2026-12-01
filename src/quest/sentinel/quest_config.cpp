@@ -80,14 +80,8 @@ constexpr const char* kCombatWallfireKey = "combat.wallfire";      // Quest only
 constexpr const char* kCombatSendguardKey = "combat.sendguard";   // Quest only (default true, #2179)
 constexpr const char* kCombatMusicKey = "combat.music";            // Quest only (default true, #2184)
 constexpr const char* kCombatSensorwdKey = "combat.sensorwd";      // Quest only (default true, #2184)
-constexpr const char* kCombatEcKey = "combat.ec";                  // Quest only (default true, #2187)
-constexpr const char* kCombatEcWordsKey = "combat.ec_words";       // Quest only (default: types=VPTO equip hide, #2187)
-constexpr const char* kCombatEcfxKey = "combat.ecfx";              // Quest only (default true, #2187)
-constexpr const char* kCombatPowerboostStageKey = "combat.powerboost_stage";  // Quest only (an integer 0..3, default 3, #2187)
-constexpr const char* kCombatDronekillKey = "combat.dronekill";      // Quest only (default true, #2187)
 constexpr const char* kCombatDronekillExplosionKey = "combat.dronekill_explosion";  // Quest only (default true, #1737)
 constexpr const char* kCombatDronekillHoldKey = "combat.dronekill_hold";  // Quest only (default false, CombatConfig::kDronekillHoldDefault, #1737)
-constexpr const char* kCombatDronemuzzleKey = "combat.dronemuzzle";  // Quest only (default true, #2187)
 constexpr const char* kCombatBulletVelocityGuardKey = "combat.bullet_velocity_guard";  // Quest only (default true; the switch the bullet-velocity guard reads, src/quest/combat/bullet_velocity_guard.h, #1737)
 constexpr const char* kCombatTextureQuest2StepDownKey = "combat.texture_quest2_step_down";  // Quest only (default false, #1737)
 constexpr const char* kCombatTextureQuest2LobbyKey = "combat.texture_quest2_lobby";  // Quest only (default true, #1737)
@@ -99,7 +93,6 @@ constexpr const char* kCombatFrozenFrameExitSKey = "combat.frozen_frame_exit_s";
 constexpr const char* kCombatFxtrailKey = "combat.fxtrail";                      // Quest only (default true, #2178)
 constexpr const char* kCombatVoipdropKey = "combat.voipdrop";                    // Quest only (default true, #2178)
 constexpr const char* kCombatCustctxKey = "combat.custctx";                      // Quest only (default true, #2178)
-constexpr const char* kCombatDroneguardKey = "combat.droneguard";                // Quest only (default true, #2178)
 constexpr const char* kCombatDroneguardStage1Key = "combat.droneguard_stage1";   // Quest only (default FALSE, #2178)
 constexpr const char* kCombatPeerclampKey = "combat.peerclamp";                  // Quest only (default true, #2178)
 constexpr std::size_t kMaxUnknownKeyWarnings = 8;  // a file full of unknown keys must not flood the log
@@ -573,14 +566,8 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.sendguard = ReadCombatSwitch(cfg, kCombatSendguardKey, r);
   r.config.combat.music = ReadCombatSwitch(cfg, kCombatMusicKey, r);
   r.config.combat.sensorwd = ReadCombatSwitch(cfg, kCombatSensorwdKey, r);
-  r.config.combat.ec = ReadCombatSwitch(cfg, kCombatEcKey, r);
-  r.config.combat.ecWords = ReadCombatText(cfg, kCombatEcWordsKey, r);
-  r.config.combat.ecfx = ReadCombatSwitch(cfg, kCombatEcfxKey, r);
-  r.config.combat.powerboostStage = ReadCombatInt(cfg, kCombatPowerboostStageKey, 0, 3, 3, r);
-  r.config.combat.dronekill = ReadCombatSwitch(cfg, kCombatDronekillKey, r);
   r.config.combat.dronekillExplosion = ReadCombatSwitch(cfg, kCombatDronekillExplosionKey, r);
   r.config.combat.dronekillHold = ReadCombatSwitch(cfg, kCombatDronekillHoldKey, r, CombatConfig::kDronekillHoldDefault);
-  r.config.combat.dronemuzzle = ReadCombatSwitch(cfg, kCombatDronemuzzleKey, r);
   r.config.combat.bulletVelocityGuard = ReadCombatSwitch(cfg, kCombatBulletVelocityGuardKey, r);
   r.config.combat.texelBufferGuard = ReadCombatSwitch(cfg, kCombatTexelBufferGuardKey, r);
   r.config.combat.season = ReadCombatSwitch(cfg, kCombatSeasonKey, r);
@@ -592,7 +579,6 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.fxtrail = ReadCombatSwitch(cfg, kCombatFxtrailKey, r);
   r.config.combat.voipdrop = ReadCombatSwitch(cfg, kCombatVoipdropKey, r);
   r.config.combat.custctx = ReadCombatSwitch(cfg, kCombatCustctxKey, r);
-  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r);
   r.config.combat.droneguardStage1 = ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r, /*fallback=*/false);
   r.config.combat.peerclamp = ReadCombatSwitch(cfg, kCombatPeerclampKey, r);
   r.config.plugins = cfg.Plugins();

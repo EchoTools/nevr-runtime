@@ -247,17 +247,11 @@ struct CombatConfig {
   CombatSwitch sendguard;  // `combat.sendguard`: a send to a game space that is not loaded is dropped, not faulted (combat/sendguard.h)
   CombatSwitch music;     // `combat.music`: one combat music instance at a time, combat maps only (combat/music.h); on by default upstream, afk_music.cpp:1
   CombatSwitch sensorwd;  // `combat.sensorwd`: a scanner sphere stuck on is turned off, combat maps only (combat/sensorwd.h); on, as the combat plugin's sensorwd option was in v6.16.5
-  CombatSwitch ec;      // `combat.ec`: not installed in this build (combat_install.cpp LogRemoved); the module: the EC network client and the writer of re33_ec_page (combat/ec.h)
-  CombatText ecWords;   // `combat.ec_words`: not installed in this build (combat_install.cpp LogRemoved); the module: the EC client's words; unset: `types=VPTO equip hide` (combat/ec.h)
-  CombatSwitch ecfx;    // `combat.ecfx`: not installed in this build (combat_install.cpp LogRemoved); the module: the NEUTRON effects drain on the EC client's net tick (combat/ecfx.h)
-  CombatInt powerboostStage{3, Source::kAbsent};  // `combat.powerboost_stage`: not installed in this build (combat_install.cpp LogRemoved); the module: POWER BOOST's stage, 0 off .. 3 swallow + cone (combat/powerboost.h)
-  CombatSwitch dronekill{true, Source::kAbsent};    // `combat.dronekill`: not installed in this build (combat_install.cpp LogRemoved); the module: a combat drone's kill, lock-on, gun, chase and shot rules (combat/dronekill.h)
-  CombatSwitch dronekillExplosion{true, Source::kAbsent};  // `combat.dronekill_explosion`: not installed in this build (combat_install.cpp LogRemoved); the module: a dead drone's explosion; needs dronekill (docs/quest/combat/drone_explosion.md)
-  // `combat.dronekill_hold`: not installed in this build (combat_install.cpp LogRemoved); the module: the drone's first-system off held back for its explosion (combat/dronekill.h "The hold"). Default OFF until the
+  CombatSwitch dronekillExplosion{true, Source::kAbsent};  // `combat.dronekill_explosion`: not installed in this build; the module: a dead drone's explosion; needs dronekill (docs/quest/combat/drone_explosion.md)
+  // `combat.dronekill_hold`: not installed in this build; the module: the drone's first-system off held back for its explosion (combat/dronekill.h "The hold"). Default OFF until the
   // reconstruction of CEnableComponentNode::Enter shows the disable is its one effect; turning it on by default is this one constant.
   static constexpr bool kDronekillHoldDefault = false;
   CombatSwitch dronekillHold{kDronekillHoldDefault, Source::kAbsent};
-  CombatSwitch dronemuzzle{true, Source::kAbsent};  // `combat.dronemuzzle`: not installed in this build (combat_install.cpp LogRemoved); the module: a drone's bullets leave its gun; needs dronekill's shot (combat/dronemuzzle.h)
   CombatSwitch frozenFrameExit{true, Source::kAbsent};  // `combat.frozen_frame_exit`: a combat game whose frames stop in VR ends (combat/frozen_frame_exit.h)
   CombatInt frozenFrameExitS{30, Source::kAbsent};       // `combat.frozen_frame_exit_s`: its limit in seconds, 10..900, default 30
   CombatSwitch bulletVelocityGuard{true, Source::kAbsent};  // `combat.bullet_velocity_guard`: a FireBullet call with no usable velocity is not made (combat/bullet_velocity_guard.h)
@@ -272,8 +266,7 @@ struct CombatConfig {
   CombatSwitch fxtrail;     // `combat.fxtrail`: a bullet's trail effect that has no instance ends its trail, combat maps only (combat/fxtrail.h)
   CombatSwitch voipdrop;    // `combat.voipdrop`: a voice packet whose table page cannot be allocated is dropped (combat/voipdrop.h)
   CombatSwitch custctx;     // `combat.custctx`: three guards on the lobby cosmetics renderer (combat/custctx.h)
-  CombatSwitch droneguard;  // `combat.droneguard`: not installed in this build (combat_install.cpp LogRemoved); the module: the drone's follow update is skipped while its target is null (combat/droneguard.h)
-  CombatSwitch droneguardStage1{false, Source::kAbsent};  // `combat.droneguard_stage1`: not installed in this build (combat_install.cpp LogRemoved); the module: also skip a stale cached player (default OFF, a test switch upstream; needs droneguard)
+  CombatSwitch droneguardStage1{false, Source::kAbsent};  // `combat.droneguard_stage1`: not installed in this build; the module: also skip a stale cached player (default OFF, a test switch upstream; needs droneguard)
   CombatSwitch peerclamp;   // `combat.peerclamp`: a peer's last-received stamp above "now" is pulled down to "now", combat levels only (combat/peerclamp.h)
 };
 

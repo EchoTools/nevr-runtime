@@ -201,9 +201,9 @@ constexpr std::array kModules{
     Module{"decals", nullptr, &DecalsNormal, "combat.decals", &nevr_quest::CombatConfig::decals},
     Module{"decals_flip_u", nullptr, nullptr, "combat.decals_flip_u", &nevr_quest::CombatConfig::decalsFlipU},
     Module{"decals_flip_v", nullptr, nullptr, "combat.decals_flip_v", &nevr_quest::CombatConfig::decalsFlipV},
-    // The Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row: they are not installed by this build, and
-    // their combat.* keys are parsed and have no effect (LogRemoved). dronekill_explosion, dronekill_hold and droneguard_stage1 below are still
-    // switch-only rows, so their keys are reported as generated records; with no module behind them they have no effect either.
+    // The Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row: they are not installed by this build.
+    // dronekill_explosion, dronekill_hold and droneguard_stage1 below are still switch-only rows, so their keys are reported as generated
+    // records; with no module behind them they have no effect either.
     // dronekill_explosion (#1737): a switch of dronekill's with no step of its own (as impactsnd_write).
     Module{"dronekill_explosion", nullptr, nullptr, "combat.dronekill_explosion", &nevr_quest::CombatConfig::dronekillExplosion},
     // dronekill_hold (#1737): the same, the explosion's hold (default off).
@@ -232,7 +232,7 @@ constexpr std::array kModules{
     Module{"sendguard", nullptr, &SendguardNormal, "combat.sendguard", &nevr_quest::CombatConfig::sendguard, &sendguard::NoteEnd},
     // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, custctx, peerclamp. They hook the game's own slots and
     // read the scope's answer where they change a value (fxtrail, peerclamp, custctx's pool refusal), so they come after the scope's row; each writes its
-    // counts at the end of the process. droneguard is not installed (LogRemoved), and droneguard_stage1 is a switch with no module behind it: its row
+    // counts at the end of the process. droneguard is not installed, and droneguard_stage1 is a switch with no module behind it: its row
     // exists so the switch is one generated `combat_config_switch` record.
     Module{"fxtrail", nullptr, &FxtrailNormal, "combat.fxtrail", &nevr_quest::CombatConfig::fxtrail, &fxtrail::NoteEnd},
     Module{"voipdrop", nullptr, &VoipdropNormal, "combat.voipdrop", &nevr_quest::CombatConfig::voipdrop, &voipdrop::NoteEnd},
@@ -281,14 +281,6 @@ void WriteSkipped(Phase phase) {
 }
 
 // The Cat-derived modules this build does not install: they have no row and no install function in the table, so a
-// `combat:` key for any of them is parsed and turns nothing on. The module sources stay in the tree until they are rewritten or deleted.
-// Written once, by the normal step, after it ran; the names are the modules' own table names.
-void LogRemoved() noexcept {
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_install_removed",
-                      {{"removed", "ec,ecfx,powerboost,dronekill,dronemuzzle,droneguard"},
-                       {"msg", "Cat-derived modules are not installed in this build: their combat.* keys have no effect"}});
-}
-
 }  // namespace
 
 const char* PhaseName(Phase phase) noexcept { return phase == Phase::kEarly ? "early" : "normal"; }
@@ -349,7 +341,6 @@ Outcome InstallEarly() noexcept { return RunPhase(Phase::kEarly, kModules.data()
 
 Outcome InstallNormal() noexcept {
   const Outcome outcome = RunPhase(Phase::kNormal, kModules.data(), kModules.size());
-  if (outcome.ran) LogRemoved();  // the phase ran once (RunPhase), so the record is written once
   return outcome;
 }
 

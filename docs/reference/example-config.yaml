@@ -19,7 +19,7 @@
 #
 # The Quest reads exactly these keys: services.socket_uri, auth.http_uri, auth.http_key, auth.server_key,
 # social.facade, social.send_presence_to_meta, diagnostics.hardware_dump, diagnostics.ui_event_probe,
-# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.sendguard, the combat.gate_* keys, combat.pfx, combat.pfxtev, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.ec, combat.ec_words, combat.ecfx, combat.powerboost_stage, combat.dronekill, combat.dronekill_explosion, combat.dronekill_hold, combat.dronemuzzle, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the six crash-guard keys (fxtrail, voipdrop, custctx, droneguard, droneguard_stage1, peerclamp). Every other key below is PC only: the
+# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.sendguard, the combat.gate_* keys, combat.pfx, combat.pfxtev, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
 # Quest accepts it (it is valid YAML under a known section) and reads nothing from it.
 #
 # A file the parser cannot use as a whole (a YAML error, an unknown top-level key, a top level that is not a
@@ -333,11 +333,10 @@ combat:
   # leaves the sphere to the game. Read once at launch; the sentinel log lines `combat_config_switch` and `combat_sensorwd_install` say what was read.
   # Default (absent): true.
   # sensorwd: false
-  # Not installed in this build: the EchoCombat client modules ec, ecfx, powerboost, dronekill and dronemuzzle (and droneguard, below).
-  # Their keys (ec, ec_words, ecfx, powerboost_stage, dronekill, dronekill_explosion, dronekill_hold, dronemuzzle, droneguard and
-  # droneguard_stage1) are still read and have no effect: the sentinel line `combat_install_removed` names the modules that are not installed
-  # (src/quest/combat/combat_install.cpp). Only dronekill_explosion, dronekill_hold and droneguard_stage1 still write a `combat_config_switch`
-  # record, from a table row with no module behind it.
+  # Not installed in this build: the EchoCombat client modules ec, ecfx, powerboost, dronekill, dronemuzzle and droneguard. Their keys
+  # (ec, ec_words, ecfx, powerboost_stage, dronekill, dronemuzzle and droneguard) were removed by the owner on 2026-12-01: they are not
+  # settings, not renamed and not read, so a file that carries one gets the ordinary unknown-key warning. dronekill_explosion, dronekill_hold
+  # and droneguard_stage1 remain switch-only rows with no module behind them, and each writes its `combat_config_switch` record.
 
   # Quest only. A boolean. A FireBullet call whose velocity is null, at most about 1e-3 m/s or not finite is not made: FireBullet would divide by
   # zero and store a NaN direction (src/quest/combat/bullet_velocity_guard.h). Every other shot reaches the game's function unchanged; it acts
@@ -414,7 +413,7 @@ combat:
   # a nearly full render-target layout pool). The destroy and draw-table guards act in every level; the pool refusal acts only while a combat map or
   # the combat lobby is loaded.
   # custctx: false
-  # droneguard and droneguard_stage1: not installed in this build (see the EchoCombat note above); their keys have no effect.
+  # droneguard_stage1: not installed in this build (see the EchoCombat note above); its key has no effect.
   # peerclamp: a peer's last-received stamp above the broadcaster's "now" is pulled down to "now" before the game's timeout loop, so a new game
   # server peer is not dropped as timed out. Acts only while a combat map or the combat lobby is loaded.
   # peerclamp: false

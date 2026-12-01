@@ -96,11 +96,8 @@ runm dg_stats_idx_skips   $D "s/{\"idx_skips\", g_idxSkips.load(std::memory_orde
 # the table row (combat_install.cpp), the key and the schema
 CI=src/quest/combat/combat_install.cpp
 QC=src/quest/sentinel/quest_config.cpp
-runm dg_qc_default_off    $QC "s/  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r);/  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r, false);/" quest-host-shared quest_config_test
 runm dg_qc_stage1_on      $QC "s/ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r, \/\*fallback=\*\/false)/ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r)/" quest-host-shared quest_config_test
-runm dg_qc_key_typo       $QC "s/kCombatDroneguardKey = \"combat.droneguard\";/kCombatDroneguardKey = \"combat.droneguards\";/" quest-host-shared quest_config_test
 runm dg_qc_stage1_typo    $QC "s/kCombatDroneguardStage1Key = \"combat.droneguard_stage1\";/kCombatDroneguardStage1Key = \"combat.droneguard_stage\";/" quest-host-shared quest_config_test
-runm dg_qc_not_assigned   $QC "s/  r.config.combat.droneguard = ReadCombatSwitch(cfg, kCombatDroneguardKey, r);/  (void)ReadCombatSwitch(cfg, kCombatDroneguardKey, r);/" quest-host-shared quest_config_test
 runm dg_nc_known_key      src/core/nevr_config.cpp "s/\"droneguard\", \"droneguard_stage1\", /\"droneguard_stage1\", /" quest-host-shared quest_config_test
 # the fast path is plain loads; a null component goes to the game's function untouched
 runm dg_plain_null_unchecked $D "s/  if (cs == 0) return false;//"
