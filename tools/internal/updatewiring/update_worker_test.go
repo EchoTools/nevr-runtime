@@ -181,7 +181,7 @@ func TestTheOneSourceOfTheRootIsTheNevrRoot(t *testing.T) {
 
 func TestTheCoreIsGivenTheNevrRootAndNothingElse(t *testing.T) {
 	src := code(t, "src/core/update/engine_check.cpp")
-	mustMatch(t, `json config = \{\{"platform", env\.platform\}, \{"nevr_root", env\.root\}\};`, src, "engine_check.cpp")
+	mustMatch(t, `json config = \{\{"platform", env\.platform\}, \{"nevr_root", env\.root\}, \{"channel", channel\.name\}\};`, src, "engine_check.cpp")
 	if regexp.MustCompile(`config\["(root|log|work|state)"\]`).MatchString(src) {
 		t.Error("update_run.cpp sets one of the core's other folders; they are derived from nevr_root")
 	}

@@ -21,7 +21,7 @@ func TestTheFilterHandsEachGameLineToOnGameLine(t *testing.T) {
 	if !strings.Contains(text, call) {
 		t.Fatalf("builtin_filter.cpp does not call %q: engine_ready_ms would never be recorded", call)
 	}
-	before(t, text, "evr::AnnotateGameLine(", call)
+	before(t, text, "nevr_symbol_cache::AnnotateGameLine(", call)
 }
 
 func TestTheStateHookCallsOnLoggedInForTheLoggedInState(t *testing.T) {
