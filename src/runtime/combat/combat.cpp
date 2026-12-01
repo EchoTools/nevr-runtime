@@ -329,40 +329,88 @@ bool g_wired = false;
 // same clock as the rules' own.
 std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
 
-// TEMPORARY probe (goes with the marker route, defect 4): the game's OVERCHARGE use counter rising is this client's own use. It sends
-// nothing; it names the count and the index the equipment record gives at +0x130, so one live run confirms the source the typed use will
-// take when the marker route is deleted.
-std::uintptr_t g_probeImageBase = 0;
-std::uint32_t g_probeLastCount = 0;
-bool g_probeSeen = false;
+// This client's own POWER BOOST use, from the game's OVERCHARGE use counter (the EC page's O counter, the one the item-use relay watches
+// for the token): when it rises, the local player used the ability. The damageable is the player index EquipInit records at cs+0x130
+// (equip_init_targets.h, FACT; the heal entry's id & 0xffff indexes the same table, ReVault 0x140cecc40), the local use is recorded for the
+// cone's link (ClientUse) and one typed overcharge_use goes to the authority. Nothing here is Cat's: his marker (fix_buff.py marker_stub)
+// carried this from a script patch the port never took (reports/overcharge-use-source.md).
+//
+// DEBT (ADR 0051 rule 5), five fields.
+//   debt   -- the use's `seconds` is a constant, kLocalUseSeconds, not the game's buff length; and the use's dcs is not set (the apply path
+//             that knows the damageable system is hooked on the server only), so the own-damage boost (ClientUse::boostedUntilMs) is not
+//             matched to this player; the link and the use window do not need it.
+//   rule   -- ADR 0050 section 5 (a body's values are the game's, not a claim made up by the sender).
+//   why    -- the buff's duration is in no table of this tree (ability_properties.buff has dr 0.09 and cheat_death_seconds 5, no use length),
+//             and the server uses the claimed seconds to open the window. 10 is his own default (EchoCombat plugin/powerboost.cpp:150,
+//             g_dr_seconds = 10). The server's reduction is its own (kServerDamageReductionPermille), so the claim opens a window and nothing else.
+//   owner  -- the coordinator (nevr-pm).
+//   ends   -- the buff's duration read from the game (the buff script's bubble data, or a live measurement) replaces the constant.
+// Not verified in a game: the counter's meaning and the index. The line below is what a run shows; absent means the counter does not rise.
+constexpr std::uint32_t kLocalUseSeconds = 10;
+constexpr std::uint32_t kLocalUseDrPermille = 90;          // the server ignores it (overcharge_rules.h kServerDamageReductionPermille)
+constexpr std::uint64_t kLocalUseHoldMs = 2000;             // a use the authority is not ready for is dropped after this
+constexpr std::uint32_t kNoPlayerIndex = 0xffffu;
 
-void ProbeLocalUse() {
-  if (g_probeImageBase == 0) return;
-  const auto *page = reinterpret_cast<const std::uint8_t *>(g_probeImageBase + ::nevr_ec::kPageRva);
+std::uintptr_t g_localImageBase = 0;
+bool g_localServer = false;
+std::uint32_t g_localLastCount = 0;
+bool g_localSeen = false;
+bool g_localPending = false;
+std::uint64_t g_localPendingSince = 0;
+nevr_combat::overcharge::OverchargeUse g_localUse{};
+
+// Once per frame, game-loop thread: notices a rise of the counter and holds the use for SendLocalUse.
+void NoticeLocalUse() {
+  if (g_localImageBase == 0 || g_localServer) return;
+  const auto* page = reinterpret_cast<const std::uint8_t*>(g_localImageBase + ::nevr_ec::kPageRva);
   const std::uint32_t count = ::nevr_ec::Load32(page + ::nevr_ec::UseOf(3));
-  if (!g_probeSeen) {
-    g_probeSeen = true;
-    g_probeLastCount = count;
+  if (!g_localSeen) {
+    g_localSeen = true;
+    g_localLastCount = count;
     return;
   }
-  if (count == g_probeLastCount) return;
-  g_probeLastCount = count;
-  std::uint32_t index = 0xffffu;
+  if (count == g_localLastCount) return;
+  g_localLastCount = count;
+  std::uint32_t index = kNoPlayerIndex;
   const std::uint64_t cs = nevr_combat::tac_pick::LocalEquipSystem();
   if (cs != 0) {
-    nevr_combat::contain::Contained([&] {
-      index = *reinterpret_cast<const volatile std::uint32_t *>(cs + 0x130) & 0xffffu;
-    });
+    nevr_combat::contain::Contained(
+        [&] { index = *reinterpret_cast<const volatile std::uint32_t*>(cs + 0x130) & 0xffffu; });
   }
   Log(EchoVR::LogLevel::Info,
       "[NEVR.COMBAT] overcharge local use seen count=%u damageable=%u equipment=%s (the O counter rose; the index is the equipment "
-      "record's local player, 65535 is none; nothing was sent)",
+      "record's local player, 65535 is none)",
       static_cast<unsigned>(count), static_cast<unsigned>(index), cs != 0 ? "set" : "unset");
+  if (index == kNoPlayerIndex) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use not sent reason=no_local_index (the equipment record has no local player yet, so the use cannot name "
+        "its damageable; sending a guess would name another player)");
+    return;
+  }
+  g_localUse = nevr_combat::overcharge::OverchargeUse{index, kLocalUseDrPermille, kLocalUseSeconds, false};
+  nevr_combat::overcharge::RecordClientUse(*nevr_combat::binding_heal_server::ClientUseState(), g_localUse, Clock(), 0);
+  g_localPending = true;
+  g_localPendingSince = Clock();
 }
 
-// The local use has no producer in this tree yet: the heal marker route that used to feed it was Cat's and is deleted (defect 4); the
-// Cat-free producer waits on the live check the probe above answers (reports/overcharge-use-source.md). The typed use sender is
-// Messages::SendUse; nothing calls it from a client until that producer is wired.
+// Sends the held use from the game-loop thread, once the authority takes it; a use still waiting after kLocalUseHoldMs is dropped.
+void SendLocalUse(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages) {
+  if (!g_localPending || messages == nullptr) return;
+  const nevr_combat::overcharge::Sent sent = messages->SendUse(g_localUse);
+  if (sent.status == nevr_combat::HostStatus::kNotReady) {
+    if (Clock() - g_localPendingSince > kLocalUseHoldMs) {
+      g_localPending = false;
+      Log(EchoVR::LogLevel::Warning,
+          "[NEVR.COMBAT] overcharge use dropped reason=expired (the authority connection was not ready for 2 s; the use was not sent)");
+    }
+    return;
+  }
+  g_localPending = false;
+  Log(sent.Ok() ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
+      "[NEVR.COMBAT] overcharge use %s damageable=%u seconds=%u (the typed overcharge_use to the authority; the link cone reads the use "
+      "recorded with it)",
+      sent.Ok() ? "sent" : "refused", static_cast<unsigned>(g_localUse.damageable), static_cast<unsigned>(g_localUse.seconds));
+}
 
 // The link cone's sends (bindings/update_active_heal_bubble.cpp SetConeRoute): a link or unlink the reconstructed body names goes out as the
 // OVERCHARGE message. The body runs on the game-loop thread, the thread the host's Send needs.
@@ -461,7 +509,8 @@ void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* m
 }  // namespace
 
 bool Start(bool isServer, std::uintptr_t imageBase) {
-  g_probeImageBase = imageBase;
+  g_localImageBase = imageBase;
+  g_localServer = isServer;
   // The cost's one decision point: the owner's switch (self_cost.h kSelfCostShips) and the role, through the one helper that reads both, so
   // flipping the switch enables or disables the whole cost path and nothing else changes. With it off, TickSelfCost returns before any cost work.
   g_selfCostServer = nevr_combat::overcharge::SelfCostEnabledFor(nevr_combat::overcharge::kSelfCostShips, isServer);
@@ -510,7 +559,7 @@ void OnFrame() {
         static_cast<unsigned long long>(queuedDrops));
   }
   if (!g_wanted) return;
-  ProbeLocalUse();
+  NoticeLocalUse();
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
   if (g_wired && messages == nullptr) {
     // The edge was released: nothing more is wired.
@@ -547,6 +596,7 @@ void OnFrame() {
     Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] overcharge wired: the damage path reads the rules, the messages are registered, and the link cone's route is set");
   }
   if (messages != nullptr) messages->Tick();
+  SendLocalUse(messages);
   TickSelfCost(messages);
 }
 
