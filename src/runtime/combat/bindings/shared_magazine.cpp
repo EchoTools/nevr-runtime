@@ -11,6 +11,21 @@
 // The rules and targets headers are included at global scope, as dot_script.cpp includes its headers. ADR 0050 section 10's
 // namespace wrapper is for the source of an imported body, and these headers are not bodies: their inline names sit in
 // nevr_combat::shared_magazine.
+//
+// Debt (ADR 0051 rule 5):
+//   Debt: the ADR 0038 decision 2 measurement of the replaced field accessor (script slot RVA 0x2BD60) is not taken. The slot's
+//     replacement adds one call layer to every accessor call the script makes (20 `call [rip+0x2BD60]` sites; the accessor
+//     paragraph of src/combat/shared_magazine/shared_magazine_targets.h). Two of the 20 are read and both are per event: the
+//     frisbee condition (RunCondition, once per throw) and the executor's condition twin (kExplodedConditionRva, RunFrisbeeDisable,
+//     once per explode). The other 18 callers' paths are not read, so their rate is not known.
+//   Rule departed from: ADR 0038 decision 2 (a function whose call rate is not plainly per event is measured before a form is
+//     chosen) and decision 4's recorded numbers.
+//   Why: the calls per frame need a measurement build and a 60 s match window, which no run recorded in this tree has taken; the
+//     18 other callers' paths are not read, so the rate cannot be argued per event.
+//   Owner: nevr-pm.
+//   What ends it: a 60 s match window recording calls per frame of 0x2BD60 and the wrapper cost, replacing this row in the
+//     commit that measures it. At 1 call per frame or more the slot is hot, and its form is re-decided as ADR 0051 rule 3's
+//     full replacement rather than the row closing; under 1, at decision 3's thresholds, the row closes.
 
 #include <atomic>
 #include <cstddef>
