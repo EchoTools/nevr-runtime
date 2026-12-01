@@ -2,6 +2,7 @@
 // docs/standards and the rulings that have no ADR yet) and writes one JSON report that two runs can be compared by.
 //
 //	standards-audit run -rev <rev> -scope <path>[,<path>...] -agent <name> -model <id> [-rules-rev <rev>] [-repo <dir>]
+//	standards-audit naming [-rev <rev>] [-repo <dir>]
 //	standards-audit diff <older report> <newer report>
 //	standards-audit validate <report>
 //
@@ -17,11 +18,15 @@
 // diff prints one line per finding, NEW, RESOLVED, CHANGED (verdict or liveness) or UNCHANGED, then the counts.
 // validate checks a report against the schema version and its invariants.
 //
+// naming holds every file kind a name lives in to docs/standards/naming.md (naming.go) and prints one line per
+// violation, "<rule> <file>:<line>: <the line>", with a count; exit 1 when there is one, 0 when the tree passes. This is
+// the mode a gate runs; run's report mode answers the ADR questions and never exits 1 for a finding.
+//
 // Each invocation writes "invoked" and "finished" records to $XDG_STATE_HOME/nevr-runtime/standards-audit.jsonl
 // (internal/runlog, ADR 0044 rule 13), and run adds an "audited" record with the report's path and counts.
 //
-// Exit codes: 0 done; 1 validate or diff found a report invalid; 2 a bad flag, an unknown rev or unreadable input;
-// 74 the run log could not be written.
+// Exit codes: 0 done (naming: the tree passes); 1 validate or diff found a report invalid (naming: a violation);
+// 2 a bad flag, an unknown rev or unreadable input; 74 the run log could not be written.
 package main
 
 import (
@@ -66,18 +71,20 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 
 func execute(args []string, getenv func(string) string, log *slog.Logger, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "standards-audit: a subcommand is required: run, diff or validate")
+		fmt.Fprintln(stderr, "standards-audit: a subcommand is required: run, naming, diff or validate")
 		return exitUsage
 	}
 	switch args[0] {
 	case "run":
 		return cmdRun(args[1:], getenv, log, stdout, stderr)
+	case "naming":
+		return cmdNaming(args[1:], stdout, stderr)
 	case "diff":
 		return cmdDiff(args[1:], stdout, stderr)
 	case "validate":
 		return cmdValidate(args[1:], stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "standards-audit: unknown subcommand %q (run, diff or validate)\n", args[0])
+	fmt.Fprintf(stderr, "standards-audit: unknown subcommand %q (run, naming, diff or validate)\n", args[0])
 	return exitUsage
 }
 

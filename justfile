@@ -2923,6 +2923,14 @@ test-scripting: go-tools
 # dependency is excised (no extern/evr-test-harness in the tree).
 # A whole suite, run only by the owner (AGENTS.md, "Builds"): the run is recorded, and an agent's run alerts the owner
 # (build/go-tools/suite-run).
+# The naming rules of docs/standards/naming.md as a check (tools/cmd/standards-audit/naming.go): a runtime config key
+# is nevr_<snake_case> and is not an inherited name, a DLL export is NEVR_<Verb><Noun>, a CMake target is nevr_<name>, a
+# source file is lower_case, and the project name in an identifier is NEVR, Nevr or nevr. One line per violation with its
+# file and line, then the counts. Exit 1 when the tree has one: the gate fails until the rename lands, which is the point
+# of the check (a check that passes on a tree it should fail is worse than none).
+naming-audit: go-tools
+    build/go-tools/standards-audit naming -rev HEAD
+
 verify: go-tools
     #!/usr/bin/env bash
     set -euo pipefail
@@ -2949,6 +2957,7 @@ verify: go-tools
     # fails the whole gate. The suite list below is the gate's full coverage.
     just _vcpkg-quest-host
     bash tools/verify-parallel.sh \
+        naming-audit \
         test-auth-unit \
         test-quest-shared \
         test-quest-hooks \
