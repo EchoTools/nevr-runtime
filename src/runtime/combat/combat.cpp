@@ -46,6 +46,7 @@
 #include "runtime/combat/script_guard.h"
 #include "runtime/combat/bindings/station_cells_entry.h"
 #include "runtime/combat/tac_pick.h"
+#include "runtime/patch/ec_rules.h"
 #include "runtime/combat/unlock_time.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/content/cargo_pin.h"
@@ -328,6 +329,37 @@ bool g_wired = false;
 // same clock as the rules' own.
 std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
 
+// TEMPORARY probe (goes with the marker route, defect 4): the game's OVERCHARGE use counter rising is this client's own use. It sends
+// nothing; it names the count and the index the equipment record gives at +0x130, so one live run confirms the source the typed use will
+// take when the marker route is deleted.
+std::uintptr_t g_probeImageBase = 0;
+std::uint32_t g_probeLastCount = 0;
+bool g_probeSeen = false;
+
+void ProbeLocalUse() {
+  if (g_probeImageBase == 0) return;
+  const auto *page = reinterpret_cast<const std::uint8_t *>(g_probeImageBase + ::nevr_ec::kPageRva);
+  const std::uint32_t count = ::nevr_ec::Load32(page + ::nevr_ec::UseOf(3));
+  if (!g_probeSeen) {
+    g_probeSeen = true;
+    g_probeLastCount = count;
+    return;
+  }
+  if (count == g_probeLastCount) return;
+  g_probeLastCount = count;
+  std::uint32_t index = 0xffffu;
+  const std::uint64_t cs = nevr_combat::tac_pick::LocalEquipSystem();
+  if (cs != 0) {
+    nevr_combat::contain::Contained([&] {
+      index = *reinterpret_cast<const volatile std::uint32_t *>(cs + 0x130) & 0xffffu;
+    });
+  }
+  Log(EchoVR::LogLevel::Info,
+      "[NEVR.COMBAT] overcharge local use seen count=%u damageable=%u equipment=%s (the O counter rose; the index is the equipment "
+      "record's local player, 65535 is none; nothing was sent)",
+      static_cast<unsigned>(count), static_cast<unsigned>(index), cs != 0 ? "set" : "unset");
+}
+
 // The heal route's use sink (heal_server.cpp, MarkerSink::send_use): a client's use of POWER BOOST goes to the server as the OVERCHARGE use
 // message. The route can run on any thread and the host's Send requires the game-loop thread, so the sink only holds the use; SendHeldUse
 // sends it from the frame.
@@ -536,6 +568,7 @@ void DropHeldUse() {
 }  // namespace
 
 bool Start(bool isServer, std::uintptr_t imageBase) {
+  g_probeImageBase = imageBase;
   // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
   // it as the OVERCHARGE message. A client sends its use as that message.
   nevr_combat::binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
@@ -595,6 +628,7 @@ void OnFrame() {
         static_cast<unsigned long long>(queuedDrops));
   }
   if (!g_wanted) return;
+  ProbeLocalUse();
   nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* messages = nevr_combat_edge::Overcharge();
   if (g_wired && messages == nullptr) {
     // The edge was released: nothing more is wired, and a use still held is dropped with its log.
