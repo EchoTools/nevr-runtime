@@ -1,4 +1,4 @@
-// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the item list of src/combat/dot_field/dot_script_rules.h; no commit in the tree records a read of fix_dot_script.py, and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
+// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the item list of src/combat/dot_field/dot_script_rules.h; the read of fix_dot_script.py is recorded at 4cb13264c, "He_is_the_cat's fix_dot_script.py, read as text, made the same three changes as byte patches", and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
 // PC binding of the DOT FIELD script's hooks, built from the decisions of src/combat/dot_field/dot_script_rules.h and the addresses
 // of dot_script_targets.h. Two detours (PlaySound's Execute at 0x3D10, resolve_next_node at 0x10F30), three scene-set detours (0xCFE0,
 // 0xDA00, 0xAC90) and four pins that are checked and never written (the two stores and calls, the setup's next immediate, and the
