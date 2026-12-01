@@ -3,7 +3,7 @@
 // One owner of the EquipInit tac mod pick on PC (ADR 0039): the EquipInit binding's sink and the slot-setter filter
 // (patch/equipment_refire.h SetSlotFilter). Re-expressed from veilnet.cpp's PickTacMod, OnEquipInit, FilterSlot,
 // HookClassicSlots and EquipInitObserved, read, not copied. The decisions are combat/equipment/equip_init_rules.h. The
-// LOADOUTS swap and its bookkeeping stay in veilnet.cpp behind two seams (cat_links.h), which this component calls as inputs
+// LOADOUTS swap and its bookkeeping stay in veilnet.cpp behind two seams (combat_wiring.h), which this component calls as inputs
 // (ADR 0039 decision 2: the owner combines the inputs and applies one value).
 
 #include <cstdint>

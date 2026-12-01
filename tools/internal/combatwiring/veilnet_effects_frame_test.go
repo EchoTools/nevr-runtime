@@ -37,8 +37,8 @@ func TestVeilnetRulesEffectsRunOnTheFrameNotOnTheReceiveHook(t *testing.T) {
 		t.Errorf("veilnet.cpp defines ApplyRulesEffects %d times, want 1", n)
 	}
 
-	hdr := code(t, "src/runtime/combat/cat_links.h")
+	hdr := code(t, "src/runtime/combat/combat_wiring.h")
 	if !strings.Contains(hdr, "void ApplyRulesEffects();") {
-		t.Error("cat_links.h no longer declares ApplyRulesEffects")
+		t.Error("combat_wiring.h no longer declares ApplyRulesEffects")
 	}
 }

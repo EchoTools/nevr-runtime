@@ -18,7 +18,7 @@
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
 #include "runtime/combat/cat_compat.h"
-#include "runtime/combat/cat_links.h"
+#include "runtime/combat/combat_wiring.h"
 #include "runtime/combat/clean_exit.h"
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/bindings/drone_script_surface.h"

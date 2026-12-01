@@ -12,12 +12,12 @@ import (
 // game's broadcaster, through the PC combat edge, not as VeilNet's 'K' datagram. The drone observers, the edge and veilnet.cpp hook the
 // game or link no host test binary, so these pin the wiring from the source: the death hook queues the kill on the edge, the drone's
 // start asks the edge to carry the message with the observers' shut-down as its apply, the edge registers and drains from its frame
-// and sends to the all-peers peer, and nothing of the drone is left in veilnet.cpp or cat_links.h.
+// and sends to the all-peers peer, and nothing of the drone is left in veilnet.cpp or combat_wiring.h.
 
 const (
 	combatEdge   = "src/runtime/combat/combat_edge.cpp"
 	droneHeader  = "src/runtime/combat/drone.h"
-	catLinks     = "src/runtime/combat/cat_links.h"
+	combatWiring     = "src/runtime/combat/combat_wiring.h"
 	echovrHeader = "src/abi/echovr.h"
 )
 
@@ -39,8 +39,8 @@ func TestTheDeathHookQueuesTheKillOnTheEdge(t *testing.T) {
 	if strings.Contains(src, "veilnet") {
 		t.Errorf("%s still names veilnet outside its comments", droneObservers)
 	}
-	if strings.Contains(src, `#include "runtime/combat/cat_links.h"`) {
-		t.Errorf("%s still includes cat_links.h", droneObservers)
+	if strings.Contains(src, `#include "runtime/combat/combat_wiring.h"`) {
+		t.Errorf("%s still includes combat_wiring.h", droneObservers)
 	}
 }
 
@@ -111,10 +111,10 @@ func TestNothingOfTheDroneIsLeftInVeilnetOrCatLinks(t *testing.T) {
 			t.Errorf("%s still has %q", veilnet, gone)
 		}
 	}
-	links := code(t, catLinks)
+	links := code(t, combatWiring)
 	for _, gone := range []string{"DroneKilled", "bool Started();"} {
 		if strings.Contains(links, gone) {
-			t.Errorf("%s still declares %q", catLinks, gone)
+			t.Errorf("%s still declares %q", combatWiring, gone)
 		}
 	}
 	if strings.Contains(strings.ToLower(raw(t, droneHeader)), "veilnet") {

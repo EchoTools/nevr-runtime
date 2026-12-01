@@ -1,7 +1,7 @@
 // tac_pick.cpp: the EquipInit tac mod pick on PC (the owner of the pick, ADR 0039). Re-expressed from veilnet.cpp's
 // PickTacMod, OnEquipInit, FilterSlot, HookClassicSlots and EquipInitObserved, read, not copied; the decisions are
 // combat/equipment/equip_init_rules.h. The LOADOUTS swap and its bookkeeping stay in veilnet.cpp behind two seams
-// (cat_links.h), which this component calls as inputs (ADR 0039 decision 2).
+// (combat_wiring.h), which this component calls as inputs (ADR 0039 decision 2).
 
 #include "runtime/combat/tac_pick.h"
 
@@ -15,7 +15,7 @@
 #include "combat/equipment/equip_init_targets.h"
 #include "combat/legacy_wire/send_gate_rules.h"
 #include "core/logging.h"
-#include "runtime/combat/cat_links.h"
+#include "runtime/combat/combat_wiring.h"
 #include "runtime/combat/fault_contain.h"
 #include "runtime/combat/local_equip.h"
 #include "runtime/patch/ec_rules.h"

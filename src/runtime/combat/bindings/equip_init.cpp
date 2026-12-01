@@ -4,7 +4,7 @@
 // a source from this directory only, so this translation unit includes the observer's source whole.
 #include "combat/equipment/equip_init.cpp"
 
-#include "runtime/combat/cat_links.h"
+#include "runtime/combat/combat_wiring.h"
 #include "runtime/combat/tac_pick.h"
 
 namespace nevr_combat::equip_init_bind {

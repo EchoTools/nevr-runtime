@@ -71,7 +71,7 @@
 // nothing on this side acts on it: the ending of the owner's heal bubble has no code here.
 
 #include "runtime/combat/cat_compat.h"  // nEVR port: first, for winsock2.h before windows.h
-#include "runtime/combat/cat_links.h"   // nEVR port: the other two files, in place of GetProcAddress
+#include "runtime/combat/combat_wiring.h"   // nEVR port: the other two files, in place of GetProcAddress
 #include "runtime/combat/write_gate.h"  // nEVR port
 #include "runtime/combat/equip_cell.h"  // nEVR port (#600): the cell the script guards read
 #include "runtime/combat/rules_state.h"  // nEVR port (#600): the RULES mailbox fields, in one place
@@ -2712,7 +2712,7 @@ void Medigun(uint32_t id) { VeilNet_Medigun(id); }
 
 int MedigunAllowed() { return VeilNet_MedigunAllowed(); }
 
-// The payload's facts for the typed rules path (B4 stage 2, runtime/combat/cat_links.h): the same state the 'G' word packs
+// The payload's facts for the typed rules path (B4 stage 2, runtime/combat/combat_wiring.h): the same state the 'G' word packs
 // (RulesWord: payload map bit 5, driving to the checkpoint bit 6) and the pause rule Handle's PAUSE branch calls
 // (PauseWaitsForCheckpoint at :820; ApplyPause consumes that decision), read here once so the typed path never reads VeilNet's
 // globals itself.

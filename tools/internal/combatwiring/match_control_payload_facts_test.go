@@ -31,9 +31,9 @@ func TestThePayloadFactsComeFromOneSeamForTheTypedRulesPath(t *testing.T) {
 		t.Error("Sources.payload no longer has the shared type")
 	}
 
-	hdr := code(t, "src/runtime/combat/cat_links.h")
+	hdr := code(t, "src/runtime/combat/combat_wiring.h")
 	if !strings.Contains(hdr, "nevr_combat::match_control::PayloadFacts PayloadFactsForRules();") {
-		t.Error("cat_links.h no longer declares PayloadFactsForRules")
+		t.Error("combat_wiring.h no longer declares PayloadFactsForRules")
 	}
 
 	src := code(t, "src/runtime/combat/veilnet.cpp")

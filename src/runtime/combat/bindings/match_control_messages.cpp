@@ -40,7 +40,7 @@ namespace mc = nevr_combat::match_control;
 namespace rules = nevr_combat::rules;
 
 /// The payload's facts, the shared value type (combat/match_control/payload_facts.h). VeilNet's payload state is their
-/// source in the runtime: nevr_combat::veilnet::PayloadFactsForRules (runtime/combat/cat_links.h) returns them, and the
+/// source in the runtime: nevr_combat::veilnet::PayloadFactsForRules (runtime/combat/combat_wiring.h) returns them, and the
 /// cutover hands that function to Sources.payload. Nothing here reads VeilNet's globals.
 using PayloadFacts = mc::PayloadFacts;
 
