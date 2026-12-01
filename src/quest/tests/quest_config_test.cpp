@@ -1662,7 +1662,7 @@ void CombatFrozenFrameExitSIsAnIntegerFromTenTo900() {
   }
 }
 
-// The crash and timing guards' keys (#2178, combat/fxtrail.h, voipdrop.h, custctx.h, droneguard.h, peerclamp.h): each on unless the file says false (the
+// The crash and timing guards' keys (#2178, combat/fxtrail.h, voipdrop.h, cosmetic_guards.h, droneguard.h, peerclamp.h): each on unless the file says false (the
 // droneguard's second stage is off unless it says true), so a launch with no file, an empty section, or a value nobody meant keeps the shipped guards. A boolean is the file's word, whichever it is; anything else keeps on, from the
 // default, with one Warning that names the key and not the value. The keys are on the schema, so the file is not rejected for them.
 void CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides() {
@@ -1673,7 +1673,7 @@ void CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides() {
   };
   const Key keys[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail, true},
                       {"voipdrop", &nevr_quest::CombatConfig::voipdrop, true},
-                      {"custctx", &nevr_quest::CombatConfig::custctx, true},
+                      {"cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards, true},
                       {"droneguard", &nevr_quest::CombatConfig::droneguard, true},
                       {"droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1, false},
                       {"peerclamp", &nevr_quest::CombatConfig::peerclamp, true}};

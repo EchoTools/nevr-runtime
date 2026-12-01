@@ -1,9 +1,9 @@
-// Host test of custctx (src/quest/combat/custctx.cpp, #2178): the three real handlers through their thunks, installed by the real GotHook into the three
+// Host test of cosmetic_guards (src/quest/combat/cosmetic_guards.cpp, #2178): the three real handlers through their thunks, installed by the real GotHook into the three
 // JUMP_SLOTs of a libr15 image built in memory, and called the way the game calls them: through the slots. The game side is a model: fake
 // LoadMeshData / DestroyContext / Grow / Resize functions, a fake draw table laid out as Grow reads it, and a fake render-target layout pool whose
 // pointer sits in the image at the pinned GOT word.
 //
-// The combat plugin's custctx_test assertions (#1591), on this fixture: the live-context table (a destroy of an unknown, finished, loading or destroying
+// The combat plugin's cosmetic_guards_test assertions (#1591), on this fixture: the live-context table (a destroy of an unknown, finished, loading or destroying
 // context is dropped, a reload during a destroy makes it live again, finished contexts leave the table, the 256 limit, the capped drop lines), the layout
 // pool margin (64 free loads, 63 refuses and answers 1, an unreadable pool never refuses, the capped lines), Grow (the room path, the resize with
 // max(capacity, step), a failed resize or a torn-down table made empty with a spare element in no table, the round-robin install-time spares, the capped
@@ -13,7 +13,7 @@
 //
 // Built and run by `just test-quest-combat`.
 
-#include "quest/combat/custctx.h"
+#include "quest/combat/cosmetic_guards.h"
 #include "quest/combat/combat_level.h"
 #include "quest/combat/combat_scope.h"
 #include "quest/combat/combat_tick.h"
@@ -41,7 +41,7 @@
 
 namespace {
 
-namespace cc = nevr_quest::combat::custctx;
+namespace cc = nevr_quest::combat::cosmetic_guards;
 namespace pinned = sentinel::pinned;
 namespace world = combat_test::scope_world;
 namespace scope = nevr_quest::combat::scope;
@@ -199,7 +199,7 @@ void ResetWorld() {
 }
 
 // A fresh world. `scopeLive`: the combat tick is installed on the image and the scope row has registered the refresh (what the shipped table does before this
-// module, when custctx's key is on); false: the scope cannot change.
+// module, when cosmetic_guards's key is on); false: the scope cannot change.
 std::atomic<std::uint64_t> g_reads{0};  // every SafeRead the module makes (safe_read.h's test counter)
 void Begin(bool scopeLive = true) {
   combat_test::StartCapture();
@@ -224,7 +224,7 @@ void End() {
 
 ModuleResult InstallOn(bool on = true, const char* legacyDir = nullptr) {
   const cc::Fns fns = Fns();
-  nevr_quest::combat::legacy::SetDirectoryForTest(legacyDir);  // where the plugin's custctx.off would sit (nullptr: production)
+  nevr_quest::combat::legacy::SetDirectoryForTest(legacyDir);  // where the plugin's cosmetic_guards.off would sit (nullptr: production)
   const ModuleResult r = cc::InstallAt(&Lookup, g_pins, &fns, on);
   nevr_quest::combat::legacy::SetDirectoryForTest(nullptr);
   return r;
@@ -300,12 +300,12 @@ void TheThunksTakeTheSlotsAndTheLineSaysSo() {
   QCHECK(SlotWord(g_pins.slotLoad) == reinterpret_cast<std::uintptr_t>(cc::LoadThunk::EntryAddress()));
   QCHECK(SlotWord(g_pins.slotDestroy) == reinterpret_cast<std::uintptr_t>(cc::DestroyThunk::EntryAddress()));
   QCHECK(SlotWord(g_pins.slotGrow) == reinterpret_cast<std::uintptr_t>(cc::GrowThunk::EntryAddress()));
-  const std::vector<Line> install = Lines("combat_custctx_install");
+  const std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U);
   if (install.size() == 1U) {
     QCHECK(install[0].level == sentinel::LogLevel::kInfo);
     QCHECK(combat_test::Golden(install[0].text) ==
-           "\"event\":\"combat_custctx_install\",\"result\":\"installed\",\"reason\":\"ok\",\"load\":\"ok\",\"destroy\":\"ok\",\"grow\":\"ok\","
+           "\"event\":\"combat_cosmetic_guards_install\",\"result\":\"installed\",\"reason\":\"ok\",\"load\":\"ok\",\"destroy\":\"ok\",\"grow\":\"ok\","
            "\"pool_refusal\":\"combat_map_or_lobby\",\"layout_margin\":64,\"consequence\":\"in a combat map or lobby loads are refused on a nearly full layout pool, a destroy runs only for a live context with no load "
            "in flight, and a draw table that cannot grow is made empty\"}");
   }
@@ -318,13 +318,13 @@ void TheLiveContextTableDecidesWhichDestroysRun() {
   // a destroy of an address no live context holds is dropped
   QCHECK(hDestroy(nullptr, Ctx(1)) == 0);  // a dropped destroy answers 0
   QCHECK(g_destroyCalls == 0 && cc::CurrentStats().destroysDropped == 1);
-  const std::vector<Line> dropped = Lines("combat_custctx_dropped");
+  const std::vector<Line> dropped = Lines("combat_cosmetic_guards_dropped");
   QCHECK(dropped.size() == 1U && Has(dropped[0].text, "\"why\":\"not live: no context holds this address\"") &&
          Has(dropped[0].text, "\"ctx\":\"0x0000000000100100\""));
   if (dropped.size() == 1U) {
     QCHECK(dropped[0].level == sentinel::LogLevel::kInfo);
     QCHECK(combat_test::Golden(dropped[0].text) ==
-           "\"event\":\"combat_custctx_dropped\",\"ctx\":\"0x0000000000100100\",\"why\":\"not live: no context holds this address\",\"dropped\":1,"
+           "\"event\":\"combat_cosmetic_guards_dropped\",\"ctx\":\"0x0000000000100100\",\"why\":\"not live: no context holds this address\",\"dropped\":1,"
            "\"consequence\":\"the game's destroy was not run for this context\"}");
   }
 
@@ -347,7 +347,7 @@ void TheLiveContextTableDecidesWhichDestroysRun() {
   g_loadHook = &NestedDestroyInLoad;
   hLoad(nullptr, Ctx(2), nullptr);
   g_loadHook = nullptr;
-  QCHECK(g_destroyCalls == 2 && CountLines("combat_custctx_dropped", "\"why\":\"its LoadMeshData is running\"") == 1);
+  QCHECK(g_destroyCalls == 2 && CountLines("combat_cosmetic_guards_dropped", "\"why\":\"its LoadMeshData is running\"") == 1);
   hDestroy(nullptr, Ctx(2));
   QCHECK(g_destroyCalls == 3);  // the in-flight count is not stuck
 
@@ -358,7 +358,7 @@ void TheLiveContextTableDecidesWhichDestroysRun() {
   const int before = g_destroyCalls;
   hDestroy(nullptr, Ctx(3));
   g_destroyHook = nullptr;
-  QCHECK(g_destroyCalls == before + 1 && CountLines("combat_custctx_dropped", "\"why\":\"already being destroyed\"") == 1);
+  QCHECK(g_destroyCalls == before + 1 && CountLines("combat_cosmetic_guards_dropped", "\"why\":\"already being destroyed\"") == 1);
 
   // a load of the same address while it is being destroyed makes it live again: the nested destroy runs
   hLoad(nullptr, Ctx(4), nullptr);
@@ -390,7 +390,7 @@ void FinishedContextsLeaveTheTable() {
     hLoad(nullptr, Ctx(i), nullptr);
     hDestroy(nullptr, Ctx(i));
   }
-  QCHECK(g_destroyCalls == 600 && Lines("combat_custctx_full").empty());
+  QCHECK(g_destroyCalls == 600 && Lines("combat_cosmetic_guards_full").empty());
   End();
 }
 
@@ -399,33 +399,33 @@ void FinishedContextsLeaveTheTable() {
 void MoreThan256LiveContextsLoadUntrackedAndTheirDestroyIsDropped() {
   Installed();
   for (int i = 0; i < 256; ++i) hLoad(nullptr, Ctx(i), nullptr);
-  QCHECK(Lines("combat_custctx_full").empty() && g_loadCalls == 256);
+  QCHECK(Lines("combat_cosmetic_guards_full").empty() && g_loadCalls == 256);
   hLoad(nullptr, Ctx(256), nullptr);
   hLoad(nullptr, Ctx(257), nullptr);
   QCHECK(g_loadCalls == 258);  // an untracked load went to the real function
-  const std::vector<Line> full = Lines("combat_custctx_full");
+  const std::vector<Line> full = Lines("combat_cosmetic_guards_full");
   QCHECK(full.size() == 1U && full[0].level == sentinel::LogLevel::kWarn && Has(full[0].text, "\"max\":256"));
   if (full.size() == 1U) {
     QCHECK(Has(full[0].text, "load goes to the game's function but is not tracked") && Has(full[0].text, "its destroy is dropped") && !Has(full[0].text, "gets the game's behaviour"));
   }
   hDestroy(nullptr, Ctx(256));
   QCHECK(g_destroyCalls == 0);  // a destroy of an untracked context is dropped
-  QCHECK(CountLines("combat_custctx_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
   hDestroy(nullptr, Ctx(999));  // an address no load named: a stale second destroy, with its own why
-  QCHECK(CountLines("combat_custctx_dropped", "\"why\":\"not live: no context holds this address\"") == 1);
-  QCHECK(CountLines("combat_custctx_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_dropped", "\"why\":\"not live: no context holds this address\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
   hDestroy(nullptr, Ctx(256));  // the second destroy of the same overflow context is a stale one
-  QCHECK(CountLines("combat_custctx_dropped", "\"why\":\"not live: no context holds this address\"") == 2);
+  QCHECK(CountLines("combat_cosmetic_guards_dropped", "\"why\":\"not live: no context holds this address\"") == 2);
   hDestroy(nullptr, Ctx(0));
   QCHECK(g_destroyCalls == 1);
   hLoad(nullptr, Ctx(256), nullptr);
   hDestroy(nullptr, Ctx(256));
   QCHECK(g_destroyCalls == 2);  // a freed entry was reused, and the context is tracked now
   hDestroy(nullptr, Ctx(256));  // tracked and destroyed, no longer remembered as an overflow: a stale second destroy again
-  QCHECK(CountLines("combat_custctx_dropped", "\"why\":\"not live: no context holds this address\"") == 3 &&
-         CountLines("combat_custctx_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_dropped", "\"why\":\"not live: no context holds this address\"") == 3 &&
+         CountLines("combat_cosmetic_guards_dropped", "\"why\":\"untracked: its load found the table full (256 contexts)\"") == 1);
   cc::NoteEnd();
-  const std::vector<Line> stats = Lines("combat_custctx_stats");
+  const std::vector<Line> stats = Lines("combat_cosmetic_guards_stats");
   QCHECK(stats.size() == 1U && Has(stats[0].text, "\"untracked\":2") && Has(stats[0].text, "\"destroys_dropped\":4"));
   End();
 }
@@ -441,8 +441,8 @@ void AnOverflowContextThatIsLaterTrackedIsNoLongerRemembered() {
   hDestroy(nullptr, Ctx(256));
   QCHECK(g_destroyCalls == before + 1);
   hDestroy(nullptr, Ctx(256));
-  QCHECK(g_destroyCalls == before + 1 && CountLines("combat_custctx_dropped", "\"why\":\"not live: no context holds this address\"") == 1 &&
-         CountLines("combat_custctx_dropped", "untracked") == 0);
+  QCHECK(g_destroyCalls == before + 1 && CountLines("combat_cosmetic_guards_dropped", "\"why\":\"not live: no context holds this address\"") == 1 &&
+         CountLines("combat_cosmetic_guards_dropped", "untracked") == 0);
   End();
 }
 
@@ -450,15 +450,15 @@ void AnOverflowContextThatIsLaterTrackedIsNoLongerRemembered() {
 void TheDropLinesAreCapped() {
   Installed();
   for (int i = 0; i < 49; ++i) hDestroy(nullptr, Ctx(1));
-  QCHECK(CountLines("combat_custctx_dropped") == 16 && CountLines("combat_custctx_drops_total") == 0);
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"dropped\",\"cap\":16") == 1);  // the 17th drop said the lines stopped, once
+  QCHECK(CountLines("combat_cosmetic_guards_dropped") == 16 && CountLines("combat_cosmetic_guards_drops_total") == 0);
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"dropped\",\"cap\":16") == 1);  // the 17th drop said the lines stopped, once
   hDestroy(nullptr, Ctx(1));
-  QCHECK(CountLines("combat_custctx_drops_total", "\"dropped\":50") == 1);
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"dropped\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_drops_total", "\"dropped\":50") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"dropped\"") == 1);
   for (int i = 0; i < 850; ++i) hDestroy(nullptr, Ctx(1));
-  QCHECK(CountLines("combat_custctx_drops_total") == 16);
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"drops_total\",\"cap\":16") == 1);  // and so did the 17th total
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"dropped\"") == 1 && Lines("combat_custctx_log_cap").size() == 2U);
+  QCHECK(CountLines("combat_cosmetic_guards_drops_total") == 16);
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"drops_total\",\"cap\":16") == 1);  // and so did the 17th total
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"dropped\"") == 1 && Lines("combat_cosmetic_guards_log_cap").size() == 2U);
   End();
 }
 
@@ -474,11 +474,11 @@ void ALoadOnANearlyFullLayoutPoolIsRefused() {
   SetPool(63);
   QCHECK(hLoad(nullptr, Ctx(1), nullptr) == 1 && g_loadCalls == 2);  // 63 refuse: answer 1, the real function is not called
   QCHECK(cc::CurrentStats().loadsRefused == 1);
-  const std::vector<Line> refused = Lines("combat_custctx_load_refused");
+  const std::vector<Line> refused = Lines("combat_cosmetic_guards_load_refused");
   QCHECK(refused.size() == 1U && refused[0].level == sentinel::LogLevel::kInfo);
   if (refused.size() == 1U) {
     QCHECK(combat_test::Golden(refused[0].text) ==
-           "\"event\":\"combat_custctx_load_refused\",\"layouts_used\":449,\"layouts_capacity\":512,\"refused\":1,\"consequence\":\"the render "
+           "\"event\":\"combat_cosmetic_guards_load_refused\",\"layouts_used\":449,\"layouts_capacity\":512,\"refused\":1,\"consequence\":\"the render "
            "target layouts are nearly full, so this player's cosmetics are skipped instead of trapping the game\"}");
   }
   hDestroy(nullptr, Ctx(1));
@@ -500,8 +500,8 @@ void ALoadOnANearlyFullLayoutPoolIsRefused() {
   for (unsigned n = baseRefused + 1; n <= baseRefused + 120; ++n) {
     if (n <= 16 || n % 50 == 0) ++want;
   }
-  QCHECK(CountLines("combat_custctx_load_refused") == want);
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"load_refused\",\"cap\":16") == 1 && CountLines("combat_custctx_log_cap", "load_refused_every_50th") == 0);
+  QCHECK(CountLines("combat_cosmetic_guards_load_refused") == want);
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"load_refused\",\"cap\":16") == 1 && CountLines("combat_cosmetic_guards_log_cap", "load_refused_every_50th") == 0);
   End();
 }
 
@@ -532,9 +532,9 @@ void TheRefusalIsScopedToACombatMapOrLobby() {
       g_reads = 0;
       const std::uint32_t scans = nevr_quest::combat::level::ScanCalls();
       const std::uint64_t r = hLoad(nullptr, Ctx(1), nullptr);
-      if ((r == 1) != c.refuses) std::fprintf(stderr, "custctx scope: %s with %llu free\n", c.what, static_cast<unsigned long long>(freeSlots));
+      if ((r == 1) != c.refuses) std::fprintf(stderr, "cosmetic_guards scope: %s with %llu free\n", c.what, static_cast<unsigned long long>(freeSlots));
       QCHECK((r == 1) == c.refuses && (r == 7) == !c.refuses && g_loadCalls == (c.refuses ? 0 : 1));
-      QCHECK(cc::CurrentStats().loadsRefused == (c.refuses ? 1U : 0U) && Lines("combat_custctx_load_refused").size() == (c.refuses ? 1U : 0U));
+      QCHECK(cc::CurrentStats().loadsRefused == (c.refuses ? 1U : 0U) && Lines("combat_cosmetic_guards_load_refused").size() == (c.refuses ? 1U : 0U));
       QCHECK(nevr_quest::combat::level::ScanCalls() == scans);                // the handler never scans the levels
       QCHECK(c.refuses ? g_reads.load() == 3 : g_reads.load() == 0);          // the pool pointer, its capacity and its free count, only in a combat level
       End();
@@ -576,7 +576,7 @@ void TheRefusalIsScopedToACombatMapOrLobby() {
 void WithAScopeThatCannotChangeTheRefusalIsOffAndTheRestInstalls() {
   Begin(/*scopeLive=*/false);
   QCHECK(InstallOn().installed);
-  const std::vector<Line> install = Lines("combat_custctx_install");
+  const std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && Has(install[0].text, "\"pool_refusal\":\"off_scope_not_live\"") && install[0].level == sentinel::LogLevel::kInfo);
   hLoad = reinterpret_cast<LoadF>(*g_image.Slot(g_pins.slotLoad));
   hDestroy = reinterpret_cast<DestroyF>(*g_image.Slot(g_pins.slotDestroy));
@@ -589,7 +589,7 @@ void WithAScopeThatCannotChangeTheRefusalIsOffAndTheRestInstalls() {
   End();
   Begin(/*scopeLive=*/true);  // a live scope: the install line says the refusal is on
   QCHECK(InstallOn().installed);
-  const std::vector<Line> live = Lines("combat_custctx_install");
+  const std::vector<Line> live = Lines("combat_cosmetic_guards_install");
   QCHECK(live.size() == 1U && Has(live[0].text, "\"pool_refusal\":\"combat_map_or_lobby\""));
   End();
 }
@@ -599,9 +599,9 @@ void TheLoadsLineIsWrittenEvery32ndLoad() {
   world::Levels({"mpl_combat_gauss"});
   SetPool(100);
   for (int i = 0; i < 33 * 32; ++i) hLoad(nullptr, Ctx(1), nullptr);
-  QCHECK(CountLines("combat_custctx_loads") == 32);  // every 32nd load, at most 32
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"loads\",\"cap\":32") == 1);  // the 33rd said they stopped, once
-  const std::vector<Line> loads = Lines("combat_custctx_loads");
+  QCHECK(CountLines("combat_cosmetic_guards_loads") == 32);  // every 32nd load, at most 32
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"loads\",\"cap\":32") == 1);  // the 33rd said they stopped, once
+  const std::vector<Line> loads = Lines("combat_cosmetic_guards_loads");
   QCHECK(!loads.empty() && loads[0].level == sentinel::LogLevel::kInfo && Has(loads[0].text, "\"loads\":32,\"pool_read\":1,\"layouts_used\":412,\"layouts_capacity\":512"));
   End();
 }
@@ -622,10 +622,10 @@ void TheLoadsLineLeavesOutThePoolItDidNotRead() {
     SetPool(100);
     g_reads = 0;
     for (int i = 0; i < 32; ++i) hLoad(nullptr, Ctx(1), nullptr);
-    const std::vector<Line> loads = Lines("combat_custctx_loads");
+    const std::vector<Line> loads = Lines("combat_cosmetic_guards_loads");
     QCHECK(loads.size() == 1U && g_reads.load() == 0);
     if (loads.size() == 1U) {
-      if (!Has(loads[0].text, "\"loads\":32,\"pool_read\":0")) std::fprintf(stderr, "custctx loads line: %s\n", c.what);
+      if (!Has(loads[0].text, "\"loads\":32,\"pool_read\":0")) std::fprintf(stderr, "cosmetic_guards loads line: %s\n", c.what);
       QCHECK(Has(loads[0].text, "\"loads\":32,\"pool_read\":0") && !Has(loads[0].text, "layouts_used") && !Has(loads[0].text, "layouts_capacity"));
     }
     End();
@@ -683,12 +683,12 @@ void GrowResizesWhenThereIsNoRoomAndChecksIt() {
          g_growSeen.allocator == kAlloc && g_growSeen.step == 1 && g_growSeen.capacity == 1 && g_growSeen.count == 0);
   QCHECK(r == g_growSeen.data);  // the element is the spare slot
   QCHECK(cc::CurrentStats().growFailures == 1);
-  const std::vector<Line> fail = Lines("combat_custctx_draw_failure");
+  const std::vector<Line> fail = Lines("combat_cosmetic_guards_draw_failure");
   QCHECK(fail.size() == 1U && fail[0].level == sentinel::LogLevel::kWarn && Has(fail[0].text, "\"why\":\"Resize left the data NULL\"") &&
          Has(fail[0].text, "\"entries\":32,") && Has(fail[0].text, "\"in_use\":8,"));
   if (fail.size() == 1U) {
     QCHECK(combat_test::Golden(fail[0].text) ==
-           "\"event\":\"combat_custctx_draw_failure\",\"entries\":32,\"bytes\":" + std::to_string((8 + 32) * kDraw) +
+           "\"event\":\"combat_cosmetic_guards_draw_failure\",\"entries\":32,\"bytes\":" + std::to_string((8 + 32) * kDraw) +
                ",\"in_use\":8,\"why\":\"Resize left the data NULL\",\"failure\":1,\"consequence\":\"no memory for cosmetic draw entries: this "
                "player's cosmetics are skipped\"}");
   }
@@ -701,7 +701,7 @@ void GrowResizesWhenThereIsNoRoomAndChecksIt() {
   g_tbl.allocator = kAlloc;
   g_resizeOk = true;
   r = hGrow(&g_tbl);
-  QCHECK(g_resizeCalls == 0 && r != nullptr && !g_unsafeGrow && CountLines("combat_custctx_draw_failure", "\"why\":\"step and capacity 0\"") == 1);
+  QCHECK(g_resizeCalls == 0 && r != nullptr && !g_unsafeGrow && CountLines("combat_cosmetic_guards_draw_failure", "\"why\":\"step and capacity 0\"") == 1);
 
   // step and capacity 0 on a table that still has a data block: emptied, the block is leaked (never freed by the guard)
   std::uint8_t* leaked = static_cast<std::uint8_t*>(std::calloc(1, kDraw));
@@ -722,8 +722,8 @@ void GrowResizesWhenThereIsNoRoomAndChecksIt() {
   g_tbl.count = 0;
   r = hGrow(&g_tbl);
   QCHECK(r != nullptr && !g_unsafeGrow && g_tbl.capacity == 0 && g_tbl.count == 0 && g_tbl.data == nullptr && g_resizeCalls == 0);
-  QCHECK(CountLines("combat_custctx_draw_failure", "\"why\":\"room left but the data is NULL: a torn-down table\"") == 1);
-  QCHECK(CountLines("combat_custctx_draw_failure", "\"entries\":0,\"bytes\":0,\"in_use\":0,") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_draw_failure", "\"why\":\"room left but the data is NULL: a torn-down table\"") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_draw_failure", "\"entries\":0,\"bytes\":0,\"in_use\":0,") == 1);
 
   // an unreadable table: the real function decides
   g_growUnreadable = 0;
@@ -756,14 +756,14 @@ void WhenTheAllocationFailsTheInstallTimeSparesAreUsed() {
     g_tbl.capacity = 32;
     hGrow(&g_tbl);
   }
-  QCHECK(CountLines("combat_custctx_draw_failure") == 11 && CountLines("combat_custctx_draw_failures_total", "\"failures\":50") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_draw_failure") == 11 && CountLines("combat_cosmetic_guards_draw_failures_total", "\"failures\":50") == 1);
   for (int i = 0; i < 850; ++i) {
     std::memset(&g_tbl, 0, sizeof(g_tbl));
     g_tbl.capacity = 32;
     hGrow(&g_tbl);
   }
-  QCHECK(CountLines("combat_custctx_draw_failures_total") == 16);
-  QCHECK(CountLines("combat_custctx_log_cap", "\"lines\":\"draw_failure\",\"cap\":16") == 1 && CountLines("combat_custctx_log_cap", "\"lines\":\"draw_failures_total\",\"cap\":16") == 1);
+  QCHECK(CountLines("combat_cosmetic_guards_draw_failures_total") == 16);
+  QCHECK(CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"draw_failure\",\"cap\":16") == 1 && CountLines("combat_cosmetic_guards_log_cap", "\"lines\":\"draw_failures_total\",\"cap\":16") == 1);
   cc::SetMemalignForTest(nullptr);
   End();
 }
@@ -815,7 +815,7 @@ void AForeignWordInAnySlotRefusesAllThreeAndNothingStaysSwapped() {
         g_loadCalls = 0;
       }
       QCHECK(cc::CurrentStats().loads == 0 && cc::CurrentStats().loadsRefused == 0);
-      const std::vector<Line> install = Lines("combat_custctx_install");
+      const std::vector<Line> install = Lines("combat_cosmetic_guards_install");
       QCHECK(install.size() == 1U);
       if (install.size() == 1U) {
         QCHECK(install[0].level == sentinel::LogLevel::kError);
@@ -835,13 +835,13 @@ void TheHooksBeforeARefusedOneAreRemovedAndSaidSo() {
   Build(0, 0, 0x4242420);  // Grow refused: LoadMeshData and DestroyContext were in and are removed
   QCHECK(!InstallOn().installed);
   QCHECK(SlotWord(g_pins.slotLoad) == reinterpret_cast<std::uintptr_t>(&FakeLoad) && SlotWord(g_pins.slotDestroy) == reinterpret_cast<std::uintptr_t>(&FakeDestroy));
-  std::vector<Line> install = Lines("combat_custctx_install");
+  std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && Has(install[0].text, "\"which\":\"Grow\"") && Has(install[0].text, "\"rollback\":\"ok\""));
   End();
   Begin();
   Build(0x4242420, 0, 0);  // the first refused: nothing to remove
   QCHECK(!InstallOn().installed);
-  install = Lines("combat_custctx_install");
+  install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && Has(install[0].text, "\"which\":\"LoadMeshData\"") && Has(install[0].text, "\"rollback\":\"none\""));
   End();
   // a slot that is installed afterwards works: nothing was left poisoned or held
@@ -861,7 +861,7 @@ void ASpareThatCannotBeAllocatedInstallsNothing() {
   const ModuleResult r = InstallOn();
   cc::SetMemalignForTest(nullptr);
   QCHECK(!r.installed && std::strcmp(r.status, "spare_alloc_failed") == 0 && SlotsAreTheGames());
-  const std::vector<Line> install = Lines("combat_custctx_install");
+  const std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kError && Has(install[0].text, "\"reason\":\"spare_alloc_failed\""));
   End();
 }
@@ -872,13 +872,13 @@ void ANeverFoundResizeInstallsNothing() {
   const cc::Fns none{};
   const ModuleResult r = cc::InstallAt(&Lookup, g_pins, &none, true);
   QCHECK(!r.installed && std::strcmp(r.status, "export_missing") == 0 && SlotsAreTheGames());
-  std::vector<Line> install = Lines("combat_custctx_install");
+  std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kError && Has(install[0].text, "\"reason\":\"export_missing\""));
   End();
   Begin();
   const ModuleResult p = cc::InstallAt(&Lookup, g_pins, nullptr, true);  // the pins pass, then dlsym finds no libr15
   QCHECK(!p.installed && std::strcmp(p.status, "export_missing") == 0 && SlotsAreTheGames());
-  QCHECK(Lines("combat_custctx_install").size() == 1U);
+  QCHECK(Lines("combat_cosmetic_guards_install").size() == 1U);
   End();
 }
 
@@ -916,13 +916,13 @@ void ResizeIsAcceptedOnlyAtItsPinnedAddress() {
 
 // The plugin's kill file: a Warning that names the key; the module is installed all the same.
 void TheLegacySwitchFileIsOnlyToldAbout() {
-  char tmpl[] = "/tmp/custctx-legacy-XXXXXX";
+  char tmpl[] = "/tmp/cosmetic_guards-legacy-XXXXXX";
   QCHECK(mkdtemp(tmpl) != nullptr);
   const std::string dir = tmpl;
-  const std::string file = dir + "/custctx.off";
+  const std::string file = dir + "/cosmetic_guards.off";
   Begin();
   ModuleResult r = InstallOn(true, dir.c_str());  // no file: nothing said
-  QCHECK(r.installed && Lines("combat_custctx_legacy_switch").empty());
+  QCHECK(r.installed && Lines("combat_cosmetic_guards_legacy_switch").empty());
   End();
   std::FILE* f = std::fopen(file.c_str(), "w");
   QCHECK(f != nullptr);
@@ -930,13 +930,13 @@ void TheLegacySwitchFileIsOnlyToldAbout() {
   Begin();
   r = InstallOn(true, dir.c_str());
   QCHECK(r.installed && !SlotsAreTheGames());  // the file turns nothing off
-  const std::vector<Line> legacy = Lines("combat_custctx_legacy_switch");
+  const std::vector<Line> legacy = Lines("combat_cosmetic_guards_legacy_switch");
   QCHECK(legacy.size() == 1U && legacy[0].level == sentinel::LogLevel::kWarn);
-  if (legacy.size() == 1U) QCHECK(Has(legacy[0].text, "\"key\":\"combat.custctx\"") && Has(legacy[0].text, "\"file\":\"custctx.off\""));
+  if (legacy.size() == 1U) QCHECK(Has(legacy[0].text, "\"key\":\"combat.cosmetic_guards\"") && Has(legacy[0].text, "\"file\":\"cosmetic_guards.off\""));
   End();
   Begin();
   r = InstallOn(false, dir.c_str());  // off by the key, with the file there: still told, still off
-  QCHECK(!r.installed && r.off && Lines("combat_custctx_legacy_switch").size() == 1U);
+  QCHECK(!r.installed && r.off && Lines("combat_cosmetic_guards_legacy_switch").size() == 1U);
   End();
   unlink(file.c_str());
   rmdir(dir.c_str());
@@ -946,11 +946,11 @@ void TheSwitchOffInstallsNothingAndSaysSo() {
   Begin();
   const ModuleResult r = InstallOn(false);
   QCHECK(!r.installed && r.off && std::strcmp(r.status, "off_config") == 0 && SlotsAreTheGames());
-  const std::vector<Line> install = Lines("combat_custctx_install");
+  const std::vector<Line> install = Lines("combat_cosmetic_guards_install");
   QCHECK(install.size() == 1U && install[0].level == sentinel::LogLevel::kInfo);
   if (install.size() == 1U) {
     QCHECK(combat_test::Golden(install[0].text) ==
-           "\"event\":\"combat_custctx_install\",\"result\":\"off\",\"reason\":\"off_config\",\"consequence\":\"combat.custctx is false: the "
+           "\"event\":\"combat_cosmetic_guards_install\",\"result\":\"off\",\"reason\":\"off_config\",\"consequence\":\"combat.cosmetic_guards is false: the "
            "cosmetics renderer runs as the game wrote it\"}");
   }
   End();
@@ -968,7 +968,7 @@ void AMissingOrOtherImageInstallsNothing() {
   QCHECK(std::strcmp(InstallOn().status, "build_id_mismatch") == 0);
   g_image.Build({}, nullptr, /*note=*/false);
   QCHECK(std::strcmp(InstallOn().status, "no_build_id") == 0);
-  const std::vector<Line> lines = Lines("combat_custctx_install");
+  const std::vector<Line> lines = Lines("combat_cosmetic_guards_install");
   QCHECK(lines.size() == 4U);
   for (const Line& l : lines) QCHECK(l.level == sentinel::LogLevel::kError && Has(l.text, "\"result\":\"refused\""));
   End();
@@ -978,7 +978,7 @@ void AMissingOrOtherImageInstallsNothing() {
 void EveryPinnedWordGatesTheInstall() {
   Begin();
   combat_test::EveryPinIsRefused(
-      "combat_custctx_install", kAllWords, g_image,
+      "combat_cosmetic_guards_install", kAllWords, g_image,
       [] {
         combat_test::StartCapture();
         cc::ResetForTest();
@@ -996,7 +996,7 @@ void ASecondInstallDoesNothing() {
   Installed();
   const ModuleResult again = InstallOn();
   QCHECK(!again.installed && std::strcmp(again.status, "already_installed") == 0);
-  const std::vector<Line> lines = Lines("combat_custctx_install");
+  const std::vector<Line> lines = Lines("combat_cosmetic_guards_install");
   QCHECK(lines.size() == 2U && lines[1].level == sentinel::LogLevel::kError && Has(lines[1].text, "\"reason\":\"already_installed\""));
   QCHECK(SlotWord(g_pins.slotLoad) == reinterpret_cast<std::uintptr_t>(cc::LoadThunk::EntryAddress()));
   End();
@@ -1007,20 +1007,20 @@ void TheStatsAreWrittenEveryKStatsEveryLoadsAndAtTheEnd() {
   Installed();
   g_loadRet = 0;
   for (unsigned i = 0; i < cc::kStatsEvery - 1; ++i) hLoad(nullptr, Ctx(1), nullptr);
-  QCHECK(Lines("combat_custctx_stats").empty());
+  QCHECK(Lines("combat_cosmetic_guards_stats").empty());
   hLoad(nullptr, Ctx(1), nullptr);
-  std::vector<Line> stats = Lines("combat_custctx_stats");
+  std::vector<Line> stats = Lines("combat_cosmetic_guards_stats");
   QCHECK(stats.size() == 1U && stats[0].level == sentinel::LogLevel::kDebug && Has(stats[0].text, "\"final\":0") &&
          Has(stats[0].text, "\"loads\":1024,\"loads_refused\":0,\"destroys_dropped\":0,\"grow_failures\":0"));
   hDestroy(nullptr, Ctx(77));  // one drop
   cc::NoteEnd();
-  stats = Lines("combat_custctx_stats");
+  stats = Lines("combat_cosmetic_guards_stats");
   QCHECK(stats.size() == 2U && stats[1].level == sentinel::LogLevel::kInfo && Has(stats[1].text, "\"final\":1") &&
          Has(stats[1].text, "\"loads\":1024,\"loads_refused\":0,\"destroys_dropped\":1,\"grow_failures\":0"));
   End();
   Begin();  // not installed: no final line
   cc::NoteEnd();
-  QCHECK(Lines("combat_custctx_stats").empty());
+  QCHECK(Lines("combat_cosmetic_guards_stats").empty());
   End();
 }
 
@@ -1056,9 +1056,9 @@ int main() {
   TheStatsAreWrittenEveryKStatsEveryLoadsAndAtTheEnd();
   std::free(g_tbl.data);
   if (quest_test::Failures() != 0) {
-    std::fprintf(stderr, "custctx_test: %d check(s) failed\n", quest_test::Failures());
+    std::fprintf(stderr, "cosmetic_guards_test: %d check(s) failed\n", quest_test::Failures());
     return 1;
   }
-  std::puts("custctx_test: all checks passed");
+  std::puts("cosmetic_guards_test: all checks passed");
   return 0;
 }

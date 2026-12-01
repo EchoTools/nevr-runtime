@@ -26,7 +26,7 @@
 #include "quest/combat/combat_active.h"
 #include "quest/combat/aibots.h"
 #include "quest/combat/combat_tick.h"
-#include "quest/combat/custctx.h"
+#include "quest/combat/cosmetic_guards.h"
 #include "quest/combat/decals.h"
 #include "quest/combat/droneguard.h"
 #include "quest/combat/dronekill.h"
@@ -534,7 +534,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
            std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impact_sound=module_not_loaded tablestep=module_not_loaded "
                "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
-               "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
+               "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded cosmetic_guards=module_not_loaded "
                "peerclamp=scope_not_live particle_renderer=installed particle_event=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
     // one record per module with a step, early first: 4 early (heaps, memsys, the texel-buffer guard, season) and 33 normal
     const std::vector<Line> records = Lines("combat_install_module");
@@ -586,7 +586,7 @@ void AShippedRowSwitchedOffByTheConfigIsCountedAsOff() {
     QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=off memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"" && Has(lines[0].text, "\"off\":1"));
     QCHECK(Has(lines[0].text, "1 of 4 combat modules installed in this phase; 1 off by its config key or with nothing to act on; the others keep"));
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick
-    QCHECK(Has(ResultsOf(lines[1]), "send_guard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded peerclamp=scope_not_live particle_renderer=installed particle_event=installed"));
+    QCHECK(Has(ResultsOf(lines[1]), "send_guard=off_config fxtrail=scope_not_live voipdrop=module_not_loaded cosmetic_guards=module_not_loaded peerclamp=scope_not_live particle_renderer=installed particle_event=installed"));
     QCHECK(Has(lines[1].text, "\"off\":4"));
     QCHECK(Has(lines[1].text, "3 of 33 combat modules installed in this phase; 4 off by their config key or with nothing to act on; the others keep"));
   }
@@ -739,7 +739,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   // the texel-buffer guard's (#1650) first, its row being early, then the season package's (C1), the next early row
   const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impact_sound",     "impact_sound_write",
                                "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "send_guard",
-                               "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
+                               "fxtrail",       "voipdrop",      "cosmetic_guards",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
   constexpr std::size_t kSwitches = sizeof(order) / sizeof(order[0]);
   constexpr std::size_t kPerCall = kSwitches;
@@ -862,7 +862,7 @@ void TheHudmeterAndShieldgammaRowsReadTheirKeysFromTheResolvedSection() {
   off.shieldgammaTubeMirror = {false, nevr_quest::Source::kFile};  // the gamma is off too: both false
   off.fxtrail = {false, nevr_quest::Source::kFile};                // the crash guards that read the scope (#2178) are readers too
   off.peerclamp = {false, nevr_quest::Source::kFile};
-  off.custctx = {false, nevr_quest::Source::kFile};
+  off.cosmetic_guards = {false, nevr_quest::Source::kFile};
   off.frozenFrameExit = {false, nevr_quest::Source::kFile};  // the frozen-frame exit (#2377) reads the scope too
   off.gunconnect = {false, nevr_quest::Source::kFile};       // gun connect reads the scope too (#2382)
   off.sensorwd = {false, nevr_quest::Source::kFile};         // the scanner-sphere watchdog reads the scope too (#2382)
@@ -1417,11 +1417,11 @@ void TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep() {
     }
     return count;
   };
-  const char* const names[] = {"fxtrail", "voipdrop", "custctx", "droneguard_stage1", "peerclamp"};
+  const char* const names[] = {"fxtrail", "voipdrop", "cosmetic_guards", "droneguard_stage1", "peerclamp"};
   const std::size_t first = at("fxtrail");
   QCHECK(first < count && at("send_guard") + 1 == first && first + 5 == at("particle_renderer") && at("scope") < first);
   for (std::size_t i = 0; i < 5 && first + i < count; ++i) QCHECK(std::strcmp(table[first + i].name, names[i]) == 0);
-  for (const char* name : {"fxtrail", "voipdrop", "custctx", "peerclamp"}) {
+  for (const char* name : {"fxtrail", "voipdrop", "cosmetic_guards", "peerclamp"}) {
     const combat::Module& m = table[at(name)];
     QCHECK(m.early == nullptr && m.normal != nullptr && m.end != nullptr && m.switchKey != nullptr && m.switchMember != nullptr);
   }
@@ -1438,7 +1438,7 @@ void EachGuardRowReadsItsOwnSwitch() {
     nevr_quest::CombatSwitch nevr_quest::CombatConfig::*member;
   };
   const Case cases[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail},     {"voipdrop", &nevr_quest::CombatConfig::voipdrop},
-                        {"custctx", &nevr_quest::CombatConfig::custctx},
+                        {"cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards},
                         {"peerclamp", &nevr_quest::CombatConfig::peerclamp}};
   Process(bv::Variant::kCombat);
   const combat::Outcome base = combat::InstallNormal();
@@ -1468,7 +1468,7 @@ void EachGuardRowReadsItsOwnSwitch() {
   }
 }
 
-// The guards that read the combat level answer (fxtrail, peerclamp, custctx's pool refusal) are readers of the scope's row: each alone keeps it on; voipdrop and
+// The guards that read the combat level answer (fxtrail, peerclamp, cosmetic_guards's pool refusal) are readers of the scope's row: each alone keeps it on; voipdrop and
 // droneguard act in every level and ask nothing of it, so with every reader off the row is off and arena pays no look for nothing.
 void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
   struct Only {
@@ -1477,7 +1477,7 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
     bool reader;
   };
   const Only cases[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail, true},     {"peerclamp", &nevr_quest::CombatConfig::peerclamp, true},
-                        {"custctx", &nevr_quest::CombatConfig::custctx, true},     {"voipdrop", &nevr_quest::CombatConfig::voipdrop, false},
+                        {"cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards, true},     {"voipdrop", &nevr_quest::CombatConfig::voipdrop, false},
                         {"frozen_frame_exit", &nevr_quest::CombatConfig::frozenFrameExit, true},
                         {"sound_symbol_guard", &nevr_quest::CombatConfig::soundSymbolGuard, true},  // the sound-symbol guard (#1737) reads the scope too
                         {"gunconnect", &nevr_quest::CombatConfig::gunconnect, true},  // gun connect (#2382) reads the scope too
@@ -1493,7 +1493,7 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
     cfg.shieldgammaTubeMirror = {false, nevr_quest::Source::kFile};  // the gamma is off by default: no other reader of the scope is on
     cfg.fxtrail = {false, nevr_quest::Source::kFile};
     cfg.peerclamp = {false, nevr_quest::Source::kFile};
-    cfg.custctx = {false, nevr_quest::Source::kFile};
+    cfg.cosmetic_guards = {false, nevr_quest::Source::kFile};
     cfg.voipdrop = {false, nevr_quest::Source::kFile};
     cfg.frozenFrameExit = {false, nevr_quest::Source::kFile};
     cfg.gunconnect = {false, nevr_quest::Source::kFile};
@@ -1574,7 +1574,7 @@ void TheEndOfTheProcessWritesNoStatsForAGuardThatIsNotInstalled() {
   combat::InstallNormal();
   g_lines.clear();
   combat::NoteProcessEnd();
-  for (const char* event : {"combat_fxtrail_stats", "combat_voipdrop_stats", "combat_custctx_stats", "combat_droneguard_stats", "combat_peerclamp_stats", "combat_dronekill_stats",
+  for (const char* event : {"combat_fxtrail_stats", "combat_voipdrop_stats", "combat_cosmetic_guards_stats", "combat_droneguard_stats", "combat_peerclamp_stats", "combat_dronekill_stats",
                             "combat_levelname_stats", "combat_boosterpool_stats"}) {
     QCHECK(Lines(event).empty());
   }
@@ -1588,7 +1588,7 @@ void TheGuardKeysAreLoggedAsOneSwitchRecordEachWithTheirSources() {
   nevr_quest::CombatConfig cfg;
   cfg.fxtrail = {false, nevr_quest::Source::kFile};
   cfg.voipdrop = {true, nevr_quest::Source::kFile};  // each key a different value or source than its neighbours, so a row naming a neighbour's member is seen
-  cfg.custctx = {false, nevr_quest::Source::kAbsent};
+  cfg.cosmetic_guards = {false, nevr_quest::Source::kAbsent};
   cfg.droneguardStage1 = {true, nevr_quest::Source::kFile};
   cfg.peerclamp = {false, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
@@ -1600,10 +1600,10 @@ void TheGuardKeysAreLoggedAsOneSwitchRecordEachWithTheirSources() {
     const char* source;
   };
   const Want first[] = {{"fxtrail", "combat.fxtrail", 0, "config"},         {"voipdrop", "combat.voipdrop", 1, "config"},
-                        {"custctx", "combat.custctx", 0, "default"},
+                        {"cosmetic_guards", "combat.cosmetic_guards", 0, "default"},
                         {"droneguard_stage1", "combat.droneguard_stage1", 1, "config"}, {"peerclamp", "combat.peerclamp", 0, "config"}};
   const Want second[] = {{"fxtrail", "combat.fxtrail", 1, "default"},         {"voipdrop", "combat.voipdrop", 1, "default"},
-                         {"custctx", "combat.custctx", 1, "default"},
+                         {"cosmetic_guards", "combat.cosmetic_guards", 1, "default"},
                          {"droneguard_stage1", "combat.droneguard_stage1", 0, "default"}, {"peerclamp", "combat.peerclamp", 1, "default"}};
   const auto recordFor = [](const std::vector<Line>& lines, std::size_t pass, const char* key) -> const Line* {
     std::size_t seen = 0;

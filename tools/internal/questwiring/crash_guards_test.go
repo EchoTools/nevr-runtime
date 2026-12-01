@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// #2178: the crash and timing guards (fxtrail, voipdrop, custctx, peerclamp) are the runtime's, and nothing else installs on
-// their slots. The host tests (fxtrail_test, voipdrop_test, custctx_test, peerclamp_test) drive the
+// #2178: the crash and timing guards (fxtrail, voipdrop, cosmetic_guards, peerclamp) are the runtime's, and nothing else installs on
+// their slots. The host tests (fxtrail_test, voipdrop_test, cosmetic_guards_test, peerclamp_test) drive the
 // behaviour; these pin what they cannot see: the registration table's order, which guards read the combat level answer
 // and which act in every level, the files each guard ships, its key in the config reader, schema, line and example, and its
 // hook budget row. The slot addresses are not checked here. droneguard is not one of them: the table does not install it
@@ -24,8 +24,8 @@ var guards = []guard{
 		`Module{"fxtrail", nullptr, &FxtrailNormal, "combat.fxtrail", &nevr_quest::CombatConfig::fxtrail, &fxtrail::NoteEnd}`},
 	{"voipdrop", "", 1,
 		`Module{"voipdrop", nullptr, &VoipdropNormal, "combat.voipdrop", &nevr_quest::CombatConfig::voipdrop, &voipdrop::NoteEnd}`},
-	{"custctx", "scope::SeenCombatOrLobby()", 3,
-		`Module{"custctx", nullptr, &CustctxNormal, "combat.custctx", &nevr_quest::CombatConfig::custctx, &custctx::NoteEnd}`},
+	{"cosmetic_guards", "scope::SeenCombatOrLobby()", 3,
+		`Module{"cosmetic_guards", nullptr, &CosmeticGuardsNormal, "combat.cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards, &cosmetic_guards::NoteEnd}`},
 	{"peerclamp", "scope::SeenCombatOrLobby()", 1,
 		`Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd}`},
 }
@@ -39,14 +39,14 @@ func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuar
 		prev = g.row
 	}
 	// droneguard_stage1 is a switch-only row (no step, no module behind it: droneguard is not installed), so its key is one generated
-	// combat_config_switch record; it keeps its place between custctx and peerclamp
+	// combat_config_switch record; it keeps its place between cosmetic_guards and peerclamp
 	stage1 := `Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1}`
 	before(t, table, guards[2].row, stage1)
 	before(t, table, stage1, guards[3].row)
 	before(t, table, guards[3].row, `Module{"particle_renderer", nullptr, &ParticleRendererNormal}`)
 	// the scope's refresh is on while one of the readers of its answer is on, and these three are readers
 	scopeRow := body(t, table, "ModuleResult ScopeNormal()")
-	for _, want := range []string{"g_config.fxtrail.on", "g_config.peerclamp.on", "g_config.custctx.on"} {
+	for _, want := range []string{"g_config.fxtrail.on", "g_config.peerclamp.on", "g_config.cosmetic_guards.on"} {
 		if !strings.Contains(scopeRow, want) {
 			t.Errorf("ScopeNormal() does not list %s as a reader of the combat level answer", want)
 		}
@@ -58,7 +58,7 @@ func TestTheGuardsAreNormalPhaseRowsInThePluginsOrderAfterTheScopeRowAndSendGuar
 	}
 	// each row reads its own switch from the configuration the constructor's step handed over
 	for _, want := range []string{
-		"fxtrail::Install(g_config.fxtrail.on)", "voipdrop::Install(g_config.voipdrop.on)", "custctx::Install(g_config.custctx.on)",
+		"fxtrail::Install(g_config.fxtrail.on)", "voipdrop::Install(g_config.voipdrop.on)", "cosmetic_guards::Install(g_config.cosmetic_guards.on)",
 		"peerclamp::Install(g_config.peerclamp.on)",
 	} {
 		if !strings.Contains(table, want) {
@@ -124,7 +124,7 @@ func TestOnlyFxtrailAndPeerclampAreScopedByLevelAndTheOthersActInEveryLevelOnPur
 func TestEachGuardHasItsKeyReadKnownLoggedAndDocumented(t *testing.T) {
 	reader, schema := read(t, "src/quest/sentinel/quest_config.cpp"), read(t, "src/core/nevr_config.cpp")
 	line, example := read(t, "src/quest/combat/combat_install.cpp"), read(t, "docs/reference/example-config.yaml")
-	for _, key := range []string{"fxtrail", "voipdrop", "custctx", "peerclamp"} {
+	for _, key := range []string{"fxtrail", "voipdrop", "cosmetic_guards", "peerclamp"} {
 		for what, text := range map[string]string{"reader": reader, "schema": schema, "line": line} {
 			if !strings.Contains(text, `"`+key+`"`) && !strings.Contains(text, `"combat.`+key+`"`) {
 				t.Errorf("%s does not name %s", what, key)
@@ -153,10 +153,10 @@ func TestEachGuardHasItsHookBudgetRowAndNoSwitchFileIsRead(t *testing.T) {
 	}
 }
 
-// custctx's destroy and Grow guards stop crashes and act in every level; only its pool refusal (a changed result of LoadMeshData) is scoped, and it is
+// cosmetic_guards's destroy and Grow guards stop crashes and act in every level; only its pool refusal (a changed result of LoadMeshData) is scoped, and it is
 // tested before any pool word is read.
-func TestCustctxScopesTheRefusalAndNotTheDestroyAndGrowGuards(t *testing.T) {
-	code := stripComments(read(t, "src/quest/combat/custctx.cpp"))
+func TestCosmeticGuardsScopesTheRefusalAndNotTheDestroyAndGrowGuards(t *testing.T) {
+	code := stripComments(read(t, "src/quest/combat/cosmetic_guards.cpp"))
 	for _, sig := range []string{"std::uint64_t DestroyHandler(", "GrowHandler("} {
 		if b := body(t, code, sig); strings.Contains(b, "scope::") {
 			t.Errorf("%s asks the combat level answer: that guard acts in every level", sig)
@@ -170,6 +170,6 @@ func TestCustctxScopesTheRefusalAndNotTheDestroyAndGrowGuards(t *testing.T) {
 	// the install does not depend on the scope: the destroy and Grow guards install when the answer cannot change
 	install := body(t, code, "ModuleResult InstallAt(")
 	if strings.Contains(install, `"scope_not_live"`) {
-		t.Error("custctx refuses the install when the scope is not live: its destroy and Grow guards need no level")
+		t.Error("cosmetic_guards refuses the install when the scope is not live: its destroy and Grow guards need no level")
 	}
 }

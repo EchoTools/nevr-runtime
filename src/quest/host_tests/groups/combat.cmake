@@ -44,7 +44,7 @@ set(_cffe src/quest/combat/frozen_frame_exit.cpp src/quest/sentinel/quit_hook.cp
 set(_clevelname src/quest/combat/levelname.cpp src/quest/combat/boosterpool.cpp)
 # The script redirect's row (#2189): the combat module and the host registry it registers with; every program that links combat_install.cpp takes both.
 set(_credirect src/quest/combat/script_redirect.cpp src/quest/plugin/script_redirect.cpp)
-set(_cguards src/quest/combat/fxtrail.cpp src/quest/combat/voipdrop.cpp src/quest/combat/custctx.cpp src/quest/combat/droneguard.cpp
+set(_cguards src/quest/combat/fxtrail.cpp src/quest/combat/voipdrop.cpp src/quest/combat/cosmetic_guards.cpp src/quest/combat/droneguard.cpp
              src/quest/combat/peerclamp.cpp ${_cffe}
              src/quest/combat/texel_buffer_guard.cpp src/quest/sentinel/vk_ext_window.cpp src/quest/combat/texture_quest2.cpp)
 
@@ -187,7 +187,7 @@ nevr_ht_test(combat_gates_test GROUP combat NOEXC
   SRC src/quest/tests/combat_gates_test.cpp)
 # The crash and timing guards (#2178): each module's real handler through the real thunk, installed by the real GotHook into the slot of a libr15 image
 # built in memory, against a model of the game's objects and a stand-in for the game's function. The three that act by level (fxtrail, peerclamp and
-# custctx's pool refusal) read the real combat level answer, refreshed through the tick against a model of the game's gamespace tables; each shows an
+# cosmetic_guards's pool refusal) read the real combat level answer, refreshed through the tick against a model of the game's gamespace tables; each shows an
 # arena level and the combat lobby reading nothing and scanning no level (by count), a stale answer not believed, and a scope that cannot change refusing the
 # install. voipdrop and droneguard act in every level (crash-only guards of code arena shares) and ask nothing of the scope.
 set(_cscope_srcs src/quest/combat/combat_scope.cpp src/quest/combat/combat_level.cpp src/quest/combat/combat_tick.cpp)
@@ -195,8 +195,8 @@ nevr_ht_test(fxtrail_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/fxtrail_test.cpp src/quest/combat/fxtrail.cpp ${_cscope_srcs})
 nevr_ht_test(voipdrop_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/voipdrop_test.cpp src/quest/combat/voipdrop.cpp)
-nevr_ht_test(custctx_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
-  SRC src/quest/tests/custctx_test.cpp src/quest/combat/custctx.cpp ${_cscope_srcs})
+nevr_ht_test(cosmetic_guards_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
+  SRC src/quest/tests/cosmetic_guards_test.cpp src/quest/combat/cosmetic_guards.cpp ${_cscope_srcs})
 nevr_ht_test(droneguard_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/droneguard_test.cpp src/quest/combat/droneguard.cpp)
 nevr_ht_test(peerclamp_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}

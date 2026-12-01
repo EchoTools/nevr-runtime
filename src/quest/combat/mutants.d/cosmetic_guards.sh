@@ -1,9 +1,9 @@
-# custctx: each rule of src/quest/combat/custctx.cpp and custctx_targets.h removed or bent once; src/quest/tests/custctx_test.cpp must fail on every
+# cosmetic_guards: each rule of src/quest/combat/cosmetic_guards.cpp and cosmetic_guards_targets.h removed or bent once; src/quest/tests/cosmetic_guards_test.cpp must fail on every
 # one (the shared files it changed are each run against the test that covers them). Sourced by ../mutants.sh, which defines
 # `runm <name> <file> <sed> [<build dir> <test target>]`.
-F=src/quest/combat/custctx.cpp
-T=src/quest/combat/custctx_targets.h
-H=src/quest/combat/custctx.h
+F=src/quest/combat/cosmetic_guards.cpp
+T=src/quest/combat/cosmetic_guards_targets.h
+H=src/quest/combat/cosmetic_guards.h
 # R31 LoadMeshData tracking
 runm cc_load_not_live      $F "s/    e->live = 1;/    e->live = 0;/"
 runm cc_no_inflight_inc    $F "s/    ++e->inflight;/    e->inflight += 0;/"
@@ -13,7 +13,7 @@ runm cc_kmax_low           $F "s/kMax = 256/kMax = 255/"
 runm cc_kmax_high          $F "s/kMax = 256/kMax = 257/"
 runm cc_full_every_time    $F "s/  if (!g_fullLogged.exchange(true, std::memory_order_relaxed)) {/  if (true) {/"
 runm cc_untracked_silent   $F "s/^    Full();\$/    if (g_untracked.load() == 0xffffffffU) Full();/"
-runm cc_full_quiet         $F "s/sentinel::LogLevel::kWarn, \"combat_custctx_full\"/sentinel::LogLevel::kInfo, \"combat_custctx_full\"/"
+runm cc_full_quiet         $F "s/sentinel::LogLevel::kWarn, \"combat_cosmetic_guards_full\"/sentinel::LogLevel::kInfo, \"combat_cosmetic_guards_full\"/"
 runm cc_load_original_args $F "s/    result = original(self, ctx, model);/    result = original(self, model, ctx);/"
 runm cc_load_result        $F "s/    result = original(self, ctx, model);/    original(self, ctx, model);/"
 # R32 DestroyContext
@@ -32,7 +32,7 @@ runm cc_drop_lines         $F "s/kDropLines = 16/kDropLines = 17/"
 runm cc_total_every        $F "s/kTotalEvery = 50/kTotalEvery = 49/"
 runm cc_total_lines        $F "s/kTotalLines = 16/kTotalLines = 17/"
 runm cc_drop_not_counted   $F "s/const unsigned n = g_drops.fetch_add(1, std::memory_order_relaxed) + 1;/const unsigned n = g_drops.fetch_add(0, std::memory_order_relaxed) + 1;/"
-runm cc_drop_level         $F "s/sentinel::LogLevel::kInfo, \"combat_custctx_dropped\"/sentinel::LogLevel::kDebug, \"combat_custctx_dropped\"/"
+runm cc_drop_level         $F "s/sentinel::LogLevel::kInfo, \"combat_cosmetic_guards_dropped\"/sentinel::LogLevel::kDebug, \"combat_cosmetic_guards_dropped\"/"
 runm cc_drop_ctx           $F "s/sentinel::HexString(c, reinterpret_cast<std::uintptr_t>(ctx))/sentinel::HexString(c, reinterpret_cast<std::uintptr_t>(ctx) * 0)/"
 runm cc_drop_why           $F "s/                         {\"why\", why},/                         {\"why\", why != nullptr ? \"x\" : \"x\"},/"
 # R31 v4 layout pool
@@ -51,7 +51,7 @@ runm cc_rt_refuse_log      $F "s/(n % kTotalEvery == 0 \&\& LineBudget(\&g_refus
 runm cc_rt_refuse_every    $F "s/(n % kTotalEvery == 0 \&\& LineBudget(\&g_refusedTotals/(true \&\& LineBudget(\&g_refusedTotals/"
 runm cc_rt_not_counted     $F "s/g_refused.fetch_add(1, std::memory_order_relaxed) + 1;/g_refused.fetch_add(0, std::memory_order_relaxed) + 1;/"
 runm cc_loads_not_counted  $F "s/const unsigned loads = g_loads.fetch_add(1, std::memory_order_relaxed) + 1;/const unsigned loads = g_loads.fetch_add(0, std::memory_order_relaxed) + 1;/"
-runm cc_loads_level        $F "s/sentinel::LogLevel::kInfo, \"combat_custctx_loads\"/sentinel::LogLevel::kDebug, \"combat_custctx_loads\"/"
+runm cc_loads_level        $F "s/sentinel::LogLevel::kInfo, \"combat_cosmetic_guards_loads\"/sentinel::LogLevel::kDebug, \"combat_cosmetic_guards_loads\"/"
 # R33 Grow
 runm cc_grow_cond          $F "s/  if (was.count >= was.capacity) {/  if (was.count > was.capacity) {/"
 runm cc_grow_add           $F "s/was.step < was.capacity ? was.capacity : was.step;/was.step;/"
@@ -81,7 +81,7 @@ runm cc_spare_no_fallback  $F "s/  if (slot == nullptr) slot = g_spares\[/  if (
 runm cc_spare_align        $F "s/Memalign(\&slot, 64, kDrawSize)/Memalign(\&slot, 64, kDrawSize + 1)/"
 runm cc_fail_not_counted   $F "s/g_fails.fetch_add(1, std::memory_order_relaxed) + 1;/g_fails.fetch_add(0, std::memory_order_relaxed) + 1;/"
 runm cc_fail_total_every   $F "s/  } else if (n % kTotalEvery == 0 \&\&\$/  } else if (n % 51 == 0 \&\&/"
-runm cc_fail_quiet         $F "s/sentinel::LogLevel::kWarn, \"combat_custctx_draw_failure\"/sentinel::LogLevel::kDebug, \"combat_custctx_draw_failure\"/"
+runm cc_fail_quiet         $F "s/sentinel::LogLevel::kWarn, \"combat_cosmetic_guards_draw_failure\"/sentinel::LogLevel::kDebug, \"combat_cosmetic_guards_draw_failure\"/"
 runm cc_fail_in_use        $F "s/{\"in_use\", was.count}/{\"in_use\", was.capacity}/"
 # install: all or none
 runm cc_no_remove_load     $F "s/    const sentinel::GotStatus back = RemoveOne<LoadThunk>(g_loadHook);/    const sentinel::GotStatus back = sentinel::GotStatus::kOk;/"
@@ -125,28 +125,28 @@ runm cc_no_build_id_ok     $F "s/  if (!sentinel::ReadBuildId(image, id, sizeof(
 # the switch and the legacy file
 runm cc_off_ignored        $F "s/  if (!on) {/  if (!on \&\& false) {/"
 runm cc_off_not_off        $F "s/    return {false, \"off_config\", true};/    return {false, \"off_config\", false};/"
-runm cc_legacy_not_told    $F "s/  if (legacy::Present(\"custctx.off\")) {/  if (false \&\& legacy::Present(\"custctx.off\")) {/"
-runm cc_legacy_wrong_file  $F "s/legacy::Present(\"custctx.off\")/legacy::Present(\"custctx.on\")/"
-runm cc_legacy_turns_off   $F "s/  if (!on) {/  if (!on || legacy::Present(\"custctx.off\")) {/"
-runm cc_legacy_quiet       $F "s/sentinel::LogLevel::kWarn, \"combat_custctx_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_custctx_legacy_switch\"/"
-runm cc_legacy_no_key      $F "s/{\"key\", \"combat.custctx\"}, //"
+runm cc_legacy_not_told    $F "s/  if (legacy::Present(\"cosmetic_guards.off\")) {/  if (false \&\& legacy::Present(\"cosmetic_guards.off\")) {/"
+runm cc_legacy_wrong_file  $F "s/legacy::Present(\"cosmetic_guards.off\")/legacy::Present(\"cosmetic_guards.on\")/"
+runm cc_legacy_turns_off   $F "s/  if (!on) {/  if (!on || legacy::Present(\"cosmetic_guards.off\")) {/"
+runm cc_legacy_quiet       $F "s/sentinel::LogLevel::kWarn, \"combat_cosmetic_guards_legacy_switch\"/sentinel::LogLevel::kInfo, \"combat_cosmetic_guards_legacy_switch\"/"
+runm cc_legacy_no_key      $F "s/{\"key\", \"combat.cosmetic_guards\"}, //"
 # the stats
 runm cc_stats_never        $F "s/  if ((loads \& (kStatsEvery - 1)) == 0) LogStats(false);/  (void)loads;/"
 runm cc_stats_every        $F "s/  if ((loads \& (kStatsEvery - 1)) == 0) LogStats(false);/  LogStats(false);/"
 runm cc_stats_cadence      $H "s/kStatsEvery = 1024;/kStatsEvery = 512;/"
 runm cc_stats_final_never  $F "s/  if (g_loadHook.installed() \&\& g_destroyHook.installed() \&\& g_growHook.installed()) LogStats(true);/  (void)g_loadHook;/"
 runm cc_stats_final_always $F "s/  if (g_loadHook.installed() \&\& g_destroyHook.installed() \&\& g_growHook.installed()) LogStats(true);/  LogStats(true);/"
-runm cc_stats_final_debug  $F "s/final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, \"combat_custctx_stats\"/sentinel::LogLevel::kDebug, \"combat_custctx_stats\"/"
+runm cc_stats_final_debug  $F "s/final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, \"combat_cosmetic_guards_stats\"/sentinel::LogLevel::kDebug, \"combat_cosmetic_guards_stats\"/"
 runm cc_stats_refused      $F "s/{\"loads_refused\", g_refused.load(std::memory_order_relaxed)}/{\"loads_refused\", g_drops.load(std::memory_order_relaxed)}/"
 # the table row (combat_install.cpp) and the key
 CI=src/quest/combat/combat_install.cpp
-runm cc_row_ignores_switch $CI "s/custctx::Install(g_config.custctx.on)/custctx::Install(true)/" quest-host-combat combat_install_test
-runm cc_row_end_null       $CI "s/custctx, \&custctx::NoteEnd}/custctx, nullptr}/" quest-host-combat combat_install_test
-runm cc_row_early          $CI "s/Module{\"custctx\", nullptr, \&CustctxNormal,/Module{\"custctx\", \&CustctxNormal, nullptr,/" quest-host-combat combat_install_test
+runm cc_row_ignores_switch $CI "s/cosmetic_guards::Install(g_config.cosmetic_guards.on)/cosmetic_guards::Install(true)/" quest-host-combat combat_install_test
+runm cc_row_end_null       $CI "s/cosmetic_guards, \&cosmetic_guards::NoteEnd}/cosmetic_guards, nullptr}/" quest-host-combat combat_install_test
+runm cc_row_early          $CI "s/Module{\"cosmetic_guards\", nullptr, \&CosmeticGuardsNormal,/Module{\"cosmetic_guards\", \&CosmeticGuardsNormal, nullptr,/" quest-host-combat combat_install_test
 QC=src/quest/sentinel/quest_config.cpp
-runm cc_qc_default_off     $QC "s/  r.config.combat.custctx = ReadCombatSwitch(cfg, kCombatCustctxKey, r);/  r.config.combat.custctx = ReadCombatSwitch(cfg, kCombatCustctxKey, r, false);/" quest-host-shared quest_config_test
-runm cc_qc_key_typo        $QC "s/kCombatCustctxKey = \"combat.custctx\";/kCombatCustctxKey = \"combat.custctxs\";/" quest-host-shared quest_config_test
-runm cc_qc_not_assigned    $QC "s/  r.config.combat.custctx = ReadCombatSwitch(cfg, kCombatCustctxKey, r);/  (void)ReadCombatSwitch(cfg, kCombatCustctxKey, r);/" quest-host-shared quest_config_test
+runm cc_qc_default_off     $QC "s/  r.config.combat.cosmetic_guards = ReadCombatSwitch(cfg, kCombatCosmeticGuardsKey, r);/  r.config.combat.cosmetic_guards = ReadCombatSwitch(cfg, kCombatCosmeticGuardsKey, r, false);/" quest-host-shared quest_config_test
+runm cc_qc_key_typo        $QC "s/kCombatCosmeticGuardsKey = \"combat.cosmetic_guards\";/kCombatCosmeticGuardsKey = \"combat.cosmetic_guardss\";/" quest-host-shared quest_config_test
+runm cc_qc_not_assigned    $QC "s/  r.config.combat.cosmetic_guards = ReadCombatSwitch(cfg, kCombatCosmeticGuardsKey, r);/  (void)ReadCombatSwitch(cfg, kCombatCosmeticGuardsKey, r);/" quest-host-shared quest_config_test
 # the pool refusal is scoped to a combat map or lobby (review B2); the scope's tick is asked for at install
 runm cc_scope_ignored      $F "s/scope::SeenCombatOrLobby() \&\& PoolIsLowInScope/true \&\& PoolIsLowInScope/"
 runm cc_scope_inverted     $F "s/scope::SeenCombatOrLobby() \&\& PoolIsLowInScope/!scope::SeenCombatOrLobby() \&\& PoolIsLowInScope/"
@@ -161,9 +161,9 @@ runm cc_stale_believed     $F "s/  if (!scope::LookIsFresh()) return false;//"
 # the install does not wait for the scope: the destroy and Grow guards need no level
 runm cc_install_needs_scope $F "s/  const bool scoped = scope::Live();/  if (!scope::Live()) return Refused(\"scope_not_live\");\n  const bool scoped = true;/"
 # the scope row is on while the pool refusal is (combat_install.cpp ScopeNormal)
-runm cc_reader_unlisted    $CI "s/ || g_config.custctx.on//" quest-host-combat combat_install_test
-runm cc_row_member         $CI "s/\"combat.custctx\", \&nevr_quest::CombatConfig::custctx,/\"combat.custctx\", \&nevr_quest::CombatConfig::voipdrop,/" quest-host-combat combat_install_test
-runm cc_row_key            $CI "s/\"combat.custctx\", \&nevr_quest/\"combat.custctxs\", \&nevr_quest/" quest-host-combat combat_install_test
+runm cc_reader_unlisted    $CI "s/ || g_config.cosmetic_guards.on//" quest-host-combat combat_install_test
+runm cc_row_member         $CI "s/\"combat.cosmetic_guards\", \&nevr_quest::CombatConfig::cosmetic_guards,/\"combat.cosmetic_guards\", \&nevr_quest::CombatConfig::voipdrop,/" quest-host-combat combat_install_test
+runm cc_row_key            $CI "s/\"combat.cosmetic_guards\", \&nevr_quest/\"combat.cosmetic_guardss\", \&nevr_quest/" quest-host-combat combat_install_test
 # the 256-context cap says what happens and counts what follows; the loads line holds what its names say; every cap says when it stops (review F2, F3)
 runm cc_untracked_not_counted $F "s/    g_untracked.fetch_add(1, std::memory_order_relaxed);/    (void)g_untracked;/"
 runm cc_overflow_not_kept   $F "s/    RememberOverflow(ctx);/    RememberOverflow(nullptr);/"

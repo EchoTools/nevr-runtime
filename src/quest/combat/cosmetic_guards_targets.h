@@ -1,4 +1,4 @@
-/* The game words custctx reads and hooks (#2178), as ELF vaddrs of the store libr15 (build ID b243509c...; the disassembly lists each
+/* The game words cosmetic_guards reads and hooks (#2178), as ELF vaddrs of the store libr15 (build ID b243509c...; the disassembly lists each
  * 0x100000 higher). got_pinned_test.cpp checks every line below against the store file: the three relocations, each symbol's definition, the
  * Resize export and each code word.
  *
@@ -21,7 +21,7 @@
 #include "quest/sentinel/got_hook.h"
 #include "quest/sentinel/pinned_targets.h"
 
-namespace nevr_quest::combat::custctx {
+namespace nevr_quest::combat::cosmetic_guards {
 
 inline constexpr const char* kLoadSymbol =
     "_ZN10NRadEngine8NRadGame28CR15NetCustomizationRenderer12LoadMeshDataERNS0_27SR15NetCustomizationContextERNS_16CComponentHandleINS_8CModelCSEEE";
@@ -116,7 +116,7 @@ static_assert(pinned::MovImmediate(kWords[20].word) == kDrawSize, "the pinned el
 inline sentinel::GotTarget Target(const char* symbol, std::uint64_t slot, std::uint64_t fn, std::uintptr_t base) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, symbol, sentinel::RelocKind::kJumpSlot, sentinel::pinned::LibR15PatchedBuildId(), slot);
   target.expectedOriginal = reinterpret_cast<const void*>(base + fn);
-  return target.Owned("combat/custctx");
+  return target.Owned("combat/cosmetic_guards");
 }
 inline sentinel::GotTarget LoadTarget(std::uintptr_t base, const Pins& pins = kPins) { return Target(kLoadSymbol, pins.slotLoad, pins.fnLoad, base); }
 inline sentinel::GotTarget DestroyTarget(std::uintptr_t base, const Pins& pins = kPins) {
@@ -124,4 +124,4 @@ inline sentinel::GotTarget DestroyTarget(std::uintptr_t base, const Pins& pins =
 }
 inline sentinel::GotTarget GrowTarget(std::uintptr_t base, const Pins& pins = kPins) { return Target(kGrowSymbol, pins.slotGrow, pins.fnGrow, base); }
 
-}  // namespace nevr_quest::combat::custctx
+}  // namespace nevr_quest::combat::cosmetic_guards

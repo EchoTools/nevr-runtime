@@ -31,7 +31,7 @@
 #include "quest/combat/combat_level_targets.h"
 #include "quest/combat/aibots_targets.h"
 #include "quest/combat/combat_tick_targets.h"
-#include "quest/combat/custctx_targets.h"
+#include "quest/combat/cosmetic_guards_targets.h"
 #include "quest/combat/decals_targets.h"
 #include "quest/combat/droneguard_targets.h"
 #include "quest/combat/fxtrail_targets.h"
@@ -423,7 +423,7 @@ void CheckRealHeapsAndMemsys(const LoadedElf& elf) {
   QCHECK(allocSiteIsPinned && initSiteIsPinned);  // the instruction at each return address is among the pinned words
 }
 
-// The crash and timing guards' pins (#2178, src/quest/combat/{fxtrail,voipdrop,custctx,droneguard,peerclamp}_targets.h) against the real libr15: each
+// The crash and timing guards' pins (#2178, src/quest/combat/{fxtrail,voipdrop,cosmetic_guards,droneguard,peerclamp}_targets.h) against the real libr15: each
 // JUMP_SLOT resolves at its pin and alone, names a function defined at the pinned address, and every pinned code word is the one in the file (the modules'
 // own check, `pinned::FirstFailure`, run over the mapped file).
 void CheckGuardWords(const LoadedElf& elf, const char* what, const nevr_quest::combat::pinned::Pins& pins) {
@@ -443,7 +443,7 @@ void CheckGuardSlot(const LoadedElf& elf, const char* symbol, std::uint64_t slot
 void CheckRealCrashGuards(const LoadedElf& elf) {
   namespace fx = nevr_quest::combat::fxtrail;
   namespace vd = nevr_quest::combat::voipdrop;
-  namespace cc = nevr_quest::combat::custctx;
+  namespace cc = nevr_quest::combat::cosmetic_guards;
   namespace dg = nevr_quest::combat::droneguard;
   namespace pc = nevr_quest::combat::peerclamp;
   CheckGuardSlot(elf, fx::kEffectTimeSymbol, fx::kEffectTimeSlotVaddr, fx::kEffectTimeVaddr, "libr15 CParticleEffectCS::EffectTime JUMP_SLOT");
@@ -454,7 +454,7 @@ void CheckRealCrashGuards(const LoadedElf& elf) {
   CheckGuardSlot(elf, cc::kDestroySymbol, cc::kPins.slotDestroy, cc::kPins.fnDestroy, "libr15 CR15NetCustomizationRenderer::DestroyContext JUMP_SLOT");
   CheckGuardSlot(elf, cc::kGrowSymbol, cc::kPins.slotGrow, cc::kPins.fnGrow, "libr15 CTableXT<SR15NetCustomDrawData>::Grow JUMP_SLOT");
   CheckDefinedAt(elf, cc::kResizeSymbol, cc::kPins.fnResize);
-  CheckGuardWords(elf, "custctx", cc::kWordPins);
+  CheckGuardWords(elf, "cosmetic_guards", cc::kWordPins);
   CheckGuardSlot(elf, dg::kFollowSymbol, dg::kFollowSlotVaddr, dg::kFollowVaddr, "libr15 CR15NetFollowPlayerCS::Follow JUMP_SLOT");
   CheckDefinedAt(elf, dg::kRefreshCacheSymbol, dg::kRefreshCacheVaddr);
   CheckDefinedAt(elf, dg::kIsValidSymbol, dg::kIsValidVaddr);

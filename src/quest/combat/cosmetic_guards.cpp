@@ -1,4 +1,4 @@
-#include "quest/combat/custctx.h"
+#include "quest/combat/cosmetic_guards.h"
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -16,7 +16,7 @@
 #include "quest/sentinel/hook_install.h"
 #include "quest/sentinel/hook_log.h"
 
-namespace nevr_quest::combat::custctx {
+namespace nevr_quest::combat::cosmetic_guards {
 
 namespace {
 
@@ -115,7 +115,7 @@ bool ForgetOverflow(const void* ctx) noexcept {
 }
 
 void LogStats(bool final) noexcept {
-  sentinel::LogFields(final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, "combat_custctx_stats",
+  sentinel::LogFields(final ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kDebug, "combat_cosmetic_guards_stats",
                       {{"loads", g_loads.load(std::memory_order_relaxed)},
                        {"loads_refused", g_refused.load(std::memory_order_relaxed)},
                        {"destroys_dropped", g_drops.load(std::memory_order_relaxed)},
@@ -130,9 +130,9 @@ void LogStats(bool final) noexcept {
 
 void Full() noexcept {
   if (!g_fullLogged.exchange(true, std::memory_order_relaxed)) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_custctx_full",
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_cosmetic_guards_full",
                         {{"max", kMax}, {"consequence", "more contexts than the table tracks (256): an overflow context's load goes to the game's function but is not tracked, so its destroy is dropped "
-                                      "and the game's destroy is not run for it; counted as `untracked` in combat_custctx_stats, logged once"}});
+                                      "and the game's destroy is not run for it; counted as `untracked` in combat_cosmetic_guards_stats, logged once"}});
   }
 }
 
@@ -182,12 +182,12 @@ std::uint64_t LoadHandler(LoadThunk::Fn original, void* self, void* ctx, void* m
   const bool low = scope::SeenCombatOrLobby() && PoolIsLowInScope(&used, &cap, &poolRead);
   const unsigned loads = g_loads.fetch_add(1, std::memory_order_relaxed) + 1;
   if (loads % kLoadsEvery == 0 &&
-      LineBudget(&g_loadsLines, kLoadsLines, "custctx", "loads", "no further loads lines are written; the stats line still counts every load")) {
+      LineBudget(&g_loadsLines, kLoadsLines, "cosmetic_guards", "loads", "no further loads lines are written; the stats line still counts every load")) {
     if (poolRead) {
-      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_loads",
+      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_loads",
                           {{"loads", loads}, {"pool_read", 1}, {"layouts_used", used}, {"layouts_capacity", cap}});
     } else {  // the pool was not read for this load (not a combat level, or a stale answer): there is no usage to report
-      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_loads",
+      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_loads",
                           {{"loads", loads}, {"pool_read", 0},
                            {"msg", "the layout pool was not read for this load (no combat level is loaded, or its answer is stale), so no usage is reported"}});
     }
@@ -197,9 +197,9 @@ std::uint64_t LoadHandler(LoadThunk::Fn original, void* self, void* ctx, void* m
   std::uint64_t result = 1;
   if (low) {
     const unsigned n = g_refused.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (LineBudget(&g_refusedLines, kDropLines, "custctx", "load_refused", "further refusals are written every 50th, up to 16 of those; the stats line counts every one") ||
-        (n % kTotalEvery == 0 && LineBudget(&g_refusedTotals, kTotalLines, "custctx", "load_refused_every_50th", "no further refusal lines are written; the stats line still counts every one"))) {
-      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_load_refused",
+    if (LineBudget(&g_refusedLines, kDropLines, "cosmetic_guards", "load_refused", "further refusals are written every 50th, up to 16 of those; the stats line counts every one") ||
+        (n % kTotalEvery == 0 && LineBudget(&g_refusedTotals, kTotalLines, "cosmetic_guards", "load_refused_every_50th", "no further refusal lines are written; the stats line still counts every one"))) {
+      sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_load_refused",
                           {{"layouts_used", used},
                            {"layouts_capacity", cap},
                            {"refused", n},
@@ -220,16 +220,16 @@ std::uint64_t LoadHandler(LoadThunk::Fn original, void* self, void* ctx, void* m
 
 void Drop(const void* ctx, const char* why) noexcept {
   const unsigned n = g_drops.fetch_add(1, std::memory_order_relaxed) + 1;
-  if (LineBudget(&g_dropLines, kDropLines, "custctx", "dropped", "further drops are summarised every 50th, up to 16 of those; the stats line counts every one")) {
+  if (LineBudget(&g_dropLines, kDropLines, "cosmetic_guards", "dropped", "further drops are summarised every 50th, up to 16 of those; the stats line counts every one")) {
     char c[19];
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_dropped",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_dropped",
                         {{"ctx", sentinel::HexString(c, reinterpret_cast<std::uintptr_t>(ctx))},
                          {"why", why},
                          {"dropped", n},
                          {"consequence", "the game's destroy was not run for this context"}});
   } else if (n % kTotalEvery == 0 &&
-             LineBudget(&g_dropTotals, kTotalLines, "custctx", "drops_total", "no further drop totals are written; the stats line still counts every drop")) {
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_drops_total", {{"dropped", n}});
+             LineBudget(&g_dropTotals, kTotalLines, "cosmetic_guards", "drops_total", "no further drop totals are written; the stats line still counts every drop")) {
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_drops_total", {{"dropped", n}});
   }
 }
 
@@ -276,8 +276,8 @@ void* Spare(GrowThunk::Fn original, DrawTable* t, const DrawTable& was, std::uin
   t->capacity = 0;
   t->count = 0;
   const unsigned n = g_fails.fetch_add(1, std::memory_order_relaxed) + 1;
-  if (LineBudget(&g_failLines, kDropLines, "custctx", "draw_failure", "further draw failures are summarised every 50th, up to 16 of those; the stats line counts every one")) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_custctx_draw_failure",
+  if (LineBudget(&g_failLines, kDropLines, "cosmetic_guards", "draw_failure", "further draw failures are summarised every 50th, up to 16 of those; the stats line counts every one")) {
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_cosmetic_guards_draw_failure",
                         {{"entries", add},
                          {"bytes", wanted},
                          {"in_use", was.count},
@@ -285,8 +285,8 @@ void* Spare(GrowThunk::Fn original, DrawTable* t, const DrawTable& was, std::uin
                          {"failure", n},
                          {"consequence", "no memory for cosmetic draw entries: this player's cosmetics are skipped"}});
   } else if (n % kTotalEvery == 0 &&
-             LineBudget(&g_failTotals, kTotalLines, "custctx", "draw_failures_total", "no further draw failure totals are written; the stats line still counts every failure")) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_custctx_draw_failures_total", {{"failures", n}});
+             LineBudget(&g_failTotals, kTotalLines, "cosmetic_guards", "draw_failures_total", "no further draw failure totals are written; the stats line still counts every failure")) {
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_cosmetic_guards_draw_failures_total", {{"failures", n}});
   }
   // Grow itself builds the element in a one-slot table of ours; the slot is never freed (a resource load may still point into it), the table
   // header only lives for this call (a stack local).
@@ -327,12 +327,12 @@ NEVR_HOOK_RECORD(kGrowRecord, GrowThunk, &GrowHandler);
 ModuleResult Refused(const char* token, const pinned::Failure* word = nullptr) noexcept {
   if (word != nullptr) {
     char at[19], haveText[19], wantText[19];
-    sentinel::LogFields(sentinel::LogLevel::kError, "combat_custctx_install",
+    sentinel::LogFields(sentinel::LogLevel::kError, "combat_cosmetic_guards_install",
                         {{"result", "refused"}, {"reason", token}, {"pin", word->what}, {"vaddr", sentinel::HexString(at, word->vaddr)},
                          {"found", word->readable ? sentinel::HexString(haveText, word->have) : "unreadable"},
                          {"expected", sentinel::HexString(wantText, word->want)}, {"consequence", kRefusedConsequence}});
   } else {
-    sentinel::LogFields(sentinel::LogLevel::kError, "combat_custctx_install",
+    sentinel::LogFields(sentinel::LogLevel::kError, "combat_cosmetic_guards_install",
                         {{"result", "refused"}, {"reason", token}, {"consequence", kRefusedConsequence}});
   }
   return {false, token};
@@ -361,7 +361,7 @@ sentinel::GotStatus RemoveOne(sentinel::GotHook& hook) noexcept {
 }
 
 ModuleResult RefuseSlot(const char* which, sentinel::GotStatus status, const char* rollback) noexcept {
-  sentinel::LogFields(sentinel::LogLevel::kError, "combat_custctx_install",
+  sentinel::LogFields(sentinel::LogLevel::kError, "combat_cosmetic_guards_install",
                       {{"result", "refused"}, {"reason", "slot_refused"}, {"which", which}, {"hook", sentinel::GotStatusName(status)},
                        {"rollback", rollback}, {"consequence", kRefusedConsequence}});
   return {false, sentinel::GotStatusName(status)};
@@ -377,15 +377,15 @@ bool ResizeMatches(std::uintptr_t base, const Pins& pins, const void* resize, Fn
 
 ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns* fns, bool on) noexcept {
   // The old plugin's switch file changes nothing now; one that is there is told so.
-  if (legacy::Present("custctx.off")) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_custctx_legacy_switch",
-                        {{"key", "combat.custctx"}, {"file", "custctx.off"},
-                         {"consequence", "the file is no longer read; set combat.custctx: false in config.yaml to turn the module off"}});
+  if (legacy::Present("cosmetic_guards.off")) {
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_cosmetic_guards_legacy_switch",
+                        {{"key", "combat.cosmetic_guards"}, {"file", "cosmetic_guards.off"},
+                         {"consequence", "the file is no longer read; set combat.cosmetic_guards: false in config.yaml to turn the module off"}});
   }
   if (!on) {
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_install",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_install",
                         {{"result", "off"}, {"reason", "off_config"},
-                         {"consequence", "combat.custctx is false: the cosmetics renderer runs as the game wrote it"}});
+                         {"consequence", "combat.cosmetic_guards is false: the cosmetics renderer runs as the game wrote it"}});
     return {false, "off_config", true};
   }
   if (g_loadHook.installed() || g_destroyHook.installed() || g_growHook.installed()) return Refused("already_installed");
@@ -432,7 +432,7 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Fns
   // The refusal needs the combat level answer; when it cannot change (the tick or the scope row's refresh is not installed) the refusal never acts, and the two
   // other guards, which act in every level, still do: the install says so.
   const bool scoped = scope::Live();
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_custctx_install",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_cosmetic_guards_install",
                       {{"result", "installed"}, {"reason", "ok"}, {"load", "ok"}, {"destroy", "ok"}, {"grow", "ok"},
                        {"pool_refusal", scoped ? "combat_map_or_lobby" : "off_scope_not_live"}, {"layout_margin", kLayoutMargin}, {"consequence", kInstalledConsequence}});
   return {true, "installed"};
@@ -480,4 +480,4 @@ void ResetForTest() noexcept {
   g_symbolLookup.store(nullptr);
 }
 
-}  // namespace nevr_quest::combat::custctx
+}  // namespace nevr_quest::combat::cosmetic_guards

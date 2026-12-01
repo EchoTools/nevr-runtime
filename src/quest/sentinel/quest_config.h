@@ -265,7 +265,7 @@ struct CombatConfig {
   CombatSwitch soundSymbolGuard{false, Source::kAbsent};  // `combat.sound_symbol_guard`: in a combat level, a sound post that can only fail is not made (combat/sound_symbol_guard.h; default OFF, a performance guard)
   CombatSwitch fxtrail;     // `combat.fxtrail`: a bullet's trail effect that has no instance ends its trail, combat maps only (combat/fxtrail.h)
   CombatSwitch voipdrop;    // `combat.voipdrop`: a voice packet whose table page cannot be allocated is dropped (combat/voipdrop.h)
-  CombatSwitch custctx;     // `combat.custctx`: three guards on the lobby cosmetics renderer (combat/custctx.h)
+  CombatSwitch cosmetic_guards;     // `combat.cosmetic_guards`: three guards on the lobby cosmetics renderer (combat/cosmetic_guards.h)
   CombatSwitch droneguardStage1{false, Source::kAbsent};  // `combat.droneguard_stage1`: not installed in this build; the module: also skip a stale cached player (default OFF, a test switch upstream; needs droneguard)
   CombatSwitch peerclamp;   // `combat.peerclamp`: a peer's last-received stamp above "now" is pulled down to "now", combat levels only (combat/peerclamp.h)
 };

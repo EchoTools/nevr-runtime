@@ -23,7 +23,7 @@
  * (default true). The `voipdrop.off` file is no longer read; one found in the data directory (legacy_switch.h) is a Warning naming the key.
  *
  * Install. The patched build ID, the code words (voipdrop_targets.h), the four engine exports (dlsym on the loaded libr15), then the JUMP_SLOT, which must hold
- * ReceiveVoip itself. A refused install leaves the game's calls as they are. It registers in combat::InstallNormal()'s table after fxtrail, before custctx.
+ * ReceiveVoip itself. A refused install leaves the game's calls as they are. It registers in combat::InstallNormal()'s table after fxtrail, before cosmetic_guards.
  *
  * Frequency (ADR 0038). ReceiveVoip runs once per remote voice packet; the rate per frame is not known and is what `combat_voipdrop_stats` reports.
  *

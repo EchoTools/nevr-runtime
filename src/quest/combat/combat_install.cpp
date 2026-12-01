@@ -12,7 +12,7 @@
 #include "quest/combat/combat_active.h"
 #include "quest/combat/combat_scope.h"
 #include "quest/combat/combat_tick.h"
-#include "quest/combat/custctx.h"
+#include "quest/combat/cosmetic_guards.h"
 #include "quest/combat/decals.h"
 #include "quest/combat/frozen_frame_exit.h"
 #include "quest/combat/fxtrail.h"
@@ -70,7 +70,7 @@ ModuleResult RefreshRateNormal() noexcept {
 // reads it is on: with every reader's key off, the row is off and arena pays nothing for it. A module that moves in and reads the scope adds its switch here.
 ModuleResult ScopeNormal() noexcept {
   const bool anyReader = g_config.hudmeter.on || g_config.shieldgammaGamma.on || g_config.shieldgammaTubeMirror.on || g_config.fxtrail.on ||
-                         g_config.peerclamp.on || g_config.custctx.on || g_config.frozenFrameExit.on || g_config.soundSymbolGuard.on ||
+                         g_config.peerclamp.on || g_config.cosmetic_guards.on || g_config.frozenFrameExit.on || g_config.soundSymbolGuard.on ||
                          g_config.gunconnect.on || g_config.sensorwd.on || g_config.aibots.on || g_config.bvh.on || g_config.weaponArm.on;
   if (!anyReader) return {false, "off_config", /*off=*/true};
   return scope::InstallNormal();
@@ -144,10 +144,10 @@ ModuleResult ParticleEventNormal() noexcept { return particle_event::Install(g_c
 ModuleResult SendGuardNormal() noexcept { return send_guard::Install(g_config.send_guard.on); }
 ModuleResult SensorwdNormal() noexcept { return sensorwd::Install(g_config.sensorwd.on); }
 ModuleResult MusicNormal() noexcept { return music::Install(g_config.music.on); }
-// The crash and timing guards (#2178). fxtrail, peerclamp and custctx read the combat level answer, so their switches are readers of the scope row above.
+// The crash and timing guards (#2178). fxtrail, peerclamp and cosmetic_guards read the combat level answer, so their switches are readers of the scope row above.
 ModuleResult FxtrailNormal() noexcept { return fxtrail::Install(g_config.fxtrail.on); }
 ModuleResult VoipdropNormal() noexcept { return voipdrop::Install(g_config.voipdrop.on); }
-ModuleResult CustctxNormal() noexcept { return custctx::Install(g_config.custctx.on); }
+ModuleResult CosmeticGuardsNormal() noexcept { return cosmetic_guards::Install(g_config.cosmetic_guards.on); }
 ModuleResult PeerclampNormal() noexcept { return peerclamp::Install(g_config.peerclamp.on); }
 
 // The registration table, in install order (combat_install.h, "The table"). Each module's unit adds its row at the position the combat
@@ -230,13 +230,13 @@ constexpr std::array kModules{
     Module{"wallfire", nullptr, &WallfireNormal, "combat.wallfire", &nevr_quest::CombatConfig::wallfire},
     // send_guard: the script-event guard, installed after the modules that hook the tick and before the decisions (#2179).
     Module{"send_guard", nullptr, &SendGuardNormal, "combat.send_guard", &nevr_quest::CombatConfig::send_guard, &send_guard::NoteEnd},
-    // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, custctx, peerclamp. They hook the game's own slots and
-    // read the scope's answer where they change a value (fxtrail, peerclamp, custctx's pool refusal), so they come after the scope's row; each writes its
+    // The crash and timing guards (#2178), in the plugin's order: fxtrail, voipdrop, cosmetic_guards, peerclamp. They hook the game's own slots and
+    // read the scope's answer where they change a value (fxtrail, peerclamp, cosmetic_guards's pool refusal), so they come after the scope's row; each writes its
     // counts at the end of the process. droneguard is not installed, and droneguard_stage1 is a switch with no module behind it: its row
     // exists so the switch is one generated `combat_config_switch` record.
     Module{"fxtrail", nullptr, &FxtrailNormal, "combat.fxtrail", &nevr_quest::CombatConfig::fxtrail, &fxtrail::NoteEnd},
     Module{"voipdrop", nullptr, &VoipdropNormal, "combat.voipdrop", &nevr_quest::CombatConfig::voipdrop, &voipdrop::NoteEnd},
-    Module{"custctx", nullptr, &CustctxNormal, "combat.custctx", &nevr_quest::CombatConfig::custctx, &custctx::NoteEnd},
+    Module{"cosmetic_guards", nullptr, &CosmeticGuardsNormal, "combat.cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards, &cosmetic_guards::NoteEnd},
     Module{"droneguard_stage1", nullptr, nullptr, "combat.droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1},
     Module{"peerclamp", nullptr, &PeerclampNormal, "combat.peerclamp", &nevr_quest::CombatConfig::peerclamp, &peerclamp::NoteEnd},
     // particle_renderer, then particle_event (#2188): a decision and no hook, so after the modules that install one; the event ids sit under the gate.

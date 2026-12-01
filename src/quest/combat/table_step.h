@@ -72,7 +72,7 @@ const PinWord* FirstPinMismatch(std::uintptr_t base, const PinWord* pins, std::s
 const char* FindPinnedLibR15(sentinel::ImageLookup lookup, sentinel::ElfImage* out) noexcept;
 
 // What a shader-set resource's table step became: the correction both factory modules make (shaderstep.h, tablestep.h). The table is the
-// CTableXT at object + 0x78, whose CMemBlock is first, so its growth step is at table + 0x20 = object + 0x98 (the layout custctx's DrawTable
+// CTableXT at object + 0x78, whose CMemBlock is first, so its growth step is at table + 0x20 = object + 0x98 (the layout cosmetic_guards's DrawTable
 // reads). kSet: the game wrote 0x20 and this wrote 1 (read back). kNotStock: the word was not 0x20, so nothing was written. kUnreadable: the
 // object could not be read, or the write did not read back.
 inline constexpr std::uintptr_t kShaderSetStepOffset = 0x98;

@@ -19,7 +19,7 @@
 #
 # The Quest reads exactly these keys: services.socket_uri, auth.http_uri, auth.http_key, auth.server_key,
 # social.facade, social.send_presence_to_meta, diagnostics.hardware_dump, diagnostics.ui_event_probe,
-# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.particle_renderer, combat.particle_event, combat.impact_sound, combat.impact_sound_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
+# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.particle_renderer, combat.particle_event, combat.impact_sound, combat.impact_sound_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, cosmetic_guards, droneguard_stage1, peerclamp). Every other key below is PC only: the
 # Quest accepts it (it is valid YAML under a known section) and reads nothing from it.
 #
 # A file the parser cannot use as a whole (a YAML error, an unknown top-level key, a top level that is not a
@@ -400,19 +400,19 @@ combat:
   # integer, or one outside the range, keeps the default, with a warning that names the key. Read once at launch. Default (absent): 30.
   # frozen_frame_exit_s: 30
 
-  # The crash and timing guards of the combat modules (src/quest/combat/fxtrail.h, voipdrop.h, custctx.h, droneguard.h, peerclamp.h). Quest only;
+  # The crash and timing guards of the combat modules (src/quest/combat/fxtrail.h, voipdrop.h, cosmetic_guards.h, droneguard.h, peerclamp.h). Quest only;
   # each runs where the combat modules run (see `force`), and each is on unless it says `false`. Booleans, read once at launch; a value that is not a
-  # boolean keeps the default, with a warning in the sentinel log that names the key. The plugin's `fxtrail.off`, `voipdrop.off` and `custctx.off`
+  # boolean keeps the default, with a warning in the sentinel log that names the key. The plugin's `fxtrail.off`, `voipdrop.off` and `cosmetic_guards.off`
   # files are not read; one found in `files/q15t` of the app's external files directory is a warning that names the key. The sentinel log lines
   # `combat_<module>_install` and `combat_<module>_stats` say what was installed and what each guard caught.
   # fxtrail: a bullet whose trail effect has no instance ends its trail, so the bullet can be freed. Acts only while a combat map is loaded.
   # fxtrail: false
   # voipdrop: a voice packet whose receiver table needs a page that cannot be allocated is dropped instead of crashing the game. Acts in every level.
   # voipdrop: false
-  # custctx: three guards on the lobby cosmetics renderer (a destroy of a context that is being loaded, a draw table that cannot grow, a load on
+  # cosmetic_guards: three guards on the lobby cosmetics renderer (a destroy of a context that is being loaded, a draw table that cannot grow, a load on
   # a nearly full render-target layout pool). The destroy and draw-table guards act in every level; the pool refusal acts only while a combat map or
   # the combat lobby is loaded.
-  # custctx: false
+  # cosmetic_guards: false
   # droneguard_stage1: not installed in this build (see the EchoCombat note above); its key has no effect.
   # peerclamp: a peer's last-received stamp above the broadcaster's "now" is pulled down to "now" before the game's timeout loop, so a new game
   # server peer is not dropped as timed out. Acts only while a combat map or the combat lobby is loaded.

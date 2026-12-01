@@ -69,7 +69,7 @@ PROGRAMS = {
         "combat_level_test",
         "combat_scope_test",
         "combat_tick_test",
-        "custctx_test",
+        "cosmetic_guards_test",
         "ec_page_test",
         "ec_test",
         "ecfx_test",

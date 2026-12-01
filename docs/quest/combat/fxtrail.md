@@ -51,7 +51,7 @@ The handler (a `CallbackThunk` on the slot, installed by the hook manager): call
   game's function with the same arguments and does nothing else (a load, a test and a tail call: no read of the game's memory, no counter, no line, no level scan). The combat
   body is another function (`ActInCombatMap`, not inlined) that begins with `scope::LookIsFresh()`. This is a scoped guard because it changes a value the
   game computes (a trail that "never ran its course" now has), and the premise is the reference build's, not shown in arena; a guard that only stops a crash acts in every level (voipdrop,
-  custctx, droneguard). `fxtrail_test` runs an effect with no instance in an Echo Arena level, in the lowspec arena level, in the tutorial, in the lobbies arena players use, in the combat
+  cosmetic_guards, droneguard). `fxtrail_test` runs an effect with no instance in an Echo Arena level, in the lowspec arena level, in the tutorial, in the lobbies arena players use, in the combat
   lobby, with nothing loaded, before the scope's first look and with an arena level and a combat map both loaded: the game's value every time, and, by count
   (`SetReadCounterForTest`, `level::ScanCalls()`), zero reads of the game's memory and zero level scans; with a combat answer from a tick that stopped it is the game's value too.
 - **Cost.** `EffectTime` runs once per effect handle per query; how often per frame is not known: `combat_fxtrail_stats` counts every call (`calls`) and those made in a combat map

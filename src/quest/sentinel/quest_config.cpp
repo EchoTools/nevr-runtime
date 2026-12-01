@@ -92,7 +92,7 @@ constexpr const char* kCombatFrozenFrameExitKey = "combat.frozen_frame_exit";   
 constexpr const char* kCombatFrozenFrameExitSKey = "combat.frozen_frame_exit_s";   // Quest only (an integer 10..900, default 30, #2377)
 constexpr const char* kCombatFxtrailKey = "combat.fxtrail";                      // Quest only (default true, #2178)
 constexpr const char* kCombatVoipdropKey = "combat.voipdrop";                    // Quest only (default true, #2178)
-constexpr const char* kCombatCustctxKey = "combat.custctx";                      // Quest only (default true, #2178)
+constexpr const char* kCombatCosmeticGuardsKey = "combat.cosmetic_guards";                      // Quest only (default true, #2178)
 constexpr const char* kCombatDroneguardStage1Key = "combat.droneguard_stage1";   // Quest only (default FALSE, #2178)
 constexpr const char* kCombatPeerclampKey = "combat.peerclamp";                  // Quest only (default true, #2178)
 constexpr std::size_t kMaxUnknownKeyWarnings = 8;  // a file full of unknown keys must not flood the log
@@ -578,7 +578,7 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.frozenFrameExitS = ReadCombatInt(cfg, kCombatFrozenFrameExitSKey, 10, 900, 30, r);
   r.config.combat.fxtrail = ReadCombatSwitch(cfg, kCombatFxtrailKey, r);
   r.config.combat.voipdrop = ReadCombatSwitch(cfg, kCombatVoipdropKey, r);
-  r.config.combat.custctx = ReadCombatSwitch(cfg, kCombatCustctxKey, r);
+  r.config.combat.cosmetic_guards = ReadCombatSwitch(cfg, kCombatCosmeticGuardsKey, r);
   r.config.combat.droneguardStage1 = ReadCombatSwitch(cfg, kCombatDroneguardStage1Key, r, /*fallback=*/false);
   r.config.combat.peerclamp = ReadCombatSwitch(cfg, kCombatPeerclampKey, r);
   r.config.plugins = cfg.Plugins();

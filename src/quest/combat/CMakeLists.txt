@@ -15,7 +15,7 @@ add_library(nevr_quest_combat STATIC
   combat_level.cpp
   combat_scope.cpp
   combat_tick.cpp
-  custctx.cpp
+  cosmetic_guards.cpp
   decals.cpp
   dronekill.cpp
   droneguard.cpp

@@ -7,7 +7,7 @@
 # `runm <name> <file> <sed> [<dir> <target>]`.
 #
 # Covered elsewhere, not repeated here: the rows' existing mutants in the module lists (aibots, boosterpool, bullet_velocity_guard, bvh, combat_scope,
-# custctx, decals, droneguard, frozen_frame_exit, fxtrail, gunconnect, heaps, hudmeter, impact_sound, levelname, memsys, music, peerclamp,
+# cosmetic_guards, decals, droneguard, frozen_frame_exit, fxtrail, gunconnect, heaps, hudmeter, impact_sound, levelname, memsys, music, peerclamp,
 # refresh_rate, send_guard, sensorwd, shieldgamma, sound_symbol_guard, voipdrop, wallfire, weapon_arm), including every ScopeNormal()
 # reader removed (airow, bvhrow, gcrow, warow, sdrow, sc_row_*, fx/pc/cc_reader_unlisted, ssg_scope_reader_gone,
 # ffe_not_a_scope_reader).
@@ -67,7 +67,7 @@ runm ir_fn_sensorwd_off src/quest/combat/combat_install.cpp 's#^ModuleResult Sen
 runm ir_fn_music_off src/quest/combat/combat_install.cpp 's#^ModuleResult MusicNormal() noexcept { return music::Install(g_config\.music\.on); }$#ModuleResult MusicNormal() noexcept { return music::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
 runm ir_fn_fxtrail_off src/quest/combat/combat_install.cpp 's#^ModuleResult FxtrailNormal() noexcept { return fxtrail::Install(g_config\.fxtrail\.on); }$#ModuleResult FxtrailNormal() noexcept { return fxtrail::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
 runm ir_fn_voipdrop_off src/quest/combat/combat_install.cpp 's#^ModuleResult VoipdropNormal() noexcept { return voipdrop::Install(g_config\.voipdrop\.on); }$#ModuleResult VoipdropNormal() noexcept { return voipdrop::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
-runm ir_fn_custctx_off src/quest/combat/combat_install.cpp 's#^ModuleResult CustctxNormal() noexcept { return custctx::Install(g_config\.custctx\.on); }$#ModuleResult CustctxNormal() noexcept { return custctx::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
+runm ir_fn_cosmetic_guards_off src/quest/combat/combat_install.cpp 's#^ModuleResult CosmeticGuardsNormal() noexcept { return cosmetic_guards::Install(g_config\.cosmetic_guards\.on); }$#ModuleResult CosmeticGuardsNormal() noexcept { return cosmetic_guards::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
 runm ir_fn_peerclamp_off src/quest/combat/combat_install.cpp 's#^ModuleResult PeerclampNormal() noexcept { return peerclamp::Install(g_config\.peerclamp\.on); }$#ModuleResult PeerclampNormal() noexcept { return peerclamp::Install(false); }#' quest-host-combat combat_install_test  # the row passes a fixed value instead of the key
 runm ir_fn_gate_link_libs_dropped src/quest/combat/combat_install.cpp 's#^  switches\.linkLibs = g_config\.gateLinkLibs\.source == nevr_quest::Source::kFile ? g_config\.gateLinkLibs\.text : nullptr;$#  switches.linkLibs = nullptr;#' quest-host-combat combat_install_test  # the row drops a value the key gives
 runm ir_fn_aibots_devbuild_true src/quest/combat/combat_install.cpp 's#^  switches\.devBuild = DevBuild();$#  switches.devBuild = true;#' quest-host-combat combat_install_test  # the row drops a value the key gives
