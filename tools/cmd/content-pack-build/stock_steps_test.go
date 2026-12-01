@@ -17,17 +17,19 @@ import (
 )
 
 // The EchoCombat steps against the shipped data, when a machine has it: NEVR_STOCK_DATA names a stock PC data folder
-// (`_data/5932408047/rad15/win10` of an install). Each step's output, per level, must be byte for byte the combat gun
-// patch's table that he_is_the_cat's pack starts from; only those files' sha-256 values are kept here, no bytes.
-// Skipped without the variable.
+// (`_data/5932408047/rad15/win10` of an install). Each step's output, per level, is pinned by the sha-256 of the table it
+// produces over that data; the records pin the combat gun patch's tables that he_is_the_cat's pack starts from, except the
+// bullet table, whose drone row this pack changes on purpose (D1: the donor's KILL_FX bit at +0x18, which the gun patch's
+// file has at 0x0), so its pin is this pack's output and the other tables are the gun patch's byte for byte. Only sha-256
+// values are kept here, no bytes. Skipped without the variable.
 var gunPatchTables = map[uint64]map[uint64]string{
 	jsonResourceType: {equipmentName: "3ae2cbc89ab64daa9b6989eb23feeb45ce9e0b549aa684ba79f974ad3b42f57d"},
 	bulletTableType: {
-		0x42670f2bed45703c: "0f8c755be03f720edd229a4d4627facc91a295a6c6336447c3f3c85456aa13c6",
-		0x43e2da7914642604: "0f8c755be03f720edd229a4d4627facc91a295a6c6336447c3f3c85456aa13c6",
-		0x43e2da7a0c623a19: "0f8c755be03f720edd229a4d4627facc91a295a6c6336447c3f3c85456aa13c6",
-		0xcb9977f7fc2b4526: "0f8c755be03f720edd229a4d4627facc91a295a6c6336447c3f3c85456aa13c6",
-		0xdf5ca7b7dfa383d4: "0f8c755be03f720edd229a4d4627facc91a295a6c6336447c3f3c85456aa13c6",
+		0x42670f2bed45703c: "d8137675ff80a126ab05e83c493fa6d0af30ba5523adbed3faff4afd64d2ad25",
+		0x43e2da7914642604: "d8137675ff80a126ab05e83c493fa6d0af30ba5523adbed3faff4afd64d2ad25",
+		0x43e2da7a0c623a19: "d8137675ff80a126ab05e83c493fa6d0af30ba5523adbed3faff4afd64d2ad25",
+		0xcb9977f7fc2b4526: "d8137675ff80a126ab05e83c493fa6d0af30ba5523adbed3faff4afd64d2ad25",
+		0xdf5ca7b7dfa383d4: "d8137675ff80a126ab05e83c493fa6d0af30ba5523adbed3faff4afd64d2ad25",
 	},
 	particleTableType: {
 		0x42670f2bed45703c: "a207cf39b6665642b2cc39851652e7e6e36fc8fb130a475bda911b617ffd4349",

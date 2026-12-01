@@ -44,11 +44,14 @@ func parse(t *testing.T, b []byte) *radpack.RowTable {
 	return tb
 }
 
+// droneOwnFlags is the drone row's own flag bits, unrelated to KILL_FX: the step must keep them (OR, not assignment).
+const droneOwnFlags = 0x4
+
 func TestTheDroneBulletTakesTheAssaultBulletsEffects(t *testing.T) {
 	b := table(136, []byte("tail"),
-		row(136, map[int]uint64{0: 1, keyOff: assaultBullet, 0x58: 0xaaaa, 0x60: 0xbbbb, 0x68: 7}),
+		row(136, map[int]uint64{0: 1, keyOff: assaultBullet, flagsOff: killFX | 1, 0x58: 0xaaaa, 0x60: 0xbbbb, 0x68: 7}),
 		row(136, map[int]uint64{0: 2, keyOff: 0x5555}),
-		row(136, map[int]uint64{0: 3, keyOff: droneBullet, 0x58: ^uint64(0), 0x60: ^uint64(0), 0x68: 9}))
+		row(136, map[int]uint64{0: 3, keyOff: droneBullet, flagsOff: droneOwnFlags, 0x58: ^uint64(0), 0x60: ^uint64(0), 0x68: 9}))
 	tb := parse(t, b)
 	if err := droneBulletEffects(tb); err != nil {
 		t.Fatal(err)
@@ -57,6 +60,24 @@ func TestTheDroneBulletTakesTheAssaultBulletsEffects(t *testing.T) {
 	drone := parse(t, out).Rows[2]
 	if radpack.U64(drone, 0x58) != 0xaaaa || radpack.U64(drone, 0x60) != 0xbbbb || radpack.U64(drone, 0x68) != 9 {
 		t.Errorf("drone row %x", drone)
+	}
+	// The donor's KILL_FX bit is ORed into the drone row's flags; the drone's own bits stay (0x4 | 0x2000).
+	if got := binary.LittleEndian.Uint32(drone[flagsOff:]); got != killFX|droneOwnFlags {
+		t.Errorf("drone flags = %#x, want %#x", got, killFX|droneOwnFlags)
+	}
+	// A donor without the bit leaves the drone's flags as they were.
+	d := parse(t, table(136, nil,
+		row(136, map[int]uint64{keyOff: assaultBullet, flagsOff: 1}),
+		row(136, map[int]uint64{keyOff: droneBullet, flagsOff: droneOwnFlags})))
+	if err := droneBulletEffects(d); err != nil {
+		t.Fatal(err)
+	}
+	if got := binary.LittleEndian.Uint32(d.Rows[1][flagsOff:]); got != droneOwnFlags {
+		t.Errorf("drone flags = %#x without the donor's bit, want %#x", got, droneOwnFlags)
+	}
+	// The declared reader reports the same four bytes.
+	if got, err := readDroneBulletFlags(out); err != nil || len(got) != flagsLen || binary.LittleEndian.Uint32(got) != killFX|droneOwnFlags {
+		t.Errorf("readDroneBulletFlags = %x, %v", got, err)
 	}
 	if len(out) != len(b) || !bytes.Equal(out[:0x38], b[:0x38]) || !bytes.HasSuffix(out, []byte("tail")) {
 		t.Error("the table's size, header or tail changed")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/radpack"
@@ -9,11 +10,16 @@ import (
 
 // The DRONE's bullet, particle and script rows (#600, EchoCombat slice 5). he_is_the_cat's pack starts from a
 // community "combat gun patch" whose level tables differ from the stock ones in exactly these three rules, measured
-// against the shipped PC data (the gun patch's file of each, per level, is reproduced byte for byte: stock_steps_test.go
-// pins its sha-256). Each is a rule over the player's own stock rows; no row of the game's is in this repository.
+// against the shipped PC data. The particle and script tables reproduce the gun patch's file byte for byte; the bullet
+// table does not, and is not meant to: this pack's drone bullet row also carries the donor's KILL_FX bit at +0x18 (D1),
+// which the gun patch's file leaves at 0x0, and stock_steps_test.go pins this pack's output for that table with the
+// divergence stated beside it. Each is a rule over the player's own stock rows; no row of the game's is in this repository.
 //
 //  1. Bullets (CR15NetBulletCR on disk, 4fd65c8d2b63d470): rows are keyed by bullet id at +8. The drone bullet's row
-//     takes the assault bullet's two particle-effect ids at +0x58 and +0x60, so a drone shot shows the assault's effects.
+//     takes the assault bullet's two particle-effect ids at +0x58 and +0x60, so a drone shot shows the assault's effects,
+//     and the donor's KILL_FX flag bit (0x2000 at +0x18) is ORed into the drone row's flags, as he_is_the_cat's fix_drone_bullet.py (their repository):86-87
+//     does: the donor's effects are killed when the bullet hits, and without the bit they only stop emitting and the
+//     tracer stretches to 0,0,0 when the bullet returns to its pool.
 //  2. Particle effects (21a09c2016d8f3e6): rows are keyed by bullet id at +8. Each row of the assault bullet is copied
 //     to the end of the table with +8 set to the drone bullet.
 //  3. Scripts (d99f6bbd8009c92c): rows run a script at scriptgate.ScriptOffset (+32) and name an actor at +8 (the name
@@ -31,6 +37,9 @@ const (
 	keyOff            = 0x08 // the bullet (or actor) a row is for
 	effectsOff        = 0x58 // a bullet row's two particle-effect ids, +0x58 and +0x60
 	effectsLen        = 0x10
+	flagsOff          = 0x18 // a bullet row's flags, a u32 (he_is_the_cat's fix_drone_bullet.py (their repository):86-87)
+	flagsLen          = 4
+	killFX            = 0x2000 // the flag that kills the donor's effects when the bullet hits (Cat's KILL_FX)
 )
 
 // droneScriptStep is the drone's script step; the map terminal names it in After.
@@ -43,8 +52,11 @@ var droneLevels = []uint64{0x42670f2bed45703c, 0x43e2da7914642604, 0x43e2da7a0c6
 func init() {
 	steps = append(steps,
 		Step{Name: "drone bullet takes the assault bullet's effects", Apply: forEachLevel(bulletTableType, droneBulletEffects),
-			Writes: []Field{{Name: "drone bullet row, particle-effect ids +0x58..+0x68", Set: Sets[0], Type: bulletTableType, Records: droneLevels,
-				Read: readDroneBulletEffects}}},
+			Writes: []Field{
+				{Name: "drone bullet row, particle-effect ids +0x58..+0x68", Set: Sets[0], Type: bulletTableType, Records: droneLevels,
+					Read: readDroneBulletEffects},
+				{Name: "drone bullet row, the donor's KILL_FX flag at +0x18", Set: Sets[0], Type: bulletTableType, Records: droneLevels,
+					Read: readDroneBulletFlags}}},
 		Step{Name: "drone bullet gets the assault bullet's particle rows", Apply: forEachLevel(particleTableType, droneParticleRows),
 			Writes: []Field{{Name: "particle rows of the drone bullet", Set: Sets[0], Type: particleTableType, Records: droneLevels,
 				Read: readRowsWhere(keyOff, droneBullet)}}},
@@ -65,6 +77,19 @@ func readDroneBulletEffects(b []byte) ([]byte, error) {
 		return nil, fmt.Errorf("no drone bullet row (%d) of %d bytes", drone, t.Size)
 	}
 	return t.Rows[drone][effectsOff : effectsOff+effectsLen], nil
+}
+
+// readDroneBulletFlags is the drone bullet row's flags (u32 at +0x18).
+func readDroneBulletFlags(b []byte) ([]byte, error) {
+	t, err := radpack.ParseRowTable(b)
+	if err != nil {
+		return nil, err
+	}
+	drone := t.Find(keyOff, droneBullet)
+	if drone < 0 || t.Size < flagsOff+flagsLen {
+		return nil, fmt.Errorf("no drone bullet row (%d) of %d bytes", drone, t.Size)
+	}
+	return t.Rows[drone][flagsOff : flagsOff+flagsLen], nil
 }
 
 // readRowsWhere is a reader of the rows whose u64 at off is v, in table order.
@@ -129,10 +154,12 @@ func forEachLevel(typ uint64, rule func(*radpack.RowTable) error) func(*Pack) er
 
 func droneBulletEffects(t *radpack.RowTable) error {
 	donor, drone := t.Find(keyOff, assaultBullet), t.Find(keyOff, droneBullet)
-	if donor < 0 || drone < 0 || t.Size < effectsOff+effectsLen {
+	if donor < 0 || drone < 0 || t.Size < effectsOff+effectsLen || t.Size < flagsOff+flagsLen {
 		return fmt.Errorf("no assault (%d) or drone (%d) bullet row of %d bytes", donor, drone, t.Size)
 	}
 	copy(t.Rows[drone][effectsOff:effectsOff+effectsLen], t.Rows[donor][effectsOff:effectsOff+effectsLen])
+	flags := binary.LittleEndian.Uint32(t.Rows[drone][flagsOff:]) | binary.LittleEndian.Uint32(t.Rows[donor][flagsOff:])&killFX
+	binary.LittleEndian.PutUint32(t.Rows[drone][flagsOff:], flags)
 	return nil
 }
 
