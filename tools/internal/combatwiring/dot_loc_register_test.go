@@ -27,19 +27,19 @@ func exactLineCount(src, want string) int {
 func TestTheDotTriggerAndLocFixRegisterBehindTheirGates(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
-	const dotScript = "::binding_dot_script::Register();"
+	const dotScript = "::nevr_combat::binding_dot_script::Register();"
 	if n := exactLineCount(src, dotScript); n != 1 {
 		t.Errorf("combat.cpp has the ungated line %q %d times, want 1", dotScript, n)
 	}
 	if n := exactLineCount(src, "dot_script::Register();"); n != 0 {
-		t.Errorf("combat.cpp calls the deleted stock dot_script::Register(); (%d lines); the DOT FIELD fix is registered through ::binding_dot_script::Register()", n)
+		t.Errorf("combat.cpp calls the deleted stock dot_script::Register(); (%d lines); the DOT FIELD fix is registered through ::nevr_combat::binding_dot_script::Register()", n)
 	}
-	const dotTrigger = "::binding_dot_trigger::Register();"
+	const dotTrigger = "::nevr_combat::binding_dot_trigger::Register();"
 	if n := exactLineCount(src, dotTrigger); n != 1 {
 		t.Errorf("combat.cpp has the ungated line %q %d times, want 1", dotTrigger, n)
 	}
 	if n := exactLineCount(src, "dot_trigger::Register();"); n != 0 {
-		t.Errorf("combat.cpp calls the deleted stock dot_trigger::Register(); (%d lines); the DOT trigger fix is registered through ::binding_dot_trigger::Register()", n)
+		t.Errorf("combat.cpp calls the deleted stock dot_trigger::Register(); (%d lines); the DOT trigger fix is registered through ::nevr_combat::binding_dot_trigger::Register()", n)
 	}
 	const gated = "if (itemUse) loc_script_binding::Register();"
 	if n := exactLineCount(src, gated); n != 1 {
@@ -65,13 +65,13 @@ func TestTheLocEffectIsTheBurstThenTheDetonatorSound(t *testing.T) {
 	const binding = "src/runtime/combat/bindings/loc_script.cpp"
 	src := code(t, binding)
 	ordered(t, "RunLocEffect", body(t, src, "void RunLocEffect(void* ctx) {"),
-		"::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());",
-		"::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);")
+		"::nevr_combat::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());",
+		"::nevr_combat::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);")
 	runs := strings.Count(src, "RunLocEffect(")
 	if runs != 3 { // the definition and the two hooks
 		t.Errorf("%s runs RunLocEffect %d times, want the definition and both hooks (3)", binding, runs)
 	}
-	if n := strings.Count(src, "::binding_drone_script::PlaySoundEffect("); n != 1 {
+	if n := strings.Count(src, "::nevr_combat::binding_drone_script::PlaySoundEffect("); n != 1 {
 		t.Errorf("%s calls PlaySoundEffect %d times, want once, in RunLocEffect", binding, n)
 	}
 	const surface = "src/runtime/combat/bindings/drone_script_surface.h"

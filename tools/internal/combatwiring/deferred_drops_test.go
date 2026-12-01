@@ -9,7 +9,7 @@ import "testing"
 func TestTheDeferredDropCountIsTakenAndWarnedInOnFrame(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
-	const take = "const std::uint64_t queuedDrops = binding_update_active_heal_bubble::TakeDeferredDrops();"
+	const take = "const std::uint64_t queuedDrops = nevr_combat::binding_update_active_heal_bubble::TakeDeferredDrops();"
 	const guard = "if (queuedDrops != 0) {"
 	const text = `"[NEVR.COMBAT] heal queued off the main thread dropped count=%llu (the body reached the game's deferred-queue path, whose PC layout "`
 	for _, line := range []string{take, guard, text} {
@@ -31,7 +31,7 @@ func TestTheConeInstallOutcomeReachesBothOfStartsLines(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
 	for _, line := range []string{
-		"const bool cone = binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);",
+		"const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);",
 		"\"[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input)\",",
 		"OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : \"server_only\", isServer ? OnOff(shooterLookup) : \"server_only\",",
 		"OnOff(cone));",
@@ -43,7 +43,7 @@ func TestTheConeInstallOutcomeReachesBothOfStartsLines(t *testing.T) {
 		}
 	}
 	ordered(t, "combat::Start", body(t, src, "bool Start(bool isServer, std::uintptr_t imageBase) {"),
-		"binding_heal_server_install::InstallHealServer(imageBase);",
-		"const bool cone = binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);",
+		"nevr_combat::binding_heal_server_install::InstallHealServer(imageBase);",
+		"const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);",
 		"g_wanted = heal && damage;")
 }

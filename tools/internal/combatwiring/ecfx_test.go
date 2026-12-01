@@ -205,7 +205,7 @@ func TestTheDrainIsReachedOnlyFromTheFollowUpdateWithDroneOn(t *testing.T) {
 		t.Errorf("%s drains the queue %d times, want 1 (WallFxDue)", droneObservers, got)
 	}
 	combat := code(t, "src/runtime/combat/combat.cpp")
-	if !strings.Contains(combat, "drone ? drone::Start(gameBase, isServer) : binding_follow_player_update::FrameWork{}") {
+	if !strings.Contains(combat, "drone ? drone::Start(gameBase, isServer) : nevr_combat::binding_follow_player_update::FrameWork{}") {
 		t.Error("combat.cpp no longer hands the follow update the drone's frame work only with DRONE on")
 	}
 }

@@ -20,8 +20,8 @@ func TestTheSelfCostTicksFromOnFrameAndForgetsTheSystemOutOfAMatch(t *testing.T)
 	src := code(t, "src/runtime/combat/combat.cpp")
 	for _, line := range []string{
 		"if (!NetGameInGame()) {",
-		"binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);",
-		"if (binding_apply_damage_pass::t_apply.inApply) return;",
+		"nevr_combat::binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);",
+		"if (nevr_combat::binding_apply_damage_pass::t_apply.inApply) return;",
 		"TickSelfCost(messages);",
 	} {
 		if n := exactLineCount(src, line); n != 1 {
@@ -29,7 +29,7 @@ func TestTheSelfCostTicksFromOnFrameAndForgetsTheSystemOutOfAMatch(t *testing.T)
 		}
 	}
 	const guard = "if (!NetGameInGame()) {"
-	const clear = "binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);"
+	const clear = "nevr_combat::binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);"
 	const tick = "g_selfCost.Tick("
 	atClear, atTick := strings.Index(src, clear), strings.Index(src, tick)
 	if atClear < 0 || atTick < 0 || atClear > atTick {
@@ -48,7 +48,7 @@ func TestTheSelfCostTicksFromOnFrameAndForgetsTheSystemOutOfAMatch(t *testing.T)
 func TestTheLinkConeRouteIsSetFromTheCutover(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
-	const route = "binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, binding_heal_server::ClientUseState());"
+	const route = "nevr_combat::binding_update_active_heal_bubble::SetConeRoute(&SendConeLink, &SendConeUnlink, nevr_combat::binding_heal_server::ClientUseState());"
 	if n := exactLineCount(src, route); n != 1 {
 		t.Errorf("combat.cpp has the cone route line %d times, want 1: %q", n, route)
 	}

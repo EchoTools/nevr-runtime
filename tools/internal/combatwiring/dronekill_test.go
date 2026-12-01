@@ -174,7 +174,7 @@ func TestTheDroneObserversKeepNoCopyOfTheRules(t *testing.T) {
 func TestTheDroneRulesAreCalledOnlyFromTheDronePaths(t *testing.T) {
 	t.Parallel()
 	src := code(t, droneObservers)
-	start := body(t, src, "binding_follow_player_update::FrameWork Start(")
+	start := body(t, src, "nevr_combat::binding_follow_player_update::FrameWork Start(")
 	for _, call := range []string{"InstallDeathRule(gameBase);", "InstallChase(gameBase);", "InstallEnableMirror(gameBase);", "InstallGrabRule(gameBase);"} {
 		if strings.Count(src, call) != 1 || !strings.Contains(start, call) {
 			t.Errorf("%s: %s is called outside Start", droneObservers, call)
@@ -185,7 +185,7 @@ func TestTheDroneRulesAreCalledOnlyFromTheDronePaths(t *testing.T) {
 	}
 	combat := code(t, "src/runtime/combat/combat.cpp")
 	if strings.Count(combat, "drone::Start(") != 1 ||
-		!strings.Contains(combat, "drone ? drone::Start(gameBase, isServer) : binding_follow_player_update::FrameWork{}") {
+		!strings.Contains(combat, "drone ? drone::Start(gameBase, isServer) : nevr_combat::binding_follow_player_update::FrameWork{}") {
 		t.Error("combat.cpp starts the drone observers other than once, with DRONE on")
 	}
 	allowed := []string{"EnableHook", "AddTouch", "Shutdown", "ExpiredDamageable", "SetGun", "GunShown", "TouchLive", "DroneTargets"}

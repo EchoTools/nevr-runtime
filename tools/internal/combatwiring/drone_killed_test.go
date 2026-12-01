@@ -47,7 +47,7 @@ func TestTheDeathHookQueuesTheKillOnTheEdge(t *testing.T) {
 func TestTheDroneStartAsksTheEdgeToCarryTheMessage(t *testing.T) {
 	t.Parallel()
 	src := code(t, droneObservers)
-	ordered(t, "Start", body(t, src, "binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer) {"),
+	ordered(t, "Start", body(t, src, "nevr_combat::binding_follow_player_update::FrameWork Start(std::uintptr_t gameBase, bool isServer) {"),
 		"::nevr_combat_edge::EnableDroneKilled(&ApplyKilled);", "InstallDeathRule(gameBase);")
 	ordered(t, "ApplyKilled", body(t, src, "bool ApplyKilled(std::uint32_t drone) noexcept {"),
 		"if (!Started()) return false;", "Killed(drone);", "return true;")
