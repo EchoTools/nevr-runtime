@@ -30,6 +30,7 @@
 #include "combat/overcharge/overcharge.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
 #include "combat/overcharge/heal_marker.h"
+#include "combat/overcharge/self_cost.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
 #include "runtime/combat/bindings/self_cost_pass.h"
 #include "abi/echovr.h"
@@ -399,8 +400,9 @@ void SendConeUnlink(const nevr_combat::overcharge::OverchargeUnlink& unlink) {
 }
 
 // OVERCHARGE's cost to its user (self_cost.h): the server takes it from the game's frame, through the apply path (bindings/self_cost_pass.h). The
-// flag says this process is the server: a client never takes it (the use reaches the server as the OVERCHARGE message, and the server's windows
-// are the clock's input).
+// flag says this process is the server, and only when the owner's switch is on (self_cost.h kSelfCostShips): a client never takes it (the use
+// reaches the server as the OVERCHARGE message, and the server's windows are the clock's input), and with the switch off the whole cost path is
+// inert and OVERCHARGE ships without its cost.
 bool g_selfCostServer = false;
 // Set by Start once the declined sinks are set: the per-frame flush has something to write through.
 bool g_declinedSinks = false;
@@ -431,6 +433,8 @@ bool NetGameInGame() {
 // overcharge_*'s damageable belongs to the sender"). No mapping from a peer to its damageable is established in this tree, so no use is
 // owned, and the cost is taken from nobody: taking it from a damageable a client merely names would let a client damage another player.
 // Until this answers, OVERCHARGE has no cost to its user (the debt row of the commit that adds the cost names the owner and what ends it).
+// This function is the (a) half of the cost: it is reached only from TickSelfCost, which does not run while the owner's switch is off
+// (self_cost.h kSelfCostShips), so this answer and the switch land together.
 bool OwnsDamageable(std::uint64_t /*peer*/, std::uint32_t /*damageable*/) { return false; }
 
 // One server frame of the cost. A step that faulted ends that window's cost and says so; a window past the clock's slots, and a window whose
@@ -546,7 +550,9 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // The heal route's seam is set before its hook can attach (heal_server.cpp RouteMarker). A server takes no marker there: the use comes to
   // it as the OVERCHARGE message. A client sends its use as that message.
   binding_heal_server::SetMarkerRoute(&SendUseToAuthority, &Clock, isServer);
-  g_selfCostServer = isServer;
+  // The cost's one decision point: the owner's switch (self_cost.h kSelfCostShips) and the role, through the one helper that reads both, so
+  // flipping the switch enables or disables the whole cost path and nothing else changes. With it off, TickSelfCost returns before any cost work.
+  g_selfCostServer = nevr_combat::overcharge::SelfCostEnabledFor(nevr_combat::overcharge::kSelfCostShips, isServer);
   binding_heal_server::SetDeclinedSinks(&ReportDeclined, &ReportDeclinedFlushed);
   g_declinedSinks = true;
   // The shooter lookup's edges are set before the apply pass-through attaches, and the damage hook attaches after both (its first hit must

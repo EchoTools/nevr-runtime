@@ -285,4 +285,14 @@ TEST(SelfCostClock, AnUnownedWindowDoesNotExtendAnOwnedUsersCost) {
   EXPECT_EQ(clock.Held(), 0u) << "the cost ended with the owned window, not with the unowned one";
 }
 
+// The owner's switch (kSelfCostShips) and the role are the cost path's only two inputs, and the role alone can only turn it off: a server runs
+// the cost only with the switch on, and a client never runs it. The switch is the single point the decision flips at; the value is not asserted
+// here, so the owner's change to it needs no test edit (the ownership answer lands with the switch, self_cost.h).
+TEST(SelfCostClock, TheCostRunsOnlyOnAServerWithTheOwnerSwitchOn) {
+  EXPECT_TRUE(oc::SelfCostEnabledFor(true, true));
+  EXPECT_FALSE(oc::SelfCostEnabledFor(false, true));
+  EXPECT_FALSE(oc::SelfCostEnabledFor(true, false));
+  EXPECT_FALSE(oc::SelfCostEnabledFor(false, false));
+}
+
 }  // namespace

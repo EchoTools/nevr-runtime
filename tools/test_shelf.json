@@ -796,6 +796,18 @@
       "date": "2026-11-29"
     },
     {
+      "id": "gtest:test_self_cost",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "just test-changed -base main on 2026-12-01 planned it and `just test-auth-unit test_self_cost` exited 1 in its first dependency _wine-shelved (justfile:1845) before any binary ran; it is in the test-auth-unit target list",
+      "date": "2026-12-01"
+    },
+    {
+      "id": "gtest:test_self_cost_pass",
+      "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
+      "measured": "just test-changed -base main on 2026-12-01 planned it and `just test-auth-unit test_self_cost_pass` exited 1 in its first dependency _wine-shelved (justfile:1845) before any binary ran; it is in the test-auth-unit target list",
+      "date": "2026-12-01"
+    },
+    {
       "id": "gtest:test_server_bots",
       "reason": "loads Wine: AGENTS rule, no non-system test loads Wine; agents that build code do not run it. Stays shelved until it runs as a system test or natively.",
       "measured": "justfile:1243 runs this binary under wine through gtest-deadline; it is in the test-auth-unit target list, justfile:1201-1815",

@@ -21,6 +21,18 @@
 
 namespace nevr_combat::overcharge {
 
+// Whether OVERCHARGE ships with its cost to its user. This is the owner's decision, not the component's: the cost can be taken only once the
+// server can show that a use's damageable belongs to its sender (ADR 0050 section 3, open). Off, the cost path does not run and OVERCHARGE is
+// complete without it; on, the PC edge runs the clock and the charge step, and the ownership answer (combat.cpp's OwnsDamageable) must land
+// with the switch, or every use is refused as owner_unverified. The value below is this tree's state until the owner decides: off (no cost is
+// taken). This line is the single point the decision flips at: tools/internal/combatwiring pins that the switch is read at exactly one place,
+// so setting it changes the cost path and nothing else.
+inline constexpr bool kSelfCostShips = false;
+
+// Whether the cost path runs on a process of this role: a server, and only when the owner's switch is on. The PC edge computes its
+// self-cost flag through this one call, so nothing else in the edge reads the switch.
+constexpr bool SelfCostEnabledFor(bool ships, bool isServer) noexcept { return ships && isServer; }
+
 // powerboost.cpp's `SelfDamage g_self_damages[16]`: one slot for each user whose cost is running.
 inline constexpr std::size_t kSelfCostSlots = 16;
 
