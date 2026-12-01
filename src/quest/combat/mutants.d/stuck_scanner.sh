@@ -1,8 +1,8 @@
-# sensorwd: each rule of src/quest/combat/sensorwd.cpp, sensorwd.h and sensorwd_targets.h removed or bent once; src/quest/tests/sensorwd_test.cpp must fail on every one.
+# stuck_scanner: each rule of src/quest/combat/stuck_scanner.cpp, stuck_scanner.h and stuck_scanner_targets.h removed or bent once; src/quest/tests/stuck_scanner_test.cpp must fail on every one.
 # Sourced by ../mutants.sh, which defines `runm <name> <file> <sed> [<build dir> <test target>]`.
-S=src/quest/combat/sensorwd.cpp
-H=src/quest/combat/sensorwd.h
-T=src/quest/combat/sensorwd_targets.h
+S=src/quest/combat/stuck_scanner.cpp
+H=src/quest/combat/stuck_scanner.h
+T=src/quest/combat/stuck_scanner_targets.h
 CI=src/quest/combat/combat_install.cpp
 # the constants of the game and of the rule
 runm sd_sphere_id       $S "s/kSphere = 0xac2d3f9f080ba45fULL/kSphere = 0xac2d3f9f080ba45eULL/"
@@ -30,7 +30,7 @@ runm sd_undo_event_after_enabled $S "s/^    Undo(2);\$/    (void)0;/"
 runm sd_undo_enabled_after_disabled $S "s/^    Undo(0);\$/    (void)0;/"
 runm sd_undo_after_full_tick $S "s/^      Undo(1);\$/      (void)0;/"
 runm sd_no_tick         $S "s/    if (!tick::Add(\&Tick)) {/    if (false) {/"
-runm sd_legacy_not_said $S "s/  if (!legacy::Present(\"sensorwd.off\")) return;/  return;/"
+runm sd_legacy_not_said $S "s/  if (!legacy::Present(\"stuck_scanner.off\")) return;/  return;/"
 # the scope: where a handler acts (the combat level answer, combat_scope.h; its own rules, the arena bit and the staleness bound, are combat_scope's mutants)
 runm sd_scope_always    $S "s/^bool InScope() noexcept { return scope::InCombatMap(); }\$/bool InScope() noexcept { return true; }/"
 runm sd_scope_stale_believed $S "s/^bool InScope() noexcept { return scope::InCombatMap(); }\$/bool InScope() noexcept { return scope::SeenCombatMap(); }/"
@@ -88,13 +88,13 @@ runm sd_off_line_age    $S "s/{\"age_ms\", x.age}/{\"age_ms\", 0}/"
 runm sd_first_every     $S "s/  if (g_firstSaid.fetch_or(bit, std::memory_order_acq_rel) \& bit) return;/  if (g_firstSaid.fetch_or(bit, std::memory_order_acq_rel) \& bit \& 0) return;/"
 runm sd_lock_across_game $S "s/  const Seen seen = TrackModel(true, reinterpret_cast<std::uintptr_t>(component), handle);/  Lock(); const Seen seen = TrackModel(true, reinterpret_cast<std::uintptr_t>(component), handle); Unlock();/"
 # the switch's key and row (shared files)
-runm sd_ci_row_ignores_key $CI "s/sensorwd::Install(g_config.sensorwd.on)/sensorwd::Install(true)/" quest-host-combat combat_install_test
-runm sd_qc_default_off  src/quest/sentinel/quest_config.cpp "s/  r.config.combat.sensorwd = ReadCombatSwitch(cfg, kCombatSensorwdKey, r);/  r.config.combat.sensorwd = ReadCombatSwitch(cfg, kCombatSensorwdKey, r, false);/" quest-host-shared quest_config_test
-runm sd_qc_not_read     src/quest/sentinel/quest_config.cpp "s/  r.config.combat.sensorwd = ReadCombatSwitch(cfg, kCombatSensorwdKey, r);/  r.config.combat.sensorwd = CombatSwitch{};/" quest-host-shared quest_config_test
-runm sd_ci_row_key       $CI "s/\"combat.sensorwd\", \&nevr_quest::CombatConfig::sensorwd}/\"combat.sensorwdd\", \&nevr_quest::CombatConfig::sensorwd}/" quest-host-combat combat_install_test
+runm sd_ci_row_ignores_key $CI "s/stuck_scanner::Install(g_config.stuck_scanner.on)/stuck_scanner::Install(true)/" quest-host-combat combat_install_test
+runm sd_qc_default_off  src/quest/sentinel/quest_config.cpp "s/  r.config.combat.stuck_scanner = ReadCombatSwitch(cfg, kCombatStuckScannerKey, r);/  r.config.combat.stuck_scanner = ReadCombatSwitch(cfg, kCombatStuckScannerKey, r, false);/" quest-host-shared quest_config_test
+runm sd_qc_not_read     src/quest/sentinel/quest_config.cpp "s/  r.config.combat.stuck_scanner = ReadCombatSwitch(cfg, kCombatStuckScannerKey, r);/  r.config.combat.stuck_scanner = CombatSwitch{};/" quest-host-shared quest_config_test
+runm sd_ci_row_key       $CI "s/\"combat.stuck_scanner\", \&nevr_quest::CombatConfig::stuck_scanner}/\"combat.stuck_scannerd\", \&nevr_quest::CombatConfig::stuck_scanner}/" quest-host-combat combat_install_test
 # arena pays nothing, by count (#2277 review): the sphere check (five reads) before the scope test, in each handler
 runm sd_read_before_scope_enabled $S "/^std::uint64_t OnEnabled/{n;s/^/  (void)IsSphere(reinterpret_cast<std::uintptr_t>(component), handle);\n/}"
 runm sd_read_before_scope_disabled $S "/^std::uint64_t OnDisabled/{n;s/^/  (void)IsSphere(reinterpret_cast<std::uintptr_t>(component), handle);\n/}"
 runm sd_scan_in_event_handler $S "s/^#include \"quest\/combat\/combat_scope.h\"\$/&\n#include \"quest\/combat\/combat_level.h\"/; /^std::uint64_t OnEvent/{n;s/^/  (void)level::Classify(0, false, nullptr);\n/}"
 # The scope row's list of readers (combat_install.cpp, a shared file: run while holding the shared lock): the watchdog keeps the row on alone.
-runm sdrow_scope_reader $CI 's/\(|| \|^ *\)g_config\.sensorwd\.on/\1false/' quest-host-combat combat_install_test
+runm sdrow_scope_reader $CI 's/\(|| \|^ *\)g_config\.stuck_scanner\.on/\1false/' quest-host-combat combat_install_test

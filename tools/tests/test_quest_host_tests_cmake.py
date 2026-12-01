@@ -95,7 +95,7 @@ PROGRAMS = {
         "new_unlocks_clear_test",
         "peerclamp_test",
         "refresh_rate_test",
-        "sensorwd_test",
+        "stuck_scanner_test",
         "shaderstep_tablestep_test",
         "shaderstep_test",
         "tablestep_test",

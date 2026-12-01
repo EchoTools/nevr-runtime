@@ -8,14 +8,14 @@
  * turned off comes back on at the next TriggeredPing of its own actor (the script thinks the component is still enabled, so its own EnableModel(on) would
  * be a no-op). Three hooks, all through the hook manager and none a code write: the CModelCS OnComponentEnabled and OnComponentDisabled vtable words and
  * libr15's JUMP_SLOT of CncaGameSpace::SendComponentEventGlobal (the event that carries TriggeredPing), each only while it holds the game's function. The
- * code words the wrappers' reads were derived from are checked first (sensorwd_targets.h).
+ * code words the wrappers' reads were derived from are checked first (stuck_scanner_targets.h).
  *
  * Which APKs (ADR 0046 rule 5). The combat variants only: with `combat::Active()` false the step never runs.
  *
- * Switch. `combat.sensorwd` in config.yaml, true unless the file says false. Upstream the watchdog is opt-in, turned on by a `sensorwd.on` file (`afk_fx.cpp:7911-7916`),
+ * Switch. `combat.stuck_scanner` in config.yaml, true unless the file says false. Upstream the watchdog is opt-in, turned on by a `stuck_scanner.on` file (`afk_fx.cpp:7911-7916`),
  * and gated to combat maps (`afk_fx.cpp:127-137`). No headset session of ours has yet shown it acting (the reference build's
- * combat match counts no sphere enable, no TriggeredPing and no watchdog action), so its headset row requires `combat_sensorwd_first`
- * (docs/quest/combat/sensorwd.md). The kill file `sensorwd.off` is no longer read: one found is a Warning (`combat_sensorwd_legacy_switch`).
+ * combat match counts no sphere enable, no TriggeredPing and no watchdog action), so its headset row requires `combat_stuck_scanner_first`
+ * (docs/quest/combat/stuck_scanner.md). The kill file `stuck_scanner.off` is no longer read: one found is a Warning (`combat_stuck_scanner_legacy_switch`).
  *
  * Arena (same APK). The watchdog CAN act in arena: the three words are generic (every model component's enable and disable, and the game's one
  * event post), and the combat ability scripts are named for combat but are not level-specific, so the sphere can exist on an arena player's actor; kotorvr's
@@ -24,7 +24,7 @@
  * is, as the combat level answer last saw it (combat_scope.h `InCombatMap`: a look four times a second from the game-thread tick, not believed once it is
  * older than 1 s). In any other state the handler calls the game's function with the same arguments and does nothing else: no read of game memory, no lock,
  * no counter of its own, no line. The tick reads the same answer, sees its edge (combat_scope has no change callback) and leaves the table empty outside
- * the scope. The module is a reader of the scope row: `combat.sensorwd` is in combat_install.cpp `ScopeNormal()`'s list, and the install refuses
+ * the scope. The module is a reader of the scope row: `combat.stuck_scanner` is in combat_install.cpp `ScopeNormal()`'s list, and the install refuses
  * (`scope_not_live`) when the answer cannot change.
  *
  * Frequency (ADR 0038). OnComponentEnabled and OnComponentDisabled run for every model component enable and disable of every level (not measured on a headset);
@@ -36,23 +36,23 @@
  *
  * Owner (ADR 0039). This file owns turning a stuck scanner sphere off. The arguments and the results of the three functions are not changed.
  *
- * Origin. kotorvr's echoquest-combat fxsensor / sensorwd: runtime/native/afkxr/afk_fx.cpp (commit c5a67e8): the constants at :6115-6121, the sphere test at
+ * Origin. kotorvr's echoquest-combat fxsensor / stuck_scanner: runtime/native/afkxr/afk_fx.cpp (commit c5a67e8): the constants at :6115-6121, the sphere test at
  * :6141-6152, the enable and disable hooks at :6162-6201, the tick at :6204-6243, the event hook from :6244, and the combat-map gate: the policy at :127-137
  * (`kIsoSns`, :136) and `SnsOpen` at :6137-6140, which applies it to the sensor hooks. The ring of 8 waiting pings, the sweep and the
  * log budgets are this module's.
  *
  * Lines (sentinel log):
- *   install  {"event":"combat_sensorwd_install","state":"on|off|refused","reason":"default|off_config|scope_not_live|<refusal>","switch":"combat.sensorwd","scope":"combat_map",
+ *   install  {"event":"combat_stuck_scanner_install","state":"on|off|refused","reason":"default|off_config|scope_not_live|<refusal>","switch":"combat.stuck_scanner","scope":"combat_map",
  *             "enabled":"<GotStatus>","disabled":"<GotStatus>","event_slot":"<GotStatus>","watchdog_ms":6000,"msg":".."}  Info on and off; Error refused
- *   scope    {"event":"combat_sensorwd_scope","from":<0|1>,"to":<0|1>,"msg":".."}  Info, one per change of the answer as the tick reads it (the level is on
+ *   scope    {"event":"combat_stuck_scanner_scope","from":<0|1>,"to":<0|1>,"msg":".."}  Info, one per change of the answer as the tick reads it (the level is on
  *            the scope row's `combat_scope_change` line of the same frame)
- *   first    {"event":"combat_sensorwd_first","what":"sphere_enable|sphere_disable|ping","msg":".."}  Info, once per kind: the module saw the game's sphere
- *   thread   {"event":"combat_sensorwd_thread","role":"tick|enable|disable|event","tid":<n>,..}  Info, a role seen on a thread, the first kThreadLines
- *   off      {"event":"combat_sensorwd_off","cs":"0x..","handle":"0x..","age_ms":<n>,"n":<n>,"msg":".."}  Info, a stuck sphere turned off (the first kLogLines)
- *   back_on  {"event":"combat_sensorwd_back_on","cs":..,"handle":..,"n":<n>,"msg":".."}  Info, a forced sphere turned on at its actor's next ping
- *   note     {"event":"combat_sensorwd_note","what":"table_full|ping_lost|swept","msg":".."}  Warning (Info for swept), the first kNoteLines
- *   cap      {"event":"combat_sensorwd_cap","lines":"..","cap":<n>,"msg":".."}  Warning, once per kind of line
- *   legacy   {"event":"combat_sensorwd_legacy_switch","file":"sensorwd.off","replaced_by":"combat.sensorwd: false","msg":".."}  Warning
+ *   first    {"event":"combat_stuck_scanner_first","what":"sphere_enable|sphere_disable|ping","msg":".."}  Info, once per kind: the module saw the game's sphere
+ *   thread   {"event":"combat_stuck_scanner_thread","role":"tick|enable|disable|event","tid":<n>,..}  Info, a role seen on a thread, the first kThreadLines
+ *   off      {"event":"combat_stuck_scanner_off","cs":"0x..","handle":"0x..","age_ms":<n>,"n":<n>,"msg":".."}  Info, a stuck sphere turned off (the first kLogLines)
+ *   back_on  {"event":"combat_stuck_scanner_back_on","cs":..,"handle":..,"n":<n>,"msg":".."}  Info, a forced sphere turned on at its actor's next ping
+ *   note     {"event":"combat_stuck_scanner_note","what":"table_full|ping_lost|swept","msg":".."}  Warning (Info for swept), the first kNoteLines
+ *   cap      {"event":"combat_stuck_scanner_cap","lines":"..","cap":<n>,"msg":".."}  Warning, once per kind of line
+ *   legacy   {"event":"combat_stuck_scanner_legacy_switch","file":"stuck_scanner.off","replaced_by":"combat.stuck_scanner: false","msg":".."}  Warning
  * A handler logs only after the game's function has returned (callback_thunk.h rule 1).
  *
  * Built with -fno-exceptions, like every combat translation unit.
@@ -63,10 +63,10 @@
 #include <cstdint>
 
 #include "quest/combat/combat_install.h"
-#include "quest/combat/sensorwd_targets.h"
+#include "quest/combat/stuck_scanner_targets.h"
 #include "quest/sentinel/got_hook.h"
 
-namespace nevr_quest::combat::sensorwd {
+namespace nevr_quest::combat::stuck_scanner {
 
 inline constexpr std::int64_t kWatchdogMs = 6000;   // still enabled this long after its enable = stuck (FinishedPing comes at 4.0 s)
 inline constexpr std::size_t kSlots = 32;           // spheres tracked (players and bots of one match, with room)
@@ -113,4 +113,4 @@ void SetLegacyDirForTest(const char* dir) noexcept;
 // Forgets the hooks, the thunks, the table, the tick's last reading of the scope, the counters and the log budgets (not the combat level answer itself).
 void ResetForTest() noexcept;
 
-}  // namespace nevr_quest::combat::sensorwd
+}  // namespace nevr_quest::combat::stuck_scanner

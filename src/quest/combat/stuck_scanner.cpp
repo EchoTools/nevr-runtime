@@ -1,4 +1,4 @@
-#include "quest/combat/sensorwd.h"
+#include "quest/combat/stuck_scanner.h"
 
 #include <pthread.h>
 #include <sys/syscall.h>
@@ -16,7 +16,7 @@
 #include "quest/sentinel/hook_install.h"
 #include "quest/sentinel/hook_log.h"
 
-namespace nevr_quest::combat::sensorwd {
+namespace nevr_quest::combat::stuck_scanner {
 
 namespace {
 
@@ -109,7 +109,7 @@ void ClearTable() noexcept {
 bool Budget(std::atomic<unsigned>* used, unsigned cap, std::uint8_t capBit, const char* what) noexcept {
   const unsigned n = used->fetch_add(1, std::memory_order_relaxed) + 1;
   if (n > cap && !(g_capSaid.fetch_or(capBit, std::memory_order_acq_rel) & capBit)) {
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_sensorwd_cap",
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_stuck_scanner_cap",
                         {{"lines", what}, {"cap", cap}, {"msg", "further lines of this kind are counted, not written"}});
   }
   return n <= cap;
@@ -123,7 +123,7 @@ void NoteThread(Role role) noexcept {
   if (g_tid[role].exchange(tid, std::memory_order_relaxed) == tid) return;
   if (!Budget(&g_threadLines, kThreadLines, 4, "threads")) return;
   static const char* const kNames[4] = {"tick", "enable", "disable", "event"};
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_thread",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_thread",
                       {{"role", kNames[role]}, {"tid", tid}, {"tick_tid", g_tid[0].load(std::memory_order_relaxed)},
                        {"enable_tid", g_tid[1].load(std::memory_order_relaxed)}, {"disable_tid", g_tid[2].load(std::memory_order_relaxed)},
                        {"event_tid", g_tid[3].load(std::memory_order_relaxed)},
@@ -132,7 +132,7 @@ void NoteThread(Role role) noexcept {
 
 void SayFirst(std::uint8_t bit, const char* what) noexcept {
   if (g_firstSaid.fetch_or(bit, std::memory_order_acq_rel) & bit) return;
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_first",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_first",
                       {{"what", what}, {"msg", "the watchdog saw the game's scanner sphere in a combat map for the first time in this process"}});
 }
 
@@ -214,7 +214,7 @@ void ReportModel(bool en, const Seen& seen) noexcept {
   SayFirst(en ? 1 : 2, en ? "sphere_enable" : "sphere_disable");
   if (seen.full && Budget(&g_noteLines, kNoteLines, 2, "notes")) {
     char c[19], hh[19];
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_sensorwd_note",
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_stuck_scanner_note",
                         {{"what", "table_full"}, {"cs", sentinel::HexString(c, seen.cs)}, {"handle", sentinel::HexString(hh, seen.h)}, {"slots", kSlots},
                          {"msg", "no free slot for a sphere enable: this sphere is not watched"}});
   }
@@ -253,7 +253,7 @@ void ReportEvent(const Seen& seen, std::uint64_t a, std::uint64_t b) noexcept {
   SayFirst(4, "ping");
   if (seen.lost && Budget(&g_noteLines, kNoteLines, 2, "notes")) {
     char x[19], y[19];
-    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_sensorwd_note",
+    sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_stuck_scanner_note",
                         {{"what", "ping_lost"}, {"actor_a", sentinel::HexString(x, a)}, {"actor_b", sentinel::HexString(y, b)}, {"waiting", kPings},
                          {"msg", "TriggeredPing dropped: the tick has not looked at the pings already waiting"}});
   }
@@ -305,11 +305,11 @@ void LogAct(const Act& x, std::uint32_t n) noexcept {
   if (!Budget(&g_logLines, kLogLines, 1, "actions")) return;
   char c[19], h[19];
   if (x.on) {
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_back_on",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_back_on",
                         {{"cs", sentinel::HexString(c, x.cs)}, {"handle", sentinel::HexString(h, x.h)}, {"n", n},
                          {"msg", "a sphere that was turned off came back on at its actor's next ping"}});
   } else {
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_off",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_off",
                         {{"cs", sentinel::HexString(c, x.cs)}, {"handle", sentinel::HexString(h, x.h)}, {"age_ms", x.age}, {"n", n},
                          {"msg", "a sphere still enabled 6000 ms after its enable was turned off on the game thread"}});
   }
@@ -335,7 +335,7 @@ void Sweep() noexcept {
   if (nd == 0) return;
   g_stale.fetch_add(static_cast<std::uint32_t>(nd), std::memory_order_relaxed);
   if (!Budget(&g_noteLines, kNoteLines, 2, "notes")) return;
-  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_note",
+  sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_note",
                       {{"what", "swept"}, {"dropped", nd}, {"tracked_before", n},
                        {"msg", "tracked spheres whose component no longer reads as the sphere were dropped"}});
 }
@@ -350,7 +350,7 @@ void OnTick(std::uintptr_t) noexcept {
   const bool was = g_wasInScope.exchange(in, std::memory_order_relaxed);
   if (in != was) {
     if (was) ClearTable();
-    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_sensorwd_scope",
+    sentinel::LogFields(sentinel::LogLevel::kInfo, "combat_stuck_scanner_scope",
                         {{"from", was ? 1 : 0}, {"to", in ? 1 : 0},
                          {"msg", in ? "a combat map is loaded: the watchdog is watching the scanner spheres"
                                     : "no combat map (or an Echo Arena level, or the combat level answer is stale): every handler passes through and the "
@@ -414,16 +414,16 @@ const char* FirstPinMismatch(const unsigned char* base) noexcept {
 
 void LogInstall(sentinel::LogLevel level, const char* state, const char* reason, const char* enabled, const char* disabled, const char* event,
                 const char* msg) noexcept {
-  sentinel::LogFields(level, "combat_sensorwd_install",
-                      {{"state", state}, {"reason", reason}, {"switch", "combat.sensorwd"}, {"scope", "combat_map"}, {"enabled", enabled},
+  sentinel::LogFields(level, "combat_stuck_scanner_install",
+                      {{"state", state}, {"reason", reason}, {"switch", "combat.stuck_scanner"}, {"scope", "combat_map"}, {"enabled", enabled},
                        {"disabled", disabled}, {"event_slot", event}, {"watchdog_ms", kWatchdogMs}, {"msg", msg}});
 }
 
 void WarnLegacyKillFile() noexcept {
-  if (!legacy::Present("sensorwd.off")) return;
-  sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_sensorwd_legacy_switch",
-                      {{"file", "sensorwd.off"},
-                       {"replaced_by", "combat.sensorwd: false"},
+  if (!legacy::Present("stuck_scanner.off")) return;
+  sentinel::LogFields(sentinel::LogLevel::kWarn, "combat_stuck_scanner_legacy_switch",
+                      {{"file", "stuck_scanner.off"},
+                       {"replaced_by", "combat.stuck_scanner: false"},
                        {"msg", "the plugin's kill file is no longer read and changes nothing; set the combat key in config.yaml instead"}});
 }
 
@@ -451,7 +451,7 @@ ModuleResult InstallAt(bool configOn, sentinel::ImageLookup lookup, const target
   WarnLegacyKillFile();
   if (!configOn) {
     LogInstall(sentinel::LogLevel::kInfo, "off", "off_config", "none", "none", "none",
-               "combat.sensorwd is false: the game's scanner sphere is untouched");
+               "combat.stuck_scanner is false: the game's scanner sphere is untouched");
     return {false, "off_config", true};  // off by its key: counted apart on the phase line, neither installed nor failed
   }
   const auto refuse = [](const char* reason, const char* enabled, const char* disabled, const char* event) noexcept -> ModuleResult {
@@ -570,4 +570,4 @@ void ResetForTest() noexcept {
   g_clock.store(nullptr);
 }
 
-}  // namespace nevr_quest::combat::sensorwd
+}  // namespace nevr_quest::combat::stuck_scanner

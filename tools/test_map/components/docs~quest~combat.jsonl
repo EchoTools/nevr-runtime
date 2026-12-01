@@ -35,7 +35,7 @@
 {"file":"docs/quest/combat/script_lifts.md","tests":["go:internal/questlifts"]}
 {"file":"docs/quest/combat/script_markers.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/send_guard.md","none":"documentation: only the scanners read it"}
-{"file":"docs/quest/combat/sensorwd.md","tests":["go:internal/questwiring"]}
+{"file":"docs/quest/combat/stuck_scanner.md","tests":["go:internal/questwiring"]}
 {"file":"docs/quest/combat/shaderstep.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/shieldgamma.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/sound_symbol_guard.md","none":"documentation: only the scanners read it"}

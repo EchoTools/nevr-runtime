@@ -59,7 +59,7 @@ nevr_ht_test(combat_install_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/combat_install_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impact_sound.cpp src/quest/combat/combat_active.cpp
       src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/send_guard.cpp
-      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
+      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/stuck_scanner.cpp)
 # The script redirect (#2189, combat/script_redirect.h): the registry asked once by `combat` for the nine hashes in order, the line for a
 # registration and for each refusal, and the shipped Install() reaching the real host registry.
 nevr_ht_test(combat_script_redirect_test GROUP combat ${_cf} OBJS ${_ccore}
@@ -75,7 +75,7 @@ nevr_ht_test(send_guard_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/send_guard_test.cpp src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impact_sound.cpp src/quest/combat/combat_active.cpp
       src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/send_guard.cpp
-      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
+      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/stuck_scanner.cpp)
 # Combat name tags on by default (#2090): the real handlers through the two constructor thunks' entries against a stand-in for the
 # CR15Game constructor that lays the default settings down at this+0x8c08 and this+0x8ce4. Bit 13 only where a copy holds the stock
 # 0x1003, the original first, no other byte changed, a saved false not undone, the golden lines. got_pinned_test resolves both slots in
@@ -116,7 +116,7 @@ nevr_ht_test(heap_step_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
       src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp
       src/quest/combat/send_guard.cpp src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} ${_ctables} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp
-      src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp)
+      src/quest/combat/music.cpp src/quest/combat/stuck_scanner.cpp)
 # The game-thread tick (#2172, docs/adr/0046; docs/adr/0039): the real thunk and GotHook against the JUMP_SLOT of a libr15 image built in
 # memory. The callback table, the vptr check (read once per object, not once per frame), and who owns the slot on each variant (plain release,
 # combat, q15t): the runner's normal step installs this module alone, and a plain release installs nothing.
@@ -125,12 +125,12 @@ nevr_ht_test(combat_tick_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
       src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp src/quest/sentinel/build_variant.cpp
       src/quest/combat/combat_tick.cpp src/quest/combat/combat_level.cpp src/quest/combat/refresh_rate.cpp
       src/quest/combat/send_guard.cpp src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp
-      src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp ${_ctables})
+      src/quest/combat/music.cpp src/quest/combat/stuck_scanner.cpp ${_ctables})
 # The refresh-rate rule (#2172, #2000, #1648; docs/adr/0046 rule 3): the decision, the keys, the session from the arena to a combat map and back
 # through the tick, the lobbies arena players use, the legacy kill files, the release case (the game's own rate, nothing logged or registered).
 nevr_ht_test(refresh_rate_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
   SRC src/quest/tests/refresh_rate_test.cpp src/quest/combat/refresh_rate.cpp src/quest/combat/combat_level.cpp src/quest/combat/combat_tick.cpp
-      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/sensorwd.cpp
+      src/quest/combat/headset_gates.cpp src/quest/combat/powerboost.cpp ${_cmods} ${_cec} src/quest/combat/bvh.cpp src/quest/combat/wallfire.cpp src/quest/combat/music.cpp src/quest/combat/stuck_scanner.cpp
       src/quest/combat/combat_install.cpp ${_credirect} ${_clevelname} ${_cwrist} ${_cguards} src/quest/combat/decals.cpp src/quest/combat/impact_sound.cpp src/quest/combat/combat_active.cpp src/quest/combat/heaps.cpp src/quest/combat/particle_renderer.cpp src/quest/combat/particle_event.cpp src/quest/combat/memsys.cpp
       src/quest/combat/send_guard.cpp src/quest/sentinel/build_variant.cpp ${_ctables})
 # What level is loaded (#2172): the answer every combat module asks, so arena (same APK as combat) is told apart by the level. A combat map, the
@@ -363,8 +363,8 @@ nevr_ht_test(music_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
 # through the game's own function, turned back on at its actor's next ping, the limits, the sweep, the lock never held across a game call or a log line, all three
 # words or none, and the scope: every handler is a pass-through outside a combat map (an arena level, a lobby, no level, a stale or missing answer). got_pinned_test
 # resolves the three relocations and the 34 code words in the real libr15. The scope is the real combat level answer (combat_scope.cpp, #2382).
-nevr_ht_test(sensorwd_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
-  SRC src/quest/tests/sensorwd_test.cpp src/quest/combat/sensorwd.cpp ${_cscope_srcs})
+nevr_ht_test(stuck_scanner_test GROUP combat ${_cf} OBJS ${_ccore} ${_cident}
+  SRC src/quest/tests/stuck_scanner_test.cpp src/quest/combat/stuck_scanner.cpp ${_cscope_srcs})
 # The frozen-frame exit (#2377, combat/frozen_frame_exit.h): the rule's table, the submit observer (no clock read and no write outside a combat level,
 # a stamp inside one), and the watchdog against a libr15 image built in memory holding the pinned words and the in-VR word, the real combat tick and
 # level answer, a fake clock and fake finish, grace and end steps: the record before the finish, the end after the grace with exit code 1, once; a

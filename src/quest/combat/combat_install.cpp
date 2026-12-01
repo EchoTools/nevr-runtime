@@ -37,7 +37,7 @@
 #include "quest/combat/texel_buffer_guard.h"
 #include "quest/combat/texture_quest2.h"
 #include "quest/combat/send_guard.h"
-#include "quest/combat/sensorwd.h"
+#include "quest/combat/stuck_scanner.h"
 #include "quest/combat/shaderstep.h"
 #include "quest/combat/tablestep.h"
 #include "quest/combat/voipdrop.h"
@@ -71,7 +71,7 @@ ModuleResult RefreshRateNormal() noexcept {
 ModuleResult ScopeNormal() noexcept {
   const bool anyReader = g_config.hudmeter.on || g_config.shieldgammaGamma.on || g_config.shieldgammaTubeMirror.on || g_config.fxtrail.on ||
                          g_config.peerclamp.on || g_config.cosmetic_guards.on || g_config.frozenFrameExit.on || g_config.soundSymbolGuard.on ||
-                         g_config.gunconnect.on || g_config.sensorwd.on || g_config.aibots.on || g_config.bvh.on || g_config.weaponArm.on;
+                         g_config.gunconnect.on || g_config.stuck_scanner.on || g_config.aibots.on || g_config.bvh.on || g_config.weaponArm.on;
   if (!anyReader) return {false, "off_config", /*off=*/true};
   return scope::InstallNormal();
 }
@@ -142,7 +142,7 @@ ModuleResult WallfireNormal() noexcept {
 ModuleResult ParticleRendererNormal() noexcept { return particle_renderer::Install(g_config.particle_renderer.on); }
 ModuleResult ParticleEventNormal() noexcept { return particle_event::Install(g_config.particle_event.on); }
 ModuleResult SendGuardNormal() noexcept { return send_guard::Install(g_config.send_guard.on); }
-ModuleResult SensorwdNormal() noexcept { return sensorwd::Install(g_config.sensorwd.on); }
+ModuleResult StuckScannerNormal() noexcept { return stuck_scanner::Install(g_config.stuck_scanner.on); }
 ModuleResult MusicNormal() noexcept { return music::Install(g_config.music.on); }
 // The crash and timing guards (#2178). fxtrail, peerclamp and cosmetic_guards read the combat level answer, so their switches are readers of the scope row above.
 ModuleResult FxtrailNormal() noexcept { return fxtrail::Install(g_config.fxtrail.on); }
@@ -242,21 +242,21 @@ constexpr std::array kModules{
     // particle_renderer, then particle_event (#2188): a decision and no hook, so after the modules that install one; the event ids sit under the gate.
     Module{"particle_renderer", nullptr, &ParticleRendererNormal},
     Module{"particle_event", nullptr, &ParticleEventNormal},
-    // hudmeter, then shieldgamma (#2186): the plugin installed both after its crash guards and before levelname and sensorwd. Both read the combat level
+    // hudmeter, then shieldgamma (#2186): the plugin installed both after its crash guards and before levelname and stuck_scanner. Both read the combat level
     // answer (combat_scope.h), so they come after the scope's row. shieldgamma_gamma and shieldgamma_tube_mirror are switches of shieldgamma's with no step of
     // their own: each row exists so the switch is one generated `combat_config_switch` record.
     Module{"hudmeter", nullptr, &HudmeterNormal, "combat.hudmeter", &nevr_quest::CombatConfig::hudmeter},
     Module{"shieldgamma", nullptr, &ShieldgammaNormal},
     Module{"shieldgamma_gamma", nullptr, nullptr, "combat.shieldgamma_gamma", &nevr_quest::CombatConfig::shieldgammaGamma},
     Module{"shieldgamma_tube_mirror", nullptr, nullptr, "combat.shieldgamma_tube_mirror", &nevr_quest::CombatConfig::shieldgammaTubeMirror},
-    // levelname, then boosterpool (#2181): the plugin installed the pair together, the level name first, after shieldgamma and before sensorwd. The bot
+    // levelname, then boosterpool (#2181): the plugin installed the pair together, the level name first, after shieldgamma and before stuck_scanner. The bot
     // gate (above) reads the LoadLevelName word levelname takes at each bot call, not at install, so its row may come first.
     Module{"levelname", nullptr, &LevelNameNormal, "combat.levelname", &nevr_quest::CombatConfig::levelname, &levelname::NoteEnd},
     Module{"boosterpool", nullptr, &BoosterPoolNormal, nullptr, nullptr, &boosterpool::NoteEnd},
-    // sensorwd, then music (#2184): the plugin installed sensorwd after its levelname pair and music after decals, so both come after the modules that
-    // move before them. sensorwd reads the combat level answer (combat_scope.h: its handlers and its tick), so it comes after the scope's row; music asks
+    // stuck_scanner, then music (#2184): the plugin installed stuck_scanner after its levelname pair and music after decals, so both come after the modules that
+    // move before them. stuck_scanner reads the combat level answer (combat_scope.h: its handlers and its tick), so it comes after the scope's row; music asks
     // combat_level itself. Each registers a tick callback, which the tick row (above) lets them do before or after its install.
-    Module{"sensorwd", nullptr, &SensorwdNormal, "combat.sensorwd", &nevr_quest::CombatConfig::sensorwd},
+    Module{"stuck_scanner", nullptr, &StuckScannerNormal, "combat.stuck_scanner", &nevr_quest::CombatConfig::stuck_scanner},
     Module{"music", nullptr, &MusicNormal, "combat.music", &nevr_quest::CombatConfig::music},
 };
 

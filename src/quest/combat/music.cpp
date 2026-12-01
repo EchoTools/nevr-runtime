@@ -251,7 +251,7 @@ ModuleResult InstallAt(bool configOn, sentinel::ImageLookup lookup, const target
     if (!g_hook.installed()) tgt::Thunk::Disarm();
     return refuse("hook", sentinel::GotStatusName(status));
   }
-  // The tick last, as sensorwd does (#2332): a refused hook leaves no callback behind in the tick table, and a module whose
+  // The tick last, as stuck_scanner does (#2332): a refused hook leaves no callback behind in the tick table, and a module whose
   // tick could never run installs nothing, so the hook is put back when the table is full.
   if (!g_tickRegistered.load(std::memory_order_acquire)) {
     if (!tick::Add(&Tick)) {

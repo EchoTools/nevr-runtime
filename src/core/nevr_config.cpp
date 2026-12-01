@@ -278,7 +278,7 @@ const std::map<std::string, std::set<std::string>>& KnownSections() {
       {"maps", {"base_url", "official_keys", "trusted_keys", "channel", "boot_budget_ms"}},
       {"combat", {"force", "heaps", "memsys", "refresh_rate", "refresh_rate_lobby", "refresh_rate_quest2_72", "levelname", "particle_renderer", "particle_event",
                   "gate_perm", "gate_bots", "gate_link", "gate_link_libs", "impact_sound", "impact_sound_write", "decals",
-                  "decals_flip_u", "decals_flip_v", "bvh", "bvh_gate", "bvh_touch", "wallfire", "send_guard", "music", "sensorwd",
+                  "decals_flip_u", "decals_flip_v", "bvh", "bvh_gate", "bvh_touch", "wallfire", "send_guard", "music", "stuck_scanner",
                   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "texel_buffer_guard", "season", "texture_quest2_step_down", "texture_quest2_lobby", "gunconnect", "aibots", "aibots_scenario", "weapon_arm", "hudmeter", "shieldgamma_gamma",
                   "shieldgamma_tube_mirror", "fxtrail", "voipdrop", "cosmetic_guards", "droneguard_stage1", "peerclamp", "frozen_frame_exit",
                   "frozen_frame_exit_s"}},

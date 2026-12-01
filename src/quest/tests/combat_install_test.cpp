@@ -352,7 +352,7 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
 
 // The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impact_sound and its write-switch row
 // after the first and decals with its two flip-switch rows after the last, the explosion and hold switch rows of dronekill (#1737) and no row for the Cat-derived modules, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
-// its two switch rows, wallfire, send_guard, particle_renderer, particle_event, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
+// its two switch rows, wallfire, send_guard, particle_renderer, particle_event, stuck_scanner and music in the normal phase. Rows are found by name, so a module that moves in
 // adds its row without
 // renumbering this test; the order the plugin installed them in is checked between the named rows.
 void TheShippedTableRowsAreWiredToTheirSteps() {
@@ -380,7 +380,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
          table[4].switchKey == nullptr && table[4].end == nullptr);
   QCHECK(4 < at("tick"));
   const std::size_t gates = at("gates"), bvhRow = at("bvh"), bvhGate = at("bvh_gate"), bvhTouch = at("bvh_touch"), wallfire = at("wallfire"),
-                    send_guard = at("send_guard"), particle_renderer = at("particle_renderer"), particle_event = at("particle_event"), sensorwd = at("sensorwd"), music = at("music");
+                    send_guard = at("send_guard"), particle_renderer = at("particle_renderer"), particle_event = at("particle_event"), stuck_scanner = at("stuck_scanner"), music = at("music");
   // the six Cat-derived modules have no row: none of them is in the table
   for (const char* gone : {"ec", "ecfx", "powerboost", "dronekill", "dronemuzzle", "droneguard"}) QCHECK(at(gone) == count);
   QCHECK(at("shaderstep") < gates);
@@ -421,11 +421,11 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
   QCHECK(at("tick") < at("gunconnect") && at("gunconnect") < at("aibots") && at("aibots") < at("weapon_arm") && at("weapon_arm") < gates);
   QCHECK(table[at("gunconnect")].early == nullptr && table[at("gunconnect")].normal != nullptr && table[at("aibots")].normal != nullptr && table[at("weapon_arm")].normal != nullptr);
   QCHECK(gates < bvhRow && bvhRow < bvhGate && bvhGate < bvhTouch && bvhTouch < wallfire && wallfire < send_guard && send_guard < particle_renderer && particle_renderer < count);
-  // sensorwd, then music (#2184): after the decisions, as the plugin installed them after the modules that move before them.
-  QCHECK(particle_renderer < particle_event && particle_event < sensorwd && sensorwd < music && music < count);
+  // stuck_scanner, then music (#2184): after the decisions, as the plugin installed them after the modules that move before them.
+  QCHECK(particle_renderer < particle_event && particle_event < stuck_scanner && stuck_scanner < music && music < count);
   if (music < count) {
-    const combat::Module& sd = table[sensorwd];
-    QCHECK(sd.switchKey != nullptr && std::strcmp(sd.switchKey, "combat.sensorwd") == 0 && sd.switchMember == &nevr_quest::CombatConfig::sensorwd);
+    const combat::Module& sd = table[stuck_scanner];
+    QCHECK(sd.switchKey != nullptr && std::strcmp(sd.switchKey, "combat.stuck_scanner") == 0 && sd.switchMember == &nevr_quest::CombatConfig::stuck_scanner);
     QCHECK(sd.early == nullptr && sd.normal != nullptr);
     const combat::Module& mu = table[music];
     QCHECK(mu.switchKey != nullptr && std::strcmp(mu.switchKey, "combat.music") == 0 && mu.switchMember == &nevr_quest::CombatConfig::music);
@@ -446,11 +446,11 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
     QCHECK(w.early == nullptr && w.normal != nullptr);
   }
   // The combat level answer's row sits after the tick's, before every module that reads it; hudmeter then shieldgamma (#2186) sit after the decisions and
-  // before sensorwd, as the plugin installed them, and the shield colour's two switches are rows with no step right after it.
+  // before stuck_scanner, as the plugin installed them, and the shield colour's two switches are rows with no step right after it.
   const std::size_t scopeRow = at("scope"), hudmeter = at("hudmeter"), shieldgamma = at("shieldgamma"), gamma = at("shieldgamma_gamma"),
                     mirror = at("shieldgamma_tube_mirror");
   QCHECK(at("tick") < scopeRow && scopeRow < at("refresh_rate") && at("refresh_rate") < hudmeter && particle_event < hudmeter && hudmeter < shieldgamma &&
-         shieldgamma + 1 == gamma && gamma + 1 == mirror && mirror < sensorwd && sensorwd < count);
+         shieldgamma + 1 == gamma && gamma + 1 == mirror && mirror < stuck_scanner && stuck_scanner < count);
   if (mirror < count) {
     QCHECK(table[scopeRow].early == nullptr && table[scopeRow].normal != nullptr && table[scopeRow].switchKey == nullptr);
     const combat::Module& hm = table[hudmeter];
@@ -498,7 +498,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
 
 // The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 33 modules have a normal one (the script redirect, the tick,
 // the combat level answer, the refresh-rate rule, the four table steps, impact_sound, decals, gunconnect, aibots, weapon_arm, the gates,
-// bvh, wallfire, send_guard, particle_renderer, particle_event, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
+// bvh, wallfire, send_guard, particle_renderer, particle_event, hudmeter, shieldgamma, stuck_scanner and music). No libr15 is loaded in this process, so the modules that
 // hook refuse with their fixed token and each line names them; the rule and the two decisions install.
 void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTableStepsNormal() {
   nevr_quest::combat::heaps::ResetForTest();
@@ -535,7 +535,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
                "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
                "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded cosmetic_guards=module_not_loaded "
-               "peerclamp=scope_not_live particle_renderer=installed particle_event=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname sensorwd=scope_not_live music=module_not_loaded\""));
+               "peerclamp=scope_not_live particle_renderer=installed particle_event=installed hudmeter=scope_not_live shieldgamma=scope_not_live levelname=module_not_loaded boosterpool=needs_levelname stuck_scanner=scope_not_live music=module_not_loaded\""));
     // one record per module with a step, early first: 4 early (heaps, memsys, the texel-buffer guard, season) and 33 normal
     const std::vector<Line> records = Lines("combat_install_module");
     QCHECK(records.size() == 37U && Has(records[0].text, "\"phase\":\"early\"") && Has(records[1].text, "\"phase\":\"early\"") &&
@@ -740,7 +740,7 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impact_sound",     "impact_sound_write",
                                "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "send_guard",
                                "fxtrail",       "voipdrop",      "cosmetic_guards",         "droneguard_stage1", "peerclamp",
-                               "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
+                               "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "stuck_scanner", "music"};
   constexpr std::size_t kSwitches = sizeof(order) / sizeof(order[0]);
   constexpr std::size_t kPerCall = kSwitches;
   QCHECK(records.size() == 2 * kPerCall);
@@ -865,7 +865,7 @@ void TheHudmeterAndShieldgammaRowsReadTheirKeysFromTheResolvedSection() {
   off.cosmetic_guards = {false, nevr_quest::Source::kFile};
   off.frozenFrameExit = {false, nevr_quest::Source::kFile};  // the frozen-frame exit (#2377) reads the scope too
   off.gunconnect = {false, nevr_quest::Source::kFile};       // gun connect reads the scope too (#2382)
-  off.sensorwd = {false, nevr_quest::Source::kFile};         // the scanner-sphere watchdog reads the scope too (#2382)
+  off.stuck_scanner = {false, nevr_quest::Source::kFile};         // the scanner-sphere watchdog reads the scope too (#2382)
   off.aibots = {false, nevr_quest::Source::kFile};           // practice AI bots read the scope too (#2382)
   off.bvh = {false, nevr_quest::Source::kFile};              // the static BVH reads the scope too (#2382)
   off.weaponArm = {false, nevr_quest::Source::kFile};        // the gun hand default reads the scope too (#2382)
@@ -1198,36 +1198,36 @@ void TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff() {
 
 // The watchdog and the combat music (#2184) are ON unless the file turns them off: the config line is one `combat_config_switch` record each, the rows read
 // their own key, and a module that is on tries its install (here, with no libr15 loaded, it is refused and named).
-void TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem() {
+void TheMusicAndStuckScannerSwitchesAreOnByDefaultAndTheRowsReadThem() {
   Process(bv::Variant::kCombat);
   sentinel::SetLogSink(&Capture);
   nevr_quest::CombatConfig cfg;
-  QCHECK(cfg.music.on && cfg.sensorwd.on && cfg.music.source == nevr_quest::Source::kAbsent);
+  QCHECK(cfg.music.on && cfg.stuck_scanner.on && cfg.music.source == nevr_quest::Source::kAbsent);
   combat::LogConfig(cfg);
-  cfg.sensorwd = {false, nevr_quest::Source::kFile};
+  cfg.stuck_scanner = {false, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
   std::vector<Line> sw;  // the watchdog's and the music's records of the two calls, in the table's order
   for (const Line& l : Lines("combat_config_switch")) {
-    if (Has(l.text, "\"module\":\"sensorwd\"") || Has(l.text, "\"module\":\"music\"")) sw.push_back(l);
+    if (Has(l.text, "\"module\":\"stuck_scanner\"") || Has(l.text, "\"module\":\"music\"")) sw.push_back(l);
   }
   QCHECK(sw.size() == 4U);
   if (sw.size() == 4U) {
-    QCHECK(Has(sw[0].text, "\"module\":\"sensorwd\"") && Has(sw[0].text, "\"key\":\"combat.sensorwd\"") && Has(sw[0].text, "\"on\":1") &&
+    QCHECK(Has(sw[0].text, "\"module\":\"stuck_scanner\"") && Has(sw[0].text, "\"key\":\"combat.stuck_scanner\"") && Has(sw[0].text, "\"on\":1") &&
            Has(sw[0].text, "\"source\":\"default\""));
     QCHECK(Has(sw[1].text, "\"module\":\"music\"") && Has(sw[1].text, "\"key\":\"combat.music\"") && Has(sw[1].text, "\"on\":1") &&
            Has(sw[1].text, "\"source\":\"default\""));
-    QCHECK(Has(sw[2].text, "\"module\":\"sensorwd\"") && Has(sw[2].text, "\"on\":0") && Has(sw[2].text, "\"source\":\"config\""));
+    QCHECK(Has(sw[2].text, "\"module\":\"stuck_scanner\"") && Has(sw[2].text, "\"on\":0") && Has(sw[2].text, "\"source\":\"config\""));
     QCHECK(Has(sw[3].text, "\"module\":\"music\"") && Has(sw[3].text, "\"on\":1") && Has(sw[3].text, "\"source\":\"default\""));
     QCHECK(sw[0].level == sentinel::LogLevel::kInfo);
   }
   Done();
-  // The rows: on by default (no libr15 here, so each is refused and named); music off alone, then sensorwd off alone, each reaching only its own module.
+  // The rows: on by default (no libr15 here, so each is refused and named); music off alone, then stuck_scanner off alone, each reaching only its own module.
   Process(bv::Variant::kCombat);
   combat::SetConfig(nevr_quest::CombatConfig{});
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "sensorwd=scope_not_live music=module_not_loaded"));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "stuck_scanner=scope_not_live music=module_not_loaded"));
   QCHECK(Has(Lines("combat_music_install")[0].text, "\"reason\":\"module_not_loaded\""));
-  QCHECK(Has(Lines("combat_sensorwd_install")[0].text, "\"reason\":\"scope_not_live\""));  // the scope cannot change on the host (no tick)
+  QCHECK(Has(Lines("combat_stuck_scanner_install")[0].text, "\"reason\":\"scope_not_live\""));  // the scope cannot change on the host (no tick)
   Done();
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig musicOff;
@@ -1236,31 +1236,31 @@ void TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem() {
   const combat::Outcome mOff = combat::InstallNormal();
   // off by its key: counted apart, not failed (the decals are off too, for want of a decals.bin)
   QCHECK(mOff.modules == 33 && mOff.off == 4 && mOff.installed == 3 && mOff.failed == 26);
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "sensorwd=scope_not_live music=off_config"));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "stuck_scanner=scope_not_live music=off_config"));
   QCHECK(Has(Lines("combat_install")[0].text, "\"off\":4"));
   QCHECK(Has(Lines("combat_install_module").back().text, "\"module\":\"music\",\"outcome\":\"off\",\"status\":\"off_config\""));
   QCHECK(Has(Lines("combat_music_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig sensorOff;
-  sensorOff.sensorwd = {false, nevr_quest::Source::kFile};
+  sensorOff.stuck_scanner = {false, nevr_quest::Source::kFile};
   combat::SetConfig(sensorOff);
   const combat::Outcome sOff = combat::InstallNormal();
   QCHECK(sOff.modules == 33 && sOff.off == 4 && sOff.installed == 3 && sOff.failed == 26);
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "sensorwd=off_config music=module_not_loaded"));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "stuck_scanner=off_config music=module_not_loaded"));
   QCHECK(Has(Lines("combat_install")[0].text, "\"off\":4"));
   {
     const std::vector<Line> recs = Lines("combat_install_module");
-    QCHECK(recs.size() >= 2U && Has(recs[recs.size() - 2].text, "\"module\":\"sensorwd\",\"outcome\":\"off\",\"status\":\"off_config\""));
+    QCHECK(recs.size() >= 2U && Has(recs[recs.size() - 2].text, "\"module\":\"stuck_scanner\",\"outcome\":\"off\",\"status\":\"off_config\""));
   }
-  QCHECK(Has(Lines("combat_sensorwd_install")[0].text, "\"reason\":\"off_config\""));
+  QCHECK(Has(Lines("combat_stuck_scanner_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   // A plain release and the arena APK (#2300, combat does not run there) install neither and write neither line, on by default or not.
   for (const bv::Variant variant : {bv::Variant::kNone, bv::Variant::kArena}) {
     Process(variant);
     combat::SetConfig(nevr_quest::CombatConfig{});
     QCHECK(!combat::InstallNormal().ran);
-    QCHECK(Lines("combat_music_install").empty() && Lines("combat_sensorwd_install").empty() && Lines("combat_install_module").empty());
+    QCHECK(Lines("combat_music_install").empty() && Lines("combat_stuck_scanner_install").empty() && Lines("combat_install_module").empty());
     Done();
   }
 }
@@ -1481,7 +1481,7 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
                         {"frozen_frame_exit", &nevr_quest::CombatConfig::frozenFrameExit, true},
                         {"sound_symbol_guard", &nevr_quest::CombatConfig::soundSymbolGuard, true},  // the sound-symbol guard (#1737) reads the scope too
                         {"gunconnect", &nevr_quest::CombatConfig::gunconnect, true},  // gun connect (#2382) reads the scope too
-                        {"sensorwd", &nevr_quest::CombatConfig::sensorwd, true},      // the scanner-sphere watchdog (#2382) reads the scope too
+                        {"stuck_scanner", &nevr_quest::CombatConfig::stuck_scanner, true},      // the scanner-sphere watchdog (#2382) reads the scope too
                         {"aibots", &nevr_quest::CombatConfig::aibots, true},          // practice AI bots (#2382) read the scope too
                         {"bvh", &nevr_quest::CombatConfig::bvh, true},                // the static BVH (#2382) reads the scope too
                         {"weapon_arm", &nevr_quest::CombatConfig::weaponArm, true},   // the gun hand default (#2382) reads the scope too
@@ -1497,7 +1497,7 @@ void TheScopeRowStaysOnForEachGuardThatReadsItAndOffForTheOthers() {
     cfg.voipdrop = {false, nevr_quest::Source::kFile};
     cfg.frozenFrameExit = {false, nevr_quest::Source::kFile};
     cfg.gunconnect = {false, nevr_quest::Source::kFile};
-    cfg.sensorwd = {false, nevr_quest::Source::kFile};
+    cfg.stuck_scanner = {false, nevr_quest::Source::kFile};
     cfg.aibots = {false, nevr_quest::Source::kFile};
     cfg.bvh = {false, nevr_quest::Source::kFile};
     cfg.weaponArm = {false, nevr_quest::Source::kFile};
@@ -1892,7 +1892,7 @@ int main() {
   TheBulletVelocityGuardSwitchedOffByItsKeyIsCountedOff();
   TheTexelBufferGuardRowReadsItsKey();
   TheSeasonRowReadsItsKey();
-  TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem();
+  TheMusicAndStuckScannerSwitchesAreOnByDefaultAndTheRowsReadThem();
   TheImpactSoundAndDecalsRowsReadTheirKeysFromTheResolvedSection();
   TheBvhRowsReadTheirKeysFromTheResolvedSection();
   TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep();

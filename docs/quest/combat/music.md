@@ -73,7 +73,7 @@ posted by a Play or by the tick. `APlayOutsideACombatMapIsTheGamesCallAndNothing
 Host microbenchmark, x86-64 -O2 (`music_test`, built by hand at -O2 for the figure; the combat group builds at -O0; best of 7; machine load ~15; NOT a Quest number):
 
 - a post outside the bank (what arena pays on every sound): the stand-in's own call is 2.5 ns; through the thunk plus the bank search it is 9.5 ns, **+7.0 ns** (the search alone is 4.4 ns).
-- a bank post: one more relaxed add; a Play: the level scan (a few `process_vm_readv` reads; 3-6 us with one gamespace in `sensorwd_test`'s look) and up to four Stop posts.
+- a bank post: one more relaxed add; a Play: the level scan (a few `process_vm_readv` reads; 3-6 us with one gamespace in `stuck_scanner_test`'s look) and up to four Stop posts.
 - the tick callback, per frame: in arena one relaxed load of the published game and one acquire load of `g_playing`.
 
 The calls per frame of PostSoundEvent are not measured (no headset run). At +7 ns, the 10 us-per-frame line of ADR 0038 would be reached at about 1,400 posts a frame in

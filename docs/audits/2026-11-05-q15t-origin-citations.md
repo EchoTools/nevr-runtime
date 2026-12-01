@@ -227,27 +227,27 @@ At the import (`ef714347`, measured with `git show ef714347:<path>`): 3 of the i
 | 105 | `docs/modules/powerboost.md:171` | `a1b3818` | `afk_powerboost.cpp` | source `runtime/native/afkxr/afk_powerboost.cpp` | `1357409` file |  | `docs/quest/q15t/modules/powerboost.md:171` rewritten |
 | 106 | `docs/modules/powerboost.md:180` | `a1b3818` | `afk_ec.cpp` | source `runtime/native/afkxr/afk_ec.cpp`:170-195,117,649 | `1357409` lines | `g_recvfrom.load`* `g_netTick[kNetTicks]`* `afk_ec_on_net_tick`* | `docs/quest/q15t/modules/powerboost.md:180` rewritten |
 | 107 | `docs/modules/powerboost.md:183` | `a1b3818` | `afk_flowdiag.cpp` | source `runtime/native/afkxr/afk_flowdiag.cpp`:91,93 | `1357409` lines | `0xc9dc08cfc2f5920f` | `docs/quest/q15t/modules/powerboost.md:183` rewritten |
-| 108 | `docs/modules/sensorwd.md:5` | `9f8b01a` | `afk_fx.cpp` `43dd2ad` | source `runtime/native/afkxr/afk_fx.cpp` ; source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/sensorwd.md:5` rewritten |
-| 109 | `docs/modules/sensorwd.md:11` | `9f8b01a` | `43dd2ad` | source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/sensorwd.md:11` rewritten |
-| 110 | `docs/modules/sensorwd.md:35` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5581-5587 | `43dd2ad` lines | `the wipe band that never ends` | `docs/quest/q15t/modules/sensorwd.md:35` rewritten |
-| 111 | `docs/modules/sensorwd.md:50` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5590 | `43dd2ad` lines | `kSnsEnSlot` `kSnsEnFn` `kSnsDisSlot` `kSnsDisFn` | `docs/quest/q15t/modules/sensorwd.md:50` rewritten |
-| 112 | `docs/modules/sensorwd.md:51` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5884-5900,5782 | `43dd2ad` lines | `JumpSlot` | `docs/quest/q15t/modules/sensorwd.md:51` rewritten |
-| 113 | `docs/modules/sensorwd.md:72` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5610-5620 | `43dd2ad` lines | `SnsIsSphere` | `docs/quest/q15t/modules/sensorwd.md:72` rewritten |
-| 114 | `docs/modules/sensorwd.md:73` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5586,5615 | `43dd2ad` lines | `0xcc8` | `docs/quest/q15t/modules/sensorwd.md:73` rewritten |
-| 115 | `docs/modules/sensorwd.md:79` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5711 | `43dd2ad` lines | `HookSnsEvent(uintptr_t gs, uint64_t sym, uint64_t a, uint64_t b, uint64_t j`* | `docs/quest/q15t/modules/sensorwd.md:79` rewritten |
-| 116 | `docs/modules/sensorwd.md:88` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5660-5669 | `43dd2ad` lines | `HookSnsEn(`* `g_origSnsEn`* | `docs/quest/q15t/modules/sensorwd.md:88` rewritten |
-| 117 | `docs/modules/sensorwd.md:94` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5594-5604 | `43dd2ad` lines | `TriggeredPing` | `docs/quest/q15t/modules/sensorwd.md:94` rewritten |
-| 118 | `docs/modules/sensorwd.md:99` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5592 | `43dd2ad` lines | `kSnsPairMs = 250`* | `docs/quest/q15t/modules/sensorwd.md:99` rewritten |
-| 119 | `docs/modules/sensorwd.md:104` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5593 | `43dd2ad` lines | `kWdMs` | `docs/quest/q15t/modules/sensorwd.md:104` rewritten |
-| 120 | `docs/modules/sensorwd.md:107` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5695-5699 | `43dd2ad` lines | `reinterpret_cast<Sns8Fn>(fn)(x.cs, x.h, 0, 0, 0, 0, 0, 0)`* | `docs/quest/q15t/modules/sensorwd.md:107` rewritten |
-| 121 | `docs/modules/sensorwd.md:131` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5588-5589 | `43dd2ad` lines | `ac2d3f9f080ba45f` `fd8cf56544b904a3` `7cc621b8bf3248c5` | `docs/quest/q15t/modules/sensorwd.md:131` rewritten |
-| 122 | `docs/modules/sensorwd.md:132` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5593 | `43dd2ad` lines | `FinishedPing` | `docs/quest/q15t/modules/sensorwd.md:132` rewritten |
-| 123 | `docs/modules/sensorwd.md:133` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5592 | `43dd2ad` lines | `kSnsPairMs = 250`* | `docs/quest/q15t/modules/sensorwd.md:133` rewritten |
-| 124 | `docs/modules/sensorwd.md:134` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5594 | `43dd2ad` lines | `kSnsSlots = 32`* | `docs/quest/q15t/modules/sensorwd.md:134` rewritten |
-| 125 | `docs/modules/sensorwd.md:135` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5586-5587,5610-5620 | `43dd2ad` lines | `[cs+0xd0]` `[cs+0x100]` `[model+0xcc8]` `+0xcc8` | `docs/quest/q15t/modules/sensorwd.md:135` rewritten |
-| 126 | `docs/modules/sensorwd.md:136` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5672-5710 | `43dd2ad` lines | `sensorwd's game-thread work`* `g_wdBackA`* | `docs/quest/q15t/modules/sensorwd.md:136` rewritten |
-| 127 | `docs/modules/sensorwd.md:192` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5610-5620 | `43dd2ad` lines | `bool SnsIsSphere(uintptr_t cs, uint64_t h, uint32_t* vis)`* | `docs/quest/q15t/modules/sensorwd.md:192` rewritten |
-| 128 | `docs/modules/sensorwd.md:230` | `9f8b01a` | `43dd2ad` | source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/sensorwd.md:230` rewritten |
+| 108 | `docs/modules/stuck_scanner.md:5` | `9f8b01a` | `afk_fx.cpp` `43dd2ad` | source `runtime/native/afkxr/afk_fx.cpp` ; source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/stuck_scanner.md:5` rewritten |
+| 109 | `docs/modules/stuck_scanner.md:11` | `9f8b01a` | `43dd2ad` | source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/stuck_scanner.md:11` rewritten |
+| 110 | `docs/modules/stuck_scanner.md:35` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5581-5587 | `43dd2ad` lines | `the wipe band that never ends` | `docs/quest/q15t/modules/stuck_scanner.md:35` rewritten |
+| 111 | `docs/modules/stuck_scanner.md:50` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5590 | `43dd2ad` lines | `kSnsEnSlot` `kSnsEnFn` `kSnsDisSlot` `kSnsDisFn` | `docs/quest/q15t/modules/stuck_scanner.md:50` rewritten |
+| 112 | `docs/modules/stuck_scanner.md:51` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5884-5900,5782 | `43dd2ad` lines | `JumpSlot` | `docs/quest/q15t/modules/stuck_scanner.md:51` rewritten |
+| 113 | `docs/modules/stuck_scanner.md:72` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5610-5620 | `43dd2ad` lines | `SnsIsSphere` | `docs/quest/q15t/modules/stuck_scanner.md:72` rewritten |
+| 114 | `docs/modules/stuck_scanner.md:73` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5586,5615 | `43dd2ad` lines | `0xcc8` | `docs/quest/q15t/modules/stuck_scanner.md:73` rewritten |
+| 115 | `docs/modules/stuck_scanner.md:79` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5711 | `43dd2ad` lines | `HookSnsEvent(uintptr_t gs, uint64_t sym, uint64_t a, uint64_t b, uint64_t j`* | `docs/quest/q15t/modules/stuck_scanner.md:79` rewritten |
+| 116 | `docs/modules/stuck_scanner.md:88` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5660-5669 | `43dd2ad` lines | `HookSnsEn(`* `g_origSnsEn`* | `docs/quest/q15t/modules/stuck_scanner.md:88` rewritten |
+| 117 | `docs/modules/stuck_scanner.md:94` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5594-5604 | `43dd2ad` lines | `TriggeredPing` | `docs/quest/q15t/modules/stuck_scanner.md:94` rewritten |
+| 118 | `docs/modules/stuck_scanner.md:99` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5592 | `43dd2ad` lines | `kSnsPairMs = 250`* | `docs/quest/q15t/modules/stuck_scanner.md:99` rewritten |
+| 119 | `docs/modules/stuck_scanner.md:104` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5593 | `43dd2ad` lines | `kWdMs` | `docs/quest/q15t/modules/stuck_scanner.md:104` rewritten |
+| 120 | `docs/modules/stuck_scanner.md:107` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5695-5699 | `43dd2ad` lines | `reinterpret_cast<Sns8Fn>(fn)(x.cs, x.h, 0, 0, 0, 0, 0, 0)`* | `docs/quest/q15t/modules/stuck_scanner.md:107` rewritten |
+| 121 | `docs/modules/stuck_scanner.md:131` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5588-5589 | `43dd2ad` lines | `ac2d3f9f080ba45f` `fd8cf56544b904a3` `7cc621b8bf3248c5` | `docs/quest/q15t/modules/stuck_scanner.md:131` rewritten |
+| 122 | `docs/modules/stuck_scanner.md:132` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5593 | `43dd2ad` lines | `FinishedPing` | `docs/quest/q15t/modules/stuck_scanner.md:132` rewritten |
+| 123 | `docs/modules/stuck_scanner.md:133` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5592 | `43dd2ad` lines | `kSnsPairMs = 250`* | `docs/quest/q15t/modules/stuck_scanner.md:133` rewritten |
+| 124 | `docs/modules/stuck_scanner.md:134` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5594 | `43dd2ad` lines | `kSnsSlots = 32`* | `docs/quest/q15t/modules/stuck_scanner.md:134` rewritten |
+| 125 | `docs/modules/stuck_scanner.md:135` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5586-5587,5610-5620 | `43dd2ad` lines | `[cs+0xd0]` `[cs+0x100]` `[model+0xcc8]` `+0xcc8` | `docs/quest/q15t/modules/stuck_scanner.md:135` rewritten |
+| 126 | `docs/modules/stuck_scanner.md:136` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5672-5710 | `43dd2ad` lines | `stuck_scanner's game-thread work`* `g_wdBackA`* | `docs/quest/q15t/modules/stuck_scanner.md:136` rewritten |
+| 127 | `docs/modules/stuck_scanner.md:192` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp`:5610-5620 | `43dd2ad` lines | `bool SnsIsSphere(uintptr_t cs, uint64_t h, uint32_t* vis)`* | `docs/quest/q15t/modules/stuck_scanner.md:192` rewritten |
+| 128 | `docs/modules/stuck_scanner.md:230` | `9f8b01a` | `43dd2ad` | source commit `43dd2ad` | `43dd2ad` named |  | `docs/quest/q15t/modules/stuck_scanner.md:230` rewritten |
 | 129 | `docs/modules/shieldgamma.md:8` | `bd4c6ba` | `afk_shieldgamma.cpp` | source `runtime/native/afkxr/afk_shieldgamma.cpp`:243-244 | `1357409` lines | `form, on by default` | `docs/quest/q15t/modules/shieldgamma.md:8` rewritten |
 | 130 | `docs/modules/shieldgamma.md:16` | `a1b3818` | `afk_shieldgamma.cpp` | source `runtime/native/afkxr/afk_shieldgamma.cpp`:57 | `1357409` lines | `kGot = 0x36d2020, kFn = 0x272d55c` `0x36d2020` `0x272d55c` `kGot` | `docs/quest/q15t/modules/shieldgamma.md:16` rewritten |
 | 131 | `docs/modules/shieldgamma.md:26` | `a1b3818` | `afk_shieldgamma.cpp` | source `runtime/native/afkxr/afk_shieldgamma.cpp`:1-12 | `1357409` lines | `shieldgamma.on (RE-34, TEXTURE-2 G7 cause 2`* `Scope = the shield material only`* | `docs/quest/q15t/modules/shieldgamma.md:26` rewritten |
@@ -395,8 +395,8 @@ At the import (`ef714347`, measured with `git show ef714347:<path>`): 3 of the i
 | 273 | `src/powerboost_thunk.inc:1` | `a1b3818` | `afk_powerboost.cpp` | source `runtime/native/afkxr/afk_powerboost.cpp` | `1357409` file |  | `src/quest/plugins/q15t/src/powerboost_thunk.inc:1` rewritten |
 | 274 | `src/refresh_rate.cpp:20` | `d78d0da` | `afk_hz.cpp` | source `runtime/native/afkxr/afk_hz.cpp` | `dbea67e` file |  | `src/quest/plugins/q15t/src/refresh_rate.cpp:30` rewritten |
 | 275 | `src/refresh_rate.cpp:23` | `d78d0da` | `afk_gunconnect.cpp` | source `runtime/native/afkxr/afk_gunconnect.cpp` | `dbea67e` file |  | `src/quest/plugins/q15t/src/refresh_rate.cpp:41` rewritten |
-| 276 | `src/sensorwd.cpp:19` | `9f8b01a` | `afk_fx.cpp` `43dd2ad` | source `runtime/native/afkxr/afk_fx.cpp` ; source commit `43dd2ad` | `43dd2ad` named |  | `src/quest/plugins/q15t/src/sensorwd.cpp:19` rewritten |
-| 277 | `src/sensorwd.h:1` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp` | `43dd2ad` file |  | `src/quest/plugins/q15t/src/sensorwd.h:1` rewritten |
+| 276 | `src/stuck_scanner.cpp:19` | `9f8b01a` | `afk_fx.cpp` `43dd2ad` | source `runtime/native/afkxr/afk_fx.cpp` ; source commit `43dd2ad` | `43dd2ad` named |  | `src/quest/plugins/q15t/src/stuck_scanner.cpp:19` rewritten |
+| 277 | `src/stuck_scanner.h:1` | `9f8b01a` | `afk_fx.cpp` | source `runtime/native/afkxr/afk_fx.cpp` | `43dd2ad` file |  | `src/quest/plugins/q15t/src/stuck_scanner.h:1` rewritten |
 | 278 | `src/shieldgamma.h:2` | `a1b3818` | `afk_shieldgamma.cpp` | source `runtime/native/afkxr/afk_shieldgamma.cpp` | `1357409` file |  | `src/quest/plugins/q15t/src/shieldgamma.h:2` rewritten |
 | 279 | `src/voipdrop.cpp:16` | `a1b3818` | `afk_voipdrop.cpp` | source `runtime/native/afkxr/afk_voipdrop.cpp`:51 | unpinned | tried `kTable = 0x168`: at :43 of the newest candidate, cited :51 | `src/quest/plugins/q15t/src/voipdrop.cpp:16` rewritten |
 | 280 | `src/voipdrop.h:1` | `a1b3818` | `afk_voipdrop.cpp` | source `runtime/native/afkxr/afk_voipdrop.cpp` | `1357409` file |  | `src/quest/plugins/q15t/src/voipdrop.h:1` rewritten |
@@ -431,9 +431,9 @@ A path that is in no commit of the source's history is marked so. These are file
 | `docs/modules/heaps.md:87` | `a1b3818` | `tools/re33/mempatch/mem_patch.py:1` | `1357409` |
 | `docs/modules/heaps.md:89` | `a1b3818` | `tools/qcp_patches.py:69-70` | `1357409` |
 | `docs/modules/heaps.md:90` | `a1b3818` | `tools/qcp_patches.py:11,67-68` | `1357409` |
-| `docs/modules/sensorwd.md:5` | `9f8b01a` | `tools/fxlane/mk_sensorwd.py` | `43dd2ad` |
-| `docs/modules/sensorwd.md:12` | `9f8b01a` | `tools/trials/qa-w18v-1028.json:3968` | `43dd2ad` |
-| `docs/modules/sensorwd.md:137` | `9f8b01a` | `tools/trials/qa-w18v-1028.json:3968` | `43dd2ad` |
+| `docs/modules/stuck_scanner.md:5` | `9f8b01a` | `tools/fxlane/mk_stuck_scanner.py` | `43dd2ad` |
+| `docs/modules/stuck_scanner.md:12` | `9f8b01a` | `tools/trials/qa-w18v-1028.json:3968` | `43dd2ad` |
+| `docs/modules/stuck_scanner.md:137` | `9f8b01a` | `tools/trials/qa-w18v-1028.json:3968` | `43dd2ad` |
 | `rows/README.md:20` | `728fdff` | `tools/re3/res_heap_patch.py:14-24` | `a3d0ffd` |
 | `rows/gen_rows.py:66` | `728fdff` | `tools/re3/res_heap_patch.py:14-24` | `a3d0ffd` |
 | `src/dronekill_core.h:85` | `a1b3818` | `tools/re33/DRONEFIX_F357_DESIGN.md` | in no commit of the source's history |
@@ -469,8 +469,8 @@ A path that is in no commit of the source's history is marked so. These are file
 | `a8ef503` | 2026-10-28T18:51:16-05:00 | feat(clock): one binary, clock raise chosen at run time by args {clock: raise} |
 | `a34ebda` | 2026-10-28T18:52:54-05:00 | feat(music): PostSoundEvent wrapper stops stacked combat music; wired as Q15T_MUSIC (default ON, OFF in the test arms) |
 | `ee42cc9` | 2026-10-28T19:00:31-05:00 | feat(early): libq15t_early.so, heaps and memsys as their own early:true plugin |
-| `9f8b01a` | 2026-10-28T19:03:04-05:00 | feat(sensorwd): scan-sphere watchdog (T-07) ported and wired as Q15T_SENSORWD (default ON, OFF in the test arms) |
-| `60e077a` | 2026-10-28T19:04:12-05:00 | docs(handoff): state after the single binary, music, early library and sensorwd |
+| `9f8b01a` | 2026-10-28T19:03:04-05:00 | feat(stuck_scanner): scan-sphere watchdog (T-07) ported and wired as Q15T_SENSORWD (default ON, OFF in the test arms) |
+| `60e077a` | 2026-10-28T19:04:12-05:00 | docs(handoff): state after the single binary, music, early library and stuck_scanner |
 | `504ed0f` | 2026-10-29T10:40:05-05:00 | docs(handoff): the APK, the PR patch and the open steps (subject rewritten: the original names a person or a seat) |
 | `318a5b8` | 2026-10-29T10:50:38-05:00 | docs(handoff): standing rule on how the plugin ships |
 | `a679530` | 2026-10-29T11:57:24-05:00 | docs(handoff): the repack PR merged, scratch removed |

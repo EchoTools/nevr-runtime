@@ -17,7 +17,7 @@ var referenceList = strings.Fields(`fxsndguard.on fxfireguard.on depthrt.on dron
 fxchassisfork.on fxchassisforklobby.on fxchassisforksoc.on fxdecal.on fxoutlinefix2.on fxpool18.on fxsprite.on fxvfx.on g40guard.on
 hudmeter.on hzlobby90.on neutronfx.on olgate.on peerclamp.on particle_renderer.on particle_rendererlowq.off particle_renderermesh.on particle_renderermeshwarm.on particle_renderernoflow.on particle_rendererribspan.on
 particle_renderertburst.on particle_event.on particle_renderertkid.on particle_renderertmesh.on particle_renderertovc.on particle_renderertpar.on particle_renderertphase.on particle_rendererwarm.on powerboost.on particle_renderertcomet.on particle_renderermeteorflow.on
-ffr.off drrc.on pvs.off particle_rendererveillow.off p18add.on drrlow.on sensorwd.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
+ffr.off drrc.on pvs.off particle_rendererveillow.off p18add.on drrlow.on stuck_scanner.on drrq2.on texresq2.on olnoteam.on drrhead.on hz72q2.on drrq3.on
 particle_rendererargsclear.on volparticle_renderer.on particle_renderergpubar.on`)
 
 // The switches the task named, particle_rendererwarm.on first: reported to hang the GPU in the social lobby on its own on an older reference

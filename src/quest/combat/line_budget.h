@@ -1,6 +1,6 @@
 /* A per-process budget for one kind of log line, for the crash and timing guards (#2178): a kind of line that can repeat has a cap, and the first
  * attempt over the cap writes one Warning that names the kind, the cap and where the count goes on, so a log that goes quiet says why
- * (impact_sound.cpp `Budget`, sensorwd.cpp and dronekill.cpp do the same for their own lines). The counts themselves live in each module's
+ * (impact_sound.cpp `Budget`, stuck_scanner.cpp and dronekill.cpp do the same for their own lines). The counts themselves live in each module's
  * `combat_<module>_stats` line, which is never capped.
  *
  *   {"event":"combat_<module>_log_cap","lines":"<kind>","cap":<n>,"msg":".."}   Warning, once per kind

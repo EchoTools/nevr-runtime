@@ -46,7 +46,7 @@ add_library(nevr_quest_combat STATIC
   script_redirect.cpp
   season.cpp
   send_guard.cpp
-  sensorwd.cpp
+  stuck_scanner.cpp
   shaderstep.cpp
   shieldgamma.cpp
   sound_symbol_guard.cpp

@@ -43,7 +43,7 @@
 #include "quest/combat/headset_gates_targets.h"
 #include "quest/combat/music_targets.h"
 #include "quest/combat/peerclamp_targets.h"
-#include "quest/combat/sensorwd_targets.h"
+#include "quest/combat/stuck_scanner_targets.h"
 #include "quest/combat/heaps_targets.h"
 #include "quest/combat/hudmeter_targets.h"
 #include "quest/combat/impact_sound_targets.h"
@@ -153,8 +153,8 @@ constexpr RealAbs64Word kRealAbs64Words[] = {
     {"_ZNK10NRadEngine8NRadGame8CR15Game13LoadLevelNameENS_9CSymbol64E", 0x3630e58, 4},
     {"_ZNK10NRadEngine8NRadGame8CR15Game13LoadLevelNameENS_9CSymbol64E", 0x3631278, 4},
     {"_ZNK10NRadEngine8NRadGame8CR15Game13LoadLevelNameENS_9CSymbol64E", 0x36316f8, 4},
-    {"_ZN10NRadEngine8CModelCS18OnComponentEnabledENS_18SCompactPoolHandleE", nevr_quest::combat::sensorwd::targets::kPins.enabledSlot, 2},
-    {"_ZN10NRadEngine8CModelCS19OnComponentDisabledENS_18SCompactPoolHandleE", nevr_quest::combat::sensorwd::targets::kPins.disabledSlot, 2},
+    {"_ZN10NRadEngine8CModelCS18OnComponentEnabledENS_18SCompactPoolHandleE", nevr_quest::combat::stuck_scanner::targets::kPins.enabledSlot, 2},
+    {"_ZN10NRadEngine8CModelCS19OnComponentDisabledENS_18SCompactPoolHandleE", nevr_quest::combat::stuck_scanner::targets::kPins.disabledSlot, 2},
     {"_ZN10NRadEngine8CFactoryINS_19CGShaderSetResourceEE17ConstructInstanceEPvPNS_13CPresenceInitE", 0x365ddc8, 1},
     {"_ZN10NRadEngine8CFactoryINS_19CGShaderSetResourceEE14CreateInstanceEPNS_13CPresenceInitE", 0x365ddd0, 1},
     {"_ZN10NRadEngine8NRadGame15CR15NetBulletCS8ShutdownEv", 0x36933e8, 1},
@@ -850,11 +850,11 @@ void CheckRealMusic(const LoadedElf& elf) {
   }
 }
 
-// The scanner-sphere watchdog's pins (src/quest/combat/sensorwd_targets.h) against the real libr15: the two vtable words are ABS64 relocations of the two
+// The scanner-sphere watchdog's pins (src/quest/combat/stuck_scanner_targets.h) against the real libr15: the two vtable words are ABS64 relocations of the two
 // CModelCS functions at their pins (kRealAbs64Words checks them: two words name each function, so a target pins its word), the event JUMP_SLOT resolves at its pin, the three functions are defined at the pinned addresses, and the 34 code words are
 // the file's.
-void CheckRealSensorwd(const LoadedElf& elf) {
-  namespace sd = nevr_quest::combat::sensorwd::targets;
+void CheckRealStuckScanner(const LoadedElf& elf) {
+  namespace sd = nevr_quest::combat::stuck_scanner::targets;
   const unsigned char* const mem = static_cast<const unsigned char*>(elf.mem);
   CheckTarget(elf, GotTarget{pinned::kLibR15, sd::kEventSymbol, RelocKind::kJumpSlot, pinned::kLibR15StockBuildId, sd::kPins.eventSlot},
               "libr15 CncaGameSpace::SendComponentEventGlobal JUMP_SLOT");
@@ -882,7 +882,7 @@ void CheckRealSensorwd(const LoadedElf& elf) {
     std::uint32_t have = 0;
     std::memcpy(&have, mem + w.vaddr, sizeof(have));
     if (have != w.word) {
-      std::fprintf(stderr, "libr15 sensorwd word at %#llx is %#x, pinned %#x\n", static_cast<unsigned long long>(w.vaddr), have, w.word);
+      std::fprintf(stderr, "libr15 stuck_scanner word at %#llx is %#x, pinned %#x\n", static_cast<unsigned long long>(w.vaddr), have, w.word);
       QCHECK(false);
     }
   }
@@ -1321,7 +1321,7 @@ int main(int argc, char** argv) {
   CheckRealPowerboost(r15);
   CheckRealDrones(r15);
   CheckRealMusic(r15);
-  CheckRealSensorwd(r15);
+  CheckRealStuckScanner(r15);
   CheckRealImpactSoundAndDecals(r15);
   CheckRealBvhAndWallfire(r15);
   CheckTarget(r15, pinned::LibR15FillResourceFileRequest(), "libr15 CResourceManager::FillResourceFileRequest JUMP_SLOT");

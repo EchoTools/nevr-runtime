@@ -18,7 +18,7 @@ drrc.on
 pvs.off
 particle_rendererveillow.off
 drrlow.on
-sensorwd.on
+stuck_scanner.on
 drrq2.on
 texresq2.on
 olnoteam.on

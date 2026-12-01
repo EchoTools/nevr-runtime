@@ -1,4 +1,4 @@
-/* The pinned slots, functions and code words of the scanner-sphere watchdog (sensorwd.h).
+/* The pinned slots, functions and code words of the scanner-sphere watchdog (stuck_scanner.h).
  *
  * Every address is an ELF virtual address in the store libr15 (build ID in pinned_targets.h, `LibR15PatchedBuildId`); the disassembly's address is the ELF
  * address plus 0x100000. src/quest/tests/got_pinned_test.cpp checks the three relocations and every code word against the real file
@@ -21,7 +21,7 @@
 #include "quest/sentinel/got_hook.h"
 #include "quest/sentinel/pinned_targets.h"
 
-namespace nevr_quest::combat::sensorwd::targets {
+namespace nevr_quest::combat::stuck_scanner::targets {
 
 inline constexpr const char* kEnabledSymbol = "_ZN10NRadEngine8CModelCS18OnComponentEnabledENS_18SCompactPoolHandleE";
 inline constexpr const char* kDisabledSymbol = "_ZN10NRadEngine8CModelCS19OnComponentDisabledENS_18SCompactPoolHandleE";
@@ -98,19 +98,19 @@ inline sentinel::GotTarget EnabledTarget(std::uintptr_t base, const Pins& pins =
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kEnabledSymbol, sentinel::RelocKind::kAbs64, sentinel::pinned::LibR15PatchedBuildId(),
                              pins.enabledSlot);
   target.expectedOriginal = reinterpret_cast<const void*>(base + pins.enabledFn);
-  return target.Owned("combat_sensorwd");
+  return target.Owned("combat_stuck_scanner");
 }
 inline sentinel::GotTarget DisabledTarget(std::uintptr_t base, const Pins& pins = kPins) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kDisabledSymbol, sentinel::RelocKind::kAbs64, sentinel::pinned::LibR15PatchedBuildId(),
                              pins.disabledSlot);
   target.expectedOriginal = reinterpret_cast<const void*>(base + pins.disabledFn);
-  return target.Owned("combat_sensorwd");
+  return target.Owned("combat_stuck_scanner");
 }
 inline sentinel::GotTarget EventTarget(std::uintptr_t base, const Pins& pins = kPins) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kEventSymbol, sentinel::RelocKind::kJumpSlot, sentinel::pinned::LibR15PatchedBuildId(),
                              pins.eventSlot);
   target.expectedOriginal = reinterpret_cast<const void*>(base + pins.eventFn);
-  return target.Owned("combat_sensorwd");
+  return target.Owned("combat_stuck_scanner");
 }
 
-}  // namespace nevr_quest::combat::sensorwd::targets
+}  // namespace nevr_quest::combat::stuck_scanner::targets

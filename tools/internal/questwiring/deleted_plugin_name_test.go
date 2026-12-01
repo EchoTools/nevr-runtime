@@ -53,7 +53,7 @@ var deletedPluginAllowed = map[string][]allowance{
 	"tools/internal/questwiring/gun_bots_test.go": {
 		{`kDataSubdir = "` + deletedWord + `"`, "pins the one definition of the data directory's name (legacy_switch.h)"},
 	},
-	"docs/quest/combat/sensorwd.md": {
+	"docs/quest/combat/stuck_scanner.md": {
 		{"v6.16.5:src/quest/plugins/" + deletedWord + "/CMakeLists.txt", "a file at the released tag v6.16.5, the evidence for the switch's default"},
 	},
 	"docs/quest/combat/adr/0003-weapon-arm-new-profile.md": {

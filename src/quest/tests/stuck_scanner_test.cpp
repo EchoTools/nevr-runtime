@@ -1,4 +1,4 @@
-// Host test of the scanner-sphere watchdog (src/quest/combat/sensorwd.cpp, #2184): the real handlers through the
+// Host test of the scanner-sphere watchdog (src/quest/combat/stuck_scanner.cpp, #2184): the real handlers through the
 // real thunks, installed by the real GotHook into the two vtable words (ABS64) and the JUMP_SLOT of a libr15 image built in memory, and called the way the game
 // calls them: through the word. The game side is a model of OnComponentEnabled, OnComponentDisabled and SendComponentEventGlobal that records every call, and
 // models of CModelCS components laid out where the handlers read them (the offsets are spelled here, not taken from the module).
@@ -9,14 +9,14 @@
 // sphere never counted, the table and the ping queue at their limits, the sweep, and the state lock never held across a call into the game or a log line. What
 // changed is the fixture (a libr15 image and the manager's install) and the scope: the handlers act only while a combat map is loaded and no Echo Arena level
 // is. New here: an arena level, a lobby, no level, a stale answer and a missing frame leave every handler a pass-through that reads nothing, takes no lock and
-// counts nothing; leaving the scope empties the table; the switch and its reasons; the legacy `sensorwd.off` file warned about; the cost on an arena path.
+// counts nothing; leaving the scope empties the table; the switch and its reasons; the legacy `stuck_scanner.off` file warned about; the cost on an arena path.
 // The scope is the real combat level answer (combat_scope.h, #2382): the tick is installed on an image of its own and the scope row has registered the
 // refresh before each test, each frame runs that refresh against the fake game before the module's callback (as the tick does), and a scope that cannot
 // change refuses the install (`scope_not_live`).
 //
 // Built and run by `just test-quest-combat`.
 
-#include "quest/combat/sensorwd.h"
+#include "quest/combat/stuck_scanner.h"
 
 #include <time.h>
 #include <unistd.h>
@@ -48,8 +48,8 @@ namespace {
 std::atomic<std::uint64_t> g_safeReads{0};
 std::uint64_t SafeReadCalls() { return g_safeReads.load(std::memory_order_relaxed); }
 
-namespace sw = nevr_quest::combat::sensorwd;
-namespace tgt = nevr_quest::combat::sensorwd::targets;
+namespace sw = nevr_quest::combat::stuck_scanner;
+namespace tgt = nevr_quest::combat::stuck_scanner::targets;
 namespace tick = nevr_quest::combat::tick;
 namespace scope = nevr_quest::combat::scope;
 namespace world = combat_test::scope_world;
@@ -337,12 +337,12 @@ void TheInstallTakesTheThreeWordsAndWritesOneLine() {
   QCHECK(r.installed && std::strcmp(r.status, "installed") == 0);
   QCHECK(EnabledWord() != &FakeEnabled && DisabledWord() != &FakeDisabled && EventWord() != &FakeEvent);
   QCHECK(tick::Count() == 2U && sw::CurrentStats().on);  // the scope's refresh, then the watchdog's tick
-  const std::vector<Line> lines = Lines("combat_sensorwd_install");
+  const std::vector<Line> lines = Lines("combat_stuck_scanner_install");
   QCHECK(lines.size() == 1U);
   if (lines.size() == 1U) {
     QCHECK(lines[0].level == sentinel::LogLevel::kInfo);
     QCHECK(Golden(lines[0].text) ==
-           "\"event\":\"combat_sensorwd_install\",\"state\":\"on\",\"reason\":\"default\",\"switch\":\"combat.sensorwd\",\"scope\":\"combat_map\","
+           "\"event\":\"combat_stuck_scanner_install\",\"state\":\"on\",\"reason\":\"default\",\"switch\":\"combat.stuck_scanner\",\"scope\":\"combat_map\","
            "\"enabled\":\"ok\",\"disabled\":\"ok\",\"event_slot\":\"ok\",\"watchdog_ms\":6000,\"msg\":\"a scanner sphere still enabled 6000 ms after its enable is "
            "turned off on the game thread, in combat maps only; an Echo Arena level passes through\"}");
   }
@@ -398,7 +398,7 @@ void AStuckSphereIsTurnedOffAfterSixSeconds() {
   QCHECK(g_calls.size() == 1U && !g_calls[0].lockHeld);  // the game's function runs with the state lock free
   s = sw::CurrentStats();
   QCHECK(s.wdOff == 1 && s.forced == 1 && s.enabled == 0 && s.disables == 0);  // the handlers did not see the tick's own call
-  const std::vector<Line> off = Lines("combat_sensorwd_off");
+  const std::vector<Line> off = Lines("combat_stuck_scanner_off");
   QCHECK(off.size() == 1U && Has(off[0].text, "\"age_ms\":6000") && Has(off[0].text, "\"n\":1"));
   QCHECK(g_lockHeldStages == 0);  // the lock was held at every stage that takes it
   for (const Line& l : g_lines) QCHECK(!l.lockHeld);  // no line is written under the lock
@@ -461,7 +461,7 @@ void AForcedSphereComesBackAtItsActorsNextPing() {
   Frame();
   QCHECK(g_calls.size() == 2U && g_calls[1].which == kEnabled && g_calls[1].a0 == Cs(0) && g_calls[1].a1 == h);
   QCHECK(sw::CurrentStats().forced == 0 && sw::CurrentStats().enabled == 1 && sw::CurrentStats().wdBack == 1);
-  QCHECK(Lines("combat_sensorwd_back_on").size() == 1U);
+  QCHECK(Lines("combat_stuck_scanner_back_on").size() == 1U);
   End();
 }
 
@@ -577,14 +577,14 @@ void TheLimitsAreCountedAndSaid() {
   QCHECK(sw::CurrentStats().finished == 1 && sw::CurrentStats().pings == 0);
   for (unsigned i = 0; i < sw::kPings + 3; ++i) Ping(100 + i, 200 + i);
   QCHECK(sw::CurrentStats().pings == sw::kPings + 3 && sw::CurrentStats().pingsLost == 3);
-  const std::vector<Line> notes = Lines("combat_sensorwd_note");
+  const std::vector<Line> notes = Lines("combat_stuck_scanner_note");
   QCHECK(notes.size() == 3U && notes[0].level == sentinel::LogLevel::kWarn && Has(notes[0].text, "\"what\":\"ping_lost\""));
   Frame();  // the tick empties the queue
   g_lines.clear();
   for (int i = 0; i < 33; ++i) EnabledWord()(Cs(i), Make(i, true));
   const sw::Stats s = sw::CurrentStats();
   QCHECK(s.tracked == sw::kSlots && s.tableFull == 1 && s.enables == 33);
-  const std::vector<Line> full = Lines("combat_sensorwd_note");
+  const std::vector<Line> full = Lines("combat_stuck_scanner_note");
   QCHECK(full.size() == 1U && Has(full[0].text, "\"what\":\"table_full\"") && full[0].level == sentinel::LogLevel::kWarn);
   End();
 }
@@ -602,7 +602,7 @@ void ADeadSphereIsDropped() {
   g_nowMs += 5100;
   Frame();  // the sweep re-reads both
   QCHECK(sw::CurrentStats().tracked == 1 && sw::CurrentStats().stale == 1);
-  QCHECK(Lines("combat_sensorwd_note").size() == 1U && Has(Lines("combat_sensorwd_note")[0].text, "\"what\":\"swept\""));
+  QCHECK(Lines("combat_stuck_scanner_note").size() == 1U && Has(Lines("combat_stuck_scanner_note")[0].text, "\"what\":\"swept\""));
   Put<std::uint64_t>(g_comp[1].model, 0xcc8, 0xbeefULL);  // recycled before it falls due
   g_calls.clear();
   g_nowMs += 900;
@@ -635,8 +635,8 @@ void OutsideACombatMapEveryHandlerIsAPassThrough() {
     Frame();
     // the tick's first frame outside the scope does nothing either: it writes no line of the watchdog's (not even the tick's thread line)
     for (const Line& l : g_lines) {
-      if (Has(l.text, "\"event\":\"combat_sensorwd_")) std::fprintf(stderr, "  %s: the tick wrote %s\n", c.what, l.text.c_str());
-      QCHECK(!Has(l.text, "\"event\":\"combat_sensorwd_"));
+      if (Has(l.text, "\"event\":\"combat_stuck_scanner_")) std::fprintf(stderr, "  %s: the tick wrote %s\n", c.what, l.text.c_str());
+      QCHECK(!Has(l.text, "\"event\":\"combat_stuck_scanner_"));
     }
     g_lines.clear();
     g_calls.clear();
@@ -709,7 +709,7 @@ void LeavingTheScopeEmptiesTheTable() {
   Build();
   QCHECK(InstallOn().installed);
   Combat();
-  QCHECK(Lines("combat_sensorwd_scope").size() == 1U && Has(Lines("combat_sensorwd_scope")[0].text, "\"from\":0,\"to\":1"));
+  QCHECK(Lines("combat_stuck_scanner_scope").size() == 1U && Has(Lines("combat_stuck_scanner_scope")[0].text, "\"from\":0,\"to\":1"));
   for (int i = 0; i < 5; ++i) EnabledWord()(Cs(i), Make(i, true));
   Ping(1, 2);
   QCHECK(sw::CurrentStats().tracked == 5);
@@ -717,14 +717,14 @@ void LeavingTheScopeEmptiesTheTable() {
   g_nowMs += 300;
   Frame();
   QCHECK(sw::CurrentStats().tracked == 0 && !sw::CurrentStats().inScope);
-  QCHECK(Lines("combat_sensorwd_scope").size() == 2U && Has(Lines("combat_sensorwd_scope")[1].text, "\"from\":1,\"to\":0"));
-  if (Lines("combat_sensorwd_scope").size() == 2U) {
-    QCHECK(Golden(Lines("combat_sensorwd_scope")[0].text) ==
-           "\"event\":\"combat_sensorwd_scope\",\"from\":0,\"to\":1,\"msg\":\"a combat map is loaded: the watchdog is watching the scanner spheres\"}");
-    QCHECK(Golden(Lines("combat_sensorwd_scope")[1].text) ==
-           "\"event\":\"combat_sensorwd_scope\",\"from\":1,\"to\":0,\"msg\":\"no combat map (or an Echo Arena level, or the combat level answer is stale): "
+  QCHECK(Lines("combat_stuck_scanner_scope").size() == 2U && Has(Lines("combat_stuck_scanner_scope")[1].text, "\"from\":1,\"to\":0"));
+  if (Lines("combat_stuck_scanner_scope").size() == 2U) {
+    QCHECK(Golden(Lines("combat_stuck_scanner_scope")[0].text) ==
+           "\"event\":\"combat_stuck_scanner_scope\",\"from\":0,\"to\":1,\"msg\":\"a combat map is loaded: the watchdog is watching the scanner spheres\"}");
+    QCHECK(Golden(Lines("combat_stuck_scanner_scope")[1].text) ==
+           "\"event\":\"combat_stuck_scanner_scope\",\"from\":1,\"to\":0,\"msg\":\"no combat map (or an Echo Arena level, or the combat level answer is stale): "
            "every handler passes through and the table is emptied\"}");
-    QCHECK(Lines("combat_sensorwd_scope")[0].level == sentinel::LogLevel::kInfo);
+    QCHECK(Lines("combat_stuck_scanner_scope")[0].level == sentinel::LogLevel::kInfo);
   }
   g_calls.clear();
   Combat();
@@ -753,7 +753,7 @@ void TheTickDoesNotBelieveAStaleAnswer() {
   }
   QCHECK(Count(kDisabled) == 0 && sw::CurrentStats().wdOff == 0);
   QCHECK(sw::CurrentStats().tracked == 0 && !sw::CurrentStats().inScope);
-  QCHECK(Lines("combat_sensorwd_scope").size() == 2U && Has(Lines("combat_sensorwd_scope").back().text, "\"from\":1,\"to\":0"));
+  QCHECK(Lines("combat_stuck_scanner_scope").size() == 2U && Has(Lines("combat_stuck_scanner_scope").back().text, "\"from\":1,\"to\":0"));
   End();
 }
 
@@ -767,12 +767,12 @@ void AScopeThatCannotChangeRefusesTheInstall() {
   scope::SetClockForTest(&Clock);
   nevr_quest::combat::ModuleResult r = InstallOn();
   QCHECK(!r.installed && !r.off && std::strcmp(r.status, "scope_not_live") == 0 && AllStock() && tick::Count() == 0U && !sw::CurrentStats().on);
-  const std::vector<Line> lines = Lines("combat_sensorwd_install");
+  const std::vector<Line> lines = Lines("combat_stuck_scanner_install");
   QCHECK(lines.size() == 1U);
   if (lines.size() == 1U) {
     QCHECK(lines[0].level == sentinel::LogLevel::kError);
     QCHECK(Golden(lines[0].text) ==
-           "\"event\":\"combat_sensorwd_install\",\"state\":\"refused\",\"reason\":\"scope_not_live\",\"switch\":\"combat.sensorwd\",\"scope\":\"combat_map\","
+           "\"event\":\"combat_stuck_scanner_install\",\"state\":\"refused\",\"reason\":\"scope_not_live\",\"switch\":\"combat.stuck_scanner\",\"scope\":\"combat_map\","
            "\"enabled\":\"none\",\"disabled\":\"none\",\"event_slot\":\"none\",\"watchdog_ms\":6000,\"msg\":\"a scanner sphere stuck on is not turned off\"}");
   }
   // no libr15 either: the scope is asked first, so the reason is the scope's
@@ -807,7 +807,7 @@ void ARefusedInstallChangesNothing() {
     if (which != 1) QCHECK(DisabledWord() == &FakeDisabled);
     if (which != 2) QCHECK(EventWord() == &FakeEvent);
     QCHECK(tick::Count() == 1U && !sw::CurrentStats().on);  // the scope's refresh alone
-    QCHECK(Lines("combat_sensorwd_install")[0].level == sentinel::LogLevel::kError);
+    QCHECK(Lines("combat_stuck_scanner_install")[0].level == sentinel::LogLevel::kError);
     End();
   }
   for (std::size_t i = 0; i < tgt::kWordCount; ++i) {
@@ -846,15 +846,15 @@ void TheSwitchAndTheLegacyKillFile() {
   Build();
   const auto off = sw::InstallAt(false, &Lookup, g_pins);
   QCHECK(!off.installed && off.off && std::strcmp(off.status, "off_config") == 0 && AllStock() && tick::Count() == 1U);  // off is its own answer
-  const std::vector<Line> lines = Lines("combat_sensorwd_install");
+  const std::vector<Line> lines = Lines("combat_stuck_scanner_install");
   QCHECK(lines.size() == 1U && lines[0].level == sentinel::LogLevel::kInfo && Has(lines[0].text, "\"state\":\"off\"") && Has(lines[0].text, "\"reason\":\"off_config\""));
   End();
-  char dir[] = "/tmp/sensorwd_legacy_XXXXXX";
+  char dir[] = "/tmp/stuck_scanner_legacy_XXXXXX";
   if (mkdtemp(dir) == nullptr) {
     QCHECK(false);
     return;
   }
-  const std::string file = std::string(dir) + "/sensorwd.off";
+  const std::string file = std::string(dir) + "/stuck_scanner.off";
   std::FILE* f = std::fopen(file.c_str(), "w");
   QCHECK(f != nullptr);
   if (f != nullptr) std::fclose(f);
@@ -862,8 +862,8 @@ void TheSwitchAndTheLegacyKillFile() {
   Build();
   sw::SetLegacyDirForTest(dir);
   QCHECK(InstallOn().installed);  // the file changes nothing
-  const std::vector<Line> legacy = Lines("combat_sensorwd_legacy_switch");
-  QCHECK(legacy.size() == 1U && legacy[0].level == sentinel::LogLevel::kWarn && Has(legacy[0].text, "\"replaced_by\":\"combat.sensorwd: false\""));
+  const std::vector<Line> legacy = Lines("combat_stuck_scanner_legacy_switch");
+  QCHECK(legacy.size() == 1U && legacy[0].level == sentinel::LogLevel::kWarn && Has(legacy[0].text, "\"replaced_by\":\"combat.stuck_scanner: false\""));
   End();
   std::remove(file.c_str());
   rmdir(dir);
@@ -881,10 +881,10 @@ void TheFirstSightingsAreSaidOnce() {
   EnabledWord()(Cs(0), h);
   EnabledWord()(Cs(0), h);
   DisabledWord()(Cs(0), h);
-  const std::vector<Line> first = Lines("combat_sensorwd_first");
+  const std::vector<Line> first = Lines("combat_stuck_scanner_first");
   QCHECK(first.size() == 3U);
   QCHECK(Has(first[0].text, "\"what\":\"ping\"") && Has(first[1].text, "\"what\":\"sphere_enable\"") && Has(first[2].text, "\"what\":\"sphere_disable\""));
-  const std::vector<Line> threads = Lines("combat_sensorwd_thread");
+  const std::vector<Line> threads = Lines("combat_stuck_scanner_thread");
   QCHECK(threads.size() == 4U && Has(threads[0].text, "\"role\":\"tick\""));  // tick, event, enable, disable, each on its first sighting
   End();
 }
@@ -972,7 +972,7 @@ void TheCostOnAnArenaPath() {
     const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / kLooks;
     if (ns < look) look = ns;
   }
-  std::printf("sensorwd_test: arena path, host: OnComponentEnabled direct %.1f ns, hooked %.1f ns (+%.1f ns); SendComponentEventGlobal direct %.1f ns, hooked %.1f ns (+%.1f ns); "
+  std::printf("stuck_scanner_test: arena path, host: OnComponentEnabled direct %.1f ns, hooked %.1f ns (+%.1f ns); SendComponentEventGlobal direct %.1f ns, hooked %.1f ns (+%.1f ns); "
               "a frame (the scope's refresh, then the module's callback) %.1f ns between looks (a real clock read %.1f ns more), %.0f ns for a frame whose refresh looks at the levels (one gamespace, every %lld ms)\n",
               modelDirect, modelHooked, modelHooked - modelDirect, eventDirect, eventHooked, eventHooked - eventDirect, frame, clockRead, look,
               static_cast<long long>(scope::kLookEveryMs));
@@ -1008,9 +1008,9 @@ int main() {
   TheCountersAddUpUnderThreads();
   TheCostOnAnArenaPath();
   if (quest_test::Failures() != 0) {
-    std::fprintf(stderr, "sensorwd_test: %d check(s) failed\n", quest_test::Failures());
+    std::fprintf(stderr, "stuck_scanner_test: %d check(s) failed\n", quest_test::Failures());
     return 1;
   }
-  std::puts("sensorwd_test: all checks passed");
+  std::puts("stuck_scanner_test: all checks passed");
   return 0;
 }
