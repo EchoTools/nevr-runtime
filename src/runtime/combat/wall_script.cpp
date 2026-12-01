@@ -1,5 +1,5 @@
 // #2242 (H-WALL-a, H-WALL-b): the UMBRAL VEIL wall's decisions, POINT's state, the mute rule, the FX queue writer and the renew
-// rule. See wall_script.h for the sites that are not installed.
+// rule, and the sites this module installs (wall_script.h).
 
 #include <winsock2.h>
 
@@ -143,12 +143,6 @@ bool RenewOnEntry(std::uint32_t& cell, bool aborting, std::uint64_t now, std::ui
   if (!NewLife(cell, now, afterUnits)) return false;
   cell = WithDecision(cell, Decision::kUndecided);
   return true;
-}
-
-void Register() {
-  Log(EchoVR::LogLevel::Warning,
-      "[NEVR.COMBAT] point wall not installed hooks=0 reason=code_caves_needed consequence=no wall takes a point token or goes "
-      "off as POINT in this build: its sites are NOT DONE (KNOWN-WRONG #2760)");
 }
 
 nevr_checked_patch::Site GlobalLenSite() {

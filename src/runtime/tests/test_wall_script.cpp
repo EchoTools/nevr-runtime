@@ -4,9 +4,9 @@
 // decision in its low byte, the renew clock above it) and the checked global-length patch at 0x5CC0. The patch runs on a
 // fake script image that holds the stock bytes; nothing is executed and no game image is read.
 //
-// NOT shown by these tests: a wall that takes a veil token on screen (its show site, 0x6D78, is not installed; see
-// wall_script.h), the renew stub's effect in a match, and the veil token's +10 / +14 counts seen by VeilNet on another
-// machine. No live run was made.
+// NOT shown by these tests: a wall that takes a veil token on screen (the show byte's store, 0x6D78, is debt row 2 of
+// wall_script.h), the renew rule's effect in a match (debt row 6), and the veil token's +10 / +14 counts seen by VeilNet
+// on another machine. No live run was made.
 
 #include <winsock2.h>
 
@@ -654,18 +654,6 @@ TEST(WallScriptFx, ASeventhEffectFindsTheQueueFullAndIsDropped) {
   for (int i = 0; i < 2 * ecfx::kSlots; ++i) EXPECT_EQ(queue.words[i], before[i]) << i;
 }
 
-// --- the registration record: W-REG's entry installs nothing and says so, once, at Warning -----------------------------
-
-TEST(WallScriptRegister, RegisterInstallsNothingAndWritesOneWarningThatSaysSo) {
-  CaptureScope capture;
-  wall::Register();
-  ASSERT_EQ(g_logged.size(), 1u);
-  EXPECT_NE(g_logged[0].find("[NEVR.COMBAT] point wall not installed hooks=0"), std::string::npos) << g_logged[0];
-  EXPECT_NE(g_logged[0].find("consequence="), std::string::npos) << g_logged[0];
-  ASSERT_EQ(g_levels.size(), 1u);
-  EXPECT_EQ(g_levels[0], EchoVR::LogLevel::Warning);
-}
-
 // --- the stock wall node bodies (runtime/combat/wall_script_nodes.h), host-tested on fakes -------------------------------
 //
 // Each fake keeps its own record in its own variables: the arguments it was given and the pin block, pin id and out
@@ -1154,4 +1142,71 @@ TEST(WallScriptNodes, PinsMatchTheStockOffsetsAndDefaults) {
   EXPECT_EQ(nodes::kShowOn, kStockShowOn);
   EXPECT_EQ(nodes::kEnableOn, kEnableOn);
   EXPECT_EQ(nodes::kEnableOff, 0);
+}
+
+// The entry thunk's reader: each call slot and pin id comes out of the loaded image at the RVA wall_script_nodes.h pins. The
+// fakes below are distinct values, so a reader that names the wrong slot is caught here rather than in a match.
+namespace {
+std::int64_t ShowPullMarker(nodes::ShowNodeContext*, std::int32_t) { return 0; }
+std::int64_t EnablePullMarker(nodes::EnableNodeContext*, std::int32_t) { return 0; }
+void ShowPinMarker(void*, std::uint32_t, void*) {}
+void EnablePinMarker(void*, std::uint32_t, void*) {}
+
+void PutPointer(std::vector<std::uint8_t>& image, std::uint32_t rva, const void* pointer) {
+  const std::uintptr_t value = reinterpret_cast<std::uintptr_t>(pointer);
+  std::memcpy(image.data() + rva, &value, sizeof value);
+}
+void PutId(std::vector<std::uint8_t>& image, std::uint32_t rva, std::uint32_t id) {
+  std::memcpy(image.data() + rva, &id, sizeof id);
+}
+}  // namespace
+
+TEST(WallScriptNodes, ShowSlotsAreReadFromTheImageAtThePinnedRvAs) {
+  constexpr std::size_t kImageBytes = 0x13000;  // covers every RVA the readers name
+  std::vector<std::uint8_t> image(kImageBytes, 0);
+  PutPointer(image, nodes::kShowPullSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPullMarker)));
+  PutPointer(image, nodes::kShowReadActorSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  PutPointer(image, nodes::kShowReadModelSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  PutPointer(image, nodes::kShowReadShowSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  PutId(image, nodes::kShowPinActorRva, 11);
+  PutId(image, nodes::kShowPinModelRva, 12);
+  PutId(image, nodes::kShowPinShowRva, 13);
+
+  const nodes::ShowNodeSlots slots = nodes::ShowSlotsFromImage(image.data());
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.pull), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPullMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readActor), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readModel), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readShow), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&ShowPinMarker)));
+  EXPECT_EQ(slots.pinActor, 11u);
+  EXPECT_EQ(slots.pinModel, 12u);
+  EXPECT_EQ(slots.pinShow, 13u);
+}
+
+TEST(WallScriptNodes, EnableSlotsAreReadFromTheImageAtThePinnedRvAs) {
+  constexpr std::size_t kImageBytes = 0x13000;
+  std::vector<std::uint8_t> image(kImageBytes, 0);
+  PutPointer(image, nodes::kEnablePullSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePullMarker)));
+  PutPointer(image, nodes::kEnableReadActorSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  PutPointer(image, nodes::kEnableReadGamespaceSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  PutPointer(image, nodes::kEnableReadTypeSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  PutPointer(image, nodes::kEnableReadComponentSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  PutPointer(image, nodes::kEnableReadEnableSlotRva, reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  PutId(image, nodes::kEnablePinActorRva, 21);
+  PutId(image, nodes::kEnablePinGamespaceRva, 22);
+  PutId(image, nodes::kEnablePinTypeRva, 23);
+  PutId(image, nodes::kEnablePinComponentRva, 24);
+  PutId(image, nodes::kEnablePinEnableRva, 25);
+
+  const nodes::EnableNodeSlots slots = nodes::EnableSlotsFromImage(image.data());
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.pull), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePullMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readActor), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readGamespace), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readType), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readComponent), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  EXPECT_EQ(reinterpret_cast<const void*>(slots.readEnable), reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(&EnablePinMarker)));
+  EXPECT_EQ(slots.pinActor, 21u);
+  EXPECT_EQ(slots.pinGamespace, 22u);
+  EXPECT_EQ(slots.pinType, 23u);
+  EXPECT_EQ(slots.pinComponent, 24u);
+  EXPECT_EQ(slots.pinEnable, 25u);
 }

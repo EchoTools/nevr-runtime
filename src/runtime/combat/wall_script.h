@@ -7,58 +7,81 @@
 // decisions, POINT's state, the mute rule, the FX queue writer and the renew rule as pure C++, and the byte sites Cat's tool
 // writes in place.
 //
-// NAMED DEBT (PLAN-v7 section 16): the sites below are NOT installed by this module. Cat's tool reaches them with code
-// caves (new executable sections and jumps into them), and a cave needs new executable memory this tree has no pattern
-// for; his stub bytes are his output and are not copied. The debt is paid by reconstructing FUN_180006D30 and
-// FUN_180007190 through nevr-giveyouup after the release, then hooking them (PLAN-v7 4.3 and 8). KNOWN-WRONG #2760: the
-// named debt above is open and tracked by #2760.
+// INSTALLED (bindings/wall_script.cpp and bindings/wall_script_nodes.cpp, registered from combat.cpp's veil group before the
+// game loads this script):
+//   0x5CC0  global data length: the checked patch `mov eax,158h; ret` -> `mov eax,160h; ret` (GlobalLenSite), which reserves
+//           the eight bytes the decision cell and POINT's state need. Expected bytes are the file's, b8 58 01 00 00 c3 at RVA
+//           0x5CC0 of ac4e9374a146d3a4.dll (sha256 8b979664138be815a0c0b28ce8d2f9474745fb9d212b194f58c592109bc2dd2b, file
+//           offset 0x50C0). Installed after the two entry rows, so a refused entry row leaves the length unpatched.
+//   0x6D30  ShowModel node entry, `40 53 48 83 ec 50` -> a detour row to ShowModelNodeEvaluate (wall_script_nodes.h).
+//   0x7190  EnablePhysics node entry, `4c 8b dc 53 48 83 ec 50` -> a detour row to EnableComponentNodeEvaluate.
+// Both entries are ordinary detour rows of the script hook table (the shape bindings/barrier_copies.cpp uses): the table
+// checks the bytes at load and installs the row, and the hook manager's trampoline holds the stock entry. The bodies are the
+// stock functions written in C++ (wall_script_nodes.h): the show node's defaults, D1/D2 and its three pin reads; the physics
+// node's actor chain, D1/D2 and its five pin reads. The entries are rewritten at load and put back when the script is
+// freed; no other byte of the script is written.
 //
-// Sites (veil_fx.py, the line numbers are his tool's). Each site says what the script's stock disassembly shows there (the
-// PC script ac4e9374a146d3a4, read as data from its llvm-objdump listing). A site the listing does not show is UNCONFIRMED:
-// Cat's bytes and names there are his claim.
-//   0x5CC0  global data length, `mov eax,158h; ret` -> `mov eax,160h; ret` (:140, :195). PORTED here as PatchGlobalLen,
-//           a checked patch. Stock: CONFIRMED by the full listing of the script image (llvm-objdump -d): VA 0x180005CC0 is
-//           `movl $0x158, %eax` then `retq`. The listing shows mnemonics, not raw bytes, so the encoding is by mnemonic and size.
-//           Not applied at load: its consumer is the show site below, which is not installed, so the
-//           patch alone would only grow every wall's global block. Deleted when the side table lands (PLAN-v7 section 8).
-//   0x6D78  ShowModel node, `mov byte [rsp+48h],1` -> call the decision (:141, :196). NOT DONE: a mid-function write of a
-//           stack local in FUN_180006D30 (0x6D30..0x6E00). A function-entry hook cannot change it; it needs the body
-//           reconstructed, or a cave (no pattern in the tree). The point build's show dispatch (show_dispatch, :625) is at
-//           the same site and is NOT DONE for the same reason. Stock: CONFIRMED: VA 0x180006D78 is `movb $0x1, 0x48(%rsp)`
-//           inside the function at 0x180006D30, and the byte is then passed to an accessor (0x180006DD6) as the show field.
-//   0x6D30  ShowModel node entry (`40 53 48 83 ec 50`, :785) -> the renew stub (:1097). NOT DONE: a cave. RenewOnEntry is its
-//           logic; a hook on the entry (a detour row) would carry it once the show site exists. Stock: the instructions
-//           `pushq %rbx; subq $0x50, %rsp` are CONFIRMED; the leading REX byte of Cat's pattern is not visible in the listing.
-//   0x7190  EnablePhysics node entry (`4c 8b dc 53 48 83 ec 50`) -> the renew stub with RENEW_AFTER_PHYS (:1098). NOT DONE: a
-//           cave. Stock: CONFIRMED by mnemonic: `movq %rsp, %r11; pushq %rbx; subq $0x50, %rsp` at VA 0x180007190.
-//   0x71E9  EnablePhysics's `mov byte [rsp+48h],1` -> call the physics decision (:1101). NOT DONE: mid-function, as 0x6D78.
-//           Stock: CONFIRMED: VA 0x1800071E9 is `movb $0x1, 0x48(%rsp)`; the byte at 0x1800071D1 is `movb $0x0, 0x48(%rsp)`.
+// DEBT (ADR 0051 rule 5), five fields each. Nothing here stops the install; a disagreement is written down and owned.
+//   1. debt — no checker has compared the bodies with FUN_180006D30 and FUN_180007190 on the same inputs (B008 7ab, J608/J610). rule departed —
+//      ADR 0050 section 10's proven-body rule. why — the stock listing is mnemonic-only for 0x6D30's leading REX byte, and the
+//      bodies' calls go through .data slots and pin ids read from the file, not from a run. owner — nr-one (F-BARRIER-WALL).
+//      ends — a body-vs-stock comparison on the same inputs, or a live run in which a wall shows and collides as a barrier.
+//   2. debt — the two mid-function decision stores are not written by this module: 0x6D78 (`mov byte [rsp+48h],1`, the show
+//      node's show byte) and 0x71E9 (`mov byte [rsp+48h],1`, the physics node's enable byte). rule departed — the wall's
+//      decision (Decide) was to be applied there. why — the stores sit inside the bodies our entry rows replace, after the
+//      pin reads, and the install rewrites the entry only. owner — nr-one (F-BARRIER-WALL). ends — a body that writes the
+//      decided byte after its pin reads, with a test that pins it.
+//   3. debt — POINT's path is outside this install: no point token is taken and no wall goes off as POINT in this build (POINT's
+//      state, its FX queue writer, the mute rule, the three-argument DecideWithPoint and the adopt window are written and
+//      host-tested but no site calls them). rule departed — H-WALL-b's acceptance. why — its sites are engine calls and
+//      transplanted script classes the entry rows do not reach. owner — nr-one (F-BARRIER-WALL). ends — a POINT entry whose
+//      sites are reconstructed and installed.
+//   4. debt — the slot and pin-id addresses the entry thunks read (wall_script_nodes.h) are unconfirmed against the stock
+//      listing. rule departed — citation-by-address. why — the VAs come from the file's .data as Cat's tool names them and no
+//      stock byte names the pin ids. owner — nr-one (F-BARRIER-WALL). ends — a listing or run that reads each slot.
+//   5. debt — no measurement of either entry's call rate (ADR 0038 decision 4). rule departed — a measured rate for a hook
+//      whose rate is not plainly per event. why — no mingw-measure run has been made; both detours carry the counter
+//      (NEVR_SCRIPT_HOOK_CALL), so one run reports them. owner — nr-one (F-BARRIER-WALL). ends — a mingw-measure run's
+//      `[NEVR.PERF] script_hook calls=<n> frames=<n> row=<name>` lines for the two rows.
+//   6. debt — the renew rule is not installed at the entries: wall_script::RenewOnEntry (wall_script.cpp:141) was to run at
+//      0x6D30 and 0x7190 before the stock body. rule departed — the site the renew rule was written for. why — the install's
+//      detours run the reconstructed bodies, which do not call it. owner — nr-one (F-BARRIER-WALL). ends — a body that calls
+//      RenewOnEntry with the wall's cell, or a ruling that drops the renew rule.
+//   7. debt — the 0x3DE0 bind rewire is not installed: setup_bindings' call to register_context stays the stock one, and the
+//      bind stub's sub-node identity is unconfirmed. rule departed — the bind half of Cat's patch. why — the target's
+//      identity is unconfirmed and this install covers entries only. owner — nr-one (F-BARRIER-WALL). ends — a read that
+//      identifies the sub-node, then a row that rewires the call.
+//
+// Sites, with what the stock code shows at each (the PC script ac4e9374a146d3a4, read as data from its llvm-objdump listing
+// and its PE bytes). The three rows above are the install; the sites below are the debt entries above, named so a reader can
+// find them.
+//   0x6D78  ShowModel node, `mov byte [rsp+48h],1` -> call the decision (:141, :196). Stock: CONFIRMED: VA 0x180006D78 is
+//           `movb $0x1, 0x48(%rsp)` inside the function at 0x180006D30, and the byte is then passed to an accessor
+//           (0x180006DD6) as the show field. The point build's show dispatch (show_dispatch, :625) is at the same site.
+//   0x6D30  ShowModel node entry (`40 53 48 83 ec 50`, :785): this install's detour row runs the reconstructed body; the renew
+//           stub (:1097) is debt row 6. Stock: CONFIRMED by the file's bytes at RVA 0x6D30.
+//   0x7190  EnablePhysics node entry (`4c 8b dc 53 48 83 ec 50`): this install's detour row runs the reconstructed body; the
+//           renew stub with RENEW_AFTER_PHYS (:1098) is debt row 6. Stock: CONFIRMED by mnemonic: `movq %rsp, %r11; pushq
+//           %rbx; subq $0x50, %rsp` at VA 0x180007190, and by the file's bytes.
+//   0x71E9  EnablePhysics's `mov byte [rsp+48h],1` -> call the physics decision (:1101). Stock: CONFIRMED: VA 0x1800071E9 is
+//           `movb $0x1, 0x48(%rsp)`; the byte at 0x1800071D1 is `movb $0x0, 0x48(%rsp)`.
 //   0x3DE0  setup_bindings' call, `e8 0b da ff ff` (:1095, checked at :937), rewired to a bind stub. Stock: CONFIRMED that the
 //           call is there and that its target is 0x1800017F0, which the export names register_context (Cat's name, "Bind", is
-//           his; the stock name is register_context). NOT DONE: a cave, and the bind stub binds the wall's own sub-node, whose
-//           identity is UNCONFIRMED.
+//           his; the stock name is register_context). The bind stub binds the wall's own sub-node, whose identity is
+//           unconfirmed; the rewire is debt row 7.
 //   0x27D0  the wall's PLAYSOUNDNODE exec (:145, :614 mute_stub, :1105). Stock: the entry bytes `48 89 5c 24 08` are CONFIRMED
 //           (the listing's VA 0x1800027D0 starts `movq %rbx, 0x8(%rsp); pushq %rdi`). The function reads the node's inputs
 //           through accessors into node+08h..+68h and tail-jumps to the base Execute stored at 0x180012290. Whether it is the
 //           PLAYSOUNDNODE exec is UNCONFIRMED: no sound call is named there, and the node constructor at 0x180002720 writes a
-//           class hash (0x38ee950426ea8a62) that this file does not resolve to a name. NOT DONE: the mute stub runs from a cave.
-//           MutesSound is its decision, and the stub is written only in point builds (veil_fx.py).
+//           class hash (0x38ee950426ea8a62) that this file does not resolve to a name. MutesSound is its decision, and the stub
+//           is written only in point builds.
 // Cat claims, unconfirmed: the decision rules in this file (TakeToken, Decide, DecideWithPoint, the renew clock, MutesSound),
 // the token blocks' layout and the adopt window. They are his design. The stock listing has no code for them, so nothing
 // here confirms them against the game.
 //
-// H-WALL-b NOT DONE, besides the sites above (all of them: no node body or engine call is written here):
-//   - point_block (:700), the EnablePhysics node of a POINT wall: its wait, its fire, its sound carry-on and its charge-up
-//     indicator run the stun mine's burst, the stun explosion and the sound through engine calls from inside the node. The
-//     stun explosion is R15NETACTIVATEEXPLOSIONNODE, transplanted from the stun mine's script (ACTIVATE_EXPLOSION, :527), and
-//     needs that script's code in a cave. NOT DONE, KNOWN-WRONG #2760.
-//   - the point wall's four FX stand-ins (defer_stub, :662, for d_charge, d_burst, d_boom, d_sound) and the spawn stubs
-//     (spawn_stub, point_spawn, point_charge, point_boom, point_sound): caves. EnqueueWallFx is the queue writer they call.
-//   - the adopt window (decide_code, :841, LAST_TAKE_RVA 0x2104FE0 at :833, ADOPT_WINDOW at :838): a wall with no token
-//     within one second of the last take makes the same decision. Decide and DecideWithPoint do NOT port it, because H-WALL-a
-//     landed without it and changing that decision is not part of this piece. The cell 0x2104FE0 is not in PLAN-v7 section 7.
-//     NOT DONE, KNOWN-WRONG #2760.
-//
+// H-WALL-b's remaining pieces (the point block's wait/fire/sound and charge-up indicator, the four FX stand-ins, the spawn
+// stubs and the adopt window) are debt row 3 above: written and host-tested, no site installs them.
+
 // The decision: a wall takes at most one token of each kind. A point build tries a point token first (DecideWithPoint),
 // then a veil token (Decide). Taking one needs an unexpired token with a count above 0; the count goes down by one
 // (compare-and-swap) and the +10 counter of that token's block goes up. A wall with no token becomes a barrier when it is
@@ -66,8 +89,9 @@
 // the wall's global data (the decision cell at +158h); a pooled wall that starts a new life after RENEW_AFTER without a run
 // clears it.
 //
-// ADR 0038: every function here runs once per wall spawn or per queued effect (per event), never per frame. Nothing here is
-// hooked, so nothing runs per frame and no hook cost is measured; no measurement is taken (no live run).
+// ADR 0038: the two node entries are hooked (detour rows above), and each runs once per node evaluation — per event, not per
+// frame by the script's shape. That rate is not measured: both detours carry the measurement counter, and the run that would
+// divide its counts by frames is debt row 5. The decision functions run once per wall spawn or per queued effect.
 //
 // Quest: not applicable in this change (PLAN-v5 decision 3 puts Quest out of the plan; the Quest wall is the sentinel's
 // ecfx path, quest/combat/ecfx.cpp, which this module does not touch).
@@ -195,13 +219,8 @@ enum class EnqueueResult { kQueued, kFull, kNoNode, kNoEntry, kMisaligned, kBadK
 /// would run as another kind), or kind is not one of the four kinds. The caller checks the defer flag first.
 EnqueueResult EnqueueWallFx(std::uint64_t* queue, std::uint64_t ctx, std::uint64_t entry, int kind);
 
-/// The NAMED DEBT record of this module's registration: it installs nothing (every POINT site is a NOT DONE above), so the
-/// point token is never taken and no wall goes off as POINT in this build. It logs one Warning that says so. The W-REG piece
-/// calls it from combat.cpp's veil group.
-void Register();
-
-/// The 6-byte check-and-patch of the global data length (0x5CC0): Cat's `mov eax,158h; ret` (unconfirmed against the stock listing,
-/// see the Sites note above) to `mov eax,160h; ret`.
+/// The 6-byte check-and-patch of the global data length (0x5CC0): Cat's `mov eax,158h; ret` to `mov eax,160h; ret`; the stock
+/// bytes are the file's at RVA 0x5CC0, `b8 58 01 00 00 c3` (see the Sites note above).
 nevr_checked_patch::Site GlobalLenSite();
 
 /// What one checked application of the length patch found and did. `found` is the six bytes the site held BEFORE any write

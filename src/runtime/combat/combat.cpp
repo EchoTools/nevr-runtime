@@ -69,6 +69,11 @@ void Register();
 namespace binding_dot_trigger {
 void Register();
 }  // namespace binding_dot_trigger
+// The UMBRAL VEIL wall's PC binding (src/runtime/combat/bindings/wall_script.cpp): the two node-entry detour rows and the
+// checked global-length patch, registered in one call (ADR 0050 section 10; a binding has no header).
+namespace binding_wall_script {
+void Register();
+}  // namespace binding_wall_script
 
 namespace nevr_combat {
 
@@ -246,6 +251,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
     // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as the translocator fix is.
     if (veil) barrier_copies::Register();
+    // #2242 (H-WALL-a): the barrier wall script's two node entries (0x6D30, 0x7190) run our reconstructed bodies, and its
+    // global data length is patched for the decision cell. Registered where VeilNet runs, as the copies are; a wall is
+    // created when the script loads.
+    if (veil) binding_wall_script::Register();
     LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), veilnet::MatchControlStarted(),
              !at(Group::kVeil).on ? "needs_combat.veil"

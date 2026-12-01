@@ -4,10 +4,17 @@
 // the barrier wall script ac4e9374a146d3a4 (symcache name mp_combat_ability_barrier_actor): ShowModelNode_Evaluate
 // (FUN_180006D30, the show node) and EnableComponentNode_Evaluate (FUN_180007190, the physics node).
 //
-// STATUS: unproven, J608/J610, B008 7ab. No equivalence checker has compared these bodies with the stock code, so no ACCEPT
-// exists for either of them, and nothing in this file proves that it does what the game does. The bodies are host-tested
-// only (test_wall_script, the WallScriptNodes cases, on fakes). No hook installs them and no live site calls them, so they
-// change no game behaviour. The show and physics sites stay NOT DONE (wall_script.h; KNOWN-WRONG #2760).
+// INSTALLED: both node entries are detour rows of the script hook table (bindings/wall_script_nodes.cpp: ShowEntry at 0x6D30,
+// EnableEntry at 0x7190), registered from combat.cpp's veil group before the game loads the script. Each row replaces the
+// stock entry with the body below; the body reads its call slots and pin ids out of the loaded image after setup_bindings
+// (ShowSlotsFromImage, EnableSlotsFromImage). The bodies are the stock functions written in C++: the show node's defaults,
+// D1/D2 and its three pin reads; the physics node's actor chain, D1/D2 and its five pin reads.
+//
+// DEBT (ADR 0051 rule 5): debt — no checker has compared these bodies with FUN_180006D30 and FUN_180007190 on the same
+// inputs (B008 7ab, J608/J610); rule departed — ADR 0050 section 10's proven-body rule; why — the stock listing is
+// mnemonic-only for 0x6D30's leading REX byte, and the slots and pin ids are read from the file's .data, not from a run;
+// owner — nr-one (F-BARRIER-WALL); ends — a body-vs-stock comparison on the same inputs, or a live run in which a wall shows
+// and collides as a barrier. The bodies are host-tested on fakes (test_wall_script, the WallScriptNodes cases).
 //
 // How each claim below is marked. CONFIRMED: the stock code shows it. The read is the script image's full llvm-objdump
 // listing at the virtual address named, or the PE file's bytes (section table and section contents), read in this session.
@@ -69,6 +76,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace nevr_combat::wall_script_nodes {
 
@@ -164,9 +172,10 @@ static_assert(offsetof(EnableNodeContext, pinBlock) == kPinBlockOffset, "pinBloc
 static_assert(offsetof(NodeOwner, actorCtx) == kOwnerActorCtxOffset, "owner->actorCtx is at +0x68");
 static_assert(offsetof(ActorContext, actorId) == kActorIdOffset, "actorCtx->actorId is at +0x150");
 
-// The calls the bodies make. Each one is a slot of the stock script, filled by its binder at load time. Nothing here reads a
-// slot from the file: the caller fills them. The slot and pin addresses in ShowNodeSlots and EnableNodeSlots below are
-// unconfirmed: they are not checked against the stock listing in this change (B008 7ab).
+// The calls the bodies make. Each is a slot of the stock script, filled by its binder at load time: the entry thunk reads the
+// pointer and the pin id out of the loaded image at the RVA named on each field (ShowSlotsFromImage and
+// EnableSlotsFromImage below), and nothing is read from the file. The addresses are debt row 4 of wall_script.h: taken from
+// the file's .data as Cat's tool names them, not confirmed against the stock listing.
 using ShowPullFn = std::int64_t (*)(ShowNodeContext* ctx, std::int32_t edx);
 using EnablePullFn = std::int64_t (*)(EnableNodeContext* ctx, std::int32_t edx);
 using PinReadFn = void (*)(void* pinBlock, std::uint32_t pinId, void* out);
@@ -194,6 +203,73 @@ struct EnableNodeSlots {
   std::uint32_t pinComponent; // 0x180012360
   std::uint32_t pinEnable;    // 0x18001224C
 };
+
+// The RVAs of the call slots and pin ids above in the loaded image (the address minus the image base 0x180000000). Debt row 4
+// of wall_script.h: read from the file's .data, not confirmed against the stock listing.
+inline constexpr std::uint32_t kShowPullSlotRva = 0x12138;     // ShowNodeSlots::pull
+inline constexpr std::uint32_t kShowReadActorSlotRva = 0x12120;  // ShowNodeSlots::readActor
+inline constexpr std::uint32_t kShowReadModelSlotRva = 0x123A0;  // ShowNodeSlots::readModel
+inline constexpr std::uint32_t kShowReadShowSlotRva = 0x12330;   // ShowNodeSlots::readShow
+inline constexpr std::uint32_t kShowPinActorRva = 0x122B4;       // ShowNodeSlots::pinActor
+inline constexpr std::uint32_t kShowPinModelRva = 0x12328;       // ShowNodeSlots::pinModel
+inline constexpr std::uint32_t kShowPinShowRva = 0x124B4;        // ShowNodeSlots::pinShow
+inline constexpr std::uint32_t kEnablePullSlotRva = 0x124E8;     // EnableNodeSlots::pull
+inline constexpr std::uint32_t kEnableReadActorSlotRva = 0x12128;
+inline constexpr std::uint32_t kEnableReadGamespaceSlotRva = 0x121D8;
+inline constexpr std::uint32_t kEnableReadTypeSlotRva = 0x12158;
+inline constexpr std::uint32_t kEnableReadComponentSlotRva = 0x12380;
+inline constexpr std::uint32_t kEnableReadEnableSlotRva = 0x12440;
+inline constexpr std::uint32_t kEnablePinActorRva = 0x123E0;
+inline constexpr std::uint32_t kEnablePinGamespaceRva = 0x12374;
+inline constexpr std::uint32_t kEnablePinTypeRva = 0x12268;
+inline constexpr std::uint32_t kEnablePinComponentRva = 0x12360;
+inline constexpr std::uint32_t kEnablePinEnableRva = 0x1224C;
+
+/// A call slot's pointer, read out of the loaded image (the game's binder fills these during setup_bindings).
+template <typename Fn>
+inline Fn SlotAt(const std::uint8_t* image, std::uint32_t rva) {
+  Fn fn{};
+  std::memcpy(&fn, image + rva, sizeof fn);
+  return fn;
+}
+
+/// A pin id, read out of the loaded image.
+inline std::uint32_t PinIdAt(const std::uint8_t* image, std::uint32_t rva) {
+  std::uint32_t id = 0;
+  std::memcpy(&id, image + rva, sizeof id);
+  return id;
+}
+
+/// The show node's call slots and pin ids, read from the loaded script image (the table calls a row only after
+/// setup_bindings, so the binders have run).
+inline ShowNodeSlots ShowSlotsFromImage(const std::uint8_t* image) {
+  ShowNodeSlots slots{};
+  slots.pull = SlotAt<ShowPullFn>(image, kShowPullSlotRva);
+  slots.readActor = SlotAt<PinReadFn>(image, kShowReadActorSlotRva);
+  slots.readModel = SlotAt<PinReadFn>(image, kShowReadModelSlotRva);
+  slots.readShow = SlotAt<PinReadFn>(image, kShowReadShowSlotRva);
+  slots.pinActor = PinIdAt(image, kShowPinActorRva);
+  slots.pinModel = PinIdAt(image, kShowPinModelRva);
+  slots.pinShow = PinIdAt(image, kShowPinShowRva);
+  return slots;
+}
+
+/// The physics node's call slots and pin ids, read the same way.
+inline EnableNodeSlots EnableSlotsFromImage(const std::uint8_t* image) {
+  EnableNodeSlots slots{};
+  slots.pull = SlotAt<EnablePullFn>(image, kEnablePullSlotRva);
+  slots.readActor = SlotAt<PinReadFn>(image, kEnableReadActorSlotRva);
+  slots.readGamespace = SlotAt<PinReadFn>(image, kEnableReadGamespaceSlotRva);
+  slots.readType = SlotAt<PinReadFn>(image, kEnableReadTypeSlotRva);
+  slots.readComponent = SlotAt<PinReadFn>(image, kEnableReadComponentSlotRva);
+  slots.readEnable = SlotAt<PinReadFn>(image, kEnableReadEnableSlotRva);
+  slots.pinActor = PinIdAt(image, kEnablePinActorRva);
+  slots.pinGamespace = PinIdAt(image, kEnablePinGamespaceRva);
+  slots.pinType = PinIdAt(image, kEnablePinTypeRva);
+  slots.pinComponent = PinIdAt(image, kEnablePinComponentRva);
+  slots.pinEnable = PinIdAt(image, kEnablePinEnableRva);
+  return slots;
+}
 
 // The show node (FUN_180006D30). Stock order: the defaults, then D1 (pendingCount <= 0 takes the Pull path), then D2
 // (Pull >= 0 returns 0), then the three reads, then Pull, whose result is returned.
