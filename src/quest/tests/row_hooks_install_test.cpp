@@ -30,10 +30,10 @@
 #include "ui_texture_mips.h"
 
 // The generated symbol cache is linked into the sentinel; the install tests never look a name up.
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[] = {{1, "stub"}};
 extern const int kSymCacheCount = 1;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace nevr_quest::libr15_patch {
 // Reaches the private activation, as the thunk installer does.

@@ -15,10 +15,10 @@
 #include "runtime/log/symcache.h"
 
 // The generated symbol cache is linked into the sentinel; these tests never look a name up.
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[] = {{1, "stub"}};
 extern const int kSymCacheCount = 1;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace {
 
