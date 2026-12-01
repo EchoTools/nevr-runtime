@@ -63,10 +63,7 @@ const std::map<std::string, std::set<std::string>>& KnownSections() {
 `
 
 func TestCombatKeyFindings(t *testing.T) {
-	inherited, err := loadInheritedNames(inheritedNamesJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
+	inherited := loadInheritedNames(inheritedNames)
 	got := combatKeyFindings("nevr_config.cpp", []byte(knownSectionsFixture), inherited)
 	// dronemuzzle and meshstep are inherited; a_bad-Key is not snake_case; nevr_combat_shape and force pass.
 	want := []struct {

@@ -1,8 +1,6 @@
 package main
 
 import (
-	_ "embed"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -40,35 +38,40 @@ import (
 //	naming:namespace        the table's "Namespace | `nevr` or `nevr_<area>`" (the game's EchoVR and NRadEngine keep their own)
 //	naming:cmake-target     the table's "CMake target | `nevr_<name>`"
 
-// inheritedNames is the record of names the tree took from he_is_the_cat's EchoCombat. It travels with the check, so a
-// name cannot be re-inherited by editing the tree; the rename unit deletes an entry when the name goes.
-//
-//go:embed inherited-names.json
-var inheritedNamesJSON []byte
-
-// inheritedName is one record: the name, the surface, and where the tree took it from.
+// inheritedName is one name the tree took from he_is_the_cat's EchoCombat, with the surface it lives on and where it came
+// from. The record is code, so it is reviewed and tested with the rule and cannot be re-inherited by editing the tree;
+// the rename unit deletes an entry when the name goes.
 type inheritedName struct {
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Origin string `json:"origin"`
+	Name   string
+	Kind   string
+	Origin string
 }
 
-// loadInheritedNames reads the embedded record. A record that does not parse is a broken tool, not a passing tree.
-func loadInheritedNames(data []byte) (map[string]inheritedName, error) {
-	var doc struct {
-		Names []inheritedName `json:"names"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("inherited-names.json: %v", err)
-	}
-	out := make(map[string]inheritedName, len(doc.Names))
-	for _, n := range doc.Names {
-		if n.Name == "" || n.Origin == "" {
-			return nil, fmt.Errorf("inherited-names.json: an entry has no name or no origin: %+v", n)
-		}
+// inheritedNames is the record. `capture` is in it with the basis that no reader and no combat key uses it today, so a
+// key of that name added later is caught; the other twelve are the keys src/core/nevr_config.cpp's combat list holds.
+var inheritedNames = []inheritedName{
+	{Name: "capture", Kind: "config-key", Origin: "listed in the inherited-key set; no combat key of this name exists in src/core/nevr_config.cpp KnownSections or as a live key in docs/reference/example-config.yaml (only the audio section's capture_device, lines 61-64)"},
+	{Name: "droneguard", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections and src/runtime/combat/combat_settings.h (#2242)"},
+	{Name: "dronekill", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "dronemuzzle", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "ec", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "ec_words", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "ecfx", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "instmodel", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "meshstep", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "powerboost_stage", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "sendguard", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "shaderstep", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+	{Name: "tablestep", Kind: "config-key", Origin: "he_is_the_cat's EchoCombat, read through src/core/nevr_config.cpp KnownSections"},
+}
+
+// loadInheritedNames indexes the record by name.
+func loadInheritedNames(table []inheritedName) map[string]inheritedName {
+	out := make(map[string]inheritedName, len(table))
+	for _, n := range table {
 		out[n.Name] = n
 	}
-	return out, nil
+	return out
 }
 
 // Rule identifiers, printed with every finding and counted in the summary.
@@ -216,10 +219,7 @@ const (
 
 // namingFindings applies every naming rule to the tree at rev.
 func namingFindings(r repo, rev string) ([]namingFinding, error) {
-	inherited, err := loadInheritedNames(inheritedNamesJSON)
-	if err != nil {
-		return nil, err
-	}
+	inherited := loadInheritedNames(inheritedNames)
 	tree, blobs, err := loadTree(r, rev, wantedForNaming)
 	if err != nil {
 		return nil, err
