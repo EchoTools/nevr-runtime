@@ -819,7 +819,7 @@ TEST(NevrConfig, KnownPathsCoverEveryKeyTheQuestReads) {
       "graphics.texture_quality", "graphics.hand_flip", "update.enabled", "update.channel", "update.base", "update.pins", "combat.force", "combat.heaps", "combat.memsys",
       "combat.refresh_rate", "combat.refresh_rate_lobby", "combat.refresh_rate_quest2_72", "combat.levelname", "combat.particle_renderer", "combat.particle_event",
       "combat.gate_perm", "combat.gate_bots", "combat.gate_link",
-      "combat.gate_link_libs", "combat.impactsnd", "combat.impactsnd_write", "combat.decals", "combat.decals_flip_u", "combat.decals_flip_v",
+      "combat.gate_link_libs", "combat.impact_sound", "combat.impact_sound_write", "combat.decals", "combat.decals_flip_u", "combat.decals_flip_v",
       "combat.bvh", "combat.bvh_gate", "combat.bvh_touch", "combat.wallfire", "combat.send_guard", "combat.music", "combat.sensorwd", "combat.ec",
       "combat.ec_words", "combat.ecfx", "combat.powerboost_stage", "combat.dronekill", "combat.dronekill_explosion", "combat.dronekill_hold", "combat.dronemuzzle", "combat.bullet_velocity_guard", "combat.sound_symbol_guard", "combat.texel_buffer_guard", "combat.season", "combat.texture_quest2_step_down", "combat.texture_quest2_lobby", "combat.gunconnect", "combat.aibots", "combat.aibots_scenario", "combat.weapon_arm",
       "combat.hudmeter", "combat.shieldgamma_gamma", "combat.shieldgamma_tube_mirror", "combat.fxtrail", "combat.voipdrop", "combat.custctx",

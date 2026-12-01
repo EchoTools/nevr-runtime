@@ -1,15 +1,15 @@
-# Module `impactsnd`: bullet impact sounds (rows R12 to R16, and R17: the Shutdown lock)
+# Module `impact_sound`: bullet impact sounds (rows R12 to R16, and R17: the Shutdown lock)
 
-Files: `src/quest/combat/impactsnd.{h,cpp}`, `src/quest/combat/impactsnd_targets.h` (the pins), `src/quest/combat/thread_word.h`,
-`src/quest/tests/impactsnd_test.cpp`, `src/quest/tests/got_pinned_test.cpp`, `src/quest/combat/mutants.d/impactsnd.sh`. The module is a step of the sentinel's
+Files: `src/quest/combat/impact_sound.{h,cpp}`, `src/quest/combat/impact_sound_targets.h` (the pins), `src/quest/combat/thread_word.h`,
+`src/quest/tests/impact_sound_test.cpp`, `src/quest/tests/got_pinned_test.cpp`, `src/quest/combat/mutants.d/impact_sound.sh`. The module is a step of the sentinel's
 normal combat step (`src/quest/combat/combat_install.cpp`), registered before `decals`: it runs in the combat APKs and in no other. Switches
-(`config.yaml`, `combat:`): `impactsnd` and `impactsnd_write` (default true each; false reads and logs the table and writes nothing to it).
+(`config.yaml`, `combat:`): `impact_sound` and `impact_sound_write` (default true each; false reads and logs the table and writes nothing to it).
 
-Origin: the reference build's `afk_impactsnd` source (v1 to v6; rows R12 to R16), by way of the impactsnd module of the combat plugin imported in #1591. Every pinned
+Origin: the reference build's `afk_impact_sound` source (v1 to v6; rows R12 to R16), by way of the impact_sound module of the combat plugin imported in #1591. Every pinned
 address of the module is in that file: D `0x37af8d0` (`:74`), `kSoundSettings` `0x37af6a0` (`:75`), the hit-code words `0x21208b4`... (`:79-80`),
 `LoadSoundSettings` `0x2121d04` (`:86`), the rows' ids (`:103-119`) (upstream's numbering is the ELF vaddr used here; the disassembly's is 0x100000 higher). R17,
 the table lock around `CR15NetBulletCS::Shutdown`, is ours. Pinned build: libr15 build id `b243509c08ce677aeb95fa348016949b3fc45230` (the disassembly).
-ELF vaddr = disassembly VA - 0x100000. Source citations in the text below are `afk_impactsnd:<line>`.
+ELF vaddr = disassembly VA - 0x100000. Source citations in the text below are `afk_impact_sound:<line>`.
 
 ## The problem
 
@@ -163,11 +163,11 @@ All five equal the source's `old` words (`:91-95`).
 
 ## Mechanism per row
 
-**R15 is a read-only guard, not a patch (confirmed from the source).** `CodeMatches()` (the source build's impactsnd:192-204) reads the
+**R15 is a read-only guard, not a patch (confirmed from the source).** `CodeMatches()` (the source build's impact_sound:192-204) reads the
 four words with `source-build safe_read`, compares each with `kCode*` and returns a bool; a mismatch logs `OFF ... nothing written` and
-`source-build impactsnd_install` returns (`:478`). The only stores to the library in the whole file are the D store (`:485`, `.bss`),
+`source-build impact_sound_install` returns (`:478`). The only stores to the library in the whole file are the D store (`:485`, `.bss`),
 the row id stores (`:311`, heap) and the five `kPatch` stores in `PatchLoader` (`:456`, R16). The module checks the same four
-words in `InstallImpactSnd` (`src/quest/combat/impactsnd.cpp`, `InstallAt`), refuses the whole module on a difference, and never writes them: R15
+words in `InstallImpactSnd` (`src/quest/combat/impact_sound.cpp`, `InstallAt`), refuses the whole module on a difference, and never writes them: R15
 needs no word patch. (R1_functions.md classes it "needs-code-patch" because the site is code; that classification is about where
 the words are, not about a change.)
 
@@ -175,7 +175,7 @@ the words are, not about a change.)
 address of `kSoundSettings`, a cross-check of R12 against the running process) and reads D. The library's own static initialiser stores D (disassembly
 `_INIT_355`, `0x10712fc`), and eight of eight headset starts read it set (`was=2fd38a995f615b9e ... action="left alone (not 0)"`), so the plugin's store, which ran only
 when D read 0, never ran. The module keeps no store to D (the hook manager has no route for an unrelocated `.bss` word, ADR 0046 C1): a D that reads 0 refuses the module
-(`default_symbol_zero`), because the hit code's second lookup cannot match and no row write repairs that. The `combat.impactsnd_write` key is the source's `nowrite=1`:
+(`default_symbol_zero`), because the hit code's second lookup cannot match and no row write repairs that. The `combat.impact_sound_write` key is the source's `nowrite=1`:
 the table is read and logged, never written; the handlers and the tick still run (they observe). The value is also checked in the test against the engine's
 own hash (`CSymbol64Hash("default")`).
 
@@ -204,7 +204,7 @@ row loop, including the read-back, runs under the lock, and nothing is logged un
 while Shutdown runs, on whichever thread each is. A thread already inside the Shutdown wrapper does not take the lock a second time
 (a thread-local depth counter), so a nested Shutdown cannot self-deadlock. If the slot cannot be proven (any
 `InstallImportHook` status but `kOk`: a different word, an unmapped page, a failed mprotect) the module does NOT write rows at all:
-`g_writers_ok` stays false, the tick and the loader wrapper only read and log (`impactsnd ids (row writes disabled, Shutdown not
+`g_writers_ok` stays false, the tick and the loader wrapper only read and log (`impact_sound ids (row writes disabled, Shutdown not
 wrapped: ...)`, once), and the install logs an ERROR. D is a `.bss` word no Shutdown frees and is unaffected. Which threads run
 the loader wrapper, the tick and Shutdown is logged (see Behaviour).
 
@@ -226,26 +226,26 @@ the tick's once-per-table unsorted pass does not repeat it; a pass the lock or t
 ## Behaviour
 
 - Install, once: four hit-code words checked, GLOB_DAT word checked, D read (a D that reads 0 refuses the module), the Shutdown word swapped,
-  the LoadSoundSettings slot swapped. One line each: `combat_impactsnd_default_symbol` (D, whether it matches), `combat_impactsnd_hook` for `shutdown`
-  (status, `row_writes`) and `load` (status, mode), `combat_impactsnd_rebuild` and one `combat_impactsnd_install`, or
-  `combat_impactsnd_refused` (ERROR, with reason, vaddr, read, pinned). Any refusal before the wrapper: nothing is written and the tick does nothing.
-  The install line, the off line and every refused line carry `impactsnd_write`, the `combat.impactsnd_write` value the step was handed (0 or 1),
+  the LoadSoundSettings slot swapped. One line each: `combat_impact_sound_default_symbol` (D, whether it matches), `combat_impact_sound_hook` for `shutdown`
+  (status, `row_writes`) and `load` (status, mode), `combat_impact_sound_rebuild` and one `combat_impact_sound_install`, or
+  `combat_impact_sound_refused` (ERROR, with reason, vaddr, read, pinned). Any refusal before the wrapper: nothing is written and the tick does nothing.
+  The install line, the off line and every refused line carry `impact_sound_write`, the `combat.impact_sound_write` value the step was handed (0 or 1),
   so a refusal still shows what the row handed over.
-- Each `LoadSoundSettings` return: `combat_impactsnd_load` (table, rows, flags, `word_patch`), then
-  `combat_impactsnd_ids` when rows were rewritten (`when=load/unsorted`, rows, known, rewrote, right, left, `found_ids`).
-- Tick: `combat_impactsnd_table` once (rows, map set/null, after_s, default_symbol as read then, `word_patch`; WARNING for a count
-  that is neither 5 nor 15), `combat_impactsnd_ids` for any pass that wrote (`tick/unsorted`, `tick/sorted`), `combat_impactsnd_no_table`
-  once per disappearance of the table, `combat_impactsnd_unsorted_wait` once per table after 600 s.
-- Threads: `combat_impactsnd_thread` the first time the tick, the loader wrapper or the Shutdown wrapper runs on a thread (and when a role
+- Each `LoadSoundSettings` return: `combat_impact_sound_load` (table, rows, flags, `word_patch`), then
+  `combat_impact_sound_ids` when rows were rewritten (`when=load/unsorted`, rows, known, rewrote, right, left, `found_ids`).
+- Tick: `combat_impact_sound_table` once (rows, map set/null, after_s, default_symbol as read then, `word_patch`; WARNING for a count
+  that is neither 5 nor 15), `combat_impact_sound_ids` for any pass that wrote (`tick/unsorted`, `tick/sorted`), `combat_impact_sound_no_table`
+  once per disappearance of the table, `combat_impact_sound_unsorted_wait` once per table after 600 s.
+- Threads: `combat_impact_sound_thread` the first time the tick, the loader wrapper or the Shutdown wrapper runs on a thread (and when a role
   moves): `role`, `tid` (gettid), and the last tid seen in each role (`tick_tid`, `loader_tid`, `shutdown_tid`, 0 = not seen yet),
-  so one headset run shows whether they share a thread. `combat_impactsnd_shutdown_returned` (the global's value then).
-  `combat_impactsnd_row_pass_skipped` (why: lock busy, or the table changed or was freed before the write).
+  so one headset run shows whether they share a thread. `combat_impact_sound_shutdown_returned` (the global's value then).
+  `combat_impact_sound_row_pass_skipped` (why: lock busy, or the table changed or was freed before the write).
 - Log budgets: non-writing lines 12 per process, writing passes 200 per process; the first line over a budget is one WARNING
   that names it, then silence (counters in `GetStats()` keep counting); thread lines 24. Every line is structured through `Log`.
 
 ## R16, rebuilt (the loader in C++; no code page is written)
 
-The word patch below is not used. `LoadSoundSettings` is rebuilt in `src/quest/combat/impactsnd.cpp` and runs in
+The word patch below is not used. `LoadSoundSettings` is rebuilt in `src/quest/combat/impact_sound.cpp` and runs in
 place of the stock one: the JUMP_SLOT (`0x36fa3c0`) points at the wrapper, which calls `RebuildUnderLock`, then the after-load
 pass. The rebuilt body walks the same file (`/json/r14/config|mp_sound_settings.json`) with the same calls, in the same order,
 and appends the same fields to the same table; the difference is the scratch. The stock loader's `{key, id}` scratch is at
@@ -263,7 +263,7 @@ kept. The rebuilt loader keeps the path in its own 512-byte buffer and the key a
   which the module's keys were already checked against.
 - Calls: each target is the stock loader's direct-call stub (ELF = disassembly VA - 0x100000), the same stub the stock `bl` jumps
   through. Each stub's first word is pinned in `kRebuildCallees` and read from the disassembly (`adrp x16`), and the rebuild is enabled
-  only when all seven match and the Shutdown wrapper is in (`combat_impactsnd_rebuild`, `mode=`). `combat.impactsnd_write: false` keeps
+  only when all seven match and the Shutdown wrapper is in (`combat_impact_sound_rebuild`, `mode=`). `combat.impact_sound_write: false` keeps
   the stock loader.
 - Signatures, from the disassembly (libr15): `CJson::Next(char const*, void*) const` (0x10a0c30), `CJson::NameAt(void*) const`
   (0x10a0cdc), `CJson::TString(void*, char*) const` with the fallback as a third register (the stock call passes `""`'s address
@@ -272,10 +272,10 @@ kept. The rebuilt loader keeps the path in its own 512-byte buffer and the key a
 - Not verified here: the CJson object size (16 bytes is inferred from the stock frame: the path buffer starts at sp+0x220 and
   the ctor runs after it is filled), the TString fallback semantics (read as the value when the key is missing), and whether
   `CMemBlock::Resize` ignores its third register. The headset run below settles these.
-- Logs: `combat_impactsnd_rebuilt` (`table`, `rows`, `json_result`, `loader=reconstructed`), then the usual
-  `combat_impactsnd_load` with `rows=15 word_patch=in_effect` expected.
+- Logs: `combat_impact_sound_rebuilt` (`table`, `rows`, `json_result`, `loader=reconstructed`), then the usual
+  `combat_impact_sound_load` with `rows=15 word_patch=in_effect` expected.
 
-**Headset check (3 lines):** `adb logcat | grep -E "impactsnd (LoadSoundSettings rebuild|LoadSoundSettings rebuilt|LoadSoundSettings returned|ids)"`
+**Headset check (3 lines):** `adb logcat | grep -E "impact_sound (LoadSoundSettings rebuild|LoadSoundSettings rebuilt|LoadSoundSettings returned|ids)"`
 at a combat level load. Expect `mode=reconstructed`, `rows=15`, `json_result=0`, `word_patch=in_effect`, and no
 `Cannot find default impact sound for bullet type` on hits. Falsifier: `mode=stock` (a stub check failed: `missing_callee`
 names it), or `rows` neither 15 nor 5.
@@ -290,9 +290,9 @@ use, `mpl_lobby_b`, `_b2`, `_b2_lowspec`, `_b_arena`, `_b_social`, are no class)
 | Where | What the module does |
 |---|---|
 | `LoadSoundSettings` in a combat map or the combat lobby | the rebuilt loader, or the stock loader and the after-load pass; marks the scope |
-| `LoadSoundSettings` in any other level, no game seen yet, an unreadable game | the game's own loader and nothing else, and the scope flag is cleared (fail closed: through the game's one caller it is already clear, see below); one `combat_impactsnd_scope` line (`scope`: `other_level`, `no_game`; `loader`: `game`); the table keeps the game's rows and ids |
+| `LoadSoundSettings` in any other level, no game seen yet, an unreadable game | the game's own loader and nothing else, and the scope flag is cleared (fail closed: through the game's one caller it is already clear, see below); one `combat_impact_sound_scope` line (`scope`: `other_level`, `no_game`; `loader`: `game`); the table keeps the game's rows and ids |
 | a game space that loads while a combat match is played (any level) | no `LoadSoundSettings` runs while a bullet system lives (below), so the load handler sees nothing; the tick's once-a-second ask does (next row) |
-| the tick, a combat table live, once a second | asks the levels (one `Classify`): when no combat level is loaded any more (an Echo Arena level is loaded or loading, or none of combat's is), every id the module put into the table is the stock id 1 again, one `combat_impactsnd_unscoped` record says so, and the scope ends: the tick stops polling |
+| the tick, a combat table live, once a second | asks the levels (one `Classify`): when no combat level is loaded any more (an Echo Arena level is loaded or loading, or none of combat's is), every id the module put into the table is the stock id 1 again, one `combat_impact_sound_unscoped` record says so, and the scope ends: the tick stops polling |
 | `Shutdown`, any level | takes the table lock around the game's function; the scope ends when the game has cleared the global |
 | the tick, no table of a combat level live | one atomic load of the game and one of the scope flag, per frame |
 | the tick, a combat table live | the poll, four times a second |
@@ -300,7 +300,7 @@ use, `mpl_lobby_b`, `_b2`, `_b2_lowspec`, `_b_arena`, `_b_social`, are no class)
 Cost in an arena match, per ADR 0038: a load is one `Classify` (two table reads of the game, each `process_vm_readv`) once per game-space load, then the game's own
 loader; a Shutdown is one uncontended mutex lock and unlock and two pthread-key accesses, once per bullet system teardown; the tick callback is two relaxed/acquire
 loads and a branch, once per rendered frame, no system call and no clock read. When the load handler could not be hooked the tick asks the levels itself once a
-second (a degraded mode that the `combat_impactsnd_hook` Error names). While a combat level's table is live the tick asks the levels once a second too (one
+second (a degraded mode that the `combat_impact_sound_hook` Error names). While a combat level's table is live the tick asks the levels once a second too (one
 `Classify` with the in-flight read): in a combat match that is 1 scan a second; when an arena space starts beside the combat one, the first ask after it ends
 the scope, and from then on the arena frame is the two loads and the branch above. The host numbers, and the command that measures them, are in the pull request that moved the module.
 
@@ -320,11 +320,11 @@ start while a combat one lives: `CncaGame::UpdateGameSpaceInit` (`0x18ecc7c`) in
 `CncaGame+0x1f88` (`CTable::Insert`, keyed by the space's level) and removes none; teardown is the separate queue `UpdateGameSpaceShutdown` (`0x18eca3c`).
 When that space is an Echo Arena level, its bullet system shares the combat level's table and no load runs. The tick's once-a-second ask then sees the arena
 level (it wins in `Classify`), puts the stock id 1 back into every row whose id is one of the 15 Wwise ids (every row, and every row of the whizzby table at
-`+0x40`, when the rebuilt loader filled the table), logs `combat_impactsnd_unscoped` and ends the scope, so a hit in the arena space finds id 1, the id every row of the
+`+0x40`, when the rebuilt loader filled the table), logs `combat_impact_sound_unscoped` and ends the scope, so a hit in the arena space finds id 1, the id every row of the
 stock table holds, and plays no combat sound. The table keeps its count and keys: the game's hit code reads it without the module's lock, so the
 module changes a row only by one aligned 4-byte store, never adds, removes or moves one; the 10 rows the stock loader would not have built stay, each with
 id 1. The combat space keeps the stock ids for the rest of its match (fail closed: the scope does not come back while the table lives). A busy table lock (a
-`Shutdown` running) or a table that changed between the read and the lock is tried again on the next frame. With `combat.impactsnd_write` false nothing of
+`Shutdown` running) or a table that changed between the read and the lock is tried again on the next frame. With `combat.impact_sound_write` false nothing of
 the module's is in the table and the scope just ends. Otherwise the scope ends when the last `Shutdown` frees the table (the handler reads the global 0). The handler's clear on a non-combat load is
 therefore reached through `Initialize` only when no table survives; a load reaching it through another path (the unread `data` words) while a combat
 table lives would stop the poll of that table until the next combat load, and the ids already written stay. Whether two bullet systems are ever alive at
@@ -332,7 +332,7 @@ once on a headset is unverified.
 
 ## Tests and mutants
 
-`src/quest/tests/impactsnd_test.cpp` builds a libr15 image in memory that holds the pinned vaddrs (code words, the GLOB_DAT word, `.bss` words, the
+`src/quest/tests/impact_sound_test.cpp` builds a libr15 image in memory that holds the pinned vaddrs (code words, the GLOB_DAT word, `.bss` words, the
 load JUMP_SLOT, the Shutdown ABS64 word, an executable trampoline at each function's address), the real `GotHook` installing the real thunks into it, a fake
 table on the host heap and a fake CR15Game that says which level is loaded. It checks the 15 keys against the engine's `CSymbol64Hash` and the 15 ids against an
 independent FNV-1 32; each of the four code words wrong, unreadable, the GLOB_DAT mismatch, D unreadable or 0; the slots refused; the switch off; the write
@@ -340,4 +340,4 @@ switch off; the handlers on 15-row, 5-row, sorted, foreign-key, empty and over-c
 every poll-gating, stability, re-read, once-per-table, fix-up, read-only, log-budget and count-line rule; the race tests (a Shutdown that frees the table while a row
 pass is mid-flight, between a pass's validation and its lock, a lock held, nested, per-thread depth); the thread lines; and the scope (every arena level and lobby, a
 transition with an arena level, no game, an unreadable game, the combat levels, the scope ending with the table). `got_pinned_test.cpp` resolves the three relocations
-and every pinned word in the real libr15. `src/quest/combat/mutants.d/impactsnd.sh` carries one mutant per rule (`src/quest/combat/mutants.sh impactsnd`).
+and every pinned word in the real libr15. `src/quest/combat/mutants.d/impact_sound.sh` carries one mutant per rule (`src/quest/combat/mutants.sh impact_sound`).

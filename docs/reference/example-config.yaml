@@ -19,7 +19,7 @@
 #
 # The Quest reads exactly these keys: services.socket_uri, auth.http_uri, auth.http_key, auth.server_key,
 # social.facade, social.send_presence_to_meta, diagnostics.hardware_dump, diagnostics.ui_event_probe,
-# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.particle_renderer, combat.particle_event, combat.impactsnd, combat.impactsnd_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
+# diagnostics.pnsrad_provider, diagnostics.clock_levels_override, graphics.texture_quality, graphics.hand_flip, update.enabled, update.channel, update.base, update.pins, maps.base_url, maps.channel, maps.boot_budget_ms, maps.official_keys, maps.trusted_keys, assets.cdn_url, assets.manifest, assets.required_only, assets.labels, assets.whole_game, network.invite_codes, combat.force, combat.heaps, combat.memsys, the three combat.refresh_rate keys, combat.levelname, combat.send_guard, the combat.gate_* keys, combat.particle_renderer, combat.particle_event, combat.impact_sound, combat.impact_sound_write, the three combat.decals keys (decals, decals_flip_u, decals_flip_v), the three combat.bvh keys (bvh, bvh_gate, bvh_touch), combat.wallfire, combat.music, combat.sensorwd, combat.dronekill_explosion, combat.dronekill_hold, combat.gunconnect, combat.aibots, combat.aibots_scenario, combat.weapon_arm, combat.bullet_velocity_guard, combat.sound_symbol_guard, combat.texel_buffer_guard, combat.season, the two combat.texture_quest2 keys, combat.frozen_frame_exit, combat.frozen_frame_exit_s, combat.hudmeter, the two combat.shieldgamma keys and the five crash-guard keys (fxtrail, voipdrop, custctx, droneguard_stage1, peerclamp). Every other key below is PC only: the
 # Quest accepts it (it is valid YAML under a known section) and reads nothing from it.
 #
 # A file the parser cannot use as a whole (a YAML error, an unknown top-level key, a top level that is not a
@@ -291,14 +291,14 @@ combat:
   # (absent): true.
   # weapon_arm: false
 
-  # Quest only. A boolean. The bullet impact sounds (src/quest/combat/impactsnd.h): the game builds its impact table with 5 of 15 rows and a stock id in
+  # Quest only. A boolean. The bullet impact sounds (src/quest/combat/impact_sound.h): the game builds its impact table with 5 of 15 rows and a stock id in
   # every row, so a bullet hit plays no impact sound; with this on, a combat level's table gets every row and its Wwise ids. It acts only while a combat
-  # level is loaded (an Echo Arena match keeps the game's own table). The sentinel log lines `combat_impactsnd_install` and `combat_impactsnd_scope` say what
+  # level is loaded (an Echo Arena match keeps the game's own table). The sentinel log lines `combat_impact_sound_install` and `combat_impact_sound_scope` say what
   # was read and which loads it acted on. A value that is not a boolean keeps the default, with a warning that names the key. Read once at launch. Default
   # (absent): true.
-  # impactsnd: false
-  # impactsnd_write: false makes the module read and log the table and write nothing to it (and keeps the game's own loader). Default (absent): true.
-  # impactsnd_write: false
+  # impact_sound: false
+  # impact_sound_write: false makes the module read and log the table and write nothing to it (and keeps the game's own loader). Default (absent): true.
+  # impact_sound_write: false
 
   # Quest only. A boolean. The level decals (src/quest/combat/decals.h): the combat levels' static decals, which the Quest renderer cannot draw, as quads in
   # dynamic-mesh nodes from the content pack's `decals.bin`. It draws nothing without that file, and only in a combat level (a combat map or the war room).

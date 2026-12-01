@@ -30,7 +30,7 @@ add_library(nevr_quest_combat STATIC
   headset_gates.cpp
   heaps.cpp
   hudmeter.cpp
-  impactsnd.cpp
+  impact_sound.cpp
   instmodel.cpp
   levelname.cpp
   match_tags.cpp

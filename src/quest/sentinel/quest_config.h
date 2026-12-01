@@ -235,8 +235,8 @@ struct CombatConfig {
   CombatSwitch aibots;        // `combat.aibots`: EnableScenario once the bots of a combat match are in game (combat/aibots.h)
   CombatText aibotsScenario;  // `combat.aibots_scenario`: 0-6 or a name or off; unset: RandomAttack
   CombatSwitch weaponArm;     // `combat.weapon_arm`: a profile whose `weaponarm` is not 1 gets the gun in the right hand once per missing marker (combat/weapon_arm.h)
-  CombatSwitch impactsnd{true, Source::kAbsent};        // `combat.impactsnd`: the impact table's rows and Wwise ids, repaired in combat levels only (combat/impactsnd.h)
-  CombatSwitch impactsndWrite{true, Source::kAbsent};   // `combat.impactsnd_write`: false reads and logs the table and writes nothing to it
+  CombatSwitch impact_sound{true, Source::kAbsent};        // `combat.impact_sound`: the impact table's rows and Wwise ids, repaired in combat levels only (combat/impact_sound.h)
+  CombatSwitch impactSoundWrite{true, Source::kAbsent};   // `combat.impact_sound_write`: false reads and logs the table and writes nothing to it
   CombatSwitch decals{true, Source::kAbsent};           // `combat.decals`: the level decals of decals.bin (combat/decals.h); on, and inert without that file (upstream's fxdecal.on)
   CombatSwitch decalsFlipU{false, Source::kAbsent};     // `combat.decals_flip_u`: mirror the decals' u inside each quad
   CombatSwitch decalsFlipV{false, Source::kAbsent};     // `combat.decals_flip_v`: mirror the decals' v inside each quad

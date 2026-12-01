@@ -1,8 +1,8 @@
-/* Bullet impact sounds (#2183, docs/adr/0046; docs/quest/combat/impactsnd.md): the Quest logs "Cannot find default impact sound for bullet type
+/* Bullet impact sounds (#2183, docs/adr/0046; docs/quest/combat/impact_sound.md): the Quest logs "Cannot find default impact sound for bullet type
  * 0x<gun>" on every bullet hit and plays no impact sound. The engine's impact table (CR15NetBulletCS::kSoundSettings, rows {u64 key = sym(subkey) ^
  * sym(gun), u32 id}) is built wrong on the Quest in two ways, and this module repairs both with data writes to the table only:
  *   (a) the loader builds only 5 of the 15 rows (its row scratch overlaps its path string). The loader is rebuilt in C++ and appends every row; it
- *       runs only with the Shutdown handler in and every callee stub pinned (docs/quest/combat/impactsnd.md, "The rebuilt loader");
+ *       runs only with the Shutdown handler in and every callee stub pinned (docs/quest/combat/impact_sound.md, "The rebuilt loader");
  *   (b) every row's id is the stock 1 instead of the Wwise event id (FNV-1 32 of the lowercase event name, because the game's own
  *       CalculateSymbolValue returns 1 for every name on the Quest). The rows are rewritten in place: by the rebuilt loader as it appends, by a pass
  *       straight after a stock load, and by a poll on the game tick for every sorted or unsorted table instance of the process.
@@ -21,12 +21,12 @@
  *   - Shutdown: takes the table lock around the game's function in every level. The lock guards the row writes, which only a combat level starts;
  *     in an arena match the handler is a lock, a per-thread depth word and the call (once per level unload).
  *   - the tick: one atomic load of the game, one of the scope flag, and a return, per frame, until a table that a combat level loaded is live. When the
- *     load handler could not be hooked (`combat_impactsnd_hook` Error) nothing marks a load, so the tick asks the levels itself once a second.
+ *     load handler could not be hooked (`combat_impact_sound_hook` Error) nothing marks a load, so the tick asks the levels itself once a second.
  *   - while a combat level's table is live, the tick asks the levels once a second (one `Classify`) whether a combat level is still loaded. The game
  *     makes one table for the first bullet system and frees it with the last, and runs no load for a game space that starts while a combat one lives
  *     (CncaGame::UpdateGameSpaceInit adds a finished space to the loaded table and removes none), so an Echo Arena space can share it. When the answer is
  *     no, every id this module put into the table (and its whizzby table, when the rebuilt loader filled them) is the stock id 1 again, one
- *     `combat_impactsnd_unscoped` record says so, and the tick stops polling: that level plays what stock plays. Rows, keys and count are not changed.
+ *     `combat_impact_sound_unscoped` record says so, and the tick stops polling: that level plays what stock plays. Rows, keys and count are not changed.
  * A table is "ours" from the load that decided combat until the game frees it (the global reads 0 after Shutdown) or no combat level is loaded any more.
  *
  * Which APKs (ADR 0046 rule 5). The combat variants only (the normal step of combat_install.h).
@@ -35,25 +35,25 @@
  * tick callback: once per rendered frame; a poll (four a second) and the level ask (once a second) only while the scope flag is set. Arena cost, per call and per frame, is in the
  * module doc ("Arena cost") with the measured host numbers.
  *
- * Origin. The reference build's `impactsnd` (the source build's impactsnd v1..v6; rows R12..R16, docs/audits/2026-11-05-q15t-origin-citations.md lists
+ * Origin. The reference build's `impact_sound` (the source build's impact_sound v1..v6; rows R12..R16, docs/audits/2026-11-05-q15t-origin-citations.md lists
  * its file and lines), reconstructed in the combat plugin imported in #1591; R17 (the Shutdown lock) is ours. It is the reference build's logic, so the move
  * carries kotorvr's credit.
  *
  * Lines (sentinel log; every record's fields are typed, a value is never a free-text sentence):
- *   install   {"event":"combat_impactsnd_install","result":"installed|refused|off","status":"<token>","shutdown":"<GotStatus>","load":"<GotStatus>",
- *              "row_writes":"enabled|disabled","rebuild":"reconstructed|stock","impactsnd_write":0|1,"msg":".."}  Info when installed, Error when refused;
- *              `impactsnd_write` (here, on the off line and on every `refused` line) is the `combat.impactsnd_write` value the step was handed
- *   hook      {"event":"combat_impactsnd_hook","hook":"shutdown|load","status":"<GotStatus>"}    Info when ok, Error otherwise
- *   refused   {"event":"combat_impactsnd_refused","reason":"..","vaddr":"0x..","read":"0x..","pinned":"0x..","written":0,"impactsnd_write":0|1}   Error
- *   default   {"event":"combat_impactsnd_default_symbol","vaddr":"0x..","value":"0x..","matches":0|1}
- *   scope     {"event":"combat_impactsnd_scope","where":"load","scope":"combat|other_level|no_game","loader":"rebuilt|stock|game"}   per load (capped)
- *   load      {"event":"combat_impactsnd_load","table":"0x..","rows":<n>,"flags":"..","word_patch":"in_effect|absent|unexpected|no_verdict"}
- *   rebuilt   {"event":"combat_impactsnd_rebuilt","table":"0x..","rows":<n>,"json_result":<n>}
- *   ids       {"event":"combat_impactsnd_ids","when":"..","table":"0x..","rows":<n>,"known":<n>,"rewrote":<n>,"right":<n>,"left":<n>,"found_ids":".."}
- *   table     {"event":"combat_impactsnd_table","map":"set|null","rows":<n>,"after_s":"..","default_symbol":"0x..","word_patch":".."}
- *   unscoped  {"event":"combat_impactsnd_unscoped","scope":"other_level|no_game","table":"0x..","rows_stock":<n>,"whizzby_stock":<n>,
+ *   install   {"event":"combat_impact_sound_install","result":"installed|refused|off","status":"<token>","shutdown":"<GotStatus>","load":"<GotStatus>",
+ *              "row_writes":"enabled|disabled","rebuild":"reconstructed|stock","impact_sound_write":0|1,"msg":".."}  Info when installed, Error when refused;
+ *              `impact_sound_write` (here, on the off line and on every `refused` line) is the `combat.impact_sound_write` value the step was handed
+ *   hook      {"event":"combat_impact_sound_hook","hook":"shutdown|load","status":"<GotStatus>"}    Info when ok, Error otherwise
+ *   refused   {"event":"combat_impact_sound_refused","reason":"..","vaddr":"0x..","read":"0x..","pinned":"0x..","written":0,"impact_sound_write":0|1}   Error
+ *   default   {"event":"combat_impact_sound_default_symbol","vaddr":"0x..","value":"0x..","matches":0|1}
+ *   scope     {"event":"combat_impact_sound_scope","where":"load","scope":"combat|other_level|no_game","loader":"rebuilt|stock|game"}   per load (capped)
+ *   load      {"event":"combat_impact_sound_load","table":"0x..","rows":<n>,"flags":"..","word_patch":"in_effect|absent|unexpected|no_verdict"}
+ *   rebuilt   {"event":"combat_impact_sound_rebuilt","table":"0x..","rows":<n>,"json_result":<n>}
+ *   ids       {"event":"combat_impact_sound_ids","when":"..","table":"0x..","rows":<n>,"known":<n>,"rewrote":<n>,"right":<n>,"left":<n>,"found_ids":".."}
+ *   table     {"event":"combat_impact_sound_table","map":"set|null","rows":<n>,"after_s":"..","default_symbol":"0x..","word_patch":".."}
+ *   unscoped  {"event":"combat_impact_sound_unscoped","scope":"other_level|no_game","table":"0x..","rows_stock":<n>,"whizzby_stock":<n>,
  *              "mode":"written|read_only|no_table","msg":".."}   Info, once per scope that ends this way (capped with the scope lines)
- *   notes     combat_impactsnd_no_table, _row_pass_skipped, _unsorted_wait, _unsorted_foreign_keys, _shutdown_returned, _thread, _log_cap
+ *   notes     combat_impact_sound_no_table, _row_pass_skipped, _unsorted_wait, _unsorted_foreign_keys, _shutdown_returned, _thread, _log_cap
  * and the manager's own `got_hook` line for each slot.
  *
  * Built with -fno-exceptions, like every combat translation unit.
@@ -66,7 +66,7 @@
 #include "quest/combat/combat_install.h"
 #include "quest/sentinel/got_hook.h"
 
-namespace nevr_quest::combat::impactsnd {
+namespace nevr_quest::combat::impact_sound {
 
 struct Row {
   std::uint64_t key;  // CSymbol64(subkey) ^ CSymbol64(gun)
@@ -76,7 +76,7 @@ struct Row {
 // The 15 known rows (5 guns x {player, barrier, default}).
 const Row* Rows(std::size_t* count) noexcept;
 
-// The module's normal step: `on` is `combat.impactsnd`, `write` is `combat.impactsnd_write` (false: the module reads and logs, and writes nothing to
+// The module's normal step: `on` is `combat.impact_sound`, `write` is `combat.impact_sound_write` (false: the module reads and logs, and writes nothing to
 // the table). Installs the two handlers on the loaded libr15 and registers the tick.
 ModuleResult Install(bool on, bool write) noexcept;
 // The same on the libr15 the lookup finds (the host test supplies an image built in memory).
@@ -120,4 +120,4 @@ void SetScopedForTest(bool scoped) noexcept;
 void SetHookForTest(void (*hook)(int stage)) noexcept;
 void ResetForTest() noexcept;
 
-}  // namespace nevr_quest::combat::impactsnd
+}  // namespace nevr_quest::combat::impact_sound

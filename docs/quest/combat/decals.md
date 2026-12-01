@@ -2,7 +2,7 @@
 
 Files: `src/quest/combat/decals.{h,cpp}`, `src/quest/combat/decals_core.h` (the table, the level rule and the state machine, game-free), `src/quest/combat/decals_targets.h`
 (the pins), `src/quest/tests/decals_test.cpp`, `src/quest/tests/got_pinned_test.cpp`, `src/quest/combat/mutants.d/decals.sh`. The module is a step of the sentinel's normal
-combat step (`src/quest/combat/combat_install.cpp`), registered after `impactsnd`: it runs in the combat APKs and in no other.
+combat step (`src/quest/combat/combat_install.cpp`), registered after `impact_sound`: it runs in the combat APKs and in no other.
 
 Switches (`config.yaml`, `combat:`): `decals` (default true: it draws nothing and installs no hook without a `decals.bin`), `decals_flip_u` and `decals_flip_v`
 (default false; mirror the uv inside each quad). The plugin's `decals.off`, `decalflipu.on` and `decalflipv.on` are no longer read: one found in the plugin's data
@@ -64,8 +64,8 @@ The update slot is the word `R15NetRegisterComponentSystemUpdates` reads (one `l
 its component systems at level load. The combat step runs before any level loads, so the handler is what gets registered. The callback is
 `void()` on the component system (`this` in x0).
 
-`Shutdown` is also hooked by `impactsnd` (the vtable word `0x36933e8`). The `decals` row runs after the `impactsnd` row, and its Shutdown
-handler joins that word's chain above impactsnd's (`got_hook.h`, the first handler on a slot and the chain): it calls impactsnd's, which calls the game's. A
+`Shutdown` is also hooked by `impact_sound` (the vtable word `0x36933e8`). The `decals` row runs after the `impact_sound` row, and its Shutdown
+handler joins that word's chain above impact_sound's (`got_hook.h`, the first handler on a slot and the chain): it calls impact_sound's, which calls the game's. A
 word that holds neither the game's function nor the chain's newest hook is refused (`original_mismatch`). The Shutdown wrapper goes in first; if it is refused nothing else is swapped. If the update wrapper is
 refused the Shutdown wrapper stays and only passes through.
 

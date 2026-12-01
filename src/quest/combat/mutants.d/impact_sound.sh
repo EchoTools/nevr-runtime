@@ -1,26 +1,26 @@
-# impactsnd: each rule of src/quest/combat/impactsnd.cpp and impactsnd_targets.h removed or bent once; src/quest/tests/impactsnd_test.cpp must fail on every
+# impact_sound: each rule of src/quest/combat/impact_sound.cpp and impact_sound_targets.h removed or bent once; src/quest/tests/impact_sound_test.cpp must fail on every
 # one, and so must the test of each line outside the module that carries its row, its switch or its pins. Sourced by ../mutants.sh, which defines
 # `runm <name> <file> <sed> [<build dir> <test target> [<command>]]`.
-C=src/quest/combat/impactsnd.cpp
-T=src/quest/combat/impactsnd_targets.h
-H=src/quest/combat/impactsnd.h
+C=src/quest/combat/impact_sound.cpp
+T=src/quest/combat/impact_sound_targets.h
+H=src/quest/combat/impact_sound.h
 # the switches
 runm im_off_ignored          $C 's/^  if (!on) {$/  if (!on \&\& false) {/'
 runm im_write_ignored        $C 's/^  g_write = write;$/  g_write = write || true;/'
 runm im_ro_ignores_write     $C 's/const bool ro = !g_write || !g_writersOk/const bool ro = !g_writersOk/'
 runm im_rebuild_ignores_write $C 's/missing == nullptr \&\& shutdownOk \&\& g_write;/missing == nullptr \&\& shutdownOk;/'
 # each line that says what became of the install names the write switch it was handed (#2382): the field fixed at the switch's default
-runm im_refused_write_fixed  $C '/{"pinned", sentinel::HexString(w, want)}, {"written", 0},$/{n;s/{"impactsnd_write", g_write ? 1 : 0},/{"impactsnd_write", 1},/}'
-runm im_install_write_fixed  $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impactsnd"},$/{n;s/{"impactsnd_write", g_write ? 1 : 0},/{"impactsnd_write", 1},/}'
-runm im_off_write_fixed      $C '/{{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impactsnd"},$/{n;s/{"impactsnd_write", write ? 1 : 0},/{"impactsnd_write", 1},/}'
-runm im_nokey_write_fixed    $C '/{{"reason", "no_thread_key"}, {"error", keyError}, {"written", 0},$/{n;s/{"impactsnd_write", write ? 1 : 0},/{"impactsnd_write", 1},/}'
+runm im_refused_write_fixed  $C '/{"pinned", sentinel::HexString(w, want)}, {"written", 0},$/{n;s/{"impact_sound_write", g_write ? 1 : 0},/{"impact_sound_write", 1},/}'
+runm im_install_write_fixed  $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impact_sound"},$/{n;s/{"impact_sound_write", g_write ? 1 : 0},/{"impact_sound_write", 1},/}'
+runm im_off_write_fixed      $C '/{{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impact_sound"},$/{n;s/{"impact_sound_write", write ? 1 : 0},/{"impact_sound_write", 1},/}'
+runm im_nokey_write_fixed    $C '/{{"reason", "no_thread_key"}, {"error", keyError}, {"written", 0},$/{n;s/{"impact_sound_write", write ? 1 : 0},/{"impact_sound_write", 1},/}'
 # the same field fixed at the other value (the default-on test hands false, so this one needs a line handed true; #2382)
-runm im_refused_write_zero   $C '/{"pinned", sentinel::HexString(w, want)}, {"written", 0},$/{n;s/{"impactsnd_write", g_write ? 1 : 0},/{"impactsnd_write", 0},/}'
-runm im_install_write_zero   $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impactsnd"},$/{n;s/{"impactsnd_write", g_write ? 1 : 0},/{"impactsnd_write", 0},/}'
-runm im_off_write_zero       $C '/{{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impactsnd"},$/{n;s/{"impactsnd_write", write ? 1 : 0},/{"impactsnd_write", 0},/}'
-runm im_nokey_write_zero     $C '/{{"reason", "no_thread_key"}, {"error", keyError}, {"written", 0},$/{n;s/{"impactsnd_write", write ? 1 : 0},/{"impactsnd_write", 0},/}'
+runm im_refused_write_zero   $C '/{"pinned", sentinel::HexString(w, want)}, {"written", 0},$/{n;s/{"impact_sound_write", g_write ? 1 : 0},/{"impact_sound_write", 0},/}'
+runm im_install_write_zero   $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impact_sound"},$/{n;s/{"impact_sound_write", g_write ? 1 : 0},/{"impact_sound_write", 0},/}'
+runm im_off_write_zero       $C '/{{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impact_sound"},$/{n;s/{"impact_sound_write", write ? 1 : 0},/{"impact_sound_write", 0},/}'
+runm im_nokey_write_zero     $C '/{{"reason", "no_thread_key"}, {"error", keyError}, {"written", 0},$/{n;s/{"impact_sound_write", write ? 1 : 0},/{"impact_sound_write", 0},/}'
 # the installed line reads the row-writes member (writers ok) instead of the switch it was handed: differs only when the Shutdown hook is refused
-runm im_install_write_rowwrites $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impactsnd"},$/{n;s/{"impactsnd_write", g_write ? 1 : 0},/{"impactsnd_write", shutdownOk \&\& g_write ? 1 : 0},/}'
+runm im_install_write_rowwrites $C '/{"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impact_sound"},$/{n;s/{"impact_sound_write", g_write ? 1 : 0},/{"impact_sound_write", shutdownOk \&\& g_write ? 1 : 0},/}'
 # the pinned words
 runm im_guard_off            $C 's/if (!SafeRead(base + word.va, \&have, sizeof have) || have != word.want) return/if (false) return/'
 runm im_guard_unreadable_ok  $C 's/if (!SafeRead(base + word.va, \&have, sizeof have) || have != word.want) return/if (SafeRead(base + word.va, \&have, sizeof have) \&\& have != word.want) return/'
@@ -49,9 +49,9 @@ runm im_load_symbol          $T 's/CR15NetBulletCS17LoadSoundSettingsEv/CR15NetB
 runm im_install_status       $C 's/const char\* status = ok ? "installed" : !shutdownOk ? sentinel::GotStatusName(shutdownStatus) : sentinel::GotStatusName(loadStatus);/const char* status = ok ? "installed" : sentinel::GotStatusName(loadStatus);/'
 runm im_writers_ok_always    $C 's/g_writersOk.store(shutdownOk, std::memory_order_release);/g_writersOk.store(true, std::memory_order_release);/'
 runm im_rebuild_no_shutdown  $C 's/missing == nullptr \&\& shutdownOk \&\& g_write;/missing == nullptr \&\& g_write;/'
-runm im_hook_failure_quiet   $C 's/sentinel::LogFields(shutdownOk ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_hook",/sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_hook",/'
-runm im_load_failure_quiet   $C 's/sentinel::LogFields(loadOk ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_hook",/sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_hook",/'
-runm im_refusal_quiet        $C 's/sentinel::LogFields(LogLevel::kError, "combat_impactsnd_refused",$/sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_refused",/'
+runm im_hook_failure_quiet   $C 's/sentinel::LogFields(shutdownOk ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_hook",/sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_hook",/'
+runm im_load_failure_quiet   $C 's/sentinel::LogFields(loadOk ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_hook",/sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_hook",/'
+runm im_refusal_quiet        $C 's/sentinel::LogFields(LogLevel::kError, "combat_impact_sound_refused",$/sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_refused",/'
 # the scope
 runm im_scope_ignored        $C 's/^  if (scope != Scope::kCombat) {$/  if (false) {/'
 runm im_scope_inverted       $C 's/^  if (scope != Scope::kCombat) {$/  if (scope == Scope::kCombat) {/'
@@ -134,7 +134,7 @@ runm im_wait_data_not_tracked $C 's/if (g_waitData != data) {/if (false) {/'
 runm im_patch_state_15       $C 's/kRowCount = 15;/kRowCount = 14;/'
 runm im_patch_state_5        $C 's/kPlayerRows = 5;/kPlayerRows = 6;/'
 runm im_patch_state_swapped  $C 's/if (count == kRowCount) return "in_effect";/if (count == kRowCount) return "absent";/'
-runm im_odd_count_quiet      $C 's/sentinel::LogFields(odd ? LogLevel::kWarn : LogLevel::kInfo, "combat_impactsnd_table",/sentinel::LogFields((odd \&\& false) ? LogLevel::kWarn : LogLevel::kInfo, "combat_impactsnd_table",/'
+runm im_odd_count_quiet      $C 's/sentinel::LogFields(odd ? LogLevel::kWarn : LogLevel::kInfo, "combat_impact_sound_table",/sentinel::LogFields((odd \&\& false) ? LogLevel::kWarn : LogLevel::kInfo, "combat_impact_sound_table",/'
 runm im_odd_count_never      $C 's/const bool odd = count != 0 \&\& count != kRowCount \&\& count != kPlayerRows;/const bool odd = false;/'
 # log budgets
 runm im_note_cap_off         $C 's/return n <= cap;/return true;/'
@@ -181,11 +181,11 @@ runm im_off_counted_failed     $C 's/return {false, "off_config", true};/return 
 runm im_shutdown_thread_always $C 's/if (g_scoped.load(std::memory_order_relaxed)) NoteThread(kRoleShutdown);/NoteThread(kRoleShutdown);/'
 runm ci_off_field_dropped      src/quest/combat/combat_install.cpp 's/ {"off", outcome.off},//' quest-host-combat combat_install_test
 runm ci_off_not_counted        src/quest/combat/combat_install.cpp 's/^    if (result.off) {$/    if (false) {/' quest-host-combat combat_install_test
-runm ci_write_row_dropped      src/quest/combat/combat_install.cpp 's/^    Module{"impactsnd_write", .*$//' quest-host-combat combat_install_test
+runm ci_write_row_dropped      src/quest/combat/combat_install.cpp 's/^    Module{"impact_sound_write", .*$//' quest-host-combat combat_install_test
 # the phase line names why a module is off (decals is off for want of a decals.bin as well as by its key)
 runm ci_off_msg_reason_dropped src/quest/combat/combat_install.cpp 's/ config key or with nothing to act on", outcome.off/ config key", outcome.off/' quest-host-combat combat_install_test
 # the arena APK and a plain release (#2300): the gate keeps the impact sounds and the level decals from running at all
-runm ci_arena_runs_impactsnd_decals src/quest/combat/combat_install.cpp 's/^  const Outcome outcome = RunPhase(Phase::kNormal, kModules.data(), kModules.size());$/  ImpactsndNormal(); DecalsNormal();\n&/' quest-host-combat combat_install_test
+runm ci_arena_runs_impact_sound_decals src/quest/combat/combat_install.cpp 's/^  const Outcome outcome = RunPhase(Phase::kNormal, kModules.data(), kModules.size());$/  ImpactSoundNormal(); DecalsNormal();\n&/' quest-host-combat combat_install_test
 # while a combat level's table is in scope the tick asks the levels once a second; an arena space that shares the table gets the stock ids back and the
 # tick stops (no recheck is the tree before the fix)
 runm im_no_recheck              $C 's/^  if (!g_unscoping.load(std::memory_order_acquire) \&\& now >= g_nextScope) {$/  if (false \&\& now >= g_nextScope) {/'
@@ -198,5 +198,5 @@ runm im_unscope_not_rebuilt     $C 's/^    const bool rebuilt = map == g_rebuilt
 runm im_unscope_keeps_polling   $C 's/^  g_scoped.store(false, std::memory_order_release);  \/\/ the scope ends: the tick stops polling$//'
 runm im_unscope_busy_gives_up   $C 's/^    if (pthread_mutex_trylock(\&g_tableMu) != 0) return false;$/    if (pthread_mutex_trylock(\&g_tableMu) != 0) { g_scoped.store(false); g_unscoping.store(false); return true; }/'
 runm im_unscope_unchecked_table $C 's/^        !SafeRead(m2 + kMapCount, \&c2, sizeof c2) || c2 != count) {$/        !SafeRead(m2 + kMapCount, \&c2, sizeof c2) || false) {/'
-runm im_unscope_no_record       $C 's/^    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_unscoped",$/    if (false) sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_unscoped",/'
+runm im_unscope_no_record       $C 's/^    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_unscoped",$/    if (false) sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_unscoped",/'
 runm im_unscope_read_only_writes $C 's/^  const bool writes = g_write \&\& g_writersOk.load(std::memory_order_acquire);.*$/  const bool writes = true;/'

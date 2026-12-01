@@ -1,4 +1,4 @@
-/* The pinned slots, data words, code words and callee stubs of the impact-sound module (impactsnd.h).
+/* The pinned slots, data words, code words and callee stubs of the impact-sound module (impact_sound.h).
  *
  * Every address is an ELF virtual address in the store libr15 (build ID in pinned_targets.h, `LibR15PatchedBuildId`); the disassembly's address
  * is the ELF address plus 0x100000. src/quest/tests/got_pinned_test.cpp checks the relocation, the GLOB_DAT word of kSoundSettings, the
@@ -18,7 +18,7 @@
 #include "quest/sentinel/got_hook.h"
 #include "quest/sentinel/pinned_targets.h"
 
-namespace nevr_quest::combat::impactsnd {
+namespace nevr_quest::combat::impact_sound {
 
 inline constexpr const char* kLoadSymbol = "_ZN10NRadEngine8NRadGame15CR15NetBulletCS17LoadSoundSettingsEv";
 inline constexpr const char* kShutdownSymbol = "_ZN10NRadEngine8NRadGame15CR15NetBulletCS8ShutdownEv";
@@ -66,13 +66,13 @@ inline sentinel::GotTarget LoadTarget(std::uintptr_t base) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kLoadSymbol, sentinel::RelocKind::kJumpSlot, sentinel::pinned::LibR15PatchedBuildId(),
                              kLoadSlotVa);
   target.expectedOriginal = reinterpret_cast<const void*>(base + kLoadFnVa);
-  return target.Owned("combat_impactsnd");
+  return target.Owned("combat_impact_sound");
 }
 inline sentinel::GotTarget ShutdownTarget(std::uintptr_t base) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kShutdownSymbol, sentinel::RelocKind::kAbs64, sentinel::pinned::LibR15PatchedBuildId(),
                              kShutdownSlotVa);
   target.expectedOriginal = reinterpret_cast<const void*>(base + kShutdownFnVa);
-  return target.Owned("combat_impactsnd");
+  return target.Owned("combat_impact_sound");
 }
 
-}  // namespace nevr_quest::combat::impactsnd
+}  // namespace nevr_quest::combat::impact_sound

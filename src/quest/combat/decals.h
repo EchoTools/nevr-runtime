@@ -8,10 +8,10 @@
  * updates after physics each frame:
  *   - its UpdateMovement (the GLOB_DAT word R15NetRegisterComponentSystemUpdates reads when a level loads): the game's function runs, then the module
  *     creates the nodes of the game space's level (3 tries, 5 s apart) and rewrites their vertices;
- *   - its Shutdown (the vtable word impactsnd also hooks, so this handler is the second on that word's chain, above impactsnd's): the system's nodes are
+ *   - its Shutdown (the vtable word impact_sound also hooks, so this handler is the second on that word's chain, above impact_sound's): the system's nodes are
  *     destroyed before the system is.
  *
- * Owner (ADR 0039). This file owns UpdateMovement's GLOB_DAT word; the Shutdown word is shared with impactsnd (it installs first, in the table's
+ * Owner (ADR 0039). This file owns UpdateMovement's GLOB_DAT word; the Shutdown word is shared with impact_sound (it installs first, in the table's
  * order). The kill file `decals.off` and the two flip files `decalflipu.on` and `decalflipv.on`
  * are no longer read: one found in the data directory is a Warning (`combat_decals_legacy_switch`) that names the key that replaces it.
  * `decals.bin` is a data file, not a switch, and is read where it was.

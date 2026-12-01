@@ -1,4 +1,4 @@
-#include "quest/combat/impactsnd.h"
+#include "quest/combat/impact_sound.h"
 
 #include <pthread.h>
 #include <sys/syscall.h>
@@ -13,13 +13,13 @@
 #include "nevr/symbol_hash.h"
 #include "quest/combat/combat_level.h"
 #include "quest/combat/combat_tick.h"
-#include "quest/combat/impactsnd_targets.h"
+#include "quest/combat/impact_sound_targets.h"
 #include "quest/combat/safe_read.h"
 #include "quest/combat/thread_word.h"
 #include "quest/sentinel/hook_install.h"
 #include "quest/sentinel/hook_log.h"
 
-namespace nevr_quest::combat::impactsnd {
+namespace nevr_quest::combat::impact_sound {
 
 namespace {
 
@@ -33,7 +33,7 @@ constexpr std::uintptr_t kWhizzbyOff = 0x40;   // the second table (bullet_whizz
 // The stock loader's row scratch {key, id} sits at sp+0x10 / sp+0x18, the same bytes as the path string it hands to the next CJson::Next
 // (MakeTStrPrintF "bullet_impact|<gun>"), so after the first row the path reads a key, and each gun keeps one row. The rebuilt loader keeps the path
 // and the row in separate storage, so every member of every gun is appended.
-// The calls go to the stock loader's own direct-call targets (impactsnd_targets.h kRebuildCallees). Signatures: the disassembly decompiles of
+// The calls go to the stock loader's own direct-call targets (impact_sound_targets.h kRebuildCallees). Signatures: the disassembly decompiles of
 // CJson::Next(char const*, void*) const, CJson::NameAt(void*) const, CJson::TString(void*, char*) const (called with a third argument, the fallback),
 // CMemBlock::Resize(ulonglong, uint) and the stock call sites (x0 = this, the arguments in x1, x2) in 0x2221d04..0x2222028. CSymbol64 is the SDK's
 // CSymbol64Hash; CSoundSymbol is replaced by WwiseEventId, because CalculateSymbolValue returns kStockId for every name on the Quest.
@@ -94,7 +94,7 @@ using ShutdownThunk = sentinel::CallbackThunk<ShutdownTag, ShutdownSig>;
 sentinel::GotHook g_loadHook;
 sentinel::GotHook g_shutdownHook;
 std::uintptr_t g_base = 0;
-bool g_write = true;                       // combat.impactsnd_write
+bool g_write = true;                       // combat.impact_sound_write
 std::atomic<bool> g_on{false};
 std::atomic<bool> g_writersOk{false};      // the Shutdown handler is in: the only state in which a row may be written
 std::atomic<bool> g_rebuild{false};        // the load handler runs the rebuilt LoadSoundSettings, not the stock one
@@ -146,7 +146,7 @@ void Hook(int stage) noexcept {
 bool Budget(std::atomic<unsigned>* used, unsigned cap, const char* what) noexcept {
   const unsigned n = used->fetch_add(1, std::memory_order_relaxed) + 1;
   if (n == cap + 1) {
-    sentinel::LogFields(LogLevel::kWarn, "combat_impactsnd_log_cap",
+    sentinel::LogFields(LogLevel::kWarn, "combat_impact_sound_log_cap",
                         {{"lines", what}, {"cap", cap}, {"msg", "further lines of this kind are not written; the counters in the module stats still count"}});
   }
   return n <= cap;
@@ -160,7 +160,7 @@ void NoteThread(Role role) noexcept {
   if (g_tid[role].exchange(tid, std::memory_order_relaxed) == tid) return;
   if (!Budget(&g_threadLines, kThreadLines, "threads")) return;
   static const char* const kNames[3] = {"tick", "loader", "shutdown"};
-  sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_thread",
+  sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_thread",
                       {{"role", kNames[role]}, {"tid", tid}, {"tick_tid", g_tid[0].load(std::memory_order_relaxed)},
                        {"loader_tid", g_tid[1].load(std::memory_order_relaxed)}, {"shutdown_tid", g_tid[2].load(std::memory_order_relaxed)},
                        {"msg", "a tid of 0 means that role has not been seen yet"}});
@@ -168,10 +168,10 @@ void NoteThread(Role role) noexcept {
 
 ModuleResult Refuse(const char* reason, std::uintptr_t va, std::uint64_t have, std::uint64_t want) noexcept {
   char a[19], h[19], w[19];
-  sentinel::LogFields(LogLevel::kError, "combat_impactsnd_refused",
+  sentinel::LogFields(LogLevel::kError, "combat_impact_sound_refused",
                       {{"reason", reason}, {"vaddr", sentinel::HexString(a, va)}, {"read", sentinel::HexString(h, have)},
                        {"pinned", sentinel::HexString(w, want)}, {"written", 0},
-                       {"impactsnd_write", g_write ? 1 : 0},
+                       {"impact_sound_write", g_write ? 1 : 0},
                        {"msg", "impact sounds stay off: the table is not touched and the game keeps its own rows"}});
   return {false, reason};
 }
@@ -268,7 +268,7 @@ void SkipNote(const char* why, std::uintptr_t data, std::uint64_t count, const c
   g_skipped.fetch_add(1, std::memory_order_relaxed);
   if (!Budget(&g_noteLines, kNoteLines, "notes")) return;
   char d[19];
-  sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_row_pass_skipped",
+  sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_row_pass_skipped",
                       {{"why", why}, {"when", when}, {"table", sentinel::HexString(d, data)}, {"rows", count},
                        {"msg", "nothing was written in this pass; the next poll decides again"}});
 }
@@ -309,7 +309,7 @@ Pass RowPass(std::uintptr_t map, std::uintptr_t data, std::uint64_t count, const
   g_rowsLeft.fetch_add(st.left, std::memory_order_relaxed);
   if (Budget(&g_writeLines, kWriteLines, "ids")) {
     char t[19];
-    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_ids",
+    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_ids",
                         {{"when", when}, {"table", sentinel::HexString(t, data)}, {"rows", count}, {"known", st.known}, {"rewrote", st.wrote},
                          {"right", st.right}, {"left", st.left}, {"found_ids", st.found},
                          {"mode", !g_write ? "read_only_switch" : ro ? "read_only_no_shutdown_handler" : "written"}});
@@ -320,7 +320,7 @@ Pass RowPass(std::uintptr_t map, std::uintptr_t data, std::uint64_t count, const
 void NoTableNote(std::uintptr_t map, std::uintptr_t data, std::uint64_t count, const char* where) noexcept {
   if (!Budget(&g_noteLines, kNoteLines, "notes")) return;
   char m[19], d[19];
-  sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_no_table",
+  sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_no_table",
                       {{"where", where}, {"map", sentinel::HexString(m, map)}, {"data", sentinel::HexString(d, data)}, {"count", count},
                        {"msg", "no impact table now (a level change?); watching for the next one"}});
 }
@@ -346,7 +346,7 @@ void AfterLoad() noexcept {
   if (Budget(&g_noteLines, kNoteLines, "notes")) {
     char d[19], fl[16];
     std::snprintf(fl, sizeof fl, "%08x", flags);
-    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_load",
+    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_load",
                         {{"table", sentinel::HexString(d, data)}, {"rows", count}, {"flags", fl}, {"word_patch", PatchState(count)}});
   }
   const bool unsorted = (flags & 1) != 0;
@@ -470,7 +470,7 @@ Scope g_unscopeWhy = Scope::kOtherLevel;  // what the recheck that ended the sco
 
 void NoteScope(Scope scope, const char* loader) noexcept {
   if (!Budget(&g_scopeLines, kScopeLines, "scope")) return;
-  sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_scope",
+  sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_scope",
                       {{"where", "load"}, {"scope", scope == Scope::kCombat ? "combat" : scope == Scope::kOtherLevel ? "other_level" : "no_game"},
                        {"loader", loader},
                        {"msg", scope == Scope::kCombat ? "a combat level is loaded: this load's impact table is repaired"
@@ -503,7 +503,7 @@ std::uint64_t OnLoad(LoadThunk::Fn original) noexcept {
     NoteScope(scope, "rebuilt");
     if (Budget(&g_noteLines, kNoteLines, "notes")) {
       char d[19];
-      sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_rebuilt",
+      sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_rebuilt",
                           {{"table", sentinel::HexString(d, r.map)}, {"rows", r.rows}, {"json_result", r.rc}, {"loader", "reconstructed"}});
     }
     AfterLoad();
@@ -547,7 +547,7 @@ std::uint64_t OnShutdown(ShutdownThunk::Fn original, std::uint64_t self) noexcep
     }
     if (Budget(&g_noteLines, kNoteLines, "notes")) {
       char m[19];
-      sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_shutdown_returned", {{"table_global_now", sentinel::HexString(m, map)}});
+      sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_shutdown_returned", {{"table_global_now", sentinel::HexString(m, map)}});
     }
   }
   return r;
@@ -585,7 +585,7 @@ void IdsTick(double now) noexcept {
       g_waitLogged = true;
       if (Budget(&g_noteLines, kNoteLines, "notes")) {
         char d[19];
-        sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_unsorted_wait",
+        sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_unsorted_wait",
                             {{"table", sentinel::HexString(d, data)}, {"rows", count}, {"unsorted_for_s", static_cast<long long>(now - g_waitT0)},
                              {"msg", "the table is still unsorted (no hit has used it); still watching"}});
       }
@@ -607,7 +607,7 @@ void IdsTick(double now) noexcept {
       g_unsDone.store(data, std::memory_order_relaxed);
       if (Budget(&g_noteLines, kNoteLines, "notes")) {
         char d[19];
-        sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_unsorted_foreign_keys",
+        sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_unsorted_foreign_keys",
                             {{"table", sentinel::HexString(d, data)}, {"rows", count},
                              {"msg", "the unsorted table holds keys outside the 15 known rows: it is not written until it is sorted"}});
       }
@@ -644,7 +644,7 @@ unsigned StockIds(std::uintptr_t data, std::uint64_t count, bool all) noexcept {
 }
 
 // No combat level is loaded any more while a table of one is still live: the game made the table for the first bullet system and frees it with the last
-// (docs/quest/combat/impactsnd.md, "Scope and arena cost"), so a game space that starts while a combat one lives, an Echo Arena level among them, shares
+// (docs/quest/combat/impact_sound.md, "Scope and arena cost"), so a game space that starts while a combat one lives, an Echo Arena level among them, shares
 // it. The rows this module wrote get the stock id back, so every hit plays what the stock table plays (id 1), and the scope ends: the tick stops polling.
 // The table keeps its rows and count (no row is added, removed or moved). A busy lock (a Shutdown is running) or a table that changed is tried again on
 // the next frame. Returns whether the scope ended.
@@ -681,7 +681,7 @@ bool Unscope(Scope why) noexcept {
   g_rowsRestored.fetch_add(rows + whizzby, std::memory_order_relaxed);
   if (Budget(&g_scopeLines, kScopeLines, "scope")) {
     char t[19];
-    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_unscoped",
+    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_unscoped",
                         {{"scope", why == Scope::kOtherLevel ? "other_level" : "no_game"}, {"table", sentinel::HexString(t, table ? data : 0)},
                          {"rows_stock", rows}, {"whizzby_stock", whizzby}, {"mode", !table ? "no_table" : writes ? "written" : "read_only"},
                          {"msg", "no combat level is loaded any more: every id this module put into the shared impact table is the stock id again, "
@@ -696,7 +696,7 @@ ModuleResult InstallHandlers(sentinel::ImageLookup lookup, std::uintptr_t base) 
   const sentinel::GotStatus shutdownStatus = sentinel::InstallThunk<ShutdownThunk>(g_shutdownHook, ShutdownTarget(base), lookup);
   const bool shutdownOk = shutdownStatus == sentinel::GotStatus::kOk;
   g_writersOk.store(shutdownOk, std::memory_order_release);
-  sentinel::LogFields(shutdownOk ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_hook",
+  sentinel::LogFields(shutdownOk ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_hook",
                       {{"hook", "shutdown"}, {"status", sentinel::GotStatusName(shutdownStatus)}, {"slot", "vtable_word"},
                        {"row_writes", shutdownOk ? "enabled" : "disabled"},
                        {"msg", shutdownOk ? "the Shutdown handler holds the table lock while the game frees the table, so row writes are safe"
@@ -705,7 +705,7 @@ ModuleResult InstallHandlers(sentinel::ImageLookup lookup, std::uintptr_t base) 
   const char* missing = FirstMissingCallee(base);
   const bool rebuild = missing == nullptr && shutdownOk && g_write;
   g_rebuild.store(rebuild, std::memory_order_release);
-  sentinel::LogFields(rebuild || missing == nullptr ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_rebuild",
+  sentinel::LogFields(rebuild || missing == nullptr ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_rebuild",
                       {{"mode", rebuild ? "reconstructed" : "stock"},
                        {"why", rebuild ? "every_stub_pinned" : missing != nullptr ? "callee_stub_not_pinned" : !g_write ? "writes_switched_off" : "no_shutdown_handler"},
                        {"missing_callee", missing != nullptr ? missing : "none"}});
@@ -713,16 +713,16 @@ ModuleResult InstallHandlers(sentinel::ImageLookup lookup, std::uintptr_t base) 
   const sentinel::GotStatus loadStatus = sentinel::InstallThunk<LoadThunk>(g_loadHook, LoadTarget(base), lookup);
   const bool loadOk = loadStatus == sentinel::GotStatus::kOk;
   g_loadHooked = loadOk;
-  sentinel::LogFields(loadOk ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_hook",
+  sentinel::LogFields(loadOk ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_hook",
                       {{"hook", "load"}, {"status", sentinel::GotStatusName(loadStatus)}, {"slot", "jump_slot"},
                        {"mode", loadOk ? "after_load_pass_and_tick" : "tick_only"}});
   const bool ok = shutdownOk && loadOk;
   const char* status = ok ? "installed" : !shutdownOk ? sentinel::GotStatusName(shutdownStatus) : sentinel::GotStatusName(loadStatus);
-  sentinel::LogFields(ok ? LogLevel::kInfo : LogLevel::kError, "combat_impactsnd_install",
+  sentinel::LogFields(ok ? LogLevel::kInfo : LogLevel::kError, "combat_impact_sound_install",
                       {{"result", ok ? "installed" : "refused"}, {"status", status}, {"shutdown", sentinel::GotStatusName(shutdownStatus)},
                        {"load", sentinel::GotStatusName(loadStatus)}, {"row_writes", shutdownOk && g_write ? "enabled" : "disabled"},
-                       {"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impactsnd"},
-                       {"impactsnd_write", g_write ? 1 : 0},
+                       {"rebuild", rebuild ? "reconstructed" : "stock"}, {"switch", "combat.impact_sound"},
+                       {"impact_sound_write", g_write ? 1 : 0},
                        {"msg", ok ? "bullet impact sounds are repaired in combat levels only; an arena match keeps the game's own table"
                                   : "a hook was refused: the part of the module that depends on it is off and the game keeps its own behaviour there"}});
   return {ok, status};
@@ -737,10 +737,10 @@ const Row* Rows(std::size_t* count) noexcept {
 
 ModuleResult InstallAt(bool on, bool write, sentinel::ImageLookup lookup) noexcept {
   if (!on) {
-    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_install",
-                        {{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impactsnd"},
-                         {"impactsnd_write", write ? 1 : 0},
-                         {"msg", "combat.impactsnd is false: the game keeps its own impact table and sounds"}});
+    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_install",
+                        {{"result", "off"}, {"reason", "off_config"}, {"switch", "combat.impact_sound"},
+                         {"impact_sound_write", write ? 1 : 0},
+                         {"msg", "combat.impact_sound is false: the game keeps its own impact table and sounds"}});
     return {false, "off_config", true};
   }
   g_write = write;
@@ -764,7 +764,7 @@ ModuleResult InstallAt(bool on, bool write, sentinel::ImageLookup lookup) noexce
   if (!SafeRead(base + kDefaultSymVa, &d, sizeof d)) return Refuse("default_symbol_unreadable", kDefaultSymVa, 0, kDefaultSym);
   {
     char a[19], v[19];
-    sentinel::LogFields(LogLevel::kInfo, "combat_impactsnd_default_symbol",
+    sentinel::LogFields(LogLevel::kInfo, "combat_impact_sound_default_symbol",
                         {{"vaddr", sentinel::HexString(a, kDefaultSymVa)}, {"value", sentinel::HexString(v, d)}, {"matches", d == kDefaultSym ? 1 : 0},
                          {"msg", "D is read and never written"}});
   }
@@ -772,9 +772,9 @@ ModuleResult InstallAt(bool on, bool write, sentinel::ImageLookup lookup) noexce
   // Every check is done: the Shutdown handler keeps its depth per thread in a pthread key (not thread_local: that allocates in a hooked call), made now so
   // that a module refused above holds no key. No key: nothing is hooked.
   if (const int keyError = g_tShutdownDepth.Create(); keyError != 0) {
-    sentinel::LogFields(LogLevel::kError, "combat_impactsnd_refused",
+    sentinel::LogFields(LogLevel::kError, "combat_impact_sound_refused",
                         {{"reason", "no_thread_key"}, {"error", keyError}, {"written", 0},
-                         {"impactsnd_write", write ? 1 : 0},
+                         {"impact_sound_write", write ? 1 : 0},
                          {"msg", "the Shutdown handler's per-thread depth needs a pthread key and the process has none left; impact sounds stay off"}});
     return {false, "no_thread_key"};
   }
@@ -838,7 +838,7 @@ void Tick(std::uintptr_t game) noexcept {
   char dc[19], s[24];
   std::snprintf(s, sizeof s, "%.1f", now - g_t0);
   const bool odd = count != 0 && count != kRowCount && count != kPlayerRows;
-  sentinel::LogFields(odd ? LogLevel::kWarn : LogLevel::kInfo, "combat_impactsnd_table",
+  sentinel::LogFields(odd ? LogLevel::kWarn : LogLevel::kInfo, "combat_impact_sound_table",
                       {{"map", haveMap ? "set" : "null"}, {"rows", count}, {"after_s", s}, {"default_symbol", sentinel::HexString(dc, d)},
                        {"word_patch", PatchState(count)}});
 }
@@ -915,4 +915,4 @@ void ResetForTest() noexcept {
   g_clock = nullptr;
 }
 
-}  // namespace nevr_quest::combat::impactsnd
+}  // namespace nevr_quest::combat::impact_sound

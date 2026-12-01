@@ -6,7 +6,7 @@
  *
  *   CR15NetBulletCS::UpdateMovement  GLOB_DAT 0x370dbc8 -> 0x2124290   (`readelf -rW`; FUNC, 5208 bytes, also exported by name; the word
  *                                                                       R15NetRegisterComponentSystemUpdates reads when a level loads)
- *   CR15NetBulletCS::Shutdown        ABS64    0x36933e8 -> 0x21226f0   (a vtable word; the word impactsnd also hooks, so this handler chains above it)
+ *   CR15NetBulletCS::Shutdown        ABS64    0x36933e8 -> 0x21226f0   (a vtable word; the word impact_sound also hooks, so this handler chains above it)
  */
 #pragma once
 
@@ -25,7 +25,7 @@ inline constexpr std::uintptr_t kUpdateRealVa = 0x2124290;    // CR15NetBulletCS
 inline constexpr std::uintptr_t kShutdownSlotVa = 0x36933e8;  // vtable word: &CR15NetBulletCS::Shutdown
 inline constexpr std::uintptr_t kShutdownRealVa = 0x21226f0;
 
-// Each slot holds the game's function, or the handler the impactsnd module put on the Shutdown word first (the manager takes either: got_hook.h).
+// Each slot holds the game's function, or the handler the impact_sound module put on the Shutdown word first (the manager takes either: got_hook.h).
 inline sentinel::GotTarget UpdateTarget(std::uintptr_t base) {
   sentinel::GotTarget target(sentinel::pinned::kLibR15, kUpdateSymbol, sentinel::RelocKind::kGlobDat, sentinel::pinned::LibR15PatchedBuildId(),
                              kUpdateSlotVa);

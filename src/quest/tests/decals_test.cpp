@@ -5,7 +5,7 @@
 //   3. the real installer and handlers over a stand-in engine: the real GotHook into the GLOB_DAT word of UpdateMovement and the Shutdown vtable word of a libr15
 //      image built in memory, a fake bullet system, allocator, node, mesh and vertex buffer laid out as the module reads them. Real SafeRead, real files.
 // What moved with the module is every assertion of the plugin's test; what changed is the fixture (the manager's slots, the structured lines, the
-// `combat.decals` keys in place of the switch files) and what is new: the scope and the chain above impactsnd's Shutdown handler.
+// `combat.decals` keys in place of the switch files) and what is new: the scope and the chain above impact_sound's Shutdown handler.
 //
 // Built and run by `just test-quest-combat`.
 #include <dlfcn.h>
@@ -716,7 +716,7 @@ void Fresh() {
   BuildImage();
 }
 
-// What impactsnd's Shutdown handler looks like to the module: a handler on the same word that counts and calls on.
+// What impact_sound's Shutdown handler looks like to the module: a handler on the same word that counts and calls on.
 struct EarlierTag {};
 using EarlierThunk = sentinel::CallbackThunk<EarlierTag, uint64_t(uint64_t)>;
 uint64_t OnEarlier(EarlierThunk::Fn original, uint64_t self) noexcept {
@@ -902,7 +902,7 @@ void TestInstall(const std::string& dir) {
   UpdateSlot()(s5.addr());
   CHECK(Index("map") >= 0 && Index("unmap") < 0 && Index("visible1") < 0, "map failed: no unmap, nothing shown");
 
-  // ---- Shutdown chains on an earlier handler (impactsnd's) and still calls the game's function through it
+  // ---- Shutdown chains on an earlier handler (impact_sound's) and still calls the game's function through it
   Fresh();
   InstallEarlier();
   r = Install(table.c_str(), &api);

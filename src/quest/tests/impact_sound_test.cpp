@@ -1,4 +1,4 @@
-// Host test of the impact-sound module (src/quest/combat/impactsnd.cpp, #2183): the real handlers through the
+// Host test of the impact-sound module (src/quest/combat/impact_sound.cpp, #2183): the real handlers through the
 // two thunks, installed by the real GotHook into the JUMP_SLOT of LoadSoundSettings and the vtable word (ABS64) of CR15NetBulletCS::Shutdown of a libr15
 // image built in memory that holds the pinned ELF vaddrs (the hit-code words, the kSoundSettings GLOB_DAT word, the .bss words D and kSoundSettings, a
 // trampoline at each function's address) and a fake impact table on the host heap laid out as the game's (map+0x00 data, +0x30 count, +0x38 flags;
@@ -7,7 +7,7 @@
 //
 // What moved with the module is every assertion of the plugin's test about the table, the loaders, the tick and the lock. What changed is the
 // fixture (the manager's slots, the structured lines), the install checks (D is read and never written; the nowrite build option is the switch
-// `combat.impactsnd_write`), and what is new: the scope. Arena shares the APK, so the load handler runs the game's own loader and the tick sleeps
+// `combat.impact_sound_write`), and what is new: the scope. Arena shares the APK, so the load handler runs the game's own loader and the tick sleeps
 // unless a combat level is loaded.
 //
 // Built and run by `just test-quest-combat`.
@@ -32,13 +32,13 @@
 #include "nevr/symbol_hash.h"
 #include "quest/combat/combat_level.h"
 #include "quest/combat/safe_read.h"
-#include "quest/combat/impactsnd.h"
-#include "quest/combat/impactsnd_targets.h"
+#include "quest/combat/impact_sound.h"
+#include "quest/combat/impact_sound_targets.h"
 #include "quest/sentinel/hook_log.h"
 #include "quest/tests/combat_libr15_image.h"
 #include "quest/tests/key_hog.h"
 
-namespace impactsnd = nevr_quest::combat::impactsnd;
+namespace impact_sound = nevr_quest::combat::impact_sound;
 
 // What a path costs, counted: every SafeRead and every level scan goes through a counter behind its test seam (safe_read.h, combat_level.h),
 // installed for the whole run at the top of main().
@@ -80,21 +80,21 @@ static std::string Needle(const char* needle) {
     const char* from;
     const char* to;
   } kEvents[] = {
-      {"impactsnd table still unsorted", "combat_impactsnd_unsorted_wait"},
-      {"impactsnd table unsorted with keys outside the 15", "combat_impactsnd_unsorted_foreign_keys"},
-      {"impactsnd table", "combat_impactsnd_table"},
-      {"impactsnd ids", "combat_impactsnd_ids"},
-      {"impactsnd no table now", "combat_impactsnd_no_table"},
-      {"impactsnd row pass skipped", "combat_impactsnd_row_pass_skipped"},
-      {"impactsnd LoadSoundSettings returned", "combat_impactsnd_load"},
-      {"impactsnd LoadSoundSettings rebuilt", "combat_impactsnd_rebuilt"},
-      {"impactsnd CR15NetBulletCS::Shutdown returned", "combat_impactsnd_shutdown_returned"},
-      {"impactsnd thread", "combat_impactsnd_thread"},
-      {"impactsnd OFF: nothing written", "combat_impactsnd_refused"},
-      {"impactsnd load wrapper", "combat_impactsnd_hook\",\"hook\":\"load"},
-      {"impactsnd shutdown wrapper", "combat_impactsnd_hook\",\"hook\":\"shutdown"},
-      {"impactsnd on", "combat_impactsnd_default_symbol"},
-      {"log cap reached", "combat_impactsnd_log_cap"},
+      {"impact_sound table still unsorted", "combat_impact_sound_unsorted_wait"},
+      {"impact_sound table unsorted with keys outside the 15", "combat_impact_sound_unsorted_foreign_keys"},
+      {"impact_sound table", "combat_impact_sound_table"},
+      {"impact_sound ids", "combat_impact_sound_ids"},
+      {"impact_sound no table now", "combat_impact_sound_no_table"},
+      {"impact_sound row pass skipped", "combat_impact_sound_row_pass_skipped"},
+      {"impact_sound LoadSoundSettings returned", "combat_impact_sound_load"},
+      {"impact_sound LoadSoundSettings rebuilt", "combat_impact_sound_rebuilt"},
+      {"impact_sound CR15NetBulletCS::Shutdown returned", "combat_impact_sound_shutdown_returned"},
+      {"impact_sound thread", "combat_impact_sound_thread"},
+      {"impact_sound OFF: nothing written", "combat_impact_sound_refused"},
+      {"impact_sound load wrapper", "combat_impact_sound_hook\",\"hook\":\"load"},
+      {"impact_sound shutdown wrapper", "combat_impact_sound_hook\",\"hook\":\"shutdown"},
+      {"impact_sound on", "combat_impact_sound_default_symbol"},
+      {"log cap reached", "combat_impact_sound_log_cap"},
   };
   std::string s = needle;
   for (const auto& e : kEvents) {
@@ -219,7 +219,7 @@ alignas(16) static uint8_t g_map[0x40];
 alignas(16) static uint8_t g_map2[0x40];
 static size_t g_n = 0;
 
-static const impactsnd::Row* Known(size_t* n) { return impactsnd::Rows(n); }
+static const impact_sound::Row* Known(size_t* n) { return impact_sound::Rows(n); }
 static uint64_t& MapData() { return *reinterpret_cast<uint64_t*>(g_map); }
 static uint64_t& MapCount() { return *reinterpret_cast<uint64_t*>(g_map + 0x30); }
 static uint32_t& MapFlags() { return *reinterpret_cast<uint32_t*>(g_map + 0x38); }
@@ -227,12 +227,12 @@ static void PublishRaw() { W64(kSettingsVa, reinterpret_cast<uintptr_t>(g_map));
 // the table appears as a combat level's load makes it: the tick's watch starts (the arena tests publish with PublishRaw and mark nothing)
 static void Publish() {
   PublishRaw();
-  impactsnd::SetScopedForTest(true);
+  impact_sound::SetScopedForTest(true);
 }
 static void Unpublish() { W64(kSettingsVa, 0); }
 static void SetTable(const std::vector<size_t>& idx, uint32_t id, bool unsorted) {  // idx into kIds, in this order
   size_t n = 0;
-  const impactsnd::Row* k = Known(&n);
+  const impact_sound::Row* k = Known(&n);
   g_n = idx.size();
   for (size_t i = 0; i < idx.size(); ++i) g_rows[i] = {k[idx[i]].key, id, kPad};
   MapData() = reinterpret_cast<uint64_t>(g_rows);
@@ -256,7 +256,7 @@ static uint32_t IdOfKey(uint64_t key) {
 }
 static uint32_t WantOf(uint64_t key) {
   size_t n = 0;
-  const impactsnd::Row* k = Known(&n);
+  const impact_sound::Row* k = Known(&n);
   for (size_t i = 0; i < n; ++i)
     if (k[i].key == key) return k[i].id;
   return 0;
@@ -342,7 +342,7 @@ static bool PoisonIntact() {
 static double g_now = 100.0;
 static double Clock() { return g_now; }
 static void Poll() {  // one tick at the current fake time, then 0.25 s later
-  impactsnd::Tick(GameAddress());
+  impact_sound::Tick(GameAddress());
   g_now += 0.25;
 }
 static void Polls(int n) {
@@ -352,7 +352,7 @@ static void Polls(int n) {
 // (the source build's order). Warm() runs the polls up to and including that line; the next poll is the watch's first.
 static void Warm() {
   Polls(9);
-  CHECK(CountLines("impactsnd table") == 1, "warm-up: count line %d times", CountLines("impactsnd table"));
+  CHECK(CountLines("impact_sound table") == 1, "warm-up: count line %d times", CountLines("impact_sound table"));
 }
 
 static void BuildImage() {
@@ -384,12 +384,12 @@ static void BuildImage() {
 static std::vector<uint32_t> g_code_before;
 static void Fresh() {  // a new image, new table, a reset module, a combat level loaded; not installed
   g_lines.clear();
-  impactsnd::ResetForTest();
+  impact_sound::ResetForTest();
   sentinel::SetLogSink(&Capture);
-  impactsnd::SetClockForTest(&Clock);
+  impact_sound::SetClockForTest(&Clock);
   BuildImage();
   LoadLevels({"mpl_combat_dyson"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   std::memset(g_rows, 0, sizeof g_rows);
   std::memset(g_map, 0, sizeof g_map);
   g_n = 0;
@@ -403,12 +403,12 @@ static void Fresh() {  // a new image, new table, a reset module, a combat level
   g_shut_self = 0;
   g_right_at_free = 0;
 }
-static nevr_quest::combat::ModuleResult Install(bool write = true) { return impactsnd::InstallAt(true, write, &Lookup); }
+static nevr_quest::combat::ModuleResult Install(bool write = true) { return impact_sound::InstallAt(true, write, &Lookup); }
 static void Setup() {  // installed, and a table a combat level loaded is live (the tests of the tick's watch start there)
   Fresh();
   const nevr_quest::combat::ModuleResult r = Install();
   CHECK(r.installed, "setup install: %s", r.status);
-  impactsnd::SetScopedForTest(true);
+  impact_sound::SetScopedForTest(true);
 }
 typedef uint64_t (*LoaderFn)();
 static uint64_t CallLoader() { return reinterpret_cast<LoaderFn>(R64(kSlotVa))(); }
@@ -428,7 +428,7 @@ static void TestConstants() {
   CHECK(Fnv1("") == 0x811c9dc5u && Fnv1("a") == 0x050c5d7eu && Fnv1("foobar") == 0x31f0b262u, "FNV-1 helper wrong: %08x %08x %08x",
         Fnv1(""), Fnv1("a"), Fnv1("foobar"));
   size_t n = 0;
-  const impactsnd::Row* rows = Known(&n);
+  const impact_sound::Row* rows = Known(&n);
   CHECK(n == 15, "%zu rows", n);
   const char* guns[5] = {"assault", "scout", "rocket", "rifle", "smg"};
   const char* subs[3] = {"player", "barrier", "default"};
@@ -437,7 +437,7 @@ static void TestConstants() {
     for (int s = 0; s < 3; ++s) {
       std::string name = ev[s];
       if (g == 4) name += "_quark";  // smg uses the _quark events
-      const impactsnd::Row& r = rows[g * 3 + s];
+      const impact_sound::Row& r = rows[g * 3 + s];
       const uint64_t key = EchoVR::CSymbol64Hash(subs[s]) ^ EchoVR::CSymbol64Hash(guns[g]);
       CHECK(r.key == key, "row %d (%s %s): key %016llx, CSymbol64 says %016llx", g * 3 + s, guns[g], subs[s], static_cast<unsigned long long>(r.key),
             static_cast<unsigned long long>(key));
@@ -446,7 +446,7 @@ static void TestConstants() {
     }
   for (size_t i = 0; i < n; ++i)
     for (size_t j = i + 1; j < n; ++j) CHECK(rows[i].key != rows[j].key, "duplicate key rows %zu %zu", i, j);
-  CHECK(impactsnd::kDefaultSym == EchoVR::CSymbol64Hash("default") && impactsnd::kDefaultSym == kDefaultSym,
+  CHECK(impact_sound::kDefaultSym == EchoVR::CSymbol64Hash("default") && impact_sound::kDefaultSym == kDefaultSym,
         "default symbol %016llx", static_cast<unsigned long long>(EchoVR::CSymbol64Hash("default")));
   CHECK(rows[0].id != kStock && rows[5].id != kStock, "a known id equals the stock id");
 }
@@ -464,48 +464,48 @@ static void TestInstall() {
   CHECK(R64(kShutSlotVa) != g_base + kShutFnVa && R64(kShutSlotVa) != 0, "Shutdown slot not hooked");
   for (int i = 0; i < 4; ++i) CHECK(R32(kCodeVa[i]) == g_code_before[i], "hit-code word %d changed", i);
   CHECK(R64(kSettingsGotVa) == g_base + kSettingsVa, "GOT word changed");
-  CHECK(HasLine("impactsnd on") && HasLine("matches=1") && HasLine("value=2fd38a995f615b9e"), "no D line");
-  CHECK(HasLine("impactsnd load wrapper") && HasLine("status=ok", 1), "no load hook line");
-  CHECK(impactsnd::GetStats().on && impactsnd::GetStats().writersOk, "not on / writers off");
-  CHECK(HasLine("impactsnd shutdown wrapper") && HasLine("row_writes=enabled", 1), "no Shutdown hook line");
-  CHECK(CountLines("\"event\":\"combat_impactsnd_install\"", 1) == 1 && HasLine("result=installed") && HasLine("row_writes=enabled") && HasLine("rebuild=stock"),
+  CHECK(HasLine("impact_sound on") && HasLine("matches=1") && HasLine("value=2fd38a995f615b9e"), "no D line");
+  CHECK(HasLine("impact_sound load wrapper") && HasLine("status=ok", 1), "no load hook line");
+  CHECK(impact_sound::GetStats().on && impact_sound::GetStats().writersOk, "not on / writers off");
+  CHECK(HasLine("impact_sound shutdown wrapper") && HasLine("row_writes=enabled", 1), "no Shutdown hook line");
+  CHECK(CountLines("\"event\":\"combat_impact_sound_install\"", 1) == 1 && HasLine("result=installed") && HasLine("row_writes=enabled") && HasLine("rebuild=stock"),
         "no install line (rebuild is stock here: the fake image pins none of the loader's callee stubs)");
   // a D that is not the "default" symbol but is not 0 is left alone, and the line says it does not match
   Fresh();
   W64(kDefaultVa, 0x1111222233334444ull);
   Install();
   CHECK(R64(kDefaultVa) == 0x1111222233334444ull, "a non-zero D was overwritten");
-  CHECK(HasLine("impactsnd on") && HasLine("matches=0") && HasLine("value=1111222233334444"), "no D line");
+  CHECK(HasLine("impact_sound on") && HasLine("matches=0") && HasLine("value=1111222233334444"), "no D line");
 }
 
-// combat.impactsnd false: nothing is touched, nothing is hooked, the module answers off and says why
+// combat.impact_sound false: nothing is touched, nothing is hooked, the module answers off and says why
 static void TestOffByTheSwitch() {
   Fresh();
-  const nevr_quest::combat::ModuleResult r = impactsnd::InstallAt(false, true, &Lookup);
+  const nevr_quest::combat::ModuleResult r = impact_sound::InstallAt(false, true, &Lookup);
   CHECK(!r.installed && std::strcmp(r.status, "off_config") == 0, "off: %s", r.status);
-  CHECK(R64(kSlotVa) == g_base + kFnVa && R64(kShutSlotVa) == g_base + kShutFnVa && !impactsnd::GetStats().on, "off: a slot was hooked");
+  CHECK(R64(kSlotVa) == g_base + kFnVa && R64(kShutSlotVa) == g_base + kShutFnVa && !impact_sound::GetStats().on, "off: a slot was hooked");
   CHECK(HasLine("result=off") && HasLine("reason=off_config"), "off: no line");
   SetTable(All(), kStock, false);
   Publish();
   Polls(12);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().polls == 0, "off: the tick ran");
+  CHECK(CountRight() == 0 && impact_sound::GetStats().polls == 0, "off: the tick ran");
 }
 
-// combat.impactsnd_write false: the module reads and logs the table and writes nothing to it; the loader hook and the tick still run
+// combat.impact_sound_write false: the module reads and logs the table and writes nothing to it; the loader hook and the tick still run
 static void TestWriteSwitchOff() {
   Fresh();
   const nevr_quest::combat::ModuleResult r = Install(false);
   CHECK(r.installed, "read-only install: %s", r.status);
   CHECK(HasLine("rebuild=stock") && HasLine("row_writes=disabled"), "read-only: the rebuilt loader or the writes are on");
   CHECK(R64(kSlotVa) != g_base + kFnVa, "read-only: the load hook (an observer) must still be installed");
-  impactsnd::SetScopedForTest(true);
+  impact_sound::SetScopedForTest(true);
   // a table is found and logged, never written, and the line comes once
   SetTable(All(), kStock, false);
   Publish();
   Polls(20);
   CHECK(AllRight() == false && CountRight() == 0, "read-only: ids written (%zu right)", CountRight());
   CHECK(CountLines("mode=read_only_switch") == 1, "read-only: %d lines", CountLines("mode=read_only_switch"));
-  CHECK(impactsnd::GetStats().rowsWritten == 0, "read-only: rowsWritten %u", impactsnd::GetStats().rowsWritten);
+  CHECK(impact_sound::GetStats().rowsWritten == 0, "read-only: rowsWritten %u", impact_sound::GetStats().rowsWritten);
   // and through the load handler
   Fresh();
   Install(false);
@@ -514,20 +514,20 @@ static void TestWriteSwitchOff() {
   CHECK(CountLines("mode=read_only_switch") == 1 && HasLine("when=load/unsorted"), "read-only handler: no read line");
 }
 
-// Every line that says what became of the install names the combat.impactsnd_write value the step was handed (#2382), on every path: installed,
+// Every line that says what became of the install names the combat.impact_sound_write value the step was handed (#2382), on every path: installed,
 // off, and refused for want of libr15. Each path runs with both values, because the switch's default is on and a line that fixes the field at
 // either value cannot tell them apart otherwise. The no-key refusal is checked in TestNoThreadKey, which runs before any install makes a key.
 static void TestEveryInstallLineNamesTheWriteSwitch() {
   for (const bool w : {false, true}) {
-    const char* const want = w ? "impactsnd_write=1" : "impactsnd_write=0";
+    const char* const want = w ? "impact_sound_write=1" : "impact_sound_write=0";
     Fresh();
-    CHECK(Install(w).installed && CountLines("\"event\":\"combat_impactsnd_install\"") == 1 && HasLine(want),
+    CHECK(Install(w).installed && CountLines("\"event\":\"combat_impact_sound_install\"") == 1 && HasLine(want),
           "installed (write=%d): the install line does not name the write switch it was handed", static_cast<int>(w));
     Fresh();
-    CHECK(impactsnd::InstallAt(false, w, &Lookup).off && HasLine("result=off") && HasLine(want),
+    CHECK(impact_sound::InstallAt(false, w, &Lookup).off && HasLine("result=off") && HasLine(want),
           "off (write=%d): the line does not name the write switch it was handed", static_cast<int>(w));
     Fresh();
-    CHECK(std::strcmp(impactsnd::InstallAt(true, w, nullptr).status, "module_not_loaded") == 0 && HasLine("impactsnd OFF: nothing written") &&
+    CHECK(std::strcmp(impact_sound::InstallAt(true, w, nullptr).status, "module_not_loaded") == 0 && HasLine("impact_sound OFF: nothing written") &&
               HasLine(want),
           "no libr15 (write=%d): the refusal does not name the write switch it was handed", static_cast<int>(w));
   }
@@ -546,20 +546,20 @@ static void TestNoThreadKey() {
   CHECK(!r.installed && std::strcmp(r.status, "no_thread_key") == 0, "no key: %s", r.status);
   CHECK(R64(kSlotVa) == g_base + kFnVa && R64(kShutSlotVa) == g_base + kShutFnVa, "no key: a slot was hooked");
   const std::string code = "error=" + std::to_string(EAGAIN);  // what pthread_key_create answers when the process has no key left
-  CHECK(HasLine("impactsnd OFF: nothing written", 3) && HasLine("reason=no_thread_key") && HasLine(code.c_str()), "no key: not loud, or no error code");
+  CHECK(HasLine("impact_sound OFF: nothing written", 3) && HasLine("reason=no_thread_key") && HasLine(code.c_str()), "no key: not loud, or no error code");
   for (const auto& l : g_lines)
-    CHECK(l.text.find("combat_impactsnd_refused") == std::string::npos || (l.text.find("\"vaddr\"") == std::string::npos && l.text.find("\"pinned\"") == std::string::npos),
+    CHECK(l.text.find("combat_impact_sound_refused") == std::string::npos || (l.text.find("\"vaddr\"") == std::string::npos && l.text.find("\"pinned\"") == std::string::npos),
           "no key: the line carries address fields that mean nothing here");
   // the no-key refusal names the write switch the step was handed (#2382), with both values (the key hog stays in scope for both)
   for (const bool w : {false, true}) {
     Fresh();
-    CHECK(std::strcmp(Install(w).status, "no_thread_key") == 0 && HasLine("reason=no_thread_key") && HasLine(w ? "impactsnd_write=1" : "impactsnd_write=0"),
+    CHECK(std::strcmp(Install(w).status, "no_thread_key") == 0 && HasLine("reason=no_thread_key") && HasLine(w ? "impact_sound_write=1" : "impact_sound_write=0"),
           "no key (write=%d): the refusal does not name the write switch it was handed", static_cast<int>(w));
   }
   SetTable(All(), kStock, false);
   Publish();
   Polls(8);
-  CHECK(impactsnd::GetStats().polls == 0 && !impactsnd::GetStats().on && CountRight() == 0, "no key: the tick ran");
+  CHECK(impact_sound::GetStats().polls == 0 && !impact_sound::GetStats().on && CountRight() == 0, "no key: the tick ran");
 }
 
 static void TestRefusals() {
@@ -569,11 +569,11 @@ static void TestRefusals() {
     const nevr_quest::combat::ModuleResult r = Install();
     CHECK(!r.installed && std::strcmp(r.status, "hit_code_word_mismatch") == 0, "word %d: %s", w, r.status);
     CHECK(R64(kSlotVa) == g_base + kFnVa && R64(kShutSlotVa) == g_base + kShutFnVa, "word %d: slot hooked", w);
-    CHECK(HasLine("impactsnd OFF: nothing written", 3) && HasLine("written=0"), "word %d: not loud", w);
+    CHECK(HasLine("impact_sound OFF: nothing written", 3) && HasLine("written=0"), "word %d: not loud", w);
     SetTable(All(), kStock, false);
     Publish();
     Polls(8);
-    CHECK(impactsnd::GetStats().polls == 0 && !impactsnd::GetStats().on && CountRight() == 0, "word %d: the tick ran", w);
+    CHECK(impact_sound::GetStats().polls == 0 && !impact_sound::GetStats().on && CountRight() == 0, "word %d: the tick ran", w);
   }
   // the code page unreadable: refused, no fault
   Fresh();
@@ -597,7 +597,7 @@ static void TestRefusals() {
   CHECK(!r2.installed && std::strcmp(r2.status, "default_symbol_zero") == 0 && R64(kDefaultVa) == 0 && R64(kSlotVa) == g_base + kFnVa, "D 0: %s", r2.status);
   // no libr15 loaded
   Fresh();
-  CHECK(std::strcmp(impactsnd::InstallAt(true, true, nullptr).status, "module_not_loaded") == 0, "no lookup not refused");
+  CHECK(std::strcmp(impact_sound::InstallAt(true, true, nullptr).status, "module_not_loaded") == 0, "no lookup not refused");
 }
 
 // The load slot holds something that is not the loader: refused, left alone; the Shutdown hook (installed first) stays, and the tick still
@@ -609,7 +609,7 @@ static void TestSlotRefused() {
   CHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0, "foreign slot: %s", r.status);
   CHECK(R64(kSlotVa) == 0x4242420, "foreign slot word changed");
   CHECK(R64(kDefaultVa) == kDefaultSym, "D changed");
-  CHECK(HasLine("impactsnd load wrapper") && HasLine("mode=tick_only", 3), "no ERROR for the refused load hook");
+  CHECK(HasLine("impact_sound load wrapper") && HasLine("mode=tick_only", 3), "no ERROR for the refused load hook");
   // tick-only mode works: with no load handler to mark a combat level's table the tick asks the levels itself; sorted table, two stable polls
   SetTable(All(), kStock, false);
   PublishRaw();
@@ -618,13 +618,13 @@ static void TestSlotRefused() {
   // ... and an arena match in the same mode is left alone
   Fresh();
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   W64(kSlotVa, 0x4242420);
   Install();
   SetTable(All(), kStock, false);
   PublishRaw();
   Polls(40);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().polls == 0, "tick-only mode in an arena match wrote (%zu right, %u polls)", CountRight(), impactsnd::GetStats().polls);
+  CHECK(CountRight() == 0 && impact_sound::GetStats().polls == 0, "tick-only mode in an arena match wrote (%zu right, %u polls)", CountRight(), impact_sound::GetStats().polls);
 }
 
 static void TestShutdownSlotRefused() {
@@ -633,19 +633,19 @@ static void TestShutdownSlotRefused() {
   const nevr_quest::combat::ModuleResult r = Install();
   CHECK(!r.installed && std::strcmp(r.status, "original_mismatch") == 0, "foreign Shutdown slot: %s", r.status);
   CHECK(R64(kShutSlotVa) == 0x4242420, "foreign slot word changed");
-  CHECK(CountLines("impactsnd shutdown wrapper", 3) == 1 && HasLine("row_writes=disabled", 3), "no ERROR for the refused Shutdown hook");
+  CHECK(CountLines("impact_sound shutdown wrapper", 3) == 1 && HasLine("row_writes=disabled", 3), "no ERROR for the refused Shutdown hook");
   // the refused install line names the switch it was handed (write on here), not the row writes the refused hook left off (#2382)
-  CHECK(HasLine("result=refused", 3) && HasLine("impactsnd_write=1", 3) && HasLine("row_writes=disabled", 3),
+  CHECK(HasLine("result=refused", 3) && HasLine("impact_sound_write=1", 3) && HasLine("row_writes=disabled", 3),
         "the refused install line does not name the write switch it was handed (write on)");
-  CHECK(!impactsnd::GetStats().writersOk && R64(kDefaultVa) == kDefaultSym, "writersOk / D");
+  CHECK(!impact_sound::GetStats().writersOk && R64(kDefaultVa) == kDefaultSym, "writersOk / D");
   // the module reads and logs, never writes: through the load handler and through the tick
-  impactsnd::SetScopedForTest(true);
+  impact_sound::SetScopedForTest(true);
   CallLoader();
   CHECK(CountRight() == 0 && HasLine("mode=read_only_no_shutdown_handler"), "loader pass wrote with writers disabled (%zu)", CountRight());
   SetTable(All(), kStock, false);
   Publish();
   Polls(24);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().rowsWritten == 0, "tick wrote with writers disabled (%zu)", CountRight());
+  CHECK(CountRight() == 0 && impact_sound::GetStats().rowsWritten == 0, "tick wrote with writers disabled (%zu)", CountRight());
   CHECK(CountLines("mode=read_only_no_shutdown_handler") == 1, "read-only line %d times", CountLines("mode=read_only_no_shutdown_handler"));
 }
 
@@ -664,15 +664,15 @@ static void TestArenaLoadIsTheGamesOwn() {
     const uint64_t rv = CallLoader();
     CHECK(rv == kLoaderReturn && g_loader_calls == 1, "%s: the game's loader result %llx, calls %d", level, static_cast<unsigned long long>(rv), g_loader_calls);
     CHECK(CountRight() == 0 && g_n == 15 && MapFlags() == 1u, "%s: the table was touched (%zu right)", level, CountRight());
-    const impactsnd::Stats s = impactsnd::GetStats();
+    const impact_sound::Stats s = impact_sound::GetStats();
     CHECK(s.loads == 1 && s.scopedLoads == 0 && s.passes == 0 && !s.scoped, "%s: stats l%u s%u p%u scoped %d", level, s.loads, s.scopedLoads, s.passes, s.scoped);
-    CHECK(HasLine("\"event\":\"combat_impactsnd_scope\"") && HasLine("scope=other_level") && HasLine("loader=game"), "%s: no scope line", level);
-    CHECK(!HasLine("\"event\":\"combat_impactsnd_load\"") && !HasLine("\"event\":\"combat_impactsnd_ids\""), "%s: a combat line in an arena load", level);
+    CHECK(HasLine("\"event\":\"combat_impact_sound_scope\"") && HasLine("scope=other_level") && HasLine("loader=game"), "%s: no scope line", level);
+    CHECK(!HasLine("\"event\":\"combat_impact_sound_load\"") && !HasLine("\"event\":\"combat_impact_sound_ids\""), "%s: a combat line in an arena load", level);
     Polls(40);  // the tick sleeps: no poll, no read of the table
-    CHECK(impactsnd::GetStats().polls == 0 && CountRight() == 0, "%s: the tick polled (%u)", level, impactsnd::GetStats().polls);
+    CHECK(impact_sound::GetStats().polls == 0 && CountRight() == 0, "%s: the tick polled (%u)", level, impact_sound::GetStats().polls);
     SetTable(All(), kStock, false);
     Polls(40);
-    CHECK(impactsnd::GetStats().polls == 0 && CountRight() == 0, "%s: the tick wrote a table nobody marked", level);
+    CHECK(impact_sound::GetStats().polls == 0 && CountRight() == 0, "%s: the tick wrote a table nobody marked", level);
   }
 }
 
@@ -681,11 +681,11 @@ static void TestCombatLevelsAreRepaired() {
   for (const char* level : {"mpl_combat_dyson", "mpl_combat_combustion", "mpl_combat_fission", "mpl_combat_gauss", "mpl_lobby_b_combat"}) {
     Fresh();
     LoadLevels({level});
-    impactsnd::SetGameForTest(GameAddress());
+    impact_sound::SetGameForTest(GameAddress());
     Install();
     CallLoader();
     CHECK(AllRight() && CountRight() == 15, "%s: %zu of 15 right", level, CountRight());
-    const impactsnd::Stats s = impactsnd::GetStats();
+    const impact_sound::Stats s = impact_sound::GetStats();
     CHECK(s.loads == 1 && s.scopedLoads == 1 && s.scoped, "%s: stats l%u s%u scoped %d", level, s.loads, s.scopedLoads, s.scoped);
     CHECK(HasLine("scope=combat") && HasLine("loader=stock"), "%s: no scope line", level);
   }
@@ -695,20 +695,20 @@ static void TestCombatLevelsAreRepaired() {
 static void TestScopeFailsClosed() {
   Fresh();
   LoadLevels({"mpl_combat_dyson", "mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   CallLoader();
-  CHECK(CountRight() == 0 && !impactsnd::GetStats().scoped && HasLine("scope=other_level"), "a transition with an arena level was repaired");
+  CHECK(CountRight() == 0 && !impact_sound::GetStats().scoped && HasLine("scope=other_level"), "a transition with an arena level was repaired");
   Fresh();
   Install();
-  impactsnd::SetGameForTest(0);  // the tick has not run yet
+  impact_sound::SetGameForTest(0);  // the tick has not run yet
   CallLoader();
-  CHECK(CountRight() == 0 && !impactsnd::GetStats().scoped && HasLine("scope=no_game") && g_loader_calls == 1, "no game seen: repaired, or the loader skipped");
+  CHECK(CountRight() == 0 && !impact_sound::GetStats().scoped && HasLine("scope=no_game") && g_loader_calls == 1, "no game seen: repaired, or the loader skipped");
   Fresh();
   Install();
-  impactsnd::SetGameForTest(0x1000);  // an address nothing is mapped at
+  impact_sound::SetGameForTest(0x1000);  // an address nothing is mapped at
   CallLoader();
-  CHECK(CountRight() == 0 && !impactsnd::GetStats().scoped && HasLine("scope=other_level") && g_loader_calls == 1, "an unreadable game was repaired");
+  CHECK(CountRight() == 0 && !impact_sound::GetStats().scoped && HasLine("scope=other_level") && g_loader_calls == 1, "an unreadable game was repaired");
 }
 
 
@@ -716,19 +716,19 @@ static void TestScopeFailsClosed() {
 static void TestTickOnlyAsksOnceASecond() {
   Fresh();
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   W64(kSlotVa, 0x4242420);
   Install();
   SetTable(All(), kStock, false);
   PublishRaw();
-  impactsnd::Tick(GameAddress());  // t = 100: asked, an arena level
+  impact_sound::Tick(GameAddress());  // t = 100: asked, an arena level
   LoadLevels({"mpl_combat_dyson"});
   g_now = 100.25;
-  impactsnd::Tick(GameAddress());  // not asked again yet
-  CHECK(!impactsnd::GetStats().scoped, "the levels were asked twice inside the second");
+  impact_sound::Tick(GameAddress());  // not asked again yet
+  CHECK(!impact_sound::GetStats().scoped, "the levels were asked twice inside the second");
   g_now = 101.0;
-  impactsnd::Tick(GameAddress());
-  CHECK(impactsnd::GetStats().scoped, "the levels were not asked after the second");
+  impact_sound::Tick(GameAddress());
+  CHECK(impact_sound::GetStats().scoped, "the levels were not asked after the second");
 }
 
 // One scope line a load, up to the budget, then one Warning.
@@ -737,7 +737,7 @@ static void TestScopeLineBudget() {
   LoadLevels({"mpl_arena_a"});
   Install();
   for (int i = 0; i < 20; ++i) CallLoader();
-  CHECK(CountLines("\"event\":\"combat_impactsnd_scope\"") == 16, "%d scope lines (cap 16)", CountLines("\"event\":\"combat_impactsnd_scope\""));
+  CHECK(CountLines("\"event\":\"combat_impact_sound_scope\"") == 16, "%d scope lines (cap 16)", CountLines("\"event\":\"combat_impact_sound_scope\""));
   CHECK(CountLines("log cap reached", 2) == 1 && HasLine("lines=scope"), "scope cap not announced once");
 }
 
@@ -823,11 +823,11 @@ static void SetupRebuild() {
   reinterpret_cast<uint64_t*>(g_bigMap + 0x40)[4] = 4;
   g_jsonRc = 0;
   g_dtorCalls = g_loadCalls = 0;
-  using nevr_quest::combat::impactsnd::kRebuildCallees;
+  using nevr_quest::combat::impact_sound::kRebuildCallees;
   for (const auto& c : kRebuildCallees) *reinterpret_cast<uint32_t*>(g_base + c.elf) = c.firstWord;
   void* fns[7] = {reinterpret_cast<void*>(&JCtor), reinterpret_cast<void*>(&JDtor), reinterpret_cast<void*>(&JLoad), reinterpret_cast<void*>(&JNext),
                   reinterpret_cast<void*>(&JNameAt), reinterpret_cast<void*>(&JTString), reinterpret_cast<void*>(&JResize)};
-  for (size_t i = 0; i < 7; ++i) impactsnd::SetCalleeForTest(i, fns[i]);
+  for (size_t i = 0; i < 7; ++i) impact_sound::SetCalleeForTest(i, fns[i]);
 }
 static void PublishBig() { W64(kSettingsVa, reinterpret_cast<uint64_t>(g_bigMap)); }
 
@@ -840,7 +840,7 @@ static void TestRebuiltLoaderInACombatLevel() {
   CHECK(rv == 0 && g_loader_calls == 0, "the game's loader ran (%d) or the result %llx", g_loader_calls, static_cast<unsigned long long>(rv));
   const auto rows = RowsOf(reinterpret_cast<uintptr_t>(g_bigMap));
   size_t n = 0;
-  const impactsnd::Row* known = Known(&n);
+  const impact_sound::Row* known = Known(&n);
   bool right = rows.size() == 15;
   for (size_t i = 0; right && i < 15; ++i) {
     right = false;
@@ -851,8 +851,8 @@ static void TestRebuiltLoaderInACombatLevel() {
   CHECK(right, "the rebuilt table has the wrong rows (%zu)", rows.size());
   CHECK(RowsOf(reinterpret_cast<uintptr_t>(g_bigMap) + 0x40).size() == 4, "the whizzby table has %zu rows", RowsOf(reinterpret_cast<uintptr_t>(g_bigMap) + 0x40).size());
   CHECK(g_loadCalls == 1 && g_dtorCalls == 1, "the JSON was loaded %d times, destroyed %d", g_loadCalls, g_dtorCalls);
-  CHECK(impactsnd::GetStats().scoped && impactsnd::GetStats().scopedLoads == 1, "the scope was not marked by the rebuilt load");
-  CHECK(HasLine("\"event\":\"combat_impactsnd_rebuilt\"") && HasLine("rows=19") && HasLine("json_result=0") && HasLine("scope=combat") && HasLine("loader=rebuilt"),
+  CHECK(impact_sound::GetStats().scoped && impact_sound::GetStats().scopedLoads == 1, "the scope was not marked by the rebuilt load");
+  CHECK(HasLine("\"event\":\"combat_impact_sound_rebuilt\"") && HasLine("rows=19") && HasLine("json_result=0") && HasLine("scope=combat") && HasLine("loader=rebuilt"),
         "no rebuilt line");
   // the JSON file missing: its result is the loader's result, no row is made
   SetupRebuild();
@@ -866,13 +866,13 @@ static void TestRebuiltLoaderInACombatLevel() {
 static void TestRebuiltLoaderNotInArena() {
   SetupRebuild();
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   PublishBig();
   const uint64_t rv = CallLoader();
   CHECK(rv == kLoaderReturn && g_loader_calls == 1 && g_loadCalls == 0, "arena: the game's loader %d, the JSON loads %d", g_loader_calls, g_loadCalls);
   CHECK(RowsOf(reinterpret_cast<uintptr_t>(g_bigMap)).empty() || g_loader_calls == 1, "arena rows");
-  CHECK(!impactsnd::GetStats().scoped, "arena: scoped");
+  CHECK(!impact_sound::GetStats().scoped, "arena: scoped");
 }
 
 // The rebuild is off with the write switch off, without the Shutdown handler, and with a stub that is not the pinned one.
@@ -889,7 +889,7 @@ static void TestRebuiltLoaderNeedsItsConditions() {
   CallLoader();
   CHECK(g_loader_calls == 1 && g_loadCalls == 0, "no Shutdown handler: the rebuilt loader ran");
   SetupRebuild();
-  *reinterpret_cast<uint32_t*>(g_base + nevr_quest::combat::impactsnd::kRebuildCallees[3].elf) ^= 1;
+  *reinterpret_cast<uint32_t*>(g_base + nevr_quest::combat::impact_sound::kRebuildCallees[3].elf) ^= 1;
   Install();
   CHECK(HasLine("rebuild=stock") && HasLine("missing_callee=CJson::Next"), "a stub that is not pinned: the rebuild is on");
   CallLoader();
@@ -902,31 +902,31 @@ static void TestScopeSeesALevelStillLoading() {
   Fresh();
   LoadLevels({});
   PutInFlight("mpl_combat_dyson");
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped && impactsnd::GetStats().scopedLoads == 1 && AllRight() && HasLine("scope=combat"), "a combat map that is loading was not repaired");
+  CHECK(impact_sound::GetStats().scoped && impact_sound::GetStats().scopedLoads == 1 && AllRight() && HasLine("scope=combat"), "a combat map that is loading was not repaired");
   Fresh();
   LoadLevels({"mpl_lobby_b"});
   PutInFlight("mpl_combat_gauss");
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped, "a combat map loading beside an arena lobby was not repaired");
+  CHECK(impact_sound::GetStats().scoped, "a combat map loading beside an arena lobby was not repaired");
   Fresh();
   LoadLevels({});
   PutInFlight("mpl_arena_a");
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   CallLoader();
-  CHECK(!impactsnd::GetStats().scoped && CountRight() == 0 && HasLine("scope=other_level"), "an arena level that is loading was repaired");
+  CHECK(!impact_sound::GetStats().scoped && CountRight() == 0 && HasLine("scope=other_level"), "an arena level that is loading was repaired");
   Fresh();
   LoadLevels({"mpl_combat_dyson"});
   PutInFlight("mpl_arena_b");
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   CallLoader();
-  CHECK(!impactsnd::GetStats().scoped && CountRight() == 0, "an arena level loading beside a combat map was repaired");
+  CHECK(!impact_sound::GetStats().scoped && CountRight() == 0, "an arena level loading beside a combat map was repaired");
 }
 
 // An arena match pays nothing, by count (not only by what the game receives): the tick, the Shutdown handler and the quiet frames make no read and no
@@ -934,11 +934,11 @@ static void TestScopeSeesALevelStillLoading() {
 static void TestArenaPaysNothingByCount() {
   Fresh();
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   g_load_mode = kLoadNothing;
   const uint64_t reads0 = ReadCount(), scans0 = ScanCount();
-  for (int i = 0; i < 300; ++i) impactsnd::Tick(GameAddress());
+  for (int i = 0; i < 300; ++i) impact_sound::Tick(GameAddress());
   CHECK(ReadCount() == reads0 && ScanCount() == scans0,
         "300 arena frames made %llu reads and %llu scans", static_cast<unsigned long long>(ReadCount() - reads0),
         static_cast<unsigned long long>(ScanCount() - scans0));
@@ -959,68 +959,68 @@ static void TestArenaPaysNothingByCount() {
         static_cast<unsigned long long>(ReadCount() - reads1), static_cast<unsigned long long>(readsOfOneDecision));
   // and after a combat level's table is live, the Shutdown that frees it reads the global once to end the scope
   LoadLevels({"mpl_combat_dyson"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   g_load_mode = kLoad15;
   CallLoader();
   const uint64_t reads2 = ReadCount();
   CallShutdown(1);
-  CHECK(ReadCount() > reads2 && !impactsnd::GetStats().scoped, "the Shutdown of a combat table did not end the scope by a read");
+  CHECK(ReadCount() > reads2 && !impact_sound::GetStats().scoped, "the Shutdown of a combat table did not end the scope by a read");
 }
 
 // A non-combat load reaches the handler while a combat table lives (the global stays set). The game's own caller does not do this (Initialize loads only
-// when no bullet system lives, docs/quest/combat/impactsnd.md "Scope and arena cost"); the handler fails closed: the scope ends with that load, the tick does
+// when no bullet system lives, docs/quest/combat/impact_sound.md "Scope and arena cost"); the handler fails closed: the scope ends with that load, the tick does
 // not poll, and writes no id into the table the load filled.
 static void TestAnArenaLoadEndsTheScopeOfAnEarlierCombatLoad() {
   Fresh();
   Install();
   CallLoader();  // a combat load: scoped
-  CHECK(impactsnd::GetStats().scoped, "the combat load did not mark the scope");
+  CHECK(impact_sound::GetStats().scoped, "the combat load did not mark the scope");
   g_shut_mode = kShutHold;  // a Shutdown that leaves the table, as when another bullet system still lives
   g_hold_release = true;
   CallShutdown(1);
-  CHECK(impactsnd::GetStats().scoped, "a Shutdown that left the table cleared the scope");
+  CHECK(impact_sound::GetStats().scoped, "a Shutdown that left the table cleared the scope");
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   g_shut_mode = kShutFree;
   g_load_mode = kLoad5;  // the arena lobby's stock load: five rows, every id the stock one, unsorted
   CallLoader();
-  CHECK(!impactsnd::GetStats().scoped && HasLine("scope=other_level"), "the arena load left the earlier combat scope on");
+  CHECK(!impact_sound::GetStats().scoped && HasLine("scope=other_level"), "the arena load left the earlier combat scope on");
   SortRows();  // the first hit's sort
-  const uint32_t polls0 = impactsnd::GetStats().polls;
+  const uint32_t polls0 = impact_sound::GetStats().polls;
   Polls(40);
-  CHECK(impactsnd::GetStats().polls == polls0 && CountRight() == 0, "the tick polled the arena table (%u polls) or wrote ids into it (%zu right)",
-        impactsnd::GetStats().polls - polls0, CountRight());
+  CHECK(impact_sound::GetStats().polls == polls0 && CountRight() == 0, "the tick polled the arena table (%u polls) or wrote ids into it (%zu right)",
+        impact_sound::GetStats().polls - polls0, CountRight());
 }
 
 // An arena space that starts while a combat one lives shares the combat level's table: the game makes it for the first bullet system and frees it with the
-// last, and runs no load for the second (docs/quest/combat/impactsnd.md, "Scope and arena cost"). The tick asks the levels once a second while the table is in
+// last, and runs no load for the second (docs/quest/combat/impact_sound.md, "Scope and arena cost"). The tick asks the levels once a second while the table is in
 // scope; within that second of the arena level appearing every row this module wrote holds the stock id again, one record says so, and the tick stops polling.
 static void TestAnArenaSpaceBesideACombatTableGetsTheStockIds() {
   Fresh();
   Install();
   CallLoader();  // the combat load: the stock loader's 15 rows, repaired after the load
-  CHECK(impactsnd::GetStats().scoped && AllRight(), "the combat load was not repaired");
+  CHECK(impact_sound::GetStats().scoped && AllRight(), "the combat load was not repaired");
   Polls(8);  // two seconds of the combat match: still in scope, still repaired
-  CHECK(impactsnd::GetStats().scoped && AllRight() && impactsnd::GetStats().unscoped == 0, "the combat match lost its scope");
+  CHECK(impact_sound::GetStats().scoped && AllRight() && impact_sound::GetStats().unscoped == 0, "the combat match lost its scope");
   const std::vector<Row> before = Snap();
   LoadLevels({"mpl_combat_dyson", "mpl_arena_a"});  // the arena space starts; no load runs, the table stays
   g_rows[3].id = 0x777;                              // a row whose id is not one of ours: never touched
   Polls(4);                                          // one second
-  CHECK(!impactsnd::GetStats().scoped, "the scope outlived the combat level's place: an arena level is loaded");
+  CHECK(!impact_sound::GetStats().scoped, "the scope outlived the combat level's place: an arena level is loaded");
   size_t stock = 0;
   for (size_t i = 0; i < g_n; ++i) stock += g_rows[i].id == kStock;
   CHECK(stock == 14 && g_rows[3].id == 0x777 && KeysAndPadsIntact(before) && g_n == 15 && MapCount() == 15,
         "after the arena space started: %zu of 15 rows hold the stock id, the foreign id %x", stock, g_rows[3].id);
-  CHECK(CountLines("\"event\":\"combat_impactsnd_unscoped\"", 1) == 1 && HasLine("\"rows_stock\":14,\"whizzby_stock\":0,\"mode\":\"written\""),
+  CHECK(CountLines("\"event\":\"combat_impact_sound_unscoped\"", 1) == 1 && HasLine("\"rows_stock\":14,\"whizzby_stock\":0,\"mode\":\"written\""),
         "no one record of the scope's end");
-  CHECK(impactsnd::GetStats().unscoped == 1 && impactsnd::GetStats().rowsRestored == 14, "stats: unscoped %u, restored %u", impactsnd::GetStats().unscoped,
-        impactsnd::GetStats().rowsRestored);
+  CHECK(impact_sound::GetStats().unscoped == 1 && impact_sound::GetStats().rowsRestored == 14, "stats: unscoped %u, restored %u", impact_sound::GetStats().unscoped,
+        impact_sound::GetStats().rowsRestored);
   // the tick stops: no poll, no read and no scan in 40 more frames of the arena match
-  const uint32_t polls0 = impactsnd::GetStats().polls;
+  const uint32_t polls0 = impact_sound::GetStats().polls;
   const uint64_t reads0 = ReadCount(), scans0 = ScanCount();
   Polls(40);
-  CHECK(impactsnd::GetStats().polls == polls0 && ReadCount() == reads0 && ScanCount() == scans0, "the tick went on after the scope ended: %u polls, %llu reads, %llu scans",
-        impactsnd::GetStats().polls - polls0, static_cast<unsigned long long>(ReadCount() - reads0), static_cast<unsigned long long>(ScanCount() - scans0));
+  CHECK(impact_sound::GetStats().polls == polls0 && ReadCount() == reads0 && ScanCount() == scans0, "the tick went on after the scope ended: %u polls, %llu reads, %llu scans",
+        impact_sound::GetStats().polls - polls0, static_cast<unsigned long long>(ReadCount() - reads0), static_cast<unsigned long long>(ScanCount() - scans0));
   CHECK(stock == 14 && CountRight() == 0, "a poll wrote an id again");
   // the combat space leaves first and no level of combat's is loaded: the same end (the other Scope)
   Fresh();
@@ -1029,7 +1029,7 @@ static void TestAnArenaSpaceBesideACombatTableGetsTheStockIds() {
   Poll();
   LoadLevels({"mpl_lobby_b2"});
   Polls(4);
-  CHECK(!impactsnd::GetStats().scoped && CountRight() == 0 && HasLine("scope=other_level"), "the scope outlived every combat level");
+  CHECK(!impact_sound::GetStats().scoped && CountRight() == 0 && HasLine("scope=other_level"), "the scope outlived every combat level");
 }
 
 // The same with a table the rebuilt loader filled: every id in it is ours, the whizzby rows' too, so every row gets the stock id.
@@ -1038,13 +1038,13 @@ static void TestAnArenaSpaceBesideARebuiltTableGetsTheStockIds() {
   Install();
   PublishBig();
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped && RowsOf(reinterpret_cast<uintptr_t>(g_bigMap) + 0x40).size() == 4, "the rebuilt load");
+  CHECK(impact_sound::GetStats().scoped && RowsOf(reinterpret_cast<uintptr_t>(g_bigMap) + 0x40).size() == 4, "the rebuilt load");
   LoadLevels({"mpl_combat_dyson", "mpl_arena_b"});
   Polls(4);
   bool stock = true;
   for (const auto& row : RowsOf(reinterpret_cast<uintptr_t>(g_bigMap))) stock = stock && row.second == kStock;
   for (const auto& row : RowsOf(reinterpret_cast<uintptr_t>(g_bigMap) + 0x40)) stock = stock && row.second == kStock;
-  CHECK(stock && RowsOf(reinterpret_cast<uintptr_t>(g_bigMap)).size() == 15 && !impactsnd::GetStats().scoped, "a rebuilt table kept an id of ours");
+  CHECK(stock && RowsOf(reinterpret_cast<uintptr_t>(g_bigMap)).size() == 15 && !impact_sound::GetStats().scoped, "a rebuilt table kept an id of ours");
   CHECK(HasLine("\"rows_stock\":15,\"whizzby_stock\":4,\"mode\":\"written\""), "the record does not count the 15 rows and the 4 whizzby rows");
 }
 
@@ -1062,12 +1062,12 @@ static void TestTheStockIdsWaitForTheTableLock() {
   const auto t0 = std::chrono::steady_clock::now();
   Polls(4);
   const long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-  CHECK(ms < 150 && AllRight() && impactsnd::GetStats().scoped, "with the lock held: waited %ld ms, or wrote, or ended the scope", ms);
+  CHECK(ms < 150 && AllRight() && impact_sound::GetStats().scoped, "with the lock held: waited %ld ms, or wrote, or ended the scope", ms);
   g_hold_release = true;
   b.join();
   g_shut_mode = kShutFree;
   Poll();
-  CHECK(!impactsnd::GetStats().scoped && CountRight() == 0, "the stock ids did not go back once the lock was free (%zu right)", CountRight());
+  CHECK(!impact_sound::GetStats().scoped && CountRight() == 0, "the stock ids did not go back once the lock was free (%zu right)", CountRight());
 }
 
 // The table changes between the read and the lock (a row was added under us): nothing is written to it on that frame; the next frame reads it again.
@@ -1083,14 +1083,14 @@ static void TestTheStockIdsWaitForAStableTable() {
   LoadLevels({"mpl_combat_dyson", "mpl_arena_a"});
   g_unscopeHooks = 0;
   g_now = 101.0;  // the second's ask is due
-  impactsnd::SetHookForTest(&HkUnscope);
-  impactsnd::Tick(GameAddress());
-  CHECK(g_unscopeHooks == 1 && AllRight() && impactsnd::GetStats().scoped, "a table that changed under the read got the stock ids, or the scope ended");
-  impactsnd::Tick(GameAddress());
-  impactsnd::SetHookForTest(nullptr);
+  impact_sound::SetHookForTest(&HkUnscope);
+  impact_sound::Tick(GameAddress());
+  CHECK(g_unscopeHooks == 1 && AllRight() && impact_sound::GetStats().scoped, "a table that changed under the read got the stock ids, or the scope ended");
+  impact_sound::Tick(GameAddress());
+  impact_sound::SetHookForTest(nullptr);
   size_t stock = 0;
   for (size_t i = 0; i < 14; ++i) stock += g_rows[i].id == kStock;
-  CHECK(!impactsnd::GetStats().scoped && stock == 14 && g_rows[14].id != kStock, "the next frame did not put the stock ids into the 14 rows it read (%zu)", stock);
+  CHECK(!impact_sound::GetStats().scoped && stock == 14 && g_rows[14].id != kStock, "the next frame did not put the stock ids into the 14 rows it read (%zu)", stock);
 }
 
 // With the write switch off nothing of ours is in the table: the scope ends and nothing is written.
@@ -1098,10 +1098,10 @@ static void TestAReadOnlyScopeEndsWithoutAWrite() {
   Fresh();
   Install(false);
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped && CountRight() == 0, "read-only: written");
+  CHECK(impact_sound::GetStats().scoped && CountRight() == 0, "read-only: written");
   LoadLevels({"mpl_combat_dyson", "mpl_arena_a"});
   Polls(4);
-  CHECK(!impactsnd::GetStats().scoped && HasLine("\"rows_stock\":0,\"whizzby_stock\":0,\"mode\":\"read_only\""), "read-only: the scope did not end, or wrote");
+  CHECK(!impact_sound::GetStats().scoped && HasLine("\"rows_stock\":0,\"whizzby_stock\":0,\"mode\":\"read_only\""), "read-only: the scope did not end, or wrote");
 }
 
 // What the once-a-second ask costs, by count: in a combat match exactly one scan a second (10 in 10 s of frames); in an arena match none (the ask runs only
@@ -1111,48 +1111,48 @@ static void TestTheRecheckIsOneScanASecond() {
   Install();
   CallLoader();
   const uint64_t scans0 = ScanCount();
-  const uint32_t rechecks0 = impactsnd::GetStats().rechecks;
+  const uint32_t rechecks0 = impact_sound::GetStats().rechecks;
   for (int i = 0; i < 400; ++i) {  // 10 s of frames at 40 Hz
-    impactsnd::Tick(GameAddress());
+    impact_sound::Tick(GameAddress());
     g_now += 0.025;
   }
-  CHECK(ScanCount() - scans0 == 10 && impactsnd::GetStats().rechecks - rechecks0 == 10, "10 s of a combat match: %llu scans, %u rechecks (want 10)",
-        static_cast<unsigned long long>(ScanCount() - scans0), impactsnd::GetStats().rechecks - rechecks0);
-  CHECK(impactsnd::GetStats().scoped && AllRight(), "the combat match lost its ids");
+  CHECK(ScanCount() - scans0 == 10 && impact_sound::GetStats().rechecks - rechecks0 == 10, "10 s of a combat match: %llu scans, %u rechecks (want 10)",
+        static_cast<unsigned long long>(ScanCount() - scans0), impact_sound::GetStats().rechecks - rechecks0);
+  CHECK(impact_sound::GetStats().scoped && AllRight(), "the combat match lost its ids");
   Fresh();
   LoadLevels({"mpl_arena_a"});
-  impactsnd::SetGameForTest(GameAddress());
+  impact_sound::SetGameForTest(GameAddress());
   Install();
   const uint64_t scans1 = ScanCount();
   for (int i = 0; i < 400; ++i) {
-    impactsnd::Tick(GameAddress());
+    impact_sound::Tick(GameAddress());
     g_now += 0.025;
   }
-  CHECK(ScanCount() == scans1 && impactsnd::GetStats().rechecks == 0, "10 s of an arena match: %llu scans", static_cast<unsigned long long>(ScanCount() - scans1));
+  CHECK(ScanCount() == scans1 && impact_sound::GetStats().rechecks == 0, "10 s of an arena match: %llu scans", static_cast<unsigned long long>(ScanCount() - scans1));
 }
 
 // The tick hands the module the game; the scope is marked by a combat load and cleared when the game frees the table.
 static void TestScopeFollowsTheTable() {
   Fresh();
   Install();
-  impactsnd::SetGameForTest(0);
-  impactsnd::Tick(GameAddress());  // the tick records the game
+  impact_sound::SetGameForTest(0);
+  impact_sound::Tick(GameAddress());  // the tick records the game
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped && AllRight(), "the game the tick recorded was not used");
+  CHECK(impact_sound::GetStats().scoped && AllRight(), "the game the tick recorded was not used");
   Polls(12);
-  CHECK(impactsnd::GetStats().polls > 0, "a combat table is not watched");
-  const uint32_t before = impactsnd::GetStats().polls;
+  CHECK(impact_sound::GetStats().polls > 0, "a combat table is not watched");
+  const uint32_t before = impact_sound::GetStats().polls;
   CallShutdown(1);  // the game frees the table and clears the global
-  CHECK(!impactsnd::GetStats().scoped, "the scope outlived the table");
+  CHECK(!impact_sound::GetStats().scoped, "the scope outlived the table");
   Polls(12);
-  CHECK(impactsnd::GetStats().polls == before, "the tick polled after the table was freed (%u -> %u)", before, impactsnd::GetStats().polls);
+  CHECK(impact_sound::GetStats().polls == before, "the tick polled after the table was freed (%u -> %u)", before, impact_sound::GetStats().polls);
   // a Shutdown that leaves the global set (another system still holds the table) keeps the scope
   CallLoader();
-  CHECK(impactsnd::GetStats().scoped, "a second combat load did not mark the scope");
+  CHECK(impact_sound::GetStats().scoped, "a second combat load did not mark the scope");
   g_shut_mode = kShutHold;
   g_hold_release = true;
   CallShutdown(2);
-  CHECK(impactsnd::GetStats().scoped, "a Shutdown that left the table cleared the scope");
+  CHECK(impact_sound::GetStats().scoped, "a Shutdown that left the table cleared the scope");
 }
 
 static void TestWrapperUnsorted15() {
@@ -1164,26 +1164,26 @@ static void TestWrapperUnsorted15() {
   CHECK(AllRight() && CountRight() == 15, "after the load: %zu of 15 right", CountRight());
   std::vector<Row> after = Snap();
   size_t n = 0;
-  const impactsnd::Row* k = Known(&n);
+  const impact_sound::Row* k = Known(&n);
   bool order = after.size() == 15;
   for (size_t i = 0; order && i < 15; ++i) order = after[i].key == k[i].key && after[i].pad == kPad;
   CHECK(order, "keys, order or pads changed by the write");
   CHECK(MapFlags() == 1u && MapCount() == 15, "flags/count touched");
-  const impactsnd::Stats s = impactsnd::GetStats();
+  const impact_sound::Stats s = impact_sound::GetStats();
   CHECK(s.loads == 1 && s.passes == 1 && s.rowsWritten == 15 && s.rowsLeft == 0, "stats l%u p%u w%u r%u", s.loads, s.passes, s.rowsWritten,
         s.rowsLeft);
-  CHECK(HasLine("impactsnd LoadSoundSettings returned") && HasLine("word_patch=in_effect") && HasLine("rows=15"), "no loader line");
-  CHECK(HasLine("impactsnd ids") && HasLine("when=load/unsorted") && HasLine("rewrote=15") && HasLine("found_ids=00000001,00000001"), "no ids line");
+  CHECK(HasLine("impact_sound LoadSoundSettings returned") && HasLine("word_patch=in_effect") && HasLine("rows=15"), "no loader line");
+  CHECK(HasLine("impact_sound ids") && HasLine("when=load/unsorted") && HasLine("rewrote=15") && HasLine("found_ids=00000001,00000001"), "no ids line");
   // the tick afterwards does not repeat the unsorted pass; after the first hit's sort nothing is left to write
   Polls(10);
-  CHECK(impactsnd::GetStats().passes == 1, "the tick repeated the unsorted pass: %u", impactsnd::GetStats().passes);
+  CHECK(impact_sound::GetStats().passes == 1, "the tick repeated the unsorted pass: %u", impact_sound::GetStats().passes);
   SortRows();
   Polls(10);
-  CHECK(AllRight() && impactsnd::GetStats().passes == 1 && CountLines("impactsnd ids") == 1, "sorted table: extra pass (%u)",
-        impactsnd::GetStats().passes);
+  CHECK(AllRight() && impact_sound::GetStats().passes == 1 && CountLines("impact_sound ids") == 1, "sorted table: extra pass (%u)",
+        impact_sound::GetStats().passes);
   // the table count line, from the tick: 15 rows = the word patch is in effect
-  CHECK(HasLine("impactsnd table") && HasLine("word_patch=in_effect") && HasLine("default_symbol=2fd38a995f615b9e"), "no table line");
-  CHECK(CountLines("impactsnd table") == 1, "table line %d times", CountLines("impactsnd table"));
+  CHECK(HasLine("impact_sound table") && HasLine("word_patch=in_effect") && HasLine("default_symbol=2fd38a995f615b9e"), "no table line");
+  CHECK(CountLines("impact_sound table") == 1, "table line %d times", CountLines("impact_sound table"));
 }
 
 static void TestWrapper5Rows() {  // the loader without the R16 words: only the five `player` rows
@@ -1193,8 +1193,8 @@ static void TestWrapper5Rows() {  // the loader without the R16 words: only the 
   CHECK(g_n == 5 && CountRight() == 5, "5 rows: %zu right", CountRight());
   CHECK(HasLine("rows=5") && HasLine("word_patch=absent"), "no word_patch=absent line");
   Polls(12);
-  CHECK(HasLine("impactsnd table") && HasLine("rows=5") && CountLines("word_patch=absent") == 2, "table line for 5 rows");
-  CHECK(CountLines("impactsnd table", 2) == 0, "5 rows must not be a WARNING");
+  CHECK(HasLine("impact_sound table") && HasLine("rows=5") && CountLines("word_patch=absent") == 2, "table line for 5 rows");
+  CHECK(CountLines("impact_sound table", 2) == 0, "5 rows must not be a WARNING");
 }
 
 static void TestWrapperSortedAtLoad() {
@@ -1208,7 +1208,7 @@ static void TestWrapperForeignKey() {
   Setup();
   g_load_mode = kLoadForeign;
   CallLoader();
-  CHECK(CountRight() == 0 && impactsnd::GetStats().passes == 0, "unsorted table with a key outside the 15 was written at load");
+  CHECK(CountRight() == 0 && impact_sound::GetStats().passes == 0, "unsorted table with a key outside the 15 was written at load");
   Polls(12);
   CHECK(CountRight() == 0 && CountLines("keys outside the 15") == 1, "unsorted foreign table written by the tick / note %d times", CountLines("keys outside the 15"));
   // the first hit sorts it: now the known rows are written, the foreign row never
@@ -1223,51 +1223,51 @@ static void TestWrapperNoTable() {
   Setup();
   g_load_mode = kLoadNothing;
   const uint64_t rv = CallLoader();
-  CHECK(rv == kLoaderReturn && impactsnd::GetStats().loads == 1 && impactsnd::GetStats().passes == 0, "no table at load");
-  CHECK(HasLine("impactsnd no table now") && HasLine("where=after LoadSoundSettings"), "no note");
+  CHECK(rv == kLoaderReturn && impact_sound::GetStats().loads == 1 && impact_sound::GetStats().passes == 0, "no table at load");
+  CHECK(HasLine("impact_sound no table now") && HasLine("where=after LoadSoundSettings"), "no note");
 }
 
 static void TestTickCountLine() {
   Setup();
   Polls(8);
-  CHECK(!HasLine("impactsnd table"), "count line before any table");
+  CHECK(!HasLine("impact_sound table"), "count line before any table");
   SetTable(All(), kStock, false);
   Publish();
   Polls(7);  // first non-zero poll + 6 more = 1.5 s
-  CHECK(!HasLine("impactsnd table"), "count line before the 2 s settle");
+  CHECK(!HasLine("impact_sound table"), "count line before the 2 s settle");
   Polls(3);
-  CHECK(CountLines("impactsnd table") == 1, "count line %d times", CountLines("impactsnd table"));
+  CHECK(CountLines("impact_sound table") == 1, "count line %d times", CountLines("impact_sound table"));
   CHECK(HasLine("rows=15") && HasLine("map=set"), "count line fields");
   Polls(20);
-  CHECK(CountLines("impactsnd table") == 1, "count line repeated");
+  CHECK(CountLines("impact_sound table") == 1, "count line repeated");
 
   Setup();  // the table never appears: one line after 600 s with what is there
   g_now = 699.0;
   Poll();
-  CHECK(!HasLine("impactsnd table"), "600 s line early");
+  CHECK(!HasLine("impact_sound table"), "600 s line early");
   g_now = 700.0;
   Poll();
-  CHECK(HasLine("impactsnd table") && HasLine("map=null") && HasLine("rows=0") && HasLine("word_patch=no_verdict"), "600 s line");
+  CHECK(HasLine("impact_sound table") && HasLine("map=null") && HasLine("rows=0") && HasLine("word_patch=no_verdict"), "600 s line");
 
   Setup();  // an odd count is a WARNING
   SetTable({0, 1, 2, 3}, kStock, false);
   Publish();
   Polls(12);
-  CHECK(HasLine("impactsnd table", 2) && HasLine("word_patch=unexpected"), "odd count not a WARNING");
+  CHECK(HasLine("impact_sound table", 2) && HasLine("word_patch=unexpected"), "odd count not a WARNING");
 }
 
 static void TestPollGate() {
   Setup();
   SetTable(All(), kStock, false);
   Publish();
-  impactsnd::Tick(GameAddress());
-  impactsnd::Tick(GameAddress());
+  impact_sound::Tick(GameAddress());
+  impact_sound::Tick(GameAddress());
   g_now += 0.2;
-  impactsnd::Tick(GameAddress());
-  CHECK(impactsnd::GetStats().polls == 1, "polls %u within 0.25 s", impactsnd::GetStats().polls);
+  impact_sound::Tick(GameAddress());
+  CHECK(impact_sound::GetStats().polls == 1, "polls %u within 0.25 s", impact_sound::GetStats().polls);
   g_now += 0.05;
-  impactsnd::Tick(GameAddress());
-  CHECK(impactsnd::GetStats().polls == 2, "polls %u after 0.25 s", impactsnd::GetStats().polls);
+  impact_sound::Tick(GameAddress());
+  CHECK(impact_sound::GetStats().polls == 2, "polls %u after 0.25 s", impact_sound::GetStats().polls);
 }
 
 static void TestTickUnsorted() {
@@ -1280,16 +1280,16 @@ static void TestTickUnsorted() {
   Poll();
   CHECK(CountRight() == 15, "unsorted table not written on the second poll: %zu", CountRight());
   CHECK(HasLine("when=tick/unsorted"), "no tick/unsorted line");
-  const uint32_t passes = impactsnd::GetStats().passes;
+  const uint32_t passes = impact_sound::GetStats().passes;
   Polls(8);
-  CHECK(impactsnd::GetStats().passes == passes, "unsorted table passed more than once");
+  CHECK(impact_sound::GetStats().passes == passes, "unsorted table passed more than once");
   // the engine puts the stock ids back into the same table (a reload at the same address) after it was gone: written again
   Unpublish();
   Polls(2);
   SetTable(All(), kStock, true);
   Publish();
   Polls(3);
-  CHECK(CountRight() == 15 && impactsnd::GetStats().passes == passes + 1, "new table at the same address not rewritten (%zu right)", CountRight());
+  CHECK(CountRight() == 15 && impact_sound::GetStats().passes == passes + 1, "new table at the same address not rewritten (%zu right)", CountRight());
 }
 
 static void TestTickSorted() {
@@ -1304,7 +1304,7 @@ static void TestTickSorted() {
   CHECK(HasLine("when=tick/sorted"), "no tick/sorted line");
   const std::vector<Row> before = Snap();
   Polls(6);
-  CHECK(impactsnd::GetStats().passes == 1 && CountLines("impactsnd ids") == 1, "a pass with nothing to write logged");
+  CHECK(impact_sound::GetStats().passes == 1 && CountLines("impact_sound ids") == 1, "a pass with nothing to write logged");
   CHECK(KeysAndPadsIntact(before), "snapshot");
 }
 
@@ -1324,7 +1324,7 @@ static void TestSortRaceFixups() {
   Polls(4);
   CHECK(g_rows[0].id == want0 && g_rows[4].id == want4, "fix-ups: row0 %08x row4 %08x", g_rows[0].id, g_rows[4].id);
   CHECK(g_rows[7].id == 0x777, "a foreign id was overwritten: %08x", g_rows[7].id);
-  CHECK(impactsnd::GetStats().rowsLeft == 1, "left %u", impactsnd::GetStats().rowsLeft);
+  CHECK(impact_sound::GetStats().rowsLeft == 1, "left %u", impact_sound::GetStats().rowsLeft);
 }
 
 static void TestRowsOutsideTable() {
@@ -1347,14 +1347,14 @@ static void TestTableShapes() {
   Publish();
   Warm();
   Polls(4);
-  CHECK(CountRight() == 0 && HasLine("impactsnd no table now") && HasLine("count=1000"), "count 1000: %d notes", CountLines("no table now"));
+  CHECK(CountRight() == 0 && HasLine("impact_sound no table now") && HasLine("count=1000"), "count 1000: %d notes", CountLines("no table now"));
   Setup();  // a data pointer that is not 8-aligned
   SetTable(All(), kStock, false);
   MapData() = reinterpret_cast<uint64_t>(g_rows) + 4;
   Publish();
   Warm();
   Polls(4);
-  CHECK(CountRight() == 0 && HasLine("impactsnd no table now"), "misaligned data pointer used");
+  CHECK(CountRight() == 0 && HasLine("impact_sound no table now"), "misaligned data pointer used");
   Setup();  // a data pointer into unmapped memory: no fault
   SetTable(All(), kStock, false);
   MapData() = 0x1234567000ull;
@@ -1371,11 +1371,11 @@ static void TestTableShapes() {
 static void TestNowriteTick() {
   Fresh();
   Install(false);
-  impactsnd::SetScopedForTest(true);
+  impact_sound::SetScopedForTest(true);
   SetTable(All(), kStock, true);
   Publish();
   Polls(24);
-  CHECK(CountRight() == 0 && CountLines("impactsnd ids") == 1 && HasLine("found_ids=00000001"), "nowrite tick");
+  CHECK(CountRight() == 0 && CountLines("impact_sound ids") == 1 && HasLine("found_ids=00000001"), "nowrite tick");
 }
 
 // the table changes between the first read and the re-read: no write on that poll
@@ -1427,23 +1427,23 @@ static void TestChangedUnderUs() {
       SetTable(All(), kStock, unsorted != 0);
       Publish();
       Warm();
-      impactsnd::SetHookForTest(&Hk);
+      impact_sound::SetHookForTest(&Hk);
       g_hook_stage1 = 0;
       Poll();
       g_hook_mode = mode;
       Poll();  // stable: the hook changes the table before the re-read
       CHECK(g_hook_stage1 == 1, "unsorted %d mode %d: hook ran %d times", unsorted, mode, g_hook_stage1);
       CHECK(CountRight() == 0, "unsorted %d mode %d: written although the table changed under the poll (%zu)", unsorted, mode, CountRight());
-      CHECK(impactsnd::GetStats().skipped == 0 && impactsnd::GetStats().passes == 0,
+      CHECK(impact_sound::GetStats().skipped == 0 && impact_sound::GetStats().passes == 0,
             "unsorted %d mode %d: the poll's own re-read must stop it before a pass starts (skipped %u)", unsorted, mode,
-            impactsnd::GetStats().skipped);
+            impact_sound::GetStats().skipped);
       // restore and let the polls settle: it is written eventually
       MapCount() = 15;
       if (unsorted) MapFlags() |= 1u;
       else MapFlags() &= ~1u;
       MapData() = reinterpret_cast<uint64_t>(g_rows);
       Publish();
-      impactsnd::SetHookForTest(nullptr);
+      impact_sound::SetHookForTest(nullptr);
       Polls(5);
       CHECK(CountRight() == 15, "unsorted %d mode %d: not written after the table settled (%zu)", unsorted, mode, CountRight());
     }
@@ -1455,12 +1455,12 @@ static void TestReadBack() {
   Warm();
   g_hook_stage2 = 0;
   g_hook_armed2 = true;
-  impactsnd::SetHookForTest(&Hk);
+  impact_sound::SetHookForTest(&Hk);
   Polls(2);
-  impactsnd::SetHookForTest(nullptr);
+  impact_sound::SetHookForTest(nullptr);
   g_hook_armed2 = false;
   CHECK(g_hook_stage2 == 15, "stage 2 hook ran %d times", g_hook_stage2);
-  const impactsnd::Stats s = impactsnd::GetStats();
+  const impact_sound::Stats s = impact_sound::GetStats();
   CHECK(s.rowsWritten == 14 && s.rowsLeft == 1, "lost store counted: written %u left %u", s.rowsWritten, s.rowsLeft);
   CHECK(HasLine("rewrote=14") && HasLine("left=1"), "lost store not in the line");
   Polls(4);  // the next sorted pass puts it right (a known id sitting in the wrong row)
@@ -1476,7 +1476,7 @@ static void TestLogCaps() {
     Unpublish();
     Polls(2);
   }
-  CHECK(CountLines("impactsnd no table now") == 12, "%d note lines (cap 12)", CountLines("impactsnd no table now"));
+  CHECK(CountLines("impact_sound no table now") == 12, "%d note lines (cap 12)", CountLines("impact_sound no table now"));
   CHECK(CountLines("log cap reached", 2) == 1 && HasLine("lines=notes"), "note cap not announced once");
 
   Setup();
@@ -1488,9 +1488,9 @@ static void TestLogCaps() {
     Publish();
     Polls(2);
   }
-  CHECK(CountLines("impactsnd ids") == 200, "%d write lines (cap 200)", CountLines("impactsnd ids"));
+  CHECK(CountLines("impact_sound ids") == 200, "%d write lines (cap 200)", CountLines("impact_sound ids"));
   CHECK(CountLines("log cap reached", 2) == 1 && HasLine("lines=ids"), "write cap not announced once");
-  CHECK(impactsnd::GetStats().passes == 210, "passes %u (counting goes on past the cap)", impactsnd::GetStats().passes);
+  CHECK(impact_sound::GetStats().passes == 210, "passes %u (counting goes on past the cap)", impact_sound::GetStats().passes);
 }
 
 static void TestCountZeroTableWaits() {
@@ -1499,10 +1499,10 @@ static void TestCountZeroTableWaits() {
   MapCount() = 0;
   Publish();
   Polls(30);
-  CHECK(!HasLine("impactsnd table"), "count line for an empty table");
+  CHECK(!HasLine("impact_sound table"), "count line for an empty table");
   SetTable(All(), kStock, true);
   Polls(12);
-  CHECK(CountLines("impactsnd table") == 1 && HasLine("rows=15"), "no count line once the table filled");
+  CHECK(CountLines("impact_sound table") == 1 && HasLine("rows=15"), "no count line once the table filled");
 }
 
 static void TestUnsortedDoneOnce() {
@@ -1515,8 +1515,8 @@ static void TestUnsortedDoneOnce() {
   CHECK(CountRight() == 0, "the tick rewrote an unsorted table the loader pass had written (%zu right)", CountRight());
   SortRows();  // the first hit sorts it: the sorted pass repairs it
   Polls(4);
-  CHECK(CountRight() == 15 && impactsnd::GetStats().passes == 2, "sorted pass after the sort: %zu right, %u passes", CountRight(),
-        impactsnd::GetStats().passes);
+  CHECK(CountRight() == 15 && impact_sound::GetStats().passes == 2, "sorted pass after the sort: %zu right, %u passes", CountRight(),
+        impact_sound::GetStats().passes);
   // the tick's own early pass is also once per table
   Setup();
   SetTable(All(), kStock, true);
@@ -1526,7 +1526,7 @@ static void TestUnsortedDoneOnce() {
   CHECK(CountRight() == 15, "tick early pass");
   for (size_t i = 0; i < g_n; ++i) g_rows[i].id = kStock;
   Polls(12);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().passes == 1, "tick early pass repeated (%zu right)", CountRight());
+  CHECK(CountRight() == 0 && impact_sound::GetStats().passes == 1, "tick early pass repeated (%zu right)", CountRight());
 }
 
 static void TestTableGoneOnce() {
@@ -1536,15 +1536,15 @@ static void TestTableGoneOnce() {
   Warm();
   Unpublish();
   Polls(12);
-  CHECK(CountLines("impactsnd no table now") == 1 && HasLine("where=tick"), "%d no-table notes for one disappearance",
-        CountLines("impactsnd no table now"));
+  CHECK(CountLines("impact_sound no table now") == 1 && HasLine("where=tick"), "%d no-table notes for one disappearance",
+        CountLines("impact_sound no table now"));
 }
 
 static void TestWrapperHuge() {
   Setup();
   g_load_mode = kLoadHuge;
   CallLoader();
-  CHECK(CountRight() == 0 && impactsnd::GetStats().passes == 0 && HasLine("impactsnd no table now") && HasLine("count=1000") &&
+  CHECK(CountRight() == 0 && impact_sound::GetStats().passes == 0 && HasLine("impact_sound no table now") && HasLine("count=1000") &&
             HasLine("where=after LoadSoundSettings"),
         "a count over the cap at load");
 }
@@ -1561,18 +1561,18 @@ static void TestStillUnsorted() {  // an unsorted table with keys outside the 15
   CHECK(!HasLine("still unsorted"), "unsorted line early");
   g_now += 600.0;
   Polls(8);
-  CHECK(CountLines("impactsnd table still unsorted") == 1, "still-unsorted line %d times", CountLines("impactsnd table still unsorted"));
+  CHECK(CountLines("impact_sound table still unsorted") == 1, "still-unsorted line %d times", CountLines("impact_sound table still unsorted"));
   Polls(8);
-  CHECK(CountLines("impactsnd table still unsorted") == 1, "still-unsorted line repeated");
+  CHECK(CountLines("impact_sound table still unsorted") == 1, "still-unsorted line repeated");
   // a different table (another data pointer) starts its own 600 s wait
   std::memcpy(g_rows + 32, g_rows, sizeof(Row) * 16);
   MapData() = reinterpret_cast<uint64_t>(g_rows + 32);
   Polls(8);
-  CHECK(CountLines("impactsnd table still unsorted") == 1, "the new table's wait is not its own");
+  CHECK(CountLines("impact_sound table still unsorted") == 1, "the new table's wait is not its own");
   g_now += 600.0;
   Polls(8);
-  CHECK(CountLines("impactsnd table still unsorted") == 2, "no still-unsorted line for the second table (%d)",
-        CountLines("impactsnd table still unsorted"));
+  CHECK(CountLines("impact_sound table still unsorted") == 2, "no still-unsorted line for the second table (%d)",
+        CountLines("impact_sound table still unsorted"));
 }
 
 static void TestCountChangesBetweenPolls() {
@@ -1597,7 +1597,7 @@ static size_t CountRight2() {
 }
 static void SetRows2() {
   size_t n = 0;
-  const impactsnd::Row* k = Known(&n);
+  const impact_sound::Row* k = Known(&n);
   for (size_t i = 0; i < 15; ++i) g_rows2[i] = {k[i].key, kStock, kPad};
 }
 
@@ -1623,15 +1623,15 @@ static void TestShutdownRace() {
     g_b_started = true;
     CallShutdown(0x1234);
   });
-  impactsnd::SetHookForTest(&HkRace);
+  impact_sound::SetHookForTest(&HkRace);
   Poll();  // the pass starts; Shutdown starts on the other thread while it is writing
   b.join();
-  impactsnd::SetHookForTest(nullptr);
+  impact_sound::SetHookForTest(nullptr);
   CHECK(g_in_flight, "the race never started");
   CHECK(g_uaf == 0, "%d row stores after the table was freed", g_uaf.load());
   CHECK(g_freed && g_right_at_free == 15, "Shutdown ran before the pass finished: %zu of 15 right when it freed", g_right_at_free);
-  CHECK(g_shut_calls == 1 && g_shut_self == 0x1234 && impactsnd::GetStats().shutdowns == 1, "Shutdown calls %d", g_shut_calls.load());
-  CHECK(HasLine("impactsnd CR15NetBulletCS::Shutdown returned") && HasLine("table_global_now=0"), "no Shutdown line");
+  CHECK(g_shut_calls == 1 && g_shut_self == 0x1234 && impact_sound::GetStats().shutdowns == 1, "Shutdown calls %d", g_shut_calls.load());
+  CHECK(HasLine("impact_sound CR15NetBulletCS::Shutdown returned") && HasLine("table_global_now=0"), "no Shutdown line");
 }
 
 static void TestShutdownPassThrough() {
@@ -1650,14 +1650,14 @@ static void TestBetweenValidationAndLock() {
       SetRows2();
       Publish();
       Warm();
-      impactsnd::SetHookForTest(&Hk);
+      impact_sound::SetHookForTest(&Hk);
       Poll();
       g_hook4_mode = mode;
       Poll();  // validated, stable, then the hook changes the world before the lock is taken
-      impactsnd::SetHookForTest(nullptr);
+      impact_sound::SetHookForTest(nullptr);
       CHECK(g_uaf == 0, "unsorted %d mode %d: stores into a freed table", unsorted, mode);
-      CHECK(impactsnd::GetStats().skipped == 1 && impactsnd::GetStats().passes == 0 && HasLine("impactsnd row pass skipped"),
-            "unsorted %d mode %d: skipped %u passes %u", unsorted, mode, impactsnd::GetStats().skipped, impactsnd::GetStats().passes);
+      CHECK(impact_sound::GetStats().skipped == 1 && impact_sound::GetStats().passes == 0 && HasLine("impact_sound row pass skipped"),
+            "unsorted %d mode %d: skipped %u passes %u", unsorted, mode, impact_sound::GetStats().skipped, impact_sound::GetStats().passes);
       if (mode == 1) {
         CHECK(PoisonIntact() && g_freed, "unsorted %d mode 1: the freed table was written", unsorted);
         continue;
@@ -1680,11 +1680,11 @@ static void TestBetweenValidationAndLock() {
   // the loader's pass is skipped the same way, and is not marked done either
   Setup();
   g_load_mode = kLoad15;
-  impactsnd::SetHookForTest(&Hk);
+  impact_sound::SetHookForTest(&Hk);
   g_hook4_mode = 3;
   CallLoader();
-  impactsnd::SetHookForTest(nullptr);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().skipped == 1, "loader pass over a changed table: %zu right", CountRight());
+  impact_sound::SetHookForTest(nullptr);
+  CHECK(CountRight() == 0 && impact_sound::GetStats().skipped == 1, "loader pass over a changed table: %zu right", CountRight());
   MapCount() = 15;
   Polls(24);
   CHECK(CountRight() == 15, "the tick did not take over after the loader's pass was skipped (%zu)", CountRight());
@@ -1704,7 +1704,7 @@ static void TestLockBusy() {  // a Shutdown holds the lock: the tick does not wa
   Poll();
   const long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
   CHECK(ms < 150, "the tick waited %ld ms for the lock", ms);
-  CHECK(CountRight() == 0 && impactsnd::GetStats().skipped == 1 && HasLine("table lock busy"), "written or not skipped while the lock was held");
+  CHECK(CountRight() == 0 && impact_sound::GetStats().skipped == 1 && HasLine("table lock busy"), "written or not skipped while the lock was held");
   g_hold_release = true;
   b.join();
   g_shut_mode = kShutFree;
@@ -1719,7 +1719,7 @@ static void TestShutdownNested() {
   for (int i = 0; i < 400 && !g_nested_done; ++i) usleep(5000);
   if (!g_nested_done) {  // a self-deadlock: report and leave (the thread cannot be joined)
     std::printf("FAIL %s:%d: nested Shutdown deadlocked\n", __FILE__, __LINE__);
-    std::printf("impactsnd_test: 1 failure(s)\n");
+    std::printf("impact_sound_test: 1 failure(s)\n");
     std::_Exit(1);
   }
   b.join();
@@ -1796,7 +1796,7 @@ static void TestThreadLines() {
     });
   go = true;
   for (auto& t : ts) t.join();
-  CHECK(CountLines("impactsnd thread") == 24, "%d thread lines (cap 24)", CountLines("impactsnd thread"));
+  CHECK(CountLines("impact_sound thread") == 24, "%d thread lines (cap 24)", CountLines("impact_sound thread"));
   CHECK(CountLines("lines=threads", 2) == 1, "thread cap not announced once: %d", CountLines("lines=threads", 2));
 }
 
@@ -1805,7 +1805,7 @@ int main() {
   // a hang (a lock that is never released, a joined thread that never returns) is a failure, not a stuck test run
   std::thread([] {
     for (int i = 0; i < 600; ++i) usleep(100000);
-    std::printf("FAIL: impactsnd_test watchdog: 60 s without finishing (hang)\n");
+    std::printf("FAIL: impact_sound_test watchdog: 60 s without finishing (hang)\n");
     std::_Exit(2);
   }).detach();
   sentinel::SetLogSink(&Capture);
@@ -1867,7 +1867,7 @@ int main() {
   TestShutdownDepthIsPerThread();
   TestThreadLines();
 
-  if (g_fail == 0) std::printf("impactsnd_test: all checks passed\n");
-  else std::printf("impactsnd_test: %d failure(s)\n", g_fail);
+  if (g_fail == 0) std::printf("impact_sound_test: all checks passed\n");
+  else std::printf("impact_sound_test: %d failure(s)\n", g_fail);
   return g_fail == 0 ? 0 : 1;
 }

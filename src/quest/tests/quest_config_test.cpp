@@ -1447,8 +1447,8 @@ void CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides() {
                       {"aibots", &nevr_quest::CombatConfig::aibots, true},
                       {"weapon_arm", &nevr_quest::CombatConfig::weaponArm, true},
                       // The impact sounds and the level decals (#2183). decals is on by default (upstream's fxdecal.on) and inert without decals.bin; its two flips are off.
-                      {"impactsnd", &nevr_quest::CombatConfig::impactsnd, true},
-                      {"impactsnd_write", &nevr_quest::CombatConfig::impactsndWrite, true},
+                      {"impact_sound", &nevr_quest::CombatConfig::impact_sound, true},
+                      {"impact_sound_write", &nevr_quest::CombatConfig::impactSoundWrite, true},
                       {"decals", &nevr_quest::CombatConfig::decals, true},
                       {"decals_flip_u", &nevr_quest::CombatConfig::decalsFlipU, false},
                       {"decals_flip_v", &nevr_quest::CombatConfig::decalsFlipV, false},

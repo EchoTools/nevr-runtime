@@ -46,7 +46,7 @@
 #include "quest/combat/sensorwd_targets.h"
 #include "quest/combat/heaps_targets.h"
 #include "quest/combat/hudmeter_targets.h"
-#include "quest/combat/impactsnd_targets.h"
+#include "quest/combat/impact_sound_targets.h"
 #include "quest/combat/instmodel_targets.h"
 #include "quest/combat/levelname_targets.h"
 #include "quest/combat/memsys_targets.h"
@@ -888,12 +888,12 @@ void CheckRealSensorwd(const LoadedElf& elf) {
   }
 }
 
-// The impact sounds' and the level decals' pins (src/quest/combat/impactsnd_targets.h, decals_targets.h) against the real libr15: LoadSoundSettings' JUMP_SLOT,
+// The impact sounds' and the level decals' pins (src/quest/combat/impact_sound_targets.h, decals_targets.h) against the real libr15: LoadSoundSettings' JUMP_SLOT,
 // UpdateMovement's GLOB_DAT and kSoundSettings' GLOB_DAT resolve at their pins; the functions are defined at the pinned
 // addresses; the four hit-code words and the seven stub words of the rebuilt loader are the ones in the file; the two modules name the same Shutdown word,
 // whose ABS64 relocation kRealAbs64Words resolves.
-void CheckRealImpactsndAndDecals(const LoadedElf& elf) {
-  namespace is = nevr_quest::combat::impactsnd;
+void CheckRealImpactSoundAndDecals(const LoadedElf& elf) {
+  namespace is = nevr_quest::combat::impact_sound;
   namespace dc = nevr_quest::combat::decals;
   const unsigned char* const mem = static_cast<const unsigned char*>(elf.mem);
   CheckTarget(elf, GotTarget{pinned::kLibR15, is::kLoadSymbol, RelocKind::kJumpSlot, pinned::kLibR15StockBuildId, is::kLoadSlotVa}, "libr15 LoadSoundSettings JUMP_SLOT");
@@ -1322,7 +1322,7 @@ int main(int argc, char** argv) {
   CheckRealDrones(r15);
   CheckRealMusic(r15);
   CheckRealSensorwd(r15);
-  CheckRealImpactsndAndDecals(r15);
+  CheckRealImpactSoundAndDecals(r15);
   CheckRealBvhAndWallfire(r15);
   CheckTarget(r15, pinned::LibR15FillResourceFileRequest(), "libr15 CResourceManager::FillResourceFileRequest JUMP_SLOT");
   CheckTarget(r15, pinned::LibR15BindNodeGlobDat(), "libr15 BindNode GLOB_DAT");

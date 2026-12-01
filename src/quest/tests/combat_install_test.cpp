@@ -39,7 +39,7 @@
 #include "quest/combat/headset_gates.h"
 #include "quest/combat/weapon_arm.h"
 #include "quest/combat/heaps.h"
-#include "quest/combat/impactsnd.h"
+#include "quest/combat/impact_sound.h"
 #include "quest/combat/instmodel.h"
 #include "quest/combat/levelname.h"
 #include "quest/combat/memsys.h"
@@ -125,7 +125,7 @@ combat::ModuleResult Ok() noexcept { return {true, "installed"}; }
 combat::ModuleResult Refused() noexcept { return {false, "build_id_mismatch"}; }
 combat::ModuleResult EarlyA() noexcept { g_calls.emplace_back("a_early"); return Ok(); }
 combat::ModuleResult NormalA() noexcept { g_calls.emplace_back("a_normal"); return Ok(); }
-combat::ModuleResult NormalImpact() noexcept { g_calls.emplace_back("impactsnd"); return Ok(); }
+combat::ModuleResult NormalImpact() noexcept { g_calls.emplace_back("impact_sound"); return Ok(); }
 combat::ModuleResult NormalDecals() noexcept { g_calls.emplace_back("decals"); return Ok(); }
 combat::ModuleResult NormalFails() noexcept { g_calls.emplace_back("fails"); return Refused(); }
 combat::ModuleResult NormalOff() noexcept { g_calls.emplace_back("off"); return {false, "off_config", true}; }
@@ -152,8 +152,8 @@ void Done() { sentinel::SetLogSink(nullptr); }
 const combat::Module kTable[] = {
     {"alpha", &EarlyA, &NormalA},
     {"early_only", &EarlyA, nullptr},
-    {"impactsnd", nullptr, &NormalImpact},
-    {"decals", nullptr, &NormalDecals},  // after impactsnd: its shutdown wrapper chains on impactsnd's
+    {"impact_sound", nullptr, &NormalImpact},
+    {"decals", nullptr, &NormalDecals},  // after impact_sound: its shutdown wrapper chains on impact_sound's
 };
 
 void NamesAreStableTokens() {
@@ -161,7 +161,7 @@ void NamesAreStableTokens() {
   QCHECK(std::strcmp(combat::PhaseName(combat::Phase::kNormal), "normal") == 0);
 }
 
-// The normal phase runs the modules that have a normal step, in table order (decals after impactsnd), and the early phase only the ones
+// The normal phase runs the modules that have a normal step, in table order (decals after impact_sound), and the early phase only the ones
 // with an early step; a module with no step in a phase is not listed.
 void EachPhaseRunsItsModulesInTableOrder() {
   Process(bv::Variant::kCombat);
@@ -171,7 +171,7 @@ void EachPhaseRunsItsModulesInTableOrder() {
   g_calls.clear();
   const combat::Outcome normal = combat::RunPhase(combat::Phase::kNormal, kTable, 4);
   QCHECK(normal.ran && normal.modules == 3 && normal.installed == 3 && normal.failed == 0);
-  QCHECK((g_calls == std::vector<std::string>{"a_normal", "impactsnd", "decals"}));
+  QCHECK((g_calls == std::vector<std::string>{"a_normal", "impact_sound", "decals"}));
   Done();
 }
 
@@ -193,7 +193,7 @@ void EachPhaseWritesOneAggregateLine() {
     QCHECK(Has(l.text, "\"modules\":3"));
     QCHECK(Has(l.text, "\"installed\":3"));
     QCHECK(Has(l.text, "\"failed\":0"));
-    QCHECK(ResultsOf(l) == "\"results\":\"alpha=installed impactsnd=installed decals=installed\"");
+    QCHECK(ResultsOf(l) == "\"results\":\"alpha=installed impact_sound=installed decals=installed\"");
     QCHECK(Has(l.text, "\"msg\":\"3 of 3 combat modules installed in this phase\""));
   }
   Done();
@@ -350,7 +350,7 @@ void ALongTableWritesEveryModuleRecordAndAWholePhaseLine() {
   Done();
 }
 
-// The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impactsnd and its write-switch row
+// The shipped table's rows: heaps then memsys in the early phase; the tick, the rule, the four table steps with impact_sound and its write-switch row
 // after the first and decals with its two flip-switch rows after the last, the explosion and hold switch rows of dronekill (#1737) and no row for the Cat-derived modules, gunconnect, aibots and weapon_arm (#2185), the gates, bvh with
 // its two switch rows, wallfire, send_guard, particle_renderer, particle_event, sensorwd and music in the normal phase. Rows are found by name, so a module that moves in
 // adds its row without
@@ -469,15 +469,15 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
              std::strcmp(m.switchKey, wr.key) == 0);
     }
   }
-  // impactsnd's write key is a row with no step, right after its module, and decals follows the table steps and the gates (#2183); neither
-  // impactsnd nor decals has an end step.
-  const std::size_t impact = at("impactsnd"), impactWrite = at("impactsnd_write"), decals = at("decals"), flipU = at("decals_flip_u"),
+  // impact_sound's write key is a row with no step, right after its module, and decals follows the table steps and the gates (#2183); neither
+  // impact_sound nor decals has an end step.
+  const std::size_t impact = at("impact_sound"), impactWrite = at("impact_sound_write"), decals = at("decals"), flipU = at("decals_flip_u"),
                     flipV = at("decals_flip_v");
   QCHECK(impact + 1 == impactWrite && decals + 1 == flipU && flipU + 1 == flipV && flipV < gates && gates < count);
   if (flipV < count) {
     const combat::Module& is = table[impact];
     QCHECK(is.early == nullptr && is.normal != nullptr && is.end == nullptr);
-    QCHECK(is.switchKey != nullptr && std::strcmp(is.switchKey, "combat.impactsnd") == 0 && is.switchMember == &nevr_quest::CombatConfig::impactsnd);
+    QCHECK(is.switchKey != nullptr && std::strcmp(is.switchKey, "combat.impact_sound") == 0 && is.switchMember == &nevr_quest::CombatConfig::impact_sound);
     const combat::Module& dc = table[decals];
     QCHECK(dc.early == nullptr && dc.normal != nullptr && dc.end == nullptr);
     QCHECK(dc.switchKey != nullptr && std::strcmp(dc.switchKey, "combat.decals") == 0 && dc.switchMember == &nevr_quest::CombatConfig::decals);
@@ -485,7 +485,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
       std::size_t row;
       const char* key;
       nevr_quest::CombatSwitch nevr_quest::CombatConfig::* member;
-    } switchRows[] = {{impactWrite, "combat.impactsnd_write", &nevr_quest::CombatConfig::impactsndWrite},
+    } switchRows[] = {{impactWrite, "combat.impact_sound_write", &nevr_quest::CombatConfig::impactSoundWrite},
                       {flipU, "combat.decals_flip_u", &nevr_quest::CombatConfig::decalsFlipU},
                       {flipV, "combat.decals_flip_v", &nevr_quest::CombatConfig::decalsFlipV}};
     for (const auto& sr : switchRows) {
@@ -497,7 +497,7 @@ void TheShippedTableRowsAreWiredToTheirSteps() {
 }
 
 // The real steps, with the table as it ships: heaps and memsys have an early step, in that order, and 33 modules have a normal one (the script redirect, the tick,
-// the combat level answer, the refresh-rate rule, the four table steps, impactsnd, decals, gunconnect, aibots, weapon_arm, the gates,
+// the combat level answer, the refresh-rate rule, the four table steps, impact_sound, decals, gunconnect, aibots, weapon_arm, the gates,
 // bvh, wallfire, send_guard, particle_renderer, particle_event, hudmeter, shieldgamma, sensorwd and music). No libr15 is loaded in this process, so the modules that
 // hook refuse with their fixed token and each line names them; the rule and the two decisions install.
 void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTableStepsNormal() {
@@ -531,7 +531,7 @@ void TheShippedTableHoldsHeapsThenMemsysEarlyAndTheTickTheRefreshRateAndTheTable
     QCHECK(ResultsOf(lines[0]) == "\"results\":\"heaps=module_not_loaded memsys=module_not_loaded texel_buffer_guard=requested season=module_not_loaded\"");
     QCHECK(lines[1].level == sentinel::LogLevel::kWarn);  // the refused tick makes the line a Warning
     QCHECK(ResultsOf(lines[1]) ==
-           std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impactsnd=module_not_loaded tablestep=module_not_loaded "
+           std::string("\"results\":\"script_redirect=missing_library tick=module_not_loaded scope=tick_not_installed frozen_frame_exit=scope_not_live refresh_rate=installed texture_quest2_step_down=off meshstep=module_not_loaded impact_sound=module_not_loaded tablestep=module_not_loaded "
                "instmodel=module_not_loaded shaderstep=module_not_loaded decals=no_table "
                "bullet_velocity_guard=module_not_loaded sound_symbol_guard=off gunconnect=scope_not_live aibots=scope_not_live weapon_arm=scope_not_live gates=module_not_loaded bvh=scope_not_live "
                "wallfire=bvh_not_installed send_guard=module_not_loaded fxtrail=scope_not_live voipdrop=module_not_loaded custctx=module_not_loaded "
@@ -635,7 +635,7 @@ void TheRealStepsConsultTheGate() {
       }
     }
     // the impact sounds and the level decals (#2183): neither installs, refuses or reads its table, so the arena APK keeps the game's own table and draws no decal
-    QCHECK(Lines("combat_impactsnd_install").empty() && Lines("combat_impactsnd_refused").empty() && Lines("combat_decals_install").empty());
+    QCHECK(Lines("combat_impact_sound_install").empty() && Lines("combat_impact_sound_refused").empty() && Lines("combat_decals_install").empty());
     combat::NoteProcessEnd();
     QCHECK(Lines("combat_send_guard_stats").empty());
     QCHECK(Lines("combat_dronekill_stats").empty());  // the arena build: no module installed, no stats record
@@ -733,11 +733,11 @@ void TheConfigLineNamesEachKeyItsValueAndItsSource() {
   tables.send_guard = {false, nevr_quest::Source::kFile};  // send_guard's record (#2179) is generated from its table row like the four
   combat::LogConfig(tables);
   const std::vector<Line> records = Lines("combat_config_switch");
-  // per call, in the table's order: the table steps with impactsnd and its write key after meshstep and decals with its two flip keys after
+  // per call, in the table's order: the table steps with impact_sound and its write key after meshstep and decals with its two flip keys after
   // shaderstep (#2183), gunconnect, aibots and weapon_arm (#2185), bvh's three switches, wallfire's and send_guard's (#2182, #2179), the
   // levelname's (#2181), the watchdog's and the combat music's (#2184);
   // the texel-buffer guard's (#1650) first, its row being early, then the season package's (C1), the next early row
-  const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impactsnd",     "impactsnd_write",
+  const char* const order[] = {"texel_buffer_guard", "season", "frozen_frame_exit", "texture_quest2_step_down", "texture_quest2_lobby", "impact_sound",     "impact_sound_write",
                                "decals",        "decals_flip_u", "decals_flip_v",   "dronekill_explosion", "dronekill_hold", "bullet_velocity_guard", "sound_symbol_guard", "gunconnect",    "aibots",          "weapon_arm", "bvh",           "bvh_gate",        "bvh_touch", "wallfire",  "send_guard",
                                "fxtrail",       "voipdrop",      "custctx",         "droneguard_stage1", "peerclamp",
                                "hudmeter",      "shieldgamma_gamma", "shieldgamma_tube_mirror", "levelname", "sensorwd", "music"};
@@ -1265,42 +1265,42 @@ void TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem() {
   }
 }
 
-// The impact sounds and the level decals (#2183) read their keys from the resolved section: impactsnd on by default and decals on by default (inert without a
+// The impact sounds and the level decals (#2183) read their keys from the resolved section: impact_sound on by default and decals on by default (inert without a
 // decals.bin, which a host has none of), each off by the file's word alone, and a `combat_config_switch` record for each key of the two rows.
-void TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection() {
-  namespace impactsnd = nevr_quest::combat::impactsnd;
-  impactsnd::ResetForTest();
+void TheImpactSoundAndDecalsRowsReadTheirKeysFromTheResolvedSection() {
+  namespace impact_sound = nevr_quest::combat::impact_sound;
+  impact_sound::ResetForTest();
   Process(bv::Variant::kCombat);
   combat::SetConfig(nevr_quest::CombatConfig{});
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impactsnd=module_not_loaded") && Has(ResultsOf(Lines("combat_install")[0]), "decals=no_table"));  // no libr15 on the host, and no decals.bin
-  QCHECK(Lines("combat_impactsnd_refused").size() == 1U);
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impact_sound=module_not_loaded") && Has(ResultsOf(Lines("combat_install")[0]), "decals=no_table"));  // no libr15 on the host, and no decals.bin
+  QCHECK(Lines("combat_impact_sound_refused").size() == 1U);
   QCHECK(Lines("combat_decals_install").size() == 1U && Has(Lines("combat_decals_install")[0].text, "\"reason\":\"no_table\""));
   Done();
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig impactOff;
-  impactOff.impactsnd = {false, nevr_quest::Source::kFile};
+  impactOff.impact_sound = {false, nevr_quest::Source::kFile};
   combat::SetConfig(impactOff);
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impactsnd=off_config") && Has(ResultsOf(Lines("combat_install")[0]), "decals=no_table"));
-  // a module off by its key is off, not failed: the phase line counts it apart (impactsnd by its key, decals for want of a decals.bin), and the
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impact_sound=off_config") && Has(ResultsOf(Lines("combat_install")[0]), "decals=no_table"));
+  // a module off by its key is off, not failed: the phase line counts it apart (impact_sound by its key, decals for want of a decals.bin), and the
   // nineteen others are failed: no libr15 on the host, or already_ran for the rows this test does not reset
   QCHECK(Has(Lines("combat_install")[0].text, "\"modules\":33") && Has(Lines("combat_install")[0].text, "\"off\":4") &&
          Has(Lines("combat_install")[0].text, "\"failed\":26"));
-  QCHECK(Lines("combat_impactsnd_refused").empty() && Has(Lines("combat_impactsnd_install")[0].text, "\"reason\":\"off_config\""));
+  QCHECK(Lines("combat_impact_sound_refused").empty() && Has(Lines("combat_impact_sound_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig decalsOff;
   decalsOff.decals = {false, nevr_quest::Source::kFile};
   combat::SetConfig(decalsOff);
   combat::InstallNormal();
-  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impactsnd=module_not_loaded") && Has(ResultsOf(Lines("combat_install")[0]), "decals=off_config"));
+  QCHECK(Has(ResultsOf(Lines("combat_install")[0]), "impact_sound=module_not_loaded") && Has(ResultsOf(Lines("combat_install")[0]), "decals=off_config"));
   QCHECK(Has(Lines("combat_decals_install")[0].text, "\"reason\":\"off_config\""));
   Done();
   // The config switch records: one for each key a row names, with the value and where it came from.
   Process(bv::Variant::kCombat);
   nevr_quest::CombatConfig cfg;
-  cfg.impactsndWrite = {false, nevr_quest::Source::kFile};
+  cfg.impactSoundWrite = {false, nevr_quest::Source::kFile};
   cfg.decalsFlipU = {true, nevr_quest::Source::kFile};
   combat::LogConfig(cfg);
   const std::vector<Line> sw = Lines("combat_config_switch");
@@ -1310,17 +1310,17 @@ void TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection() {
     }
     return std::string();
   };
-  QCHECK(Has(find("combat.impactsnd"), "\"module\":\"impactsnd\"") && Has(find("combat.impactsnd"), "\"on\":1") && Has(find("combat.impactsnd"), "\"source\":\"default\""));
-  QCHECK(Has(find("combat.impactsnd_write"), "\"on\":0") && Has(find("combat.impactsnd_write"), "\"source\":\"config\""));
+  QCHECK(Has(find("combat.impact_sound"), "\"module\":\"impact_sound\"") && Has(find("combat.impact_sound"), "\"on\":1") && Has(find("combat.impact_sound"), "\"source\":\"default\""));
+  QCHECK(Has(find("combat.impact_sound_write"), "\"on\":0") && Has(find("combat.impact_sound_write"), "\"source\":\"config\""));
   QCHECK(Has(find("combat.decals"), "\"module\":\"decals\"") && Has(find("combat.decals"), "\"on\":1") && Has(find("combat.decals"), "\"source\":\"default\""));
   QCHECK(Has(find("combat.decals_flip_u"), "\"on\":1") && Has(find("combat.decals_flip_u"), "\"source\":\"config\""));
-  // The table's order: impactsnd before decals (decals' Shutdown handler chains above impactsnd's), both after the tick.
+  // The table's order: impact_sound before decals (decals' Shutdown handler chains above impact_sound's), both after the tick.
   std::size_t n = 0;
   const combat::Module* table = combat::ShippedModules(&n);
   std::size_t tick = n, impact = n, decals = n;
   for (std::size_t i = 0; i < n; ++i) {
     if (std::strcmp(table[i].name, "tick") == 0) tick = i;
-    if (std::strcmp(table[i].name, "impactsnd") == 0) impact = i;
+    if (std::strcmp(table[i].name, "impact_sound") == 0) impact = i;
     if (std::strcmp(table[i].name, "decals") == 0) decals = i;
   }
   QCHECK(tick < impact && impact < decals && decals < n);
@@ -1732,19 +1732,19 @@ void TheHeapsRowHandsTheModuleItsMemsysKey() {
   combat::SetConfig(nevr_quest::CombatConfig{});
 }
 
-// impactsnd refuses on the host (no libr15) before it hooks anything, and its refusal names the combat.impactsnd_write value the row handed it
+// impact_sound refuses on the host (no libr15) before it hooks anything, and its refusal names the combat.impact_sound_write value the row handed it
 // (#2382): on, then off, each set by the file.
-void TheImpactsndRowHandsTheModuleItsWriteKey() {
+void TheImpactSoundRowHandsTheModuleItsWriteKey() {
   for (const bool write : {true, false}) {
-    nevr_quest::combat::impactsnd::ResetForTest();
+    nevr_quest::combat::impact_sound::ResetForTest();
     Process(bv::Variant::kCombat);
     nevr_quest::CombatConfig cfg;
-    cfg.impactsndWrite = {write, nevr_quest::Source::kFile};
+    cfg.impactSoundWrite = {write, nevr_quest::Source::kFile};
     combat::SetConfig(cfg);
     combat::InstallNormal();
-    const std::vector<Line> refused = Lines("combat_impactsnd_refused");
+    const std::vector<Line> refused = Lines("combat_impact_sound_refused");
     QCHECK(refused.size() == 1U && Has(refused[0].text, "\"reason\":\"module_not_loaded\"") &&
-           Has(refused[0].text, std::string("\"impactsnd_write\":") + (write ? "1" : "0")));
+           Has(refused[0].text, std::string("\"impact_sound_write\":") + (write ? "1" : "0")));
     QCHECK(NoLineIsCut());
     Done();
   }
@@ -1893,7 +1893,7 @@ int main() {
   TheTexelBufferGuardRowReadsItsKey();
   TheSeasonRowReadsItsKey();
   TheMusicAndSensorwdSwitchesAreOnByDefaultAndTheRowsReadThem();
-  TheImpactsndAndDecalsRowsReadTheirKeysFromTheResolvedSection();
+  TheImpactSoundAndDecalsRowsReadTheirKeysFromTheResolvedSection();
   TheBvhRowsReadTheirKeysFromTheResolvedSection();
   TheGuardRowsAreNormalPhaseRowsInThePluginsOrderEachWithAnEndStep();
   EachGuardRowReadsItsOwnSwitch();
@@ -1905,7 +1905,7 @@ int main() {
   TheHandWrittenConfigFieldsReadTheirOwnMembers();
   TheRowsHandTheirModulesTheKeysTheFileGave();
   TheHeapsRowHandsTheModuleItsMemsysKey();
-  TheImpactsndRowHandsTheModuleItsWriteKey();
+  TheImpactSoundRowHandsTheModuleItsWriteKey();
   TheDecalsRowHandsTheModuleItsFlipKeys();
   TheBvhRowHandsTheModuleItsGateAndTouchKeys();
   TheBoosterRowHandsTheModuleWhetherLevelnameInstalled();

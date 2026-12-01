@@ -20,7 +20,7 @@
 #include "quest/combat/headset_gates.h"
 #include "quest/combat/heaps.h"
 #include "quest/combat/hudmeter.h"
-#include "quest/combat/impactsnd.h"
+#include "quest/combat/impact_sound.h"
 #include "quest/combat/instmodel.h"
 #include "quest/combat/levelname.h"
 #include "quest/combat/memsys.h"
@@ -109,7 +109,7 @@ ModuleResult AibotsNormal() noexcept {
 }
 ModuleResult WeaponArmNormal() noexcept { return weapon_arm::Install(g_config.weaponArm.on); }
 
-ModuleResult ImpactsndNormal() noexcept { return impactsnd::Install(g_config.impactsnd.on, g_config.impactsndWrite.on); }
+ModuleResult ImpactSoundNormal() noexcept { return impact_sound::Install(g_config.impact_sound.on, g_config.impactSoundWrite.on); }
 ModuleResult DecalsNormal() noexcept {
   decals::Switches switches;
   switches.on = g_config.decals.on;
@@ -188,15 +188,15 @@ constexpr std::array kModules{
     // loaded (table_step.h), so they read the game the tick verified: they come after the tick's row. None has a key: the growth policy is the
     // behaviour, not a preference (owner, 2026-12-01), so these rows are not reported as `combat_config_switch` records.
     Module{"meshstep", nullptr, &MeshstepNormal},
-    // impactsnd (#2183) sits where the plugin installed it, after meshstep and before the other table steps; it acts only in combat levels (impactsnd.h).
-    // impactsnd_write, decals_flip_u and decals_flip_v are switches of their module's with no step of their own (as bvh_gate and bvh_touch below): each
+    // impact_sound (#2183) sits where the plugin installed it, after meshstep and before the other table steps; it acts only in combat levels (impact_sound.h).
+    // impact_sound_write, decals_flip_u and decals_flip_v are switches of their module's with no step of their own (as bvh_gate and bvh_touch below): each
     // row exists so the switch is one generated `combat_config_switch` record.
-    Module{"impactsnd", nullptr, &ImpactsndNormal, "combat.impactsnd", &nevr_quest::CombatConfig::impactsnd},
-    Module{"impactsnd_write", nullptr, nullptr, "combat.impactsnd_write", &nevr_quest::CombatConfig::impactsndWrite},
+    Module{"impact_sound", nullptr, &ImpactSoundNormal, "combat.impact_sound", &nevr_quest::CombatConfig::impact_sound},
+    Module{"impact_sound_write", nullptr, nullptr, "combat.impact_sound_write", &nevr_quest::CombatConfig::impactSoundWrite},
     Module{"tablestep", nullptr, &TablestepNormal},
     Module{"instmodel", nullptr, &InstmodelNormal},
     Module{"shaderstep", nullptr, &ShaderstepNormal},
-    // decals (#2183): last of the plugin's table steps; its Shutdown handler chains above impactsnd's, so impactsnd's row comes first. It acts only in combat
+    // decals (#2183): last of the plugin's table steps; its Shutdown handler chains above impact_sound's, so impact_sound's row comes first. It acts only in combat
     // levels (decals.h).
     Module{"decals", nullptr, &DecalsNormal, "combat.decals", &nevr_quest::CombatConfig::decals},
     Module{"decals_flip_u", nullptr, nullptr, "combat.decals_flip_u", &nevr_quest::CombatConfig::decalsFlipU},
@@ -204,7 +204,7 @@ constexpr std::array kModules{
     // The Cat-derived modules (ec, ecfx, powerboost, dronekill, dronemuzzle, droneguard) have no row: they are not installed by this build.
     // dronekill_explosion, dronekill_hold and droneguard_stage1 below are still switch-only rows, so their keys are reported as generated
     // records; with no module behind them they have no effect either.
-    // dronekill_explosion (#1737): a switch of dronekill's with no step of its own (as impactsnd_write).
+    // dronekill_explosion (#1737): a switch of dronekill's with no step of its own (as impact_sound_write).
     Module{"dronekill_explosion", nullptr, nullptr, "combat.dronekill_explosion", &nevr_quest::CombatConfig::dronekillExplosion},
     // dronekill_hold (#1737): the same, the explosion's hold (default off).
     Module{"dronekill_hold", nullptr, nullptr, "combat.dronekill_hold", &nevr_quest::CombatConfig::dronekillHold},

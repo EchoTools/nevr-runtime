@@ -17,7 +17,7 @@
 {"file":"docs/quest/combat/headset_gates.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/heaps.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/hudmeter.md","none":"documentation: only the scanners read it"}
-{"file":"docs/quest/combat/impactsnd.md","none":"documentation: only the scanners read it"}
+{"file":"docs/quest/combat/impact_sound.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/instmodel.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/item_use.md","none":"documentation: only the scanners read it"}
 {"file":"docs/quest/combat/levelname.md","tests":["go:cmd/standards-audit","go:internal/questwiring"]}

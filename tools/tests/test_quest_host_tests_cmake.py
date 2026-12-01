@@ -85,7 +85,7 @@ PROGRAMS = {
         "heap_step_test",
         "heaps_test",
         "hudmeter_test",
-        "impactsnd_test",
+        "impact_sound_test",
         "instmodel_test",
         "levelname_test",
         "match_tag_default_test",

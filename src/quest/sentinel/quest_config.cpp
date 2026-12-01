@@ -68,8 +68,8 @@ constexpr const char* kCombatGunconnectKey = "combat.gunconnect";            // 
 constexpr const char* kCombatAibotsKey = "combat.aibots";                    // Quest only (default true, #2185)
 constexpr const char* kCombatAibotsScenarioKey = "combat.aibots_scenario";  // Quest only (default: RandomAttack, #2185)
 constexpr const char* kCombatWeaponArmKey = "combat.weapon_arm";            // Quest only (default true, #2185)
-constexpr const char* kCombatImpactsndKey = "combat.impactsnd";            // Quest only (default true, #2183)
-constexpr const char* kCombatImpactsndWriteKey = "combat.impactsnd_write";  // Quest only (default true, #2183)
+constexpr const char* kCombatImpactSoundKey = "combat.impact_sound";            // Quest only (default true, #2183)
+constexpr const char* kCombatImpactSoundWriteKey = "combat.impact_sound_write";  // Quest only (default true, #2183)
 constexpr const char* kCombatDecalsKey = "combat.decals";                  // Quest only (default true, #2183: upstream fxdecal.on; inert without decals.bin)
 constexpr const char* kCombatDecalsFlipUKey = "combat.decals_flip_u";      // Quest only (default false, #2183)
 constexpr const char* kCombatDecalsFlipVKey = "combat.decals_flip_v";      // Quest only (default false, #2183)
@@ -554,8 +554,8 @@ void ApplyLoaded(LoadResult& r, const nevr::NevrConfig& cfg, const std::string& 
   r.config.combat.aibots = ReadCombatSwitch(cfg, kCombatAibotsKey, r);
   r.config.combat.aibotsScenario = ReadCombatText(cfg, kCombatAibotsScenarioKey, r);
   r.config.combat.weaponArm = ReadCombatSwitch(cfg, kCombatWeaponArmKey, r);
-  r.config.combat.impactsnd = ReadCombatSwitch(cfg, kCombatImpactsndKey, r);
-  r.config.combat.impactsndWrite = ReadCombatSwitch(cfg, kCombatImpactsndWriteKey, r);
+  r.config.combat.impact_sound = ReadCombatSwitch(cfg, kCombatImpactSoundKey, r);
+  r.config.combat.impactSoundWrite = ReadCombatSwitch(cfg, kCombatImpactSoundWriteKey, r);
   r.config.combat.decals = ReadCombatSwitch(cfg, kCombatDecalsKey, r);
   r.config.combat.decalsFlipU = ReadCombatSwitch(cfg, kCombatDecalsFlipUKey, r, /*fallback=*/false);
   r.config.combat.decalsFlipV = ReadCombatSwitch(cfg, kCombatDecalsFlipVKey, r, /*fallback=*/false);

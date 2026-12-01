@@ -49,7 +49,7 @@ inline constexpr HookBudgetRow kHookBudget[] = {
     {"combat/headset_gates.cpp", 2, 0},
     {"combat/heaps.cpp", 4, 0},
     {"combat/hudmeter.cpp", 1, 0},
-    {"combat/impactsnd.cpp", 2, 0},
+    {"combat/impact_sound.cpp", 2, 0},
     {"combat/instmodel.cpp", 1, 0},
     {"combat/levelname.cpp", 4, 0},
     {"combat/match_tags.cpp", 2, 0},
