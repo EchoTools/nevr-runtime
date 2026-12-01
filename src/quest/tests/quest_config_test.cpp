@@ -1460,12 +1460,8 @@ void CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides() {
                       // Combat music and the scanner-sphere watchdog (#2184): on, as the combat plugin's music and stuck_scanner options were in v6.16.5 (music is also on by default upstream, afk_music.cpp:1).
                       {"music", &nevr_quest::CombatConfig::music, true},
                       {"stuck_scanner", &nevr_quest::CombatConfig::stuck_scanner, true},
-                      // The EC client and its NEUTRON effects (#2187): on unless the file says false.
-                      {"ec", &nevr_quest::CombatConfig::ec, true},
-                      {"ecfx", &nevr_quest::CombatConfig::ecfx, true},
-                      // The drone modules (#2187): on unless the file says false.
-                      {"dronekill", &nevr_quest::CombatConfig::dronekill, true},
-                      {"dronemuzzle", &nevr_quest::CombatConfig::dronemuzzle, true},
+                      // The EC client, its NEUTRON effects and the two drone modules (#2187) are not installed in this build, and the
+                      // owner's 2026-12-01 amendment removed their keys: no row here.
                       // The drone explosion (#1737): on unless the file says false (the reference build ships dronefx.on).
                       {"dronekill_explosion", &nevr_quest::CombatConfig::dronekillExplosion, true},
                       // Its hold (#1737): off unless the file says true (CEnableComponentNode::Enter's one effect is not established).
@@ -1522,23 +1518,6 @@ void CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides() {
   }
 }
 
-// combat.ec_words (#2187): a text. Absent, or a value that is not a string: no text and not from the file (the module's
-// `types=VPTO equip hide` stands); a string is taken as it is, an empty one included.
-void CombatEcWordsIsATextThatTheFileGivesWhole() {
-  {
-    const LoadResult r = Load(Full(), "combat:\n  ec: true\n");
-    CHECK(r.config.combat.ecWords.source != Source::kFile && r.config.combat.ecWords.text[0] == '\0');
-  }
-  for (const char* words : {"types=VPTO equip hide", "types=T noequip", ""}) {
-    const LoadResult r = Load(Full(), std::string("combat:\n  ec_words: \"") + words + "\"\n");
-    CHECK(!r.fileRejected && !HasLevel(r, LogLevel::kWarn) && r.config.combat.ecWords.source == Source::kFile);
-    CHECK(std::string(r.config.combat.ecWords.text) == words);
-  }
-  for (const char* value : {"[a]", "{a: 1}"}) {
-    const LoadResult r = Load(Full(), std::string("combat:\n  ec_words: ") + value + "\n");
-    CHECK(!r.fileRejected && r.config.combat.ecWords.source != Source::kFile && r.config.combat.ecWords.text[0] == '\0');
-  }
-}
 
 // combat.gate_link_libs (#2180): a text. Absent, or a value that is not a string: no text and not from the file (the module's 21 libraries stand).
 // A string, an empty one included, is the file's word, kept whole and never logged; one that does not fit the buffer keeps the default with a Warning
@@ -1602,35 +1581,6 @@ void CombatAibotsScenarioIsATextThatTheFileGivesWhole() {
   }
 }
 
-// combat.powerboost_stage (#2187): an integer 0..3. Absent: 3 (swallow and cone), not from the file. An integer in the range: that stage, from the
-// file. A value that is not an integer, or one outside 0..3, keeps 3 with a Warning that names the key.
-void CombatPowerboostStageIsAnIntegerFromZeroToThree() {
-  const std::string key = "combat.powerboost_stage";
-  {  // no file at all: the default, 3, from the default
-    const LoadResult none = nevr_quest::ResolveConfig(Full(), nullptr);
-    CHECK(none.config.combat.powerboostStage.value == 3 && none.config.combat.powerboostStage.source != Source::kFile);
-  }
-  for (const char* text : {"", "version: 1\n", "combat: {}\n", "combat:\n  gate_link: false\n"}) {
-    const LoadResult r = Load(Full(), text);
-    CHECK(!r.fileRejected && !HasLevel(r, LogLevel::kWarn));
-    CHECK(r.config.combat.powerboostStage.value == 3 && r.config.combat.powerboostStage.source != Source::kFile);
-  }
-  for (int stage = 0; stage <= 3; ++stage) {
-    const LoadResult r = Load(Full(), "combat:\n  powerboost_stage: " + std::to_string(stage) + "\n");
-    CHECK(!r.fileRejected && !HasLevel(r, LogLevel::kWarn));
-    CHECK(r.config.combat.powerboostStage.value == stage && r.config.combat.powerboostStage.source == Source::kFile);
-  }
-  for (const char* value : {"4", "-1", "99"}) {
-    const LoadResult r = Load(Full(), std::string("combat:\n  powerboost_stage: ") + value + "\n");
-    CHECK(!r.fileRejected && r.config.combat.powerboostStage.value == 3 && r.config.combat.powerboostStage.source != Source::kFile);
-    CHECK(EventsWithAreAtLevel(r, "config file key=" + key + " rejected reason=out_of_range", LogLevel::kWarn));
-  }
-  for (const char* value : {"two", "2.5", "true", "[1, 2]", "{a: 1}"}) {
-    const LoadResult r = Load(Full(), std::string("combat:\n  powerboost_stage: ") + value + "\n");
-    CHECK(!r.fileRejected && r.config.combat.powerboostStage.value == 3 && r.config.combat.powerboostStage.source != Source::kFile);
-    CHECK(EventsWithAreAtLevel(r, "config file key=" + key + " rejected reason=not_an_integer", LogLevel::kWarn));
-  }
-}
 
 // combat.frozen_frame_exit_s (#2377): an integer 10..900. Absent: 30, not from the file. An integer in the range: that limit, from the file. A value
 // that is not an integer, or one outside 10..900, keeps 30 with a Warning that names the key.
@@ -1662,8 +1612,8 @@ void CombatFrozenFrameExitSIsAnIntegerFromTenTo900() {
   }
 }
 
-// The crash and timing guards' keys (#2178, combat/fxtrail.h, voipdrop.h, cosmetic_guards.h, droneguard.h, peerclamp.h): each on unless the file says false (the
-// droneguard's second stage is off unless it says true), so a launch with no file, an empty section, or a value nobody meant keeps the shipped guards. A boolean is the file's word, whichever it is; anything else keeps on, from the
+// The crash and timing guards' keys (#2178, combat/fxtrail.h, voipdrop.h, cosmetic_guards.h, peerclamp.h, and droneguard's second stage): each on
+// unless the file says false (droneguard_stage1 is off unless it says true), so a launch with no file, an empty section, or a value nobody meant keeps the shipped guards. A boolean is the file's word, whichever it is; anything else keeps on, from the
 // default, with one Warning that names the key and not the value. The keys are on the schema, so the file is not rejected for them.
 void CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides() {
   struct Key {
@@ -1674,7 +1624,6 @@ void CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides() {
   const Key keys[] = {{"fxtrail", &nevr_quest::CombatConfig::fxtrail, true},
                       {"voipdrop", &nevr_quest::CombatConfig::voipdrop, true},
                       {"cosmetic_guards", &nevr_quest::CombatConfig::cosmetic_guards, true},
-                      {"droneguard", &nevr_quest::CombatConfig::droneguard, true},
                       {"droneguard_stage1", &nevr_quest::CombatConfig::droneguardStage1, false},
                       {"peerclamp", &nevr_quest::CombatConfig::peerclamp, true}};
   {  // no file, an empty file, a section with no key: the default, from the default, nothing said
@@ -1716,7 +1665,6 @@ void CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides() {
 }
 
 int main() {
-  CombatPowerboostStageIsAnIntegerFromZeroToThree();
   CombatFrozenFrameExitSIsAnIntegerFromTenTo900();
   InviteCodesIsOffUnlessTheFileSaysOnWithThePcSwitchWords();
   InviteCodesNeedsLoginAndAServiceAddress();
@@ -1747,7 +1695,6 @@ int main() {
   CombatRefreshRateKeysDefaultAsTheRuleNeedsAndTheFileDecides();
   CombatGateLinkLibsIsATextThatTheFileGivesWhole();
   CombatAibotsScenarioIsATextThatTheFileGivesWhole();
-  CombatEcWordsIsATextThatTheFileGivesWhole();
   CombatCrashGuardKeysDefaultAsShippedAndTheFileDecides();
   DuplicateAndUnknownKeysAreCountedInOneWarning();
   AMistakeNeverUsesTheDefault();
