@@ -17,7 +17,8 @@
 #include "runtime/combat/barrier_copies.h"
 #include "runtime/combat/capture_scores.h"
 #include "runtime/combat/capture_time.h"
-#include "runtime/combat/plugin_compat.h"
+#include "runtime/combat/settings_read.h"
+#include "runtime/combat/fault_contain.h"
 #include "runtime/combat/combat_wiring.h"
 #include "runtime/combat/combat_settings.h"
 #include "runtime/combat/bindings/drone_script_surface.h"
@@ -179,7 +180,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
       return;
     }
 
-    plugin_compat::InstallFaultHandler();
+    nevr_combat::contain::Install();
 
     // A stock-script fix, like the drone follow guard: the DOT FIELD's own script plays sounds that exist and stops
     // looking for a model it does not have (bindings/dot_script.cpp). It changes no gameplay value, so no group gates it.
@@ -269,10 +270,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // logging.md Rule 11: the settings PowerBoost (and MEDIGUN, when on) just read, by where each came from; the per-key
     // source lines are Debug (plugin_compat.cpp).
     if (overcharge) {
-      const plugin_compat::IniSourceCounts sources = plugin_compat::IniSources();
+      const nevr_combat::settings_read::SourceCounts sources = nevr_combat::settings_read::Sources();
       Log(EchoVR::LogLevel::Info,
           "[NEVR.COMBAT] PowerBoost settings read config_yaml=%d shipped=%d code=%d (a key config.yaml leaves out takes the "
-          "value his release ships; code is a key his PowerBoost.ini does not carry)",
+          "value the release ships; code is a key it does not carry)",
           sources.config, sources.shipped, sources.code);
     }
     LogGroup(spec(Group::kOvercharge), at(Group::kOvercharge), overcharge,
