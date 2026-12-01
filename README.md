@@ -300,7 +300,7 @@ The `platform_compat` and `token_auth` modules are statically linked into
 | Module | Linked into | Purpose |
 | ------ | ----------- | ------- |
 | `platform_compat` | `nevr-runtime.dll` | Schannel TLS modernization, MSXML6 pass-through hook, Wine `_temp` fix |
-| `token-auth` | `nevr-runtime.dll` | Device-code auth, token cache |
+| `token_auth` | `nevr-runtime.dll` | Device-code auth, token cache |
 
 The bridge is why the game never negotiates TLS for its WebSocket traffic: it
 speaks plaintext to a local proxy, and the proxy terminates TLS outbound.
@@ -383,7 +383,7 @@ For the community beta on Windows, follow [`docs/beta/INSTALL.md`](docs/beta/INS
 
 ```
 src/runtime/   nevr-runtime.dll — hooks, modes, crash recovery, gameserver; src/runtime/host/ is BugSplat64.dll
-src/modules/       statically linked module implementations (platform_compat, token-auth)
+src/modules/       statically linked module implementations (platform_compat, token_auth)
 src/abi/           libnevr_abi.a  — the echovr.exe ABI surface
 src/core/          libnevr_core.a — our own primitives (links nevr_abi)
 src/extension/     header-only C ABI of the static modules and the scripting host

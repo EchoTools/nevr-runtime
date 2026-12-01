@@ -131,14 +131,14 @@ stale snapshot.
 - **`platform_compat` and `token_auth` are NOT separate DLLs.** They are STATIC
   libraries (`add_library(nevr_platform_compat STATIC` in
   `src/modules/platform_compat/CMakeLists.txt`, `add_library(nevr_token_auth STATIC`
-  in `src/modules/token-auth/CMakeLists.txt`), pulled in by `add_subdirectory` in the
+  in `src/modules/token_auth/CMakeLists.txt`), pulled in by `add_subdirectory` in the
   root `CMakeLists.txt` and named in `target_link_libraries(nevr_runtime ...)` in
   `src/runtime/CMakeLists.txt` (AGENTS.md "Runtime-loaded modules"). No build tree
   under `.claude/worktrees/claude-main/*/build/mingw-release/bin/` has a `modules/`
   directory (`ls -d .../bin/modules` → no match; maintainers only). **`ws-bridge` is not a module
   either**: it is compiled into `nevr-runtime.dll` (`src/runtime/compat/ws_bridge.cpp`,
   N92), and `git ls-tree origin/main src/modules/ws-bridge` returns nothing.
-  `src/modules/` holds exactly `platform_compat/` and `token-auth/`.
+  `src/modules/` holds exactly `platform_compat/` and `token_auth/`.
 - A second, optional module mechanism exists: the root `CMakeLists.txt` block under
   "Optional drop-in build modules" does `file(GLOB NEVR_MODULE_LISTS
   "${CMAKE_CURRENT_SOURCE_DIR}/modules/*/CMakeLists.txt")` and `add_subdirectory`s each

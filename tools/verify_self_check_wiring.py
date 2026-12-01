@@ -58,7 +58,7 @@ REQUIRED = [
      "WireSelfChecks does not register the credential_cache and credential_cache_refused checks"),
     ("src/core/auth_token.h", r"nevr_credential_stats::NoteSaved\(protection\);[\s\S]*nevr_credential_stats::NoteRefused\(why\);|nevr_credential_stats::NoteRefused\(why\);[\s\S]*nevr_credential_stats::NoteSaved\(protection\);",
      "SaveAuthToken does not note both its outcomes (written, refused) for the credential_cache check"),
-    ("src/modules/token-auth/src/token_auth.cpp", r"nevr_credential_stats::NoteCacheReused\(\);[\s\S]*nevr_credential_stats::NoteSignInRequired\(whyNoCache\);",
+    ("src/modules/token_auth/src/token_auth.cpp", r"nevr_credential_stats::NoteCacheReused\(\);[\s\S]*nevr_credential_stats::NoteSignInRequired\(whyNoCache\);",
      "the token-auth module does not note whether the cached credentials were reused or a sign-in was needed"),
     ("src/runtime/lifecycle/config.cpp", r"nevr_status_redirect_check::NoteConnect\(gameUri, uri\);",
      "the PC connect hook does not count the game's connects for the status_redirect check"),

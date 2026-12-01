@@ -94,7 +94,7 @@ A plugin logs through the host's structured `Log()` (N135): `NEVR_DEFINE_PLUGIN_
 | Module | Output | Purpose |
 | ------ | ------ | ------- |
 | `src/modules/platform_compat/` | *(in `nevr-runtime.dll`)* | Schannel TLS modernisation, MSXML6 pass-through hook, Wine `_temp` fix |
-| `src/modules/token-auth/` | *(in `nevr-runtime.dll`)* | Device-code auth, token cache, `TokenAuth_GetToken`/`GetDiscordId` |
+| `src/modules/token_auth/` | *(in `nevr-runtime.dll`)* | Device-code auth, token cache, `TokenAuth_GetToken`/`GetDiscordId` |
 
 ### Shared Libraries (static)
 

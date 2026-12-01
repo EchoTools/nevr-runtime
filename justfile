@@ -3758,8 +3758,8 @@ verify: go-tools
         echo "The field would fall back to the account id on every login even when the real name is known and cached." >&2
         exit 1
     fi
-    N123_RC2=0; N123_TA=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/token-auth/src/token_auth.cpp) || N123_RC2=$?
-    sensor_stage1 "N123 username export" "src/modules/token-auth/src/token_auth.cpp" "$N123_RC2"
+    N123_RC2=0; N123_TA=$(grep -vE '^[[:space:]]*(//|/\*|\*[[:space:]/]|\*$)' src/modules/token_auth/src/token_auth.cpp) || N123_RC2=$?
+    sensor_stage1 "N123 username export" "src/modules/token_auth/src/token_auth.cpp" "$N123_RC2"
     sensor_nonempty "N123 username export" "non-comment lines of token_auth.cpp" "$N123_TA"
     if ! grep -qF 'TokenAuth_GetUsername(void)' <<<"$N123_TA"; then
         echo "verify: FAIL — N123 token_auth no longer exports TokenAuth_GetUsername." >&2
@@ -4449,7 +4449,7 @@ verify: go-tools
     # silently never complete. Recovered 2026-07-27.
     for u in request poll; do
         if ! grep -q "device/auth/$u?http_key=\" + m_httpKey + \"&unwrap" \
-             src/modules/token-auth/src/token_auth.cpp; then
+             src/modules/token_auth/src/token_auth.cpp; then
             echo "verify: FAIL — token-auth device/auth/$u endpoint is missing &unwrap;" >&2
             echo "Nakama will wrap the response and the token parse will find nothing." >&2
             exit 1
@@ -4460,14 +4460,14 @@ verify: go-tools
     # unconditional 60s cap defended a threat this design does not have while
     # discarding tokens the server had issued for far longer.
     TEXP_RC=0; grep -qE 'm_tokenExpiry = static_cast<uint64_t>\(time\(nullptr\)\) \+ [0-9]+;' \
-         src/modules/token-auth/src/token_auth.cpp || TEXP_RC=$?
-    sensor_stage1 "token-auth hardcoded expiry" "src/modules/token-auth/src/token_auth.cpp" "$TEXP_RC"
+         src/modules/token_auth/src/token_auth.cpp || TEXP_RC=$?
+    sensor_stage1 "token-auth hardcoded expiry" "src/modules/token_auth/src/token_auth.cpp" "$TEXP_RC"
     if [ "$TEXP_RC" -eq 0 ]; then
         echo "verify: FAIL — token-auth sets m_tokenExpiry from a hardcoded offset;" >&2
         echo "the JWT's own exp claim is the authority (GetJwtExpiry)." >&2
         exit 1
     fi
-    if ! grep -q 'GetJwtExpiry()' src/modules/token-auth/src/token_auth.cpp; then
+    if ! grep -q 'GetJwtExpiry()' src/modules/token_auth/src/token_auth.cpp; then
         echo "verify: FAIL — token-auth does not consult the JWT exp claim." >&2
         exit 1
     fi
@@ -4477,7 +4477,7 @@ verify: go-tools
     # no diff against either parent, so only a content pin can catch a
     # recurrence. If a pinned message is reworded, update this list in the same
     # change — the nonempty guard makes a vanished message fail closed.
-    N94_FILE=src/modules/token-auth/src/token_auth.cpp
+    N94_FILE=src/modules/token_auth/src/token_auth.cpp
     for msg in \
         'Loaded cached token (expires in' \
         'Access token expired, attempting refresh' \

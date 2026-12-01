@@ -49,7 +49,7 @@ RUN_TIMEOUT=1800
 CLEAN_SIGNIN=""
 timed_out=0
 # The runtime's own lines that end a device-code flow without a sign-in: a timeout, an expired code, a failure to open or
-# show the code, and a flow that cannot start (src/core/device_auth_flow.cpp, src/modules/token-auth/src/token_auth.cpp).
+# show the code, and a flow that cannot start (src/core/device_auth_flow.cpp, src/modules/token_auth/src/token_auth.cpp).
 DEVICE_FLOW_FAILED='Device auth timed out after|Device code expired\. Please restart|device authorization stopped because|device code request failed, cannot start|Device authorization operations are unavailable|Cannot run device auth -- not configured'
 USAGE="launch-client.sh [--dll PATH] [--runtime-dll PATH] [--config PATH] [--trace-exports LIST] [--game-arg ARG]... [--plugin PATH]... [--require-in-game] [--exit-after-login [--login-timeout SECONDS]] [--timeout SECONDS] (--creds ACCOUNT | --device-code [--save-creds ACCOUNT]) [--print-game-root]"
 while [[ $# -gt 0 ]]; do

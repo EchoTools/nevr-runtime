@@ -10,7 +10,7 @@
 
     target_include_directories(test_token_auth PRIVATE
       ${CMAKE_SOURCE_DIR}/src
-      ${CMAKE_SOURCE_DIR}/src/modules/token-auth/src)
+      ${CMAKE_SOURCE_DIR}/src/modules/token_auth/src)
 
     target_link_libraries(test_token_auth PRIVATE
       GTest::gtest GTest::gtest_main nevr_core nlohmann_json::nlohmann_json nevr_token_auth_test_hooks)

@@ -1,0 +1,2 @@
+{"component":"src/modules/token_auth","dir":"src/modules/token_auth"}
+{"file":"src/modules/token_auth/CMakeLists.txt","tests":["build","pytest:test_config_yaml_source"]}

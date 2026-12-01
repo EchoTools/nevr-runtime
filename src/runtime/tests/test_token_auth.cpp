@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "modules/token-auth/src/device_flow_log_policy.h"
+#include "modules/token_auth/src/device_flow_log_policy.h"
 
 #include <algorithm>
 #include <atomic>

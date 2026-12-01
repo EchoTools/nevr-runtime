@@ -13,7 +13,7 @@ COPY = ["src/runtime/compat/ws_bridge.cpp", "src/quest/integration/production_st
         "src/runtime/lifecycle/config.cpp", "src/runtime/lifecycle/crash_recovery.cpp", "src/quest/sentinel/entry.cpp",
         "src/quest/redirect/service_redirector.cpp",
         "src/quest/integration/self_check_wiring.cpp", "src/quest/sentinel/quest_config.h",
-        "src/runtime/compat/self_check.h", "src/core/auth_token.h", "src/modules/token-auth/src/token_auth.cpp",
+        "src/runtime/compat/self_check.h", "src/core/auth_token.h", "src/modules/token_auth/src/token_auth.cpp",
         "CMakeLists.txt"]
 
 
@@ -186,8 +186,8 @@ class SelfCheckWiringGateTest(unittest.TestCase):
              "nevr_credential_cache_check::Register();"),
             ("src/core/auth_token.h", "nevr_credential_stats::NoteSaved(protection);"),
             ("src/core/auth_token.h", "nevr_credential_stats::NoteRefused(why);"),
-            ("src/modules/token-auth/src/token_auth.cpp", "nevr_credential_stats::NoteCacheReused();"),
-            ("src/modules/token-auth/src/token_auth.cpp", "nevr_credential_stats::NoteSignInRequired(whyNoCache);"),
+            ("src/modules/token_auth/src/token_auth.cpp", "nevr_credential_stats::NoteCacheReused();"),
+            ("src/modules/token_auth/src/token_auth.cpp", "nevr_credential_stats::NoteSignInRequired(whyNoCache);"),
         ):
             root = self.tree()
             self.edit(root, rel, old, "")

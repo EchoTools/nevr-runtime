@@ -82,7 +82,7 @@ class ServerWithNoPasswordSignsInByDeviceCode(unittest.TestCase):
             r"ServerSignsInByDeviceCode\(password\) && ReadLoginIdentity\(false\)\.bearerToken\.empty\(\)")
 
     def test_a_server_with_no_password_runs_the_token_auth_flow_with_a_console_prompt(self):
-        token_auth = strip_comments(read("src/modules/token-auth/src/token_auth.cpp"))
+        token_auth = strip_comments(read("src/modules/token_auth/src/token_auth.cpp"))
         init = extract_braced_function(token_auth, "void nevr_token_auth::Init(")
         self.assertIn("serverSignsInByDeviceCode", init)
         self.assertIn("RunDeviceAuthFlowOffBootstrapThread(*s_auth, serverSignsInByDeviceCode)", init)

@@ -28,7 +28,7 @@ Checked with `nm` on each `libcurl.a`; the feature lists are `share/curl/vcpkg_a
 | Quest `src/quest/auth/curl_http.cpp` | POST with body | off | forced off | `Authorization` as a header only | `https` (`http,https` when plain HTTP is allowed) |
 | Quest `src/quest/net/curl_ws_connector.cpp` | WebSocket (`CONNECT_ONLY`) | off | `NOPROXY "*"` | none | `wss` |
 | PC `src/runtime/patch/invite_transport_curl.cpp` | POST with body, `Authorization: Bearer` header | off | environment | header only | libcurl default |
-| PC `src/core/auth_token_refresh.h`, `src/modules/token-auth/src/token_auth.cpp`, `src/runtime/server/gameserver_serverdb.cpp` | POST with body | off (default) | environment | none | libcurl default |
+| PC `src/core/auth_token_refresh.h`, `src/modules/token_auth/src/token_auth.cpp`, `src/runtime/server/gameserver_serverdb.cpp` | POST with body | off (default) | environment | none | libcurl default |
 
 Every caller uses one easy handle per request and no multi, share, MIME, cookie, netrc, `USERPWD`, `HTTPAUTH`,
 `REFERER`, HSTS or `PINNEDPUBLICKEY` option (`git grep -nE "CURLOPT_(COOKIE|NETRC|USERPWD|HTTPAUTH|REFERER|HSTS|PINNEDPUBLICKEY)|curl_(multi|share|mime)" -- src`
@@ -50,7 +50,7 @@ finds none outside tests).
 - **TLS backends this tree does not link** (CVE-2026-82208, 87866 wolfSSL; 107928 GnuTLS; 7009 Apple SecTrust): PC links Schannel and Quest OpenSSL.
 - **Protocols no caller requests, and the `curl` tool** (CVE-2026-92388, 92389, 92391, 92390, 87865, 87864, 87863, 87862, 86410, 86409, 13608, 12064, 9547, 8925): FTP, TFTP, IMAP, SMTP, SASL, LDAP, SSH, MIME, SigV4 and HSTS are not used, and the tool-only advisories are not in the library. PC's FTP code is linked, and a redirect may lead to `ftp` or `ftps` by libcurl's default, but the FTP advisories need wildcard matching or a multi handle, which no caller sets.
 
-- **Redirects that carry proxy credentials** (CVE-2026-6253): no caller in the tree follows redirects while it reads the environment's proxies. PC `src/runtime/patch/invite_transport_curl.cpp:67` sets `CURLOPT_FOLLOWLOCATION` to 0; the PC auth and ServerDB calls keep libcurl's default of 0 (no option set in `src/core/auth_token_refresh.h`, `src/modules/token-auth/src/token_auth.cpp` or `src/runtime/server/gameserver_serverdb.cpp`); the Quest callers set 0 and `CURLOPT_NOPROXY "*"`. A caller that sets `CURLOPT_FOLLOWLOCATION` to 1 while the environment's proxies apply reopens this.
+- **Redirects that carry proxy credentials** (CVE-2026-6253): no caller in the tree follows redirects while it reads the environment's proxies. PC `src/runtime/patch/invite_transport_curl.cpp:67` sets `CURLOPT_FOLLOWLOCATION` to 0; the PC auth and ServerDB calls keep libcurl's default of 0 (no option set in `src/core/auth_token_refresh.h`, `src/modules/token_auth/src/token_auth.cpp` or `src/runtime/server/gameserver_serverdb.cpp`); the Quest callers set 0 and `CURLOPT_NOPROXY "*"`. A caller that sets `CURLOPT_FOLLOWLOCATION` to 1 while the environment's proxies apply reopens this.
 
 ## What is still open
 
