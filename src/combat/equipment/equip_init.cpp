@@ -73,7 +73,7 @@ bool Install(std::uintptr_t gameBase, FactSink sink) {
   if (!PatchDetour(&g_real, reinterpret_cast<PVOID>(&Detour), kHookName)) {  // PatchDetour logs the failed stage (N126)
     g_real = nullptr;
     g_sink.store(nullptr, std::memory_order_release);
-    Warn(RefusedLine(AsVa(target), "detour_failed", Hooking::LastAttachError()));
+    Warn(RefusedLine(AsVa(target), "detour_failed", nevr_hooking::LastAttachError()));
     ReleaseSRWLockExclusive(&g_lock);
     return false;
   }

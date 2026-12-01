@@ -520,7 +520,7 @@ static void OnDxgiLoad(const char* dll_name, HMODULE module) {
             Log(EchoVR::LogLevel::Warning,
                 "[NEVR.HEADLESS] hook failed name=CreateDXGIFactory1 va=0x%llX "
                 "status=%s actual=%02x%02x%02x%02x",
-                reinterpret_cast<unsigned long long>(fn1), Hooking::LastAttachError(),
+                reinterpret_cast<unsigned long long>(fn1), nevr_hooking::LastAttachError(),
                 actual[0], actual[1], actual[2], actual[3]);
         }
     }
@@ -542,7 +542,7 @@ static void OnDxgiLoad(const char* dll_name, HMODULE module) {
             Log(EchoVR::LogLevel::Warning,
                 "[NEVR.HEADLESS] hook failed name=CreateDXGIFactory va=0x%llX "
                 "status=%s actual=%02x%02x%02x%02x",
-                reinterpret_cast<unsigned long long>(fn0), Hooking::LastAttachError(),
+                reinterpret_cast<unsigned long long>(fn0), nevr_hooking::LastAttachError(),
                 actual[0], actual[1], actual[2], actual[3]);
         }
     }
@@ -565,7 +565,7 @@ static void OnD3d11Load(const char* dll_name, HMODULE module) {
             Log(EchoVR::LogLevel::Warning,
                 "[NEVR.HEADLESS] hook failed name=D3D11CreateDevice va=0x%llX "
                 "status=%s actual=%02x%02x%02x%02x",
-                reinterpret_cast<unsigned long long>(fn), Hooking::LastAttachError(),
+                reinterpret_cast<unsigned long long>(fn), nevr_hooking::LastAttachError(),
                 actual[0], actual[1], actual[2], actual[3]);
         }
     }
@@ -619,7 +619,7 @@ static void OnD3d12Load(const char* dll_name, HMODULE module) {
                 "[NEVR.HEADLESS] hook failed name=D3D12CreateDevice va=0x%llX status=%s "
                 "actual=%02x%02x%02x%02x — headless server will call the real D3D12CreateDevice "
                 "with no GPU present",
-                reinterpret_cast<unsigned long long>(fn), Hooking::LastAttachError(),
+                reinterpret_cast<unsigned long long>(fn), nevr_hooking::LastAttachError(),
                 actual[0], actual[1], actual[2], actual[3]);
         }
     }

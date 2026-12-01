@@ -401,9 +401,9 @@ bool ActiveForTest() { return g_active.load(std::memory_order_acquire); }
 
 void ResetForTest() {
   g_active.store(false, std::memory_order_release);
-  if (g_originalApply != nullptr) Hooking::Detach(reinterpret_cast<PVOID*>(&g_originalApply), reinterpret_cast<PVOID>(&ApplyHook));
+  if (g_originalApply != nullptr) nevr_hooking::Detach(reinterpret_cast<PVOID*>(&g_originalApply), reinterpret_cast<PVOID>(&ApplyHook));
   if (g_originalSelector != nullptr) {
-    Hooking::Detach(reinterpret_cast<PVOID*>(&g_originalSelector), reinterpret_cast<PVOID>(&SelectorHook));
+    nevr_hooking::Detach(reinterpret_cast<PVOID*>(&g_originalSelector), reinterpret_cast<PVOID>(&SelectorHook));
   }
   g_originalApply = nullptr;
   g_originalSelector = nullptr;

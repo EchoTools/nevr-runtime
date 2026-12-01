@@ -160,7 +160,7 @@ VOID PatchProviderPrefixOvrOrg() {
     nevr_boot_log_tee::TeeFprintf("[NEVR.XPID] info; GetProviderPrefix detour OK\n");
     return;
   }
-  const char* const status = Hooking::LastAttachError();
+  const char* const status = nevr_hooking::LastAttachError();
   // N120. Without this detour the 17 callers of GetProviderPrefix (CreateUser, SaveLocalData,
   // LobbyFindSession, LobbyPlayerSessions, the Send() paths) keep building xpids with the game's own
   // PSN- prefix while the bridge logs in as OVR-ORG, so a server that went on would register and

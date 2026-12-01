@@ -8123,7 +8123,7 @@ TEST(N84_HookGuard, PluginAssetsEngineHookIsRecordedUnderItsName) {
   nevr_hook_guard::ResetForTest();
 }
 
-// On a dynamic unload, platform_compat's module shutdown runs Hooking::Shutdown (MH_Uninitialize) before plugin_assets retires
+// On a dynamic unload, platform_compat's module shutdown runs nevr_hooking::Shutdown (MH_Uninitialize) before plugin_assets retires
 // its hooks. MinHook has restored and forgotten the hook by then, so a retire that finds MinHook uninitialised is not a failed
 // removal, and the hook is not said to stay in place.
 TEST(N84_HookGuard, PluginAssetsRetireAfterMinHookShutdownIsNotAFailedRemoval) {
@@ -8139,7 +8139,7 @@ TEST(N84_HookGuard, PluginAssetsRetireAfterMinHookShutdownIsNotAFailedRemoval) {
   ASSERT_TRUE(nevr::assets::InstallHookForTest(page, reinterpret_cast<void*>(&GuardDetour), &original,
                                                "plugin_assets submit"));
   ASSERT_EQ(fn(), 9) << "the hook did not take";
-  MH_Uninitialize();  // MinHook restores the game's bytes and forgets every hook, as Hooking::Shutdown does
+  MH_Uninitialize();  // MinHook restores the game's bytes and forgets every hook, as nevr_hooking::Shutdown does
   EXPECT_EQ(fn(), 7) << "MH_Uninitialize did not restore the game's bytes";
   EXPECT_EQ(nevr_hook_guard::RecordedCount(), 1) << "precondition: the guard still holds the record";
 

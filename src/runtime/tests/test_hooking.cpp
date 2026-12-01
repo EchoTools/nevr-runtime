@@ -8,28 +8,28 @@
 #include "core/hooking.h"
 
 TEST(Hooking, LastAttachErrorBelongsToTheCallingThread) {
-  Hooking::LastAttachErrorRef() = "main failure";
+  nevr_hooking::LastAttachErrorRef() = "main failure";
   std::thread worker([] {
-    Hooking::LastAttachErrorRef() = "worker failure";
-    EXPECT_STREQ(Hooking::LastAttachError(), "worker failure");
+    nevr_hooking::LastAttachErrorRef() = "worker failure";
+    EXPECT_STREQ(nevr_hooking::LastAttachError(), "worker failure");
   });
   worker.join();
-  EXPECT_STREQ(Hooking::LastAttachError(), "main failure");
-  Hooking::LastAttachErrorRef() = "";
+  EXPECT_STREQ(nevr_hooking::LastAttachError(), "main failure");
+  nevr_hooking::LastAttachErrorRef() = "";
 }
 
 // #800: the host (runtime/host) initializes MinHook at the wrapper rendezvous before the runtime's
 // own initialization runs, in the same process and the same MinHook state, so the runtime must treat
 // an already-initialized library as ready and fail on every other status.
 TEST(Hooking, InitializeAcceptsAMinHookTheHostAlreadyInitialized) {
-  EXPECT_TRUE(Hooking::InitializeMinHookWith([] { return MH_OK; }));
-  EXPECT_TRUE(Hooking::InitializeMinHookWith([] { return MH_ERROR_ALREADY_INITIALIZED; }));
+  EXPECT_TRUE(nevr_hooking::InitializeMinHookWith([] { return MH_OK; }));
+  EXPECT_TRUE(nevr_hooking::InitializeMinHookWith([] { return MH_ERROR_ALREADY_INITIALIZED; }));
 }
 
 TEST(Hooking, InitializeStillFailsOnAnyOtherMinHookStatus) {
-  EXPECT_FALSE(Hooking::InitializeMinHookWith([] { return MH_ERROR_MEMORY_ALLOC; }));
-  EXPECT_FALSE(Hooking::InitializeMinHookWith([] { return MH_UNKNOWN; }));
-  EXPECT_FALSE(Hooking::InitializeMinHookWith([] { return MH_ERROR_NOT_INITIALIZED; }));
+  EXPECT_FALSE(nevr_hooking::InitializeMinHookWith([] { return MH_ERROR_MEMORY_ALLOC; }));
+  EXPECT_FALSE(nevr_hooking::InitializeMinHookWith([] { return MH_UNKNOWN; }));
+  EXPECT_FALSE(nevr_hooking::InitializeMinHookWith([] { return MH_ERROR_NOT_INITIALIZED; }));
 }
 
 TEST(Hooking, PublishesTrampolineBeforeEnable) {
@@ -42,7 +42,7 @@ TEST(Hooking, PublishesTrampolineBeforeEnable) {
   const PVOID detour = &detourValue;
   std::vector<const char*> calls;
 
-  const BOOL ok = Hooking::AttachMinHookWith(
+  const BOOL ok = nevr_hooking::AttachMinHookWith(
       &original, detour,
       [&](PVOID actualTarget, PVOID actualDetour, PVOID* out) {
         calls.push_back("create");
@@ -66,7 +66,7 @@ TEST(Hooking, PublishesTrampolineBeforeEnable) {
   EXPECT_TRUE(ok);
   EXPECT_EQ(original, trampoline);
   EXPECT_EQ(calls, (std::vector<const char*>{"create", "enable"}));
-  EXPECT_STREQ(Hooking::LastAttachError(), "");
+  EXPECT_STREQ(nevr_hooking::LastAttachError(), "");
 }
 
 TEST(Hooking, EnableFailureRemovesHookAndRestoresOriginal) {
@@ -77,7 +77,7 @@ TEST(Hooking, EnableFailureRemovesHookAndRestoresOriginal) {
   const PVOID trampoline = &trampolineValue;
   std::vector<const char*> calls;
 
-  const BOOL ok = Hooking::AttachMinHookWith(
+  const BOOL ok = nevr_hooking::AttachMinHookWith(
       &original, nullptr,
       [&](PVOID, PVOID, PVOID* out) {
         calls.push_back("create");
@@ -99,7 +99,7 @@ TEST(Hooking, EnableFailureRemovesHookAndRestoresOriginal) {
   EXPECT_FALSE(ok);
   EXPECT_EQ(original, target);
   EXPECT_EQ(calls, (std::vector<const char*>{"create", "enable", "remove"}));
-  EXPECT_STREQ(Hooking::LastAttachError(), MH_StatusToString(MH_ERROR_MEMORY_PROTECT));
+  EXPECT_STREQ(nevr_hooking::LastAttachError(), MH_StatusToString(MH_ERROR_MEMORY_PROTECT));
 }
 
 TEST(Hooking, CreateFailureLeavesOriginalAndNeverEnables) {
@@ -108,7 +108,7 @@ TEST(Hooking, CreateFailureLeavesOriginalAndNeverEnables) {
   const PVOID target = original;
   int enables = 0;
   int removals = 0;
-  const BOOL ok = Hooking::AttachMinHookWith(
+  const BOOL ok = nevr_hooking::AttachMinHookWith(
       &original, nullptr,
       [](PVOID, PVOID, PVOID*) { return MH_ERROR_UNSUPPORTED_FUNCTION; },
       [&](PVOID) {
@@ -124,16 +124,16 @@ TEST(Hooking, CreateFailureLeavesOriginalAndNeverEnables) {
   EXPECT_EQ(original, target);
   EXPECT_EQ(enables, 0);
   EXPECT_EQ(removals, 0);
-  EXPECT_STREQ(Hooking::LastAttachError(), MH_StatusToString(MH_ERROR_UNSUPPORTED_FUNCTION));
+  EXPECT_STREQ(nevr_hooking::LastAttachError(), MH_StatusToString(MH_ERROR_UNSUPPORTED_FUNCTION));
 }
 
 // ---- Detach disables the one hook it is asked about (#357) ----
 
 namespace {
 // Attach through the injected backend so the trampoline -> target record is made exactly as
-// Hooking::Attach makes it.
+// nevr_hooking::Attach makes it.
 void FakeAttach(PVOID* original, PVOID trampoline) {
-  const BOOL ok = Hooking::AttachMinHookWith(
+  const BOOL ok = nevr_hooking::AttachMinHookWith(
       original, nullptr,
       [&](PVOID, PVOID, PVOID* out) {
         *out = trampoline;
@@ -152,7 +152,7 @@ TEST(HookingDetach, DisablesOnlyTheTargetOfTheDetachedHook) {
   FakeAttach(&origB, &trampB);
 
   std::vector<PVOID> disabled;
-  EXPECT_TRUE(Hooking::DetachMinHookWith(&origA, [&](PVOID target) {
+  EXPECT_TRUE(nevr_hooking::DetachMinHookWith(&origA, [&](PVOID target) {
     disabled.push_back(target);
     return MH_OK;
   }));
@@ -160,7 +160,7 @@ TEST(HookingDetach, DisablesOnlyTheTargetOfTheDetachedHook) {
 
   // B is still tracked: detaching it disables B's target and nothing else.
   disabled.clear();
-  EXPECT_TRUE(Hooking::DetachMinHookWith(&origB, [&](PVOID target) {
+  EXPECT_TRUE(nevr_hooking::DetachMinHookWith(&origB, [&](PVOID target) {
     disabled.push_back(target);
     return MH_OK;
   }));
@@ -172,7 +172,7 @@ TEST(HookingDetach, NeverDisablesAllHooks) {
   PVOID orig = &target;
   FakeAttach(&orig, &tramp);
   PVOID seen = &target;
-  EXPECT_TRUE(Hooking::DetachMinHookWith(&orig, [&](PVOID t) {
+  EXPECT_TRUE(nevr_hooking::DetachMinHookWith(&orig, [&](PVOID t) {
     seen = t;
     return MH_OK;
   }));
@@ -184,7 +184,7 @@ TEST(HookingDetach, UnknownTrampolineIsRefusedWithoutTouchingMinHook) {
   int stranger = 0;
   PVOID orig = &stranger;
   int disables = 0;
-  EXPECT_FALSE(Hooking::DetachMinHookWith(&orig, [&](PVOID) {
+  EXPECT_FALSE(nevr_hooking::DetachMinHookWith(&orig, [&](PVOID) {
     ++disables;
     return MH_OK;
   }));
@@ -195,9 +195,9 @@ TEST(HookingDetach, FailedDisableKeepsTheHookTracked) {
   int target = 0, tramp = 0;
   PVOID orig = &target;
   FakeAttach(&orig, &tramp);
-  EXPECT_FALSE(Hooking::DetachMinHookWith(&orig, [](PVOID) { return MH_ERROR_NOT_EXECUTABLE; }));
+  EXPECT_FALSE(nevr_hooking::DetachMinHookWith(&orig, [](PVOID) { return MH_ERROR_NOT_EXECUTABLE; }));
   PVOID seen = nullptr;
-  EXPECT_TRUE(Hooking::DetachMinHookWith(&orig, [&](PVOID t) {
+  EXPECT_TRUE(nevr_hooking::DetachMinHookWith(&orig, [&](PVOID t) {
     seen = t;
     return MH_OK;
   }));
@@ -245,24 +245,24 @@ TEST(HookingDetach, RealMinHookDetachingOneLeavesTheOtherFiring) {
   g_origB = &RealTargetB;
   g_detourACalls = g_detourBCalls = 0;
 
-  ASSERT_TRUE(Hooking::Attach(reinterpret_cast<PVOID*>(&g_origA), reinterpret_cast<PVOID>(&DetourA)))
-      << Hooking::LastAttachError();
-  ASSERT_TRUE(Hooking::Attach(reinterpret_cast<PVOID*>(&g_origB), reinterpret_cast<PVOID>(&DetourB)))
-      << Hooking::LastAttachError();
+  ASSERT_TRUE(nevr_hooking::Attach(reinterpret_cast<PVOID*>(&g_origA), reinterpret_cast<PVOID>(&DetourA)))
+      << nevr_hooking::LastAttachError();
+  ASSERT_TRUE(nevr_hooking::Attach(reinterpret_cast<PVOID*>(&g_origB), reinterpret_cast<PVOID>(&DetourB)))
+      << nevr_hooking::LastAttachError();
 
   EXPECT_EQ(RealTargetA(4), expectA);
   EXPECT_EQ(RealTargetB(4), expectB);
   EXPECT_EQ(g_detourACalls, 1);
   EXPECT_EQ(g_detourBCalls, 1);
 
-  EXPECT_TRUE(Hooking::Detach(reinterpret_cast<PVOID*>(&g_origA), reinterpret_cast<PVOID>(&DetourA)));
+  EXPECT_TRUE(nevr_hooking::Detach(reinterpret_cast<PVOID*>(&g_origA), reinterpret_cast<PVOID>(&DetourA)));
 
   EXPECT_EQ(RealTargetA(4), expectA);
   EXPECT_EQ(g_detourACalls, 1) << "detached hook A still fires";
   EXPECT_EQ(RealTargetB(4), expectB);
   EXPECT_EQ(g_detourBCalls, 2) << "hook B stopped firing when A was detached";
 
-  EXPECT_TRUE(Hooking::Detach(reinterpret_cast<PVOID*>(&g_origB), reinterpret_cast<PVOID>(&DetourB)));
+  EXPECT_TRUE(nevr_hooking::Detach(reinterpret_cast<PVOID*>(&g_origB), reinterpret_cast<PVOID>(&DetourB)));
   EXPECT_EQ(RealTargetB(4), expectB);
   EXPECT_EQ(g_detourBCalls, 2);
 
@@ -416,7 +416,7 @@ int32_t __fastcall PerfStatsDetour(void* session, void* out) {
 }  // namespace
 
 TEST(Hooking, ARipRelativeLoadAtTheStartOfAFunctionRunsThroughTheTrampoline) {
-  ASSERT_TRUE(Hooking::Initialize());
+  ASSERT_TRUE(nevr_hooking::Initialize());
   auto* page = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
   ASSERT_NE(nullptr, page);
   constexpr uint32_t kPointerOffset = 0x100;
@@ -437,7 +437,7 @@ TEST(Hooking, ARipRelativeLoadAtTheStartOfAFunctionRunsThroughTheTrampoline) {
   ASSERT_EQ(42, out);
 
   PVOID original = page;
-  ASSERT_TRUE(Hooking::Attach(&original, reinterpret_cast<PVOID>(&PerfStatsDetour))) << Hooking::LastAttachError();
+  ASSERT_TRUE(nevr_hooking::Attach(&original, reinterpret_cast<PVOID>(&PerfStatsDetour))) << nevr_hooking::LastAttachError();
   g_perfTrampoline = reinterpret_cast<PerfThunk>(original);
   EXPECT_NE(static_cast<PVOID>(page), original);
 
@@ -451,6 +451,6 @@ TEST(Hooking, ARipRelativeLoadAtTheStartOfAFunctionRunsThroughTheTrampoline) {
   EXPECT_EQ(-1004 + 100, call(nullptr, &out));
   EXPECT_EQ(2, g_perfDetourCalls);
 
-  EXPECT_TRUE(Hooking::Detach(&original, reinterpret_cast<PVOID>(&PerfStatsDetour)));
+  EXPECT_TRUE(nevr_hooking::Detach(&original, reinterpret_cast<PVOID>(&PerfStatsDetour)));
   VirtualFree(page, 0, MEM_RELEASE);
 }

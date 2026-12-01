@@ -73,7 +73,7 @@ __attribute__((noinline)) void CallCallback(CallbackFn fn, void* netGame, void* 
 class LobbySettingsHook : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     g_logged.clear();
     g_calls = 0;

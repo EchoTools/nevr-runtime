@@ -155,7 +155,7 @@ constexpr std::uint8_t kSetupNextStock[] = {0xb8, 0x91, 0xdc, 0x07, 0x95};
 class DotScriptInstalled : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     sh::ResetForTest();
     bds::ResetForTest();

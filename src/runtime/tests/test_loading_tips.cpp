@@ -172,7 +172,7 @@ bool Logged(EchoVR::LogLevel level, const std::string& needle) {
 class LoadingTips : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     g_logged.clear();
     SetBootLogSink(&CaptureLog);
   }

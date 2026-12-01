@@ -679,7 +679,7 @@ void nevr_binary_bug_fixes::Init(uintptr_t base_addr) {
         } else {
             Log(EchoVR::LogLevel::Warning,
                 "[NEVR.PATCH] hook failed name=%s va=0x%llX reason=%s",
-                h.name, static_cast<unsigned long long>(h.va), Hooking::LastAttachError());
+                h.name, static_cast<unsigned long long>(h.va), nevr_hooking::LastAttachError());
             *h.original = nullptr;
             if (!failedNames.empty()) failedNames += ", ";
             failedNames += h.name;
@@ -764,7 +764,7 @@ void nevr_binary_bug_fixes::Init(uintptr_t base_addr) {
             } else {
                 Log(EchoVR::LogLevel::Warning,
                     "[NEVR.PATCH] hook failed name=HTTPListenerBringup va=0x%llX reason=%s",
-                    static_cast<unsigned long long>(VA_HTTP_LISTENER_BRINGUP), Hooking::LastAttachError());
+                    static_cast<unsigned long long>(VA_HTTP_LISTENER_BRINGUP), nevr_hooking::LastAttachError());
                 s_origHttpListenerBringup = nullptr;
                 if (!failedNames.empty()) failedNames += ", ";
                 failedNames += "HTTPListenerBringup";
@@ -811,10 +811,10 @@ void nevr_binary_bug_fixes::Init(uintptr_t base_addr) {
                     "[NEVR.PATCH] DIAG hooked name=NetGameHostCheck va=0x%llX",
                     static_cast<unsigned long long>(VA_NETGAME_HOST_CHECK));
             } else {
-                diagNetGameHostCheckStatus = Hooking::LastAttachError();
+                diagNetGameHostCheckStatus = nevr_hooking::LastAttachError();
                 Log(EchoVR::LogLevel::Warning,
                     "[NEVR.PATCH] DIAG hook failed name=NetGameHostCheck va=0x%llX reason=%s",
-                    static_cast<unsigned long long>(VA_NETGAME_HOST_CHECK), Hooking::LastAttachError());
+                    static_cast<unsigned long long>(VA_NETGAME_HOST_CHECK), nevr_hooking::LastAttachError());
                 s_origNetGameHostCheck = nullptr;
             }
         }

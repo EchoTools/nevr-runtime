@@ -15,7 +15,7 @@
 
 #include "core/hook_lifecycle.h"
 
-namespace Hooking {
+namespace nevr_hooking {
 
 #ifdef NEVR_USE_MINHOOK
 // MinHook is one library state per process. The stable host (runtime/host) initializes it at the
@@ -165,8 +165,8 @@ inline BOOL Detach(PVOID* ppOriginal, PVOID pDetour) {
 }
 
 // Helper macro for the common pattern of hooking a function
-#define HOOK_FUNCTION(original, hook) Hooking::Attach(&(PVOID&)(original), (PVOID)(hook))
+#define HOOK_FUNCTION(original, hook) nevr_hooking::Attach(&(PVOID&)(original), (PVOID)(hook))
 
-#define UNHOOK_FUNCTION(original, hook) Hooking::Detach(&(PVOID&)(original), (PVOID)(hook))
+#define UNHOOK_FUNCTION(original, hook) nevr_hooking::Detach(&(PVOID&)(original), (PVOID)(hook))
 
-}  // namespace Hooking
+}  // namespace nevr_hooking

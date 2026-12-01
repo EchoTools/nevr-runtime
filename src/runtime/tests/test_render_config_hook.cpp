@@ -121,7 +121,7 @@ __attribute__((noinline)) std::uint64_t CallSelector(SelectorFn fn, void* settin
 class RenderConfigHook : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     hook::ResetForTest();
     g_logged.clear();
@@ -160,7 +160,7 @@ class RenderConfigHook : public ::testing::Test {
 
   void TearDown() override {
     hook::ResetForTest();
-    // Hooking::Detach only disables a hook; MinHook keeps its entry for the address, and the next test's allocation can
+    // nevr_hooking::Detach only disables a hook; MinHook keeps its entry for the address, and the next test's allocation can
     // land on the same address. Remove the entries so each test installs afresh.
     if (image_ != nullptr) {
       MH_RemoveHook(At(kApplyVa));

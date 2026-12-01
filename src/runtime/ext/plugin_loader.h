@@ -12,7 +12,7 @@
 // Load the plugins config.yaml lists for `phase` from the plugins/ subdirectory:
 // the entries marked `early: true` in the early pass, the rest in the normal one
 // (see PluginPhase). An early pass with no entry marked early loads nothing.
-// Must be called after Hooking::Initialize() and after g_isServer/g_isHeadless are known.
+// Must be called after nevr_hooking::Initialize() and after g_isServer/g_isHeadless are known.
 void LoadPlugins(PluginPhase phase = PluginPhase::Normal);
 
 // Explicit normal-thread teardown helper: calls each optional shutdown export

@@ -183,7 +183,7 @@ __attribute__((noinline)) void CallSwitch(SwitchFn fn, void* lobby, std::int32_t
 class QueuedJoinLogHooks : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     g_logged.clear();
     g_outcome = Outcome::Join;
@@ -220,7 +220,7 @@ class QueuedJoinLogHooks : public ::testing::Test {
 
   void TearDown() override {
     if (image_ != nullptr) {
-      // Hooking::Detach only disables; MinHook keeps the entry, and the next allocation can land on the same address.
+      // nevr_hooking::Detach only disables; MinHook keeps the entry, and the next allocation can land on the same address.
       MH_RemoveHook(At(kSuccessCbVa));
       MH_RemoveHook(At(kLeaveVa));
       MH_RemoveHook(At(kSwitchToVa));

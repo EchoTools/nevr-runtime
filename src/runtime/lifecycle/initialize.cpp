@@ -394,7 +394,7 @@ static VOID InitializeAfterGameImageGuard() {
   nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] debug; function pointers resolved\n");
 
   nevr_boot_log_tee::TeeFprintf("[NEVR.BOOT] debug; initializing hooking engine...\n");
-  if (!Hooking::Initialize()) {
+  if (!nevr_hooking::Initialize()) {
     nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] error; FATAL hooking init failed\n");
     g_bootHookFailed = true;
     NoteBootHookFailureCause("hooking engine init failed");
@@ -572,11 +572,11 @@ static VOID InitializeAfterGameImageGuard() {
 
   // --- Game function hooks ---
   nevr_boot_log_tee::TeeFprintf("[NEVR.BOOT] debug; installing game function hooks...\n");
-  BOOL r1 = Hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::BuildCmdLineSyntaxDefinitions),
+  BOOL r1 = nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::BuildCmdLineSyntaxDefinitions),
                              reinterpret_cast<PVOID>(BuildCmdLineSyntaxDefinitionsHook));
   nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] %s; hook name=BuildCmdLineSyntaxDefinitions result=%s\n", r1 ? "debug" : "warn", r1 ? "OK" : "FAILED");
   NoteBootHookResult(r1, "BuildCmdLineSyntaxDefinitions", BootHookRequirement::kRequired);
-  BOOL r2 = Hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::PreprocessCommandLine),
+  BOOL r2 = nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::PreprocessCommandLine),
                              reinterpret_cast<PVOID>(PreprocessCommandLineHook));
   nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] %s; hook name=PreprocessCommandLine result=%s\n", r2 ? "debug" : "warn", r2 ? "OK" : "FAILED");
   NoteBootHookResult(r2, "PreprocessCommandLine", BootHookRequirement::kRequired);

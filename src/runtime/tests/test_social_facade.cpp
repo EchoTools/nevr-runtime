@@ -73,13 +73,13 @@ TEST(SocialFacade, EnabledInstallPublishesEachTrampolineBeforeEnable) {
       calls.emplace_back("enable");
       return published != nullptr;
     };
-    EXPECT_TRUE(Hooking::CreatePublishEnable(create, publish, enable));
+    EXPECT_TRUE(nevr_hooking::CreatePublishEnable(create, publish, enable));
     EXPECT_EQ(calls, (std::vector<std::string>{"create", "publish", "enable"}));
   }
 
   int publishCalls = 0;
   int enableCalls = 0;
-  EXPECT_FALSE(Hooking::CreatePublishEnable(
+  EXPECT_FALSE(nevr_hooking::CreatePublishEnable(
       [](void**) { return false; },
       [&](void*) { ++publishCalls; },
       [&] { ++enableCalls; return true; }));

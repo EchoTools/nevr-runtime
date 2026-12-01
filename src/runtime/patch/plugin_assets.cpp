@@ -419,7 +419,7 @@ bool InstallOne(void* target, void* detour, void** original, const char* name) {
 }
 
 // Removes one engine hook and its HookGuard record. MH_ERROR_NOT_CREATED and MH_ERROR_NOT_INITIALIZED mean the hook is
-// already gone: on a dynamic unload, platform_compat's module shutdown (boot.cpp registers it) calls Hooking::Shutdown,
+// already gone: on a dynamic unload, platform_compat's module shutdown (boot.cpp registers it) calls nevr_hooking::Shutdown,
 // which runs MH_Uninitialize and restores every hook before this runs. A removal that fails leaves the hook in place; it
 // is no longer guarded, and that is logged.
 void RetireEngineHook(void* target, const char* what) {

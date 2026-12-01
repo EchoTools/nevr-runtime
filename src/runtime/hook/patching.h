@@ -39,7 +39,7 @@ static inline bool ApplyPatch(uintptr_t offset, const BYTE* patchData, size_t pa
 template <typename T>
 inline BOOL PatchDetour(T* ppPointer, PVOID pDetour, const char* name) {
   void* target = *reinterpret_cast<void**>(ppPointer);
-  const BOOL ok = Hooking::Attach(reinterpret_cast<PVOID*>(ppPointer), pDetour);
+  const BOOL ok = nevr_hooking::Attach(reinterpret_cast<PVOID*>(ppPointer), pDetour);
   if (ok) {
     nevr_hook_guard::Record(target, name);
     // Per item, so Debug (logging.md, Rule 13): a boot logs one of these per hook, the aggregate is the caller's.
@@ -58,7 +58,7 @@ inline BOOL PatchDetour(T* ppPointer, PVOID pDetour, const char* name) {
     const char* const shown = name ? name : "(unnamed)";
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.PATCH] hook FAILED name=%s target=%p reason=%s — detour not installed",
-        shown, target, Hooking::LastAttachError());
+        shown, target, nevr_hooking::LastAttachError());
   }
   return ok;
 }

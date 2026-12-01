@@ -102,7 +102,7 @@ __attribute__((noinline)) void CallCallback(CallbackFn fn, void* netGame, void* 
 class EarlyQuitFeatureFlagsHook : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     g_logged.clear();
     g_dispatched.clear();
@@ -121,7 +121,7 @@ class EarlyQuitFeatureFlagsHook : public ::testing::Test {
 
   void TearDown() override {
     if (image_ != nullptr) {
-      // Hooking::Detach only disables; MinHook keeps the entry, and the next allocation can land on the same address.
+      // nevr_hooking::Detach only disables; MinHook keeps the entry, and the next allocation can land on the same address.
       MH_RemoveHook(At(kCallbackVa));
       VirtualFree(image_, 0, MEM_RELEASE);
     }

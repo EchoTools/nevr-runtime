@@ -71,7 +71,7 @@ bool InstallLocked(std::uintptr_t gameBase, const char* module) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] bullet spawn hook not installed module=%s va=%p rva=0x%llX reason=%s (the module's bullet rule "
         "stays off)",
-        module, static_cast<void*>(target), static_cast<unsigned long long>(kRva), Hooking::LastAttachError());
+        module, static_cast<void*>(target), static_cast<unsigned long long>(kRva), nevr_hooking::LastAttachError());
     return false;
   }
   g_target = target;

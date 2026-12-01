@@ -178,7 +178,7 @@ DWORD WINAPI CallOnWorker(LPVOID param) {
 class InputFilterHook : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     g_logged.clear();
     g_order.clear();
@@ -528,7 +528,7 @@ TEST_F(InputFilterHook, AFailedRemovalSaysWhyAndANotCreatedHookCountsAsRemoved) 
   const auto* warning = Find(text);
   ASSERT_NE(warning, nullptr);
   EXPECT_EQ(warning->first, EchoVR::LogLevel::Warning);
-  ASSERT_TRUE(Hooking::Initialize());
+  ASSERT_TRUE(nevr_hooking::Initialize());
   EXPECT_TRUE(hook::Uninstall());
   EXPECT_FALSE(hook::Installed());
   EXPECT_EQ(Count("input filter hook removed"), 1);

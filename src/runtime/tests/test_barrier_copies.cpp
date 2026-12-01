@@ -87,7 +87,7 @@ class BarrierCopies : public ::testing::Test {
     g_logged.clear();
     g_levels.clear();
     SetBootLogSink(&CaptureLog);
-    ASSERT_TRUE(Hooking::Initialize());  // MinHook: the send's row installs through PatchDetour
+    ASSERT_TRUE(nevr_hooking::Initialize());  // MinHook: the send's row installs through PatchDetour
     bc::Register();
   }
   void TearDown() override {

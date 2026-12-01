@@ -112,7 +112,7 @@ bool InstallLocked(std::uintptr_t gameBase) {
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.PATCH] input filter hook not installed name=%s va=0x%llX reason=%s consequence=the input filters are not "
         "applied; the rules that read the input state stay off",
-        kHookName, static_cast<unsigned long long>(targets::kOvrGetInputStateVa), Hooking::LastAttachError());
+        kHookName, static_cast<unsigned long long>(targets::kOvrGetInputStateVa), nevr_hooking::LastAttachError());
     return false;
   }
   g_target = target;

@@ -2,7 +2,7 @@
  * platform_compat module — Schannel TLS modernization, CreateDirectory fixes,
  * and MSXML6 CoCreateInstance pass-through hook.
  *
- * Each module DLL has its own MinHook statics — calls Hooking::Initialize()
+ * Each module DLL has its own MinHook statics — calls nevr_hooking::Initialize()
  * before any hook installation.
  *
  * Hooks:
@@ -274,7 +274,7 @@ static bool InstallTLSHook() {
       if (!PatchDetour(&OriginalAcquireCredentialsHandleW, reinterpret_cast<PVOID>(AcquireCredentialsHandleWHook),
                        "AcquireCredentialsHandleW")) {
         Log(EchoVR::LogLevel::Error, "[NEVR.PATCH] failed to install AcquireCredentialsHandleW hook: %s",
-            Hooking::LastAttachError());
+            nevr_hooking::LastAttachError());
         return false;
       }
       g_tlsHookTarget = target;
@@ -304,7 +304,7 @@ static bool InstallCreateDirectoryHooks() {
     void* const target = reinterpret_cast<void*>(OriginalCreateDirectoryW);
     if (!PatchDetour(&OriginalCreateDirectoryW, reinterpret_cast<PVOID>(CreateDirectoryWHook), "CreateDirectoryW")) {
       Log(EchoVR::LogLevel::Error, "[NEVR.PATCH] failed to install CreateDirectoryW hook: %s",
-          Hooking::LastAttachError());
+          nevr_hooking::LastAttachError());
       ok = false;
     } else {
       g_createDirWHookTarget = target;
@@ -317,7 +317,7 @@ static bool InstallCreateDirectoryHooks() {
     void* const target = reinterpret_cast<void*>(OriginalCreateDirectoryA);
     if (!PatchDetour(&OriginalCreateDirectoryA, reinterpret_cast<PVOID>(CreateDirectoryAHook), "CreateDirectoryA")) {
       Log(EchoVR::LogLevel::Error, "[NEVR.PATCH] failed to install CreateDirectoryA hook: %s",
-          Hooking::LastAttachError());
+          nevr_hooking::LastAttachError());
       ok = false;
     } else {
       g_createDirAHookTarget = target;
@@ -354,7 +354,7 @@ static bool InstallMsxml6PassThroughHook() {
         Log(EchoVR::LogLevel::Warning,
             "[NEVR.PATCH] failed to install CoCreateInstance hook: %s — the MSXML6 pass-through line will not be "
             "logged; the game still uses the system's XMLHTTP object",
-            Hooking::LastAttachError());
+            nevr_hooking::LastAttachError());
         return false;
       }
       g_coCreateHookTarget = target;
@@ -390,7 +390,7 @@ NEVR_MODULE_API int platform_compat_Init(const NevrModuleContext* ctx) {
 
   const bool isServer = (ctx->flags & NEVR_MODULE_HOST_IS_SERVER) != 0;
 
-  Hooking::Initialize();
+  nevr_hooking::Initialize();
 
   /* All three return bool and the returns were DISCARDED, while success logged
    * nothing and only failure logged. So this function printed "initialized"
@@ -453,5 +453,5 @@ NEVR_MODULE_API void platform_compat_Shutdown(void) {
   RetireHookRecord(g_createDirAHookTarget);
   RetireHookRecord(g_coCreateHookTarget);
   nevr_platform_compat::game_folder_redirect::RetireHooks();
-  Hooking::Shutdown();
+  nevr_hooking::Shutdown();
 }

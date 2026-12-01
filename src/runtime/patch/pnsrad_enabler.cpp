@@ -284,7 +284,7 @@ static void InstallPartyBroadcasterDiag(uintptr_t base) {
     } else {
         Log(EchoVR::LogLevel::Warning,
             "[NEVR.PATCH] pnsrad DIAG party-broadcaster hook FAILED at +0x%x: %s",
-            (unsigned)PNSRAD_PARTY_INITIALIZE_RVA, Hooking::LastAttachError());
+            (unsigned)PNSRAD_PARTY_INITIALIZE_RVA, nevr_hooking::LastAttachError());
     }
 }
 
@@ -317,7 +317,7 @@ static void InstallPartySendInviteDiag(uintptr_t base) {
     } else {
         Log(EchoVR::LogLevel::Warning,
             "[NEVR.PATCH] pnsrad DIAG party-send-invite hook FAILED at +0x%x: %s",
-            (unsigned)PNSRAD_PARTY_SEND_INVITE_RVA, Hooking::LastAttachError());
+            (unsigned)PNSRAD_PARTY_SEND_INVITE_RVA, nevr_hooking::LastAttachError());
     }
 }
 

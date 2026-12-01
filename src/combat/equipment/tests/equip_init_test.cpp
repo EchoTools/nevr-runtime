@@ -143,7 +143,7 @@ void WriteStub(std::uint8_t* at) {
 class EquipInitBinding : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     g_order.clear();
     g_logged.clear();
@@ -329,7 +329,7 @@ TEST(EquipInitBindingDeathTest, AnUncommittedAddressDoesNotFault) {
   GTEST_FLAG_SET(death_test_style, "threadsafe");
   EXPECT_EXIT(
       {
-        Hooking::Initialize();
+        nevr_hooking::Initialize();
         auto* reserved = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, kImageBytes, MEM_RESERVE, PAGE_NOACCESS));
         const bool installed = reserved != nullptr && ei::Install(reinterpret_cast<std::uintptr_t>(reserved), &Sink);
         std::exit(installed ? kInstalled : kSurvived);

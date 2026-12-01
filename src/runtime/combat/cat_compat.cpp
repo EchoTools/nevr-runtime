@@ -160,7 +160,7 @@ LONG Attach(PVOID* real, PVOID detour, const char* name, const char* module) {
   }
   if (!PatchDetour(real, detour, name)) {  // PatchDetour logs the failed stage at Warning (N126)
     Log(EchoVR::LogLevel::Warning, "[NEVR.COMBAT] hook refused module=%s name=%s va=%p rva=0x%llX reason=%s", module, name,
-        target, static_cast<unsigned long long>(Rva(target)), Hooking::LastAttachError());
+        target, static_cast<unsigned long long>(Rva(target)), nevr_hooking::LastAttachError());
     if (t_failure == NO_ERROR) t_failure = ERROR_INVALID_OPERATION;
     return ERROR_INVALID_OPERATION;
   }

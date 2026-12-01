@@ -144,7 +144,7 @@ TEST(PointRateTable, TwoRowsEachTheStockExpression) {
 class PointRateInstalled : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     sh::ResetForTest();
     pr::ResetForTest();

@@ -113,7 +113,7 @@ sh::Hook Row(std::uint32_t rva, const std::uint8_t* expected, void* detour, Fn* 
 class ScriptHooks : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(Hooking::Initialize());
+    ASSERT_TRUE(nevr_hooking::Initialize());
     nevr_hook_guard::ResetForTest();
     sh::ResetForTest();
     g_logged.clear();
