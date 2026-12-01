@@ -111,17 +111,20 @@ int glue(void);
 }
 namespace ix {
 class WebSocket;
-struct WebSocketMessage;
+using WebSocketMessagePtr = std::unique_ptr<WebSocketMessage>;
 }
 namespace telemetry::v2 {
 class EchoArenaFrame;
 }
-namespace ix {
-int a_definition_not_a_forward_declaration;
+namespace sentinel {
+struct ElfImage;
+}
+namespace vendor {
+class Widget;
 }
 `
 	got := namespaceFindings(lex("x.h", []byte(fixture)))
-	want := map[string]int{"Hooking": 2, "sentinel::glue": 13, "ix": 23}
+	want := map[string]int{"Hooking": 2, "sentinel::glue": 13, "sentinel": 23, "vendor": 26}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
 	}

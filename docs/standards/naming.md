@@ -289,5 +289,5 @@ in its seven categories (`spellings`, `lifecycle-namespaces`, `pascal-namespaces
 `exports`) with `file:line`; `--summary` gives the counts, and it exits 0 whatever it finds. `tools/tests/test_naming_inventory.py`
 pins the reconstruction rule, and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
 in `tools/tests/test_runtime_lifecycle_invariants.py` fails when the deprecated `NvrPluginShutdown` spelling appears in
-`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the log tags, the N-COLLIDE pairing, the
-N-ROLES stem rules) is guidance for review, not a gate.
+`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the N-COLLIDE pairing, the N-ROLES stem
+rules) is guidance for review, not a gate; the log tags are read by `tools/tests/test_naming_inventory.py`.
