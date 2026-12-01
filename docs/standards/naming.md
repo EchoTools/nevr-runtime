@@ -105,6 +105,11 @@ events and its config key, so a grep for the name finds all of it.
 
 ### The name
 
+- A name states what the thing does: the behaviour it adds, not who made it, not an invented word, and not an
+  abbreviation only its author knows. A name costs seconds to choose and is read by every person who opens the code, so
+  the seconds are always worth spending — a wrong name is paid for by every reader, forever. Two names that cannot be
+  told apart are both wrong: `meshstep`, `tablestep` and `shaderstep` differ only in a word none of them states, and
+  become `mesh_table_growth`, `shader_construct_table_growth` and `shader_create_table_growth`.
 - A component name MUST be lower-case whole words joined by `_` (`impact_sound`, `drone_muzzle`, `refresh_rate`). It
   MUST NOT squash words together (`impactsnd`, `dronemuzzle`, `tablestep`) or shorten a word (`snd`, `inst`, `wd`,
   `ctx`, `pfx`).
@@ -273,10 +278,13 @@ the alternatives.
 - `NEVRProtobufJSONMessageV1` (`src/abi/symbols.h`): its spelling is fixed by the hashed protocol string.
 - `NevrCfg*` functions are global, not in `namespace nevr`; `NevrConfig` and `NevrConfigError` are in it.
 
-What is checked: `tools/naming_inventory.py` applies the reconstruction rule to the files in `RECONSTRUCTION_FILES`, and
-`tools/tests/test_naming_inventory.py` pins that rule; and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
+What is checked: `just naming-audit` (`tools/cmd/standards-audit/naming.go`) holds a tree to this standard and exits 1
+on a finding, printing each offending name with its `file:line`: an identifier's spelling of the project name, a flat
+config key, a combat (component) key, a namespace's root, a source file's and a directory's own name, a CMake target, and
+a DLL export, including an `NEVR_MODULE_API` export without the `NEVR_` prefix. `tools/naming_inventory.py` lists breaks
+in its seven categories (`spellings`, `lifecycle-namespaces`, `pascal-namespaces`, `log-tags`, `cmake-targets`, `macros`,
+`exports`) with `file:line`; `--summary` gives the counts, and it exits 0 whatever it finds. `tools/tests/test_naming_inventory.py`
+pins the reconstruction rule, and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
 in `tools/tests/test_runtime_lifecycle_invariants.py` fails when the deprecated `NvrPluginShutdown` spelling appears in
-`DllMain`'s body. `python3 tools/naming_inventory.py` lists breaks in its seven categories (`spellings`, `lifecycle-namespaces`,
-`pascal-namespaces`, `log-tags`, `cmake-targets`, `macros`, `exports`) with `file:line`; `--summary` gives the counts. It
-exits 0 whatever it finds. A rule of this standard that no category and no test above reads is guidance for review, not a
-gate; a check is written for a rule when breaking it has caused a failure.
+`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the macro names, the log tags) is
+guidance for review, not a gate.
