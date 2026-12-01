@@ -20,7 +20,7 @@
 
 namespace {
 
-namespace bh = binding_heal_server;
+namespace bh = nevr_combat::binding_heal_server;
 namespace pin = nevr_combat_overcharge;
 
 // Named literals of this file (AGENTS.md "No magic numbers").

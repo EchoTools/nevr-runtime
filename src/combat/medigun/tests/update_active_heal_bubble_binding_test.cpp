@@ -15,7 +15,7 @@
 
 #include "combat/medigun/heal_bubble_update_targets.h"
 
-namespace buahb = binding_update_active_heal_bubble;
+namespace buahb = nevr_combat::binding_update_active_heal_bubble;
 namespace ne = buahb::NRadEngine;
 namespace nrg = ne::NRadGame;
 

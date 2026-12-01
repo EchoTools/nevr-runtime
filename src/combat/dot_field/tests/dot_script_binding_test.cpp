@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace bds = binding_dot_script;
+namespace bds = nevr_combat::binding_dot_script;
 namespace tgt = nevr_combat::dot_field::dot_script_targets;
 namespace rules = nevr_combat::dot_field::dot_script;
 

@@ -22,7 +22,7 @@
 
 namespace {
 
-namespace bh = binding_heal_server;
+namespace bh = nevr_combat::binding_heal_server;
 namespace oc = nevr_combat::overcharge;
 namespace pbr = ::nevr_powerboost;
 

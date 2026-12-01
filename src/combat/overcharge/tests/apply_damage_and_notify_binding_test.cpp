@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace bapply = binding_apply_damage_and_notify;
+namespace bapply = nevr_combat::binding_apply_damage_and_notify;
 
 namespace {
 

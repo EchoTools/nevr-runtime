@@ -33,7 +33,7 @@ namespace {
 
 namespace sc = nevr_combat::station_cells_rules;
 namespace tg = nevr_combat::station_cells_targets;
-namespace bsc = binding_station_cells;
+namespace bsc = nevr_combat::binding_station_cells;
 namespace sh = nevr_script_hooks;
 
 constexpr std::int32_t kStockCount = 3;

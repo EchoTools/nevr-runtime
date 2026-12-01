@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace bann = binding_announcer_callouts;
+namespace bann = nevr_combat::binding_announcer_callouts;
 namespace ac = nevr_combat::announcer_callouts;
 
 namespace {

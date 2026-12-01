@@ -39,7 +39,7 @@ void ResetForTest();
 namespace {
 
 namespace sm = nevr_combat::shared_magazine;
-namespace binding = binding_shared_magazine;
+namespace binding = nevr_combat::binding_shared_magazine;
 namespace sh = nevr_script_hooks;
 
 constexpr std::uint32_t kTypeField = 0x77;

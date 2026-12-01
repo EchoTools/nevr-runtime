@@ -21,7 +21,7 @@
 
 #include "nevr/symbol_hash.h"
 
-namespace bpds = binding_process_damage_server;
+namespace bpds = nevr_combat::binding_process_damage_server;
 namespace ne = bpds::NRadEngine;
 namespace nrg = ne::NRadGame;
 namespace pl = bpds::pc_layout;

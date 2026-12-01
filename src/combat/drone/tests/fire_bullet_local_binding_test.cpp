@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace bfire = binding_fire_bullet_local;
+namespace bfire = nevr_combat::binding_fire_bullet_local;
 using namespace bfire::NRadEngine;
 using bfire::NRadEngine::DAT_02c2f960;
 using bfire::NRadEngine::DAT_032ca58a;

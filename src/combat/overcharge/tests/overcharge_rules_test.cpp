@@ -1020,7 +1020,7 @@ TEST(OverchargeCheatDeathRule, AFullTableTakesTheUnlinkedTargetsSlotAndKeepsTheR
 // ---- the process-damage pass-through (process_damage_adjust.h and runtime/combat/bindings/process_damage_pass_entry.h), on a fake object
 
 namespace pdc = ::nevr_combat_overcharge;
-namespace pdp = ::binding_process_damage_pass;
+namespace pdp = nevr_combat::binding_process_damage_pass;
 
 // The handle's index is its low 16 bits, so a handle with bit 16 set must read the row of its low 16 bits. The table covers every handle up to
 // that bit, so a read that ignores the mask stays inside it and gives a wrong row instead of a fault.
@@ -1354,7 +1354,7 @@ TEST(ProcessDamagePassInstall, ARefusedAttachClearsTheSlotAndAnUnresolvedTargetA
 
 // ---- the shooter lookup (process_damage_pass_entry.h): the boosted shooter's bonus, through the three edges and the fake object
 
-namespace ab = ::binding_apply_damage_pass;
+namespace ab = nevr_combat::binding_apply_damage_pass;
 
 constexpr std::uint64_t kLookupShooter = 0x1234;      // the hit's shooter (the apply context's)
 constexpr std::uint64_t kLookupSymbol = 0x5a5a;       // the player symbol's value, read through its pointer

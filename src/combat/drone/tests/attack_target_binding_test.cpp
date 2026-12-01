@@ -17,7 +17,7 @@
 
 #include "combat/drone/drone_observer_targets.h"
 
-namespace bat = binding_attack_target;
+namespace bat = nevr_combat::binding_attack_target;
 
 namespace {
 

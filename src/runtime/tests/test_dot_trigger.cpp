@@ -39,7 +39,7 @@ namespace {
 
 namespace dt = nevr_combat::dot_field::dot_trigger;
 namespace tg = nevr_combat::dot_field::dot_trigger_targets;
-namespace bdt = ::binding_dot_trigger;
+namespace bdt = nevr_combat::binding_dot_trigger;
 namespace sh = nevr_script_hooks;
 
 constexpr std::uint64_t kStock = 0x1234;

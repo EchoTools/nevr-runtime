@@ -14,7 +14,7 @@
 #include <string>
 #include <string_view>
 
-namespace bdis = binding_deferred_disable_component;
+namespace bdis = nevr_combat::binding_deferred_disable_component;
 
 namespace {
 

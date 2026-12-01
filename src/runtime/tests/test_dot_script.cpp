@@ -44,7 +44,7 @@ namespace {
 
 namespace ds = nevr_combat::dot_field::dot_script;
 namespace dt = nevr_combat::dot_field::dot_script_targets;
-namespace bds = ::binding_dot_script;
+namespace bds = nevr_combat::binding_dot_script;
 namespace sh = nevr_script_hooks;
 
 std::vector<std::string> g_logged;

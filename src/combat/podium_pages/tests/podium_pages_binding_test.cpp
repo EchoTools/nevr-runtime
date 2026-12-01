@@ -14,7 +14,7 @@
 namespace {
 
 namespace pp = nevr_combat::podium_pages;
-namespace bp = binding_podium_pages;
+namespace bp = nevr_combat::binding_podium_pages;
 
 // The detour and the stock slot the old registration pairs with one plan row.
 struct Pairing {

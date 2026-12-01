@@ -25,7 +25,7 @@
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/script_hooks.h"
 
-namespace bann = binding_announcer_callouts;
+namespace bann = nevr_combat::binding_announcer_callouts;
 namespace ac = nevr_combat::announcer_callouts;
 namespace sh = nevr_script_hooks;
 

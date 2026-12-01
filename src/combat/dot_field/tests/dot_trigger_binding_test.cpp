@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace bdt = binding_dot_trigger;
+namespace bdt = nevr_combat::binding_dot_trigger;
 namespace tgt = nevr_combat::dot_field::dot_trigger_targets;
 namespace rules = nevr_combat::dot_field::dot_trigger;
 

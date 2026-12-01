@@ -34,7 +34,7 @@
 #include "runtime/compat/peer_dispatch_rules.h"
 
 namespace nc = nevr_combat;
-namespace b = binding_match_control_messages;
+namespace b = nevr_combat::binding_match_control_messages;
 namespace mc = nevr_combat::match_control;
 namespace rules = nevr_combat::rules;
 

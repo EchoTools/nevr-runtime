@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace binding = binding_shared_magazine;
+namespace binding = nevr_combat::binding_shared_magazine;
 namespace sm = nevr_combat::shared_magazine;
 
 namespace {

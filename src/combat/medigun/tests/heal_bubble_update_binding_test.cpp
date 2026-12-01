@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace bhu = binding_heal_bubble_update;
+namespace bhu = nevr_combat::binding_heal_bubble_update;
 namespace ne = bhu::NRadEngine;
 namespace nrg = ne::NRadGame;
 namespace tg = nevr_combat_medigun;

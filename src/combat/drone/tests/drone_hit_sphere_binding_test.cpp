@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace bdh = binding_drone_hit_sphere;
+namespace bdh = nevr_combat::binding_drone_hit_sphere;
 namespace dh = nevr_drone_hit;
 
 namespace {

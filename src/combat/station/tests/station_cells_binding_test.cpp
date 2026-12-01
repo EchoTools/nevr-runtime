@@ -36,7 +36,7 @@ namespace {
 
 namespace rules = nevr_combat::station_cells_rules;
 namespace targets = nevr_combat::station_cells_targets;
-namespace binding = binding_station_cells;
+namespace binding = nevr_combat::binding_station_cells;
 
 // The values the binding must carry, pinned as literals: the tests below read the constants by name too, so a changed constant would move
 // their expectations with it, and a changed value fails here. Each is the stock script's (the comments of station_cells.cpp give the reads).

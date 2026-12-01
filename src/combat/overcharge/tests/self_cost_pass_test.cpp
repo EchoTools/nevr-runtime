@@ -15,9 +15,9 @@ namespace {
 
 namespace oc = nevr_combat::overcharge;
 namespace pin = nevr_combat_overcharge;
-namespace bsc = binding_self_cost;
-namespace bad = binding_apply_damage_pass;
-namespace bpd = binding_process_damage_pass;
+namespace bsc = nevr_combat::binding_self_cost;
+namespace bad = nevr_combat::binding_apply_damage_pass;
+namespace bpd = nevr_combat::binding_process_damage_pass;
 
 constexpr std::size_t kObjectBytes = 0x200;
 constexpr std::size_t kRowCount = 2;

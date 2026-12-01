@@ -18,7 +18,7 @@
 
 namespace {
 
-namespace binding = binding_barrier_copies;
+namespace binding = nevr_combat::binding_barrier_copies;
 namespace sh = nevr_script_hooks;
 namespace targets = nevr_combat::barrier_copies_targets;
 
