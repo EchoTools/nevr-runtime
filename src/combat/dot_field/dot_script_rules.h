@@ -1,4 +1,4 @@
-// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the opening comment and the item list below; no commit in the tree records a read of fix_dot_script.py, and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
+// Ported from he_is_the_cat's fix_dot_script.py and fix_dot_field.py (both named in the opening comment and the item list below; the read of fix_dot_script.py is recorded at 4cb13264c, "He_is_the_cat's fix_dot_script.py, read as text, made the same three changes as byte patches", and tools/cmd/content-pack-build/steps_dot_field.go cites fix_dot_field.py at 82ad7ba).
 #pragma once
 
 // The DOT FIELD script's decisions (mp_combat_grenade_dot, 97d0806e6ea89130; docs/adr/0050-combat-message-schema.md section 10):
