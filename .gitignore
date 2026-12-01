@@ -184,3 +184,5 @@ dump.rdb
 
 # A combat module's mutant list (src/quest/combat/mutants.sh); `*.d` above would otherwise ignore the directory.
 !src/quest/combat/mutants.d/
+/tools/content-set
+

@@ -819,6 +819,20 @@ quest-combat-pack:
 quest-autopilot-run route *args:
     python3 tools/quest_autopilot_run.py --route "{{ route }}" {{ args }}
 
+# F-CDN-COMBAT-SET: the combat set rebuilt from the repo (tools/cmd/content-set). The pack, the prepared set, the live v2
+# manifest and the game data are external inputs, named by the six NEVR_CONTENT_* variables (tools/cmd/content-set/README.md);
+# no variable has a machine-specific default. Writes <out>/manifest.json.zst, <out>/provenance.tsv (every entry's source) and
+# <out>/echocombat-set.tar.zst; the merged manifest's sha256 is printed as one JSON line. No live prefix, no publish.
+combat-content-set: go-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for v in NEVR_CONTENT_PACK NEVR_CONTENT_SET NEVR_CONTENT_BASE NEVR_CONTENT_GAME_DATA NEVR_CONTENT_STOCK_DATA NEVR_CONTENT_OUT; do
+        [ -n "${!v:-}" ] || { echo "combat-content-set: $v names nothing (tools/cmd/content-set/README.md)" >&2; exit 1; }
+    done
+    "$PWD/build/go-tools/content-set" -pack "$NEVR_CONTENT_PACK" -set "$NEVR_CONTENT_SET" -base "$NEVR_CONTENT_BASE" \
+        -game-data "$NEVR_CONTENT_GAME_DATA" -stock-data "$NEVR_CONTENT_STOCK_DATA" -out "$NEVR_CONTENT_OUT" \
+        -cargo-merge "$PWD/build/go-tools/cargo-merge"
+
 # tools/cmd/quest-run launch makes the headset act as worn (Meta's proximity broadcast), force-stops the game, clears logcat and
 # starts it with the command line in the launch intent's `args` extra (default `-mp`), and returns when the lobby line appears in
 # logcat, when Horizon OS blocks the launch (the screen and the window state are saved), or at the timeout. Arguments go to the
