@@ -111,15 +111,15 @@ void HostPluginLog(const char* pluginId, uint32_t level, const char* message,
   Log(hostLevel, "%s", out.line.c_str());
 }
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the generated symbol cache, sorted by hash (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 // #1094: a level symbol's name from the symbol cache (the generated table of the game's PC and Quest names, which
 // holds the lobby and match levels), or nullptr. A level the cache does not know, such as a custom one, has none.
 static const char* LevelNameOf(uint64_t symbol) {
-  return nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<size_t>(evr::kSymCacheCount), symbol);
+  return nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<size_t>(nevr_symbol_cache::kSymCacheCount), symbol);
 }
 
 // #1094: a level symbol as a log reads it: "none", the name when the cache knows it, else the hex value.

@@ -9,7 +9,7 @@
 
 #include "runtime/log/symcache.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 
 // The table the resolver loads. Defined here, in place of the generated symcache_data.cpp.
 constexpr uint64_t kHashLobby = 0x00000000000000ffULL;
@@ -28,7 +28,7 @@ extern const SymCacheEntry kSymCacheData[] = {
 };
 extern const int kSymCacheCount = static_cast<int>(sizeof(kSymCacheData) / sizeof(kSymCacheData[0]));
 
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace {
 
@@ -36,71 +36,71 @@ namespace {
 // not-loaded behaviour can only be seen before any other test loads it.
 TEST(SymCache, ResolvesNothingUntilTheCacheIsLoaded) {
   const std::string line = "event 0x00000000000000ff end";
-  EXPECT_EQ(evr::ResolveSymbolHashes(line), line);
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes(line), "event lobby end");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes(line), line);
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes(line), "event lobby end");
   // A second call is a no-op: it neither fails nor changes what resolves.
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes(line), "event lobby end");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes(line), "event lobby end");
 }
 
 TEST(SymCache, ReplacesAKnownHashAndLeavesTheTextAroundItAlone) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes("loading 0x0123456789abcdef now"), "loading arena now");
-  EXPECT_EQ(evr::ResolveSymbolHashes("[0x0123456789abcdef]"), "[arena]");
-  EXPECT_EQ(evr::ResolveSymbolHashes("a=0x0123456789abcdef,b=0x00000000000000ff"), "a=arena,b=lobby");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("loading 0x0123456789abcdef now"), "loading arena now");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("[0x0123456789abcdef]"), "[arena]");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("a=0x0123456789abcdef,b=0x00000000000000ff"), "a=arena,b=lobby");
 }
 
 TEST(SymCache, ResolvesAHashAtTheStartAndAtTheEndOfTheLine) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcdef tail"), "arena tail");
-  EXPECT_EQ(evr::ResolveSymbolHashes("head 0x0123456789abcdef"), "head arena");
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcdef"), "arena");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcdef tail"), "arena tail");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("head 0x0123456789abcdef"), "head arena");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcdef"), "arena");
 }
 
 TEST(SymCache, AcceptsAnUpperCasePrefixAndUpperCaseDigits) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes("x 0XABCDEF0123456789 y"), "x upper y");
-  EXPECT_EQ(evr::ResolveSymbolHashes("x 0xabcdef0123456789 y"), "x upper y");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("x 0XABCDEF0123456789 y"), "x upper y");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("x 0xabcdef0123456789 y"), "x upper y");
 }
 
 TEST(SymCache, ResolvesAdjacentHashesIndependently) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcdef0x00000000000000ff"), "arenalobby");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcdef0x00000000000000ff"), "arenalobby");
 }
 
 TEST(SymCache, LeavesAnUnknownHashUnchangedAndStillResolvesTheKnownOnesAroundIt) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x1111111111111111"), "0x1111111111111111");
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x1111111111111111 0x00000000000000ff"), "0x1111111111111111 lobby");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x1111111111111111"), "0x1111111111111111");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x1111111111111111 0x00000000000000ff"), "0x1111111111111111 lobby");
 }
 
 TEST(SymCache, DoesNotResolveAnythingThatIsNotSixteenHexDigitsAfterThePrefix) {
-  evr::InitSymbolCache();
+  nevr_symbol_cache::InitSymbolCache();
   // Fifteen digits: one short.
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcde"), "0x0123456789abcde");
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcde tail"), "0x0123456789abcde tail");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcde"), "0x0123456789abcde");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcde tail"), "0x0123456789abcde tail");
   // A non-hex digit inside the sixteen.
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0123456789abcdeg"), "0x0123456789abcdeg");
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x00000000000000fg"), "0x00000000000000fg");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0123456789abcdeg"), "0x0123456789abcdeg");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x00000000000000fg"), "0x00000000000000fg");
   // No prefix: sixteen bare digits are not a hash.
-  EXPECT_EQ(evr::ResolveSymbolHashes("0123456789abcdef"), "0123456789abcdef");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0123456789abcdef"), "0123456789abcdef");
   // Too short a line to hold a hash, and an empty line.
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x"), "0x");
-  EXPECT_EQ(evr::ResolveSymbolHashes(""), "");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x"), "0x");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes(""), "");
 }
 
 TEST(SymCache, DoesNotResolveAgainWhatAReplacementSpellsLikeAHash) {
-  evr::InitSymbolCache();
+  nevr_symbol_cache::InitSymbolCache();
   // kHashLooksLikeAHash's name is the text of kHashLobby; it is written out as it is, not resolved a second time.
-  EXPECT_EQ(evr::ResolveSymbolHashes("0x0000000000000001"), "0x00000000000000ff");
+  EXPECT_EQ(nevr_symbol_cache::ResolveSymbolHashes("0x0000000000000001"), "0x00000000000000ff");
 }
 
 TEST(SymCache, AnnotateGameLinePrefixesTheLineAndResolvesItsHashes) {
-  evr::InitSymbolCache();
-  EXPECT_EQ(evr::AnnotateGameLine("[INFO] joined 0x00000000000000ff"), "[EVR] [INFO] joined lobby");
-  EXPECT_EQ(evr::AnnotateGameLine("no hashes here"), "[EVR] no hashes here");
-  EXPECT_EQ(evr::AnnotateGameLine(""), "[EVR] ");
+  nevr_symbol_cache::InitSymbolCache();
+  EXPECT_EQ(nevr_symbol_cache::AnnotateGameLine("[INFO] joined 0x00000000000000ff"), "[EVR] [INFO] joined lobby");
+  EXPECT_EQ(nevr_symbol_cache::AnnotateGameLine("no hashes here"), "[EVR] no hashes here");
+  EXPECT_EQ(nevr_symbol_cache::AnnotateGameLine(""), "[EVR] ");
 }
 
 }  // namespace

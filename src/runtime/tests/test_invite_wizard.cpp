@@ -18,10 +18,10 @@
 #include "runtime/patch/invite_wizard.h"
 #include "runtime/patch/ui_texture_mips_rules.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the generated symbol cache, sorted by hash (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace {
 
@@ -295,7 +295,7 @@ TEST(InvitePlan, ACreateSendsTheChoicesAnEmptyRegionAndTheExpiryAndNothingElse) 
 // The runtime names a level symbol through the generated symbol cache (invite_wizard_hook.cpp LevelName); so does this test, with
 // the real table.
 const char* SymCacheName(std::uint64_t symbol) {
-  return nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<std::size_t>(evr::kSymCacheCount), symbol);
+  return nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<std::size_t>(nevr_symbol_cache::kSymCacheCount), symbol);
 }
 
 // What the service accepts for a private combat game: `LevelsByMode` in nakama's server/evr/gameserver_session_start.go

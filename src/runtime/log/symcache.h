@@ -4,7 +4,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace evr {
+namespace nevr_symbol_cache {
 
 /// One entry in the embedded symbol cache (auto-generated).
 struct SymCacheEntry {
@@ -27,4 +27,4 @@ std::string ResolveSymbolHashes(const std::string& line);
 /// Requires InitSymbolCache() to have been called first.
 std::string AnnotateGameLine(const std::string& line);
 
-}  // namespace evr
+}  // namespace nevr_symbol_cache

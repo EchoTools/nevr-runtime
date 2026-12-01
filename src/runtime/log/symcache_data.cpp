@@ -3,7 +3,7 @@
 
 #include "runtime/log/symcache.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 
 // Total entries: 100609
 
@@ -100621,4 +100621,4 @@ extern const SymCacheEntry kSymCacheData[] = {
 
 extern const int kSymCacheCount = 100609;
 
-}  // namespace evr
+}  // namespace nevr_symbol_cache

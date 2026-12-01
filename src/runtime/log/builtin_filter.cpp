@@ -896,7 +896,7 @@ static void __fastcall hook_PrintfImpl(uint32_t level, int64_t category,
         // Annotate game-native lines with [EVR] prefix and resolved symbol hashes.
         // The annotated line replaces buf in-place; if the result is too large for
         // the fixed buffer the original is preserved unchanged (extremely unlikely).
-        std::string annotated = evr::AnnotateGameLine(
+        std::string annotated = nevr_symbol_cache::AnnotateGameLine(
             std::string(buf, static_cast<size_t>(len)));
         int newLen = static_cast<int>(annotated.size());
         if (newLen < static_cast<int>(sizeof(buf))) {
@@ -1024,7 +1024,7 @@ void nevr_builtin_log_filter::InstallPnsradHook() {
 }
 
 void nevr_builtin_log_filter::Init(uintptr_t base_addr, bool is_server) {
-    evr::InitSymbolCache();
+    nevr_symbol_cache::InitSymbolCache();
 
     BlfLog("initializing (base=0x%llx, server=%s)",
            static_cast<unsigned long long>(base_addr),

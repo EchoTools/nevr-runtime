@@ -18,10 +18,10 @@
 #include "runtime/patch/invite_wizard.h"
 #include "runtime/patch/ui_texture_mips_rules.h"  // NameForHash, the search of the table sorted by hash
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the generated symbol cache, sorted by hash (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 // The wizard's click metric leaves the game through the remote-log submit (ADR 0017, "Runtime hook"). Its only caller is
 // CR15NetJsonLog::vslot[1] (echovr.exe 0x1401ccf40), which passes the serialised JSON line and its length to the
@@ -31,7 +31,7 @@ extern const int kSymCacheCount;
 namespace nevr_invite_hook {
 
 const char* LevelName(std::uint64_t symbol) {
-  return nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<std::size_t>(evr::kSymCacheCount), symbol);
+  return nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<std::size_t>(nevr_symbol_cache::kSymCacheCount), symbol);
 }
 
 namespace {

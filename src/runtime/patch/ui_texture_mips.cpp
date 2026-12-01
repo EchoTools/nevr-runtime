@@ -14,10 +14,10 @@
 #include "runtime/log/symcache.h"
 #include "runtime/patch/ui_texture_mips_rules.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // defined in the generated symcache_data.cpp, sorted by hash
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace nevr_ui_texture_mips {
 namespace {
@@ -65,7 +65,7 @@ bool ReadField(const void* base, std::size_t offset, T* out) {
 void ForceIfUi(void* texture) {
   std::uint64_t nameHash = 0;
   if (!ReadField(texture, kNameOffset, &nameHash)) return;
-  const char* name = NameForHash(evr::kSymCacheData, static_cast<std::size_t>(evr::kSymCacheCount), nameHash);
+  const char* name = NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<std::size_t>(nevr_symbol_cache::kSymCacheCount), nameHash);
   if (name == nullptr || !IsUiTextureName(name)) return;
   g_uiSeen.fetch_add(1, std::memory_order_relaxed);
 

@@ -3139,10 +3139,10 @@ TEST(PluginLogHost, HostLogFunctionTagsLevelsAndKeepsAPercentSignOutOfTheFormat)
 // is a zeroed buffer with the level written at the PC offset, so a level change is a store the test makes.
 // ----------------------------------------------------------------------------
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the generated symbol cache (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace {
 
@@ -3221,7 +3221,7 @@ TEST(GameLevel, TheHashesAreTheGamesAndTheCacheNamesTheLevelsTheFixturesUseAndNo
   EXPECT_EQ(EchoVR::CSymbol64Hash("mpl_combat_combustion"), kCombatCombustion);
   EXPECT_EQ(EchoVR::CSymbol64Hash("mpl_lobby_b2"), kLobbyB2);
   const auto nameOf = [](uint64_t hash) {
-    return nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<size_t>(evr::kSymCacheCount), hash);
+    return nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<size_t>(nevr_symbol_cache::kSymCacheCount), hash);
   };
   ASSERT_NE(nameOf(kArenaA), nullptr);
   EXPECT_STREQ(nameOf(kArenaA), "mpl_arena_a");
