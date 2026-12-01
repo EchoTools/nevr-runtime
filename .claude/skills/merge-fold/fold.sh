@@ -34,7 +34,16 @@ B=$W/worktrees/nevr-runtime-merge-handler/batch-$N
 BR=batch/v6.20.0/$N
 LOG=$D/fold.log
 mkdir -p "$D"
-say() { echo "$*" | tee -a "$LOG"; }
+# Every line carries its UTC time, and `timed` records a stage's exit and wall time as one line: a fold's cost is then read
+# from its own log instead of being remembered. Neither changes what a gate runs.
+say() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" | tee -a "$LOG"; }
+timed() { # timed <label> <output file> <command...>
+  local label=$1 out=$2 t0 t1 rc
+  shift 2
+  t0=$(date +%s%N); "$@" > "$out" 2>&1; rc=$?; t1=$(date +%s%N)
+  say "$label=$rc ($(( (t1 - t0) / 1000000 )) ms)"
+  return $rc
+}
 # The test gates of a fold are waived: a reviewed piece folds without a test run (the merge rule; the test gates cannot run
 # before the cutover). Unset, FOLD_RUN_TESTS leaves the go, pytest and native test gates unrun, each recorded WAIVED;
 # commit-evidence, go-tools, the mingw build of a CODE piece and the fast-forward still run. FOLD_RUN_TESTS=1 runs the gates.
@@ -200,12 +209,12 @@ say "commit-evidence=$rc $(tail -1 "$D/commit-evidence.txt")"
 # The Quest config test is compiled by the Android build alone; no PC or host target builds it, so a member the tree changes
 # can rot there unbuilt (the 2026-12-01 break sat on main from 867f754c9 to 05acf02b4). The host syntax compile is about half
 # a second and needs no NDK.
-just quest-config-syntax > "$D/quest-config-syntax.txt" 2>&1; rc=$?
-say "quest-config-syntax=$rc $(tail -1 "$D/quest-config-syntax.txt")"
+timed quest-config-syntax "$D/quest-config-syntax.txt" just quest-config-syntax; rc=$?
+say "quest-config-syntax tail: $(tail -1 "$D/quest-config-syntax.txt")"
 [ $rc = 0 ] || red "quest-config-syntax exit $rc"
 if [ "$RUN_TESTS" = 1 ]; then
-build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate ./internal/combatwiring ./cmd/standards-audit ./internal/treetests ./internal/questwiring ./internal/logwiring ./internal/afkdefaulton > "$D/gate-b.txt" 2>&1; rc=$?
-say "gate-b=$rc ($(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines)"
+timed gate-b "$D/gate-b.txt" build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate ./internal/combatwiring ./cmd/standards-audit ./internal/treetests ./internal/questwiring ./internal/logwiring ./internal/afkdefaulton; rc=$?
+say "gate-b detail: $(grep -c '^ok' "$D/gate-b.txt") ok lines, $(grep -c 'FAIL' "$D/gate-b.txt") FAIL lines"
 [ $rc = 0 ] || red "gate b exit $rc"
 grep -q 'in neither files' "$D/gate-b.txt" && red "an uncovered tracked file (gate b)"
 else
@@ -334,8 +343,8 @@ if [ "$CLASS" = CODE ]; then
   ct0=$(date +%s%N); just configure-tests > "$D/configure-tests.txt" 2>&1; crc=$?; ct1=$(date +%s%N)
   say "configure-tests=$crc ($(( (ct1 - ct0) / 1000000 )) ms; BUILD_TESTING=ON so the build has every test target)"
   [ $crc = 0 ] || red "configure-tests exit $crc"
-  { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?
-say "build=$rc (forced at every CODE fold; every pass of this run is kept in its build.txt)"
+  bt0=$(date +%s%N); { printf '\n=== pass %s ===\n' "$(date -u +%H:%M:%S)"; just build; } >> "$D/build.txt" 2>&1; rc=$?; bt1=$(date +%s%N)
+say "build=$rc ($(( (bt1 - bt0) / 1000000 )) ms; forced at every CODE fold; every pass of this run is kept in its build.txt)"
 say "ccache in force: $(ccache -p 2>/dev/null | grep -E ' (max_size|base_dir|hash_dir) = ' | sed 's/^(.*) //' | tr -s ' ' | tr '\n' ';')"
   [ $rc = 0 ] || red "build exit $rc"
 else
@@ -369,8 +378,8 @@ for id in $SEL; do
     gtest:*)
       say "plan id $id: NOT RUN in the fold (a Wine GTest; the branch's own quick check runs it)" ;;
     doc-paths)
-      python3 tools/verify_doc_paths.py > "$D/doc-paths.txt" 2>&1; rc=$?
-      say "plan id doc-paths: exit $rc"; [ $rc = 0 ] || red "doc-paths exit $rc" ;;
+      timed doc-paths "$D/doc-paths.txt" python3 tools/verify_doc_paths.py; rc=$?
+      [ $rc = 0 ] || red "doc-paths exit $rc" ;;
     go:cmd/one-home)
       if [ "$RUN_TESTS" = 1 ]; then say "plan id go:cmd/one-home: covered by gate b"
       else say "plan id go:cmd/one-home: WAIVED (gate b not run; FOLD_RUN_TESTS unset)"; fi ;;
