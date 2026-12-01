@@ -14,10 +14,10 @@
 #include "runtime/log/symcache.h"
 #include "runtime/patch/ui_texture_mips_rules.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the merged PC and Quest symbol names, sorted by hash (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace nevr_quest::main_level {
 namespace {
@@ -34,7 +34,7 @@ void* GameObject() noexcept {
 
 // The level's name from the generated table, or null when the table does not know the symbol.
 const char* NameOf(std::uint64_t symbol) noexcept {
-  return nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<std::size_t>(evr::kSymCacheCount), symbol);
+  return nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<std::size_t>(nevr_symbol_cache::kSymCacheCount), symbol);
 }
 
 // The symbol as the log reads it: "none", the name the table knows, else the hex value (`hex` holds the hex value).

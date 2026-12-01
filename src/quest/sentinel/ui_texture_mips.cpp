@@ -12,10 +12,10 @@
 #include "runtime/log/symcache.h"
 #include "runtime/patch/ui_texture_mips_rules.h"
 
-namespace evr {
+namespace nevr_symbol_cache {
 extern const SymCacheEntry kSymCacheData[];  // the merged PC and Quest symbol names, sorted by hash (symcache_data.cpp)
 extern const int kSymCacheCount;
-}  // namespace evr
+}  // namespace nevr_symbol_cache
 
 namespace nevr_quest::ui_texture_mips {
 namespace {
@@ -59,7 +59,7 @@ bool ReadField(const void* base, std::size_t offset, T* out) noexcept {
 void ForceIfUi(void* texture) noexcept {
   std::uint64_t nameHash = 0;
   if (!ReadField(texture, kNameOffset, &nameHash)) return;
-  const char* name = nevr_ui_texture_mips::NameForHash(evr::kSymCacheData, static_cast<std::size_t>(evr::kSymCacheCount), nameHash);
+  const char* name = nevr_ui_texture_mips::NameForHash(nevr_symbol_cache::kSymCacheData, static_cast<std::size_t>(nevr_symbol_cache::kSymCacheCount), nameHash);
   if (name == nullptr || !nevr_ui_texture_mips::IsUiTextureName(name)) return;
 
   char hashText[19];
