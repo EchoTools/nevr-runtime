@@ -313,6 +313,10 @@ func flatKeyFindings(file string, text []byte) ([]namingFinding, int) {
 			continue
 		}
 		key := m[1]
+		if !strings.HasPrefix(key, "nevr_") {
+			exempt++  // naming.md:266, a flat config key without the prefix is a name users write in their config file
+			continue
+		}
 		if reFlatKey.MatchString(key) {
 			continue
 		}

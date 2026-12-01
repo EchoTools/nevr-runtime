@@ -19,6 +19,7 @@ const std::unordered_map<std::string, std::string>& FlatKeyMap() {
       {"loginservice_host", "services.login"},
       {"nevr_serverdb_uri", "services.serverdb_uri"},
       {"external_ip", "network.external_ip"},
+      {"nevr_bad-key", "x.y"},
 
   };
   return kMap;
@@ -27,11 +28,14 @@ const std::unordered_map<std::string, std::string>& FlatKeyMap() {
 `
 
 func TestFlatKeyFindings(t *testing.T) {
-	got, _ := flatKeyFindings("service_map.cpp", []byte(flatMapFixture))
+	got, exempt := flatKeyFindings("service_map.cpp", []byte(flatMapFixture))
+	if exempt != 2 {
+		t.Errorf("exempt = %d, want 2 (loginservice_host and external_ip, naming.md:266)", exempt)
+	}
 	want := []struct {
 		line int
 		key  string
-	}{{6, "loginservice_host"}, {8, "external_ip"}}
+	}{{9, "nevr_bad-key"}}
 	if len(got) != len(want) {
 		t.Fatalf("findings = %d, want %d: %+v", len(got), len(want), got)
 	}
