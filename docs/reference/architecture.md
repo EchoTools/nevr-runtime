@@ -35,6 +35,8 @@ The runtime replaces the original BugSplat64 crash reporter DLL — the game sta
 | `src/runtime/lifecycle/` | dllmain, initialize, boot, cli, config, state_machine, crash_recovery | the process's life from `DllMain` to exit |
 | `src/runtime/hook/` | patching.h, addresses.h, process_memory.h, hook_guard, hook_liveness, dll_load_hook, symbol_corpus | *how* we attach to the binary at all |
 | `src/runtime/patch/` | mode_patches, headless_graphics, xpid_patch, pnsrad_enabler, resource_override, binary_bug_fixes, broadcaster_guard | behaviour we change *in the game* |
+| `src/runtime/frame/` | tick, frame_stats, window_watch | the runtime's own per-frame work: one dispatcher for plugin and module `OnFrame` callbacks and the periodic health work, the PC frame-time probe, and the Wine window-destroy watch |
+| `src/runtime/combat/` | combat.cpp, veilnet, gear_controller and wall_script (pure rules, not installed), bindings/, fault_contain.h, write_gate.h, cat_links.h | he_is_the_cat's EchoCombat built into `nevr-runtime.dll` for PC: the `combat.*` groups and their PC bindings, and the game-code edits (detours, byte patches, code caves, `.data` cells) that go through `write_gate.h`; runtime-state writes go direct |
 | `src/runtime/server/` | gameserver, server_context, websocket_client, telemetry_*, upnp, messages | the ServerDB / IServerLib subsystem |
 | `src/runtime/compat/` | ws_bridge | making the game's ageing network stack work against modern services |
 | `src/runtime/host/` | host_entry, runtime_rendezvous, game_targets, loader_lock, bootstrap_diagnostics, crash_capture, runtime_load, host_json, host_paths, path_buffer | what the stable `BugSplat64.dll` host runs behind its `DllMain` and exports; compiled into `BugSplat64.dll` only (and the test harnesses); `DllMain` and `NEVR_SetGameModule` call `nevr_host::OnProcessAttach` / `SetGameModule` (ADR 0008, ADR 0012) |
@@ -45,6 +47,7 @@ The runtime replaces the original BugSplat64 crash reporter DLL — the game sta
 | `src/runtime/link/` | dbghelp_stubs.cpp, bcrypt_minimal.def | not code we run — code the *linker* needs |
 | `src/runtime/scenario/` | scenario_control (test builds only), scenario_protocol | lets a test drive the running game; compiled in only by the `mingw-scenario` preset, never shipped |
 | `src/runtime/probe/` | probe_logic, probe_module, probe_rules, probe_skew, probe_sublevel, probe_level_events | measures what only the running game can answer (the custom-map channel); compiled in only by the `mingw-map-probes` preset (`NEVR_MAP_PROBES`), never shipped |
+| `src/runtime/tests/` | the GTests and fixtures that cover the runtime and the frame, and `targets/` (one fragment per test target) | a test source, wired into the test targets and never into `nevr-runtime.dll` |
 
 **Includes are path-qualified from `src/`** (`#include "runtime/hook/addresses.h"`).
 `src/runtime/CMakeLists.txt` deliberately does NOT put its own directory on the
