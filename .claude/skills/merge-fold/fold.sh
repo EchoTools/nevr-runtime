@@ -1,6 +1,8 @@
 #!/bin/bash
 # merge-fold for one queued piece (skill merge-fold, sections 1-8).
 # Usage: fold.sh <batch N> <tip sha> <verdict file> <foreman mailbox>
+# The release line is release/v6.20.0 unless FOLD_RELEASE_BRANCH names another (this fleet's is main, so a fold here is
+# run with FOLD_RELEASE_BRANCH=main).
 # Stops at the first red gate and leaves the batch worktree in place as evidence (invariant 6).
 # Local only: never a push, never just land, fast-forward only (invariant 1).
 set -u
@@ -14,8 +16,9 @@ WORK_ROOT_LIB=$(dirname "$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")"
 [ -f "$WORK_ROOT_LIB" ] || { echo "fold.sh: $WORK_ROOT_LIB is missing, so the work root cannot be named" >&2; exit 2; }
 W=$(. "$WORK_ROOT_LIB" && printf '%s' "$NEVR_RUNTIME_WORK_ROOT")
 [ -n "$W" ] || exit 2
-REL=$(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/release\/v6.20.0$/{print w}')
-[ -n "$REL" ] || { echo "fold.sh: no worktree has release/v6.20.0 checked out" >&2; exit 2; }
+REL_BRANCH=${FOLD_RELEASE_BRANCH:-release/v6.20.0}
+REL=$(git worktree list --porcelain | awk -v b="refs/heads/$REL_BRANCH" '/^worktree /{w=substr($0,10)} $0=="branch "b {print w}')
+[ -n "$REL" ] || { echo "fold.sh: no worktree has $REL_BRANCH checked out" >&2; exit 2; }
 # Single source: the procedure runs only from the release worktree's copy, so its records name the copy that ran.
 SELF=$(readlink -f "$0")
 case "$SELF" in "$(readlink -f "$REL")"/*) ;;
@@ -90,7 +93,7 @@ piece_class() {
 }
 
 TIP=$(git -C "$REL" rev-parse --verify --quiet "$TIPARG^{commit}") || red "tip $TIPARG does not resolve"
-PREV=$(git -C "$REL" rev-parse release/v6.20.0)
+PREV=$(git -C "$REL" rev-parse "$REL_BRANCH")
 say "== batch $N: piece tip $TIP; release tip before $PREV"
 
 # 1. the review file: one verdict line, equal to the piece
@@ -136,7 +139,7 @@ if [ "${FOLD_RESUME:-0}" = 1 ]; then
 else
 [ -e "$B" ] && red "$B already exists"
 git -C "$REL" show-ref --verify --quiet "refs/heads/$BR" && red "branch $BR already exists"
-git -C "$REL" worktree add --no-track -b "$BR" "$B" release/v6.20.0 >> "$LOG" 2>&1 || red "worktree add failed"
+git -C "$REL" worktree add --no-track -b "$BR" "$B" "$REL_BRANCH" >> "$LOG" 2>&1 || red "worktree add failed"
 REASON="nevr-runtime-merge-handler: batch $N, delete when folded or when red evidence is filed"
 git -C "$REL" worktree lock --reason "$REASON" "$B" >> "$LOG" 2>&1 || red "worktree lock failed"
 git -C "$REL" config "branch.$BR.description" "$REASON"
@@ -415,11 +418,12 @@ else
 fi
 
 # 5. fold: backup lifecycle (one backup before the tip moves, the previous one deleted after the fast-forward is proven)
-PREV_BKS=$(git -C "$REL" for-each-ref --format='%(refname:short)' 'refs/heads/backup/release-v6.20.0/')
+BKPFX=backup/${REL_BRANCH//\//-}
+PREV_BKS=$(git -C "$REL" for-each-ref --format='%(refname:short)' "refs/heads/$BKPFX/")
 say "backups before this fold: ${PREV_BKS:-none}"
 [ -z "$(git -C "$REL" status --porcelain)" ] || red "release worktree not clean"
-BK=backup/release-v6.20.0/$(date -u +%Y%m%dT%H%M%SZ)
-git -C "$REL" branch "$BK" release/v6.20.0 >> "$LOG" 2>&1 || red "backup ref failed"
+BK=$BKPFX/$(date -u +%Y%m%dT%H%M%SZ)
+git -C "$REL" branch "$BK" "$REL_BRANCH" >> "$LOG" 2>&1 || red "backup ref failed"
 BK_MADE=1
 printf '%s\n' "| $BK | nevr-runtime-merge-handler | the tip before batch $N | at the next fold, once its gates are green |" >> "$W/LEDGER.md"
 git -C "$REL" merge --ff-only "$BR" >> "$LOG" 2>&1 || red "ff-only refused: the release tip moved; batch $N kept"
@@ -466,7 +470,7 @@ CCS=$(ccache -s 2>/dev/null | grep -i -E 'cache size|^ *hits:|^ *misses:' | tr -
 } > "$D/BATCH.md"
 printf '%s\n' "{\"batch\":$N,\"pieces\":[\"$TIP\"],\"verdict\":\"FOLDED: MERGE on ${TIP:0:9} (queue item, $FOREMAN); replayed onto ${PREV:0:9}\",\"folded_at\":\"$(date -u +%Y%m%dT%H%M%SZ)\",\"release_tip_before\":\"$PREV\",\"release_tip_after\":\"$RT\",\"backup_ref\":\"$BK\",\"conflicts\":{\"count\":0,\"files\":[]},\"gate\":\"see batches/$N/run-$K/fold.log\",\"smoke\":\"native-unit exit $NATIVE_RC; $S0 exit 0; $SN non-zero\"}" >> "$W/batches/ramp.jsonl"
 echo "FOLDED" > "$D/RESULT.txt"
-MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on release/v6.20.0; the tip is now $RT, replayed onto ${PREV:0:9}. Gates: commit-evidence OK; tests $TEST_NOTE; native-unit $NATIVE_RC. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
+MSG="FOLDED batch $N: queued piece ${TIP:0:9} (${ORIG[*]}) is on $REL_BRANCH; the tip is now $RT, replayed onto ${PREV:0:9}. Gates: commit-evidence OK; tests $TEST_NOTE; native-unit $NATIVE_RC. Backup $BK. Record batches/$N/run-$K/BATCH.md. The landed commits are replays of the reviewed ones (cherry-pick -x added one line to each message). Nothing pushed."
 if [ -n "${FOLD_NOTIFY:-}" ]; then
   for to in "$FOREMAN" ${FOLD_NOTIFY_TO:-}; do "$FOLD_NOTIFY" "$to" "$MSG" >> "$LOG" 2>&1 || say "notify failed for $to"; done
 fi
