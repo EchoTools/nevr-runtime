@@ -24,15 +24,28 @@ namespace binding_drone_script {
 const std::uint8_t* g_stand_in_detonator = nullptr;
 int g_detonator_lookups = 0;
 int g_spawns = 0;
+std::string g_calls;  // the effects' order: "spawn sound " per played effect
 const std::uint8_t* DetonatorFor(const void* ctx) {
     static_cast<void>(ctx);
     ++g_detonator_lookups;
     return g_stand_in_detonator;
 }
+// Both stand-ins refuse without a pinned detonator, as the real functions do: each of them looks the detonator up first and returns
+// when there is none (bindings/drone_script.cpp, DetonatorFor). Without that, a case that runs the effect with no detonator would
+// count calls the real code never makes.
 void SpawnEffect(void* ctx, const SpawnSpec& spec) {
-    static_cast<void>(ctx);
     static_cast<void>(spec);
+    if (DetonatorFor(ctx) == nullptr) return;
     ++g_spawns;
+    g_calls += "spawn ";
+}
+int g_sounds = 0;
+std::uint32_t g_last_event = 0;
+void PlaySoundEffect(void* ctx, std::uint32_t event) {
+    if (DetonatorFor(ctx) == nullptr) return;
+    ++g_sounds;
+    g_last_event = event;
+    g_calls += "sound ";
 }
 }  // namespace binding_drone_script
 
@@ -102,6 +115,9 @@ class LocScriptBindingClaim : public ::testing::Test {
         binding_drone_script::g_stand_in_detonator = nullptr;
         binding_drone_script::g_detonator_lookups = 0;
         binding_drone_script::g_spawns = 0;
+        binding_drone_script::g_sounds = 0;
+        binding_drone_script::g_last_event = 0;
+        binding_drone_script::g_calls.clear();
     }
     void TearDown() override { binding_drone_script::g_stand_in_detonator = nullptr; }
 
@@ -183,6 +199,26 @@ TEST_F(LocScriptBindingClaim, ANullTokenBlockTakesNothing) {
     EXPECT_FALSE(binding::ClaimEffect(node.data(), nullptr, kEarly));
     EXPECT_FALSE(binding::TakeToken(nullptr, kEarly));
     EXPECT_EQ(binding_drone_script::g_detonator_lookups, 0);
+}
+
+// The effect both hooks run: the burst, then the teleport's sound with LOC_EVENT, in Cat's order (his spawn and sound stubs run
+// back to back).
+TEST_F(LocScriptBindingClaim, TheEffectIsTheBurstThenTheSoundWithTheLocEvent) {
+    binding_drone_script::g_stand_in_detonator = &detonator;
+    auto node = Node();
+    binding::RunLocEffect(node.data());
+    EXPECT_EQ(binding_drone_script::g_spawns, 1);
+    EXPECT_EQ(binding_drone_script::g_sounds, 1);
+    EXPECT_EQ(binding_drone_script::g_last_event, rules::kLocSoundEvent);
+    EXPECT_EQ(binding_drone_script::g_calls, "spawn sound ");
+}
+
+TEST_F(LocScriptBindingClaim, NoEffectWithoutAPinnedDetonator) {
+    auto node = Node();
+    binding::RunLocEffect(node.data());
+    EXPECT_EQ(binding_drone_script::g_spawns, 0);
+    EXPECT_EQ(binding_drone_script::g_sounds, 0);
+    EXPECT_EQ(binding_drone_script::g_calls, "");
 }
 
 // The install: a null image does nothing; the first call binds the cells to the image, hands both rows over and logs once; a second

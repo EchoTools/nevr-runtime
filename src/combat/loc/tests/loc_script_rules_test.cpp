@@ -44,6 +44,7 @@ constexpr std::uint64_t kExpectedLocAsset = 0x4CE12AE42C1B6269ULL;
 constexpr float kExpectedScale = 2.0f;
 constexpr float kExpectedLife = 2.5f;
 constexpr float kExpectedDuration = 2.5f;
+constexpr std::uint32_t kExpectedLocSoundEvent = 2819690668U;  // LOC_EVENT (veil_sound.py): FNV-1 of "play_echocombat_translocate"
 
 }  // namespace
 
@@ -97,4 +98,10 @@ TEST(LocScriptRulesPins, CellsNodeFieldsAndBurstAreTheStockOnes) {
     EXPECT_EQ(rules::kLocSpawn.scale, kExpectedScale);
     EXPECT_EQ(rules::kLocSpawn.life, kExpectedLife);
     EXPECT_EQ(rules::kLocSpawn.duration, kExpectedDuration);
+}
+
+// The teleport's sound event is Cat's LOC_EVENT: the value the port plays, so a change to it is a change to what the pack must
+// carry.
+TEST(LocScriptRulesPins, TheTeleportSoundEventIsCatsLocEvent) {
+    EXPECT_EQ(rules::kLocSoundEvent, kExpectedLocSoundEvent);
 }

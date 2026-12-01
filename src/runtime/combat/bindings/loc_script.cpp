@@ -1,7 +1,8 @@
 // PC binding of the translocator's effect (#2242 H-LOC): the game-facing half. The rules, and the source of every address, byte
 // and cell, are in src/combat/loc/loc_script_rules.h (pure, tested there); this file holds the two detours, the token and counter
 // pointers, the two rows of the stock script and Register, which src/runtime/combat/combat.cpp calls under its veil gate.
-// Ported from he_is_the_cat's fix_loc_fx.py, its teleport and dispatch hooks (read as text at 82ad7ba).
+// Ported from he_is_the_cat's fix_loc_fx.py, its teleport and dispatch hooks (read as text at 82ad7ba). Each effect is the burst,
+// then the teleport's sound, through the shared detonator surface (bindings/drone_script_surface.h) — as his two stubs run.
 
 #include <winsock2.h>
 #include <windows.h>
@@ -78,25 +79,32 @@ bool ClaimEffect(const std::uint8_t* node, std::uint8_t* token, std::uint64_t no
     return ::binding_drone_script::SpawnSpec{rules::kLocSpawn.asset, rules::kLocSpawn.life, rules::kLocSpawn.scale, rules::kLocSpawn.duration};
 }
 
+// The burst and the teleport's sound, on the one gate: the spawn node, then the detonator's sound node with LOC_EVENT (his two
+// stubs, back to back; each resets the context's state to 0 first, so neither inherits the other's, as his header says).
+void RunLocEffect(void* ctx) {
+    ::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());
+    ::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);
+}
+
 // The teleport node runs its effect on its first run, then the original teleport runs with the arguments it was given.
 std::uint64_t TeleportHook(void* ctx, void* a2, void* a3, void* a4) {
     NEVR_SCRIPT_HOOK_CALL("LOC teleport");
     const auto* at = static_cast<const std::uint8_t*>(ctx);
     if (rules::TeleportEffectDue(::binding_drone_script::ContextEnabled(at), NodeState(at))) {
         BumpCounter();
-        ::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());
+        RunLocEffect(ctx);
     }
     return g_teleport(ctx, a2, a3, a4);
 }
 
-// Every node the translocator script runs passes here. A held token makes the node's puck show the burst; the node keeps its own
-// state, which the spawn clears.
+// Every node the translocator script runs passes here. A held token makes the node's puck show the burst and play the sound; the
+// node keeps its own state, which both clear.
 std::int64_t DispatchHook(void* node) {
     NEVR_SCRIPT_HOOK_CALL("LOC dispatch");
     auto* at = static_cast<std::uint8_t*>(node);
     if (ClaimEffect(at, g_token, InterruptNow())) {
         const std::uint64_t state = NodeState(at);
-        ::binding_drone_script::SpawnEffect(node, LocSpawnSpec());
+        RunLocEffect(node);
         SetNodeState(at, state);
     }
     return g_dispatch(node);

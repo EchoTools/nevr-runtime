@@ -87,6 +87,21 @@ void SpawnEffect(void* ctx, const rules::SpawnSpec& spec) {
     DetonatorFn<DetonatorExec>(det, rules::kSpawnExecRva)(node, ctx);
 }
 
+// Runs the detonator's sound node on `ctx` with `event`: the stock constructor, the fields the rule writes, the context's state
+// cleared, then the stock Execute. Does nothing unless DetonatorFor(ctx) is non-null. One caller so far: the translocator's
+// teleport (bindings/loc_script.cpp); the drone's own sound runs through the script's stub and the death token.
+void PlaySoundEffect(void* ctx, std::uint32_t event) {
+    const std::uint8_t* det = DetonatorFor(ctx);
+    if (det == nullptr) return;
+    alignas(16) std::uint8_t node[rules::kNodeBufferBytes] = {};
+    DetonatorFn<DetonatorCtor>(det, rules::kSoundCtorRva)(node);
+    rules::BuildSoundNode(node, event);
+    // Each sound starts with the context's state fresh: his two stubs each reset it to 0 first, so neither inherits the other's
+    // state (fix_loc_fx.py's header says so of the spawn and the sound).
+    rules::ClearContextState(static_cast<std::uint8_t*>(ctx));
+    DetonatorFn<DetonatorExec>(det, rules::kSoundExecRva)(node, ctx);
+}
+
 // The dispatcher's record for one node run: the context into the token's last-context field, and the node count up by one.
 extern "C" void NevrDroneScriptDispatchRecord(void* ctx) {
     rules::StoreLastContext(g_token, ctx);
@@ -141,6 +156,9 @@ asm(
 // and pinned and the context is enabled.
 void __fastcall SpawnDeathEffect(void* ctx) { SpawnEffect(ctx, rules::kDeathSpawn); }
 
+// The drone's death sound keeps its own node sequence rather than PlaySoundEffect: the two differ in the state reset
+// (PlaySoundEffect resets the context's state for the translocator's node-class transplant; the death sound never did), and the
+// death path's behaviour is the drone unit's, so only that unit changes it.
 void __fastcall PlayDeathSound(void* ctx) {
     const std::uint8_t* det = DetonatorFor(ctx);
     if (det == nullptr) return;

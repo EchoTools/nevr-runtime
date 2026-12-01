@@ -55,3 +55,31 @@ func TestTheDotTriggerAndLocFixRegisterBehindTheirGates(t *testing.T) {
 		t.Errorf("combat.cpp calls loc_script::Register (%d times); the translocator fix is registered through loc_script_binding::Register", n)
 	}
 }
+
+// #2242 H-LOC: the teleport's effect is the stun burst and then the teleport's sound, the order his fix_loc_fx.py stubs run in. The
+// sound is the shared detonator surface's PlaySoundEffect with the rules' LOC event, called from the one function both hooks run
+// their effect through, so neither hook can gain or lose the sound alone. The surface names it and the drone binding defines it;
+// a copy of the sound-node body in the translocator's binding would be a second implementation of the detonator's sound.
+func TestTheLocEffectIsTheBurstThenTheDetonatorSound(t *testing.T) {
+	t.Parallel()
+	const binding = "src/runtime/combat/bindings/loc_script.cpp"
+	src := code(t, binding)
+	ordered(t, "RunLocEffect", body(t, src, "void RunLocEffect(void* ctx) {"),
+		"::binding_drone_script::SpawnEffect(ctx, LocSpawnSpec());",
+		"::binding_drone_script::PlaySoundEffect(ctx, rules::kLocSoundEvent);")
+	runs := strings.Count(src, "RunLocEffect(")
+	if runs != 3 { // the definition and the two hooks
+		t.Errorf("%s runs RunLocEffect %d times, want the definition and both hooks (3)", binding, runs)
+	}
+	if n := strings.Count(src, "::binding_drone_script::PlaySoundEffect("); n != 1 {
+		t.Errorf("%s calls PlaySoundEffect %d times, want once, in RunLocEffect", binding, n)
+	}
+	const surface = "src/runtime/combat/bindings/drone_script_surface.h"
+	if !strings.Contains(code(t, surface), "void PlaySoundEffect(void* ctx, std::uint32_t event);") {
+		t.Errorf("%s no longer declares PlaySoundEffect", surface)
+	}
+	const drone = "src/runtime/combat/bindings/drone_script.cpp"
+	if !strings.Contains(code(t, drone), "void PlaySoundEffect(void* ctx, std::uint32_t event) {") {
+		t.Errorf("%s no longer defines PlaySoundEffect", drone)
+	}
+}

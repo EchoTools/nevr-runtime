@@ -1,10 +1,11 @@
 #pragma once
 
-// What other code calls of the drone script binding (bindings/drone_script.cpp): its install, and the detonator's spawn node that
-// the drone's death and the translocator's burst both run. The values are combat/drone/drone_script_rules.h; the binding defines the
-// two functions declared here.
+// What other code calls of the drone script binding (bindings/drone_script.cpp): its install, and the detonator's spawn and sound
+// nodes that the drone's death and the translocator's burst and teleport sound run. The values are
+// combat/drone/drone_script_rules.h; the binding defines the functions declared here.
 //
-// The behaviour is DetonatorFor, SpawnEffect, ContextEnabled and SpawnSpec of the binding; this header names it, it copies no code.
+// The behaviour is DetonatorFor, SpawnEffect, PlaySoundEffect, ContextEnabled and SpawnSpec of the binding; this header names it,
+// it copies no code.
 
 #include <cstdint>
 
@@ -26,6 +27,11 @@ const std::uint8_t* DetonatorFor(const void* ctx);
 /// Runs the detonator's spawn node on `ctx` with `spec`: the stock constructor, the rule's fields, the context's state cleared, then
 /// the stock Execute. Does nothing unless DetonatorFor(ctx) is non-null.
 void SpawnEffect(void* ctx, const SpawnSpec& spec);
+
+/// Runs the detonator's sound node on `ctx` with `event`: the stock constructor, the actor and event the rule writes, the context's
+/// state cleared, then the stock Execute. Does nothing unless DetonatorFor(ctx) is non-null. The event must exist in a loaded sound
+/// bank to be heard (an event no loaded bank defines plays nothing; no bank was read to check the translocator's).
+void PlaySoundEffect(void* ctx, std::uint32_t event);
 
 /// Adds the dispatcher row to the script hook table (the table checks the stock bytes before it writes).
 void RegisterHooks();
