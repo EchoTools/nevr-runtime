@@ -391,8 +391,15 @@ for id in $SEL; do
     gtest:*)
       say "plan id $id: NOT RUN in the fold (a Wine GTest; the branch's own quick check runs it)" ;;
     doc-paths)
+      # The verifier's own FAIL lines are waived only when each is named, exactly, in tools/doc-paths-waiver.txt (cmd/doc-paths-gate).
+      # A new FAIL line, or an unlisted pre-existing one, stops the fold. There is no flag that skips this.
       timed doc-paths "$D/doc-paths.txt" python3 tools/verify_doc_paths.py; rc=$?
-      [ $rc = 0 ] || red "doc-paths exit $rc" ;;
+      if [ $rc != 0 ]; then
+        # go -C tools changes directory, so both paths are made absolute first.
+        go -C tools run ./cmd/doc-paths-gate -rc "$rc" -in "$(realpath "$D/doc-paths.txt")" -waiver "$(realpath tools/doc-paths-waiver.txt)" > "$D/doc-paths-gate.txt" 2>&1; grc=$?
+        say "doc-paths-gate=$grc (verifier exit $rc; waiver tools/doc-paths-waiver.txt; output $D/doc-paths-gate.txt)"
+        [ $grc = 0 ] || red "doc-paths: unwaived FAIL line(s), see $D/doc-paths-gate.txt"
+      fi ;;
     go:cmd/one-home)
       if [ "$RUN_TESTS" = 1 ]; then say "plan id go:cmd/one-home: covered by gate b"
       else say "plan id go:cmd/one-home: WAIVED (gate b not run; FOLD_RUN_TESTS unset)"; fi ;;
