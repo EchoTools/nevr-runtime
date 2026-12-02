@@ -384,7 +384,8 @@ func runPublish(ctx context.Context, cfg config, p plan, log *slog.Logger) (summ
 // publishOne returns "skipped" when the object is present, "uploaded" after a put that read back by hash. Every read here
 // is a signed S3 call on the bucket key (bucketHead, bucketGet), never the public domain.
 func publishOne(ctx context.Context, cfg config, o object, log *slog.Logger) (string, error) {
-	if cfg.ReplaceLive != "" && o.Key == livePrefix+manifestFrameName {
+	live := cfg.Prefix == livePrefix || cfg.Prefix == livePrefixV2
+	if cfg.ReplaceLive != "" && live && o.Key == cfg.Prefix+manifestFrameName {
 		return replaceLive(ctx, cfg, o, log)
 	}
 	present, err := bucketHead(ctx, cfg, o.Key)
