@@ -975,7 +975,7 @@ func TestReplaceLiveRollbackIsTheSameCommandWithTheHashesSwapped(t *testing.T) {
 	}
 }
 
-func TestReplaceLiveIsRefusedUnderAnyPrefixOtherThanTheLiveOne(t *testing.T) {
+func TestReplaceLiveIsRefusedUnderAnyPrefixOtherThanTheLivePrefixes(t *testing.T) {
 	t.Parallel()
 	if err := checkReplaceLive(testPrefix, sha256Hex([]byte("x"))); err == nil {
 		t.Error("a staging-style prefix accepted -replace-live")
@@ -1253,7 +1253,7 @@ func v2LiveFixture(t *testing.T, f *fakeS3, old []byte) {
 	f.objects[manifestsKeyDirV2+sha256Hex(old)+manifestFrameExt] = old
 }
 
-// TestReplaceLiveAcceptsTheV2LivePrefix: -replace-live is refused under any prefix but the two live ones, and accepts v2/.
+// TestReplaceLiveAcceptsTheV2LivePrefix: -replace-live is accepted for v2/ and refused for a staging-style prefix.
 func TestReplaceLiveAcceptsTheV2LivePrefix(t *testing.T) {
 	t.Parallel()
 	h := sha256Hex([]byte("x"))

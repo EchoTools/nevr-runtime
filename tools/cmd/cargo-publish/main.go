@@ -33,9 +33,9 @@
 // cacheControlMutable for <prefix>manifest.json.zst, the one key whose content changes, and cacheControlImmutable for a blob
 // or a by-hash manifest, whose key is the hash of its bytes.
 //
-// -replace-live <sha256> is the one exception to "never overwrites": with NEVR_CARGO_PREFIX v1/ it puts the set's manifest
-// over v1/manifest.json.zst, and only while the bucket's object holds <sha256> and its recovery copy
-// v1/manifests/<sha256>.json.zst holds the same bytes, both read by signed GET. The PUT is conditional on the ETag the bucket
+// -replace-live <sha256> is the one exception to "never overwrites": with NEVR_CARGO_PREFIX v1/ or v2/ it puts the set's manifest
+// over <prefix>manifest.json.zst, and only while the bucket's object holds <sha256> and its recovery copy
+// <manifestsDirFor(prefix)><sha256>.json.zst (v1/manifests/ or v2/manifests/) holds the same bytes, both read by signed GET. The PUT is conditional on the ETag the bucket
 // sent with that GET (If-Match), so a write that landed after the check is refused (412) rather than overwritten; the bucket's
 // object is read back and must hash to the new manifest. A bucket that sends no ETag is refused before the PUT. Then the public
 // URL is read once, as a report and not a check: an Info record gives what it serves (sha256, cf-cache-status, age) and says
@@ -143,7 +143,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 	return c, nil
 }
 
-// checkReplaceLive refuses -replace-live unless the prefix is the live one (its only key is v1/manifest.json.zst) and the
+// checkReplaceLive refuses -replace-live unless the prefix is a live one (v1/ or v2/, each with one key, its manifest.json.zst) and the
 // expected hash is a sha256 in lower-case hex.
 func checkReplaceLive(prefix, expected string) error {
 	if prefix != livePrefix && prefix != livePrefixV2 {
@@ -756,7 +756,7 @@ func hmacSHA256(key []byte, msg string) []byte {
 func main() {
 	dir := flag.String("dir", "", "extracted set: blobs/sha256/* and manifest.json.zst")
 	dry := flag.Bool("dry-run", false, "count the objects and bytes that would be sent; no network, no credential")
-	replaceLive := flag.String("replace-live", "", "replace the live manifest v1/manifest.json.zst, only while it holds this sha256 (its recovery copy must exist)")
+	replaceLive := flag.String("replace-live", "", "replace the live manifest of NEVR_CARGO_PREFIX (v1/ or v2/), only while it holds this sha256 (its recovery copy must exist)")
 	workers := flag.Int("workers", defaultWorkers, "parallel objects")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: logLevelDefault}))
