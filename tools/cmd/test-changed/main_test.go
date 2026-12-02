@@ -268,10 +268,14 @@ func (f *fixture) writeMap(text string) {
 	}
 }
 
+// noWine is the recipe the machinery tests treat as Wine-bound: no id of the fixture runs through it, so their fake gtest
+// ids are started. The selection test of the Wine skip calls run itself, with the real recipe.
+var noWine = []string{"just", "no-such-recipe"}
+
 func (f *fixture) run(args ...string) (int, string, string) {
 	f.t.Helper()
 	var out, errb bytes.Buffer
-	code := run(context.Background(), append([]string{"-repo", f.dir}, args...), f.env, &out, &errb)
+	code := runSkippingWine(noWine, context.Background(), append([]string{"-repo", f.dir}, args...), f.env, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -662,7 +666,7 @@ func TestAnInterruptBetweenTwoTestsRunsNoLaterTest(t *testing.T) {
 	done := make(chan finished, 1)
 	go func() {
 		var out, errb bytes.Buffer
-		code := run(ctx, []string{"-repo", f.dir}, f.env, &out, &errb)
+		code := runSkippingWine(noWine, ctx, []string{"-repo", f.dir}, f.env, &out, &errb)
 		done <- finished{code, out.String(), errb.String()}
 	}()
 	testkit.WaitFor(t, "the build to start", func() bool {
@@ -699,7 +703,7 @@ func TestAnInterruptBeforeTheFirstTestRunsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var out, errb bytes.Buffer
-	code := run(ctx, []string{"-repo", f.dir}, f.env, &out, &errb)
+	code := runSkippingWine(noWine, ctx, []string{"-repo", f.dir}, f.env, &out, &errb)
 	if code != exitInterrupted {
 		t.Fatalf("exit %d, want %d\n%s\n%s", code, exitInterrupted, out.String(), errb.String())
 	}
@@ -1662,5 +1666,33 @@ func TestPytestFilesOfOneCallGetTheirOwnJUnitResult(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("results = %+v, want %+v", got, want)
+	}
+}
+
+// A gtest id runs as `just test-auth-unit <binary>`, which loads Wine and refuses every run (justfile _wine-shelved). A land
+// skips it as shelved, says so, and does not fail, whether or not tools/test_shelf.json names it: the fixture's shelf is
+// empty, and the fake just is never called for the gtest ids.
+func TestAWineBoundGTestTheShelfDoesNotNameIsSkippedAndSaid(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.write("src/a/x.cpp", "changed\n")
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"-repo", f.dir}, f.env, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout %q", code, errb.String(), out.String())
+	}
+	for _, id := range []string{"gtest:test_a", "gtest:test_b"} {
+		want := "SHELVED " + id + ": not run: loads Wine, and the recipe it runs through (justfile _wine-shelved) refuses every run; it runs only as a system test or natively, -heavy does not run it\n"
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+		if strings.Contains(out.String(), "SHELVED "+id+": not run: loads Wine, and the recipe it runs through (justfile _wine-shelved) refuses every run (shelved") {
+			t.Errorf("the line names a shelf entry that does not exist:\n%s", out.String())
+		}
+	}
+	for _, c := range f.calls() {
+		if strings.Contains(c, "test-auth-unit") {
+			t.Errorf("a Wine-bound call was made: %q", c)
+		}
 	}
 }

@@ -44,7 +44,7 @@ cat := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `hook applied module=veilnet name=
 stock := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `feature off name="UMBRAL VEIL and the combat net" key=combat.veil`} // I10: the ground truth
 ```
 
-This tree's `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` names no `HookedEquipInit`, so a run of this tree writes no `cat` line. A run that finds `cat` was made from a build that is not this tree, and it is not judged against this spec.
+This tree has no VeilNet file (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp` is the last one) and nothing in it names `HookedEquipInit`, so a run of this tree writes no `cat` line. A run that finds `cat` was made from a build that is not this tree, and it is not judged against this spec.
 
 ## The rules
 

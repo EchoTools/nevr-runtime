@@ -129,6 +129,12 @@ func lookup(env []string) func(string) string {
 }
 
 func run(ctx context.Context, args []string, env []string, stdout, stderr io.Writer) int {
+	return runSkippingWine(wineRecipe, ctx, args, env, stdout, stderr)
+}
+
+// runSkippingWine is run with the recipe that counts as Wine-bound given: a test of the gtest batch's own machinery names
+// a recipe no id uses, so its fake gtest ids run; run itself always passes wineRecipe.
+func runSkippingWine(wine []string, ctx context.Context, args []string, env []string, stdout, stderr io.Writer) int {
 	getenv := lookup(env)
 	flags := flag.NewFlagSet(tool, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -152,7 +158,7 @@ func run(ctx context.Context, args []string, env []string, stdout, stderr io.Wri
 		*preset = testmap.DefaultPreset
 	}
 	return runlog.Invocation(tool, args, getenv, stderr, func(log *slog.Logger) int {
-		r := &runner{ctx: ctx, env: env, getenv: getenv, stdout: stdout, stderr: stderr, log: log, preset: *preset, heavy: *heavy}
+		r := &runner{ctx: ctx, env: env, getenv: getenv, stdout: stdout, stderr: stderr, log: log, preset: *preset, heavy: *heavy, wine: wine}
 		return r.do(*repo, *mapFile, *base, *dry)
 	})
 }
@@ -166,6 +172,7 @@ type runner struct {
 	preset         string
 	repo           string
 	heavy          bool
+	wine           []string // the argv prefix of a Wine-bound id (wineRecipe)
 	shelf          *testshelf.Shelf
 }
 
@@ -456,6 +463,11 @@ func (r *runner) do(repo, mapFile, base string, dry bool) int {
 	if err != nil {
 		return r.fail(exitUsage, "%v", err)
 	}
+	selected, wine, err := r.splitWine(m, selected)
+	if err != nil {
+		return r.fail(exitUsage, "%v", err)
+	}
+	skipped = append(skipped, wine...)
 	for _, k := range skipped {
 		r.sayskip(k)
 	}
@@ -706,9 +718,40 @@ func measuredText(ms int64) string {
 // millisPerSecond converts the run log's milliseconds to the seconds the line prints.
 const millisPerSecond = 1000
 
+// wineRecipe is the recipe a gtest id runs through unless the map's targets give it another command. It loads Wine and
+// refuses every run (justfile _wine-shelved, owner direction 2026-11-29: no agent runs a test that loads Wine).
+var wineRecipe = []string{"just", "test-auth-unit"}
+
+// wineShelvedReason is what a Wine-bound id is skipped with. Its Skip has no Date: it is not an entry of
+// tools/test_shelf.json, so sayskip names no shelf file and no way back through the shelf.
+const wineShelvedReason = "loads Wine, and the recipe it runs through (justfile _wine-shelved) refuses every run"
+
+// splitWine moves every id whose command is the Wine recipe out of the ids to run and into skips of kind shelved, whether
+// or not the shelf file lists it: a test added after the shelf was written is skipped as the others are, and the land gate
+// never starts Wine and never fails on it. An id the map's targets give a native command stays.
+func (r *runner) splitWine(m *testmap.Map, ids []string) (keep []string, skips []testmap.Skip, err error) {
+	for _, id := range ids {
+		argv, err := m.Command(id, r.preset)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(argv) > len(r.wine) && sameStrings(argv[:len(r.wine)], r.wine) {
+			skips = append(skips, testmap.Skip{ID: id, Kind: testmap.SkipShelved, Reason: wineShelvedReason})
+			continue
+		}
+		keep = append(keep, id)
+	}
+	return keep, skips, nil
+}
+
 // sayskip prints, and records in the run log, one line for an id the run does not start: which kind skipped it (shelved or
 // heavy) and why. A shelved id is never run, so its line says what brings it back; a heavy id is run by -heavy.
 func (r *runner) sayskip(k testmap.Skip) {
+	if k.Kind == testmap.SkipShelved && k.Date == "" {
+		r.say("SHELVED %s: not run: %s; it runs only as a system test or natively, -heavy does not run it", k.ID, k.Reason)
+		r.log.Info("shelved", "test", k.ID, "reason", k.Reason)
+		return
+	}
 	if k.Kind == testmap.SkipShelved {
 		r.say("SHELVED %s: not run: %s (shelved %s; %s); it comes back only by being rewritten to run under the ceiling and removed from the shelf, -heavy does not run it", k.ID, k.Reason, k.Date, testshelf.DefaultPath)
 		r.log.Info("shelved", "test", k.ID, "date", k.Date, "reason", k.Reason)

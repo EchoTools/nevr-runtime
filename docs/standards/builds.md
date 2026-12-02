@@ -214,7 +214,7 @@ Tests require: Echo VR game binary, Go toolchain. Environment variables: `NEVR_B
   groups, the Go packages and pytest files that read it, the checks such as `verify_pe_contract.py` for
   `src/runtime/host/`, and the scanners that read every file of its kind), and runs those that are fast unit tests, one at a
   time, each printed with its exit code (`tools/cmd/test-changed`). A test the change itself removes (its pytest file or Go package deleted, or every file the map ties to its GTest binary) is printed `REMOVED <id>: <why>; not run`, is no failure and is never run (`testmap.Removed`); a deleted path that is not a test's own still plans its component's tests. A land runs the unit tests for the changed code and
-  finishes in about a minute, and skips two kinds of id, each printed on its own line and recorded in the run log
+  finishes in about a minute, and skips two kinds of id, each printed on its own line (a gtest id whose command is the Wine recipe `just test-auth-unit` is a shelved one even when the shelf file does not name it: `splitWine` in `tools/cmd/test-changed`) and recorded in the run log
   (`testmap.Plan`, `tools/internal/testmap/skip.go`, asks the shelf first, so an id is one kind). A **shelved** id (the shelf
   below) is `SHELVED <id>: not run: <reason>`; it is never run, `-heavy` included, and comes back only by being rewritten
   to run fast and removed from the shelf. A **heavy** id, which the shelf does not name, is `skipped heavy <id>` with its

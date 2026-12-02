@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENABLER = ROOT / "src/runtime/patch/pnsrad_enabler.cpp"
 TICK = ROOT / "src/runtime/frame/tick.cpp"
 INSTALLERS = ("InstallPartyBroadcasterDiag", "InstallPartySendInviteDiag")
-HOOK_CALLS = r"\bPatchDetour\s*\(|\bMH_CreateHook\s*\(|\bMH_EnableHook\s*\(|\bHooking::Attach\s*\("
+HOOK_CALLS = r"\bPatchDetour\s*\(|\bMH_CreateHook\s*\(|\bMH_EnableHook\s*\(|\bnevr_hooking::Attach\s*\("
 
 
 def notification_body() -> str:
