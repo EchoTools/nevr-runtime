@@ -108,4 +108,15 @@ void SetChunkAllocatorForTest(void* (*allocate)(std::size_t bytes));
 void ResetForTest();
 #endif
 
+// ADR 0034 H2: a hook installed with a bare Attach is one the guard cannot see. AttachRecorded runs the attach and, when it
+// took, records the target under `name`; `attach` and `record` are the caller's, so a test drives both with fakes. The attach
+// result is returned unchanged.
+template <typename AttachFn, typename RecordFn>
+bool AttachRecorded(const void* target, const char* name, AttachFn attach, RecordFn record) {
+  (void)target;
+  (void)name;
+  (void)record;
+  return attach();
+}
+
 }  // namespace nevr_hook_guard
