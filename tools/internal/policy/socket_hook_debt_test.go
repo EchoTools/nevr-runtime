@@ -27,7 +27,7 @@ type debtSite struct {
 // and are not keyed here.
 var debtSites = []debtSite{
 	{"src/quest/combat/ec.cpp", []string{"InstallOne<RecvThunk>", "InstallOne<SendThunk>", `LogHook("writelogv"`, "= InstallLogLib(", "void SendPacket("}},
-	{"src/runtime/patch/server_frame_wait.cpp", []string{"BROADCASTER_UDP_RECVFROM"}},
+	{"src/runtime/patch/server_frame_wait.cpp", []string{"BROADCASTER_UDP_RECVFROM", "BROADCASTER_SEND_RECV_DRAIN"}},
 }
 
 // TestSocketHookSitesCarryTheirDebtRow holds each site of debtSites to ADR 0051 rule 5: the marker sits within
@@ -50,6 +50,14 @@ func TestSocketHookSitesCarryTheirDebtRow(t *testing.T) {
 				}
 				seen[key]++
 				from := max(0, i-debtWindowLines)
+				// The window stops at the nearest line above that holds another key of this file, so one marker cannot
+				// cover two sites.
+				for j := i - 1; j >= from; j-- {
+					if holdsAnyKey(lines[j], site.keys) {
+						from = j + 1
+						break
+					}
+				}
 				if !strings.Contains(strings.Join(lines[from:i+1], "\n"), debtMarker) {
 					t.Errorf("%s:%d: %q has no %q debt row within %d lines above it", site.file, i+1, key, debtMarker, debtWindowLines)
 				}
@@ -61,4 +69,14 @@ func TestSocketHookSitesCarryTheirDebtRow(t *testing.T) {
 			}
 		}
 	}
+}
+
+// holdsAnyKey reports whether a line holds one of the keys of a site.
+func holdsAnyKey(line string, keys []string) bool {
+	for _, key := range keys {
+		if strings.Contains(line, key) {
+			return true
+		}
+	}
+	return false
 }

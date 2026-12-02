@@ -319,6 +319,8 @@ void Install(bool isServer) {
       // declared in ADR 0051's consequences; it ends when ADR 0050's messages replace the datagram path).
       const bool recvOk = HookChecked(base, nevr_patch_addresses::BROADCASTER_UDP_RECVFROM, kRecvPrologue, &s_origRecv,
                                       reinterpret_cast<void*>(&RecvHook), "udp_recvfrom_sockaddr_storage");
+      // ADR 0051 rule 5, written debt: a hook on CBroadcaster::SendRecvDrain, the game's once-a-frame UDP send and receive pump
+      // (src/runtime/hook/addresses.h:141), not on libc (a rule 1 departure, declared in ADR 0051's consequences with the recvfrom wrapper).
       const bool drainOk = recvOk && HookChecked(base, nevr_patch_addresses::BROADCASTER_SEND_RECV_DRAIN,
                                                  kDrainPrologue, &s_origDrain, reinterpret_cast<void*>(&DrainHook),
                                                  "CBroadcaster::SendRecvDrain");

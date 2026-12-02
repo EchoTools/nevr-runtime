@@ -718,6 +718,7 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Log
   const sentinel::GotStatus recv = InstallOne<RecvThunk>(g_recvHook, LibcTarget(kRecvfromSymbol, pins.recvfromSlot), kRecvRecord, lookup);
   LogHook("recvfrom", pinned::kLibR15, kRecvfromSymbol, StatusOf(recv), recv == sentinel::GotStatus::kOk);
   if (recv != sentinel::GotStatus::kOk) return Refused(StatusOf(recv));
+  // ADR 0051 rule 5, written debt: the sendto hook, the same row as the recvfrom hook above.
   const sentinel::GotStatus send = InstallOne<SendThunk>(g_sendHook, LibcTarget(kSendtoSymbol, pins.sendtoSlot), kSendRecord, lookup);
   LogHook("sendto", pinned::kLibR15, kSendtoSymbol, StatusOf(send), send == sentinel::GotStatus::kOk);
   if (send != sentinel::GotStatus::kOk) {
