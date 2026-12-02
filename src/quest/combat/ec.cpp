@@ -483,6 +483,8 @@ void EnsurePlatform(int i, sentinel::ImageLookup lookup) noexcept {
                                   : "the library's log lines are not watched: a tac mod it reports is not stored"}});
 }
 
+// ADR 0051 rule 5, written debt: this datagram of ours goes on the game's own socket (a rule 1 departure, declared in
+// ADR 0051's consequences).
 void SendPacket(const Dest& d, std::uint8_t type, std::uint32_t id) noexcept {
   const Packet p = {kMagic, type, {0, 0, 0}, id, kMagic2};
   sockaddr_in to{};
@@ -710,7 +712,8 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Log
   const std::uintptr_t base = image.base;
   g_logLibs = logLibs;
 
-  // recvfrom + sendto: both or none.
+  // recvfrom + sendto: both or none. ADR 0051 rule 5, written debt: hooks on the libc sendto and recvfrom, a rule 1 departure
+  // declared in ADR 0051's consequences.
   const sentinel::GotStatus recv = InstallOne<RecvThunk>(g_recvHook, LibcTarget(kRecvfromSymbol, pins.recvfromSlot), kRecvRecord, lookup);
   LogHook("recvfrom", pinned::kLibR15, kRecvfromSymbol, StatusOf(recv), recv == sentinel::GotStatus::kOk);
   if (recv != sentinel::GotStatus::kOk) return Refused(StatusOf(recv));
@@ -735,6 +738,8 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Log
     pthread_mutex_unlock(&g_platformMu);
     const bool ok = std::strcmp(status, "installed") == 0;
     g_logOn[0].store(ok, std::memory_order_release);
+    // ADR 0051 rule 5, written debt: a hook that reads the game library's log text (a rule 1 departure, declared in ADR 0051's
+    // consequences).
     LogHook("writelogv", pinned::kLibR15, kWriteLogVSymbol, status, ok);
   }
 
