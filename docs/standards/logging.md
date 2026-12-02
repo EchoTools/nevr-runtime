@@ -328,7 +328,9 @@ line at the point of transition.
 The following transitions are **mandatory** INFO-level log points:
 
 - **Startup:** component initialized, hooks installed, config loaded,
-  modules/plugins loaded (each with name and version).
+  modules/plugins loaded (each with name and version). An `Init()` gives
+  this INFO line: its one completion line, with its outcome (Category G).
+  Its entry and its per-step lines are DEBUG (Rule 13).
 - **Connectivity:** WebSocket connected (with URI and connection index),
   WebSocket disconnected (with numeric close code), WebSocket error (with
   numeric HTTP status/retry fields where available).
@@ -344,8 +346,13 @@ The following transitions are **mandatory** INFO-level log points:
   closed.
 
 A component that initializes silently is a component whose failure is
-undetectable. Every `Init()` function SHALL log at entry and exit, with
-the exit log including success/failure and any relevant state.
+undetectable. Every `Init()` function SHALL log its entry and its exit at
+DEBUG, and at INFO SHALL log exactly one completion line that carries the
+outcome: success, or the failure with its reason and state. An INFO line
+that announces a start with no outcome is not allowed, because a reader
+cannot tell from it whether the component came up. The split is Rule 13's:
+INFO is the summary of an event, DEBUG is its narrative, and an entry line
+is narrative.
 
 ### Rule 4: Remote text and response bodies are not log fields, except what this rule names
 
@@ -633,6 +640,9 @@ This applies to boot sequences, plugin loading, connection setup, and
 any multi-step operation. If there are N items, INFO gets one summary
 line with the count; DEBUG gets the N individual lines.
 
+An `Init()` is such an event (Rule 3): its entry and per-step lines are
+DEBUG, and its one INFO line is the completion with the outcome.
+
 ### Rule 14: Sensor-encoded level decisions are revisable
 
 Sensors that pin a log level (e.g. "this message SHALL be Debug") encode
@@ -768,6 +778,67 @@ Tests: `test_boot_log_routing.cpp`, `test_bootstrap_diagnostics.cpp`, `test_host
 
 ---
 
+### Rule 18: A printf format is checked by the compiler
+
+A function that logs through a printf format and its arguments carries
+the attribute that makes the compiler check each conversion against its
+argument. The macros are in `sdk/include/nevr/printf_format.h`:
+
+- `NEVR_PRINTF_LOG` for `(level, format, ...)`, as `Log()`;
+- `NEVR_PRINTF_FMT` for `(format, ...)`;
+- `NEVR_PRINTF_CHANNEL` for `(level, channel, format, ...)`, as the game's
+  `WriteLog`.
+
+The PC build compiles with `-Werror=format` (CMakeLists.txt, the MINGW
+block), so a conversion that does not match its argument fails the build.
+A declaration names its shape and does not repeat the attribute. A
+definition whose declaration carries the attribute does not repeat it; a
+`static` or `inline` definition with no declaration puts the macro first.
+
+**Reason.** On 1 December 2026 a dedicated server crashed in `strlen` at
+`0x18`. `src/runtime/combat/combat.cpp` had seven conversions and six
+arguments: commit 9bf548e52 removed an argument and left `match_control=%s`.
+No compiler saw it, because `Log()` had no format attribute, although
+`docs/adr/0027-structured-logging.md` (line 30) says the printf form gains
+`__attribute__((format(printf, 2, 3)))`. The check is
+`tools/internal/logformat`: a consistent `Log()` call compiles with the
+PC flags, and a mismatched one must fail.
+
+**What the compiler cannot judge.** A format that is not a literal (a
+variable, a string built at run time) is not checked. A call with such a
+format is checked by reading it. The attribute's argument positions are
+C attribute syntax, not values a `constexpr` can carry, so they appear
+only in `sdk/include/nevr/printf_format.h`; the no-magic-numbers rule is
+kept by naming the shape, not the number.
+
+### Rule 19: A field that cannot vary is not a field
+
+A structured field whose value cannot vary on the path that logs it is
+not a field. It comes out of the line. A value such as `(null)`, or a
+garbage value, in a run's log is a defect: a reader takes each field for
+a measurement of the run, and a field that cannot vary measures nothing.
+
+**Reason.** The combat module's started line prints `medigun=%s` from
+`OnOff(false)` (`combat.cpp`, the started line), a value that is fixed on
+that path. A reader sees a state the run did not have a choice about, and
+a `(null)` read as a finding sends the next reader to investigate a
+non-event. A field that can vary is the one the line is for.
+
+### Rule 20: A removed feature takes its log fields and lines with it
+
+When a feature, a switch, a module or a message is removed, its log
+fields and log lines go in the same commit. A field that names what the
+tree no longer has tells a reader about a feature that is gone, and its
+argument list drifts from its format when the feature's code is cut
+around it: that drift is the 1 December crash of Rule 18.
+
+**Reason.** The removed MatchControl feature left `match_control=%s` in
+the combat module's started line, and the line's format and arguments
+stopped agreeing. Taking the field out with the feature keeps the line's
+claims and its arguments in step.
+
+---
+
 ## BEFORE / AFTER Reference
 
 These examples are drawn from actual code in the repository. The BEFORE
@@ -842,6 +913,9 @@ A departure from one of these rows is a written debt row made in the same turn, 
 | Ticket ref standing in for an explanation (K)| Reader must leave the log to understand | Put the explanation in the line; ticket is a footnote |
 | Message doesn't parse as English (L)         | Actively confusing                | Reread it as a sentence before shipping                |
 | Same failure code explained inconsistently across sites (M) | Reader can't tell benign from urgent | Bring every site up to the best existing explanation |
+| A printf-style logging call the compiler does not check (no `NEVR_PRINTF_*` on its declaration) | A conversion and its argument can disagree and crash the process; the build never sees it (Rule 18) | Put the macro for its shape on the declaration; fix each conversion the build then reports |
+| A field whose value cannot vary on its path, or prints `(null)` or a garbage value | A reader takes it for a measurement of the run; it is not one (Rule 19) | Take the field out of the line; log the state that does vary |
+| A log field or line that names a feature the same tree no longer has | The line describes something gone, and its arguments drift from its format (Rules 18, 20) | Remove the field and the line in the commit that removes the feature |
 
 ---
 
