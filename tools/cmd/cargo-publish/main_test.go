@@ -1245,3 +1245,65 @@ func TestTheSignatureCoversTheCacheControlValue(t *testing.T) {
 		t.Fatal("a changed Cache-Control still matches the signature")
 	}
 }
+
+// v2LiveFixture is the live v2 set as the v2 prefix writes it: the live manifest and its by-hash copy under v2/manifests/.
+func v2LiveFixture(t *testing.T, f *fakeS3, old []byte) {
+	t.Helper()
+	f.objects[livePrefixV2+manifestFrameName] = old
+	f.objects[manifestsKeyDirV2+sha256Hex(old)+manifestFrameExt] = old
+}
+
+// TestReplaceLiveAcceptsTheV2LivePrefix: -replace-live is refused under any prefix but the two live ones, and accepts v2/.
+func TestReplaceLiveAcceptsTheV2LivePrefix(t *testing.T) {
+	t.Parallel()
+	h := sha256Hex([]byte("x"))
+	if err := checkReplaceLive(livePrefixV2, h); err != nil {
+		t.Errorf("the v2 live prefix with a well-formed hash was refused: %v", err)
+	}
+	if err := checkReplaceLive(testPrefix, h); err == nil {
+		t.Error("a staging-style prefix accepted -replace-live")
+	}
+}
+
+// TestReplaceLiveV2ReadsItsRecoveryCopyUnderV2: the recovery copy for v2/ is read from v2/manifests/, not the v1 folder.
+func TestReplaceLiveV2ReadsItsRecoveryCopyUnderV2(t *testing.T) {
+	f, srv := newFake(t)
+	oldFrame := zstdFrame(t, []byte("the v2 manifest being replaced"))
+	v2LiveFixture(t, f, oldFrame)
+	dir := replaceSet(t, zstdFrame(t, []byte("the new v2 manifest")))
+	newFrame := readFileT(t, filepath.Join(dir, manifestFrameName))
+	cfg := replaceCfg(srv.URL, sha256Hex(oldFrame))
+	cfg.Prefix = livePrefixV2
+	o := object{Key: livePrefixV2 + manifestFrameName, Local: filepath.Join(dir, manifestFrameName),
+		SHA: sha256Hex(newFrame), Size: int64(len(newFrame))}
+	if _, err := replaceLive(context.Background(), cfg, o, quietLog()); err != nil {
+		t.Fatalf("replaceLive under v2/: %v", err)
+	}
+	if !bytes.Equal(f.objects[livePrefixV2+manifestFrameName], newFrame) {
+		t.Fatal("the v2 live manifest was not replaced")
+	}
+}
+
+// TestReplaceLiveV2IsRoutedToReplaceLive: a v2 publish with -replace-live sends the v2 live key to replaceLive and replaces it.
+func TestReplaceLiveV2IsRoutedToReplaceLive(t *testing.T) {
+	f, srv := newFake(t)
+	oldFrame := zstdFrame(t, []byte("the v2 manifest being replaced"))
+	v2LiveFixture(t, f, oldFrame)
+	dir := replaceSet(t, zstdFrame(t, []byte("the new v2 manifest")))
+	newFrame := readFileT(t, filepath.Join(dir, manifestFrameName))
+	cfg := replaceCfg(srv.URL, sha256Hex(oldFrame))
+	cfg.Prefix = livePrefixV2
+	p, err := buildPlan(dir, livePrefixV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runPublish(context.Background(), cfg, p, quietLog()); err != nil {
+		t.Fatalf("runPublish under v2/: %v", err)
+	}
+	if !bytes.Equal(f.objects[livePrefixV2+manifestFrameName], newFrame) {
+		t.Fatal("the v2 live manifest was not replaced by a v2 publish")
+	}
+	if !bytes.Equal(f.objects[manifestsKeyDirV2+sha256Hex(newFrame)+manifestFrameExt], newFrame) {
+		t.Fatal("the new v2 manifest has no by-hash copy under v2/manifests/")
+	}
+}
