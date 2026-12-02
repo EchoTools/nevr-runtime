@@ -928,7 +928,7 @@ void GameServerLib::ArmEndedSessionWatchdog(const std::string& sessionId) {
     const uint64_t deferCount = nevr_return_to_lobby_queue::DeferCount(netGame, read);
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.GAMESERVER] service-ended session's process is still running after the exit grace session_id=%s "
-        "defer_count=%lld — the game did not leave the session, ending the process so the slot is released",
+        "defer_count=%lld — ending the process so the slot is released (defer_count is read from game memory; the net game's state is not checked)",
         id.c_str(), deferCount == UINT64_MAX ? -1LL : static_cast<long long>(deferCount));
     PerformGracefulShutdown(0);
   });

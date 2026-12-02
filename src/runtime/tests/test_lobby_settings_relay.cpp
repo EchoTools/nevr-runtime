@@ -392,8 +392,9 @@ TEST(LobbySettingsRaise, AServerWithNoServiceDocumentStatesItsFeaturesAlone) {
   EXPECT_EQ(calls.sendItem, std::vector<uint8_t>(8, 0));
   EXPECT_EQ(calls.sendPeer, kLobbySettingsAllPeers);
   EXPECT_EQ(report.level, LobbySettingsLogLevel::kInfo);
-  EXPECT_NE(report.line.find("[NEVR.GAMESERVER] server features stated in lobby settings session_id=sess-3 "
-                             "features=echocombat json_bytes=" + std::to_string(body.size()) + " service_keys_kept=0 send_rc=2"),
+  EXPECT_NE(report.line.find("[NEVR.GAMESERVER] server features handed to the game in lobby settings session_id=sess-3 "
+                             "features=echocombat json_bytes=" + std::to_string(body.size()) + " service_keys_kept=0 send_rc=2 "
+                             "(the game's send return; not checked here)"),
             std::string::npos)
       << report.line;
 }

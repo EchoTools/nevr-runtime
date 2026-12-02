@@ -201,8 +201,8 @@ LobbySettingsReport RaiseServerLobbySettings(const std::vector<std::string>& fea
   report.drop = LobbySettingsDrop::kNone;
   report.level = LobbySettingsLogLevel::kInfo;
   report.line = Format(
-      "[NEVR.GAMESERVER] server features stated in lobby settings session_id=%s features=%s json_bytes=%llu "
-      "service_keys_kept=%d send_rc=%d (every client this session accepts gets them from the game)",
+      "[NEVR.GAMESERVER] server features handed to the game in lobby settings session_id=%s features=%s json_bytes=%llu "
+      "service_keys_kept=%d send_rc=%d (the game's send return; not checked here)",
       SessionForLog(sessionId).c_str(), joined.c_str(), static_cast<unsigned long long>(report.jsonBytes),
       serviceJson.empty() ? 0 : 1, static_cast<int>(report.sendResult));
   return report;
