@@ -36,12 +36,12 @@ to := gamelog.Query{Tag: "NEVR.SCENARIO", Msg: `pass end n=(?P<pass>[0-9]+)`}
 
 ## The path of the run
 
-The lines below are written once: the install line when the binding installs at boot (the conditions of I06), and the stock line when the veil group is off. They are read over the whole log, not a pass window (item 6). Whether the install falls before the first pass marker is not checked.
+The lines below are written once: the install line when the binding installs at boot (the conditions of I06), and the stock line when the veil group is off, which is the install's completion line with veil in its off list. They are read over the whole log, not a pass window (item 6). Whether the install falls before the first pass marker is not checked.
 
 ```go
 port := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `hook applied module=equip_init name=EquipInit`}     // I06, I07: the switched build
 cat := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `hook applied module=veilnet name=\(PVOID\)HookedEquipInit`} // writes only in a build that is not this tree
-stock := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `feature off name="UMBRAL VEIL and the combat net" key=combat.veil`} // I10: the ground truth
+stock := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `combat install complete .*\(off: [^)]*veil`} // I10: the ground truth (the completion line's off list names veil)
 ```
 
 This tree has no VeilNet file (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp` is the last one) and nothing in it names `HookedEquipInit`, so a run of this tree writes no `cat` line. A run that finds `cat` was made from a build that is not this tree, and it is not judged against this spec.
