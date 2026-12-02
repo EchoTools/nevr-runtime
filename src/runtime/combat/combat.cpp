@@ -281,7 +281,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     enabled += (guard && drone) + veil + overcharge;
     Log(EchoVR::LogLevel::Info,
         "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s medigun=%s veil=%s "
-        "match_control=%s (balance is reported when mp_weapon_settings loads)",
+        "(balance is reported when mp_weapon_settings loads)",
         isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
         OnOff(false), OnOff(veil));
 
