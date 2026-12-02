@@ -73,9 +73,9 @@ Only the runtime can see the click, write the text and start the join, so the cl
 
 - The hook queues a request; a worker thread posts the RPC with the runtime's token and libcurl; the answer is applied from the per-frame dispatcher (N86) on the game-loop thread, so the worker touches no game memory (`nevr_invite_apply::OnFrame` posts the texts to the UI text writer, #896).
 
-- Join on a resolved code: from the main menu the dispatcher stages the `-lobbyid` block and runs `BeginMultiplayerLobby`; from a lobby or match it calls `CR15NetClientLobby::Join`. Both prologues are validated at boot (N97); on a mismatch that hook is not installed and its line says why. The service starts before the hooks and stays on when one refuses (#1414). Client only: nothing is installed on a dedicated server (`-server`).
+- Join on a resolved code: only from the main menu (net game state `LoggedIn`, 3): the dispatcher stages the `-lobbyid` block and runs `BeginMultiplayerLobby` once on the game-loop thread; any other state logs `join not started reason=not_at_menu` (#1401, bacad05ea). A join from a lobby or match through `CR15NetClientLobby::Join` is not built. The join checks the `QueueGameThreadCall` and `BeginMultiplayerLobby` prologues on every offer (`src/runtime/patch/invite_join.h`, `Offer`), not at boot; on a mismatch it logs `join not started reason=prologue` and joins nothing. The two observers install first and then the service starts; when either observer refuses its prologue the service stays off and logs `feature off reason=hook_prologue_mismatch` at Warning, and each request is refused with a line (#1414, fb267dc2b). Client only: nothing is installed on a dedicated server (`-server`).
 
-- Config: `network.invite_codes` in `config.yaml` (N133) is on by default for a client: absent or empty is on; `false`, `off`, `no`, `0` turn it off; any other value is off with a warning. A key the runtime does not read (misspelling, or a `config.yaml` it rejects) is as if absent, so on. The startup line says `source=default` or `source=config`. No environment variable, no hard-coded host.
+- Config: `network.invite_codes` in `config.yaml` (N133) is on by default for a client: absent or empty is on; `false`, `off`, `no`, `0` turn it off; `true`, `on`, `yes`, `1` (any letter case) are on; any other value, a list or a map included, is off with a warning (`src/runtime/patch/invite_config.h`, `ParseSwitch`). A key the runtime does not read (misspelling, or a `config.yaml` it rejects) is as if absent, so on. The startup line says `source=default` or `source=config`. No environment variable, no hard-coded host.
 
 Rejected:
 
@@ -88,7 +88,7 @@ Rejected:
 
 D4. The runtime package ships the CREATE GAME and JOIN VIA CODE cards on the main menu; without them the stock menu has no way into the wizard. It is data, so reversible.
 
-The page is served through `RegisterResourceOverride` / `RegisterResourceOverrideFromFile` (`src/runtime/patch/resource_override.cpp`), keyed by type symbol `0x75e5993f80940cd0` (`CR15UIPage2CR`) and name symbol `0xac360e41e4ede056`, in the resource-load callback, without writing into the install.
+The page is served through `RegisterResourceTransform` (`src/runtime/patch/resource_override.cpp`, `src/runtime/patch/menu_cards.cpp`; 9f1b73f9a): a function handed the buffer the loader delivered, which returns the patched copy for every load, keyed by type symbol `0x75e5993f80940cd0` (`CR15UIPage2CR`) and name symbol `0xac360e41e4ede056`, in the resource-load callback, without writing into the install. `RegisterResourceOverride` / `RegisterResourceOverrideFromFile` (whole-resource replacement) are not used for the cards.
 
 The package never carries Ready At Dawn's data: it carries the card elements as our own data (element records and pins), never the stock page or one derived from it. The pins make the cards build-specific: on any other build the cards are off and the log says why. The page is built on the player's machine from the player's own install:
 
@@ -114,7 +114,7 @@ The start and off lines say where the switch came from (the other lines are in t
 | Event | Level | Fields |
 | --- | --- | --- |
 | service on | Info | `source=default\|config`: where the value came from (the default when the key is absent or empty) |
-| feature off | Info / Warning | `reason=turned_off` (Info: the key says false), `unrecognised_value`, `no_service_address` or `service_address_refused` (Warning), each with `source=default\|config`; a hook's `prologue_mismatch` is that hook's own line, without `source=` |
+| feature off | Info / Warning | `reason=turned_off` (Info: the key says false), `not_configured` (Info: off with no config behind it), `unrecognised_value`, `hook_prologue_mismatch`, `no_service_address`, `service_address_refused` or `transport_unavailable` (Warning), each with `source=default\|config`; a hook's own `prologue_mismatch` line is separate, without `source=` |
 
 ## Not shown
 
