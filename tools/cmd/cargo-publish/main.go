@@ -10,8 +10,12 @@
 //
 // The set is <dir>/blobs/sha256/<64 hex>: each file must start with the zstd frame magic and hash to its name. The
 // manifest goes up only as the zstd frame <dir>/manifest.json.zst, never as plain JSON, at two keys: <prefix>manifest.json.zst
-// and v1/manifests/<sha256 of the frame>.json.zst (under the staging prefix v1-staging/ the second key is
-// <prefix>manifests/<sha256 of the frame>.json.zst, so nothing outside the prefix is written). A plain manifest.json in the set is not read.
+// and the by-hash copy: v1/manifests/<sha256 of the frame>.json.zst under v1/, v2/manifests/ under v2/, and for any other
+// prefix (a staging set: v1-staging/, v2-staging/<name>/) <prefix>manifests/<sha256 of the frame>.json.zst, so nothing outside
+// that prefix is written. A plain manifest.json in the set is not read.
+//
+// -manifest-only sends just the manifest's two keys: every blob the manifest names must already be on the CDN at
+// blobs/sha256/<hex> (the shared root), and each is checked by HEAD before anything is sent; a missing one refuses the publish.
 //
 // Blobs are written at <prefix>blobs/sha256/<hex>, except under the prefix v1/ (the layout of a client with the default
 // base URL, docs/adr/0045-cdn-texture-delivery.md decision 5): there the blobs are at blobs/sha256/<hex> in the bucket root and
@@ -26,7 +30,7 @@
 // A PUT refused with 412 (the key exists) is a skip when a signed GET shows the stored bytes hash to the object's sha256,
 // and an error otherwise. Nothing is deleted, nothing is overwritten (a manifest key that is present with other content is an
 // error, so this tool never replaces a manifest that exists), nothing outside the prefix is written except, under v1/, the blobs
-// directory of the bucket root and v1/manifests/ (and, under any other prefix, v1/manifests/), and no secret is logged. Dry run checks and hashes the set and prints the counts and bytes it would send,
+// directory of the bucket root and v1/manifests/ (under v1/), and, under any other prefix, only that prefix, and no secret is logged. Dry run checks and hashes the set and prints the counts and bytes it would send,
 // without the network and without any credential.
 //
 // Each PUT carries a Cache-Control the bucket stores and the public domain sends with the object (signed with the request):
@@ -67,6 +71,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 const (
@@ -266,16 +272,16 @@ func blobBase(prefix string) string {
 	return prefix
 }
 
-// manifestsDirFor is the folder the by-hash copy of the manifest goes to: v2/manifests/ for the prefix v2/, else the shared v1/manifests/, except for a set under
-// the staging prefix, which writes nothing outside it (what reaches v1/ is a separate, deliberate publish).
+// manifestsDirFor is the folder the by-hash copy of the manifest goes to: v1/manifests/ for the prefix v1/, v2/manifests/ for v2/, and for any other
+// prefix (a staging set, v1-staging/ or v2-staging/) a manifests/ folder inside that prefix, so nothing outside the prefix is written.
 func manifestsDirFor(prefix string) string {
-	if prefix == livePrefixV2 {
+	switch prefix {
+	case livePrefixV2:
 		return manifestsKeyDirV2
+	case livePrefix:
+		return manifestsKeyDir
 	}
-	if strings.HasPrefix(prefix, stagingPrefix) {
-		return prefix + "manifests/"
-	}
-	return manifestsKeyDir
+	return prefix + "manifests/"
 }
 
 func hashFile(p string) (string, int64, error) {
@@ -758,6 +764,7 @@ func main() {
 	dry := flag.Bool("dry-run", false, "count the objects and bytes that would be sent; no network, no credential")
 	replaceLive := flag.String("replace-live", "", "replace the live manifest of NEVR_CARGO_PREFIX (v1/ or v2/), only while it holds this sha256 (its recovery copy must exist)")
 	workers := flag.Int("workers", defaultWorkers, "parallel objects")
+	manifestOnly := flag.Bool("manifest-only", false, "send only the manifest (its two keys); the blobs it names must already be on the CDN at blobs/sha256/<hex>, checked by HEAD")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: logLevelDefault}))
 	fail := func(err error) {
@@ -776,6 +783,42 @@ func main() {
 		if err := checkReplaceLive(prefix, *replaceLive); err != nil {
 			fail(err)
 		}
+	}
+	if *manifestOnly {
+		if *replaceLive != "" {
+			fail(errors.New("-manifest-only and -replace-live are not combined"))
+		}
+		mp, names, err := buildManifestOnlyPlan(*dir, prefix)
+		if err != nil {
+			fail(err)
+		}
+		if *dry {
+			sum := dryRunSummary(mp)
+			sum.Prefix = prefix
+			logger.Info("dry run", "objects", sum.Objects, "bytes", sum.Bytes, "blobs_to_check", len(names), "prefix", prefix,
+				"blobs_verified", false)
+			emit(sum)
+			return
+		}
+		cfg, err := loadConfig(os.Getenv)
+		if err != nil {
+			fail(err)
+		}
+		cfg.Workers = *workers
+		missing, err := verifyBlobsOnCDN(context.Background(), cfg, names)
+		if err != nil {
+			fail(err)
+		}
+		if len(missing) > 0 {
+			fail(fmt.Errorf("%d blob(s) the manifest names are not on the CDN at blobs/sha256/: first %s; nothing sent", len(missing), missing[0]))
+		}
+		logger.Info("blobs on the CDN", "blobs", len(names))
+		sum, err := runPublish(context.Background(), cfg, mp, logger)
+		emit(sum)
+		if err != nil {
+			fail(err)
+		}
+		return
 	}
 	p, err := buildPlan(*dir, prefix)
 	if err != nil {
@@ -809,4 +852,96 @@ func emit(s summary) {
 		os.Exit(1)
 	}
 	os.Stdout.Write(b.Bytes())
+}
+
+// buildManifestOnlyPlan is the plan of a publish whose blobs are already on the CDN: the manifest frame in dir, sent under the
+// prefix and under its by-hash copy, and nothing else. The blobs it names are returned (sorted, unique) for verifyBlobsOnCDN;
+// they are not read from disk and not sent. The frame is decoded only to read those names.
+func buildManifestOnlyPlan(dir, prefix string) (plan, []string, error) {
+	if err := checkPrefix(prefix); err != nil {
+		return plan{}, nil, err
+	}
+	frame := filepath.Join(dir, manifestFrameName)
+	if err := checkZstd(frame); err != nil {
+		return plan{}, nil, fmt.Errorf("manifest frame refused, not a zstd frame: %w", err)
+	}
+	sum, size, err := hashFile(frame)
+	if err != nil {
+		return plan{}, nil, fmt.Errorf("hash manifest frame: %w", err)
+	}
+	raw, err := os.ReadFile(frame)
+	if err != nil {
+		return plan{}, nil, fmt.Errorf("read manifest frame: %w", err)
+	}
+	dec, err := zstd.NewReader(nil)
+	if err != nil {
+		return plan{}, nil, err
+	}
+	body, err := dec.DecodeAll(raw, nil)
+	dec.Close()
+	if err != nil {
+		return plan{}, nil, fmt.Errorf("decode manifest frame: %w", err)
+	}
+	var doc struct {
+		Labels map[string]struct {
+			Entries []struct {
+				SHA256 string `json:"sha256"`
+			} `json:"entries"`
+		} `json:"labels"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return plan{}, nil, fmt.Errorf("manifest JSON: %w", err)
+	}
+	seen := map[string]bool{}
+	var names []string
+	for label, lab := range doc.Labels {
+		for _, e := range lab.Entries {
+			if e.SHA256 == "" {
+				continue
+			}
+			if !hexName.MatchString(e.SHA256) {
+				return plan{}, nil, fmt.Errorf("label %s: entry sha256 %q is not %d lowercase hex characters", label, e.SHA256, sha256HexLen)
+			}
+			if !seen[e.SHA256] {
+				seen[e.SHA256] = true
+				names = append(names, e.SHA256)
+			}
+		}
+	}
+	sort.Strings(names)
+	var p plan
+	keys := []string{prefix + manifestFrameName, manifestsDirFor(prefix) + sum + manifestFrameExt}
+	for _, k := range keys {
+		if liveManifestKeys[k] {
+			return plan{}, nil, fmt.Errorf("manifest key %s is the live manifest; a manifest-only publish never writes it (-replace-live is not combined with -manifest-only)", k)
+		}
+		p.Objects = append(p.Objects, object{Key: k, Local: frame, SHA: sum, Size: size})
+		p.Bytes += size
+	}
+	sort.Slice(p.Objects, func(i, j int) bool { return p.Objects[i].Key < p.Objects[j].Key })
+	return p, names, nil
+}
+
+// liveManifestKeys are the keys of the live manifests a publish must never plan without -replace-live: the v1 and v2 manifests
+// the clients read. A manifest-only publish refuses each (F1).
+var liveManifestKeys = map[string]bool{
+	livePrefix + manifestFrameName:   true,
+	livePrefixV2 + manifestFrameName: true,
+	liveManifestKey:                  true,
+}
+
+// verifyBlobsOnCDN checks by HEAD that each blob is at the shared root, blobs/sha256/<hex>, where the live sets' blobs are
+// (ADR 0045 decision 5). It returns the blobs the bucket does not hold; the caller refuses the publish when any is missing.
+func verifyBlobsOnCDN(ctx context.Context, cfg config, shas []string) ([]string, error) {
+	var missing []string
+	for _, sha := range shas {
+		ok, err := bucketHead(ctx, cfg, blobsDir+sha)
+		if err != nil {
+			return missing, fmt.Errorf("blob %s: %w", sha, err)
+		}
+		if !ok {
+			missing = append(missing, sha)
+		}
+	}
+	return missing, nil
 }
