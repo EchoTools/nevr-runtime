@@ -48,7 +48,7 @@ Scope: `src/runtime`, `src/quest` (plugins included), `src/combat`, `src/modules
 ## Consequences
 - The standards audit's rulings `ruling:no-socket-hooks` and `ruling:no-outside-channel` moved to kind `adr` under S1 when this ADR was accepted, with a bump of the catalog's version (#2817 step 3; `tools/cmd/standards-audit/catalog.go`).
 
-- EchoCombat's socket hooks and datagram network on both platforms violate rule 1 until ADR 0050's messages replace them; each is a debt row under rule 5 until then.
+- EchoCombat's socket hooks and datagram network on Quest violate rule 1 until ADR 0050's messages replace them; each is a debt row under rule 5 until then. At 8e9d87ed9 the Quest sites are four: the libc `sendto` and `recvfrom` installs and the `WriteLogV` hook (`src/quest/combat/ec.cpp`, `InstallOne<RecvThunk>`, `InstallOne<SendThunk>`, `LogHook("writelogv")`), and `SendPacket`, which sends our datagram on the game's socket. Each names this ADR beside it (commit ffb46bf33; a policy test holds the sites to it). The PC has no sendto or recvfrom symbol hook at 8e9d87ed9 (`src/runtime/combat/combat.cpp:255` logs `sendto_recvfrom_hooks_not_installed`). The PC server's broadcaster recvfrom wrapper hook (`src/runtime/patch/server_frame_wait.cpp:318`) is a hook on the game's own function, not on libc, and no debt row declares it: it is an open row.
 
 - Two AGENTS.md texts changed when this ADR was accepted (#2817 step 2): the 'Guardrails' bullet 'Prefer a hook to a byte patch', which offered a checked byte patch as a per-frame exception (rule 3), and the C++ addendum's 'This IS' line saying the 'Code Review Hard Stops' table was enforced, which rule 5 makes a departure written as debt.
 
