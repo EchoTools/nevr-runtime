@@ -1361,3 +1361,73 @@ func TestManifestOnlyRefusesALiveManifestKey(t *testing.T) {
 		}
 	}
 }
+
+// runManifestOnly runs the built binary with -manifest-only over dir, against the fake bucket, and returns its stderr and error.
+func runManifestOnly(t *testing.T, bin, dir, srvURL string) (string, error) {
+	t.Helper()
+	cmd := exec.Command(bin, "-dir", dir, "-manifest-only")
+	cmd.Env = []string{
+		"NEVR_CARGO_S3_ENDPOINT=" + srvURL,
+		"NEVR_CARGO_S3_BUCKET=" + testBucket,
+		"NEVR_CARGO_S3_ACCESS_KEY_ID=" + testKeyID,
+		"NEVR_CARGO_S3_SECRET_ACCESS_KEY=" + testSecret,
+		"NEVR_CARGO_PUBLIC_BASE=" + srvURL,
+		"NEVR_CARGO_PREFIX=" + testPrefix,
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	return stderr.String(), err
+}
+
+// F2: the -manifest-only branch of main. One blob the manifest names is missing from the CDN: the publish refuses, names the
+// blob, and sends nothing (no PUT, not even the manifest).
+func TestBinaryManifestOnlyRefusesAMissingBlobAndSendsNothing(t *testing.T) {
+	bin := buildBinary(t)
+	f, srv := newFake(t)
+	blob := sha256Hex(zstdFrame(t, []byte("alpha")))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, manifestFrameName), zstdFrame(t, manifestWithBlobs(blob)), testFilePerm); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := runManifestOnly(t, bin, dir, srv.URL)
+	if err == nil {
+		t.Fatalf("a missing blob did not refuse the publish; stderr:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, blob) {
+		t.Errorf("the refusal does not name the missing blob %s:\n%s", blob, stderr)
+	}
+	if f.puts != 0 {
+		t.Errorf("PUT count = %d after a refused manifest-only publish, want 0", f.puts)
+	}
+}
+
+// F2: the -manifest-only branch of main, every blob present on the CDN: exactly the two manifest keys are PUT, under the prefix
+// and its by-hash folder; no blob is sent.
+func TestBinaryManifestOnlySendsTheTwoManifestKeysWhenEveryBlobIsOnTheCDN(t *testing.T) {
+	bin := buildBinary(t)
+	f, srv := newFake(t)
+	blobFrame := zstdFrame(t, []byte("alpha"))
+	blob := sha256Hex(blobFrame)
+	f.objects[blobsDir+blob] = blobFrame // the shared root: where the live sets' blobs are
+	dir := t.TempDir()
+	frame := zstdFrame(t, manifestWithBlobs(blob))
+	if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := runManifestOnly(t, bin, dir, srv.URL)
+	if err != nil {
+		t.Fatalf("manifest-only publish exited with %v\nstderr:\n%s", err, stderr)
+	}
+	if f.puts != 2 {
+		t.Fatalf("PUT count = %d, want 2 (the manifest and its by-hash copy)", f.puts)
+	}
+	for _, key := range []string{testPrefix + manifestFrameName, testPrefix + "manifests/" + sha256Hex(frame) + manifestFrameExt} {
+		if !bytes.Equal(f.objects[key], frame) {
+			t.Errorf("manifest key %s not stored with the manifest frame", key)
+		}
+	}
+	if _, sent := f.objects[testPrefix+blobsDir+blob]; sent {
+		t.Errorf("a blob was sent under the prefix; manifest-only sends none")
+	}
+}
