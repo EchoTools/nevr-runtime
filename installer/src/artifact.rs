@@ -71,6 +71,19 @@ pub fn download(url: &str, art: &Artifact, out: &Path) -> Result<Fetched> {
     Ok(Fetched { bytes: size, sha256: sha, resumed_from })
 }
 
+/// A downloaded file that failed a check after its size and sha256 matched (the zip-member check, the APK check): the run ends
+/// `unchanged` and the download is deleted (ADR 0023 section 1, step 8), as `download` deletes one whose size or sha256 differs.
+/// The error passes through, so a caller writes `check(..).map_err(|e| discard_on_error(&path, e))`. A file that cannot be deleted is
+/// said in the error (section 5: a failure is never swallowed), and the file stays for the player to see. A file that is already gone
+/// is not a failure. Callers pass a path the run downloaded: a local file the player named (`--artifact-dir`) is never passed here.
+pub fn discard_on_error(out: &Path, e: Error) -> Error {
+    match fs::remove_file(out) {
+        Ok(()) => e,
+        Err(r) if r.kind() == std::io::ErrorKind::NotFound => e,
+        Err(r) => Error::new(e.step, format!("{}; and the rejected download {} could not be deleted: {r}", e.msg, out.display())),
+    }
+}
+
 /// Every member of the zip against `contents`: nothing unlisted, nothing listed missing, nothing twice, only regular
 /// files (directory entries only when `allow_dirs`), exact size and sha256. Extract nothing before this passes.
 pub fn verify_zip(zip_path: &Path, art: &Artifact, allow_dirs: bool) -> Result<usize> {

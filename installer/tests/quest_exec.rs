@@ -22,6 +22,8 @@ struct Fake {
     shell_cmds: RefCell<Vec<(String, u64)>>,
     /// The push fails with this answer (exit code 1) instead of succeeding.
     push_fails: Option<&'static str>,
+    /// Runs when the package is installed (a disk that fills, a log that stops taking writes).
+    on_install: Option<Box<dyn Fn()>>,
 }
 
 impl Fake {
@@ -34,6 +36,7 @@ impl Fake {
             shell_errs: vec![],
             shell_cmds: RefCell::new(vec![]),
             push_fails: None,
+            on_install: None,
         }
     }
     fn calls(&self) -> Vec<String> {
@@ -65,6 +68,9 @@ impl Device for Fake {
     }
     fn install(&self, _apk: &Path, replace: bool) -> Result<Output, String> {
         self.calls.borrow_mut().push(format!("install replace={replace}"));
+        if let Some(hook) = &self.on_install {
+            hook();
+        }
         let r = self.install_results.borrow_mut().remove(0);
         Ok(out(&r))
     }
@@ -488,4 +494,105 @@ fn game_data_fetched_from_a_base_with_a_query_is_logged_with_it() {
     let fetched = records(&d.path().join("l.jsonl")).into_iter().find(|r| r["event"] == "artifact_fetch" && r["kind"] == "game-data").expect("the game-data fetch is logged");
     assert_eq!(fetched["ok"], true, "the success line is the one under test: {fetched}");
     assert!(text.contains("base?token=tok-9f3ab1"), "the base's query is missing from the log: {text}");
+}
+
+// ADR 0023 section 1 step 8: "failure ends `unchanged` and the download is deleted". The two checks that run on a downloaded file after
+// its size and sha256 matched (the APK check and the zip-member check) are failures of the same step.
+#[test]
+fn an_apk_that_fails_the_package_check_after_its_sha_matched_is_removed_and_never_installed() {
+    let d = tempfile::tempdir().unwrap();
+    let bytes = b"not an apk, but the manifest lists exactly these bytes".to_vec();
+    let base = serve_one(bytes.clone());
+    let log = Log::open(&d.path().join("l.jsonl"), "quest").unwrap();
+    let dev = Fake::new(&[]);
+    let plan = plan_with(vec![Step::FetchApk, Step::CheckApk, Step::InstallApk { replace: false }], Some(apk_art(&bytes)), None);
+    let end = quest::execute(&dev, &serde_json::json!({}), "1.0.0", &plan, &opts(d.path(), &base, true), &log).unwrap();
+    assert_eq!(end.state, "unchanged", "{}", end.reason);
+    assert!(dev.calls().is_empty(), "{:?}", dev.calls());
+    assert!(records(log.path()).iter().any(|x| x["event"] == "step_end" && x["step_id"] == "check-apk" && x["ok"] == false), "the check is what failed");
+    let left: Vec<_> = std::fs::read_dir(d.path().join("work")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert!(left.is_empty(), "the rejected download is deleted: {left:?}");
+}
+
+#[test]
+fn a_game_data_zip_whose_members_are_not_the_manifests_is_removed_and_nothing_is_pushed() {
+    let d = tempfile::tempdir().unwrap();
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut z = zip::ZipWriter::new(&mut buf);
+        z.start_file("_data/1/rad15/android/manifests/other", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"AAA").unwrap();
+        z.finish().unwrap();
+    }
+    let zip_bytes = buf.into_inner();
+    let base = serve_one(zip_bytes.clone());
+    let data = Artifact {
+        kind: "game-data".into(), platform: Some("android-arm64".into()), path: "data/echovr-data-aaaaaaaaaaaa.zip".into(),
+        size: zip_bytes.len() as u64, sha256: sha256_hex(&zip_bytes), android: None, game_data: None, content_pack: None,
+        contents: vec![Content { path: "_data/1/rad15/android/manifests/aa".into(), sha256: sha256_hex(b"AAA"), size: 3 }],
+    };
+    let log = Log::open(&d.path().join("l.jsonl"), "quest").unwrap();
+    let dev = Fake::new(&[]);
+    let end = quest::execute(&dev, &serde_json::json!({}), "1.0.0", &extract_plan(data), &opts(d.path(), &base, false), &log).unwrap();
+    assert_eq!(end.state, "unchanged", "{}", end.reason);
+    assert!(dev.calls().is_empty(), "{:?}", dev.calls());
+    let left: Vec<_> = std::fs::read_dir(d.path().join("work")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert!(left.is_empty(), "the rejected download is deleted: {left:?}");
+}
+
+extern "C" {
+    fn dup2(old: i32, new: i32) -> i32;
+}
+
+/// From now on every write to the log file at `path` fails (ENOSPC, as on a full disk): the descriptor the log holds is pointed at
+/// /dev/full. Found through /proc/self/fd, so the `Log` itself is untouched.
+fn fill_the_disk_under(path: &Path) {
+    use std::os::fd::AsRawFd;
+    let want = std::fs::canonicalize(path).unwrap();
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+    for e in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
+        if std::fs::read_link(e.path()).ok().as_deref() == Some(want.as_path()) {
+            let fd: i32 = e.file_name().to_string_lossy().parse().unwrap();
+            assert!(unsafe { dup2(full.as_raw_fd(), fd) } >= 0);
+            return;
+        }
+    }
+    panic!("the log {} is not open in this process", path.display());
+}
+
+// ADR 0023 section 5: "claims `run_end state=unchanged` only when the log could say so." Once the package is installed, a step
+// line that cannot be written must not turn the run into an error that ends `unchanged`: the headset changed.
+#[test]
+fn a_log_that_fails_after_the_package_was_installed_does_not_end_the_run_unchanged() {
+    let d = tempfile::tempdir().unwrap();
+    let apk = b"apk bytes".to_vec();
+    let base = serve_one(apk.clone());
+    let log = Log::open(&d.path().join("l.jsonl"), "quest").unwrap();
+    let log_path = log.path().to_path_buf();
+    let mut dev = Fake::new(&["Success"]);
+    dev.on_install = Some(Box::new(move || fill_the_disk_under(&log_path)));
+    let plan = plan_with(vec![Step::FetchApk, Step::InstallApk { replace: true }], Some(apk_art(&apk)), None);
+    let end = quest::execute(&dev, &serde_json::json!({}), "1.0.0", &plan, &opts(d.path(), &base, false), &log)
+        .expect("a log that fails after the install is reported in the end, not returned as an error that reads as unchanged");
+    assert_eq!(end.state, "installed", "{}", end.reason);
+    assert!(end.reason.contains("the log could not record"), "{}", end.reason);
+    assert!(dev.calls().iter().any(|c| c.starts_with("install")), "{:?}", dev.calls());
+}
+
+// A local APK (`--artifact-dir`, ADR 0023 section 3a) is the developer's own file, not a download: a check that rejects it leaves it where
+// it is. Only a file the run downloaded is deleted (ADR 0023 section 1, step 8).
+#[test]
+fn a_local_apk_that_fails_the_package_check_is_left_in_place() {
+    let d = tempfile::tempdir().unwrap();
+    let bytes = b"not an apk, a developer's own file".to_vec();
+    let file = d.path().join("mine.apk");
+    std::fs::write(&file, &bytes).unwrap();
+    let log = Log::open(&d.path().join("l.jsonl"), "quest").unwrap();
+    let dev = Fake::new(&[]);
+    let mut plan = plan_with(vec![Step::FetchApk, Step::CheckApk, Step::InstallApk { replace: false }], Some(apk_art(&bytes)), None);
+    plan.dev_artifact = Some(file.clone());
+    let end = quest::execute(&dev, &serde_json::json!({}), "1.0.0", &plan, &opts(d.path(), "http://127.0.0.1:1", true), &log).unwrap();
+    assert_eq!(end.state, "unchanged", "{}", end.reason);
+    assert!(records(log.path()).iter().any(|x| x["event"] == "step_end" && x["step_id"] == "check-apk" && x["ok"] == false), "the check is what failed");
+    assert_eq!(std::fs::read(&file).unwrap(), bytes, "the developer's APK is not deleted");
 }

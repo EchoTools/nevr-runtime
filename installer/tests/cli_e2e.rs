@@ -57,16 +57,18 @@ fn world(tamper_sig: bool) -> World {
 
 /// A server for release `version` at manifest version `manifest_version`, with its own key.
 fn world_of(version: &str, manifest_version: u64, tamper_sig: bool) -> World {
-    world_full(version, manifest_version, tamper_sig, true, false)
+    world_full(version, manifest_version, tamper_sig, true, false, false)
 }
 
 /// `serve_zip` false leaves the Windows package off the server (a run that asks for it fails); `game_data` adds a
 /// `game-data` artifact to the release (never served: a test that needs the bytes does not use it).
 fn world_with(tamper_sig: bool, serve_zip: bool, game_data: bool) -> World {
-    world_full("1.0.0", 5, tamper_sig, serve_zip, game_data)
+    world_full("1.0.0", 5, tamper_sig, serve_zip, game_data, false)
 }
 
-fn world_full(version: &str, manifest_version: u64, tamper_sig: bool, serve_zip: bool, game_data: bool) -> World {
+/// `bad_member` lists a different sha256 for the runtime than the served zip holds: the zip's own size and sha256 match the
+/// manifest (step 8's first checks pass) and its member check fails.
+fn world_full(version: &str, manifest_version: u64, tamper_sig: bool, serve_zip: bool, game_data: bool, bad_member: bool) -> World {
     let keys = tempfile::tempdir().unwrap();
     let k = make_key(keys.path(), "k");
     let zip_bytes = {
@@ -84,7 +86,7 @@ fn world_full(version: &str, manifest_version: u64, tamper_sig: bool, serve_zip:
         "size": zip_bytes.len(), "sha256": sha256_hex(&zip_bytes),
         "contents": [
             {"path": "BugSplat64.dll", "sha256": sha256_hex(HOST), "size": HOST.len()},
-            {"path": "nevr-runtime.dll", "sha256": sha256_hex(RT), "size": RT.len()}]})];
+            {"path": "nevr-runtime.dll", "sha256": sha256_hex(if bad_member { b"other bytes" } else { RT }), "size": RT.len()}]})];
     if game_data {
         artifacts.push(json!({"kind": "game-data", "platform": "android-arm64", "path": "data/echovr-data-aaaaaaaaaaaa.zip", "size": 20,
             "sha256": sha256_hex(b"data"), "game_data": {"data_version": "1", "echo_build": "2"},
@@ -1467,4 +1469,46 @@ fn a_removal_that_fails_is_on_record_and_the_install_ends_0_loudly() {
     let state = &update_records(&w, "update_state")[0];
     assert_eq!((state["ok"].clone(), state["reason"].clone()), (json!(false), json!("clear_failed")), "{state}");
     assert!(!update_path(&w, "state.json").exists(), "no baseline is recorded over a folder that could not be cleared");
+}
+
+// ADR 0023 section 1 step 8: a zip whose size and sha256 match and whose member does not ends the run `unchanged`, and the download
+// is deleted, as one whose sha256 differs is.
+#[test]
+fn a_windows_zip_with_a_member_that_is_not_the_manifests_changes_nothing_and_the_download_is_deleted() {
+    let w = world_full("1.0.0", 5, false, true, false, true);
+    let dir = w.game.path().to_str().unwrap();
+    let (code, out, err) = run(&w, &["pc", "install", "--dir", dir]);
+    assert_eq!((code, out["state"].as_str(), out["failed"].as_bool()), (1, Some("unchanged"), Some(true)), "{out} {err}");
+    assert_eq!(std::fs::read(w.game.path().join("BugSplat64.dll")).unwrap(), GAME);
+    assert!(!w.nevr.path().join("nevr-runtime.dll").exists());
+    fn zips(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                zips(&p, found);
+            } else if p.extension().is_some_and(|x| x == "zip" || x == "part") {
+                found.push(p);
+            }
+        }
+    }
+    let mut left = Vec::new();
+    zips(w.root.path(), &mut left);
+    zips(w.nevr.path(), &mut left);
+    assert!(left.is_empty(), "the rejected download is deleted: {left:?}");
+}
+
+// ADR 0023 section 5: `run_end` claims `unchanged` only when the log could say so, and a player ends in `installed`, `unchanged`,
+// `restored` or `needs-user`. The install record is informational, as on PC: a record that cannot be written after the headset
+// changed is reported in the end, and the state stays the headset's.
+#[test]
+fn a_quest_install_record_that_cannot_be_written_is_reported_and_the_headset_stays_installed() {
+    let (w, tools, state) = (quest_world(), fake_headset(), tempfile::tempdir().unwrap());
+    std::fs::write(state.path().join("installed"), b"").unwrap();
+    std::fs::write(state.path().join("version"), b"6\n").unwrap();
+    // A directory where the record's file goes: the package and the data are installed, only the record fails.
+    std::fs::create_dir_all(w.root.path().join("state/install-record.json")).unwrap();
+    let (code, out, err) = run_quest(&w, &tools, &state, &["quest", "install"], &[]);
+    assert_eq!((code, out["state"].as_str()), (0, Some("installed")), "{out} {err}");
+    assert!(out["reason"].as_str().unwrap().contains("install-record.json was not written"), "{out}");
+    assert!(adb_calls(&state).iter().any(|c| c.starts_with("install -r -g")), "the package was installed: {:?}", adb_calls(&state));
 }

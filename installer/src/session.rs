@@ -298,10 +298,30 @@ impl Session {
                 let dev = dev.ok_or_else(|| Error::new(9, "install needs a device"))?;
                 let opts = quest::RunOpts { work_dir: self.cfg.work_dir.clone(), base: &self.cfg.base, consent_uninstall };
                 let end = quest::execute(dev, &m, &v, &plan, &opts, &self.log)?;
-                if end.state == "installed" {
-                    self.write_record(&v, &m, &plan.apk, &plan.data, dev_apk.is_some())?;
+                if end.state == "unchanged" {
+                    // Nothing on the headset changed: a log that cannot say so is the run's error, as before.
+                    self.end_with(end.state, &end.reason, true)?
+                } else {
+                    // The headset has changed (or the player is asked to look): the state is the headset's. An install record that
+                    // cannot be written is informational and a `run_end` that cannot be written is added to the reason, never
+                    // allowed to turn the run into `unchanged` (as on PC, `Session::pc`).
+                    let reason = if end.state == "installed" {
+                        match self.write_record(&v, &m, &plan.apk, &plan.data, dev_apk.is_some()) {
+                            Ok(()) => end.reason.clone(),
+                            Err(e) => {
+                                let lost = self.log.error("install_record", 9, json!({"ok": false, "reason": e.to_string()})).err();
+                                let reason = format!("installed, but install-record.json was not written: {e}");
+                                match lost {
+                                    Some(l) => format!("{reason}; and the log could not record it: {l}"),
+                                    None => reason,
+                                }
+                            }
+                        }
+                    } else {
+                        end.reason.clone()
+                    };
+                    self.end_after_change(end.state, &reason, false)
                 }
-                self.end_with(end.state, &end.reason, end.state == "unchanged")?
             }
         };
         Ok((ended, report))
@@ -368,7 +388,7 @@ impl Session {
                 let url = format!("{}/{}", self.cfg.base, art.path);
                 let f = artifact::download(&url, &art, &zip_path)?;
                 self.log.info("artifact_fetch", 8, json!({"kind": "windows-zip", "url": url, "size": art.size, "bytes": f.bytes, "sha256": f.sha256, "ok": true, "resumed_from": f.resumed_from}))?;
-                let n = artifact::verify_zip(&zip_path, &art, false)?;
+                let n = artifact::verify_zip(&zip_path, &art, false).map_err(|e| artifact::discard_on_error(&zip_path, e))?;
                 self.log.info("verify_installed", 8, json!({"ok": true, "what": "zip-members", "expected": art.contents.len(), "observed": n}))?;
                 // The bytes that are planned and installed are the bytes just checked against the manifest, not a second read.
                 read_package(&zip_path, &art, &v)?

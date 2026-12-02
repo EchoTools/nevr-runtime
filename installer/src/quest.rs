@@ -454,18 +454,42 @@ fn step_log(log: &Log, step: &Step, ok: bool, reason: &str, started: u64, dev: b
     log.event(if ok { "INFO" } else { "ERROR" }, "step_end", 9, with_trust(json!({"step_id": step.name(), "ok": ok, "reason": reason, "step_ms": log.elapsed_ms() - started}), dev))
 }
 
+/// A log line that cannot be written. While nothing on the headset has changed it is the run's error, as everywhere (the run is
+/// `unchanged`). Once the package or the data has changed it is not: the state is the headset's, so the failure is kept to be said in
+/// the end's reason and the run goes on (ADR 0023 section 5: `unchanged` only when the log could say so; the PC path does the same,
+/// `Session::end_after_change`).
+fn after_change(changed: bool, written: Result<()>, lost: &mut Option<String>) -> Result<()> {
+    match written {
+        Err(e) if changed => {
+            lost.get_or_insert_with(|| e.to_string());
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+/// The end's reason with the log failure, when a line was lost after the headset changed.
+fn with_lost_log(reason: String, lost: &Option<String>) -> String {
+    match lost {
+        Some(l) if reason.is_empty() => format!("the log could not record a step: {l}"),
+        Some(l) => format!("{reason}; and the log could not record a step: {l}"),
+        None => reason,
+    }
+}
+
 /// Runs a `Proceed` plan against the headset. Every step is logged; a failure after nothing was changed is `unchanged`,
 /// a failure after the package changed is `needs-user` with the reason (the next run starts from the plan again).
 pub fn execute(dev: &dyn Device, m: &Value, version: &str, plan: &Plan, opts: &RunOpts, log: &Log) -> Result<End> {
     let mut apk_path: Option<PathBuf> = None;
     let mut data_zip: Option<PathBuf> = None;
     let mut changed = false;
-    let fail = |changed: bool, why: String| -> Result<End> { Ok(End { state: if changed { "needs-user" } else { "unchanged" }, reason: why }) };
+    let mut lost: Option<String> = None;
+    let fail = |changed: bool, why: String, lost: &Option<String>| -> Result<End> { Ok(End { state: if changed { "needs-user" } else { "unchanged" }, reason: with_lost_log(why, lost) }) };
     std::fs::create_dir_all(&opts.work_dir).map_err(|e| Error::new(9, format!("{}: {e}", opts.work_dir.display())))?;
     let is_dev = plan.dev_artifact.is_some();
     for step in &plan.steps {
         let t0 = log.elapsed_ms();
-        log.info("step_start", 9, with_trust(json!({"step_id": step.name()}), is_dev))?;
+        after_change(changed, log.info("step_start", 9, with_trust(json!({"step_id": step.name()}), is_dev)), &mut lost)?;
         let res: std::result::Result<(), String> = (|| match step {
             Step::FetchApk if plan.dev_artifact.is_some() => {
                 // The local file is used where it is; it is hashed again so a change after the checks is refused.
@@ -490,7 +514,9 @@ pub fn execute(dev: &dyn Device, m: &Value, version: &str, plan: &Plan, opts: &R
             }
             Step::CheckApk => {
                 let a = plan.apk.as_ref().and_then(|a| a.android.as_ref()).expect("android in plan");
-                let digests = check_apk(apk_path.as_ref().expect("fetched"), a).map_err(|e| e.to_string())?;
+                let fetched = apk_path.as_ref().expect("fetched");
+                // A local APK (`--artifact-dir`) is the developer's own file: only a download is deleted when its check fails.
+                let digests = check_apk(fetched, a).map_err(|e| if plan.dev_artifact.is_some() { e } else { artifact::discard_on_error(fetched, e) }.to_string())?;
                 log.info("verify_installed", 8, json!({"ok": true, "what": "apk", "expected": {"package": a.package, "version_code": a.version_code}, "observed": {"signers": digests}})).map_err(|e| e.to_string())?;
                 Ok(())
             }
@@ -532,7 +558,7 @@ pub fn execute(dev: &dyn Device, m: &Value, version: &str, plan: &Plan, opts: &R
                 let url = format!("{}/{}", opts.base, a.path);
                 let f = artifact::download(&url, a, &out).map_err(|e| e.to_string())?;
                 log.info("artifact_fetch", 8, json!({"kind": "game-data", "url": url, "size": a.size, "bytes": f.bytes, "sha256": f.sha256, "ok": true, "resumed_from": f.resumed_from})).map_err(|e| e.to_string())?;
-                artifact::verify_zip(&out, a, true).map_err(|e| e.to_string())?;
+                artifact::verify_zip(&out, a, true).map_err(|e| artifact::discard_on_error(&out, e).to_string())?;
                 data_zip = Some(out);
                 Ok(())
             }
@@ -569,16 +595,16 @@ pub fn execute(dev: &dyn Device, m: &Value, version: &str, plan: &Plan, opts: &R
             }
         })();
         match res {
-            Ok(()) => step_log(log, step, true, "", t0, is_dev)?,
+            Ok(()) => after_change(changed, step_log(log, step, true, "", t0, is_dev), &mut lost)?,
             Err(why) => {
-                step_log(log, step, false, &why, t0, is_dev)?;
-                return fail(changed, why);
+                after_change(changed, step_log(log, step, false, &why, t0, is_dev), &mut lost)?;
+                return fail(changed, why, &lost);
             }
         }
     }
     let _ = m;
     let _ = version;
-    Ok(End { state: "installed", reason: String::new() })
+    Ok(End { state: "installed", reason: with_lost_log(String::new(), &lost) })
 }
 
 /// The first-launch witness (ADR 0013): the `data_check` line that says the game used the data it found.

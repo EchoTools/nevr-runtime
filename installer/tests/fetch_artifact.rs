@@ -231,3 +231,22 @@ fn extract_writes_only_listed_files_by_rename_and_nothing_else() {
     assert_eq!(std::fs::read(root.join("x/a.bin")).unwrap(), b"AAA");
     assert!(!root.join("x/a.bin.new").exists());
 }
+
+// ADR 0023 section 5: a failure is said, never swallowed. A rejected download that cannot be deleted is named in the error that ends
+// the run (the file stays, so the player can see what is left).
+#[test]
+fn a_rejected_download_that_cannot_be_deleted_is_named_in_the_error() {
+    let d = tempfile::tempdir().unwrap();
+    let stuck = d.path().join("stuck.zip");
+    std::fs::create_dir(&stuck).unwrap(); // remove_file refuses a directory
+    let e = nevr_install::artifact::discard_on_error(&stuck, nevr_install::error::Error::new(8, "a member differs"));
+    assert_eq!(e.step, 8);
+    assert!(e.msg.starts_with("a member differs"), "{}", e.msg);
+    assert!(e.msg.contains("could not be deleted") && e.msg.contains("stuck.zip"), "{}", e.msg);
+    // A file that is there is deleted and the error passes through unchanged.
+    let gone = d.path().join("gone.zip");
+    std::fs::write(&gone, b"x").unwrap();
+    let e = nevr_install::artifact::discard_on_error(&gone, nevr_install::error::Error::new(8, "a member differs"));
+    assert_eq!(e.msg, "a member differs");
+    assert!(!gone.exists());
+}
