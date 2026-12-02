@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"sort"
 	"strings"
 )
@@ -103,18 +104,36 @@ func Check(report string, rc int, waiver []WaiverLine) Result {
 	return res
 }
 
+// Verifier runs the verifier and returns its combined output and exit code.
+type Verifier func() (string, int)
+
+// RunGate runs the verifier and applies the gate to its output: the one decision the verify recipe and the fold share.
+func RunGate(run Verifier, waiver []WaiverLine) Result {
+	out, rc := run()
+	return Check(out, rc, waiver)
+}
+
+// runPython runs tools/verify_doc_paths.py from the current directory (the repository root), capturing its output.
+func runPython() (string, int) {
+	cmd := exec.Command("python3", "tools/verify_doc_paths.py")
+	b, err := cmd.CombinedOutput()
+	if err == nil {
+		return string(b), 0
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		return string(b), ee.ExitCode()
+	}
+	return string(b) + err.Error(), 2
+}
+
 func main() {
-	rc := flag.Int("rc", -1, "the verifier's exit code")
-	in := flag.String("in", "", "the verifier's output file")
+	rc := flag.Int("rc", -1, "the verifier's exit code (with -in)")
+	in := flag.String("in", "", "the verifier's output file (with -rc)")
+	run := flag.Bool("run", false, "run tools/verify_doc_paths.py here and gate its output (the verify recipe's form)")
 	waiverPath := flag.String("waiver", "", "the waiver file")
 	flag.Parse()
-	if *rc < 0 || *in == "" || *waiverPath == "" {
-		fmt.Fprintln(os.Stderr, "doc-paths-gate: -rc, -in and -waiver are required")
-		os.Exit(2)
-	}
-	report, err := os.ReadFile(*in)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "doc-paths-gate: cannot read %s: %v\n", *in, err)
+	if *waiverPath == "" || (!*run && (*rc < 0 || *in == "")) {
+		fmt.Fprintln(os.Stderr, "doc-paths-gate: -waiver is required, and either -run or both -rc and -in")
 		os.Exit(2)
 	}
 	wtext, err := os.ReadFile(*waiverPath)
@@ -127,7 +146,20 @@ func main() {
 		fmt.Fprintf(os.Stderr, "doc-paths-gate: %s: %v\n", *waiverPath, err)
 		os.Exit(2)
 	}
-	res := Check(string(report), *rc, waiver)
+	var res Result
+	var report string
+	if *run {
+		report, *rc = runPython()
+		res = RunGate(func() (string, int) { return report, *rc }, waiver)
+	} else {
+		b, err := os.ReadFile(*in)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "doc-paths-gate: cannot read %s: %v\n", *in, err)
+			os.Exit(2)
+		}
+		report = string(b)
+		res = Check(report, *rc, waiver)
+	}
 	if *rc == 0 {
 		fmt.Println("doc-paths-gate: PASS (the verifier exited 0)")
 		return

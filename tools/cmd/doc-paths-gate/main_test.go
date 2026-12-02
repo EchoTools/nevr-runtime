@@ -113,3 +113,16 @@ func TestMeasuredRecordsPassWithTheWaiver(t *testing.T) {
 		t.Fatalf("a subset of the waiver must pass: unwaived=%v", res.Unwaived)
 	}
 }
+
+// Red first: the verify recipe runs the verifier through this same gate. With only waived lines it passes; with one new line it is red.
+func TestRunGatesTheVerifierOutput(t *testing.T) {
+	waiver := waiverOf(t, failSkill, failVeil)
+	onlyWaived := func() (string, int) { return failSkill + "\n" + failVeil + "\n" + summary + "\n", 1 }
+	if res := RunGate(onlyWaived, waiver); !res.OK() {
+		t.Fatalf("verify with only waived lines must pass; unwaived=%v", res.Unwaived)
+	}
+	withNew := func() (string, int) { return failSkill + "\n" + failNew + "\n" + summary + "\n", 1 }
+	if res := RunGate(withNew, waiver); res.OK() {
+		t.Fatalf("verify with a new FAIL line must be red")
+	}
+}

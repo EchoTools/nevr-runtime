@@ -4363,7 +4363,8 @@ verify: go-tools
     # extern/nevr-proto, src/server, gamepatches/patches.cpp) survived for months
     # in README.md and CLAUDE.md because nothing checked. A fact about the tree
     # asserted in prose drifts silently; this is the cheapest possible enforcement.
-    python3 tools/verify_doc_paths.py
+    # The same gate fold.sh uses (cmd/doc-paths-gate): a FAIL line passes only when it is named in tools/doc-paths-waiver.txt.
+    {{go_tools}}/doc-paths-gate -run -waiver tools/doc-paths-waiver.txt
     # AGENTS.md imports the standards it makes part of its contract (#1277): an import
     # line that is lost, fenced or indented is no longer expanded; one moved below the
     # first section is no longer the first thing the contract says.
