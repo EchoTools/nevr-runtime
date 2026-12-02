@@ -12,3 +12,9 @@
   16 sites, each applied through `nevr_checked_patch`: bytes checked, a mismatch skipped and logged, one line per site and an N of
   M). The site list and its bytes are a read of echovr.exe's listing, each byte string confirmed with a memory read in ReVault; the
   replacement bytes are derived from them, not read.
+- `press_buttons` (`buttons`: a nonzero 32-bit ovrButton mask, `polls`: 1 to 600) sets those bits in the input state the game reads from
+  `ovr_GetInputState`, for that many successful polls (about one per frame), then lets go (`scenario/button_press_rules.h`). It
+  installs the one input filter hook (`patch/input_filter_hook.h`) on its first use and logs
+  `[NEVR.SCENARIO] press_buttons armed buttons=0x<mask> polls=<n>`. It is the path a real press takes, so it can move the game's use
+  counters that `ability_activate` (which sends the use message and skips the input) cannot. Which bit is the tac-mod ability is not
+  recorded here: a run decides it, and the scenario that uses the op names it.

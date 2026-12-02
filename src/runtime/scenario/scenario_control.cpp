@@ -29,7 +29,9 @@
 #include "runtime/hook/process_memory.h"
 #include "runtime/lifecycle/config.h"
 #include "runtime/combat/pass_edge.h"
+#include "runtime/patch/input_filter_hook.h"
 #include "runtime/scenario/ability_probe.h"
+#include "runtime/scenario/button_press_rules.h"
 #include "runtime/scenario/tac_mod_select.h"
 #include "runtime/patch/invite_answer_apply.h"
 #include "runtime/patch/invite_service.h"
@@ -859,6 +861,25 @@ nlohmann::json Handle(const std::string& line) {
       const std::string why = done.get();
       if (!why.empty()) return Fail(why);
       return {{"ok", true}, {"phase", phase}, {"tac_mod", *tacText}};
+    }
+    case nevr_scenario_protocol::Op::kPressButtons: {
+      // Order 3 (nr-five): the held bits go into the input state the game reads, through the input filter hook (the owner of the
+      // game's input). The hook and the one filter are put in place on the first press; a press after that only re-arms.
+      static nevr_scenario_button_press::ButtonPress press;
+      static std::once_flag filterOnce;
+      static bool filterReady = false;
+      std::call_once(filterOnce, [] {
+        const bool hooked = nevr_input::hook::Install(reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)));
+        filterReady = hooked && nevr_input::hook::RegisterFilter(+[](nevr_input::OvrInputState& state) { press.Apply(state); }) !=
+                                    nevr_input::kNoFilterId;
+      });
+      if (!filterReady) return Fail("press_buttons: the input filter hook is not installed (see the [NEVR.PATCH] input filter line)");
+      const auto armed = press.Arm(static_cast<std::uint32_t>(cmd.number), cmd.polls);
+      if (armed != nevr_scenario_button_press::ArmResult::kArmed) return Fail("press_buttons: the press was refused");
+      Log(EchoVR::LogLevel::Info,
+          "[NEVR.SCENARIO] press_buttons armed buttons=0x%08x polls=%u (the bits are set in the game's input state for that many polls)",
+          static_cast<unsigned>(cmd.number), static_cast<unsigned>(cmd.polls));
+      return {{"ok", true}, {"armed", true}};
     }
     case nevr_scenario_protocol::Op::kInjectFriendStatus: {
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] inject FriendStatusNotify id=%llu status=%u",

@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include "runtime/compat/social_party.h"
+#include "runtime/scenario/button_press_rules.h"
 #include "runtime/compat/social_roster.h"
 
 namespace nevr_scenario_protocol {
@@ -23,7 +24,7 @@ inline constexpr int kHexBase = 16;
 
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip, kPressButtons };
 // pass_mark (#2875, brief 20, B1 harness): a pass boundary, written as one line the harness reads. The index is bounded so a
 // bad request cannot write an absurd pass number.
 inline constexpr std::uint64_t kMaxPassIndex = 100000;
@@ -70,6 +71,7 @@ struct Command {
   std::uint64_t tacSymbol = 0;  // select_tac_mod: the tac mod's CSymbol64 (scenario/tac_mod_select_rules.h)
   std::string passEdge;            // pass_mark: "start" or "end"
   std::uint32_t passIndex = 0;     // pass_mark: the pass's index, at most kMaxPassIndex
+  std::uint32_t polls = 0;         // press_buttons: how many input polls the bits are held (the mask is `number`)
   std::string localPhase;          // read_local_equip: the read's label (IsPhaseLabel), e.g. before or after
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
@@ -313,6 +315,25 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
       return false;
     }
     cmd.localPhase = j["phase"].get<std::string>();
+  } else if (op == "press_buttons") {
+    // Order 3 (nr-five): ovrButton bits held in the input state the game reads, for `polls` polls (scenario/button_press_rules.h).
+    cmd.op = Op::kPressButtons;
+    constexpr std::uint64_t kMaxButtonPolls = nevr_scenario_button_press::kMaxPressPolls;
+    constexpr std::uint64_t kMaxButtonMask = UINT32_MAX;  // ovrButton is 32 bits
+    const bool maskOk = j.contains("buttons") && j["buttons"].is_number_unsigned() && j["buttons"].get<std::uint64_t>() != 0 &&
+                        j["buttons"].get<std::uint64_t>() <= kMaxButtonMask;
+    if (!maskOk) {
+      *error = "press_buttons needs \"buttons\": a nonzero unsigned 32-bit ovrButton mask";
+      return false;
+    }
+    const bool pollsOk = j.contains("polls") && j["polls"].is_number_unsigned() && j["polls"].get<std::uint64_t>() >= 1 &&
+                         j["polls"].get<std::uint64_t>() <= kMaxButtonPolls;
+    if (!pollsOk) {
+      *error = "press_buttons needs \"polls\": an integer from 1 to " + std::to_string(kMaxButtonPolls);
+      return false;
+    }
+    cmd.number = j["buttons"].get<std::uint64_t>();
+    cmd.polls = static_cast<std::uint32_t>(j["polls"].get<std::uint64_t>());
   } else if (op == "inject") {
     const std::string msg = j.contains("msg") && j["msg"].is_string() ? j["msg"].get<std::string>() : "";
     if (msg == "PartyInviteNotify") {
