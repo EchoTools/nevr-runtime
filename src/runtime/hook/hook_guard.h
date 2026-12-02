@@ -113,10 +113,9 @@ void ResetForTest();
 // result is returned unchanged.
 template <typename AttachFn, typename RecordFn>
 bool AttachRecorded(const void* target, const char* name, AttachFn attach, RecordFn record) {
-  (void)target;
-  (void)name;
-  (void)record;
-  return attach();
+  const bool took = attach();
+  if (took) record(target, name);
+  return took;
 }
 
 }  // namespace nevr_hook_guard
