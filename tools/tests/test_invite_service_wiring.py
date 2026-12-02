@@ -78,7 +78,7 @@ class ThePlanNamesTheMapCardsLevel(unittest.TestCase):
     def test_the_wizard_hook_passes_the_symbol_cache_lookup(self):
         hook = code("src/runtime/patch/invite_wizard_hook.cpp")
         self.assertRegex(hook, r"nevr_invite::PlanRequest\(\s*metric\s*,\s*choices\s*,\s*LevelName\s*\)")
-        self.assertRegex(hook, r"NameForHash\(\s*evr::kSymCacheData\s*,[^;]*evr::kSymCacheCount")
+        self.assertRegex(hook, r"NameForHash\(\s*nevr_symbol_cache::kSymCacheData\s*,[^;]*nevr_symbol_cache::kSymCacheCount")
 
     def test_the_scenario_create_passes_the_same_lookup(self):
         scenario = code("src/runtime/scenario/scenario_control.cpp")
