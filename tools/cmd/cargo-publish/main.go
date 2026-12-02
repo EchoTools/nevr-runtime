@@ -146,8 +146,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 // checkReplaceLive refuses -replace-live unless the prefix is the live one (its only key is v1/manifest.json.zst) and the
 // expected hash is a sha256 in lower-case hex.
 func checkReplaceLive(prefix, expected string) error {
-	if prefix != livePrefix {
-		return fmt.Errorf("-replace-live replaces %s%s and nothing else: NEVR_CARGO_PREFIX must be %s, not %q", livePrefix, manifestFrameName, livePrefix, prefix)
+	if prefix != livePrefix && prefix != livePrefixV2 {
+		return fmt.Errorf("-replace-live replaces the live manifest of %s or %s and nothing else: NEVR_CARGO_PREFIX must be one of those, not %q",
+			livePrefix, livePrefixV2, prefix)
 	}
 	if !hexName.MatchString(expected) {
 		return fmt.Errorf("-replace-live needs the live manifest's sha256 as %d lower-case hex characters", sha256HexLen)
