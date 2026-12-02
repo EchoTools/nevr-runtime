@@ -9,7 +9,7 @@ summary: The Quest build is proposed to drop libpnsovr; libr15's provider calls 
 
 # ADR 0026: The Quest build never loads libpnsovr; the game runs on the rad provider, as on PC
 
-Status: proposed (#944). Not implemented. "Prediction" is what the first headset run must show; "What this does not know" lists what no measurement in this tree covers.
+Status: proposed (#944). Step 1 is built in part, behind `diagnostics.pnsrad_provider` (default off; development builds only, #1220 `b2c2f0d51`): the `Create` rename, the `ProviderID` and `UserProviderID` `OVR` answers, and a `Destroy` hook (section 1); the `CNSUser::LogIn` answer, steps 2 to 4 and the headset run are not built, and the shipped build still loads `libpnsovr.so`. "Prediction" is what the first headset run must show; "What this does not know" lists what no measurement in this tree covers.
 
 ## Context
 
@@ -29,7 +29,7 @@ Moved: `docs/reference/quest-provider-create.md`.
 
 ## 1. The Create hook
 
-libr15's JUMP_SLOT for `CNSProvider::Create` (0x36f01a8; both calls are in `CR15Game::Initialize`) is answered by ours: when the name is `pnsovr` or `pnsdemo` it calls the original with `pnsrad` and a null json, exactly the call libr15 makes for the RAD provider; any other name passes through. The platform handle then holds libpnsrad, as on PC. Either call order ends the same: the first loads libpnsrad and runs its `RadPlugin*` entries once; the second finds the module (`CSysModule::FindModule`, 0x2819d74), returns 0 and runs no `RadPlugin*` entry, so both handles name one module. `InitGlobals` runs once per `Create`, twice in all, as on PC (`echovr.exe` `CNSProvider::Create` 0x140606690, loader 0x14105ab40 skips `RadPlugin*` on a `GetModuleHandleA` hit). `dlopen("libpnsovr.so")` is never called, so `RadPluginMain` (SDK init, entitlement check) and `Update`'s `HardExit` never run.
+libr15's JUMP_SLOT for `CNSProvider::Create` (0x36f01a8; both calls are in `CR15Game::Initialize`) is answered by ours: when the name is `pnsovr` or `pnsdemo` it calls the original with `pnsrad` and a null json, exactly the call libr15 makes for the RAD provider; any other name passes through. The platform handle then holds libpnsrad, as on PC. Either call order ends the same: the first loads libpnsrad and runs its `RadPlugin*` entries once; the second finds the module (`CSysModule::FindModule`, 0x2819d74), returns 0 and runs no `RadPlugin*` entry, so both handles name one module. At shutdown `CR15Game::ShutdownEngine` destroys three handles, two of them libpnsrad, so the `Destroy` slot is answered as well (#1220). `InitGlobals` runs once per `Create`, twice in all, as on PC (`echovr.exe` `CNSProvider::Create` 0x140606690, loader 0x14105ab40 skips `RadPlugin*` on a `GetModuleHandleA` hit). `dlopen("libpnsovr.so")` is never called, so `RadPluginMain` (SDK init, entitlement check) and `Update`'s `HardExit` never run.
 
 Rejected: refusing or redirecting `dlopen`. A refused load makes `Create` fail and zero the handle, so every platform call becomes an error path no run exercises; a redirected one gives libpnsrad's entries the pnsovr json. The `Create` slot hands libr15 the state the PC game is in.
 
@@ -61,7 +61,7 @@ The APK's `classes.dex` loads only `r15` and `vrapi` and has no `com/oculus/plat
 
 Each step is its own PR, tests first; the build stays shippable after each.
 
-1. The libr15 answers, behind the Create hook (#1220): `CNSProvider::Create` (rename), `ProviderID` and `UserProviderID` (`OVR`), `CNSUser::LogIn` (our login). Tests: pinned-slot tests in `got_pinned_test.cpp` for the four slots; unit tests of the name rule (`pnsovr`, `pnsdemo` renamed; `pnsrad` and others untouched; null json); a login test that parses the json the builder makes and checks every member in `docs/reference/quest-login-json.md`; a mutant per changed line.
+1. The libr15 answers, behind the Create hook (#1220): `CNSProvider::Create` (rename), `CNSProvider::Destroy` (a handle already destroyed is only closed; two handles now hold libpnsrad and a second `RadPluginShutdown` faults in `VoipShutdown`, #1220), `ProviderID` and `UserProviderID` (`OVR`), `CNSUser::LogIn` (our login; not built). Tests: pinned-slot tests in `got_pinned_test.cpp` for the four slots; unit tests of the name rule (`pnsovr`, `pnsdemo` renamed; `pnsrad` and others untouched; null json); a login test that parses the json the builder makes and checks every member in `docs/reference/quest-login-json.md`; a mutant per changed line.
 
 2. The facade selects on a null `Social()` (#1221), as the PC facade does, instead of pnsovr's vtable pointer (`SelectSocialObject`, `social_install.cpp`, today selects only an object whose vtable is `CNSOVRSocial`'s). `SetPnsovrBias` lets the facade's `Initialize` read pnsovr's provider word (`kPnsovrProviderSymbolVaddr`); that word becomes the `OVR` symbol the `ProviderID` slot answers. The RichPresence trace (#393) and the presence names built on it (#1185) lose pnsovr's object; that PR decides the replacement from what `SyncRichPresence` does with a null object.
 
