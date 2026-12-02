@@ -469,6 +469,7 @@ void EnsurePlatform(int i, sentinel::ImageLookup lookup) noexcept {
   sentinel::ElfImage r15;
   const std::uintptr_t r15Base = lookup(pinned::kLibR15, &r15) ? r15.base : 0;
   pthread_mutex_lock(&g_platformMu);
+  // ADR 0051 rule 5, written debt: installs the game library's WriteLogV hook (a rule 1 departure, declared in ADR 0051's consequences).
   const char* const status = InstallLogLib(i, g_logLibs[i], lookup, r15Base);
   const bool ok = std::strcmp(status, "installed") == 0;
   g_logOn[i].store(ok, std::memory_order_release);
@@ -734,6 +735,7 @@ ModuleResult InstallAt(sentinel::ImageLookup lookup, const Pins& pins, const Log
   // The selected tac mod: libr15 now, the platform libraries when they load.
   {
     pthread_mutex_lock(&g_platformMu);
+    // ADR 0051 rule 5, written debt: installs the game library's WriteLogV hook (a rule 1 departure, declared in ADR 0051's consequences).
     const char* const status = InstallLogLib(0, logLibs[0], lookup, base);
     pthread_mutex_unlock(&g_platformMu);
     const bool ok = std::strcmp(status, "installed") == 0;

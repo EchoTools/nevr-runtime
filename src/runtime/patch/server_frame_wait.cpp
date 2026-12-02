@@ -315,6 +315,8 @@ void Install(bool isServer) {
       pingState = "on_next_frame (the game's send function does not match)";
     } else {
       s_send = reinterpret_cast<SendFn>(base + nevr_patch_addresses::BROADCAST_PORT_SEND_PACKET);
+      // ADR 0051 rule 5, written debt: a hook on the game's own broadcaster recvfrom wrapper, not on libc (a rule 1 departure,
+      // declared in ADR 0051's consequences; it ends when ADR 0050's messages replace the datagram path).
       const bool recvOk = HookChecked(base, nevr_patch_addresses::BROADCASTER_UDP_RECVFROM, kRecvPrologue, &s_origRecv,
                                       reinterpret_cast<void*>(&RecvHook), "udp_recvfrom_sockaddr_storage");
       const bool drainOk = recvOk && HookChecked(base, nevr_patch_addresses::BROADCASTER_SEND_RECV_DRAIN,
