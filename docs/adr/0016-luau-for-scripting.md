@@ -23,7 +23,7 @@ Not measured: any timing on a real arm64 CPU (qemu timings are functional only),
 
 ## Decision
 
-Luau, interpreter only (no CodeGen), one `lua_State` per script, upstream's `luaL_sandbox` plus a `luaL_sandboxthread` per script. (Evidence: `docs/audits/2026-11-27-script-vm-comparison.md`.)
+Luau, interpreter only (no CodeGen), upstream's `luaL_sandbox`, one shared `lua_State` for the VM with a `luaL_sandboxthread` and a memory category per script (`NEVR_LUAU_SHARED_STATE`, default ON; OFF builds one `lua_State` per script, 61d18eb2c). (Evidence: `docs/audits/2026-11-27-script-vm-comparison.md`.)
 
 1. **Runaway code is stopped everywhere the game can be held.** Luau is the only one of Lua 5.4/5.5, LuaJIT 2.1 and Luau that stops a script stuck inside one C call (`--pattern-dos`: stopped in 14.1 ms; the others not stopped after 20 s). On Lua and LuaJIT one `string.find` holds the game thread until it finishes; closing that would mean carrying patches to their string libraries. With LuaJIT's JIT on, the count hook does not run in compiled code and all four runaway tests (`t5_*`) hang.
 
