@@ -103,7 +103,7 @@ void FlushPendingLines() {
     DrainPendingLines();
 }
 
-static void ReportLine(EchoVR::LogLevel level, const char* fmt, ...) {
+NEVR_PRINTF_LOG static void ReportLine(EchoVR::LogLevel level, const char* fmt, ...) {
     char text[kPendingText];
     va_list args;
     va_start(args, fmt);

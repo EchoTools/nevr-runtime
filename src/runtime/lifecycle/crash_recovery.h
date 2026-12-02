@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include "nevr/printf_format.h"
 
 #include "core/pch.h"
 #include "core/runtime_abi.h"
@@ -121,4 +122,4 @@ void PerformGracefulShutdown(unsigned int exitCode);
 /// Call ONLY after g_isServer is known (i.e., after early -server detection in
 /// PreprocessCommandLineHook). For code that runs earlier (Initialize/DllMain),
 /// set a deferred flag and check it after handler installation.
-void ServerFatal(const CHAR* format, ...);
+void ServerFatal(const CHAR* format, ...) NEVR_PRINTF_FMT;

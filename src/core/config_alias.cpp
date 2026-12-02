@@ -22,7 +22,7 @@ namespace {
 constexpr std::size_t kWarnLineBytes = 512;  // one log line; vsnprintf cuts a longer one
 
 // One Warning line. The PC writes it through the runtime logger; the Quest sentinel defines PlatformWarn (config_alias.h).
-void Warn(const char* format, ...) {
+NEVR_PRINTF_FMT void Warn(const char* format, ...) {
   char line[kWarnLineBytes];
   va_list args;
   va_start(args, format);

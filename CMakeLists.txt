@@ -148,6 +148,8 @@ if(MINGW OR NEVR_HOST_UNIT_TESTS)
     -Wall
     -Wextra
     -Werror
+    # A printf conversion that does not match its argument fails the build (docs/standards/logging.md, Rule 18).
+    -Werror=format
     # Disable specific warnings that are unavoidable in this codebase
     -Wno-unknown-pragmas           # Windows-specific pragmas like #pragma comment
     -Wno-unused-parameter          # DLL export functions have required but unused params
@@ -202,7 +204,7 @@ endif()
 # Include directories
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_BINARY_DIR}
-  "${CMAKE_SOURCE_DIR}/src")
+  "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/sdk/include")
 
 # The host build of the logic-only unit tests (the linux-native-debug preset, `just test-native-unit`): the host compiler, no
 # MinGW, no Wine. It configures only the plugin SDK and the combat tests, and builds only the targets a test fragment appends to

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nevr/printf_format.h"
+
 // BootLogTee — early-boot tee into the process's main log.
 //
 // During the boot phase, before CLog::PrintfImpl is hooked, all boot progress messages go to stderr. BootLogTee also appends each
@@ -26,7 +28,7 @@ void Init();
 
 /// Drop-in replacement for fprintf(stderr, fmt, ...).
 /// Writes to stderr (always) AND to the main log (if it can be written).
-void TeeFprintf(const char* fmt, ...);
+void TeeFprintf(const char* fmt, ...) NEVR_PRINTF_FMT;
 
 /// True from Init() to Close(): the boot phase, in which Log() reports through this tee. Code that must
 /// not call the game's CLog under the loader lock asks this to know whether Log() is safe (#654).

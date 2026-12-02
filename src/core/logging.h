@@ -5,6 +5,7 @@
 #include <string>
 
 #include "abi/echovr_functions.h"
+#include "nevr/printf_format.h"
 
 // ISO 8601 UTC timestamp with milliseconds.
 extern std::string GetISO8601Timestamp();
@@ -27,7 +28,7 @@ extern const char* GetLogLevelString(EchoVR::LogLevel level);
 /// The single log entry point. It routes by boot phase: while a boot sink is set it reports through
 /// that sink, otherwise through the game's CLog (EchoVR::WriteLog), or stderr before that is resolved.
 /// No caller branches on the phase.
-extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...);
+extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...) NEVR_PRINTF_LOG;
 
 /// Where Log() reports during the runtime's boot. The boot runs under the DllMain loader lock, where
 /// the game's CLog is not usable (#495), so nevr_boot_log_tee::Init() sets the sink to the boot tee

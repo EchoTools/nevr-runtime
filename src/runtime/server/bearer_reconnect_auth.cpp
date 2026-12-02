@@ -1,4 +1,5 @@
 #include "runtime/server/bearer_reconnect_auth.h"
+#include "nevr/printf_format.h"
 
 #include <ixwebsocket/IXWebSocket.h>
 
@@ -9,7 +10,7 @@
 
 #include "abi/echovr.h"
 
-extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...);
+extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...) NEVR_PRINTF_LOG;
 
 void BearerReconnectAuth::Attach(ix::WebSocket& ws, const std::string& token, Refresher refresher) {
   std::lock_guard<std::mutex> lock(mutex_);

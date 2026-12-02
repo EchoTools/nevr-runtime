@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include "nevr/printf_format.h"
 #include <memory>
 #include <string>
 #include <thread>
@@ -161,7 +162,7 @@ class GameServerLib : public EchoVR::IServerLib {
 };
 
 // Logging helper (uses game's logging system)
-void Log(EchoVR::LogLevel level, const CHAR* format, ...);
+void Log(EchoVR::LogLevel level, const CHAR* format, ...) NEVR_PRINTF_LOG;
 
 // Callback registration helpers
 uint16_t ListenForBroadcasterMessage(GameServerLib* self, EchoVR::SymbolId msgId, BOOL isMsgReliable, VOID* func);

@@ -1,4 +1,5 @@
 #include "runtime/server/websocket_client.h"
+#include "nevr/printf_format.h"
 
 #include <ixwebsocket/IXNetSystem.h>
 #include <ixwebsocket/IXWebSocket.h>
@@ -16,7 +17,7 @@
 #include "runtime/log/url_diagnostics.h"
 #include "runtime/log/security_diagnostics.h"
 
-extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...);
+extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...) NEVR_PRINTF_LOG;
 
 static uint32_t s_wsReconnectCount = 0;
 static bool s_wsHasConnectedOnce = false;

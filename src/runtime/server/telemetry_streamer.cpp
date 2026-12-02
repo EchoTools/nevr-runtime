@@ -1,4 +1,5 @@
 #include "runtime/server/telemetry_streamer.h"
+#include "nevr/printf_format.h"
 #include "core/hex_dump.h"
 
 #include <ixwebsocket/IXNetSystem.h>
@@ -20,7 +21,7 @@
 #include "runtime/server/telemetry_game_status.h"
 #include "runtime/server/telemetry_game_type.h"
 
-extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...);
+extern VOID Log(EchoVR::LogLevel level, const CHAR* format, ...) NEVR_PRINTF_LOG;
 
 // ============================================================================
 // Lifecycle

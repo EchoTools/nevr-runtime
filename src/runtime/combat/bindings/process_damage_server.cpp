@@ -14,6 +14,7 @@
 // This file includes no Windows header: the body must not see windows.h (ADR 0050 section 10), so the PatchDetour call, the
 // Rule 6 log of an install and the PC image base live in the cutover seam, which passes the resolved function pointers in g_pc.
 #include <array>
+#include "nevr/printf_format.h"
 #include <atomic>
 #include <cstdarg>
 #include <cstddef>
@@ -110,7 +111,7 @@ struct PcFunctions {
                             unsigned int flags);
   // NWriteLog::WriteLog, PC 0x1400ebe50. Read from the call sites 0x140d29bea and 0x140d29d07: ECX = the level, EDX = the channel,
   // R8 = the format, then the variadic arguments, as the body passes them.
-  void (*write_log)(unsigned int level, std::uint64_t channel, const char* format, ...);
+  void (*write_log)(unsigned int level, std::uint64_t channel, const char* format, ...) NEVR_PRINTF_CHANNEL;
   // CR15NetGame::UserName, PC 0x1401c9a20. Read from the call sites 0x140d29b0c and 0x140d29b78: RCX = the net game (this),
   // EDX = the user id, RAX = the name.
   const char* (*user_name)(const void* self, std::uint32_t id);

@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "runtime/server/messages.h"
+#include "nevr/printf_format.h"
 
 #include <ws2tcpip.h>
 
@@ -22,7 +23,7 @@
 // @param ... - Variable arguments for format string
 // Note: The second parameter to EchoVR::WriteLog (0) is an unknown flag/context value
 // Note: EchoVR::WriteLog accepts va_list as its fourth parameter (verified in echovrInternal.h)
-static void Log(EchoVR::LogLevel level, const CHAR* format, ...) {
+NEVR_PRINTF_LOG static void Log(EchoVR::LogLevel level, const CHAR* format, ...) {
   va_list args;
   va_start(args, format);
   EchoVR::WriteLog(level, 0, format, args);

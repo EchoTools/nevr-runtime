@@ -11,6 +11,7 @@
 // &CComponentSystem::DisableComponent constant DAT_02d376c0); tagged symbol literals read as *(int64*)(addr & ~7);
 // __builtin_debugtrap() for the memory-context assert (brk #1 with fall-through, as the original).
 #include <cstddef>
+#include "nevr/printf_format.h"
 #include <cstdint>
 #include <cstring>
 #include <new>
@@ -57,7 +58,7 @@ struct CPair {
 
 namespace NWriteLog {
 enum ELogLevel : std::int32_t {};
-void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...);
+void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...) NEVR_PRINTF_CHANNEL;
 }  // namespace NWriteLog
 
 int OutputError(int error, NWriteLog::ELogLevel level);

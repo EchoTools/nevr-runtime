@@ -57,7 +57,7 @@ inline ResourceExports ResolveResourceExportsFrom(ModuleLookup moduleLookup, Pro
     return ResourceExports{};
 }
 
-inline void LogResourceExportsMissing(const char* fmt, ...) {
+NEVR_PRINTF_FMT inline void LogResourceExportsMissing(const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
     ::nevr::WritePluginLog("[NEVR.PLUGIN]", "WARNING", fmt, args);

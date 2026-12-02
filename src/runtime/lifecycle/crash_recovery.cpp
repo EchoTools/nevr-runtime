@@ -432,7 +432,7 @@ static void VehWrite(const char* buf, size_t len) {
   }
 }
 
-static void VehPrintf(const char* fmt, ...) {
+NEVR_PRINTF_FMT static void VehPrintf(const char* fmt, ...) {
   constexpr size_t kBufSize = 1024;
   char buf[kBufSize];
 
@@ -1076,7 +1076,7 @@ void InstallCrashFilterInstrumentation() {
     Log(EchoVR::LogLevel::Info, "[NEVR.CRASH] crash record in the main log path=%s (written only if the game crashes)",
         g_crashRecordPath);
   } else {
-    Log(EchoVR::LogLevel::Warning, "[NEVR.CRASH] crash record unavailable: %LOCALAPPDATA% is unset or too long, so there is no main log to put it in (the crash lines go to standard error only)");
+    Log(EchoVR::LogLevel::Warning, "[NEVR.CRASH] crash record unavailable: %%LOCALAPPDATA%% is unset or too long, so there is no main log to put it in (the crash lines go to standard error only)");
   }
   void* filt = reinterpret_cast<void*>(EchoVR::g_GameBaseAddress +
                                        nevr_patch_addresses::CRASH_EXCEPTION_FILTER);
@@ -1193,7 +1193,7 @@ nevr_veh_policy::InstallResult InstallVEH() {
 // RearmConsoleCtrlHandler() and GameServerLib::Terminate().
 // ---------------------------------------------------------------------------
 
-static void ShutdownReport(EchoVR::LogLevel level, const char* fmt, ...);
+static void ShutdownReport(EchoVR::LogLevel level, const char* fmt, ...) NEVR_PRINTF_LOG;
 
 // Set by ConsoleCtrlHandler when a CTRL+C/close/break event arrives. The game's
 // own teardown must unregister the lobby before this handler forces process exit.

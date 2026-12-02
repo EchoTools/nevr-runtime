@@ -1,4 +1,5 @@
 #include "runtime/server/upnp.h"
+#include "nevr/printf_format.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -16,7 +17,7 @@
 #include "runtime/server/upnp_announce.h"
 
 // Forward-declare Log from gameserver.cpp (same DLL, no extra header needed)
-extern void Log(EchoVR::LogLevel level, const char* format, ...);
+extern void Log(EchoVR::LogLevel level, const char* format, ...) NEVR_PRINTF_LOG;
 
 namespace {
 

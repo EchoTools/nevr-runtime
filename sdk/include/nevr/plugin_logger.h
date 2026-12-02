@@ -57,6 +57,7 @@
 #include <vector>
 
 #include "nevr/plugin_interface.h"
+#include "nevr/printf_format.h"
 
 namespace nevr {
 
@@ -232,25 +233,25 @@ inline void EmitPluginLogV(PluginLogBinding& binding, const char* prefix, uint32
         ::nevr::EmitPluginLog(PluginLogState(), prefix, level, message, fields.begin(),    \
                               static_cast<uint32_t>(fields.size()));                       \
     }                                                                                      \
-    inline void PluginLogDebug(const char* fmt, ...) {                                     \
+    NEVR_PRINTF_FMT inline void PluginLogDebug(const char* fmt, ...) {                                     \
         va_list args;                                                                      \
         va_start(args, fmt);                                                               \
         ::nevr::EmitPluginLogV(PluginLogState(), prefix, NEVR_LOG_DEBUG, fmt, args);       \
         va_end(args);                                                                      \
     }                                                                                      \
-    inline void PluginLog(const char* fmt, ...) {                                          \
+    NEVR_PRINTF_FMT inline void PluginLog(const char* fmt, ...) {                                          \
         va_list args;                                                                      \
         va_start(args, fmt);                                                               \
         ::nevr::EmitPluginLogV(PluginLogState(), prefix, NEVR_LOG_INFO, fmt, args);        \
         va_end(args);                                                                      \
     }                                                                                      \
-    inline void PluginLogWarning(const char* fmt, ...) {                                   \
+    NEVR_PRINTF_FMT inline void PluginLogWarning(const char* fmt, ...) {                                   \
         va_list args;                                                                      \
         va_start(args, fmt);                                                               \
         ::nevr::EmitPluginLogV(PluginLogState(), prefix, NEVR_LOG_WARNING, fmt, args);     \
         va_end(args);                                                                      \
     }                                                                                      \
-    inline void PluginLogError(const char* fmt, ...) {                                     \
+    NEVR_PRINTF_FMT inline void PluginLogError(const char* fmt, ...) {                                     \
         va_list args;                                                                      \
         va_start(args, fmt);                                                               \
         ::nevr::EmitPluginLogV(PluginLogState(), prefix, NEVR_LOG_ERROR, fmt, args);       \

@@ -5,6 +5,7 @@
 // Resolved from revault and the reference .so: vtable 0x1e0 = CComponentSystem::ComponentID, 0x1e8 = CComponentSystem::ComponentOwner (vtable 0x3792018); Broadcast flags = CBroadcaster::kReliable (GOT 0x3813e10); the message owner starts as SR15NetUserId::kInvalid (GOT 0x381a350); the message's first 16 bytes come from DAT_02c2f960 = {~0, 0}.
 // Shaping: UseHandle(gun) and the local copy of the handle keep the gun pointer and the handle's 64-bit form in the entry block, as the original's x27 and x23; the handle copy constructors copy in the original's chunks.
 #include <cstddef>
+#include "nevr/printf_format.h"
 #include <cstdint>
 #include <cstring>
 
@@ -88,7 +89,7 @@ enum EComponentTeleportReason : std::uint32_t {};
 
 namespace NWriteLog {
 enum ELogLevel : std::uint32_t {};
-void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...);
+void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...) NEVR_PRINTF_CHANNEL;
 }  // namespace NWriteLog
 
 class CComponentSystem {

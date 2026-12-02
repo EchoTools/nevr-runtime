@@ -25,6 +25,7 @@
 // The vtable layout: the body declares ComponentID and ComponentOwner at the Quest offsets, and the PC binary keeps them at other
 // offsets. The two calls are tracked by #2861 (KNOWN-WRONG, below); the constants and the slot shim below are their PC side.
 #include <array>
+#include "nevr/printf_format.h"
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>

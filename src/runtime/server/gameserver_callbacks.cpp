@@ -535,8 +535,8 @@ void OnMsgSaveLoadoutRequest(GameServerLib* self, VOID*, VOID* msg, UINT64 msgSi
     CHAR* contextBase = reinterpret_cast<CHAR*>(gameContext);
     VOID* netGame = *reinterpret_cast<VOID**>(contextBase + NETGAME_OFFSET);
 
-    Log(EchoVR::LogLevel::Debug, "[NEVR.GAMESERVER] [SAVE_LOADOUT] NetGame=%p (from context+0x%X)", netGame,
-        NETGAME_OFFSET);
+    Log(EchoVR::LogLevel::Debug, "[NEVR.GAMESERVER] [SAVE_LOADOUT] NetGame=%p (from context+0x%llX)", netGame,
+        static_cast<unsigned long long>(NETGAME_OFFSET));
 
     if (netGame) {
       CHAR* gameBase = reinterpret_cast<CHAR*>(netGame);

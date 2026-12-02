@@ -92,7 +92,7 @@ using nevr_log_filter_config::ParseYamlLogFilterConfig;
 /* Bootstrap logging (before hook is installed)                         */
 /* ------------------------------------------------------------------ */
 
-static void BlfLog(const char* fmt, ...) {
+NEVR_PRINTF_FMT static void BlfLog(const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
     std::fprintf(stderr, "[NEVR.LOGFILTER] ");

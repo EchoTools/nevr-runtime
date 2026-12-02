@@ -38,6 +38,7 @@
 // PC vs Quest behaviour: PC's nevr-pm code cave at 0x140d649c6 (veilnet.cpp:2551,2599) scales capture progress
 // (the dt read from the clock at +0x3c); Quest has no such patch, so this source is the unpatched game logic.
 #include <cstdint>
+#include "nevr/printf_format.h"
 #include <cstddef>
 
 // Tagged string literals: the CSymbol64 hash sits in the aligned eight bytes before the text.
@@ -112,7 +113,7 @@ public:
 
 namespace NWriteLog {
 enum ELogLevel : int { kWarning = 8 };
-void WriteLog(ELogLevel level, unsigned long long channel, const char* fmt, ...);
+void WriteLog(ELogLevel level, unsigned long long channel, const char* fmt, ...) NEVR_PRINTF_CHANNEL;
 }
 
 class CTeamCS {

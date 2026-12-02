@@ -27,6 +27,7 @@
 // the library exports (clang emits a C1 call for a complete object, which the checker cannot tie). Always judge with
 // -reference: kR15MaxDamageTypes is a GOT load (slot 0x3821430).
 #include <cstdint>
+#include "nevr/printf_format.h"
 #include <cstddef>
 #include <cstring>
 
@@ -87,7 +88,7 @@ struct CMemory {
 
 namespace NWriteLog {
 enum ELogLevel { kWarning = 2, kError = 4 };
-void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...);
+void WriteLog(ELogLevel level, unsigned long long channel, const char* format, ...) NEVR_PRINTF_CHANNEL;
 }
 
 template <unsigned long long N, typename P, typename C, typename Q>
