@@ -345,7 +345,7 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
                            "subject vanished: no InstallBootDetour calls found")
         helper = extract_braced_function(source, "static void InstallBootDetour(")
         self.assertRegex(helper, r"NoteBootHookResult\(\s*PatchDetour\(")
-        # The two Hooking::Attach results use the same pattern, not a hand-written flag write.
+        # The two nevr_hooking::Attach results use the same pattern, not a hand-written flag write.
         self.assertNotRegex(body, r"if\s*\(\s*!\s*r\d\s*\)\s*g_bootHookFailed")
         self.assertRegex(body, r"NoteBootHookResult\(\s*r1\s*,[^;]*kRequired")
         self.assertRegex(body, r"NoteBootHookResult\(\s*r2\s*,[^;]*kRequired")
@@ -357,13 +357,14 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
         # every required hook succeeds in the logs this classification is based on, so
         # `just verify` would still go green while every server refused to start.
         self.assertIn("if (installed) return;", note)
-        # The two Hooking::Attach results (r1, r2) must be captured in a variable, not dropped —
-        # a new bare `Hooking::Attach(...)` statement would silently discard its result the same
+        # The two nevr_hooking::Attach results (r1, r2) must be captured in a variable, not dropped —
+        # a new bare `nevr_hooking::Attach(...)` statement would silently discard its result the same
         # way the original seven PatchDetour calls did.
-        attach_calls = re.findall(r"\bHooking::Attach\s*\(", body)
-        captured_calls = re.findall(r"\bBOOL\s+r\d+\s*=\s*Hooking::Attach\s*\(", body)
+        attach_calls = re.findall(r"\bnevr_hooking::Attach\s*\(", body)
+        captured_calls = re.findall(r"\bBOOL\s+r\d+\s*=\s*nevr_hooking::Attach\s*\(", body)
+        self.assertEqual(len(attach_calls), 2, "subject vanished: the two nevr_hooking::Attach calls")
         self.assertEqual(len(attach_calls), len(captured_calls),
-                         "a Hooking::Attach call's result is not captured in a variable")
+                         "a nevr_hooking::Attach call's result is not captured in a variable")
 
     def test_veh_boot_line_comes_from_the_result_of_install_veh(self):
         # The boot line must distinguish an early Wine deferral from an installation failure.
@@ -603,12 +604,12 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
         # HookGuard guards only the hooks it records. Each install goes through PatchDetour under the export's name,
         # and the shutdown forgets each record before MH_Uninitialize restores the game's bytes.
         source = strip_comments((ROOT / "src/modules/platform_compat/src/platform_compat.cpp").read_text())
-        self.assertNotIn("Hooking::Attach(", source, "a raw attach is not recorded in HookGuard")
+        self.assertNotIn("nevr_hooking::Attach(", source, "a raw attach is not recorded in HookGuard")
         for export in ("AcquireCredentialsHandleW", "CreateDirectoryW", "CreateDirectoryA", "CoCreateInstance"):
             self.assertRegex(source, r'PatchDetour\(&\w+,[^;]*"' + export + r'"\)', export)
         shutdown = extract_braced_function(source, "NEVR_MODULE_API void platform_compat_Shutdown(")
         self.assertEqual(shutdown.count("RetireHookRecord("), 4, "each of the four hooks is forgotten at shutdown")
-        self.assertLess(shutdown.index("RetireHookRecord("), shutdown.index("Hooking::Shutdown()"))
+        self.assertLess(shutdown.index("RetireHookRecord("), shutdown.index("nevr_hooking::Shutdown()"))
 
     def test_verify_server_supplies_a_config_when_the_install_has_none(self):
         # Issue #245: a server with no config.yaml gets no embedded defaults and refuses to boot without a

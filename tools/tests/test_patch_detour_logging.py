@@ -93,7 +93,7 @@ class BootPhaseLogging(unittest.TestCase):
         # An early return that skips nevr_boot_log_tee::Close() leaves Log() on the boot tee for the whole run.
         source = (ROOT / "src/runtime/lifecycle/initialize.cpp").read_text()
         body = extract_braced_function(source, "static VOID InitializeAfterGameImageGuard(")
-        failure = re.search(r"if\s*\(\s*!Hooking::Initialize\(\)\s*\)\s*\{(?P<b>.*?)\n  \}", body, re.S)
+        failure = re.search(r"if\s*\(\s*!nevr_hooking::Initialize\(\)\s*\)\s*\{(?P<b>.*?)\n  \}", body, re.S)
         self.assertIsNotNone(failure)
         self.assertRegex(failure.group("b"), r"nevr_boot_log_tee::Close\(\)\s*;[^}]*return\s*;")
 
