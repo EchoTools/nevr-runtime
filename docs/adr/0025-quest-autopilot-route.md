@@ -39,7 +39,7 @@ No code page is written at run time (#1127, #1132: `avc: denied { execmod }` on 
 
 5. The plugin is `nevr_autopilot` (`libnevr_autopilot.so`), Quest only, carried only in an APK built for it. A packaged plugin loads by default (ADR 0019 section 2), so the recipe packages it off (`android-repack-apk`'s `plugin_off`): it loads only when `config.yaml` names it in `plugins:`, since its init refuses a run with no `args.route`. No release or `package-dev` APK recipe carries it (`android-repack-apk`'s `plugin`); `just quest-autopilot-apk` is the one that does, and refuses a plugin whose build-ID note does not list the store APK's `libr15.so` build ID (`tools/cmd/quest-repack-libs check-plugin-build-ids`), so an APK whose plugin the loader would refuse is never signed.
 
-6. The filter never logs, allocates, locks or calls into the game: it reads `CLOCK_MONOTONIC`, sets the state, puts timestamped events into a fixed ring, and wakes the reporter with one non-blocking eventfd write. A reporter thread started in init waits on the eventfd and logs through `ctx->log`; it ends after `route_end` or at `NevrPluginShutdown`, which wakes and joins it. Events the ring cannot hold are counted and reported in `route_end`. The host cannot remove a filter, so its run is never freed: `NevrPluginShutdown` ends it and the filter then changes nothing.
+6. The filter never logs, allocates, locks or calls into the game: it reads the clocks (`CLOCK_MONOTONIC` times the route; `CLOCK_REALTIME` and `CLOCK_BOOTTIME` only stamp the records: `realtime_ms` on the route and start-file records, `boottime_ns` on `route_start` and `route_end`, which P5 reads), sets the state, puts timestamped events into a fixed ring, and wakes the reporter with one non-blocking eventfd write. A reporter thread started in init waits on the eventfd and logs through `ctx->log`; it ends after `route_end` or at `NevrPluginShutdown`, which wakes and joins it. Events the ring cannot hold are counted and reported in `route_end`. The host cannot remove a filter, so its run is never freed: `NevrPluginShutdown` ends it and the filter then changes nothing.
 
 ### The route file
 
@@ -57,7 +57,7 @@ Moved: `docs/runbooks/quest-autopilot-run.md`.
 
 Start point: without `start_file`, the first frame the filter sees; with it, the first frame after the reporter thread sees the file exist (checked every 100 ms; no event source on that storage is measured). `start_after` counts from the start point. The trigger lets the runner start at a game event seen in logcat (e.g. a lobby load) instead of a fixed time after boot. A timed `poll()` on the reporter's wake eventfd (`plugin.cpp:149-157`), not a `Sleep()` and not a spin (AGENTS.md:1410-1414); the file check itself is a poll because no event source is measured.
 
-Clock: `CLOCK_MONOTONIC`, read in the filter. A step boundary takes effect at the first input frame at or after it (late by less than one frame); the route ends at the first frame at or after its planned end, after which the filter changes nothing.
+Clock: `CLOCK_MONOTONIC`, read in the filter, times the route; `CLOCK_REALTIME` and `CLOCK_BOOTTIME` are read there too and only stamp the events (`realtime_ms`, `boottime_ns`). A step boundary takes effect at the first input frame at or after it (late by less than one frame); the route ends at the first frame at or after its planned end, after which the filter changes nothing.
 
 ### Logging
 
