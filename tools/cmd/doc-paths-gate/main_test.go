@@ -126,3 +126,31 @@ func TestRunGatesTheVerifierOutput(t *testing.T) {
 		t.Fatalf("verify with a new FAIL line must be red")
 	}
 }
+
+// Red first (nr-merge review, F1): a verifier that crashes after printing waived FAIL lines must not pass. The output stops at
+// the traceback, so the docs after the crash were never checked.
+func TestCrashAfterWaivedLinesIsRed(t *testing.T) {
+	waiver := waiverOf(t, failSkill, failVeil)
+	report := failSkill + "\n" + failVeil + "\nTraceback (most recent call last):\n  File \"tools/verify_doc_paths.py\", line 300\nKeyError: 'x'\n"
+	if res := Check(report, 1, waiver); res.OK() {
+		t.Fatalf("a verifier that crashed after waived lines must be red; the docs after the crash were not checked")
+	}
+}
+
+// The verifier's closing summary is required when it exits nonzero: a run with waived FAIL lines and no closing summary is red.
+func TestMissingClosingSummaryIsRed(t *testing.T) {
+	waiver := waiverOf(t, failSkill)
+	report := failSkill + "\n"
+	if res := Check(report, 1, waiver); res.OK() {
+		t.Fatalf("a nonzero exit without the verifier's closing summary must be red")
+	}
+}
+
+// A traceback after the closing summary is red on its own (the summary alone would pass): only the traceback rule catches it.
+func TestTracebackAfterSummaryIsRed(t *testing.T) {
+	waiver := waiverOf(t, failSkill)
+	report := failSkill + "\n" + summary + "\nTraceback (most recent call last):\nKeyError: 'x'\n"
+	if res := Check(report, 1, waiver); res.OK() {
+		t.Fatalf("a traceback after the summary must still be red")
+	}
+}

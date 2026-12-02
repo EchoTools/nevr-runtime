@@ -45,7 +45,17 @@ type Result struct {
 	Unwaived []string // FAIL lines the waiver file does not name
 	Stale    []string // waiver lines that match no FAIL line in this output
 	NoFail   bool     // the verifier exited nonzero but printed no FAIL line
+	Crashed  bool     // the output holds a Python traceback: the verifier stopped before it checked every document
+	Unclosed bool     // the verifier exited nonzero but printed none of its closing summary lines
 	rc       int
+}
+
+// closingSummaries are the lines the verifier prints last, one per failure category it found (tools/verify_doc_paths.py).
+var closingSummaries = []string{
+	"claimed path(s) do not exist",
+	"bare filename(s) name nothing in the tree",
+	"line citation(s) overrun their file",
+	"historical citation(s) do not",
 }
 
 // OK reports whether the gate passes.
@@ -53,7 +63,7 @@ func (r Result) OK() bool {
 	if r.rc == 0 {
 		return true
 	}
-	return !r.NoFail && len(r.Unwaived) == 0
+	return !r.NoFail && !r.Crashed && !r.Unclosed && len(r.Unwaived) == 0
 }
 
 // ParseWaiver reads the waiver file's text.
@@ -95,6 +105,8 @@ func Check(report string, rc int, waiver []WaiverLine) Result {
 		}
 	}
 	res.NoFail = rc != 0 && res.Fails == 0
+	res.Crashed = strings.Contains(report, "Traceback (most recent call last)")
+	res.Unclosed = rc != 0 && !hasClosingSummary(report)
 	for _, w := range waiver {
 		if !seen[w.Fail] {
 			res.Stale = append(res.Stale, w.Fail)
@@ -124,6 +136,21 @@ func runPython() (string, int) {
 		return string(b), ee.ExitCode()
 	}
 	return string(b) + err.Error(), 2
+}
+
+// hasClosingSummary reports whether the verifier's closing summary is in its output.
+func hasClosingSummary(report string) bool {
+	for _, line := range strings.Split(report, "\n") {
+		if !strings.HasPrefix(line, "doc-paths: ") {
+			continue
+		}
+		for _, s := range closingSummaries {
+			if strings.Contains(line, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func main() {
@@ -173,6 +200,14 @@ func main() {
 	}
 	if res.NoFail {
 		fmt.Println("doc-paths-gate: RED: the verifier exited nonzero but printed no FAIL line; nothing can be waived")
+		os.Exit(1)
+	}
+	if res.Crashed {
+		fmt.Println("doc-paths-gate: RED: the verifier crashed (a Python traceback); the documents after the crash were not checked")
+		os.Exit(1)
+	}
+	if res.Unclosed {
+		fmt.Println("doc-paths-gate: RED: the verifier exited nonzero without its closing summary; its run is not complete")
 		os.Exit(1)
 	}
 	for _, l := range res.Unwaived {
