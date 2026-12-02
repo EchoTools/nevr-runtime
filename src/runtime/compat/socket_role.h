@@ -7,7 +7,8 @@
 // the socket asked for:
 //
 //   * the redirect that points a game service at the bridge gives each service its own request target
-//     (TagBridgeUrl): /config for the config service, /login for the login service;
+//     (TagBridgeUrl): /config for the config service, /login for the login service, /matchmaking for the
+//     matchmaking service (matchingservice_host);
 //   * the bridge reads the target of every socket it accepts (RoleFromRequestTarget);
 //   * a socket on the matchmaker listener is a matchmaker;
 //   * a socket whose target names no role keeps the connect order, over the slots nothing is expected to
@@ -68,6 +69,7 @@ inline const char* ListenerName(Listener listener) {
 // The request targets the redirect gives the two services the bridge tells apart by path.
 inline constexpr std::string_view kConfigPath = "/config";
 inline constexpr std::string_view kLoginPath = "/login";
+inline constexpr std::string_view kMatchmakingPath = "/matchmaking";
 
 // The path of a request target: everything before a query or a fragment.
 inline std::string_view PathOf(std::string_view target) {
@@ -81,7 +83,18 @@ inline std::optional<Role> RoleFromRequestTarget(std::string_view target) {
   const std::string_view path = PathOf(target);
   if (path == kConfigPath) return Role::Config;
   if (path == kLoginPath) return Role::Login;
+  if (path == kMatchmakingPath) return Role::Matchmaker;
   return std::nullopt;
+}
+
+// The request target a role's service gets from the redirect.
+inline std::string_view PathOfRole(Role role) {
+  switch (role) {
+    case Role::Config: return kConfigPath;
+    case Role::Login: return kLoginPath;
+    case Role::Matchmaker: return kMatchmakingPath;
+  }
+  return kMatchmakingPath;
 }
 
 // The role of the game service whose address the game reads under `keyName` (the JSON key the service
@@ -92,6 +105,7 @@ inline std::optional<Role> RoleForServiceKey(const char* keyName) {
   const std::string_view key(keyName);
   if (key == "config_host" || key == "configservice_host") return Role::Config;
   if (key == "login_host" || key == "loginservice_host") return Role::Login;
+  if (key == "matchingservice_host") return Role::Matchmaker;
   return std::nullopt;
 }
 
@@ -134,7 +148,7 @@ inline std::string TagBridgeUrl(const std::string& url, unsigned bridgePort, con
   if (!role || bridgePort == 0) return url;
   if (url != "ws://127.0.0.1:" + std::to_string(bridgePort)) return url;
   advertised.Note(*role);
-  return url + std::string(*role == Role::Config ? kConfigPath : kLoginPath);
+  return url + std::string(PathOfRole(*role));
 }
 
 // The role a socket's first frame positively names, for checking the role it was admitted with; nullopt when

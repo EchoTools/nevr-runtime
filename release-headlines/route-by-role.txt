@@ -1,0 +1,1 @@
+Answers from the service, such as a match search result or a profile, now go back to the part of the game that asked for them.

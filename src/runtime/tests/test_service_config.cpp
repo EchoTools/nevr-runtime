@@ -434,7 +434,7 @@ TEST(NevrCfgAutoRelayRole, TheRelayAddressOfALoginServiceKeyCarriesItsRequestTar
   nevr_socket_role::GlobalAdvertisement().Reset();
   EXPECT_STREQ(NevrCfgAutoRelay(53748, "loginservice_host"), "ws://127.0.0.1:53748/login");
   EXPECT_STREQ(NevrCfgAutoRelay(53748, "configservice_host"), "ws://127.0.0.1:53748/config");
-  EXPECT_STREQ(NevrCfgAutoRelay(53748, "matchingservice_host"), "ws://127.0.0.1:53748");
+  EXPECT_STREQ(NevrCfgAutoRelay(53748, "matchingservice_host"), "ws://127.0.0.1:53748/matchmaking");
   EXPECT_STREQ(NevrCfgAutoRelay(53748), "ws://127.0.0.1:53748");
   nevr_socket_role::GlobalAdvertisement().Reset();
 }

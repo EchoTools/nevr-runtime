@@ -105,6 +105,8 @@ inline constexpr uint8_t kLoginRemovedReasonText = 1;
 
 // The friend-list subscribe the bridge sends after LoginSuccess (payload ignored by the server).
 inline constexpr uint64_t kSymFriendListSubscribe = 0xcdc02fd1dbee3aaaULL;
+// The friend list answer to the subscribe above (ws_bridge.cpp decodes it as FriendListResponse).
+inline constexpr uint64_t kSymFriendListResponse = 0xa78aeb2a4e89b10bULL;
 constexpr std::size_t kFriendListSubscribePayloadSize = 0x20;
 
 // The platform the bridge logs in as. It MUST equal the provider the bridge forces into the game's own

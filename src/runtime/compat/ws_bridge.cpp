@@ -2,6 +2,7 @@
 #include "runtime/compat/evr_codec.h"
 #include "runtime/compat/hmd_serial.h"
 #include "runtime/compat/lobby_frame.h"
+#include "runtime/compat/route_table.h"
 #include "runtime/compat/server_features.h"
 #include "runtime/compat/login_profile.h"
 #include "core/map_groups.h"
@@ -187,7 +188,7 @@ static uint16_t g_matchPort = 0;
 // Per-connection state: maps game-side server WebSocket → remote ix::WebSocket
 struct ProxyPair {
   std::shared_ptr<ix::WebSocket> remoteWs;
-  std::vector<std::string> pendingToRemote;
+  std::vector<nevr_route_table::QueuedFrame> pendingToRemote;  // frames held until the remote opens, each with the requests it counted
   bool remoteOpen = false;
   bool loginInjected = false;  // true after we inject LoginRequest on this connection
   int connIdx = -1;  // 0=config, 1=login, >=2=shares the login session (see nevr_socket_role::RoleTable)
@@ -195,6 +196,8 @@ struct ProxyPair {
   nevr_socket_role::Listener listener = nevr_socket_role::Listener::Service;
   bool firstFrameChecked = false;  // the first frame the game sent has been compared with `role`
   std::weak_ptr<ix::WebSocket> gameWs;  // the game socket this pair serves; owned by the game server's client set
+  // This socket's identity in the routing table (route_table.h): never reused, so a new socket at the address of a closed one is another socket.
+  nevr_route_table::SocketId routeId = nevr_route_table::NewSocketId();
 };
 
 // Human-readable label for connIdx, for log lines — this is the ONLY place
@@ -406,9 +409,63 @@ static ProxyPair* SharedRouteLocked(ix::WebSocket** target) {
   return nullptr;
 }
 
+// The routing table (route_table.h, pure and tested natively): the requests every game socket sent that a reply has not answered, and which
+// socket each reply of a server frame goes back to. Guarded by g_pairsMutex. The bridge gives it ids (ProxyPair::routeId), never sockets.
+static nevr_route_table::RouteTable& g_routeTable = *new nevr_route_table::RouteTable();
+
+// The login session a pair is on, as the table names it: the shared login remote, or 0 for a pair that shares none. Under g_pairsMutex.
+static uint64_t RouteSessionLocked(const ProxyPair& pair) {
+  return pair.remoteWs != nullptr && pair.remoteWs == g_loginRemoteWs ? reinterpret_cast<uintptr_t>(g_loginRemoteWs.get()) : 0;
+}
+
+// Under g_pairsMutex: the live pair whose routing id is `id` and its game socket; nullptr when none is live (the socket closed).
+static ProxyPair* LivePairByRouteIdLocked(nevr_route_table::SocketId id, ix::WebSocket** target) {
+  *target = nullptr;
+  if (id == nevr_route_table::kNoSocket) return nullptr;
+  for (auto& entry : g_pairs) {
+    if (entry.second->routeId != id) continue;
+    *target = entry.first;
+    return entry.second.get();
+  }
+  return nullptr;
+}
+
+// A piece of a server frame and the live game socket it goes to.
+struct ServerDelivery {
+  ix::WebSocket* target = nullptr;
+  std::shared_ptr<ix::WebSocket> keep;  // holds the target alive across the send
+  int conn = -1;
+  std::string bytes;
+};
+
+// Under g_pairsMutex: where each message of a server->game frame on the shared login remote goes: the socket that sent the request it answers
+// (route_table.h), looked up in g_pairs on every frame, so a closed socket is never a target (the 2026-10-01 case). A frame that holds answers
+// for two sockets comes back as one delivery per socket. `droppedBytes` is what had no live owner: it is dropped, never sent to another socket.
+static std::vector<ServerDelivery> RouteServerFrameLocked(const std::string& frame, std::size_t* droppedBytes) {
+  *droppedBytes = 0;
+  std::vector<ServerDelivery> deliveries;
+  nevr_route_table::SocketId loginId = nevr_route_table::kNoSocket;
+  if (g_loginGameWs != nullptr) {
+    const auto login = g_pairs.find(g_loginGameWs);
+    if (login != g_pairs.end()) loginId = login->second->routeId;
+  }
+  const uint64_t session = reinterpret_cast<uintptr_t>(g_loginRemoteWs.get());
+  for (const nevr_route_table::Segment& segment : g_routeTable.Route(frame, session, loginId)) {
+    ix::WebSocket* ws = nullptr;
+    ProxyPair* pair = LivePairByRouteIdLocked(segment.target, &ws);
+    std::shared_ptr<ix::WebSocket> keep = pair != nullptr ? pair->gameWs.lock() : nullptr;
+    if (!keep) {  // no live owner, or the server already erased this game socket
+      *droppedBytes += segment.length;
+      continue;
+    }
+    deliveries.push_back(ServerDelivery{ws, std::move(keep), pair->connIdx, frame.substr(segment.offset, segment.length)});
+  }
+  return deliveries;
+}
+
 // Under g_pairsMutex: the game closed `gameWs`. Clears the remote's callback where nothing else uses
-// that remote, forgets the pair, and moves server->game routing to the newest connection still
-// sharing the login remote. Returns the remote to stop OUTSIDE the lock (N60), for an unshared pair.
+// that remote, forgets the pair, and moves the newest-shared-socket slot (read by the scenario injector in
+// test builds, and by the N61 callback-clear check below; production replies are routed by request) to the newest connection still sharing the login remote. Returns the remote to stop OUTSIDE the lock (N60), for an unshared pair.
 static std::shared_ptr<ix::WebSocket> RetireGameWsLocked(ix::WebSocket* gameWs, int* closedConnIdx,
                                                          bool* callbackCleared) {
   std::shared_ptr<ix::WebSocket> remoteToStop;
@@ -431,6 +488,7 @@ static std::shared_ptr<ix::WebSocket> RetireGameWsLocked(ix::WebSocket* gameWs, 
         *callbackCleared = true;
       }
     }
+    g_routeTable.Retire(it->second->routeId);  // its pending requests are forgotten and it owns no unrequested frame
     g_pairs.erase(it);
     if (gameWs == g_loginGameWs) g_loginGameWs = nullptr;  // the login slot never keeps a retired socket
   }
@@ -443,9 +501,13 @@ static std::shared_ptr<ix::WebSocket> RetireGameWsLocked(ix::WebSocket* gameWs, 
         g_activeGameWs = entry.first;
       }
     }
+    // Server frames are routed by request (g_routeTable), not by this slot; the slot is only the newest socket the scenario injector
+    // (NEVR_SCENARIO_CONTROL builds) delivers to. Router mode keeps its own sockets and never reads it.
     ix::WebSocket* target = nullptr;
     const ProxyPair* route = SharedRouteLocked(&target);
-    Log(EchoVR::LogLevel::Info, "[NEVR.WS] server->game routing: conn=%d closed, frames from the login session now go to conn=%d",
+    Log(EchoVR::LogLevel::Debug,
+        "[NEVR.WS] newest shared socket changed: conn=%d closed, the scenario injector (test builds) now uses conn=%d; server replies "
+        "go to the socket that asked, not to this one",
         *closedConnIdx, route != nullptr ? route->connIdx : -1);
   }
   return remoteToStop;
@@ -983,13 +1045,22 @@ static bool SendFrameToServer(const std::string& frame) {
     // The send runs outside g_pairsMutex: a send that fails runs the remote's Close callback on this thread, and
     // that callback takes the mutex (#738).
     std::shared_ptr<ix::WebSocket> remote;
+    nevr_route_table::SocketId sender = nevr_route_table::kNoSocket;
+    std::vector<uint64_t> counted;  // the requests this frame asks, counted as the login socket's, for a rollback
     {
       std::lock_guard<std::mutex> lock(g_pairsMutex);
       for (auto& entry : g_pairs) {
         ProxyPair& pair = *entry.second;
         if (pair.connIdx != 1 || !pair.remoteWs) continue;
+        // The bridge's own requests (profile lookups, the party and name resolvers) are the login socket's: their answers
+        // go back to it and never take a game socket's pending request of the same kind.
+        sender = pair.routeId;
+        counted = g_routeTable.Count(sender, RouteSessionLocked(pair), frame);
         if (!pair.remoteOpen) {
-          pair.pendingToRemote.push_back(frame);
+          nevr_route_table::QueuedFrame queued(frame);
+          queued.sender = sender;
+          queued.seqs = counted;
+          pair.pendingToRemote.push_back(std::move(queued));
           sent = true;
         } else {
           remote = pair.remoteWs;
@@ -997,7 +1068,13 @@ static bool SendFrameToServer(const std::string& frame) {
         break;
       }
     }
-    if (remote) sent = remote->sendBinary(frame).success;
+    if (remote) {
+      sent = remote->sendBinary(frame).success;
+      if (!sent && !counted.empty()) {
+        std::lock_guard<std::mutex> lock(g_pairsMutex);
+        g_routeTable.RollBack(sender, counted);  // never sent: no answer will come
+      }
+    }
   }
   if (sent) {
     ObserveSocialFrames("game->server", 1, frame);
@@ -1454,6 +1531,8 @@ static void ForwardGameFrameToRemote(ix::WebSocket& gameWs, const std::string& f
   // that callback takes the mutex (#738).
   std::shared_ptr<ix::WebSocket> remote;
   int connIdx = -1;
+  std::vector<uint64_t> addedRequests;  // the pending requests this frame added (RouteTable::Count), for a rollback
+  nevr_route_table::SocketId senderId = nevr_route_table::kNoSocket;
   {
     std::lock_guard<std::mutex> lk(g_pairsMutex);
     auto it = g_pairs.find(&gameWs);
@@ -1473,8 +1552,13 @@ static void ForwardGameFrameToRemote(ix::WebSocket& gameWs, const std::string& f
     }
     auto& pair = it->second;
     CheckFirstFrameRoleLocked(*pair, frame);
+    senderId = pair->routeId;
+    addedRequests = g_routeTable.Count(senderId, RouteSessionLocked(*pair), frame);
+    nevr_route_table::QueuedFrame queued(frame);  // a frame that waits carries the requests it counted, for a rollback at its flush
+    queued.sender = senderId;
+    queued.seqs = addedRequests;
     if (!pair->remoteOpen) {
-      pair->pendingToRemote.push_back(frame);
+      pair->pendingToRemote.push_back(std::move(queued));
       Log(EchoVR::LogLevel::Debug, "[NEVR.WS]   -> queued (remote not open yet, %zu pending)",
           pair->pendingToRemote.size());
       return;
@@ -1484,7 +1568,7 @@ static void ForwardGameFrameToRemote(ix::WebSocket& gameWs, const std::string& f
     for (auto& entry : g_pairs) {
       ProxyPair& other = *entry.second;
       if (&other != pair.get() && other.remoteWs == pair->remoteWs && !other.remoteOpen) {
-        other.pendingToRemote.push_back(frame);
+        other.pendingToRemote.push_back(std::move(queued));
         Log(EchoVR::LogLevel::Debug, "[NEVR.WS]   -> queued behind the login flush (%zu pending)",
             other.pendingToRemote.size());
         return;
@@ -1504,6 +1588,12 @@ static void ForwardGameFrameToRemote(ix::WebSocket& gameWs, const std::string& f
     sent = remote->sendText(frame).success;
   }
   if (!sent || remoteState != ix::ReadyState::Open) {
+    if (!addedRequests.empty()) {
+      // The reply to these requests will never come: forget them so they cannot take a later answer. The table is keyed by the socket's id,
+      // so a socket that closed meanwhile (Retire forgot it) has nothing to roll back.
+      std::lock_guard<std::mutex> lk(g_pairsMutex);
+      g_routeTable.RollBack(senderId, addedRequests);
+    }
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.WS] game->server message NOT delivered: conn=%d (%s) send_success=%s "
         "remote_state=%s bytes=%zu — the remote session is gone; the game will wait "
@@ -1527,7 +1617,7 @@ static bool PairRegisteredLocked(const ProxyPair* pair) {
 static void HandleRemoteOpen(ProxyPair* pair, int connIdx, uint64_t discordId, const std::string& accountName,
                              const std::string& bearerToken) {
   std::shared_ptr<ix::WebSocket> remote;
-  std::vector<std::string> batch;
+  std::vector<nevr_route_table::QueuedFrame> batch;
   uint64_t injectedPlatform = 0;
   size_t injectedSize = 0;
   bool injected = false;
@@ -1583,7 +1673,14 @@ static void HandleRemoteOpen(ProxyPair* pair, int connIdx, uint64_t discordId, c
 
   bool loginLogged = !injected;
   for (;;) {
-    for (const std::string& frame : batch) remote->sendBinary(frame);
+    // A frame whose send fails never reaches the server, so its reply never comes: the requests it counted when it was queued are rolled back,
+    // as the immediate send in ForwardGameFrameToRemote does (SendQueued), so they cannot take a later answer.
+    nevr_route_table::SendQueued(
+        batch, [&remote](const std::string& frame) { return remote->sendBinary(frame).success; },
+        [](nevr_route_table::SocketId sender, const std::vector<uint64_t>& seqs) {
+          std::lock_guard<std::mutex> rollbackLock(g_pairsMutex);
+          g_routeTable.RollBack(sender, seqs);
+        });
     if (!loginLogged) {
       loginLogged = true;
       const std::string xpid =
@@ -2273,29 +2370,24 @@ void InstallWebSocketBridge() {
                       case ix::WebSocketMessageType::Message: {
                         // No `service frames` line here: this remote is the login connection's (opened with
                         // format=evr), and its own callback writes that line for it.
-                        ix::WebSocket* target = nullptr;
-                        std::shared_ptr<ix::WebSocket> keep;  // holds the target alive across the send
-                        int targetConn = -1;
+                        std::vector<ServerDelivery> deliveries;
+                        std::size_t droppedBytes = 0;
                         {
                           std::lock_guard<std::mutex> lk(g_pairsMutex);
-                          if (const ProxyPair* route = SharedRouteLocked(&target)) {
-                            targetConn = route->connIdx;
-                            keep = route->gameWs.lock();
+                          deliveries = RouteServerFrameLocked(rmsg->str, &droppedBytes);
+                        }
+                        if (deliveries.empty()) ObserveSocialFrames("server->game", -1, rmsg->str);
+                        for (const ServerDelivery& delivery : deliveries) ObserveSocialFrames("server->game", delivery.conn, delivery.bytes);
+                        if (droppedBytes > 0) LogSharedFrameDropped(droppedBytes);
+                        for (ServerDelivery& delivery : deliveries) {
+                          NEVR_BEFORE_SHARED_SEND(delivery.target);
+                          if (rmsg->binary) {
+                            delivery.keep->sendBinary(delivery.bytes);
+                          } else {
+                            delivery.keep->sendText(delivery.bytes);
                           }
+                          if (delivery.keep.use_count() == 1) { ReleaseOffThread(std::move(delivery.keep)); }
                         }
-                        ObserveSocialFrames("server->game", targetConn, rmsg->str);
-                        if (!keep) target = nullptr;  // the server already erased this game socket
-                        if (target == nullptr) {
-                          LogSharedFrameDropped(rmsg->str.size());
-                          break;
-                        }
-                        NEVR_BEFORE_SHARED_SEND(target);
-                        if (rmsg->binary) {
-                          keep->sendBinary(rmsg->str);
-                        } else {
-                          keep->sendText(rmsg->str);
-                        }
-                        if (keep && keep.use_count() == 1) { ReleaseOffThread(std::move(keep)); }
                         break;
                       }
                       case ix::WebSocketMessageType::Close:
@@ -2425,13 +2517,23 @@ void InstallWebSocketBridge() {
                           // and the send runs outside the mutex: a failed send runs the remote's Close callback on this
                           // thread, and that callback takes the mutex (#738).
                           std::shared_ptr<ix::WebSocket> subscribeRemote;
+                          nevr_route_table::SocketId subscribeSender = nevr_route_table::kNoSocket;
+                          std::vector<uint64_t> subscribeSeqs;  // the request counted for the friend list answer, for a rollback
                           {
                             std::lock_guard<std::mutex> lk(g_pairsMutex);
                             auto it = g_pairs.find(gameWsPtr);
-                            if (it != g_pairs.end()) subscribeRemote = it->second->remoteWs;
+                            if (it != g_pairs.end()) {
+                              subscribeRemote = it->second->remoteWs;
+                              // The subscribe is this socket's request: its friend list answer goes back to it (route_table.h).
+                              subscribeSender = it->second->routeId;
+                              subscribeSeqs = g_routeTable.Count(subscribeSender, RouteSessionLocked(*it->second), subscribeMsg);
+                            }
                           }
                           if (subscribeRemote) {
-                            subscribeRemote->sendBinary(subscribeMsg);
+                            if (!subscribeRemote->sendBinary(subscribeMsg).success) {
+                              std::lock_guard<std::mutex> lk(g_pairsMutex);
+                              g_routeTable.RollBack(subscribeSender, subscribeSeqs);  // never sent: no answer will come
+                            }
                             Log(EchoVR::LogLevel::Debug,
                                 "[NEVR.WS] Injected FriendListSubscribeRequest (%zu bytes)",
                                 subscribeMsg.size());
@@ -2488,58 +2590,60 @@ void InstallWebSocketBridge() {
                         Log(EchoVR::LogLevel::Debug, "[NEVR.WS] FRIEND payload (%zu bytes): %s",
                             payloadLen, hex);
                       }
-                      // Route to the active game WS. When matchmaker (conn>=2)
-                      // shares the login remote, g_activeGameWs is swapped so
-                      // responses reach the matchmaker's game WS peer.
+                      // Route each message to the game socket whose request it answers (g_routeTable).
                       {
                         // The login remote is shared with the matchmaker connections: its frames go
-                        // to the live connection SharedRouteLocked picks. Any other remote (config)
+                        // to the live connection RouteServerFrameLocked picks. Any other remote (config)
                         // belongs to its own game socket.
                         // pairPtr is not read here either (#752): a login game socket that closed while a matchmaker
                         // still shares this remote has erased its pair, and the callback stays installed.
-                        ix::WebSocket* target = nullptr;
-                        std::shared_ptr<ix::WebSocket> keep;  // holds the target alive across the send
+                        std::vector<ServerDelivery> deliveries;
+                        std::size_t droppedBytes = 0;
                         {
                           std::lock_guard<std::mutex> lk(g_pairsMutex);
                           const auto pit = g_pairs.find(gameWsPtr);
                           if (pit != g_pairs.end()) {
                             // The pair is present, so its game socket has not closed and gameWsPtr is alive.
                             if (pit->second->remoteWs != nullptr && pit->second->remoteWs == g_loginRemoteWs) {
-                              if (const ProxyPair* route = SharedRouteLocked(&target)) keep = route->gameWs.lock();
-                            } else {
-                              target = gameWsPtr;
-                              keep = pit->second->gameWs.lock();
+                              deliveries = RouteServerFrameLocked(rmsg->str, &droppedBytes);
+                            } else if (std::shared_ptr<ix::WebSocket> own = pit->second->gameWs.lock()) {
+                              // This socket's own remote carries only its replies, so the reply goes to it; the table still uses up the
+                              // request each message of it answers (a config reply's key), on this socket only.
+                              g_routeTable.ReleaseOwn(pit->second->routeId, rmsg->str);
+                              deliveries.push_back(ServerDelivery{gameWsPtr, std::move(own), pit->second->connIdx, rmsg->str});
                             }
                           } else if (remoteAddress == g_loginRemoteWs.get()) {
                             // The login game socket closed and its pair is gone, but the shared login remote still
-                            // carries this callback: route to the live matchmaker connection. gameWsPtr is not used.
-                            if (const ProxyPair* route = SharedRouteLocked(&target)) keep = route->gameWs.lock();
+                            // carries this callback: route each message to the socket that asked. gameWsPtr is not used.
+                            deliveries = RouteServerFrameLocked(rmsg->str, &droppedBytes);
                           }
-                          // Otherwise the game socket closed and nothing shares this remote: target stays null, and
+                          // Otherwise the game socket closed and nothing shares this remote: there is no delivery, and
                           // the frame is dropped below. gameWsPtr is never used without its pair.
                         }
-                        if (!keep) target = nullptr;  // the server already erased this game socket
-                        if (target == nullptr) {
+                        if (deliveries.empty()) {
                           LogSharedFrameDropped(rmsg->str.size());
                           break;
                         }
-                        std::optional<std::string> reordered;
-                        if (rmsg->binary && rsym == nevr_evr_codec::kSymLoginFailure) {
-                          reordered = MoveCodeLineFirst(rmsg->str);
-                          if (reordered.has_value()) {
-                            Log(EchoVR::LogLevel::Info,
-                                "[NEVR.WS] login failure text reordered: code line moved first bytes=%zu",
-                                reordered->size());
+                        if (droppedBytes > 0) LogSharedFrameDropped(droppedBytes);
+                        for (ServerDelivery& delivery : deliveries) {
+                          std::optional<std::string> reordered;
+                          if (deliveries.size() == 1 && rmsg->binary && rsym == nevr_evr_codec::kSymLoginFailure) {
+                            reordered = MoveCodeLineFirst(delivery.bytes);
+                            if (reordered.has_value()) {
+                              Log(EchoVR::LogLevel::Info,
+                                  "[NEVR.WS] login failure text reordered: code line moved first bytes=%zu",
+                                  reordered->size());
+                            }
                           }
+                          const std::string& outFrame = reordered.has_value() ? *reordered : delivery.bytes;
+                          NEVR_BEFORE_SHARED_SEND(delivery.target);
+                          if (rmsg->binary) {
+                            delivery.keep->sendBinary(outFrame);
+                          } else {
+                            delivery.keep->sendText(outFrame);
+                          }
+                          if (delivery.keep.use_count() == 1) { ReleaseOffThread(std::move(delivery.keep)); }
                         }
-                        const std::string& outFrame = reordered.has_value() ? *reordered : rmsg->str;
-                        NEVR_BEFORE_SHARED_SEND(target);
-                        if (rmsg->binary) {
-                          keep->sendBinary(outFrame);
-                        } else {
-                          keep->sendText(outFrame);
-                        }
-                        if (keep && keep.use_count() == 1) { ReleaseOffThread(std::move(keep)); }
                       }
                       break;
                     }
@@ -3401,6 +3505,7 @@ void TestHook_N61_ResetState() {
   g_loginRemoteWs.reset();
   g_loginGameWs = nullptr;
   g_activeGameWs = nullptr;
+  g_routeTable.Reset();
   g_roles.Reset();
   nevr_socket_role::GlobalAdvertisement().Reset();
   std::lock_guard<std::mutex> refusalLock(g_refusalMutex);

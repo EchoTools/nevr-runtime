@@ -42,7 +42,7 @@ def routing_block(code: str) -> str:
     """
     found = code.index(FOUND_BRANCH)
     start = code.rindex("const auto pit = g_pairs.find(gameWsPtr);", 0, found)
-    return code[start:code.index("if (target == nullptr)", start)]
+    return code[start:code.index("if (deliveries.empty())", start)]
 
 
 FOUND_BRANCH = "if (pit != g_pairs.end()) {"
@@ -65,10 +65,10 @@ class LoginRemotePairLifetime(unittest.TestCase):
 
     def test_gamewsptr_is_used_only_while_its_pair_is_present(self):
         block = routing_block(bridge_code())
-        self.assertEqual(block.count("target = gameWsPtr;"), 1, "the one send to the game socket")
+        self.assertEqual(block.count("ServerDelivery{gameWsPtr,"), 1, "the one send to the game socket")
         self.assertIn(FOUND_BRANCH, block)
         self.assertIn(ERASED_BRANCH, block)
-        send = block.index("target = gameWsPtr;")
+        send = block.index("ServerDelivery{gameWsPtr,")
         self.assertLess(block.index(FOUND_BRANCH), send, "the game-socket route is inside the found-pair branch")
         self.assertLess(send, block.index(ERASED_BRANCH), "no game-socket route after the erased-pair branch starts")
 
@@ -77,12 +77,12 @@ class LoginRemotePairLifetime(unittest.TestCase):
         erased = block[block.index(ERASED_BRANCH):]
         # Erased pair, remote still the login remote: the matchmaker route, and nothing else in that branch.
         self.assertRegex(erased, r"^\} else if \(remoteAddress == g_loginRemoteWs\.get\(\)\) \{\s*"
-                                 r"if \(const ProxyPair\* route = SharedRouteLocked\(&target\)\) keep = route->gameWs\.lock\(\);\s*\}")
+                                 r"deliveries = RouteServerFrameLocked\(rmsg->str, &droppedBytes\);\s*\}")
         # Erased pair, any other remote: the chain has no else after the login-remote case, so nothing sets target
-        # and it stays null into the drop check.
+        # and no delivery reaches the drop check's send.
         self.assertNotIn("else", erased[len(ERASED_BRANCH):])
         self.assertNotIn("gameWsPtr", erased)
-        self.assertIn("if (target == nullptr)", bridge_code())
+        self.assertIn("if (deliveries.empty())", bridge_code())
 
 
 if __name__ == "__main__":

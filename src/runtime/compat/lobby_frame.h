@@ -37,6 +37,13 @@ constexpr std::size_t kKindCount = 4;
 // pins the same values against the hash in LegacySymbols). The find and join symbols are in evr_codec.h.
 inline constexpr uint64_t kSymSessionSuccess = 0x6d4de3650ee3110fULL;
 inline constexpr uint64_t kSymSessionFailure = 0x4ae8365ebc45f96cULL;
+/// The matchmaker status reply (SNSLobbyMatchmakerStatus), which answers SNSLobbyMatchmakerStatusRequest. The CSymbol64 hash of the name.
+inline constexpr uint64_t kSymMatchmakerStatus = 0x8f28cf33dabfbecbULL;
+/// The player sessions list (SNSLobbyPlayerSessionsSuccessv3), which answers SNSLobbyPlayerSessionsRequestv5.
+inline constexpr uint64_t kSymPlayerSessionsSuccess = 0xa1b9cae1f8588969ULL;
+/// The directory reply (SNSLobbyDirectoryJson), which answers SNSLobbyDirectoryRequestJsonv2. The CSymbol64 hash of the name; the value in
+/// src/abi/symbols.h (LobbyDirectoryJson) is not this hash.
+inline constexpr uint64_t kSymDirectoryJson = 0xecda9827d712e4ccULL;
 
 // The most entrants a request is read with; a larger count is a payload that is not what this decode expects.
 constexpr std::size_t kMaxEntrants = 16;

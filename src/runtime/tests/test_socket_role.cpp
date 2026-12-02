@@ -31,6 +31,15 @@ TEST(SocketRoleTarget, TheTwoServicePathsNameTheirRole) {
   EXPECT_EQ(nevr_socket_role::RoleFromRequestTarget("/login"), Role::Login);
 }
 
+TEST(SocketRoleTarget, TheMatchmakingPathNamesTheMatchmakerRoleAndIsAdmittedByIt) {
+  EXPECT_EQ(nevr_socket_role::RoleFromRequestTarget("/matchmaking"), Role::Matchmaker);
+  nevr_socket_role::RoleTable table;
+  const nevr_socket_role::Admission admitted =
+      table.Admit(nevr_socket_role::Listener::Service, nevr_socket_role::RoleFromRequestTarget("/matchmaking"));
+  EXPECT_EQ(admitted.role, Role::Matchmaker);
+  EXPECT_EQ(admitted.basis, nevr_socket_role::Basis::Path);
+}
+
 TEST(SocketRoleTarget, AQueryOrFragmentDoesNotChangeThePath) {
   EXPECT_EQ(nevr_socket_role::RoleFromRequestTarget("/login?token=abc"), Role::Login);
   EXPECT_EQ(nevr_socket_role::RoleFromRequestTarget("/config#x"), Role::Config);
@@ -50,7 +59,8 @@ TEST(SocketRoleKeys, TheConfigAndLoginServiceKeysNameTheirRole) {
   for (const char* key : {"login_host", "loginservice_host"}) {
     EXPECT_EQ(nevr_socket_role::RoleForServiceKey(key), Role::Login) << key;
   }
-  for (const char* key : {"matchingservice_host", "serverdb_host", "apiservice_host", ""}) {
+  EXPECT_EQ(nevr_socket_role::RoleForServiceKey("matchingservice_host"), Role::Matchmaker);
+  for (const char* key : {"serverdb_host", "apiservice_host", ""}) {
     EXPECT_FALSE(nevr_socket_role::RoleForServiceKey(key).has_value()) << key;
   }
   EXPECT_FALSE(nevr_socket_role::RoleForServiceKey(nullptr).has_value());
@@ -62,6 +72,8 @@ TEST(SocketRoleTag, TheBridgeAddressGetsTheServicesTarget) {
             "ws://127.0.0.1:53748/login");
   EXPECT_EQ(nevr_socket_role::TagBridgeUrl("ws://127.0.0.1:53748", 53748, "configservice_host", advertised),
             "ws://127.0.0.1:53748/config");
+  EXPECT_EQ(nevr_socket_role::TagBridgeUrl("ws://127.0.0.1:53748", 53748, "matchingservice_host", advertised),
+            "ws://127.0.0.1:53748/matchmaking");
   EXPECT_TRUE(advertised.Has(Role::Login));
   EXPECT_TRUE(advertised.Has(Role::Config));
 }
@@ -69,7 +81,7 @@ TEST(SocketRoleTag, TheBridgeAddressGetsTheServicesTarget) {
 TEST(SocketRoleTag, AnythingElseIsLeftAloneAndAdvertisesNothing) {
   Advertisement advertised;
   // Another service's key, another host, another port, no key, no port: not the bridge address of a role.
-  EXPECT_EQ(nevr_socket_role::TagBridgeUrl("ws://127.0.0.1:53748", 53748, "matchingservice_host", advertised),
+  EXPECT_EQ(nevr_socket_role::TagBridgeUrl("ws://127.0.0.1:53748", 53748, "serverdb_host", advertised),
             "ws://127.0.0.1:53748");
   EXPECT_EQ(nevr_socket_role::TagBridgeUrl("ws://g.echovrce.com:80/spr", 53748, "loginservice_host", advertised),
             "ws://g.echovrce.com:80/spr");
