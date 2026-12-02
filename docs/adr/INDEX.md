@@ -15,7 +15,7 @@ The Quest sentinel's GOT hooks on libr15 and the rules a hook frame keeps on the
 - [ADR 0009](0009-quest-permission-wait.md): A GOT hook makes the boot permission request and waits up to 30 s only if storage is needed; not yet seen on a headset.
 - [ADR 0014](0014-quest-vulkan-extension-window.md): If the driver lists over 128, GOT hooks move required device extensions into the part the game reads; unseen on Quest 3.
 - [ADR 0015](0015-quest-texture-quality.md): Quest texture quality is a config key and in-game control applied by GOT hooks, default stock; unseen on a headset.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (in release, failures and shadow serves), serves loose files.
 - [ADR 0020](0020-quest-process-end.md): A GOT hook on android_main ends the Quest process with _exit when it returns; not yet observed on a headset.
 - [ADR 0026](0026-quest-without-pnsovr.md): The Quest build is proposed to drop libpnsovr; libr15's provider calls would be answered on its side, on libpnsrad.
 - [ADR 0034](0034-one-hook-manager-per-process.md): One hook manager per process is the rule; Quest slots chain; PC has unrecorded hooks; Quest service is dev-only.
@@ -77,7 +77,7 @@ Which Quest APK kind and variant a build is, how it is stamped, and how it is bu
 
 Resources served on Quest from the CDN cache and the maps channel, through the game's own resolver.
 
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (in release, failures and shadow serves), serves loose files.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
 - [ADR 0048](0048-custom-maps-channel.md): With maps.base_url set, custom maps come from a CDN as hashed pieces under one signed manifest per lobby group.
 
@@ -181,7 +181,7 @@ How a game function is changed on either platform: one hook manager, the hot-pat
 What a run writes about itself on PC and Quest: the structured log, its records, diagnostic dumps, the log upload.
 
 - [ADR 0006](0006-quest-hardware-dump.md): An off-by-default flag dumps the headset's hardware and libr15's own system queries to one local JSON file.
-- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (failures only in release), serves loose files; unseen on a headset.
+- [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (in release, failures and shadow serves), serves loose files.
 - [ADR 0022](0022-render-config-log.md): One render_config line is proposed for the first frame and for each change, recording what PC and Quest render.
 - [ADR 0027](0027-structured-logging.md): Log(level, tag, event, fields) is proposed to write one JSON record per line, each field its own key, on PC and Quest.
 - [ADR 0030](0030-player-log-upload.md): A player's tap is proposed to upload the current and previous session logs and show a short code to post.
