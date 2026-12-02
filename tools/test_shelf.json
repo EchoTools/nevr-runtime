@@ -1022,6 +1022,12 @@
       "reason": "skipped on the owner's direction (2026-11-29): no auth test runs in test-changed. This file refers to wine (5 references) and to the test-auth-unit recipe.",
       "measured": "test-changed plan for base bd9d591aa2ae47dd60e3c020b511bdca296908f1 selects it (the plan of 2026-11-29)",
       "date": "2026-11-29"
+    },
+    {
+      "id": "just:test-installer",
+      "reason": "The recipe's cargo test run (all the built test programs together; libtest has no per-test timeout) is over the 30 s ceiling: tests/cli_e2e.rs alone runs 64 tests in 30.15 s and tests/c_abi.rs 6.35 s. The recipe timed out (exit 124) in test-changed.",
+      "measured": "just test-changed -base 595871d99: just:test-installer exit 124 at 43.2 s (1 run); cargo test --locked by hand: 46.4 s total, cli_e2e 30.15 s (1 run)",
+      "date": "2026-12-02"
     }
   ]
 }
