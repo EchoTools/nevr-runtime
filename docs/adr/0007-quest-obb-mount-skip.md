@@ -22,9 +22,9 @@ The callback (`CSysFile_OnObbStateChange`, `0xf86c28`) reads only its `state` ar
 
 Decision: no feature flag. The skip runs on every launch; nothing in the configuration turns it off and it needs no other feature. A fix has no reason to be switched off, and a flag is a second code path to support.
 
-Ctor steps, both on every launch, also when the configuration cannot be resolved: `register_obb_skip_counters` (with the other counters, before the single reporter start) and `install_obb_skip` (right after the clock hook, so it is in place before libr15 runs `CSysFile::Init`). `install_obb_skip` is skipped with `counters_refused` when a counter was refused.
+Ctor steps, both on every launch, also when the configuration cannot be resolved: `register_obb_skip_counters` (with the other counters, before the single reporter start) and `install_obb_skip` (after the clock hook and the frame dispatcher's `install_frame_dispatch` (#966 S7, 00965b4ec), so it is in place before libr15 runs `CSysFile::Init`). `install_obb_skip` is skipped with `counters_refused` when a counter was refused.
 
-Three hooks (`pinned_targets.h`, build ID `b243509c08ce677aeb95fa348016949b3fc45230`): `LibR15MountObb` JUMP_SLOT `0x36c39d0` and `LibR15GetMountedObbPath` JUMP_SLOT `0x36f5b48` (both imports have value 0), `LibR15GetDataRootDir` JUMP_SLOT `0x36f1df8` (defined in libr15 itself).
+Three hooks (`pinned_targets.h`; each checks the live libr15's build ID against `LibR15PatchedBuildId()`, the ID of the build-time-patched file, ADR 0021 and 6a0574b00; the stock file's ID is `b243509c08ce677aeb95fa348016949b3fc45230`, and the slots below are those of the stock file): `LibR15MountObb` JUMP_SLOT `0x36c39d0` and `LibR15GetMountedObbPath` JUMP_SLOT `0x36f5b48` (both imports have value 0), `LibR15GetDataRootDir` JUMP_SLOT `0x36f1df8` (defined in libr15 itself).
 
 `AStorageManager_mountObb`: with a callback, set the 'skipped' state and call `cb(filename, AOBB_STATE_MOUNTED, data)` synchronously on the calling thread; the original is not called. A call without a callback goes to the original.
 
