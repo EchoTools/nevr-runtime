@@ -572,12 +572,23 @@ static VOID InitializeAfterGameImageGuard() {
 
   // --- Game function hooks ---
   nevr_boot_log_tee::TeeFprintf("[NEVR.BOOT] debug; installing game function hooks...\n");
-  BOOL r1 = nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::BuildCmdLineSyntaxDefinitions),
-                             reinterpret_cast<PVOID>(BuildCmdLineSyntaxDefinitionsHook));
+  // ADR 0034 H2: the attach is recorded in the guard under its target (captured before the attach rewrites it).
+  BOOL r1 = nevr_hook_guard::AttachRecorded(
+                reinterpret_cast<const void*>(EchoVR::BuildCmdLineSyntaxDefinitions), "BuildCmdLineSyntaxDefinitions",
+                [] { return nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::BuildCmdLineSyntaxDefinitions),
+                                                 reinterpret_cast<PVOID>(BuildCmdLineSyntaxDefinitionsHook)) != FALSE; },
+                [](const void* target, const char* name) { nevr_hook_guard::Record(target, name); })
+                ? TRUE
+                : FALSE;
   nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] %s; hook name=BuildCmdLineSyntaxDefinitions result=%s\n", r1 ? "debug" : "warn", r1 ? "OK" : "FAILED");
   NoteBootHookResult(r1, "BuildCmdLineSyntaxDefinitions", BootHookRequirement::kRequired);
-  BOOL r2 = nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::PreprocessCommandLine),
-                             reinterpret_cast<PVOID>(PreprocessCommandLineHook));
+  BOOL r2 = nevr_hook_guard::AttachRecorded(
+                reinterpret_cast<const void*>(EchoVR::PreprocessCommandLine), "PreprocessCommandLine",
+                [] { return nevr_hooking::Attach(reinterpret_cast<PVOID*>(&EchoVR::PreprocessCommandLine),
+                                                 reinterpret_cast<PVOID>(PreprocessCommandLineHook)) != FALSE; },
+                [](const void* target, const char* name) { nevr_hook_guard::Record(target, name); })
+                ? TRUE
+                : FALSE;
   nevr_boot_log_tee::TeeFprintf("[NEVR.PATCH] %s; hook name=PreprocessCommandLine result=%s\n", r2 ? "debug" : "warn", r2 ? "OK" : "FAILED");
   NoteBootHookResult(r2, "PreprocessCommandLine", BootHookRequirement::kRequired);
   // Required: on a server it turns NoNetwork/LoadFailed back into a usable
