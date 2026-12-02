@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -213,7 +214,7 @@ TEST(TheProductionRootTableMatchesItsPins) {
     X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
     CHECK(cert != nullptr);
     CHECK(PEM_read_bio_X509(bio, nullptr, nullptr, nullptr) == nullptr);  // exactly one certificate each
-    CHECK(X509_cmp_current_time(X509_get0_notAfter(cert)) > 0);           // not expired
+    CHECK(ASN1_TIME_cmp_time_t(X509_get0_notAfter(cert), std::time(nullptr)) > 0);  // not expired
     CHECK(X509_NAME_cmp(X509_get_subject_name(cert), X509_get_issuer_name(cert)) == 0);  // self-signed: a root
     CHECK(std::strlen(kDataHostRoots[i].why) > 20);                        // each root says why it is there
     for (const std::string& n : seen) CHECK(n != kDataHostRoots[i].name);
