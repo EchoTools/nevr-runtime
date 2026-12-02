@@ -29,6 +29,8 @@
 #include "quest/patch/libr15_patch_identity.h"
 #include "quest/patch/libr15_patch_table.h"
 #include "quest/patch/stub_codec.h"
+#include "quest/plugin/plugin_identity.h"
+#include "quest/plugin/plugin_image.h"
 
 namespace {
 
@@ -226,6 +228,42 @@ TEST(ThePatchedBuildIdIsTheDerivedOne) {
   CHECK(note.find("Build ID: " + PatchedBuildId()) != std::string::npos);
   CHECK(PatchedBuildId() != kLibR15StockBuildId);
   CHECK(r.out.find("\"build_id\":\"" + PatchedBuildId() + "\"") != std::string::npos);
+}
+
+// ADR 0021 test 5 / section 12: the loader's `plugin_load` decision for a plugin that declares only the stock build ID, on the REAL
+// patched file. The live note is read back from the patched libr15 with readelf (not from the patcher's own report), the decision
+// is the loader's (ResolvePluginView, then DecideBuildIdForView, plugin_loader.cpp:256,285), and the outcomes are the ones the ADR
+// names: `loaded` (kSupported with view.patched) on the verified patched file; build_id_unsupported (kUnsupported) for the same file
+// when Attach did not verify it or its note changed; and on the stock file kSupported with view.patched false, which the loader
+// then refuses as libr15_not_verified (plugin_loader.cpp:293: the test asserts the two values that decide it, not the plugin_load call).
+TEST(AStockIdPluginIsLoadedOnThePatchedFileAndNotOnAnyOther) {
+  namespace plugin = nevr_quest::plugin;
+  const Run1& r = First();
+  const std::string note = Readelf("-n", r.outFile, "plugin_identity_note");
+  const std::string key = "Build ID: ";
+  const std::size_t at = note.find(key);
+  CHECK(at != std::string::npos);
+  if (at == std::string::npos) return;
+  std::string live = note.substr(at + key.size());
+  live = live.substr(0, live.find_first_of(" \t\r\n"));
+  CHECK(live == PatchedBuildId());  // the note on disk is the derived ID the loader will read live
+  const std::string stockList = kLibR15StockBuildId;  // a plugin that declares only the stock ID
+  const plugin::PluginView verified = plugin::ResolvePluginView(live.c_str(), true, PatchedBuildId().c_str());
+  CHECK(verified.patched);
+  CHECK(std::string(verified.buildId) == kLibR15StockBuildId);
+  CHECK(plugin::DecideBuildIdForView(stockList.c_str(), live, verified) == plugin::BuildIdVerdict::kSupported);  // `loaded`
+  // Attach did not verify the file: no mapping; the plugin sees the live (derived) ID, which it does not list, and the loader
+  // refuses it with build_id_unsupported.
+  const plugin::PluginView unverified = plugin::ResolvePluginView(live.c_str(), false, PatchedBuildId().c_str());
+  CHECK(!unverified.patched);
+  CHECK(plugin::DecideBuildIdForView(stockList.c_str(), live, unverified) == plugin::BuildIdVerdict::kUnsupported);
+  // The note changed after the check: no mapping either.
+  CHECK(!plugin::ResolvePluginView("00", true, PatchedBuildId().c_str()).patched);
+  // The stock file itself: the live note is the stock ID, the plugin is supported by the ID but the file is not our patch
+  // (view.patched false: the loader's reason is libr15_not_verified).
+  const plugin::PluginView stock = plugin::ResolvePluginView(kLibR15StockBuildId, false, "");
+  CHECK(!stock.patched);
+  CHECK(plugin::DecideBuildIdForView(stockList.c_str(), kLibR15StockBuildId, stock) == plugin::BuildIdVerdict::kSupported);
 }
 
 TEST(OnlyTheExpectedByteRangesDiffer) {

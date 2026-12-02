@@ -35,4 +35,5 @@ nevr_ht_test(libr15_patcher_test GROUP patcher ${_pf} FIXTURE_REQUIRED patcher_s
 # store file, the tool and the scratch directory it names, so it is built here and is not a ctest test.
 nevr_ht_group(patcher-pinned)
 nevr_ht_test(libr15_patcher_pinned_test GROUP patcher-pinned PTHREAD NO_TEST COPTS -O1
-  SRC src/quest/tests/libr15_patcher_pinned_test.cpp src/quest/patch/libr15_patch_identity.cpp src/quest/data/sha256.cpp)
+  SRC src/quest/tests/libr15_patcher_pinned_test.cpp src/quest/patch/libr15_patch_identity.cpp src/quest/data/sha256.cpp
+      src/quest/plugin/plugin_image.cpp)
