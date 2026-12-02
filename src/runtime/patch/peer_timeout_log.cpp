@@ -83,6 +83,8 @@ bool Install(std::uintptr_t gameBase, bool isServer) {
         return false;
     }
     OriginalBroadcasterSend = reinterpret_cast<EchoVR::BroadcasterSendFunc*>(va);
+    // ADR 0051 rule 5, written debt: a hook on CBroadcaster::Send on the client, the game's send path (a rule 1 departure,
+    // declared in ADR 0051's consequences).
     if (!PatchDetour(&OriginalBroadcasterSend, reinterpret_cast<PVOID>(BroadcasterSendHook), "PeerTimeoutBroadcasterSend")) {
         Log(EchoVR::LogLevel::Warning, "[NEVR.WS] peer timeout log hook not installed name=BroadcasterSend va=0x%llX",
             static_cast<unsigned long long>(va));

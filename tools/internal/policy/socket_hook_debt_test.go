@@ -26,8 +26,9 @@ type debtSite struct {
 // consequences). Other game hooks in ec.cpp (lobby settings, reload and unload of the equipment config) are not socket hooks
 // and are not keyed here.
 var debtSites = []debtSite{
-	{"src/quest/combat/ec.cpp", []string{"InstallOne<RecvThunk>", "InstallOne<SendThunk>", `LogHook("writelogv"`, "= InstallLogLib(", "void SendPacket("}},
+	{"src/quest/combat/ec.cpp", []string{"InstallOne<RecvThunk>", "InstallOne<SendThunk>", `LogHook("writelogv"`, "= InstallLogLib(", "void SendPacket(", "InstallOne<LogVThunk<"}},
 	{"src/runtime/patch/server_frame_wait.cpp", []string{"BROADCASTER_UDP_RECVFROM", "BROADCASTER_SEND_RECV_DRAIN"}},
+	{"src/runtime/patch/peer_timeout_log.cpp", []string{"PatchDetour(&OriginalBroadcasterSend"}},
 }
 
 // TestSocketHookSitesCarryTheirDebtRow holds each site of debtSites to ADR 0051 rule 5: the marker sits within

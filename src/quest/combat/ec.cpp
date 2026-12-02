@@ -432,14 +432,17 @@ template <int I>
 sentinel::GotStatus InstallLogVThunk(const sentinel::GotTarget& target, sentinel::ImageLookup lookup) noexcept;
 template <>
 sentinel::GotStatus InstallLogVThunk<0>(const sentinel::GotTarget& t, sentinel::ImageLookup l) noexcept {
+  // ADR 0051 rule 5, written debt: the WriteLogV slot hook 0 (a rule 1 departure, declared in ADR 0051's consequences).
   return InstallOne<LogVThunk<0>>(g_logHook[0], t, kLogV0Record, l);
 }
 template <>
 sentinel::GotStatus InstallLogVThunk<1>(const sentinel::GotTarget& t, sentinel::ImageLookup l) noexcept {
+  // ADR 0051 rule 5, written debt: the WriteLogV slot hook 1 (a rule 1 departure, declared in ADR 0051's consequences).
   return InstallOne<LogVThunk<1>>(g_logHook[1], t, kLogV1Record, l);
 }
 template <>
 sentinel::GotStatus InstallLogVThunk<2>(const sentinel::GotTarget& t, sentinel::ImageLookup l) noexcept {
+  // ADR 0051 rule 5, written debt: the WriteLogV slot hook 2 (a rule 1 departure, declared in ADR 0051's consequences).
   return InstallOne<LogVThunk<2>>(g_logHook[2], t, kLogV2Record, l);
 }
 void* LogVEntry(int i) noexcept {
