@@ -1,7 +1,11 @@
 package scriptgate
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -105,5 +109,87 @@ func TestWithListedAddsTheLabelsListAndLeavesTheCallersGate(t *testing.T) {
 	}
 	if res, err := got.Check("combat", []Record{{Platform: pc.Platform, Type: ScriptType, Name: testScript}}); err != nil || len(res.Undelivered) != 0 {
 		t.Errorf("a listed script: %+v, %v", res, err)
+	}
+}
+
+// The real install's stock manifests (build 5932408047, rad15/win10/manifests) are the pins; these are their sha256 values.
+const (
+	pinnedSetA    = "48037dc70b0ecab2"
+	pinnedShaA    = "e2ae781d32a7fdea89b67a638f33dbab997117c157544b76efa20368eb498fd9"
+	pinnedSetB    = "2b47aab238f60515"
+	pinnedShaB    = "8490bb1d6e15178d12c4472b57bc7cd0ad9a60e12f591532897086a116f1356f"
+	syntheticSetA = "aaaaaaaaaaaaaaaa"
+	syntheticSetB = "bbbbbbbbbbbbbbbb"
+)
+
+// stockFolder writes each manifest body as manifests/<id> under a new data folder.
+func stockFolder(t *testing.T, bodies map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "manifests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, body := range bodies {
+		if err := os.WriteFile(filepath.Join(dir, "manifests", id), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// pinsFor replaces StockPins for the test and restores the real pins at its end. Tests that call it are not parallel.
+func pinsFor(t *testing.T, pins map[string]string) {
+	t.Helper()
+	saved := StockPins
+	StockPins = pins
+	t.Cleanup(func() { StockPins = saved })
+}
+
+func shaOfText(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestStockPinsAreTheRealInstallsManifests(t *testing.T) {
+	want := map[string]string{pinnedSetA: pinnedShaA, pinnedSetB: pinnedShaB}
+	if len(StockPins) != len(want) {
+		t.Fatalf("StockPins holds %d sets, want %d", len(StockPins), len(want))
+	}
+	for id, sha := range want {
+		if StockPins[id] != sha {
+			t.Errorf("StockPins[%s] = %s, want %s", id, StockPins[id], sha)
+		}
+	}
+}
+
+func TestVerifyStockRefusesAnotherCopyOfTheManifests(t *testing.T) {
+	// The bug: a copy of EchoCombat's pack manifests under the stock set ids. Both pinned files are present, with other bytes.
+	dir := stockFolder(t, map[string]string{pinnedSetA: "other pack manifest", pinnedSetB: "other pack manifest"})
+	err := VerifyStock(dir, []string{pinnedSetA})
+	if err == nil || !strings.Contains(err.Error(), "pinned") {
+		t.Fatalf("a copy of other manifests: err = %v, want a refusal that names the pin", err)
+	}
+}
+
+func TestVerifyStockRefusesAMissingPinnedManifest(t *testing.T) {
+	dir := stockFolder(t, map[string]string{pinnedSetA: "other pack manifest"})
+	if err := VerifyStock(dir, []string{pinnedSetA}); err == nil {
+		t.Fatal("a stock folder without the second pinned manifest was accepted")
+	}
+}
+
+func TestVerifyStockRefusesAnUnpinnedStockSet(t *testing.T) {
+	pinsFor(t, map[string]string{syntheticSetA: shaOfText("a"), syntheticSetB: shaOfText("b")})
+	dir := stockFolder(t, map[string]string{syntheticSetA: "a", syntheticSetB: "b"})
+	if err := VerifyStock(dir, []string{syntheticSetA, "cccccccccccccccc"}); err == nil {
+		t.Fatal("a -stock-set with no pin was accepted")
+	}
+}
+
+func TestVerifyStockAcceptsTheManifestsItPins(t *testing.T) {
+	pinsFor(t, map[string]string{syntheticSetA: shaOfText("a"), syntheticSetB: shaOfText("b")})
+	dir := stockFolder(t, map[string]string{syntheticSetA: "a", syntheticSetB: "b"})
+	if err := VerifyStock(dir, []string{syntheticSetA}); err != nil {
+		t.Fatalf("the pinned manifests: refused: %v", err)
 	}
 }
