@@ -76,7 +76,7 @@ bool InstallLocked(std::uintptr_t gameBase, const char* module) {
   }
   g_target = target;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] bullet spawn hook applied module=%s va=%p rva=0x%llX (one detour; DroneFix's "
+      "[NEVR.COMBAT] bullet spawn hook applied module=%s va=%p rva=0x%llX (one detour; the drone "
       "tracer rule is the filter on it)",
       module, static_cast<void*>(target), static_cast<unsigned long long>(kRva));
   return true;
