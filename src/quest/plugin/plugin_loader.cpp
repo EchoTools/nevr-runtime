@@ -282,6 +282,7 @@ void Loader::Load(PlanEntry& entry) {
 
     // The plugin's own list of the libr15 builds its addresses hold for (an ELF note), against the build that is running.
     const std::optional<std::string> declared = SupportedBuildIdsOf(bytes.data(), bytes.size());
+    if (declared.has_value()) record.supportedBuildIds = *declared;  // the record of a mismatch names the list (ADR 0019, section 7)
     switch (DecideBuildIdForView(declared.has_value() ? declared->c_str() : nullptr, live, view)) {
       case BuildIdVerdict::kSupported: break;
       case BuildIdVerdict::kUndeclared: return end(Outcome::kRefused, reason::kBuildIdsUndeclared);

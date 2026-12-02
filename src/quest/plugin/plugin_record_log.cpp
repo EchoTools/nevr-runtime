@@ -23,6 +23,8 @@ void LogLoadRecord(const LoadRecord& record) {
       {"overridden", record.overridden ? 1 : 0},
       {"config_rejected", record.configRejected ? 1 : 0},  // config.yaml was rejected whole: this plugin ran on its manifest
       {"kept_mapped", record.keptMapped.c_str()},  // "none", or "slot_hook": not unmapped, its handler is still chained (ADR 0034)
+      // Last: a line over the sentinel log's capacity is cut at its tail (hook_log.cpp, kLineCapacity), so the list is the field that goes first.
+      {"plugin_supported_build_ids", record.supportedBuildIds.c_str()},  // the plugin's own list; "none" when it declares none
   };
   const bool fine = record.outcome == Outcome::kLoaded || record.outcome == Outcome::kDisabled;
   sentinel::LogFieldList(fine ? sentinel::LogLevel::kInfo : sentinel::LogLevel::kWarn, "plugin_load", fields,

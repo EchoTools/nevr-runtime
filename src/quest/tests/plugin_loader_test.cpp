@@ -765,6 +765,12 @@ TEST(LoaderRefusesAPluginThatDoesNotListTheRunningBuild) {
   if (r == nullptr) return;
   CHECK(r->outcome == Outcome::kRefused);
   CHECK_EQ(r->reason, std::string(reason::kBuildIdUnsupported));
+  // ADR 0019, section 7: the mismatch record names the game build ID and the plugin's list.
+  const std::vector<std::uint8_t> otherBytes = Slurp(g_dir + "/libfx_otherids.so");
+  const std::optional<std::string> otherList = SupportedBuildIdsOf(otherBytes.data(), otherBytes.size());
+  CHECK(otherList.has_value());
+  CHECK_EQ(r->supportedBuildIds, otherList.value_or("<no list>"));
+  CHECK(!r->gameBuildId.empty() && r->gameBuildId != "none");
   // Refused from the file's bytes: the object was never mapped, so none of its code (constructors included) ran.
   CHECK(env.platform.opened.empty());
   CHECK(env.platform.Seen("libfx_otherids.so") == nullptr);
@@ -1681,6 +1687,7 @@ TEST(RecordLogCarriesEveryFieldAndNoValue) {
   record.pluginBuildId = "bb";
   record.gameBuildId = "cc";
   record.pluginViewBuildId = "dd";
+  record.supportedBuildIds = "1111 2222";
   record.libr15Patched = true;
   record.phase = PluginPhase::Early;
   record.outcome = Outcome::kRefused;
@@ -1705,6 +1712,7 @@ TEST(RecordLogCarriesEveryFieldAndNoValue) {
   CHECK_EQ(line.value("plugin_build_id", ""), std::string("bb"));
   CHECK_EQ(line.value("game_build_id", ""), std::string("cc"));
   CHECK_EQ(line.value("plugin_view_build_id", ""), std::string("dd"));
+  CHECK_EQ(line.value("plugin_supported_build_ids", ""), std::string("1111 2222"));
   CHECK_EQ(line.value("libr15_patched", -1), 1);
   CHECK_EQ(line.value("phase", ""), std::string("early"));
   CHECK_EQ(line.value("outcome", ""), std::string("refused"));
@@ -1726,6 +1734,7 @@ TEST(RecordLogNamesALoadedPluginOkAtInfo) {
   CHECK_EQ(line.value("reason", ""), std::string("ok"));
   // A record that never saw the game says so in fixed tokens: no view, not patched.
   CHECK_EQ(line.value("plugin_view_build_id", ""), std::string("none"));
+  CHECK_EQ(line.value("plugin_supported_build_ids", ""), std::string("none"));
   CHECK_EQ(line.value("libr15_patched", -1), 0);
 }
 

@@ -36,6 +36,7 @@ struct LoadRecord {
   std::string pluginBuildId = "none";    // the plugin file's GNU build ID
   std::string gameBuildId = "none";      // the running libr15's live note
   std::string pluginViewBuildId = "none";  // the ID the plugin's list was compared with (the plugin identity)
+  std::string supportedBuildIds = "none";  // the plugin's own list of libr15 build IDs (its ELF note), "none" when it declares none or was not read
   bool libr15Patched = false;            // the running libr15 is our verified patched file
   PluginPhase phase = PluginPhase::Normal;
   Outcome outcome = Outcome::kNotStarted;
