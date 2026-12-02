@@ -39,14 +39,14 @@ Status: proposed. Applies to every native binary this repo builds, on PC and Que
 6. **A step CMake cannot express** is allowed only with a PR that names the CMake mechanism it tried (`add_custom_command`, an object library, a toolchain file, `try_compile`) and why it failed. That a script was quicker to write is not a reason.
 
 ## Where the rule is not kept
-No violation row is open; the V1 grep below is the list of record. Invocations the inventory did not list (the MSVC plugin workflow, the installer tests' C compiles, two configures without a preset) are tracked by #2065, which adds their rows or their exemptions.
+Open rows, found by V1 as amended below (its variable form was missing before this change): `justfile:2720` (the `g++` recipe `quest-config-syntax`); `src/quest/combat/check/dronemuzzle.sh:33` and `:37`; `src/quest/combat/check/headset_gates.sh:31` and `:63`; `src/quest/combat/check/powerboost.sh:36`, `:78` and `:89`. Each names its compiler through a variable (`"$cxx"`) or by name, and each is a rule 3 violation until a CMake target or a rule 6 reason replaces it. The V1 grep below is the list of record. Invocations the inventory did not list (the MSVC plugin workflow, the installer tests' C compiles, two configures without a preset) are tracked by #2065, which adds their rows or their exemptions.
 
 ## Finding a violation
 Scope: `justfile`, `tools/` (not `tools/tests/`, which quote compilers as test data), every `*.sh`, `.github/workflows/`, `cmake/`.
 - **V1.** A compiler or linker command in a recipe, a script or a workflow step. The search:
 
   ```
-  git grep -nE '(^|[^[:alnum:]_.+-])(g\+\+|gcc|clang\+\+|clang|ndk-build|windres|x86_64-w64-mingw32-(gcc|g\+\+|ld|ar|windres)|aarch64-linux-android[0-9]*-clang(\+\+)?)($|[^[:alnum:]_+-])' -- justfile tools .github '*.sh' ':!tools/tests'
+  git grep -nE '((^|[^[:alnum:]_.+-])(g\+\+|gcc|clang\+\+|clang|ndk-build|windres|x86_64-w64-mingw32-(gcc|g\+\+|ld|ar|windres)|aarch64-linux-android[0-9]*-clang(\+\+)?)($|[^[:alnum:]_+-]))|("?\$\{?(CXX|CC|cxx|cc)\}?"?[[:space:]]+-[[:alpha:]])' -- justfile tools .github '*.sh' ':!tools/tests' ':!tools/internal/policy'
   ```
 
   A hit that only names the compiler (a `command -v g++` check, a comment, a package pin, a `--version` print) is read and not counted; any other hit is a violation.
