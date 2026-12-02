@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "nevr/printf_format.h"
 #include "nevr/symbol_hash.h"
 
 #ifdef _WIN32

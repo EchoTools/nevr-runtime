@@ -66,6 +66,7 @@ Optional DLLs loaded by the runtime from `<nevr root>\plugins\` (`%LOCALAPPDATA%
 | --- | --- | --- |
 | `nevr/plugin_interface.h` | PC and Quest | the plugin C ABI, `NEVR_PLUGIN_API_VERSION` |
 | `nevr/plugin_logger.h` | PC and Quest | `NEVR_DEFINE_PLUGIN_LOG`, logging through the host (N135) |
+| `nevr/printf_format.h` | PC and Quest | `NEVR_PRINTF_LOG`, `NEVR_PRINTF_FMT`, `NEVR_PRINTF_CHANNEL`: the compiler checks a printf wrapper's conversions against its arguments (logging standard, Rule 18) |
 | `nevr/level_gate.h` | PC and Quest | `LevelGate`, act only on the levels a plugin's config names |
 | `nevr/symbol_hash.h` | PC and Quest | `EchoVR::CSymbol64Hash` |
 | `nevr/resource_set.h` | PC and Quest | the resource-set format and its parser (API v9, `docs/reference/plugin-resources.md`) |

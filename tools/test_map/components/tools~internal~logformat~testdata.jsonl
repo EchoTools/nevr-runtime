@@ -1,0 +1,6 @@
+{"component":"tools/internal/logformat/testdata","dir":"tools/internal/logformat/testdata"}
+{"file":"tools/internal/logformat/testdata/bad_channel.cpp","tests":["go:internal/logformat"]}
+{"file":"tools/internal/logformat/testdata/bad_fmt.cpp","tests":["go:internal/logformat"]}
+{"file":"tools/internal/logformat/testdata/bad_log.cpp","tests":["go:internal/logformat"]}
+{"file":"tools/internal/logformat/testdata/good_log.cpp","tests":["go:internal/logformat"]}
+{"file":"tools/internal/logformat/testdata/good_wrappers.cpp","tests":["go:internal/logformat"]}

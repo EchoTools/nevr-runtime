@@ -789,27 +789,32 @@ argument. The macros are in `sdk/include/nevr/printf_format.h`:
 - `NEVR_PRINTF_CHANNEL` for `(level, channel, format, ...)`, as the game's
   `WriteLog`.
 
-The PC build compiles with `-Werror=format` (CMakeLists.txt, the MINGW
-block), so a conversion that does not match its argument fails the build.
+The PC build compiles with `-Werror=format` (CMakeLists.txt, the
+`MINGW OR NEVR_HOST_UNIT_TESTS` block), so a conversion that does not match its argument fails the build.
 A declaration names its shape and does not repeat the attribute. A
 definition whose declaration carries the attribute does not repeat it; a
 `static` or `inline` definition with no declaration puts the macro first.
 
-**Reason.** On 1 December 2026 a dedicated server crashed in `strlen` at
-`0x18`. `src/runtime/combat/combat.cpp` had seven conversions and six
-arguments: commit 9bf548e52 removed an argument and left `match_control=%s`.
-No compiler saw it, because `Log()` had no format attribute, although
-`docs/adr/0027-structured-logging.md` (line 30) says the printf form gains
+**Reason.** A dedicated server crashed in `strlen` at `0x18`: the combat
+module's started line had seven conversions and six arguments, because a
+change removed an argument and left `match_control=%s`. No compiler saw
+it, because `Log()` had no format attribute, although
+`docs/adr/0027-structured-logging.md` says the printf form gains
 `__attribute__((format(printf, 2, 3)))`. The check is
 `tools/internal/logformat`: a consistent `Log()` call compiles with the
 PC flags, and a mismatched one must fail.
 
 **What the compiler cannot judge.** A format that is not a literal (a
 variable, a string built at run time) is not checked. A call with such a
-format is checked by reading it. The attribute's argument positions are
-C attribute syntax, not values a `constexpr` can carry, so they appear
-only in `sdk/include/nevr/printf_format.h`; the no-magic-numbers rule is
-kept by naming the shape, not the number.
+format is checked by reading it.
+
+**The argument positions are named constants.** The attribute's positions
+are `constexpr int` values in `nevr_printf` (`sdk/include/nevr/printf_format.h`),
+one pair per shape, so the no-magic-numbers rule holds. Measured with the
+MinGW compiler the PC build uses: a consistent call compiles (exit 0) and a
+deliberate mismatch fails with the `-Werror=format` diagnostic (exit 1)
+with the positions written as `constexpr` ints; enum constants and literal
+positions behave the same way.
 
 ### Rule 19: A field that cannot vary is not a field
 
@@ -818,9 +823,9 @@ not a field. It comes out of the line. A value such as `(null)`, or a
 garbage value, in a run's log is a defect: a reader takes each field for
 a measurement of the run, and a field that cannot vary measures nothing.
 
-**Reason.** The combat module's started line prints `medigun=%s` from
-`OnOff(false)` (`combat.cpp`, the started line), a value that is fixed on
-that path. A reader sees a state the run did not have a choice about, and
+**Reason.** The combat module's started line printed `medigun=%s` from
+`OnOff(false)`, a value fixed on that path; `tools/internal/logformat`
+fails if that field comes back. A reader sees a state the run did not have a choice about, and
 a `(null)` read as a finding sends the next reader to investigate a
 non-event. A field that can vary is the one the line is for.
 
@@ -830,7 +835,7 @@ When a feature, a switch, a module or a message is removed, its log
 fields and log lines go in the same commit. A field that names what the
 tree no longer has tells a reader about a feature that is gone, and its
 argument list drifts from its format when the feature's code is cut
-around it: that drift is the 1 December crash of Rule 18.
+around it: that drift is the crash of Rule 18.
 
 **Reason.** The removed MatchControl feature left `match_control=%s` in
 the combat module's started line, and the line's format and arguments

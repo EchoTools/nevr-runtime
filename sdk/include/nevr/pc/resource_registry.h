@@ -17,6 +17,7 @@
 #include <mutex>
 
 #include "nevr/plugin_logger.h"
+#include "nevr/printf_format.h"
 
 namespace nevr {
 namespace detail {

@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -86,7 +87,9 @@ void nevr_boot_log_tee::TeeFprintf(const char* fmt, ...) {
     // Build the JSONL record (boot_lines.h): ts in the main log's format, the run id (N80), the level, src "boot".
     SYSTEMTIME st;
     GetSystemTime(&st);
-    char ts[32];
+    // The longest the compiler can prove: each SYSTEMTIME field is a WORD, so up to 5 digits for each of the seven (-Wformat-truncation).
+    constexpr std::size_t kTimestampBytes = 48;
+    char ts[kTimestampBytes];
     snprintf(ts, sizeof(ts), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", st.wYear, st.wMonth, st.wDay, st.wHour,
              st.wMinute, st.wSecond, st.wMilliseconds);
     char line_buf[4288];  // 4096 escaped + overhead

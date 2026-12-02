@@ -73,3 +73,24 @@ func TestMismatchedLogCallFails(t *testing.T) {
 		t.Fatalf("the mismatched Log() call failed to compile, but not on the format check:\n%s", out)
 	}
 }
+
+// TestConsistentWrapperCallsCompile: consistent calls through NEVR_PRINTF_FMT and NEVR_PRINTF_CHANNEL compile.
+func TestConsistentWrapperCallsCompile(t *testing.T) {
+	if rc, out := compile(t, "good_wrappers.cpp"); rc != 0 {
+		t.Fatalf("consistent wrapper calls did not compile (exit %d):\n%s", rc, out)
+	}
+}
+
+// TestMismatchedWrapperCallsFail: a mismatched call through each of the other two macros fails on the format check, so an
+// emptied NEVR_PRINTF_FMT or NEVR_PRINTF_CHANNEL is caught.
+func TestMismatchedWrapperCallsFail(t *testing.T) {
+	for _, fixture := range []string{"bad_fmt.cpp", "bad_channel.cpp"} {
+		rc, out := compile(t, fixture)
+		if rc == 0 {
+			t.Fatalf("%s compiled with -Werror=format: its printf attribute macro is empty (sdk/include/nevr/printf_format.h)", fixture)
+		}
+		if !strings.Contains(out, "-Werror=format") {
+			t.Fatalf("%s failed to compile, but not on the format check:\n%s", fixture, out)
+		}
+	}
+}
