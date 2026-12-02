@@ -98,11 +98,11 @@ func TestAnUndeliveredScriptWritesNothing(t *testing.T) {
 
 // The stock flags read the scripts of the stock sets, so a label that names one is accepted through run.
 func TestRunReadsTheStockScriptsFromTheStockSets(t *testing.T) {
-	t.Parallel()
 	data := t.TempDir()
 	if err := radpack.WriteStockSet(data, gateStockSet, []map[radpack.Key][]byte{{{Type: asInt64(scriptgate.ScriptType), Name: asInt64(gateStock)}: {1}}}); err != nil {
 		t.Fatal(err)
 	}
+	pinStockForTest(t, data, gateStockSet)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "s.bin"), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -162,4 +162,45 @@ func TestTheLabelsScriptsListDeliversItsScripts(t *testing.T) {
 	if _, err := buildLabeled(recs, entry(scriptgate.Hex(gateScript), gatePlatform), t.TempDir(), testWindow, quiet(), gate); err != nil || len(gate.Listed) != 0 {
 		t.Errorf("err %v, caller's gate now %v", err, gate.Listed)
 	}
+}
+
+// Stock data that is not the real install's manifests is refused before anything is packed (the same gate as cargo-merge).
+// Not parallel: the test reads the real pins.
+func TestAnotherCopyOfTheStockIsRefusedBeforeThePack(t *testing.T) {
+	data := t.TempDir()
+	if err := radpack.WriteStockSet(data, gateStockSet, []map[radpack.Key][]byte{{{Type: asInt64(scriptgate.ScriptType), Name: asInt64(gateStock)}: {1}}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "s.bin"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	spec := filepath.Join(dir, "spec.json")
+	body := `{"entries":[{"label":"` + gateLabel + `","platform":"` + gatePlatform + `","type":"` + scriptgate.Hex(scriptgate.ScriptType) +
+		`","name":"` + scriptgate.Hex(gateStock) + `","file":"s.bin","align":16}]}`
+	if err := os.WriteFile(spec, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "pack")
+	var so, se strings.Builder
+	code := run([]string{"-spec", spec, "-out", out, "-max-window", "4096", "-stock-data", data, "-stock-set", gateStockSet}, &so, &se, quiet())
+	if code == 0 || !strings.Contains(se.String(), "pinned") {
+		t.Errorf("a stock folder that is not the real install's: exit %d, want a refusal that names the pin: %s", code, se.String())
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("a refused pack wrote %s: %v", out, err)
+	}
+}
+
+// pinStockForTest makes the synthetic stock set in data the pinned manifest of the test's run, and restores the real pins at its end.
+// Only a test that is not parallel calls it (scriptgate.StockPins is package state).
+func pinStockForTest(t *testing.T, data, id string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(data, "manifests", id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := scriptgate.StockPins
+	scriptgate.StockPins = map[string]string{id: shaOf(b)}
+	t.Cleanup(func() { scriptgate.StockPins = saved })
 }

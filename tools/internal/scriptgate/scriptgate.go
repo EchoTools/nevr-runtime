@@ -17,10 +17,14 @@
 package scriptgate
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -239,6 +243,7 @@ func Register(fs *flag.FlagSet) *Flags {
 }
 
 // Gate reads the stock scripts the flags name. With no flag there is no stock script, so any script a label names is undelivered.
+// The stock folder must be the real install's (VerifyStock) before a set is read.
 func (f *Flags) Gate() (Gate, error) {
 	if (f.data == "") != (len(f.sets) == 0) {
 		return Gate{}, errors.New("-stock-data and -stock-set go together")
@@ -246,6 +251,45 @@ func (f *Flags) Gate() (Gate, error) {
 	if f.data == "" {
 		return Gate{}, nil
 	}
+	if err := VerifyStock(f.data, f.sets); err != nil {
+		return Gate{}, err
+	}
 	stock, err := LoadStock(f.data, f.sets)
 	return Gate{Stock: stock}, err
+}
+
+// StockPins are the sha256 values of the stock manifests the real install ships, by set id: the game's rad15/win10/manifests of build
+// 5932408047. A -stock-data folder is read only if it holds each of them with these bytes. The check exists because a copy of another
+// pack's manifests passed five of a label's scripts as stock, and the install does not have them (the script was then shipped unlisted).
+// A test that reads a synthetic stock folder replaces this map for its own run (the tests that do are not parallel).
+var StockPins = map[string]string{
+	"48037dc70b0ecab2": "e2ae781d32a7fdea89b67a638f33dbab997117c157544b76efa20368eb498fd9",
+	"2b47aab238f60515": "8490bb1d6e15178d12c4472b57bc7cd0ad9a60e12f591532897086a116f1356f",
+}
+
+// VerifyStock refuses the stock folder data unless every pinned manifest is under data/manifests with its pinned sha256, and every
+// id in sets is pinned (a set the install does not ship cannot be checked, so it is refused too).
+func VerifyStock(data string, sets []string) error {
+	for _, id := range sets {
+		if _, ok := StockPins[id]; !ok {
+			return fmt.Errorf("-stock-set %s is not a pinned stock manifest of the real install: the stock sets are checked by sha256 and this one has no pin", id)
+		}
+	}
+	ids := make([]string, 0, len(StockPins))
+	for id := range StockPins {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		b, err := os.ReadFile(filepath.Join(data, "manifests", id))
+		if err != nil {
+			return fmt.Errorf("-stock-data %s: manifests/%s is missing (%v); the stock folder must be the real install's pinned manifests", data, id, err)
+		}
+		sum := sha256.Sum256(b)
+		if got := hex.EncodeToString(sum[:]); got != StockPins[id] {
+			return fmt.Errorf("-stock-data %s: manifests/%s has sha256 %s, not the real install's pinned %s: a copy of other manifests is refused, the pinned stock is the install's",
+				data, id, got, StockPins[id])
+		}
+	}
+	return nil
 }

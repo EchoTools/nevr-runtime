@@ -172,11 +172,11 @@ func TestLevelTablesWithoutBlobsRefuseUnlessAllowed(t *testing.T) {
 }
 
 func TestARefusedMergeWritesNothingAndRunReadsTheStockFlags(t *testing.T) {
-	t.Parallel()
 	data := t.TempDir()
 	if err := radpack.WriteStockSet(data, gateStockSet, []map[radpack.Key][]byte{{{Type: asInt64(scriptgate.ScriptType), Name: asInt64(gateStock)}: {1}}}); err != nil {
 		t.Fatal(err)
 	}
+	pinStockForTest(t, data, gateStockSet)
 	dir := t.TempDir()
 	bf, bs := frameOf(t, gateBase)
 	write := func(name string, b []byte) string {
@@ -263,4 +263,46 @@ func TestAMalformedScriptsEntryRefusesTheMerge(t *testing.T) {
 			t.Errorf("%s: merged", what)
 		}
 	}
+}
+
+// Stock data that is not the real install's manifests is refused before anything is merged: a copy of other manifests (EchoCombat's
+// pack copy in the bug) would pass a script the install does not have as stock. Not parallel: the test reads the real pins.
+func TestAnotherCopyOfTheStockIsRefusedBeforeTheMerge(t *testing.T) {
+	data := t.TempDir()
+	if err := radpack.WriteStockSet(data, gateStockSet, []map[radpack.Key][]byte{{{Type: asInt64(scriptgate.ScriptType), Name: asInt64(gateStock)}: {1}}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	bf, bs := frameOf(t, gateBase)
+	af, as := frameOf(t, gateAdd(gateEntry(scriptgate.ScriptType, gateStock, strings.Repeat("0", sha256HexLen)), ""))
+	basePath, addPath := filepath.Join(dir, "base"), filepath.Join(dir, "add")
+	if err := os.WriteFile(basePath, bf, filePerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(addPath, af, filePerm); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "merged")
+	var so, se bytes.Buffer
+	code := run([]string{"-base", basePath, "-base-sha256", bs, "-add", addPath, "-add-sha256", as,
+		"-stock-data", data, "-stock-set", gateStockSet, "-out", out}, &so, &se, quiet())
+	if code == 0 || !strings.Contains(se.String(), "pinned") {
+		t.Errorf("a stock folder that is not the real install's: exit %d, want a refusal that names the pin: %s", code, se.String())
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("a refused merge wrote %s: %v", out, err)
+	}
+}
+
+// pinStockForTest makes the synthetic stock set in data the pinned manifest of the test's run, and restores the real pins at its end.
+// Only a test that is not parallel calls it (scriptgate.StockPins is package state).
+func pinStockForTest(t *testing.T, data, id string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(data, "manifests", id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := scriptgate.StockPins
+	scriptgate.StockPins = map[string]string{id: sha256Hex(b)}
+	t.Cleanup(func() { scriptgate.StockPins = saved })
 }
