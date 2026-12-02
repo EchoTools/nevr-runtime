@@ -14,6 +14,12 @@ using nevr_input::OvrInputState;
 constexpr std::uint32_t kFaceBits = 0x0300;
 constexpr std::uint32_t kOtherBit = 0x0001;
 constexpr std::uint32_t kThreePolls = 3;
+constexpr std::uint32_t kParsedPolls = 30;
+constexpr std::uint32_t kFewPolls = 5;
+
+std::string PressJson(const std::string& fields) { return R"({"op":"press_buttons")" + fields + "}"; }
+std::string ButtonsField(std::uint64_t buttons) { return R"(,"buttons":)" + std::to_string(buttons); }
+std::string PollsField(std::uint64_t polls) { return R"(,"polls":)" + std::to_string(polls); }
 }  // namespace
 
 TEST(ButtonPress, HoldsTheBitsForTheArmedPollsThenLetsGo) {
@@ -42,14 +48,15 @@ TEST(ButtonPress, RefusesAnEmptyMaskNoPollsAndTooManyPolls) {
 TEST(ButtonPress, TheOpParsesItsMaskAndPollsAndRefusesBadOnes) {
   nevr_scenario_protocol::Command cmd;
   std::string error;
-  ASSERT_TRUE(nevr_scenario_protocol::ParseCommand(R"({"op":"press_buttons","buttons":768,"polls":30})", &cmd, &error)) << error;
+  ASSERT_TRUE(nevr_scenario_protocol::ParseCommand(PressJson(ButtonsField(kFaceBits) + PollsField(kParsedPolls)), &cmd, &error)) << error;
   EXPECT_EQ(cmd.op, nevr_scenario_protocol::Op::kPressButtons);
   EXPECT_EQ(cmd.number, kFaceBits);
-  EXPECT_EQ(cmd.polls, 30u);
-  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"press_buttons","polls":30})", &cmd, &error));
+  EXPECT_EQ(cmd.polls, kParsedPolls);
+  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(PressJson(PollsField(kParsedPolls)), &cmd, &error));
   EXPECT_NE(error.find("buttons"), std::string::npos) << error;
-  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"press_buttons","buttons":768})", &cmd, &error));
+  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(PressJson(ButtonsField(kFaceBits)), &cmd, &error));
   EXPECT_NE(error.find("polls"), std::string::npos) << error;
-  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"press_buttons","buttons":0,"polls":5})", &cmd, &error));
-  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(R"({"op":"press_buttons","buttons":768,"polls":601})", &cmd, &error));
+  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(PressJson(ButtonsField(0) + PollsField(kFewPolls)), &cmd, &error));
+  EXPECT_FALSE(nevr_scenario_protocol::ParseCommand(
+      PressJson(ButtonsField(kFaceBits) + PollsField(nevr_scenario_button_press::kMaxPressPolls + 1)), &cmd, &error));
 }

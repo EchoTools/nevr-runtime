@@ -3,8 +3,12 @@
 // The one detour on the game's ovr_GetInputState wrapper (S56b, pins in input_filter_targets.h, rules in input_filter_rules.h).
 // The detour calls the wrapper, and on a successful call runs the registered filters, in order, on the state it filled.
 //
-// Not wired into boot: nothing calls Install yet. The filters that change the state are the work of the seam that
-// consumes this (S36); until one of them is registered, the detour changes no byte the game reads.
+// Not wired into boot. The one caller is the scenario op press_buttons (scenario/scenario_control.cpp, mingw-scenario builds only),
+// which installs the detour on its first use and registers its filter; a release build installs nothing, so the detour changes no
+// byte the game reads. The poll that reaches the wrapper (fcn.14072eb50) is skipped when bit 20 or bit 28 of the game's flag word at
+// pGame+0x7ae0 is set (CR15Game::ConfigureClocks 0x140127960, `TEST RAX,0x10100000; JNZ` at 0x140127975, read in ReVault), and a
+// `-windowed` boot sets bit 20, so the detour sees no call through that path. Two data references to the same function
+// (0x141f379d0, 0x14214a9a8) were not followed, so no other caller is ruled out.
 //
 // Frequency (ADR 0038 rule 2): one call per frame is INFERRED, not measured. The wrapper's one caller is the game's input
 // poll (fcn.14072eb50, the call at 0x14072edf4), and a data reference at 0x14219f368 also holds the wrapper's address; a
