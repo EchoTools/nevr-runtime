@@ -205,8 +205,8 @@ the name and has to make sense as one.
 
 ### What checks it
 
-The review checks these (the gate reads no item below except the N-DIRS shape, and reads it in the stricter
-`[a-z0-9_]` form):
+`just naming-audit` reads the N-DIRS shape (in the stricter `[a-z0-9_]` form), N-COLLIDE and the N-ROLES stem rules
+below; the review checks the rest:
 
 - **N-COLLIDE.** No two entries of one directory (files by stem, and directories) are equal after lower-casing and
   removing `_` and `-`.
@@ -289,5 +289,7 @@ in its seven categories (`spellings`, `lifecycle-namespaces`, `pascal-namespaces
 `exports`) with `file:line`; `--summary` gives the counts, and it exits 0 whatever it finds. `tools/tests/test_naming_inventory.py`
 pins the reconstruction rule, and `RuntimeLifecycleInvariantTest.test_dllmain_does_not_run_plugin_shutdown_or_unload`
 in `tools/tests/test_runtime_lifecycle_invariants.py` fails when the deprecated `NvrPluginShutdown` spelling appears in
-`DllMain`'s body. A rule of this standard that neither the gate nor a test above reads (the N-COLLIDE pairing, the N-ROLES stem
-rules) is guidance for review, not a gate; the log tags are read by `tools/tests/test_naming_inventory.py`.
+`DllMain`'s body. `just naming-audit` also reads the N-COLLIDE pairing and the N-ROLES stem rules (`collideFindings` and `roleFindings`
+in `tools/cmd/standards-audit/naming.go`). A rule of this standard that neither the gate nor a test above reads (the
+N-ROLES `_thunk`, `_qemu` and test_<stem> sub-rules, N-COMBAT and N-RULES-HOME) is guidance for review, not a gate; the log tags are read by
+`tools/tests/test_naming_inventory.py`.

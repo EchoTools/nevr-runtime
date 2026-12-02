@@ -357,3 +357,59 @@ func TestNamingCommandOnAFixtureRepo(t *testing.T) {
 		}
 	}
 }
+
+// naming.md "Names in the tree that are not models" keeps the module exports of token_auth and platform_compat
+// without the NEVR_ prefix, and their siblings: a finding for them is the audit disagreeing with the standard.
+func TestKeptModuleExportsAreNotFindings(t *testing.T) {
+	src := "NEVR_MODULE_API int token_auth_Init(const NevrModuleContext* ctx) {\n" +
+		"NEVR_MODULE_API const char* TokenAuth_GetToken(void) {\n" +
+		"NEVR_MODULE_API int platform_compat_Init(const NevrModuleContext* ctx) {\n" +
+		"NEVR_MODULE_API int other_mod_Init(void) {\n"
+	got, exempt := codeNamingFindings("src/modules/token_auth/src/token_auth.cpp", []byte(src))
+	if exempt != 3 {
+		t.Errorf("exempt = %d, want 3 (the kept token_auth and platform_compat exports)", exempt)
+	}
+	if len(got) != 1 || got[0].Subject != "other_mod_Init" {
+		t.Errorf("findings = %+v, want one export finding for other_mod_Init only", got)
+	}
+}
+
+// naming.md "The name" and N-COLLIDE: two entries of one directory equal once case, `_` and `-` are ignored.
+func TestCollideFindings(t *testing.T) {
+	got := collideFindings([]string{
+		"src/x/table_step.cpp", "src/x/tablestep.cpp", // a pair: each reads as a typo of the other
+		"src/x/music.h", "src/x/music.cpp", // one name (same stem, different extension)
+		"src/y/table_step.cpp",                                   // another directory: no pair
+		"tools/package-release/a.go", "tools/package_release.py", // a directory beside a file: a pair (naming.md example)
+	})
+	if len(got) != 2 {
+		t.Fatalf("findings = %+v, want two %s findings (src/x and tools)", got, ruleCollide)
+	}
+	files := map[string]bool{}
+	for _, f := range got {
+		if f.Rule != ruleCollide {
+			t.Fatalf("finding %+v is not %s", f, ruleCollide)
+		}
+		files[f.File] = true
+	}
+	if !files["src/x"] || !files["tools"] {
+		t.Fatalf("findings are at %v, want src/x and tools", files)
+	}
+}
+
+// naming.md "File roles" and N-ROLES: a stem ends in no `_core`, has no quest/win/pc/android word after its first.
+// The test_<stem>.cpp form is not in this check: the audit reads no test path (naming.md "What checks it").
+func TestRoleFindings(t *testing.T) {
+	for _, p := range []string{"src/runtime/patch/ui_texture_mips.cpp", "src/runtime/x/quest_config.cpp", "src/x/a_rules.h"} {
+		if got := roleFindings(p); len(got) != 0 {
+			t.Errorf("%s: unexpected findings %+v", p, got)
+		}
+	}
+	for _, p := range []string{"src/runtime/patch/crash_first_win.cpp", "src/runtime/x/ui_text_quest.cpp",
+		"src/runtime/x/state_core.h"} {
+		got := roleFindings(p)
+		if len(got) != 1 || got[0].Rule != ruleRole || got[0].File != p {
+			t.Errorf("%s: findings = %+v, want one %s finding", p, got, ruleRole)
+		}
+	}
+}

@@ -60,19 +60,19 @@ func isDeprecatedNvrAlias(code string) bool {
 // namingExemptions counts what a naming pass did not report because the standard exempts it. It is reported beside the
 // finding count, never folded into it: a class the standard exempts must not look like a rename that happened.
 type namingExemptions struct {
-	exports       int // ADR 0043 decision 2's deprecated Nvr aliases and the one forwarding function
-	flat          int // naming.md:266, a flat config key without the nevr_ prefix
-	cmakeTargets  int // naming.md:263-265's four targets and :285's test executables
-	testPaths     int // naming.md:285, a source file under a test path
+	exports      int // ADR 0043 decision 2's deprecated Nvr aliases and the one forwarding function
+	flat         int // naming.md:266, a flat config key without the nevr_ prefix
+	cmakeTargets int // naming.md:263-265's four targets and :285's test executables
+	testPaths    int // naming.md:285, a source file under a test path
 }
 
 // exemptTargetNames are the CMake targets naming.md:263-265 keeps, because each is the name of a file users touch or of a
 // third party: the launcher, the OVR stub DLL, the Quest loader library and the crash reporter.
 var exemptTargetNames = map[string]bool{
-	"echovr_server":       true,
-	"LibOVRPlatform64_1":  true,
-	"ovrplatformloader":   true,
-	"breakpad_client":     true,
+	"echovr_server":      true,
+	"LibOVRPlatform64_1": true,
+	"ovrplatformloader":  true,
+	"breakpad_client":    true,
 }
 
 // isTestTarget reports whether a CMake target is a test executable, which naming.md:285 puts out of the count: `test_<name>`
@@ -127,11 +127,114 @@ const (
 	ruleDirectory     = "naming:directory"
 	ruleNamespace     = "naming:namespace"
 	ruleCMakeTarget   = "naming:cmake-target"
+	ruleCollide       = "naming:collide" // N-COLLIDE, naming.md "The name"
+	ruleRole          = "naming:role"    // N-ROLES, naming.md "File roles"
 )
 
 // namingRules is the rule list in the order the summary counts them.
 var namingRules = []string{ruleFlatConfigKey, ruleCombatKey, ruleExport, ruleSpelling, ruleFile, ruleDirectory,
-	ruleNamespace, ruleCMakeTarget}
+	ruleNamespace, ruleCMakeTarget, ruleCollide, ruleRole}
+
+// keptModulePrefixes are the module exports naming.md "Names in the tree that are not models" keeps without the NEVR_
+// prefix: the token_auth and platform_compat modules' entry points and their siblings.
+var keptModulePrefixes = []string{"token_auth_", "TokenAuth_", "platform_compat_"}
+
+// keptModuleExport reports whether a NEVR_MODULE_API export is one the standard keeps by name.
+func keptModuleExport(file, name string) bool {
+	if !strings.HasPrefix(file, "src/modules/") {
+		return false
+	}
+	for _, p := range keptModulePrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizedName is a name with case, `_` and `-` ignored: two names of one directory equal under it read as one another's typo.
+func normalizedName(s string) string {
+	return strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(s))
+}
+
+// collideFindings reports each directory where two different names are equal once normalized (N-COLLIDE, naming.md "The
+// name" and "What checks it"): the children of one directory are its files (by stem) and its subdirectories. Two files
+// that share a stem and differ in extension are one name, so they do not pair. The paths are every non-test file of the
+// checked trees; the directories are derived from them.
+func collideFindings(paths []string) []namingFinding {
+	type child struct{ parent, raw string }
+	seenChild := map[child]bool{}
+	var children []child
+	add := func(c child) {
+		if !seenChild[c] {
+			seenChild[c] = true
+			children = append(children, c)
+		}
+	}
+	for _, p := range paths {
+		ext := path.Ext(p)
+		add(child{path.Dir(p), strings.TrimSuffix(path.Base(p), ext)})
+		for d := path.Dir(p); d != "." && d != "/" && d != ""; d = path.Dir(d) {
+			add(child{path.Dir(d), path.Base(d)})
+		}
+	}
+	type group struct {
+		raws  map[string]bool
+		order []string
+	}
+	groups := map[string]*group{}
+	var keys []string
+	for _, c := range children {
+		key := c.parent + "\x00" + normalizedName(c.raw)
+		g, ok := groups[key]
+		if !ok {
+			g = &group{raws: map[string]bool{}}
+			groups[key] = g
+			keys = append(keys, key)
+		}
+		if !g.raws[c.raw] {
+			g.raws[c.raw] = true
+			g.order = append(g.order, c.raw)
+		}
+	}
+	var out []namingFinding
+	for _, key := range keys {
+		g := groups[key]
+		if len(g.raws) < 2 {
+			continue
+		}
+		dir := strings.SplitN(key, "\x00", 2)[0]
+		out = append(out, namingFinding{Rule: ruleCollide, File: dir, Line: 1, Subject: strings.Join(g.order, " / "),
+			Evidence: dir, Want: "two names in one directory are not equal once case, _ and - are ignored"})
+	}
+	return out
+}
+
+// platformWords are the words a stem may not carry after its first word (naming.md "File roles").
+var platformWords = map[string]bool{"quest": true, "win": true, "pc": true, "android": true}
+
+// roleFindings checks one source file's stem against the role rules (N-ROLES): no `_core` ending, and no platform word
+// after the first word. The test_<stem> form is not here: the audit reads no test path (naming.md "What checks it").
+func roleFindings(p string) []namingFinding {
+	stem := strings.TrimSuffix(path.Base(p), path.Ext(p))
+	var why string
+	words := strings.Split(stem, "_")
+	switch {
+	case strings.HasSuffix(stem, "_core"):
+		why = "a stem does not end in _core (the decisions are _rules.h, the platform half is the bare name)"
+	default:
+		for _, w := range words[min(1, len(words)):] {
+			if platformWords[w] {
+				why = "a stem has no platform word (quest, win, pc, android) after its first word"
+				break
+			}
+		}
+	}
+	if why == "" {
+		return nil
+	}
+	return []namingFinding{{Rule: ruleRole, File: p, Line: 1, Evidence: path.Base(p), Subject: stem, Want: why}}
+}
 
 // namingFinding is one violation: the rule, where it is, the name it is about, and the line as written. Subject is the
 // offending name (a config key, a target, an export), empty for a finding about a whole line or a file's name.
@@ -306,6 +409,19 @@ func namingFindings(r repo, rev string) ([]namingFinding, namingExemptions, erro
 		}
 	}
 	add(directoryFindings(tree.entries)...)
+	var allPaths []string // every non-test file under the checked trees: N-COLLIDE covers directories too
+	for _, e := range tree.entries {
+		if underRoot(e.path) && !isTestPath(e.path) {
+			allPaths = append(allPaths, e.path)
+		}
+	}
+	for _, e := range tree.entries {
+		// naming.md "What checks it": N-ROLES is under src/, for every file there, not only the source kinds.
+		if strings.HasPrefix(e.path, "src/") && !isTestPath(e.path) {
+			add(roleFindings(e.path)...)
+		}
+	}
+	add(collideFindings(allPaths)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].File != out[j].File {
 			return out[i].File < out[j].File
@@ -334,7 +450,7 @@ func flatKeyFindings(file string, text []byte) ([]namingFinding, int) {
 		}
 		key := m[1]
 		if !strings.HasPrefix(key, "nevr_") {
-			exempt++  // naming.md:266, a flat config key without the prefix is a name users write in their config file
+			exempt++ // naming.md:266, a flat config key without the prefix is a name users write in their config file
 			continue
 		}
 		if reFlatKey.MatchString(key) {
@@ -447,7 +563,7 @@ func codeNamingFindings(file string, text []byte) ([]namingFinding, int) {
 	for i, code := range src.code {
 		evidence := strings.TrimSpace(src.raw[i])
 		if isDeprecatedNvrAlias(src.raw[i]) {
-			exempt++  // ADR 0043 decision 2: the deprecated alias of the Nevr name, which both loaders still accept
+			exempt++ // ADR 0043 decision 2: the deprecated alias of the Nevr name, which both loaders still accept
 			continue
 		}
 		for _, m := range reLegacyABI.FindAllString(code, -1) {
@@ -469,6 +585,10 @@ func codeNamingFindings(file string, text []byte) ([]namingFinding, int) {
 		}
 		m := reModuleExport.FindStringSubmatch(code)
 		if m == nil || strings.HasPrefix(m[1], "NEVR_") {
+			continue
+		}
+		if keptModuleExport(file, m[1]) {
+			exempt++ // naming.md "Names in the tree that are not models": the token_auth and platform_compat exports are kept
 			continue
 		}
 		out = append(out, namingFinding{Rule: ruleExport, File: file, Line: i + 1, Subject: m[1],
@@ -510,11 +630,11 @@ func exportDecls(src source) []exportDecl {
 // header gives them (naming.md:51, "Names that belong to the game or to third parties ... keep their own spelling"): the game's,
 // ixwebsocket's, and the BSR protobuf packages'. A root is added here when the tree takes a new dependency or protocol package.
 var thirdPartyNamespaceRoots = map[string]bool{
-	"EchoVR":     true,
-	"NRadEngine": true,
-	"ix":         true,
+	"EchoVR":      true,
+	"NRadEngine":  true,
+	"ix":          true,
 	"gameservice": true,
-	"telemetry":  true,
+	"telemetry":   true,
 }
 
 // allowedNamespaceRoot reports whether a namespace's root component is one the standard allows: nevr, nevr_<area>, or a
@@ -639,7 +759,7 @@ func cmakeTargetFindings(file string, text []byte) ([]namingFinding, int) {
 			continue
 		}
 		if isTestPath(file) || isTestTarget(m[1]) || exemptTargetNames[m[1]] {
-			exempt++  // naming.md:263-265 names the four targets; :285 puts every test path out of the count
+			exempt++ // naming.md:263-265 names the four targets; :285 puts every test path out of the count
 			continue
 		}
 		out = append(out, namingFinding{Rule: ruleCMakeTarget, File: file, Line: i + 1, Subject: m[1],
