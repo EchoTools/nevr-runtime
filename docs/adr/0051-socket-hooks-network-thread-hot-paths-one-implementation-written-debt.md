@@ -55,7 +55,7 @@ Scope: `src/runtime`, `src/quest` (plugins included), `src/combat`, `src/modules
 ## Not claimed
 - That a hook in the tree today runs on a hot path, or any measured cost: no ADR 0038 measurement has been run for this record.
 
-- Not established: which thread runs the game's network I/O on PC (`Hooked_recvfrom` in `src/runtime/combat/veilnet.cpp` calls it the game's thread; not checked against the disassembly; rule 2 binds whichever it is); whether any work run from the receive hooks loads a resource, file or level (callbacks named, not read for loads); which thread runs the broadcaster's listener callbacks on either platform (if the network thread, rule 2 binds those handlers too).
+- Not established: which thread runs the game's network I/O on PC (`Hooked_recvfrom` in `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` calls it the game's thread; not checked against the disassembly; rule 2 binds whichever it is); whether any work run from the receive hooks loads a resource, file or level (callbacks named, not read for loads); which thread runs the broadcaster's listener callbacks on either platform (if the network thread, rule 2 binds those handlers too).
 
 - That a check enforces rules 2 to 5: only S1 has one (`tools/cmd/standards-audit/catalog.go:56`); none exists for S2 to S5.
 

@@ -24,7 +24,7 @@ harness.Expect{Name: "skipped", Capture: "skipped", Query: gamelog.Query{Tag: "N
 
 The `used` line is the relay's `item_use sent` record (one per local use the client's frame sent, at most 10 records written per peer and kind in 10 s; `src/combat/item_use/item_use.h`, `OnFrame`, and `combat/combat_host_windows.cpp`, `LogMessage`). It does not name the item, which is the request's body: the pass rule that compared the used type with the selected tac mod's type has no source in the line any more, and the spec records that criterion change rather than a fallback. The captured value is the peer the request was sent to; the pass does not compare it yet, because no expected text exists for it (item 5). The record is written once for each local use, and `ReadPass` errors when two records match one pass, so a scenario makes exactly one local use between its pass markers; a use is the relay's request for an item whose token the pass's effect line then shows. A use the relay could not send is the `message not sent kind=item_use` Warning, which the `used` query does not match. The scenario's steps make no local use (no step names one), so as the file stands a run of `tools/scenario/scenarios/b1_tac_mod.yaml` writes no `used` record and the harness reads that value absent, which is its ERROR, not a FAIL; the one-record rule is how a pass is judged once a run can make a use.
 
-The effect lines of I08 (`a barrier wall took a token`, `a heal bubble took an overcharge token` and the others) read counters that the relayed uses of other players can also move: the item-use relay adds the tokens (`src/combat/item_use/item_use.h`, `AddToken` on the EC page), and `veilnet.cpp`'s Tick still reads the effect counters. Whether a given effect counter moves for another player's use is not checked. The spec does not read the effect lines for the pass values.
+The effect lines of I08 (`a barrier wall took a token`, `a heal bubble took an overcharge token` and the others) read counters that the relayed uses of other players can also move: the item-use relay adds the tokens (`src/combat/item_use/item_use.h`, `AddToken` on the EC page), and `git show 9bf548e52^:src/runtime/combat/veilnet.cpp`'s Tick still reads the effect counters. Whether a given effect counter moves for another player's use is not checked. The spec does not read the effect lines for the pass values.
 
 ## The pass window
 
@@ -44,7 +44,7 @@ cat := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `hook applied module=veilnet name=
 stock := gamelog.Query{Tag: "NEVR.COMBAT", Msg: `feature off name="UMBRAL VEIL and the combat net" key=combat.veil`} // I10: the ground truth
 ```
 
-This tree's `src/runtime/combat/veilnet.cpp` names no `HookedEquipInit`, so a run of this tree writes no `cat` line. A run that finds `cat` was made from a build that is not this tree, and it is not judged against this spec.
+This tree's `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` names no `HookedEquipInit`, so a run of this tree writes no `cat` line. A run that finds `cat` was made from a build that is not this tree, and it is not judged against this spec.
 
 ## The rules
 
@@ -60,7 +60,7 @@ Each line states its state in the tree now, checked against release/v6.20.0.
 
 1. **Pass boundaries: written.** `pass start n=<k>` and `pass end n=<k>` come from the pass-mark op (src/runtime/scenario/scenario_protocol.h, `PassMarkerText`, for the text; src/runtime/scenario/scenario_control.cpp, `kPassMark`, for the op). Once per pass.
 
-2. **One record per value per pass: written at the pass end.** `PassEdge` writes one `selected: <name>` line and one `pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>` line (src/runtime/combat/veilnet.cpp, `PassEdge`; src/runtime/combat/pass_edge.h). The `used` line is written once for each local use the item-use relay sent, not at the pass end, and the host writes at most 10 `sent` records per peer and kind in 10 s (`combat/combat_host_windows.cpp`, `LogMessage`; `docs/quest/combat/combat_host.md`), so a burst of uses is counted and some of its records are not written.
+2. **One record per value per pass: written at the pass end.** `PassEdge` writes one `selected: <name>` line and one `pass records: uses V=<n> P=<n> T=<n> O=<n> skipped=<n>` line (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, `PassEdge`; src/runtime/combat/pass_edge.h). The `used` line is written once for each local use the item-use relay sent, not at the pass end, and the host writes at most 10 `sent` records per peer and kind in 10 s (`combat/combat_host_windows.cpp`, `LogMessage`; `docs/quest/combat/combat_host.md`), so a burst of uses is counted and some of its records are not written.
 
 3. **The value is text: answered in the harness.** A text capture is compared exactly with `WantText` (tools/internal/harness/harness.go, `Expect.WantText`). The selection is still written as a name, and the local record writes the name or the hex id when the name is unknown (src/runtime/scenario/ability_probe.cpp, `ReadLocalEquipForTest` through `FormatSymbolId`; the line's shape is src/runtime/scenario/local_equip_read.h, `LocalEquipLine`). The counts are decimal.
 
@@ -70,7 +70,7 @@ Each line states its state in the tree now, checked against release/v6.20.0.
 
 6. **The run path needs a whole-log read: waived by the owner, 2026-11-27.** It is a harness item. `port`, `cat` and `stock` are read over the run, not a window. No line is missing here.
 
-7. **Caps: partly.** The counts come from the game's counters, not from log lines (src/runtime/combat/pass_records.h, `Pass`; src/runtime/combat/veilnet.cpp, `PassCounters`), so a dropped line cannot change them. The `selected` and `pass records` lines go through veilnet's `Log`, whose Info lines stop after `kInfoCap` = 20000 (src/runtime/combat/veilnet.cpp, `kInfoCap`), so a very long run can drop them.
+7. **Caps: partly.** The counts come from the game's counters, not from log lines (src/runtime/combat/pass_records.h, `Pass`; `git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, `PassCounters`), so a dropped line cannot change them. The `selected` and `pass records` lines go through veilnet's `Log`, whose Info lines stop after `kInfoCap` = 20000 (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, `kInfoCap`), so a very long run can drop them.
 
 ## Not checked
 

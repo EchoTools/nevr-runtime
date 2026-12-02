@@ -47,11 +47,11 @@ The cells a `rules` message writes are the bytes VeilNet's 'G' branch writes: +0
 Today VeilNet writes each of them; nothing of this component runs, so each still has one writer. B2 makes this binding the writer in the same change that
 removes VeilNet's.
 
-The meaning of +0x2E (0 running, 1 paused, 2 resuming) is Cat's claim in the script hooks that read it (`clock_pause.h`, "Not confirmed here") and is unconfirmed here: the binding writes the byte as VeilNet's 'G' branch does and confirms nothing about its readers. The 'G' branch also redraws the page texts after its writes (`veilnet.cpp` `PageTexts`), which the binding does not, and a server with no `Sources.payload` writes 0 into +0x30..+0x33 over the payload code's values: both are the cutover's to carry.
+The meaning of +0x2E (0 running, 1 paused, 2 resuming) is Cat's claim in the script hooks that read it (`clock_pause.h`, "Not confirmed here") and is unconfirmed here: the binding writes the byte as VeilNet's 'G' branch does and confirms nothing about its readers. The 'G' branch also redraws the page texts after its writes (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, `PageTexts`), which the binding does not, and a server with no `Sources.payload` writes 0 into +0x30..+0x33 over the payload code's values: both are the cutover's to carry.
 
 The cells this component does not write, and who does: +0x2F (match live) is written by the spawn-orb script hook (`orb_pause.cpp`); +0x35 (PAUSE
 allowed) is written by VeilNet's `ApplyPause` one second after +0x2F is set, a game-thread effect of PAUSE and not a field of a rules message (brief 19 A4);
-+0x12 and +0x13 are the podium's (`podium_pages.cpp`) and are only read here.
++0x12 and +0x13 are the podium's (`git show d38725d00^:src/runtime/combat/podium_pages.cpp`) and are only read here.
 
 ## Rates and the host's registration
 

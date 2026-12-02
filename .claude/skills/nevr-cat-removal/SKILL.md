@@ -7,7 +7,7 @@ description: Use when a seam removes ported EchoCombat code from the PC runtime 
 
 The PC runtime carries he_is_the_cat's EchoCombat code, ported whole: three feature files and a compatibility shim
 under `src/runtime/combat/` (`git grep -l -e 'plugin_compat' -- src/runtime/combat` lists the feature files, the shim,
-`combat.cpp` and `shipped_settings.h`; `station_icon_keys.h` is found by step 1's reference sort). This skill names none
+`combat.cpp` and `shipped_settings.h`; a further header is found by step 1's reference sort). This skill names none
 of them by path, so it stays true as they go. Each is replaced by components built beside it, inert until a cutover seam
 switches the install and deletes the file. Removal is the riskiest step of the port: a fix that lives only in the
 deleted file's history is lost silently. This skill is for that step and for removing anything that exists only

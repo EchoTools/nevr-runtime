@@ -14,12 +14,12 @@ No test in the tree fires a weapon, and no runtime line proves a shot. The obser
 
 - A PC client on the release build.
 - A private combat match, map loaded.
-- The loadout rule ALL. The runtime's RULES page 2 LOADOUTS rule limits each gear list: CLASSIC keeps its four stock items and NEW the newer ones; a server without the rule is ALL (`src/runtime/combat/veilnet.cpp`, the RULES mailbox comment). Record the rule the match ran under and the `combat.*` settings.
+- The loadout rule ALL. The runtime's RULES page 2 LOADOUTS rule limits each gear list: CLASSIC keeps its four stock items and NEW the newer ones; a server without the rule is ALL (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, the RULES mailbox comment). Record the rule the match ran under and the `combat.*` settings.
 - Read the equipment station's grids first (smoke row I18). A station that cannot change a slot does not block this check when the weapons can still be cycled, but it is recorded: the dev.156 run passed weapon cycling with the station unable to change a slot.
 
 ## Steps
 
-1. Enter the match and confirm the weapon list holds the eight guns. The runtime writes `weapon list: <n> weapon(s) (MEDIGUN <...>, LOADOUTS <...>)` only when its rule changes the list (`MedigunListFor` in `src/runtime/combat/veilnet.cpp`), so the line corroborates when present and its absence is not a failure.
+1. Enter the match and confirm the weapon list holds the eight guns. The runtime writes `weapon list: <n> weapon(s) (MEDIGUN <...>, LOADOUTS <...>)` only when its rule changes the list (`MedigunListFor` in `git show 9bf548e52^:src/runtime/combat/veilnet.cpp`), so the line corroborates when present and its absence is not a failure.
 2. For each weapon, in the dev.156 order — Pulsar, Nova, Comet, Meteor, Protostar, Quark, Blazar, Starburst — equip it, fire once at a visible surface, and record: fires (projectile or muzzle effect), impact (sound or effect at the hit).
 3. Cycle through all weapons once.
 4. Cycle the tac-mod/ordnance slots once.

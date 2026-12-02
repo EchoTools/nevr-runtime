@@ -26,7 +26,7 @@ session is known, as VeilNet holds it.
 
 ## Claims that are not confirmed
 
-Every one of these is EchoCombat's, taken from `veilnet.cpp` at release/v6.20.0, and is not confirmed here: an event hash is the hash of the name VeilNet gives it
+Every one of these is EchoCombat's, taken from `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` at release/v6.20.0, and is not confirmed here: an event hash is the hash of the name VeilNet gives it
 (the tests tie each hash to its name through `CSymbol64Hash`; what the game does on the event was not read); the meaning of +0x2E (0 running, 1 paused, 2 resuming)
 and of +0x35; the 3 respawn tries and their times ("it missed 1 in 2", VeilNet's own comment); the 1 s delay of +0x35; the 600 ms of the possession announce; the
 5-step countdown and the order of the five countdown events; the capture system's field layout above the first two offsets (`pause_effects_targets.h`, grade CAT).

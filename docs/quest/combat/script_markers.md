@@ -85,7 +85,7 @@ Read-only observations from the combat headset, not reproducible from this tree:
   Its main buffer, where app output lands, holds 23,758 lines, and none of them names `com.readyatdawn` or `echovr`. The dump therefore
   shows no game run in its main buffer. It does not show whether the markers are emitted.
 - `dumpsys package` reports `versionCode=61700999` for `com.readyatdawn.r15` and `versionCode=4987566` for `com.readyatdawn.afk`.
-  `src/runtime/combat/veilnet.cpp:845` calls 61700999 the Quest combat APK players have, and `tools/quest_release_base.py:43` names
+  `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` calls 61700999 the Quest combat APK players have, and `tools/quest_release_base.py:43` names
   4987566 the reference combat build. Neither is shown to be the `nevr-sentinel` build.
 
 What settles it: the combat APK is named, then one Dyson load and one lobby load are logged with start and end marks. The counts size the

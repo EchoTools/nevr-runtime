@@ -14,7 +14,7 @@ cease fire is not delivered to the game, so nothing can end the pause's cease fi
 `evt_toggle_combat_local_cease_fire`. Every other event, and these three while PAUSE is off, reach the game's `DispatchComponentEvent`
 (`echovr.exe` RVA 0x510060) with the arguments they were given.
 
-This is the PAUSE branch of `HookedDCE` in `src/runtime/combat/veilnet.cpp`, re-expressed. `HookedDCE`'s other work (the map-switch
+This is the PAUSE branch of `HookedDCE` in `git show 9bf548e52^:src/runtime/combat/veilnet.cpp`, re-expressed. `HookedDCE`'s other work (the map-switch
 watcher) is not carried: MAP SWITCH is cut in this release.
 
 ## The own-raise contract (for the PAUSE effects piece, #2868)
@@ -29,7 +29,7 @@ The pause lifts the cease fire itself when the resume countdown ends. That raise
 }
 ```
 
-- It is the replacement for `g_own_cease = 1` before and `= 0` after the dispatch in `veilnet.cpp`.
+- It is the replacement for `g_own_cease = 1` before and `= 0` after the dispatch in `git show 9bf548e52^:src/runtime/combat/veilnet.cpp`.
 - It is a depth counter, not a bool: nested scopes end in order. It is process-wide, as `g_own_cease` is.
 - It is not copyable and not movable. It needs no installed hook: with the filter not installed it only changes a counter.
 - Keep the scope to the one call. A scope that outlives the raise also lets a game-raised cease-fire-off through during PAUSE.

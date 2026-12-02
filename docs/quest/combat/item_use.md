@@ -2,7 +2,7 @@
 
 On PC the runtime's `item_use_cutover` (`src/runtime/combat/combat.cpp`, declared in `src/runtime/combat/combat.h`) arms the relay at boot when `combat.veil` is on
 and the cells gate passed, installs it with `nevr_item_use_relay::Install` on the first frame that has the combat edge's host, and calls `nevr_item_use_relay::OnFrame`
-on every frame after it (`src/runtime/frame/tick.cpp`). VeilNet (`src/runtime/combat/veilnet.cpp`) carries none of the four types: its EC state carries no type, so a
+on every frame after it (`src/runtime/frame/tick.cpp`). VeilNet (`git show 9bf548e52^:src/runtime/combat/veilnet.cpp`) carries none of the four types: its EC state carries no type, so a
 carried datagram from an older peer is dropped, and its server relays none. The translocator fix registers where the relay is armed (`if (itemUse)`, `combat.cpp`).
 
 An UMBRAL VEIL, POINT, TRANSLOCATOR or OVERCHARGE use on one machine shows its effect on every other machine of the match. The client whose player used the item

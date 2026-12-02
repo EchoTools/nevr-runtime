@@ -97,7 +97,7 @@ first. The platform library's slot may hold its own WriteLogV or libr15's (which
   datagram or EAGAIN). One call swallows at most 256 in a row. 'K', 'M' and the carried types come from any sender, de-duplicated by id
   (a ring of 32, which an 'M' takes a slot of, as on PC); 'A' (a server of an older build answering the hello) and a first-time 'M' are
   counted and open nothing; C L R G are taken out. These rules are `src/runtime/patch/ec_rules.h`, which PC's
-  `src/runtime/combat/veilnet.cpp` follows too.
+  `git show 9bf548e52^:src/runtime/combat/veilnet.cpp` follows too.
 - **Match control** (#2242): a 'G', 'R' or 'L' from the current server (the picked one, while the game still sends to it, at its address and
   port; from any other sender it does nothing) goes through `src/combat/legacy_wire/rules_word_rules.h`, which PC's client branch calls too.
   'G' writes the RULES mailbox's shown bytes (page +0xec0, the layout `src/runtime/combat/rules_state.h`: LOADOUTS +0x11, SERIES-10 ONLY
