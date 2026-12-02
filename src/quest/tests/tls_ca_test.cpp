@@ -83,10 +83,16 @@ Identity MakeIdentity(const char* cn, const Identity* issuer, const char* san, l
   X509_gmtime_adj(X509_getm_notBefore(x), -3600);
   X509_gmtime_adj(X509_getm_notAfter(x), 3600L * 24 * 30);
   X509_set_pubkey(x, id.key.get());
-  X509_NAME* name = X509_get_subject_name(x);
+  // OpenSSL 4 returns the certificate's own name as const: build the name, then set it on the certificate.
+  X509_NAME* name = X509_NAME_new();
   X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>(cn), -1, -1, 0);
+  X509_set_subject_name(x, name);
+  X509_NAME_free(name);
   X509* issuer_cert = issuer != nullptr ? issuer->cert.get() : x;
-  X509_set_issuer_name(x, X509_get_subject_name(issuer_cert));
+  // X509_get_subject_name is const in OpenSSL 4 and X509_set_issuer_name takes a non-const name: set a copy.
+  X509_NAME* issuer_name = X509_NAME_dup(X509_get_subject_name(issuer_cert));
+  X509_set_issuer_name(x, issuer_name);
+  X509_NAME_free(issuer_name);
   AddExt(x, issuer_cert, NID_basic_constraints, issuer == nullptr ? "critical,CA:TRUE" : "CA:FALSE");
   if (san != nullptr) AddExt(x, issuer_cert, NID_subject_alt_name, san);
   X509_sign(x, issuer != nullptr ? issuer->key.get() : id.key.get(), EVP_sha256());
