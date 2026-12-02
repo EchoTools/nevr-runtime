@@ -352,9 +352,12 @@ std::string SelfSignedPem() {
   X509_gmtime_adj(X509_getm_notBefore(x), -3600);
   X509_gmtime_adj(X509_getm_notAfter(x), 3600L * 24);
   X509_set_pubkey(x, key.get());
-  X509_NAME* name = X509_get_subject_name(x);
+  // OpenSSL 4 returns the certificate's own name as const: build the name, then set it as subject and issuer.
+  X509_NAME* name = X509_NAME_new();
   X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("invite-one-anchor"), -1, -1, 0);
+  X509_set_subject_name(x, name);
   X509_set_issuer_name(x, name);
+  X509_NAME_free(name);
   X509_sign(x, key.get(), EVP_sha256());
   BIO* bio = BIO_new(BIO_s_mem());
   PEM_write_bio_X509(bio, x);
