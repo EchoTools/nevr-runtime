@@ -17,7 +17,7 @@ Not yet observed on a headset: every behaviour below that depends on the Android
 
 The only in-process hook backend on Quest is the GOT import hook (`src/quest/sentinel/got_hook.h:4-13`); it cannot reach a direct, inlined or vtable call. An inline backend is deferred until an ADR proves it (ADR 0003, "Binary and hook discovery gate"). Every Quest behaviour change is compiled into the sentinel with its own pinned addresses (`src/quest/sentinel/pinned_targets.h`); a change that must ship separately, or be built by someone else, has no route.
 
-Question: how a separately built artifact loads into the Quest process and hooks the game under the sentinel's rules (build-ID pins, checked writes, one owner per slot, loud failure) without each plugin carrying its own hook engine. A second hook engine does not share the host's table (`NEVR_PLUGIN_CAP_HOOKS_ENGINE`, `sdk/include/nevr/plugin_interface.h:259-260`).
+Question: how a separately built artifact loads into the Quest process and hooks the game under the sentinel's rules (build-ID pins, checked writes, one owner per slot, loud failure) without each plugin carrying its own hook engine. A second hook engine does not share the host's table (`NEVR_PLUGIN_CAP_HOOKS_ENGINE`, `sdk/include/nevr/plugin_interface.h:505-506`).
 
 ## Decision
 
@@ -25,7 +25,7 @@ Question: how a separately built artifact loads into the Quest process and hooks
 
 2. Manifest: the repack writes `lib/arm64-v8a/libnevr_plugin_manifest.so` (JSON, `schema` 1; its `lib*.so` name makes the installer extract it beside the plugins) listing the plugins it packages; the loader loads each with no config entry. The ordered `plugins:` list in config.yaml overrides a packaged plugin (`enabled`, `required`, `args`, `target`; `early` can be set, not cleared) and names the rest; config changes how a packaged plugin runs, never which bytes run (the manifest sha-256 stays). On Quest `file` is a basename inside the native library directory only. Load order: manifest order, then config-only entries in config order.
 
-3. Install moments, two: (a) in the sentinel constructor after the reporter starts, `early` entries only, and only if the constructor-time `dlopen` prediction (P10) holds; (b) at the first call of the post-load hook (the hook on the game's own `dlopen` slot), every other entry. The plan (config read, file checks, one record per entry) runs earlier, before the counters.
+3. Install moments, two: (a) in the sentinel constructor after the reporter starts, `early` entries only, and only if the constructor-time `dlopen` prediction (P10) holds; (b) at the first call of the post-load hook (the hook on the game's own `dlopen` slot), every other entry. The plan (config read; one record for each entry the list alone settles) runs earlier, before the counters; each other entry's file checks and record come at its moment.
 
 4. ABI: the existing C ABI, unchanged in every signature and struct layout. Quest adds one `flags` bit (`NEVR_HOST_PLATFORM_QUEST = 0x20`) and ctx-tail fields gated by `ctx_size` (`game_build_id`, `data_dir`, `quest`). No version bump in v1.
 
@@ -33,13 +33,13 @@ Question: how a separately built artifact loads into the Quest process and hooks
 
 6. Helpers: the host offers what needs host state: a fault-tolerant read, a game-thread tick (multiplexed over the one `CR15NetGame::Update` hook the sentinel holds) and a module-base resolver. Pure helpers live in the header-only plugin SDK (`sdk/`).
 
-7. Version pinning: a plugin declares the libr15 build IDs it supports as an ELF note in its own file (section 7); the loader refuses every other build with one line, before init. No address is used without a pin: a null build ID is refused for `GotTarget`, `SwapWord` and `CheckedWrite` (ADR 0003 identity gate; ADR 0004 step 0).
+7. Version pinning: a plugin declares the libr15 build IDs it supports as an ELF note in its own file (section 7); the loader refuses every other build with one line, before init. No address is used without a pin: the host API refuses a plugin hook target with a null or empty build ID (`src/quest/plugin/slot_hook.cpp:142`, 8f1382996; ADR 0003 identity gate; ADR 0004 step 0), and will refuse the same for `SwapWord` and `CheckedWrite` when slice 3 builds them (neither exists yet). The sentinel's own `GotTarget` may carry no build ID where the module has none and the slot is pinned by module file name, symbol and link-time address (`pinned_targets.h:41-45`, #1137).
 
 8. Content: plugins carry no game-derived bytes. Game-derived data is generated on the device from the owner's own installed copy; a plugin reaches the owner's data directory and a named generate step through the host and never fetches game data.
 
-9. Registry: one process-wide slot registry (the single copy of the GOT backend), seeded with every slot the sentinel names in `pinned_targets.h`, installed or not. A claim on a registered slot joins that slot's chain and a duplicate of the same handler is refused (ADR 0034; `src/quest/sentinel/got_hook.h:49`, `src/quest/tests/got_hook_test.cpp:652`).
+9. Registry: one process-wide slot registry (the single copy of the GOT backend), holding one entry per handle that has installed, keyed by slot address (`g_links`, `src/quest/sentinel/got_hook.cpp`). It is not seeded from `pinned_targets.h`: a claim on a slot joins that slot's chain whether or not another owner has installed yet (8f1382996, #2001), and a duplicate of the same handler is refused (ADR 0034; `src/quest/sentinel/got_hook.h:49`, `src/quest/tests/got_hook_test.cpp:652`).
 
-10. Logging: plugin lines keep the Rule 15 shape `[NEVR.PLUGIN] plugin=<id> ...` and reach the sentinel logger (logcat and `nevr/logs/nevr-<timestamp>.jsonl`). The loader writes exactly one `plugin_load` record per plan entry, including refusals and disabled entries.
+10. Logging: plugin lines keep the Rule 15 shape `[NEVR.PLUGIN] plugin=<id> ...` and reach the sentinel logger (logcat and `nevr/logs/nevr-<timestamp>.jsonl`). The loader writes one `plugin_load` record per plan entry, including refusals and disabled entries, except for the entries still pending when the process ends during a plugin pass (section 3).
 
 11. Verification: the ADR 0004 regime: pin binaries, host tests with fixture shared objects, an explicit blocker list for every Bionic-only claim; predictions and falsifiers (under "Headset acceptance") are written before any code.
 
@@ -51,7 +51,7 @@ Trust: a shipped plugin is trusted because the APK signature covers every entry 
 Rejected: the trust hash in `config.yaml`. The config is player-writable data, the reason ADR 0010 keeps the signature mode out of config (`docs/adr/0010-signed-plugins-only.md`, section 3, "The mode of a run").
 
 ## 2. Config and login
-A config file that is absent or rejected as a whole leaves every packaged plugin on with its manifest values, and every `plugin_load` record of that launch carries `config_rejected=1`. Load-and-say-so, not hold: holding all packaged plugins would disable all of them for one bad key.
+A config file that is absent or rejected as a whole leaves every packaged plugin on with its manifest values. When the file existed and was rejected as a whole, every `plugin_load` record of that launch carries `config_rejected=1` (`ResolvedConfig::fileRejected`, #1579); an absent file is not a rejection and the records carry `config_rejected=0`. Load-and-say-so, not hold: holding all packaged plugins would disable all of them for one bad key.
 
 On Quest `file` defaults to `lib<name>.so` and is a basename (else `file_outside_directory`); `required` logs and continues, so a failed required plugin never stops the game.
 
@@ -63,7 +63,7 @@ Adopted: the Quest login carries the plugin list as `nevr_plugins`, from the sam
 
 ## 3. Install moments
 
-Plan runs after the configuration step: read `plugins:`, check each file (SHA-256, GNU build ID, machine type, build-ID list), write one `plugin_load` record per entry (`planned`, `refused` or `disabled`); no plugin code runs. Early init runs after the reporter starts and before the clock hook, for `early` entries only (gated by P10). Normal init runs from the post-load hook's `AfterDlopen` (`src/quest/integration/post_load.cpp:97`) on the same thread after its own work, so no sentinel frame is live while a plugin runs. A normal plugin that never gets init is reported `not_started` with the reason, never dropped.
+Plan runs after the configuration step: read `plugins:` and settle every entry the list alone decides (`disabled`, or `refused` as `file_outside_directory`, `duplicate_file` or `early_unsupported`), writing its `plugin_load` record; every other entry stays pending and no file is read (`src/quest/plugin/plugin_plan.cpp`, `Loader::Plan`; 9e5d097d5). The file checks (SHA-256 against the manifest hash, GNU build ID, machine type, build-ID list) run in `Loader::Load` at the entry's own moment, before `dlopen`, and write its one record (c2eabdc2f, #1117); no plugin code runs before them. Early init runs after the reporter starts and before the clock hook, for `early` entries only (gated by P10). Normal init runs from the post-load hook's `AfterDlopen` (`src/quest/integration/post_load.cpp:151`) on the same thread after its own work, so no sentinel frame is live while a plugin runs. A normal plugin that never gets init is reported `not_started` with the reason (`Loader::Finish`). The one exception is a process that ends while a plugin pass holds the loader mutex: `FinishPlugins` takes it with `try_to_lock`, does not wait for a plugin and logs `plugin_runtime step=finish status=busy`, so the entries still pending then have no `plugin_load` record (`src/quest/plugin/plugin_runtime.cpp`, `TheFinishNeverWaitsForARunningPass`; 9e5d097d5).
 
 Moment (a), constructor time, runs before the game's own code; whether the game library is relocated and `dlopen` is safe there is UNVERIFIED (P10). Init at (a) may use only host services that touch no game slot, and a GOT install at (a) is refused until the slot's expected original is the relocated value. Moment (b) allows GOT installs and checked writes; its init runs on the thread that called the game's `dlopen`, inside its load path, and P8 measures the added time.
 
@@ -91,7 +91,7 @@ Moved: `docs/reference/quest-plugin-host-api.md`.
 
 `SafeRead(addr, len, buf)` returns a status and never faults on an unmapped address. The address is validated against the loaded image's mapped segments before the read; no signal handler is installed, and a plugin may not install one, because the crash reporter owns the fault path. P11 tests it.
 
-`TickRegister(callback)` is multiplexed over the `CR15NetGame::Update` hook the login prompt installs (`src/quest/sentinel/login_prompt_hook.cpp:726-731`), with no second hook on that slot. The login prompt hook moves behind this tick, so the host owns the Update slot and dispatches.
+`TickRegister(callback)` is multiplexed over the `CR15NetGame::Update` hook the login prompt installs (`src/quest/sentinel/login_prompt_hook.cpp:937`), with no second hook on that slot. The login prompt hook moves behind this tick, so the host owns the Update slot and dispatches.
 
 Plugin-side library, header-only in `sdk/include/nevr/`: bounded byte comparison, fixed-width pointer read on a checked copy, string and key builders. No byte-signature scanner in v1: it would be a second way to find an address, which the build-ID pin exists to prevent.
 
@@ -110,7 +110,7 @@ Rejected: the build list in `config.yaml`: the operator's config would decide wh
 A shipped plugin carries no game-derived bytes (assets, manifests, packages, textures, extracted OBB content, copies of game files). The loader cannot enforce it: review and the APK signature are the controls. Game-derived data is made on the device from the owner's own installed copy at first run, as the data step does (ADR 0013: a release build never writes, replaces or deletes the player's data and never fetches it). A plugin reaches it through two host calls: `data_dir` and `RequestGenerate(name)`; the host runs a named generator that writes only into the owner's data directory and logs (generators are not designed here). A plugin never fetches game data from any host. The loader provides no network API but cannot stop a native plugin opening its own socket: a stated limit, not a control.
 
 ## Slot registry
-One process-wide registry, owned by the single GOT backend, which the build links once because a second copy would carry its own lock and registry (`src/quest/CMakeLists.txt:206-208`). Plugins reach it only through `NevrQuestHostApi`. Key: the module's build ID plus the link-time slot address. It is seeded with every slot the sentinel names in `pinned_targets.h`, installed or declared, so the registry knows a slot before the sentinel installs it. How a claim on a registered slot is handled: ADR 0034.
+One process-wide registry, owned by the single GOT backend, which the build links once because a second copy would carry its own lock and registry (`src/quest/CMakeLists.txt:285-286`). Plugins reach it only through `NevrQuestHostApi`. Key: the resolved slot address; the module's build ID is checked when the slot is resolved (`Resolve`, `got_hook.cpp:970-977`). An entry exists for each installed handle only; the registry is not seeded from `pinned_targets.h`. How a claim on a registered slot is handled: ADR 0034.
 
 `args` values are interpolated config values and may hold secrets: the loader logs the argument keys only, never the values.
 
