@@ -777,8 +777,9 @@ arena:
 # ---------------------------------------------------------------------------
 # assets.cdn_url, assets.manifest, assets.required_only, assets.labels — the CDN's settings (both)
 #
-# Read by the PC client and the Quest through one reader (src/cdn/cdn_config.h; ADR 0045 decision 9). A PC dedicated server
-# does not read them: its CDN start keeps the code's defaults (its own label defaults, kServerLabelDefaults).
+# Read by the PC client, a PC dedicated server and the Quest through one reader (src/cdn/cdn_config.h; ADR 0045 decision 9). A server
+# reads them at its start and for each session's demand, so one config.yaml points a server and a client at the same manifest; its label
+# defaults are its own (kServerLabelDefaults), and `labels` changes them as it does a client's.
 #   cdn_url        The base URL: https, a host, no query, fragment or credentials; a '/' is added at the end.
 #                  Absent: https://cargo.echo.taxi/ . Blobs are fetched from <cdn_url>blobs/sha256/<hex>.
 #   manifest       The manifest's path below cdn_url (relative, plain characters, no ".."); the client reads a zstd frame or plain JSON

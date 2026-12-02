@@ -126,6 +126,31 @@ bool LastUpdateTrialThisStart(const std::string& root) {
   return decision.trial;
 }
 
+// The CDN's settings for this process, whatever its role: config.yaml's `assets.*` keys, read by the one reader the Quest uses
+// (cdn/cdn_config.h). With none of them in the file the settings are the code's defaults. A wrong key is a Warning that names the key, and
+// its default stays. Start and StartServer are noexcept and ResolveDemandForSession (which also reads these settings) is not, but a
+// config problem must end none of them: the reader's exception is caught by type here and the run goes on on the defaults.
+nevr_cdn::Settings ReadProcessSettings() {
+  nevr_cdn::Settings settings;
+  try {
+    nevr_cdn::ConfigRead read = nevr_cdn::ReadSettings(NevrCfgLoadedConfig());
+    for (const std::string& warning : read.warnings) Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] cdn %s", warning.c_str());
+    settings = std::move(read.settings);
+  } catch (const std::exception&) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.CONFIG] cdn config read failed reason=exception consequence=\"the CDN uses its default settings this run\"");
+  }
+  return settings;
+}
+
+// The file is read once per process, by the first caller: the client's Start, the server's StartServer, and each session's demand resolve on
+// a server all take the same settings, and a rejected key is one Warning per run, not one per session. Only the label defaults differ by
+// role (the server's own, kServerLabelDefaults), which `assets.labels` changes for either.
+const nevr_cdn::Settings& ProcessSettings() {
+  static const nevr_cdn::Settings settings = ReadProcessSettings();
+  return settings;
+}
+
 }  // namespace
 
 bool Start() noexcept {
@@ -136,17 +161,7 @@ bool Start() noexcept {
     return false;
   }
   const std::string dir = nevr_root::Join(nevr_root::CacheDir(root), kCdnCacheName);
-  // The settings are config.yaml's `assets.*` keys, read by the one reader the Quest uses (cdn/cdn_config.h); with none of them in the
-  // file the settings are the code's defaults. A wrong key is a Warning that names the key, and its default stays.
-  nevr_cdn::Settings settings;
-  try {
-    nevr_cdn::ConfigRead read = nevr_cdn::ReadSettings(NevrCfgLoadedConfig());
-    for (const std::string& warning : read.warnings) Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] cdn %s", warning.c_str());
-    settings = std::move(read.settings);
-  } catch (const std::exception&) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.CONFIG] cdn config read failed reason=exception consequence=\"the CDN uses its default settings this run\"");
-  }
+  const nevr_cdn::Settings& settings = ProcessSettings();
   nevr_cdn::RunConfig config = nevr_cdn::MakeRunConfig(settings, dir, nevr_cdn::kWindowsX64);
   // The script gate (cdn_script_gate.h) reads the game's script folder, and the registrar claims each label's `scripts` copies before it
   // (cdn_scripts_install.h, PLAN-v5 R10b). Both are set here: the boot mount and the fetch both run the gate.
@@ -178,7 +193,7 @@ bool StartServer() noexcept {
     return false;
   }
   const std::string dir = nevr_root::Join(nevr_root::CacheDir(root), kCdnCacheName);
-  const nevr_cdn::Settings settings{};
+  const nevr_cdn::Settings& settings = ProcessSettings();
   nevr_cdn::RunConfig config = nevr_cdn::MakeRunConfig(settings, dir, nevr_cdn::kWindowsX64);
   // The boot half mounts the pin label, whose script records the gate checks (cdn_script_gate.h), so the server sets the script folder and the
   // registrar as the client does (PLAN-v5 R10b); the boot-state files and the self-update trial are the client's, and the core leaves them off.
@@ -199,7 +214,7 @@ SessionDemandOutcome ResolveDemandForSession(std::uint64_t level, std::string_vi
     return out;
   }
   const std::string dir = nevr_root::Join(nevr_root::CacheDir(root), kCdnCacheName);
-  const nevr_cdn::Settings settings{};
+  const nevr_cdn::Settings& settings = ProcessSettings();
   nevr_cdn::RunConfig config = nevr_cdn::MakeRunConfig(settings, dir, nevr_cdn::kWindowsX64);
   config.policy.role = nevr_cdn::Role::kServer;
   config.script_dir = GameScriptDir();
