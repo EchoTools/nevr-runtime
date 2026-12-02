@@ -280,10 +280,10 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     int enabled = guard ? 1 : 0;
     enabled += (guard && drone) + veil + overcharge;
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s medigun=%s veil=%s "
+        "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s veil=%s "
         "(balance is reported when mp_weapon_settings loads)",
         isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
-        OnOff(false), OnOff(veil));
+        OnOff(veil));
 
     // #2333: the features a server states to its clients, from what actually started (server_features.h). PLAN-v7 5.5 F7: a server
     // states EchoCombat only with a whole set of its own; its boot set was published in StartServer, before this Install (boot.cpp).
