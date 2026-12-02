@@ -13,6 +13,7 @@
 
 #include "runtime/compat/social_party.h"
 #include "runtime/scenario/button_press_rules.h"
+#include "runtime/scenario/mc_device_rules.h"
 #include "runtime/compat/social_roster.h"
 
 namespace nevr_scenario_protocol {
@@ -24,7 +25,7 @@ inline constexpr int kHexBase = 16;
 
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip, kPressButtons };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip, kPressButtons, kMcValues };
 // pass_mark (#2875, brief 20, B1 harness): a pass boundary, written as one line the harness reads. The index is bounded so a
 // bad request cannot write an absurd pass number.
 inline constexpr std::uint64_t kMaxPassIndex = 100000;
@@ -72,6 +73,9 @@ struct Command {
   std::string passEdge;            // pass_mark: "start" or "end"
   std::uint32_t passIndex = 0;     // pass_mark: the pass's index, at most kMaxPassIndex
   std::uint32_t polls = 0;         // press_buttons: how many input polls the bits are held (the mask is `number`)
+  bool mcEnable = false;           // mc_values: true = the scripted motion controller, false = the game's own
+  bool mcHasValue[nevr_scenario_mc::kInputCount] = {false, false};  // mc_values: which of left_trigger, right_trigger were given
+  float mcValue[nevr_scenario_mc::kInputCount] = {0.0f, 0.0f};      // mc_values: the given values, 0 to 1
   std::string localPhase;          // read_local_equip: the read's label (IsPhaseLabel), e.g. before or after
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
@@ -334,6 +338,34 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
     }
     cmd.number = j["buttons"].get<std::uint64_t>();
     cmd.polls = static_cast<std::uint32_t>(j["polls"].get<std::uint64_t>());
+  } else if (op == "mc_values") {
+    // The scripted motion controller 'mc' (scenario/mc_device_rules.h): "enable" is required; "values" is optional, with any of
+    // "left_trigger" and "right_trigger" as numbers from 0 to 1 (the analog trigger the tac mod's script compares).
+    cmd.op = Op::kMcValues;
+    if (!j.contains("enable") || !j["enable"].is_boolean()) {
+      *error = "mc_values needs \"enable\": true or false";
+      return false;
+    }
+    cmd.mcEnable = j["enable"].get<bool>();
+    if (j.contains("values")) {
+      const auto& v = j["values"];
+      if (!v.is_object()) {
+        *error = "mc_values \"values\" must be an object";
+        return false;
+      }
+      constexpr const char* kValueNames[nevr_scenario_mc::kInputCount] = {"left_trigger", "right_trigger"};
+      for (std::size_t i = 0; i < nevr_scenario_mc::kInputCount; ++i) {
+        if (!v.contains(kValueNames[i])) continue;
+        const bool numeric = v[kValueNames[i]].is_number();
+        const double value = numeric ? v[kValueNames[i]].get<double>() : 0.0;
+        if (!numeric || !(value >= 0.0 && value <= 1.0)) {
+          *error = std::string("mc_values \"") + kValueNames[i] + "\" must be a number from 0 to 1";
+          return false;
+        }
+        cmd.mcHasValue[i] = true;
+        cmd.mcValue[i] = static_cast<float>(value);
+      }
+    }
   } else if (op == "inject") {
     const std::string msg = j.contains("msg") && j["msg"].is_string() ? j["msg"].get<std::string>() : "";
     if (msg == "PartyInviteNotify") {

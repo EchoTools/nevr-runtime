@@ -2,10 +2,18 @@
 - `hand_pose` pins or logs the hand input of the game's single mouse-driven hand and masks the mouse while it pins
   (hand_pose.cpp); its `track` fields write the pose the two VR pose readers (`0x14072C6D0`
   orientation, `0x14072C780` position) return, and its `bind` field binds the motion-controller input device at index 0;
-- `mc_values` sets the values the motion-controller device's `InputState` answers for its six input names
-  (mc_device.cpp). The hand's own grip and trigger reads do not go through that array: they look up
-  `FUN_14049D990`'s container (echovr.exe, read in ReVault), and with bit 20 set the grip getter `FUN_14073FB30` returns 1.0
-  when `[rec+0x6A4]` is nonzero, which is the word `hand_pose`'s `grip` field writes;
+- `mc_values` (`enable`: required boolean; `values`: optional `left_trigger` and `right_trigger`, numbers from 0 to 1) scripts the
+  motion-controller device 'mc' (`scenario/mc_device.cpp`, rules in `scenario/mc_device_rules.h`). The op installs three handlers on
+  its first use, in the class's own vtable `0x141DC0D90` through `PatchSlot` (ADR 0034): Valid (slot 1, `0x14154E190`), InputID (slot 4,
+  `0x140F9B0B0`) and InputState (slot 7, `0x140F9B390`, which returns its float in XMM0). A slot that does not hold the game's function is
+  refused. Enabled, Valid is true, InputID answers test ids `0x7000` and `0x7001` for `LeftIndexTriggerAnalog` (`0x7e9eef8335491dbf`) and
+  `RightIndexTriggerAnalog` (`0xb69dace29a5a846d`), the two names the tac mod's script `mp_combat_ability_core`
+  (`4b65d1b009973281`) reads from 'mc', and InputState returns the op's values for them. Disabled, every call passes to the game's own
+  function. It logs `[NEVR.SCENARIO] mc device slots hooked=3 of 3`, one line per enable change and per value change, and once the
+  first Valid, InputID and InputState answer for each name, so a run shows whether the script reached the device. The hand's own
+  grip and trigger reads of the mouse-driven hand do not go through the device: they look up `FUN_14049D990`'s container (echovr.exe, read
+  in ReVault), and with bit 20 set the grip getter `FUN_14073FB30` returns 1.0 when `[rec+0x6A4]` is nonzero, which is the word
+  `hand_pose`'s `grip` field writes;
 - `team_ready` sends the team's ready event on the game's broadcaster, which a combat round needs to go live.
 - `vr_hands: true` with `vr_hands_stage: 1 | 2 | 3` (cumulative) patches the hand path's tests of bit 20 so that those functions
   read the game as in VR while the renderer, the init and every other reader see bit 20 set (vr_hands.cpp,
@@ -16,5 +24,4 @@
   `ovr_GetInputState`, for that many successful polls (about one per frame), then lets go (`scenario/button_press_rules.h`). It
   installs the one input filter hook (`patch/input_filter_hook.h`) on its first use and logs
   `[NEVR.SCENARIO] press_buttons armed buttons=0x<mask> polls=<n>`. It is the path a real press takes, so it can move the game's use
-  counters that `ability_activate` (which sends the use message and skips the input) cannot. Which bit is the tac-mod ability is not
-  recorded here: a run decides it, and the scenario that uses the op names it.
+  counters that `ability_activate` (which sends the use message and skips the input) cannot. It reaches no script in a `-windowed` boot, where the poll never runs (ADR 0052 "The input path"); use `mc_values` there.

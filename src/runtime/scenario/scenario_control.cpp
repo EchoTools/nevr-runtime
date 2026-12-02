@@ -32,6 +32,7 @@
 #include "runtime/patch/input_filter_hook.h"
 #include "runtime/scenario/ability_probe.h"
 #include "runtime/scenario/button_press_rules.h"
+#include "runtime/scenario/mc_device.h"
 #include "runtime/scenario/tac_mod_select.h"
 #include "runtime/patch/invite_answer_apply.h"
 #include "runtime/patch/invite_service.h"
@@ -880,6 +881,19 @@ nlohmann::json Handle(const std::string& line) {
           "[NEVR.SCENARIO] press_buttons armed buttons=0x%08x polls=%u (the bits are set in the game's input state for that many polls)",
           static_cast<unsigned>(cmd.number), static_cast<unsigned>(cmd.polls));
       return {{"ok", true}, {"armed", true}};
+    }
+    case nevr_scenario_protocol::Op::kMcValues: {
+      // The scripted motion controller: the handlers go into the mc class's vtable on the first op; the device's answers are read by the
+      // game on its own threads, so a change is applied at once (atomic stores), without a frame hop.
+      if (const std::string why = nevr_mc_device::Install(); !why.empty()) return Fail(why);
+      nevr_mc_device::ControlArgs args;
+      args.enable = cmd.mcEnable;
+      for (std::size_t i = 0; i < nevr_scenario_mc::kInputCount; ++i) {
+        args.hasValue[i] = cmd.mcHasValue[i];
+        args.value[i] = cmd.mcValue[i];
+      }
+      if (const std::string why = nevr_mc_device::Control(args); !why.empty()) return Fail(why);
+      return {{"ok", true}, {"enable", args.enable}};
     }
     case nevr_scenario_protocol::Op::kInjectFriendStatus: {
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] inject FriendStatusNotify id=%llu status=%u",
