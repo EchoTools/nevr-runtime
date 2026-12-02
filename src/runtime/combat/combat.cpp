@@ -90,12 +90,18 @@ constexpr std::size_t kCellsLength = 0x2105000 - kCellsRva;
 
 const char* OnOff(bool on) { return on ? "on" : "off"; }
 
-void LogGroup(const GroupSpec& spec, const Setting& wanted, bool started, const char* reason) {
+// `stateLevel` is the level of the on and off lines: Debug for a group the install's completion line carries (Rule 13), Info for a
+// group it does not (the balance group, read when mp_weapon_settings loads: Rule 11, its config decision is logged at Info).
+// A value that is not a boolean keeps the default and says so in `source=unrecognised` (combat_settings.h): that line is a Warning
+// whatever `stateLevel` is, so an operator's wrong value reaches the Info log (Rule 6; docs/reference/example-config.yaml).
+void LogGroup(const GroupSpec& spec, const Setting& wanted, bool started, const char* reason,
+              EchoVR::LogLevel stateLevel = EchoVR::LogLevel::Debug) {
+  if (wanted.source == Source::kUnrecognised && stateLevel < EchoVR::LogLevel::Warning) stateLevel = EchoVR::LogLevel::Warning;
   if (!wanted.on) {
-    Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] feature off name=\"%s\" key=combat.%s source=%s", spec.name, spec.key,
+    Log(stateLevel, "[NEVR.COMBAT] feature off name=\"%s\" key=combat.%s source=%s", spec.name, spec.key,
         SourceName(wanted.source));
   } else if (started) {
-    Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] feature enabled name=\"%s\" key=combat.%s source=%s", spec.name, spec.key,
+    Log(stateLevel, "[NEVR.COMBAT] feature enabled name=\"%s\" key=combat.%s source=%s", spec.name, spec.key,
         SourceName(wanted.source));
   } else {
     Log(EchoVR::LogLevel::Warning,
@@ -119,7 +125,7 @@ bool BalanceTransform(const void* original, uint64_t originalSize, const void** 
     const Settings s = ReadSettings([](const char* key) { return NevrCfgCombatValue(key); });
     const Setting& b = s.groups[static_cast<std::size_t>(Group::kBalance)];
     g_balanceOn = b.on ? 1 : 0;
-    LogGroup(kGroups[static_cast<std::size_t>(Group::kBalance)], b, b.on, "");
+    LogGroup(kGroups[static_cast<std::size_t>(Group::kBalance)], b, b.on, "", EchoVR::LogLevel::Info);
   }
   if (g_balanceOn == 0) return false;
   std::string merged;
@@ -163,7 +169,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     const auto spec = [](Group g) -> const GroupSpec& { return kGroups[static_cast<std::size_t>(g)]; };
 
     for (const Disabled& d : kNeverOn) {
-      Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] feature disabled name=\"%s\" reason=\"%s\" (never on, whatever the config says)",
+      Log(EchoVR::LogLevel::Debug, "[NEVR.COMBAT] feature disabled name=\"%s\" reason=\"%s\" (never on, whatever the config says)",
           d.name, d.reason);
     }
 
@@ -202,7 +208,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     const bool drone = at(Group::kDrone).on && cells;
     const nevr_combat::binding_follow_player_update::FrameWork work = drone ? drone::Start(gameBase, isServer) : nevr_combat::binding_follow_player_update::FrameWork{};
     const bool guard = nevr_combat::binding_follow_player_update::Install(gameBase, isServer, work);
-    Log(guard ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
+    Log(guard ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] feature %s name=\"drone follow crash guard\" group=stock-fixes va=0x%llx%s", guard ? "enabled" : "refused",
         static_cast<unsigned long long>(gameBase + nevr_combat_drone::kFollowUpdateRva),
         guard ? " (Follow skips while its target is null)" : " reason=hook_not_installed (see the lines above)");
@@ -220,7 +226,7 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // filter in place, so the binding stays, as it did before the move.
     const bool pickWanted = TacPickWanted(s, cells);
     const bool equipReady = !pickWanted || equip_init_bind::Install(gameBase);
-    // The EC page's cells are the only net the kept bindings need; VeilNet's transport is gone (RULES, LOADOUTS, SERIES-10 and
+    // The EC page's cells are the only net the kept bindings need; the datagram transport is gone (RULES, LOADOUTS, SERIES-10 and
     // PAUSE are cut to v6.21.0, POR).
     const bool veil = veilWanted;
     // The pick's EC page (and the flag that publishes it to the observer's thread) is set after the binding, once the combat
@@ -232,35 +238,34 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     const bool slotsReady = !at(Group::kEquipInit).on || equipReady;
     if (slotsWanted && slotsReady) tac_pick::InstallSlots();
     if (pick && !tac_pick::SlotFilterInstalled() && equip_init_bind::Bound()) equip_init_bind::Remove();
-    // The script guards read the tac mod VeilNet records from the player's profile update (equip_cell.h): with VeilNet off
+    // The script guards read the tac mod records from the player's profile update (equip_cell.h): with combat.veil off
     // nothing records it, so no guard would ever act.
     if (veil) script_guard::Register(reinterpret_cast<volatile std::uint64_t*>(gameBase + kEquipCellRva), isServer);
-    // The equipment station's grids follow the cell counts VeilNet publishes for the tac mod list (station_cells_rules.h GameCellCounts);
-    // with VeilNet off none is published and the station keeps its stock layout.
+    // The equipment station's grids follow the cell counts the EC page publishes for the tac mod list (station_cells_rules.h GameCellCounts);
+    // with combat.veil off none is published and the station keeps its stock layout.
     if (veil) nevr_combat::binding_station_cells::Register();
     // The item-use relay (runtime/combat/item_use_relay.h, ADR 0050 rows 1 to 5): the UMBRAL VEIL, POINT, TRANSLOCATOR and OVERCHARGE
     // tokens travel as typed messages on the game's broadcaster (ADR 0051 rule 1). It rides combat.veil (D16) and the cells gate, since its
-    // use counters and token blocks are in the cells region; it does not need VeilNet, which carries none of the four types.
+    // use counters and token blocks are in the cells region; it does not need the datagram transport, which carries none of the four types.
     const bool itemUse = item_use_cutover::Start(veilWanted, isServer);
     // The translocator fix (bindings/loc_script.cpp, its rules src/combat/loc/loc_script_rules.h) takes the LOC token the item-use relay
     // adds and bumps the counter the relay reads. Both sit in the cells region GateWrite checked above, and the relay is armed only with
     // cells (veilWanted), so the fix is installed only where that check passed (#2805) and where its network half runs.
     if (itemUse) loc_script_binding::Register();
     // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
-    // are the barrier VeilNet's tac mod uses, so they are registered where VeilNet runs, as the translocator fix is.
+    // are the barrier copies the tac mod uses, so they are registered where the veil group runs, as the translocator fix is.
     if (veil) barrier_copies::Register();
     // #2242 (H-WALL-a): the barrier wall script's two node entries (0x6D30, 0x7190) run our reconstructed bodies, and its
-    // global data length is patched for the decision cell. Registered where VeilNet runs, as the copies are; a wall is
+    // global data length is patched for the decision cell. Registered where the veil group runs, as the copies are; a wall is
     // created when the script loads.
     if (veil) nevr_combat::binding_wall_script::Register();
-    LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, !cells ? cellsRefused : "sendto_recvfrom_hooks_not_installed");
+    LogGroup(spec(Group::kVeil), at(Group::kVeil), veil, cellsRefused);
     LogGroup(spec(Group::kMatchControl), at(Group::kMatchControl), false, "cut_to_v6.21.0");
   // #2876 (B1): with combat.equip_init off nothing is installed and the stock EquipInit runs. The pick no longer needs
   // combat.match_control. The state is the binding's, after the removal above (the slot filter failed).
   LogGroup(spec(Group::kEquipInit), at(Group::kEquipInit), equip_init_bind::Bound(),
            !at(Group::kVeil).on ? "needs_combat.veil"
            : !cells             ? cellsRefused
-           : !veil              ? "veilnet_not_started"
                                 : "binding_not_installed (see the lines above)");
 
     const bool overcharge = at(Group::kOvercharge).on && cells && overcharge_cutover::Start(isServer, gameBase);
@@ -278,28 +283,40 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // MEDIGUN does not run in this release: the OVERCHARGE path has no MEDIGUN, so the group is reported off whatever its setting says.
     LogGroup(spec(Group::kMedigun), at(Group::kMedigun), false, "not_in_this_release");
 
-    int enabled = guard ? 1 : 0;
-    enabled += (guard && drone) + veil + overcharge;
-    Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] combat module started server=%s features_enabled=%d drone=%s overcharge=%s veil=%s "
-        "(balance is reported when mp_weapon_settings loads)",
-        isServer ? "true" : "false", enabled, OnOff(guard && drone), OnOff(overcharge),
-        OnOff(veil));
-
-    // #2333: the features a server states to its clients, from what actually started (server_features.h). PLAN-v7 5.5 F7: a server
-    // states EchoCombat only with a whole set of its own; its boot set was published in StartServer, before this Install (boot.cpp).
+    // The set check first: the features this process states, and whether a server with no whole set states none (#2333).
     const bool combatSet = nevr_cargo_pin::ServerHoldsSet();
     std::vector<std::string> features =
         nevr_server_features::CombatFeatures(veil, false, overcharge, combatSet);  // MEDIGUN is not stated: it does not run in this release
-    if (isServer) {
-      const bool noSet = nevr_server_features::WithheldForNoSet(veil, combatSet);
-      Log(EchoVR::LogLevel::Info,
-          "[NEVR.COMBAT] server features features=%s%s (the registration and the lobby settings carry them, so a client "
-          "shows the EchoCombat tac mods only on a server that states them)",
-          nevr_server_features::Joined(features).c_str(),
-          noSet ? " reason=no_combat_set (this server holds no whole EchoCombat set, so it states none)"
-                : "");
-    }
+    const bool noSet = isServer && nevr_server_features::WithheldForNoSet(veil, combatSet);
+    // The install's one INFO line (Rule 3, Rule 13): what started, and what did not. The groups are the four that can change
+    // with the config or the cells; MEDIGUN and MATCH_CONTROL are off in every build of this release, so they are not fields (Rule 19).
+    std::string offGroups;
+    int groupsOn = 0;
+    int groupsSeen = 0;
+    const auto group = [&offGroups, &groupsOn, &groupsSeen](bool started, const char* name) {
+        ++groupsSeen;
+        if (started) {
+            ++groupsOn;
+            return;
+        }
+        if (!offGroups.empty()) offGroups += ",";
+        offGroups += name;
+    };
+    group(guard && drone, "drone");
+    group(veil, "veil");
+    group(overcharge, "overcharge");
+    group(equip_init_bind::Bound(), "equip_init");
+    const std::string statedFeatures = nevr_server_features::Joined(features);
+    // debt — smoke-checklist rows I10 and I16 (docs/testing/smoke-checklist.md) read the per-group feature-off and feature-enabled lines at INFO. rule departed —
+    // Rule 13 moved that line to DEBUG (a per-group line is narrative); the off list of this line carries the same fact. why — the
+    // readers live outside this file. owner — nr-four (the checklist rows). ends — their proof lines move to this line (groups_on, the off list). (The B1
+    // scenario's query reads this line already: the docs commit "the combat record and the B1 scenario follow the install's
+    // completion line".)
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.COMBAT] combat install complete role=%s groups_on=%d groups_off=%d (off: %s) echocombat_stated=%s reason=%s",
+        isServer ? "server" : "client", groupsOn, groupsSeen - groupsOn, offGroups.empty() ? "none" : offGroups.c_str(),
+        statedFeatures.empty() ? "none" : statedFeatures.c_str(), noSet ? "no_combat_set" : "ok");
+
     std::lock_guard<std::mutex> lock(g_featuresLock);
     g_serverFeatures = std::move(features);
   });
@@ -547,7 +564,7 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   const bool activation = !isServer && nevr_combat::heal_bubble_activate_bind::Install(imageBase, &OnBubbleActivation);
   g_wanted = heal && damage;
   if (g_wanted) {
-    Log(EchoVR::LogLevel::Info,
+    Log(EchoVR::LogLevel::Debug,
         "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s activation=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input; activation is the game's heal-bubble activation, this client's own use)",
         OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only",
         OnOff(cone), isServer ? "client_only" : OnOff(activation));
