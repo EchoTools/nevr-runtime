@@ -25,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -846,6 +847,37 @@ TEST(UpdateCheck, AnUnconvertibleRootReadsNothingAndEndsAsRootUnconvertible) {
   EXPECT_EQ(RunCheck(env).reason, "root_unconvertible") << "no root at all ends the same way";
 }
 
+// ADR 0024, sections 2 and 8: "Every `update check` line carries `channel` and `channel_source` (`config` or `default`)". The lines a
+// check writes when it ends before it has an outcome of its own (no fs, an exception) are `update check` lines too.
+TEST(UpdateCheck, ACheckWithNoFsFailsAsAnInternalErrorAndNamesTheChannelItWouldHaveRunOn) {
+  Lines lines;
+  FakeCore core;
+  Root root;
+  CheckEnv env = MakeEnv(root, core, lines);
+  env.fs = nullptr;
+  env.config_channel = "beta";
+  EXPECT_EQ(RunCheck(env).reason, "internal_error");
+  EXPECT_NE(lines.Find("update check", {"action=failed", "reason=internal_error", "channel=beta", "channel_source=config"}), "") << lines.Dump();
+  Lines other;
+  env.log = other.Fn();
+  env.config_channel.reset();
+  EXPECT_EQ(RunCheck(env).reason, "internal_error");
+  EXPECT_NE(other.Find("update check", {"action=failed", "reason=internal_error", "channel=stable", "channel_source=default"}), "") << other.Dump();
+}
+
+TEST(UpdateCheck, AnExceptionInsideTheCheckEndsAsAnInternalErrorAndNamesTheChannel) {
+  Lines lines;
+  FakeCore core;
+  Root root;
+  CheckEnv env = MakeEnv(root, core, lines);
+  env.config_channel = "beta";
+  env.now_ms = []() -> std::uint64_t { throw std::runtime_error("the clock failed"); };  // the first thing the check reads
+  const CheckOutcome out = RunCheck(env);
+  EXPECT_EQ(out.action, CheckAction::kFailed);
+  EXPECT_EQ(out.reason, "internal_error");
+  EXPECT_NE(lines.Find("update check", {"action=failed", "reason=internal_error", "channel=beta", "channel_source=config"}), "") << lines.Dump();
+}
+
 TEST(UpdateCheck, AVerifiedReleaseIsPublishedLastAndEveryDecisionIsALine) {
   Root root;
   Lines lines;
@@ -1655,6 +1687,30 @@ TEST(UpdateWorker, AFileTheRunningRuntimeCannotBeReadAsStopsTheCheckWithAReason)
   ASSERT_TRUE(w.WaitCheckDone(5000));
   EXPECT_EQ(f.core.open_calls, 0);
   EXPECT_NE(f.lines.Find("update check", {"action=failed", "reason=running_runtime_unreadable"}), "") << f.lines.Dump();
+}
+
+TEST(UpdateWorker, TheLinesOfACheckThatCouldNotStartNameTheChannel) {
+  WorkerFixture f;
+  f.deps.config_channel = "beta";
+  f.deps.read_running = [](std::string*, std::string*, std::string* e) {
+    *e = "cannot open";
+    return false;
+  };
+  Worker w(f.deps);
+  w.Start();
+  ASSERT_TRUE(w.WaitCheckDone(5000));
+  EXPECT_NE(f.lines.Find("update check", {"action=failed", "reason=running_runtime_unreadable", "channel=beta", "channel_source=config"}), "")
+      << f.lines.Dump();
+}
+
+TEST(UpdateWorker, AReadOfTheRunningRuntimeThatThrowsEndsTheCheckAsAnInternalErrorAndNamesTheChannel) {
+  WorkerFixture f;
+  f.deps.read_running = [](std::string*, std::string*, std::string*) -> bool { throw std::runtime_error("hashing failed"); };
+  Worker w(f.deps);
+  w.Start();
+  ASSERT_TRUE(w.WaitCheckDone(5000));
+  EXPECT_EQ(f.core.open_calls, 0);
+  EXPECT_NE(f.lines.Find("update check", {"action=failed", "reason=internal_error", "channel=stable", "channel_source=default"}), "") << f.lines.Dump();
 }
 
 TEST(UpdateWorker, TheConfirmationWaitsForTenSecondsOfFramesThenConfirms) {

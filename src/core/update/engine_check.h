@@ -95,6 +95,12 @@ struct CheckOutcome {
 /// Never throws.
 CheckOutcome RunCheck(const CheckEnv& env) noexcept;
 
+/// The `update check action=failed reason=<reason>` line of a check that ends before it has an outcome of its own: no fs, an exception
+/// inside the check, a running runtime that could not be read, a thread that did not start. Like every `update check` line it carries the
+/// channel the check would have run on (`channel`, `channel_source`; ADR 0024, sections 2 and 8), resolved from `config_channel` alone, so
+/// it needs nothing the failure may have left unset. A line the log cannot take is dropped, never thrown. Never throws.
+void EmitCheckFailed(const LogFn& log, const std::optional<std::string>& config_channel, const char* reason) noexcept;
+
 enum class ConfirmResult {
   kConfirmed,
   kNotPending,            ///< no update\pending.json: nothing to confirm

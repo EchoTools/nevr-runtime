@@ -149,13 +149,23 @@ const char* ConfirmResultWord(ConfirmResult result) {
 
 // ---- the check -----------------------------------------------------------------------------------------------------------------
 
+void EmitCheckFailed(const LogFn& log, const std::optional<std::string>& config_channel, const char* reason) noexcept {
+  try {
+    const Channel channel = ResolveChannel(config_channel);
+    Fields f = {{"channel", channel.name}, {"channel_source", ChannelSourceWord(channel.source)}, {"action", "failed"}, {"reason", reason}};
+    if (channel.config_rejected) f.push_back({"config_channel_rejected", "true"});
+    Emit(log, kWarning, "update check", f);
+  } catch (const std::exception&) {  // the line is lost, the game goes on
+  }
+}
+
 CheckOutcome RunCheck(const CheckEnv& env) noexcept {
   CheckOutcome out;
   try {
     if (env.fs == nullptr) {  // a caller that named no fs reads and writes nothing: the check ends as an internal error
       out.action = CheckAction::kFailed;
       out.reason = "internal_error";
-      Emit(env.log, kWarning, "update check", {{"action", "failed"}, {"reason", "internal_error"}});
+      EmitCheckFailed(env.log, env.config_channel, "internal_error");
       return out;
     }
     const std::uint64_t started = env.now_ms ? env.now_ms() : 0;
@@ -302,7 +312,7 @@ CheckOutcome RunCheck(const CheckEnv& env) noexcept {
   } catch (const std::exception&) {  // out of memory or a stray exception from the core's adapter: the check ends, the game goes on
     out.action = CheckAction::kFailed;
     out.reason = "internal_error";
-    Emit(env.log, kWarning, "update check", {{"action", "failed"}, {"reason", "internal_error"}});
+    EmitCheckFailed(env.log, env.config_channel, "internal_error");
     return out;
   }
 }

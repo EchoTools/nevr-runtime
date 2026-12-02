@@ -72,7 +72,7 @@ void CheckMain(const std::shared_ptr<Worker::Shared>& s) {
   try {
     std::string version, sha256, error;
     if (!s->deps.read_running || !s->deps.read_running(&version, &sha256, &error)) {
-      s->Say(kWarning, "[NEVR.UPDATE] update check action=failed reason=running_runtime_unreadable");
+      EmitCheckFailed(s->deps.log, s->deps.config_channel, "running_runtime_unreadable");
     } else {
       CheckEnv env;
       env.root = s->deps.root;
@@ -90,7 +90,7 @@ void CheckMain(const std::shared_ptr<Worker::Shared>& s) {
       RunCheck(env);
     }
   } catch (const std::exception&) {  // a thread of ours must never end the game's process: the check is tried again next launch
-    s->Say(kWarning, "[NEVR.UPDATE] update check action=failed reason=internal_error");
+    EmitCheckFailed(s->deps.log, s->deps.config_channel, "internal_error");
   }
   s->Raise(&s->check_done);
 }
@@ -151,7 +151,7 @@ Disabled Worker::Start() {
     if (can_confirm) s.confirm_thread = std::thread(ConfirmMain, shared_);
     if (s.decision == Disabled::kNone) s.check_thread = std::thread(CheckMain, shared_);
   } catch (const std::exception&) {  // no thread to be had: the game runs without an update check
-    s.Say(kWarning, "[NEVR.UPDATE] update check action=failed reason=thread_not_started");
+    EmitCheckFailed(s.deps.log, s.deps.config_channel, "thread_not_started");
     s.Raise(&s.check_done);
     s.Raise(&s.confirm_done);
   }
