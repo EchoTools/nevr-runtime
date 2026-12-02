@@ -363,8 +363,8 @@ func TestUploadPutsMissingSkipsExistingAndVerifiesByReadback(t *testing.T) {
 	if !bytes.Equal(f.objects[testPrefix+manifestFrameName], frame) {
 		t.Fatalf("manifest frame not stored at %s", testPrefix+manifestFrameName)
 	}
-	if !bytes.Equal(f.objects[manifestsKeyDir+sha256Hex(frame)+manifestFrameExt], frame) {
-		t.Fatalf("manifest frame not stored under %s", manifestsKeyDir)
+	if !bytes.Equal(f.objects[testPrefix+"manifests/"+sha256Hex(frame)+manifestFrameExt], frame) {
+		t.Fatalf("manifest frame not stored under %s", testPrefix+"manifests/")
 	}
 	for k := range f.objects {
 		if k == liveManifestKey || k == testPrefix+plainManifestName || strings.HasSuffix(k, "/"+plainManifestName) {
@@ -641,7 +641,7 @@ func TestBinaryUploadLogsEachUploadedKey(t *testing.T) {
 	if f.puts != 3 {
 		t.Fatalf("PUT count = %d, want 3 (one blob, two manifest keys)", f.puts)
 	}
-	manifestKey := manifestsKeyDir + sha256Hex(frame) + manifestFrameExt
+	manifestKey := testPrefix + "manifests/" + sha256Hex(frame) + manifestFrameExt
 	for _, key := range []string{blobKeyOf(zstdFrame(t, []byte("log me"))), testPrefix + manifestFrameName, manifestKey} {
 		if !strings.Contains(stderr.String(), `"msg":"object uploaded"`) || !strings.Contains(stderr.String(), key) {
 			t.Fatalf("stderr has no uploaded record for %s:\n%s", key, stderr.String())
@@ -1164,7 +1164,7 @@ func TestAPutRefusedBecauseTheKeyExistsIsASkipWhenTheBucketHoldsTheSameBytes(t *
 	dir, manifest := writeSet(t, [][]byte{[]byte("the blob")})
 	frame := zstdFrame(t, []byte("the blob"))
 	f.objects[blobKeyOf(frame)] = frame
-	byHash := manifestsKeyDir + sha256Hex(manifest) + manifestFrameExt
+	byHash := testPrefix + "manifests/" + sha256Hex(manifest) + manifestFrameExt
 	f.objects[byHash] = manifest
 	f.race = true
 	cfg := testConfig(srv.URL)
@@ -1243,5 +1243,121 @@ func TestTheSignatureCoversTheCacheControlValue(t *testing.T) {
 	req.Header.Set(cacheControlName, cacheControlImmutable)
 	if signatureMatches(req) {
 		t.Fatal("a changed Cache-Control still matches the signature")
+	}
+}
+
+// manifestWithBlobs is a content manifest whose one label lists each blob sha256 as an entry, so a manifest-only publish
+// has the blobs it must find on the CDN.
+func manifestWithBlobs(shas ...string) []byte {
+	entries := make([]map[string]any, 0, len(shas))
+	for _, s := range shas {
+		entries = append(entries, map[string]any{"sha256": s, "platform": "windows-x86_64", "type": "0x1", "name": "0x2",
+			"format": "zstd-frame", "size": 1, "bytes": 1, "align": 16})
+	}
+	b, _ := json.Marshal(map[string]any{"schema": "nevr-cargo-manifest", "schema_version": 1,
+		"labels": map[string]any{"combat_content": map[string]any{"entries": entries, "empty": []any{}, "scripts": []any{}}},
+		"empty":  []any{}})
+	return b
+}
+
+// A non-live prefix (a staging set) keeps its by-hash manifest copy inside itself. Nothing is written under v1/manifests/,
+// which is the live folder (tools/cmd/cargo-publish/main.go manifestsDirFor).
+func TestNonLivePrefixKeepsItsByHashCopyInside(t *testing.T) {
+	const staging = "v2-staging/20261202-b874/"
+	dir, frame := writeSet(t, [][]byte{[]byte("alpha")})
+	p, err := buildPlan(dir, staging)
+	if err != nil {
+		t.Fatalf("buildPlan: %v", err)
+	}
+	want := staging + "manifests/" + sha256Hex(frame) + manifestFrameExt
+	found := false
+	for _, o := range p.Objects {
+		if strings.HasPrefix(o.Key, "v1/") {
+			t.Errorf("key %s is in the live v1/ folder", o.Key)
+		}
+		if !strings.HasPrefix(o.Key, staging) {
+			t.Errorf("key %s is outside %s", o.Key, staging)
+		}
+		found = found || o.Key == want
+	}
+	if !found {
+		t.Errorf("no key %s in the plan", want)
+	}
+}
+
+// A manifest-only publish sends the two manifest keys and no blob: the blobs are the CDN's already, named by the manifest.
+func TestManifestOnlyPlanIsTheTwoManifestKeysAndNoBlob(t *testing.T) {
+	const staging = "v2-staging/20261202-b874/"
+	blob := sha256Hex(zstdFrame(t, []byte("alpha")))
+	dir := t.TempDir()
+	frame := zstdFrame(t, manifestWithBlobs(blob))
+	if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {
+		t.Fatal(err)
+	}
+	p, names, err := buildManifestOnlyPlan(dir, staging)
+	if err != nil {
+		t.Fatalf("buildManifestOnlyPlan: %v", err)
+	}
+	want := []string{staging + manifestFrameName, staging + "manifests/" + sha256Hex(frame) + manifestFrameExt}
+	var got []string
+	for _, o := range p.Objects {
+		got = append(got, o.Key)
+	}
+	sort.Strings(want)
+	sort.Strings(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
+	}
+	if !slices.Equal(names, []string{blob}) {
+		t.Errorf("blobs named by the manifest = %v, want [%s]", names, blob)
+	}
+}
+
+// Every blob the manifest names is checked by HEAD at the shared root (blobs/sha256/<hex>, where the live sets' blobs are).
+// A blob present only under the staging prefix does not count.
+func TestManifestOnlyChecksBlobsByHeadAtTheSharedRoot(t *testing.T) {
+	blob := sha256Hex(zstdFrame(t, []byte("alpha")))
+	f, srv := newFake(t)
+	f.objects[blobsDir+blob] = zstdFrame(t, []byte("alpha"))
+	f.objects[testPrefix+blobsDir+blob] = zstdFrame(t, []byte("alpha"))
+	missing, err := verifyBlobsOnCDN(context.Background(), testConfig(srv.URL), []string{blob})
+	if err != nil {
+		t.Fatalf("verifyBlobsOnCDN: %v", err)
+	}
+	if len(missing) != 0 {
+		t.Errorf("missing = %v, want none (the blob is at the shared root)", missing)
+	}
+	if f.heads != 1 {
+		t.Errorf("HEAD requests = %d, want 1 (one per blob)", f.heads)
+	}
+}
+
+// A blob the manifest names that the CDN does not hold refuses the publish, naming the blob, before any manifest is sent.
+func TestManifestOnlyRefusesAMissingBlob(t *testing.T) {
+	blob := sha256Hex(zstdFrame(t, []byte("alpha")))
+	_, srv := newFake(t)
+	missing, err := verifyBlobsOnCDN(context.Background(), testConfig(srv.URL), []string{blob})
+	if err == nil && len(missing) == 0 {
+		t.Fatalf("a blob the CDN does not hold was not reported: missing=%v err=%v", missing, err)
+	}
+	if len(missing) != 1 || missing[0] != blob {
+		t.Errorf("missing = %v, want [%s]", missing, blob)
+	}
+}
+
+// F1 (nr-three's review of 53c000d90): the live-manifest guard compared the planned key with liveManifestKey ("v1/manifest.json"),
+// which no plan writes, so a manifest-only publish under v1/ or v2/ planned the live manifest without -replace-live. A manifest-only
+// plan refuses any live manifest key: <v1/ or v2/>manifest.json.zst.
+func TestManifestOnlyRefusesALiveManifestKey(t *testing.T) {
+	for _, prefix := range []string{livePrefix, livePrefixV2} {
+		dir := t.TempDir()
+		frame := zstdFrame(t, manifestWithBlobs())
+		if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := buildManifestOnlyPlan(dir, prefix)
+		if err == nil || !strings.Contains(err.Error(), "live manifest") {
+			t.Errorf("prefix %s: err = %v, want a refusal that names the live manifest", prefix, err)
+		}
 	}
 }
