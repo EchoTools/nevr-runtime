@@ -459,7 +459,7 @@ func replaceLive(ctx context.Context, cfg config, o object, log *slog.Logger) (s
 		log.Error("live manifest is not the expected one", "key", o.Key, "want_sha256", cfg.ReplaceLive, "got_sha256", live.SHA)
 		return "", fmt.Errorf("%s: live manifest has sha256 %s, not the expected %s; nothing written", o.Key, live.SHA, cfg.ReplaceLive)
 	}
-	recovery := manifestsKeyDir + cfg.ReplaceLive + manifestFrameExt
+	recovery := manifestsDirFor(cfg.Prefix) + cfg.ReplaceLive + manifestFrameExt
 	rec, err := bucketGet(ctx, cfg, recovery)
 	if err != nil {
 		return "", fmt.Errorf("%s: the recovery copy: %w", recovery, err)
