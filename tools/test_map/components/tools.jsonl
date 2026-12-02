@@ -12,6 +12,7 @@
 {"file":"tools/check_pr_title.py","tests":["pytest:test_check_pr_title","pytest:test_pr_title_check_workflow"]}
 {"file":"tools/check_quest_social_frames.sh","tests":["just:test-quest-social","go:cmd/test-map"]}
 {"file":"tools/check_quest_static_init.sh","tests":["pytest:test_check_quest_static_init","pytest:test_quest_plugin_default_wiring","pytest:test_quest_sentinel_no_namespace_mutex"]}
+{"file":"tools/doc-paths-waiver.txt","tests":["go:cmd/doc-paths-gate"]}
 {"file":"tools/fetch_real_signed_dll.py","tests":["pytest:test_fetch_real_signed_dll","pytest:test_release_build_fixture"]}
 {"file":"tools/game_folder_invariant.py","tests":["pytest:test_game_folder_invariant","pytest:test_installer_scripts"]}
 {"file":"tools/game_ndk.pin","tests":["pytest:test_combat_libs_cmake","pytest:test_install_game_ndk"]}
