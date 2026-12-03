@@ -9,18 +9,18 @@
 #     the sentinel's table calls it once), RateFor reads `rule.on` only together with `g_inLevel`, which the tick sets only while `g_on` is true
 #     and only ResetForTest clears, and RateFor never reads `rule.lobby`;
 #   - `!target.slotVaddr.has_value()` in AskThroughTheSlot: the pinned slot always has a value;
-#   - the test seams (Set*ForTest, ResetForTest) and the static_asserts (a changed constant does not compile).
+#   - the test seams (Set*ForTest, ResetForTest).
 F=src/quest/combat/refresh_rate.cpp
 CI=src/quest/combat/combat_install.cpp
-# the rule: three keys and the headset
+# the rule: three keys and the headset profile row's rate
 runm rr_decide_on              $F "s/  rule.on = inputs.rule;/  rule.on = true;/"
 runm rr_decide_lobby_no_on     $F "s/  rule.lobby = rule.on \&\& inputs.lobby;/  rule.lobby = inputs.lobby;/"
 runm rr_decide_lobby_no_key    $F "s/  rule.lobby = rule.on \&\& inputs.lobby;/  rule.lobby = rule.on;/"
 runm rr_decide_lobby_or        $F "s/  rule.lobby = rule.on \&\& inputs.lobby;/  rule.lobby = rule.on || inputs.lobby;/"
-runm rr_decide_q2_no_on        $F "s/  rule.levelHz = rule.on \&\& inputs.quest2 \&\& inputs.quest2At72 ?/  rule.levelHz = inputs.quest2 \&\& inputs.quest2At72 ?/"
-runm rr_decide_q2_no_headset   $F "s/  rule.levelHz = rule.on \&\& inputs.quest2 \&\& inputs.quest2At72 ?/  rule.levelHz = rule.on \&\& inputs.quest2At72 ?/"
-runm rr_decide_q2_no_key       $F "s/  rule.levelHz = rule.on \&\& inputs.quest2 \&\& inputs.quest2At72 ?/  rule.levelHz = rule.on \&\& inputs.quest2 ?/"
-runm rr_decide_q2_rates_swapped $F "s/ ? kQuest2LevelHz : kLevelHz;/ ? kLevelHz : kQuest2LevelHz;/"
+runm rr_decide_q2_no_on        $F "s/  rule.levelHz = rule.on \&\& inputs.quest2At72 ?/  rule.levelHz = inputs.quest2At72 ?/"
+runm rr_decide_row_ignored     $F "s/ ? inputs.profileHz : kLevelHz;/ ? kLevelHz : kLevelHz;/"
+runm rr_decide_q2_no_key       $F "s/  rule.levelHz = rule.on \&\& inputs.quest2At72 ?/  rule.levelHz = rule.on ?/"
+runm rr_decide_q2_rates_swapped $F "s/ ? inputs.profileHz : kLevelHz;/ ? kLevelHz : inputs.profileHz;/"
 # the rate for a request
 runm rr_rate_no_on             $F "s/  return rule.on \&\& inLevel \&\& askedHz > rule.levelHz ?/  return inLevel \&\& askedHz > rule.levelHz ?/"
 runm rr_rate_no_level          $F "s/  return rule.on \&\& inLevel \&\& askedHz > rule.levelHz ?/  return rule.on \&\& (inLevel || true) \&\& askedHz > rule.levelHz ?/"
@@ -54,8 +54,10 @@ runm rr_install_gate           $F "s/  if (!Active()) return {false, \"inactive\
 runm rr_install_rule_arg       $F "s/  inputs.rule = rule;/  inputs.rule = rule || true;/"
 runm rr_install_lobby_arg      $F "s/  inputs.lobby = lobby;/  inputs.lobby = lobby \&\& false;/"
 runm rr_install_q2key_arg      $F "s/  inputs.quest2At72 = quest2At72;/  inputs.quest2At72 = quest2At72 || true;/"
-runm rr_install_headset        $F "s/  inputs.quest2 = Headset(rule).id == headset_profile::Id::kQuest2;/  inputs.quest2 = Headset(rule).id == headset_profile::Id::kQuest2 \&\& false;/"
-runm rr_install_q2_kept        $F "s/  g_quest2.store(inputs.quest2, std::memory_order_relaxed);/  (void)inputs;/"
+runm rr_install_row_hz         $F "s/  inputs.profileHz = headset.levelHz;/  inputs.profileHz = kLevelHz;/"
+runm rr_install_hz_by_id       $F "s/  inputs.profileHz = headset.levelHz;/  inputs.profileHz = headset.id == headset_profile::Id::kQuest2 ? headset_profile::kQuest2.levelHz : kLevelHz;/"
+runm rr_install_headset        $F "s/  const bool quest2 = headset.id == headset_profile::Id::kQuest2;/  const bool quest2 = headset.id == headset_profile::Id::kQuest2 \&\& false;/"
+runm rr_install_q2_kept        $F "s/  g_quest2.store(quest2, std::memory_order_relaxed);/  (void)quest2;/"
 runm rr_install_hz_kept        $F "s/  g_levelHz.store(decided.levelHz, std::memory_order_release);/  (void)decided;/"
 runm rr_install_lobby_kept     $F "s/  g_lobby.store(decided.lobby, std::memory_order_release);/  (void)decided;/"
 runm rr_install_on_kept        $F "s/  g_on.store(decided.on, std::memory_order_release);.*\$/  (void)decided;/"
@@ -70,7 +72,7 @@ runm rr_install_mode           $F "s/{{\"mode\", ModeName()},/{{\"mode\", \"matc
 runm rr_install_rule_field     $F "s/{\"refresh_rate\", inputs.rule ? 1 : 0}/{\"refresh_rate\", inputs.rule ? 0 : 1}/"
 runm rr_install_lobby_field    $F "s/{\"refresh_rate_lobby\", inputs.lobby ? 1 : 0}/{\"refresh_rate_lobby\", inputs.lobby ? 0 : 1}/"
 runm rr_install_q2key_field    $F "s/{\"refresh_rate_quest2_72\", inputs.quest2At72 ? 1 : 0}/{\"refresh_rate_quest2_72\", inputs.quest2At72 ? 0 : 1}/"
-runm rr_install_q2_field       $F "s/{\"quest2\", inputs.quest2 ? 1 : 0}/{\"quest2\", inputs.quest2 ? 0 : 1}/"
+runm rr_install_q2_field       $F "s/{\"quest2\", quest2 ? 1 : 0}/{\"quest2\", quest2 ? 0 : 1}/"
 runm rr_install_hz_field       $F "/\"combat_refresh_rate_install\"/,/\"tick\"/s/{\"level_hz\", hz}/{\"level_hz\", \"90\"}/"
 runm rr_install_tick_field     $F "s/{\"tick\", tickState}/{\"tick\", \"registered\"}/"
 runm rr_install_msg_full       $F "s/{\"msg\", full ? \"the game-thread/{\"msg\", !full ? \"the game-thread/"
@@ -134,7 +136,7 @@ runm rr_slot_empty_word        $F "s/  if (word == nullptr) return -1;/  if (wor
 runm rr_slot_offset            $F "s/image.base + \*target.slotVaddr);/image.base + *target.slotVaddr + 8);/"
 runm rr_slot_hz                $F "s/OvrMobileOpaque\*>(ovr), hz);/OvrMobileOpaque*>(ovr), hz + 1.0f);/"
 # the headset: the identity step's profile (quest/headset_active.h, #2037), the generic one and a Warning when none was set
-runm rr_headset_inverted       $F "s/  inputs.quest2 = Headset(rule).id == headset_profile::Id::kQuest2;/  inputs.quest2 = Headset(rule).id != headset_profile::Id::kQuest2;/"
+runm rr_headset_inverted       $F "s/  const bool quest2 = headset.id == headset_profile::Id::kQuest2;/  const bool quest2 = headset.id != headset_profile::Id::kQuest2;/"
 runm rr_headset_generic        $F "s/  return \*headset_active::ActiveOrGeneric();/  return headset_profile::kGeneric;/"
 runm rr_missing_inverted       $F "s/  if (headset_active::Active() == nullptr) {/  if (headset_active::Active() != nullptr) {/"
 runm rr_missing_level          $F "/^    if (ruleOn) {/,/^    } else {/s/sentinel::LogLevel::kWarn, \"combat_refresh_rate_profile_missing\"/sentinel::LogLevel::kInfo, \"combat_refresh_rate_profile_missing\"/"
@@ -144,7 +146,7 @@ runm rr_missing_profile        $F "/^    if (ruleOn) {/,/^    } else {/s/{{\"pro
 runm rr_missing_profile_off    $F "/^    } else {/,/^    }/s/{{\"profile\", headset_profile::kGeneric.name},/{{\"profile\", headset_profile::kQuest3.name},/"
 runm rr_missing_witness_text   $F "s/; refresh_rate is off, so the rule asks no level rate/; refresh_rate is on, so the rule asks no level rate/"
 runm rr_missing_mode_inverted  $F "s/^    if (ruleOn) {/    if (!ruleOn) {/"
-runm rr_missing_rule_arg       $F "s/  inputs.quest2 = Headset(rule).id == headset_profile::Id::kQuest2;/  inputs.quest2 = Headset(true).id == headset_profile::Id::kQuest2;/"
+runm rr_missing_rule_arg       $F "s/  const headset_profile::Profile\& headset = Headset(rule);/  const headset_profile::Profile\& headset = Headset(true);/"
 runm rr_holder_null_q2         src/quest/headset_active.h "s/  return profile != nullptr ? profile : \\&headset_profile::kGeneric;/  return profile != nullptr ? profile : \\&headset_profile::kQuest2;/"
 # the table row (combat_install.cpp, shared) and its tests: each key reaches the module, the step is a normal one, the name is the module's
 runm rrrow_rule_key        $CI "s/  return refresh_rate::Install(g_config.refreshRate.on, g_config.refreshRateLobby.on, g_config.refreshRateQuest2At72.on);/  return refresh_rate::Install(true, g_config.refreshRateLobby.on, g_config.refreshRateQuest2At72.on);/" quest-host-combat combat_install_test

@@ -85,11 +85,6 @@ const headset_profile::Profile& Headset(bool ruleOn) noexcept {
   return *headset_active::ActiveOrGeneric();
 }
 
-// The level rates are the headset profiles' (quest/headset_profile.h): a Quest 2 asks its profile's 72, every other profile the match rate.
-static_assert(kQuest2LevelHz == headset_profile::kQuest2.levelHz, "the Quest 2 level rate is the Quest 2 profile's");
-static_assert(kLevelHz == headset_profile::kQuest3.levelHz && kLevelHz == headset_profile::kGeneric.levelHz,
-              "every other profile's level rate is the match rate");
-
 // The kill files are not read: a file there turns nothing off (docs/adr/0046 C2). One found is a Warning that names the `combat:` key
 // that replaces it, so an operator who relied on it learns why the rule is running.
 void WarnLegacyKillFiles() noexcept {
@@ -161,7 +156,7 @@ Rule Decide(const Inputs& inputs) noexcept {
   Rule rule;
   rule.on = inputs.rule;
   rule.lobby = rule.on && inputs.lobby;
-  rule.levelHz = rule.on && inputs.quest2 && inputs.quest2At72 ? kQuest2LevelHz : kLevelHz;
+  rule.levelHz = rule.on && inputs.quest2At72 ? inputs.profileHz : kLevelHz;
   return rule;
 }
 
@@ -200,9 +195,11 @@ ModuleResult Install(bool rule, bool lobby, bool quest2At72) noexcept {
   inputs.rule = rule;
   inputs.lobby = lobby;
   inputs.quest2At72 = quest2At72;
-  inputs.quest2 = Headset(rule).id == headset_profile::Id::kQuest2;
+  const headset_profile::Profile& headset = Headset(rule);
+  inputs.profileHz = headset.levelHz;
+  const bool quest2 = headset.id == headset_profile::Id::kQuest2;  // the `quest2` log field only; the rate is the row's
   const Rule decided = Decide(inputs);
-  g_quest2.store(inputs.quest2, std::memory_order_relaxed);
+  g_quest2.store(quest2, std::memory_order_relaxed);
   g_levelHz.store(decided.levelHz, std::memory_order_release);
   g_lobby.store(decided.lobby, std::memory_order_release);
   g_on.store(decided.on, std::memory_order_release);  // last: the handler reads the rule whole once it is on
@@ -216,7 +213,7 @@ ModuleResult Install(bool rule, bool lobby, bool quest2At72) noexcept {
                        {"refresh_rate", inputs.rule ? 1 : 0},
                        {"refresh_rate_lobby", inputs.lobby ? 1 : 0},
                        {"refresh_rate_quest2_72", inputs.quest2At72 ? 1 : 0},
-                       {"quest2", inputs.quest2 ? 1 : 0},
+                       {"quest2", quest2 ? 1 : 0},
                        {"level_hz", hz},
                        {"tick", tickState},
                        {"msg", full ? "the game-thread tick table is full, so the rule only lowers requests the game makes; it never re-asks on a level change"

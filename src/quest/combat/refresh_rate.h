@@ -7,10 +7,12 @@
  * no other module hooks that slot. The inputs it combines, each named on every line it writes:
  *   - the game's request (`asked_hz`), and the session rate it keeps from it;
  *   - the `combat:` keys `refresh_rate` (the rule; off: the game's rate always), `refresh_rate_lobby` (the combat lobby, `mpl_lobby_b_combat`,
- *     also asks for the level rate; off: combat maps only) and `refresh_rate_quest2_72` (a Quest 2 asks 72; off: it asks 90 too);
+ *     also asks for the level rate; off: combat maps only) and `refresh_rate_quest2_72` (the level rate is the headset profile row's
+ *     `levelHz`, 72 on a Quest 2; off: every headset asks the match rate, 90);
  *     `refresh_rate` and `refresh_rate_quest2_72` are on by default, `refresh_rate_lobby` is OFF (combat_install.h, quest_config.h CombatConfig);
- *   - the headset: a Quest 2 or not (`quest2`), from the profile the identity step chose (quest/headset_active.h, ADR 0031 decision 4);
- *     this file reads no system property. With no profile set the generic one is taken and one Warning says so;
+ *   - the headset: the profile the identity step chose (quest/headset_active.h, ADR 0031 decision 4), whose row's `levelHz` is the level
+ *     rate and whose id gives the `quest2` field (a Quest 2 or not) of each line; this file reads no system property and picks no rate by
+ *     the id. With no profile set the generic one is taken and one Warning says so;
  *   - the loaded levels (`level`, the deciding level's CSymbol64, from combat_level.h): a combat map or (with refresh_rate_lobby) the combat lobby asks for the level rate, an
  *     Echo Arena level keeps the session rate and wins over any other level still loaded during a transition.
  *
@@ -65,15 +67,16 @@
 
 namespace nevr_quest::combat::refresh_rate {
 
+// The match rate: the level rate with `refresh_rate_quest2_72` off, and before Install. With it on the level rate is the headset profile
+// row's `levelHz` (quest/headset_profile.h, ADR 0031 decision 4).
 inline constexpr float kLevelHz = 90.0f;
-inline constexpr float kQuest2LevelHz = 72.0f;
 
 // The rule's inputs besides the loaded levels, and what it makes of them (pure).
 struct Inputs {
   bool rule = true;       // combat.refresh_rate
   bool lobby = false;     // combat.refresh_rate_lobby
   bool quest2At72 = true; // combat.refresh_rate_quest2_72
-  bool quest2 = false;    // the headset is a Quest 2
+  float profileHz = kLevelHz;  // the headset profile row's levelHz
 };
 struct Rule {
   bool on = false;

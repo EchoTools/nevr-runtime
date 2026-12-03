@@ -179,32 +179,38 @@ void Frame(double seconds = 1.0) {
 // ---- the pure rule ------------------------------------------------------------------------------------------------------------
 
 void TheRuleFollowsItsThreeKeysAndTheHeadset() {
+  constexpr float kQuest2RowHz = 72.0f;  // the Quest 2 row's levelHz (headset_profile.h)
+  constexpr float kMatchRowHz = 90.0f;   // the Quest 3 and generic rows' levelHz
+  constexpr float kOwnRowHz = 60.0f;     // a rate no row of the table holds: only a read of the row's rate gives it
   struct Row {
-    bool rule, lobby, at72, quest2;
+    bool rule, lobby, at72;
+    float rowHz;
     bool wantOn, wantLobby;
     float wantHz;
   };
   const Row rows[] = {
-      {true, true, true, false, true, true, 90.0f},     // a Quest 3, everything on: 90, the lobby too
-      {true, true, true, true, true, true, 72.0f},      // a Quest 2: 72
-      {true, true, false, true, true, true, 90.0f},     // refresh_rate_quest2_72 off: a Quest 2 asks 90 too
-      {true, false, true, false, true, false, 90.0f},   // refresh_rate_lobby off: combat maps only
-      {true, false, true, true, true, false, 72.0f},
-      {false, true, true, false, false, false, 90.0f},  // refresh_rate off: the game's rate always (witness)
-      {false, true, true, true, false, false, 90.0f},   // off, so no 72 either
+      {true, true, true, kMatchRowHz, true, true, 90.0f},     // a Quest 3, everything on: 90, the lobby too
+      {true, true, true, kQuest2RowHz, true, true, 72.0f},    // a Quest 2: its row's 72
+      {true, true, false, kQuest2RowHz, true, true, 90.0f},   // refresh_rate_quest2_72 off: a Quest 2 asks 90 too
+      {true, false, true, kMatchRowHz, true, false, 90.0f},   // refresh_rate_lobby off: combat maps only
+      {true, false, true, kQuest2RowHz, true, false, 72.0f},
+      {true, false, true, kOwnRowHz, true, false, kOwnRowHz}, // any row: its own rate
+      {true, false, false, kOwnRowHz, true, false, 90.0f},    // refresh_rate_quest2_72 off: the match rate, whatever the row holds
+      {false, true, true, kMatchRowHz, false, false, 90.0f},  // refresh_rate off: the game's rate always (witness)
+      {false, true, true, kQuest2RowHz, false, false, 90.0f}, // off, so no 72 either
   };
   for (const Row& r : rows) {
     rr::Inputs in;
     in.rule = r.rule;
     in.lobby = r.lobby;
     in.quest2At72 = r.at72;
-    in.quest2 = r.quest2;
+    in.profileHz = r.rowHz;
     const rr::Rule rule = rr::Decide(in);
     QCHECK(rule.on == r.wantOn);
     QCHECK(rule.lobby == r.wantLobby);
     QCHECK(rule.levelHz == r.wantHz);
   }
-  QCHECK(rr::kLevelHz == 90.0f && rr::kQuest2LevelHz == 72.0f);
+  QCHECK(rr::kLevelHz == 90.0f);
 }
 
 // The headset is the identity step's profile (quest/headset_active.h, ADR 0031 decision 4, #2037): the Quest 2 profile asks 72, the Quest 3
