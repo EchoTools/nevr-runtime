@@ -146,6 +146,35 @@ inline void Append(std::string& out, std::string_view piece) {
   out.append(piece);
 }
 
+/// Takes the tokens `drop` marks out of `commandLine`, with the space before each, into `result` (whose `options` the
+/// caller has filled). Where the text that is kept would abut after a removal, one space is put between. Nothing
+/// marked: `result.commandLine` stays as the caller set it.
+inline void RemoveMarked(std::string_view commandLine, const std::vector<Token>& tokens, const std::vector<bool>& drop,
+                         StripResult& result) {
+  std::string out;
+  std::size_t copied = 0;  // input bytes up to here are in `out` or were dropped
+  for (std::size_t k = 0; k < tokens.size(); ++k) {
+    if (!drop[k]) continue;
+    // Keep the bytes before the token, minus the gap that separated it from the previous token.
+    const std::size_t gapStart = k == 0 ? 0 : tokens[k - 1].end;
+    Append(out, commandLine.substr(copied, gapStart - copied));
+    copied = tokens[k].end;
+    result.removed.emplace_back(tokens[k].text);
+  }
+  for (std::size_t k = 0; k < tokens.size(); ++k) {
+    if (!drop[k]) result.kept.emplace_back(tokens[k].text);
+  }
+  if (result.removed.empty()) return;
+  Append(out, commandLine.substr(copied));
+  result.commandLine = std::move(out);
+}
+
+/// Marks token `k` and every non-option token after it: the option and the parameters the game attaches to it.
+inline void MarkWithParameters(const std::vector<Token>& tokens, std::size_t k, std::vector<bool>& drop) {
+  drop[k] = true;
+  for (std::size_t v = k + 1; v < tokens.size() && !tokens[v].option; ++v) drop[v] = true;
+}
+
 }  // namespace detail
 
 /// On a server (a `-server` option is present) removes every `-fixedtimestep` and `-timestep` option with
@@ -162,27 +191,27 @@ inline StripResult StripServerTimestepArgs(std::string_view commandLine) {
   for (std::size_t k = 0; k < tokens.size(); ++k) {
     const std::string_view name = detail::TimestepOptionName(tokens[k]);
     if (name.empty()) continue;
-    drop[k] = true;
+    detail::MarkWithParameters(tokens, k, drop);
     result.options.emplace_back(name);
-    for (std::size_t v = k + 1; v < tokens.size() && !tokens[v].option; ++v) drop[v] = true;
   }
+  detail::RemoveMarked(commandLine, tokens, drop, result);
+  return result;
+}
 
-  std::string out;
-  std::size_t copied = 0;  // input bytes up to here are in `out` or were dropped
+/// Removes every option token whose text is exactly `optionText` (not the game's case-blind name lookup: the spelling
+/// a caller reads, as ParseChannelOption does) with the parameters the game would attach to it, and the space before
+/// each. Unlike StripServerTimestepArgs this applies on a client and a server alike.
+inline StripResult StripOption(std::string_view commandLine, std::string_view optionText) {
+  StripResult result;
+  result.commandLine.assign(commandLine);
+  const std::vector<Token> tokens = Tokenize(commandLine);
+  std::vector<bool> drop(tokens.size(), false);
   for (std::size_t k = 0; k < tokens.size(); ++k) {
-    if (!drop[k]) continue;
-    // Keep the bytes before the token, minus the gap that separated it from the previous token.
-    const std::size_t gapStart = k == 0 ? 0 : tokens[k - 1].end;
-    detail::Append(out, commandLine.substr(copied, gapStart - copied));
-    copied = tokens[k].end;
-    result.removed.emplace_back(tokens[k].text);
+    if (!tokens[k].option || tokens[k].text != optionText) continue;
+    detail::MarkWithParameters(tokens, k, drop);
+    result.options.emplace_back(optionText);
   }
-  for (std::size_t k = 0; k < tokens.size(); ++k) {
-    if (!drop[k]) result.kept.emplace_back(tokens[k].text);
-  }
-  if (result.removed.empty()) return result;
-  detail::Append(out, commandLine.substr(copied));
-  result.commandLine = std::move(out);
+  detail::RemoveMarked(commandLine, tokens, drop, result);
   return result;
 }
 

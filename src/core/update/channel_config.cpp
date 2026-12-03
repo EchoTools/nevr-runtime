@@ -300,6 +300,18 @@ ChannelOptionArg ParseChannelOption(std::string_view command_line) {
   return arg;
 }
 
+GameCommandLine CommandLineForGame(const char* original, std::string& storage) {
+  GameCommandLine line;
+  line.text = original;
+  if (original == nullptr) return line;
+  nevr_cmdline::StripResult stripped = nevr_cmdline::StripOption(original, kChannelOptionToken);
+  if (stripped.removed.empty()) return line;
+  storage = std::move(stripped.commandLine);
+  line.text = storage.c_str();
+  line.tokens_removed = static_cast<unsigned>(stripped.removed.size());
+  return line;
+}
+
 ConfigChannel ReadConfigChannel(std::string_view text) {
   const Located found = Locate(text);
   ConfigChannel out;

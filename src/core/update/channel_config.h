@@ -51,6 +51,20 @@ struct ChannelOptionArg {
 /// one counts.
 ChannelOptionArg ParseChannelOption(std::string_view command_line);
 
+/// The command line the host hands the game (its GameMainWrapper detour, host/runtime_rendezvous.cpp).
+struct GameCommandLine {
+  const char* text = nullptr;   ///< `original`, or `storage`'s text when something was removed
+  unsigned tokens_removed = 0;  ///< the options and their parameters taken out
+};
+
+/// `original` with every kChannelOptionToken option and the parameters the game would attach to it removed
+/// (nevr_cmdline::StripOption). The option is the host's: it has applied it before the runtime loads. The game checks every
+/// option against the syntax table the loaded runtime's BuildCmdLineSyntaxDefinitionsHook built (ValidateMainArgs, echovr.exe
+/// 0x1400da830, called from CR15Game::ApplyCommandLineEngineFlags 0x140503ab0) and ends the run on one with no entry
+/// (cmainargsyntax.cpp line 264), and a runtime released before the option has none. `storage` holds the text when something
+/// was removed and must outlive the game's parse. `original` null: null, nothing removed. May throw std::bad_alloc.
+GameCommandLine CommandLineForGame(const char* original, std::string& storage);
+
 enum class ConfigShape : std::uint8_t {
   kNoChannel,    ///< no `update` entry, or one with no `channel` key: nothing is named
   kChannel,      ///< `value` is update.channel (possibly empty)
