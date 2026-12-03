@@ -49,6 +49,9 @@ class CurlSession {
 
   // One GET; the body goes to on_body as it arrives, and keep_going is polled while the transfer runs.
   HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going);
+  // One GET from byte `from` (0: from the start, as Get). The range is set on this GET alone: the handle is reused, so a GET from the start
+  // clears the range a resume left on it.
+  HttpResult GetFrom(const std::string& url, std::uint64_t from, const HttpBody& on_body, const std::function<bool()>& keep_going);
 
   // Closes the handle and its connections. The next Get makes a new handle.
   void End();

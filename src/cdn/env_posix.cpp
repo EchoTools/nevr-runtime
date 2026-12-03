@@ -203,9 +203,14 @@ std::unique_ptr<nevr_cdn::Hasher> PosixEnv::NewHasher() { return std::unique_ptr
 
 nevr_cdn::HttpResult PosixEnv::Get(const std::string& url, const nevr_cdn::HttpBody& on_body,
                                      const std::function<bool()>& keep_going) {
+  return GetFrom(url, 0, on_body, keep_going);
+}
+
+nevr_cdn::HttpResult PosixEnv::GetFrom(const std::string& url, std::uint64_t from, const nevr_cdn::HttpBody& on_body,
+                                         const std::function<bool()>& keep_going) {
   nevr_cdn::HttpResult out;
   if (transport_ == nullptr) return out;
-  const nevr_quest::data::TransportResult r = transport_->GetRange(url, 0, on_body, keep_going);
+  const nevr_quest::data::TransportResult r = transport_->GetRange(url, from, on_body, keep_going);
   out.completed = r.completed && !r.interrupted;
   out.status = r.http_status;
   out.code = r.code;

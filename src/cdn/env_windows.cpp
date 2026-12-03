@@ -545,9 +545,13 @@ WindowsEnv::~WindowsEnv() = default;
 // The GETs of one Env share one reused handle (curl_transfer.h), so they run one at a time: the lock makes a second caller wait for the
 // first GET to end, and the handle is never used by two transfers at once.
 HttpResult WindowsEnv::Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) {
+  return GetFrom(url, 0, on_body, keep_going);
+}
+
+HttpResult WindowsEnv::GetFrom(const std::string& url, std::uint64_t from, const HttpBody& on_body, const std::function<bool()>& keep_going) {
   std::lock_guard<std::mutex> lock(transfer_mutex_);
   if (curl_ == nullptr) curl_ = std::make_unique<CurlSession>(CurlPolicy{allow_plain_http_, stall_seconds_});
-  return curl_->Get(url, on_body, keep_going);
+  return curl_->GetFrom(url, from, on_body, keep_going);
 }
 
 void WindowsEnv::EndTransfers() {

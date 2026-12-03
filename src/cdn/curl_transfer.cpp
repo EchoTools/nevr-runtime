@@ -93,6 +93,10 @@ void CurlSession::End() {
 }
 
 HttpResult CurlSession::Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) {
+  return GetFrom(url, 0, on_body, keep_going);
+}
+
+HttpResult CurlSession::GetFrom(const std::string& url, std::uint64_t from, const HttpBody& on_body, const std::function<bool()>& keep_going) {
   nevr::EnsureCurlGlobalInit();
   HttpResult out;
   last_http_version_ = 0;
@@ -110,6 +114,9 @@ HttpResult CurlSession::Get(const std::string& url, const HttpBody& on_body, con
   state.on_body = &on_body;
   state.keep_going = &keep_going;
   SetGetOptions(curl_, url, policy_, &state);
+  // A GET from `from` asks for the rest of the object (206); a GET from the start clears the range an earlier GET left on this handle.
+  const std::string range = from > 0 ? std::to_string(from) + "-" : std::string();
+  curl_easy_setopt(curl_, CURLOPT_RANGE, from > 0 ? range.c_str() : nullptr);
   const CURLcode res = curl_easy_perform(curl_);
   long status = 0;
   curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);

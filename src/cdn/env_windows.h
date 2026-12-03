@@ -84,6 +84,7 @@ class WindowsEnv : public Env {
   void CloseBlob(std::int64_t handle) override;
   std::unique_ptr<Hasher> NewHasher() override;
   HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) override;
+  HttpResult GetFrom(const std::string& url, std::uint64_t from, const HttpBody& on_body, const std::function<bool()>& keep_going) override;
   void EndTransfers() override;
   // The GETs of one run, up to max_in_flight at once on one multi handle (curl_transfer.h CurlMultiGets). Each run gets its own; the
   // multi handle is not shared, so the transfer mutex is not taken for it.

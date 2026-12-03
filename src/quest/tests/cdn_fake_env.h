@@ -107,8 +107,10 @@ class FakeEnv : public nevr_cdn::Env {
   std::map<std::string, std::uint64_t> silent_ms;
   std::map<std::string, std::uint64_t> chunk_ms;
   // By URL: the clock step after each chunk, in order, for a rate that changes within one transfer; past the end of the list the last
-  // step repeats. A URL with a schedule takes it in place of its chunk_ms.
+  // step repeats. A URL with a schedule takes it in place of its chunk_ms. The position in the list is kept by URL across its GETs, so a
+  // resume (a new GET) continues the rate the transfer had, as a link that slowed down stays slow.
   std::map<std::string, std::vector<std::uint64_t>> chunk_schedule;
+  std::map<std::string, std::size_t> chunk_schedule_next;  // by URL: the next chunk's index into chunk_schedule[url]
   // By URL: the transfer never answers. The clock moves by the wait, and the transport gives up at its own bound with no status
   // (code kCurlTimeoutCode), the way a blackholed CDN looks to the client.
   std::map<std::string, std::uint64_t> hang_ms;
@@ -308,7 +310,7 @@ class FakeEnv : public nevr_cdn::Env {
     const auto perChunk = chunk_ms.find(url);
     const std::uint64_t chunkMs = perChunk != chunk_ms.end() ? perChunk->second : 0;
     const auto schedule = chunk_schedule.find(url);
-    std::size_t chunkIndex = 0;
+    std::size_t& chunkIndex = chunk_schedule_next[url];
     std::size_t at = 0;
     while (at < limit) {
       if (!keep_going()) {

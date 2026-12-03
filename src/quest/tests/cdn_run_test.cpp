@@ -2627,6 +2627,8 @@ void AManifestWithNoPalletsMakesTodaysRequests() {
   QCHECK(done != nullptr && done->Get("pallets") == "0" && done->Get("pallet_bytes") == "0");
 }
 
+// The objects the stalled pallet stores in its resumes: 97 bytes per GET, so objects 0 and 1 (ends at 120 and 247) verify by the third GET.
+constexpr std::size_t kStalledPalletStored = 2;
 void AStalledPalletIsStoppedAndItsObjectsFetchedPerObject() {
   World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
   w.config.stall_ms = kPalletStallMs;
@@ -2637,8 +2639,14 @@ void AStalledPalletIsStoppedAndItsObjectsFetchedPerObject() {
   const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
   QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
   const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
-  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled" && pallet->Get("stored") == "0");
-  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+  // Each GET delivers one 97-byte chunk and then stalls, so the pallet is resumed kPalletResumeAttempts times: object 0 (ends at 120) and
+  // object 1 (ends at 247) verify in the resumes, and only objects 2 and 3 are fetched per object.
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
+  QCHECK(pallet != nullptr && pallet->Get("resumes") == std::to_string(nc::kPalletResumeAttempts));
+  QCHECK(pallet != nullptr && pallet->Get("stored") == std::to_string(kStalledPalletStored));
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == static_cast<std::size_t>(1 + nc::kPalletResumeAttempts));
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[0])) == 0 && RequestsOfUrl(env, BlobUrl(w.objs[1])) == 0);
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[kThirdObject])) == 1 && RequestsOfUrl(env, BlobUrl(w.objs[kFourthObject])) == 1);
 }
 
 // P5: a first_run run (the first-run service, the boot fetch) hands Prefetch what the pallet step left, and only that.
@@ -2732,8 +2740,11 @@ void IgnoredPalletDataIsSaidOnceAndItsObjectIsFetchedPerObject() {
 }
 
 // A pallet that trickles: every chunk arrives inside the no-byte window, but the bytes arrive under the floor (1 KiB per stall window,
-// kPalletFloorBytesPerSecond), so the transfer is stopped as stalled within its first window and its objects are fetched per object.
-void APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject() {
+// kPalletFloorBytesPerSecond). Each GET but the last is stopped as stalled in its first window and resumed from the byte it has, so the
+// trickle is carried to the end of the pallet, which verifies whole; no object is fetched per object. The number of resumes is the number
+// of GETs after the first, and it is within the bound. Arithmetic: a GET carries 2 chunks of 97 bytes (194) before its window ends; the
+// pallet is 522 bytes, so it takes 3 GETs (3 x 194 = 582 >= 522). A larger pallet makes the trickle exhaust the bound and fail loudly.
+void APalletTrickledBelowItsFloorIsResumedAndVerifiesWhole() {
   World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
   w.config.stall_ms = kPalletStallMs;
   FakeEnv env;
@@ -2742,11 +2753,11 @@ void APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject() {
   Captured cap;
   const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
   QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
-  // The pallet stops before its end. The objects it verified before the stall are kept; each of the others is fetched once, per object.
   const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
-  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
-  QCHECK(pallet != nullptr && pallet->Get("stored") != std::to_string(kFourObjects));
-  QCHECK(pallet != nullptr && GetsOfBlobs(env) == 1 + kFourObjects - std::stoul(pallet->Get("stored")));  // the pallet's GET, then one per object
+  QCHECK(pallet != nullptr && pallet->Get("result") == "ok" && pallet->Get("pallet_sha256") == "ok");
+  QCHECK(pallet != nullptr && std::stoul(pallet->Get("resumes")) >= 1 && std::stoul(pallet->Get("resumes")) <= nc::kPalletResumeAttempts);
+  QCHECK(pallet != nullptr && RequestsOfUrl(env, w.PalletUrl()) == 1 + std::stoul(pallet->Get("resumes")));
+  QCHECK(GetsOfBlobs(env) == RequestsOfUrl(env, w.PalletUrl()));  // the pallet's GETs are the only blob GETs
 }
 
 // The duplicate download: a boot pass needs label A's objects of a pallet that also carries label B's. The pallet's objects the pass
@@ -2782,7 +2793,10 @@ void APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass() {
 
 // A pallet whose rate falls after its first window. The floor is measured per window and each window restarts, so the transfer stops in
 // the second window, about two stall windows after it began. A floor summed over the whole transfer, or a window that never restarts,
-// lets it run on (or stops it in the first window): both fail the stop time.
+// lets it run on (or stops it in the first window): all three fail the bytes the first resume holds. The fake's fast chunks cost at least
+// kPalletFastChunkMs each, so one window carries at most kPalletStallMs / kPalletFastChunkMs chunks; a stop in the first window holds no
+// more than that, and the stop in the slow window holds more (27 chunks: a fast chunk costs 46 ms of fake clock, by tracing cdn_fake_env.h).
+constexpr std::uint64_t kFakeChunkBytes = 97;  // cdn_fake_env.h delivers its bodies in 97-byte chunks
 void APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow() {
   World w(0);
   w.Add(3000, 1000, 'p', kArchive, "0x9001");
@@ -2799,8 +2813,14 @@ void APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow() {
   Captured cap;
   nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
   const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  // The rate stays down after the first window, so each GET stops in its own slow window: the pallet is resumed as far as the bound
+  // allows, and every GET is one of the 1 + kPalletResumeAttempts the bound permits.
   QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
-  QCHECK(pallet != nullptr && std::stoull(pallet->Get("ms")) >= 2 * kPalletStallMs);
+  QCHECK(pallet != nullptr && RequestsOfUrl(env, w.PalletUrl()) == static_cast<std::size_t>(1 + nc::kPalletResumeAttempts));
+  // The first resume's `from` is the bytes the first GET held when it stopped. A stop in the first window holds at most one window of fast
+  // chunks; the correct stop holds the first window and the two slow-window chunks after it, so it is above that bound.
+  const cdn_test::Record* resume = env.FindRecord("cdn_pallet_resume", "attempt", "1");
+  QCHECK(resume != nullptr && std::stoull(resume->Get("from")) > (kPalletStallMs / kPalletFastChunkMs) * kFakeChunkBytes);
 }
 
 // A stall in the middle of a pallet. The first GET delivers kStallAfterBytes (objects 0 and 1 verify and are cut out of it), then goes
@@ -2846,8 +2866,8 @@ void AResumeAnsweredWithTheWholeBodyRestartsFromZeroAndSkipsWhatItHas() {
   QCHECK(pallet != nullptr && pallet->Get("bytes_downloaded") == std::to_string(w.PalletBytes().size()));
 }
 
-// Every GET stalls after one byte: the resumes are bounded by kPalletResumeAttempts, so the pallet makes 1 + kPalletResumeAttempts GETs,
-// is stopped as stalled, and its objects are fetched per object.
+// Every GET stalls after one byte: the resumes are bounded by kPalletResumeAttempts, so the pallet makes 1 + kPalletResumeAttempts GETs and
+// is stopped as stalled. The per-object GETs that follow are asserted by AStalledPalletIsStoppedAndItsObjectsFetchedPerObject, not here.
 void AStalledPalletIsResumedAtMostTheBoundedNumberOfTimes() {
   World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
   w.config.stall_ms = kPalletStallMs;
@@ -2861,6 +2881,26 @@ void AStalledPalletIsResumedAtMostTheBoundedNumberOfTimes() {
   const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
   QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
   QCHECK(pallet != nullptr && pallet->Get("resumes") == std::to_string(nc::kPalletResumeAttempts));
+}
+
+// The ceiling bounds the resumes as well. The first GET goes silent past the run's ceiling, so when it stops as stalled the ceiling has
+// passed: no resume connection is opened after it, and the pallet's objects fall to the per-object path.
+void AStalledPalletIsNotResumedPastTheCeiling() {
+  constexpr std::uint64_t kCeilingMs = 5000;       // the run's ceiling, from the clock at its start
+  constexpr std::uint64_t kSilenceAfterMs = 10000;  // the stall's silence, past the ceiling
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.stall_after[w.PalletUrl()] = {kStallAfterBytes};
+  env.stall_jump_ms = kSilenceAfterMs;
+  const std::uint64_t ceilingAt = env.clock + kCeilingMs;
+  const std::function<bool()> keepGoing = [&env, ceilingAt]() { return env.NowMs() < ceilingAt; };
+  Captured cap;
+  nc::FetchAndMount(env, w.config, cap.Sink(), keepGoing);
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == 1);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled" && pallet->Get("resumes") == "0");
 }
 
 // The pallet's whole sha256 covers the bytes no object owns: here a prefix before the first object. The prefix is corrupted on the wire,
@@ -2892,12 +2932,13 @@ int main() {
   APinObjectThatFailsPerObjectIsUndeliverableAndAPalletFailureAloneIsNot();
   AManifestWithNoPalletsMakesTodaysRequests();
   AStalledPalletIsStoppedAndItsObjectsFetchedPerObject();
-  APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject();
+  APalletTrickledBelowItsFloorIsResumedAndVerifiesWhole();
   APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass();
   APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow();
   AStalledPalletResumesFromItsBytesAndCompletes();
   AResumeAnsweredWithTheWholeBodyRestartsFromZeroAndSkipsWhatItHas();
   AStalledPalletIsResumedAtMostTheBoundedNumberOfTimes();
+  AStalledPalletIsNotResumedPastTheCeiling();
   APalletWhoseWholeSha256DoesNotVerifyKeepsItsVerifiedObjectsAndSaysSo();
   AFirstRunHandsPrefetchOnlyThePalletsLeftovers();
   AFirstRunWhosePalletDeliveredEveryObjectEndsComplete();

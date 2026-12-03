@@ -922,11 +922,14 @@ void SayPalletsIgnored(Env& env, const PalletIgnored& ignored, const char* sourc
 
 // One pallet, fetched whole through a PalletSplitter (cdn_pallet.h, docs/design/pallets.md section 3 "The run" step 2), and its one
 // `cdn_pallet` record. The GET is the one a single object gets, bounded by the run's own keep_going and by RunConfig::stall_ms: no
-// byte for a stall window, or fewer than kPalletFloorBytesPerSecond bytes over a window, ends it as stalled. The splitter's commits are
-// staged (PrefetchSink::Commit defers them); one adapter Flush after the transfer names them as one batch. Every object the pallet
-// carries that verifies is stored (docs/adr/0055-pallets.md decision 5), and only the objects the run needed are counted through
-// `on_commit`. A refused flush holds none of them. What it does not deliver stays for the per-object path, which takes every needed
-// object `on_commit` was not called for. `downloaded` receives the pallet bytes read. True when the run was cancelled.
+// byte for a stall window, or fewer than kPalletFloorBytesPerSecond bytes over a window, ends it as stalled. A stalled GET is resumed
+// (Env::GetFrom, from the byte the splitter has, on a new connection) at most kPalletResumeAttempts times; a resume the server answers
+// 200 restarts from zero, and the bytes the splitter already has are skipped. The pallet's own sha256, over every byte fed in order, is
+// checked once the transfer completes, and the record says so. The splitter's commits are staged (PrefetchSink::Commit defers them); one
+// adapter Flush after the transfer names them as one batch. Every object the pallet carries that verifies is stored
+// (docs/adr/0055-pallets.md decision 5), and only the objects the run needed are counted through `on_commit`. A refused flush holds none
+// of them. What it does not deliver stays for the per-object path, which takes every needed object `on_commit` was not called for.
+// `downloaded` receives the pallet bytes read. True when the run was cancelled.
 bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, const PalletJob& job, const std::function<bool()>& keep_going,
                  const std::function<void(const Entry&)>& on_commit, std::uint64_t* downloaded) {
   const std::uint64_t started = env.NowMs();
@@ -934,8 +937,13 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
   std::set<std::string> wanted;
   for (const Entry& e : job.needed) wanted.insert(e.sha256);
   PalletSplitter splitter(env, adapter, job.size, job.entries, wanted, [&staged](const Entry& e) { staged.push_back(e); });
+  const auto palletHash = env.NewHasher();  // the pallet's sha256: every byte the splitter is fed, in the order it is fed
   long status = 0;
   bool stalled = false;
+  int resumes = 0;
+  std::uint64_t from = 0;  // the byte the GET in flight asks from: the splitter's position when that GET was made
+  std::uint64_t skip = 0;  // body bytes of the GET in flight that the splitter already has (a 200 to a resume starts at zero)
+  bool firstBody = true;
   std::uint64_t lastByte = started;
   std::uint64_t windowStart = started;  // the floor's window: where it began, and the bytes read in it
   std::uint64_t windowBytes = 0;
@@ -945,7 +953,21 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
     if (length == 0) return true;
     lastByte = env.NowMs();
     windowBytes += length;
-    return splitter.Feed(data, length);
+    if (firstBody) {
+      firstBody = false;
+      const std::uint64_t bodyStart = st == kHttpPartialContent ? from : 0;
+      skip = from > bodyStart ? from - bodyStart : 0;
+    }
+    const char* bytes = static_cast<const char*>(data);
+    if (skip > 0) {
+      const std::size_t drop = skip < length ? static_cast<std::size_t>(skip) : length;
+      skip -= drop;
+      bytes += drop;
+      length -= drop;
+      if (length == 0) return true;
+    }
+    if (palletHash) palletHash->Update(bytes, length);
+    return splitter.Feed(bytes, length);
   };
   const std::function<bool()> go = [&]() {
     const std::uint64_t now = env.NowMs();
@@ -963,7 +985,23 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
     }
     return keep_going();
   };
-  const HttpResult http = env.Get(config.base_url + kBlobPrefix + job.sha256, body, go);
+  HttpResult http;
+  for (;;) {
+    from = splitter.position();
+    firstBody = true;
+    skip = 0;
+    stalled = false;
+    lastByte = env.NowMs();
+    windowStart = lastByte;
+    windowBytes = 0;
+    http = env.GetFrom(config.base_url + kBlobPrefix + job.sha256, from, body, go);
+    // A resume is a new connection, so it is not opened once the run's ceiling has passed: keep_going is the run's own bound.
+    if (!stalled || resumes == kPalletResumeAttempts || splitter.position() >= job.size || !keep_going()) break;
+    ++resumes;
+    env.EndTransfers();  // the resume is a new connection: the stalled one ends first
+    std::vector<Field> resumeFields = {{"pallet", job.sha256}, {"from", splitter.position()}, {"attempt", resumes}, {"of", kPalletResumeAttempts}};
+    env.Event(EventLevel::kWarn, "cdn_pallet_resume", resumeFields);
+  }
   splitter.Finish();
   // Every object the splitter committed is staged; the store holds none of them until this flush (cdn_store.h Store::Flush), and the
   // per-object path after the step needs a store with nothing staged (Store::Commit is refused while objects are staged).
@@ -982,6 +1020,9 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
   *downloaded = splitter.position();
   const bool cancelled = http.cancelled && !stalled;
   const long answered = status != 0 ? status : http.status;
+  // The whole pallet is checked when the transfer completed with every byte the pallet names: its sha256 is the name its URL carries.
+  const bool hashed = http.completed && splitter.position() == job.size && palletHash != nullptr;
+  const bool wholeOk = hashed && palletHash->Hex() == job.sha256;
   const char* reason = "";
   if (!flushed) {
     reason = "store_flush";
@@ -997,10 +1038,12 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
     reason = "transport";
   } else if (splitter.position() < job.size) {
     reason = "too_short";
+  } else if (hashed && !wholeOk) {
+    reason = "sha256_mismatch";
   } else if (failed != 0) {
     reason = "objects";
   }
-  const bool whole = failed == 0;
+  const bool whole = failed == 0 && (!hashed || wholeOk);
   const char* resultText = whole ? "ok" : stored != 0 ? "partial" : "failed";
   std::vector<Field> fields = {{"result", resultText},
                                {"pallet", job.sha256},
@@ -1013,7 +1056,9 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
                                {"bytes_downloaded", splitter.position()},
                                {"bytes_stored", bytesStored},
                                {"ms", env.NowMs() - started},
-                               {"http_status", answered}};
+                               {"http_status", answered},
+                               {"resumes", resumes},
+                               {"pallet_sha256", !hashed ? "not_checked" : wholeOk ? "ok" : "mismatch"}};
   if (!whole) {
     fields.push_back({"reason", reason});
     fields.push_back({"consequence", "the rest of this pallet's objects are fetched one at a time"});

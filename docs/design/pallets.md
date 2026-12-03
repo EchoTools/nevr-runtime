@@ -192,12 +192,15 @@ names (an extract of the whole set does).
 
 ## 5. Later pieces (not the first build)
 
-**Ranges and resume** (ADR 0055 decision 10). `Env::Get` gains a byte range (start, last); the PC Env sets `CURLOPT_RANGE`, the
-Quest Env passes it to `Transport` (whose range is open-ended today). A range answer must be 206 with a `Content-Range` that names
-the asked range; a 200 is read as the whole pallet and split as in section 3. One range per request, never a multi-range.
-Neighbouring needed objects are merged into one range when the gap between them is below a bound decided with this piece. A pallet is
-fetched whole when the needed bytes pass the whole-vs-range threshold, decided with this piece. A broken whole-pallet transfer
-resumes with `bytes=<end of the last committed object>-`.
+**Ranges and resume** (ADR 0055 decision 10). Built: the resume of a stalled whole-pallet transfer. It is a GET of
+`bytes=<bytes received>-` on a new connection, after the stalled one ends, at most `kPalletResumeAttempts` (2) times, and none
+after the run's ceiling. A 200 answer restarts the pallet from byte zero: the bytes the run already
+holds are skipped, not hashed again. A 206 is taken as the body from the asked byte, and its `Content-Range` is not read (a
+wrong offset fails the pallet's sha256). The pallet's sha256 is checked over each byte of the pallet once, in order, across the
+splice. Not built: `Env::Get` byte ranges for single objects. Their rules are decided with that piece: a range answer must be
+206 with a `Content-Range` that names the asked range; one range per request, never a multi-range; neighbouring needed objects
+merged when the gap between them is below a bound decided with the piece; a pallet fetched whole when the needed bytes pass the
+whole-vs-range threshold.
 
 **Housekeeping** (new, tools/cmd/cargo-housekeep/, ADR 0055 decision 7).
 1. List the bucket's manifests: `v1/manifest.json.zst`, `v2/manifest.json.zst`, every key under `v1/manifests/` and
@@ -284,7 +287,7 @@ before anything is sent; a bucket pallet of another size refuses it; `-manifest-
 is of `<prefix>blobs/sha256/<hex>`.
 
 **L1 ranges** (with the piece): a range answer that is not 206 with the asked `Content-Range` is not split as a range; a 200 is
-split whole; no request carries two ranges; a resume asks from the end of the last committed object.
+split whole; no request carries two ranges. A resume asks from the bytes the run has received (built, section 5).
 
 **L2 housekeeping** (tools/cmd/cargo-housekeep/main_test.go, new, against a fake bucket): dry run deletes nothing; a manifest that
 cannot be read or parsed stops the run with nothing marked or deleted; a key any served manifest names (an entry's `sha256` or a
@@ -314,7 +317,7 @@ write nothing live until someone runs them against the live prefix.
 | P7 | `cargo-palletize` | P6 |
 | P8 | `cargo-publish` pallet checks | — |
 | — | first palletized publish to a staging prefix, a client pointed at it, then to `v2/` | P1-P8 |
-| L1 | ranges and resume | P4 |
+| L1 | ranges for single objects (the resume is built, ADR 0055 decision 10) | P4 |
 | L2 | housekeeping (mark and sweep) | P8 |
 | L3 | repalletize | L2 |
 | L4 | retire per-object blobs | L2, every supported client on P4 |
