@@ -16,7 +16,6 @@
 #include <exception>
 #include <string>
 
-
 namespace nevr_host {
 
 #if defined(NEVR_HOST_TESTING)
@@ -55,6 +54,8 @@ constexpr char kGameLineRemoved[] =
 constexpr char kGameLineFailed[] =
     "the line the game parses could not be rebuilt: it is handed over unchanged, and a runtime that does not register the "
     "option ends the run at the game's argument check";
+// The `detail` of that failure: a fixed sentence, never the exception's own text (logging Rule 4).
+constexpr char kGameLineBuildFailed[] = "the line without the option could not be built";
 
 // One string field of that record. Not inlined: JsonLine's members are inline, and each Str call site would otherwise carry
 // its own copy of the quoting and escaping code in a host whose .text has a cap (pe-contract, tools/verify_pe_contract.py).
@@ -94,8 +95,8 @@ std::int64_t LineForGame(std::int64_t command_line, BootstrapDiagnostics* diagno
   nevr_update::GameCommandLine line;
   try {
     line = nevr_update::CommandLineForGame(original, storage);
-  } catch (const std::exception& error) {
-    RecordGameLine(diagnostics, 0, error.what());
+  } catch (const std::exception&) {
+    RecordGameLine(diagnostics, 0, kGameLineBuildFailed);
     return command_line;
   }
   if (line.tokens_removed == 0) return command_line;
