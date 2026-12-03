@@ -8,5 +8,7 @@
 {"file":"src/combat/tests/combat_host_windows_test.cpp","tests":["build","gtest:test_combat_host_windows","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_messages_test.cmake","tests":["gtest:test_combat_messages","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/combat_messages_test.cpp","tests":["build","gtest:test_combat_messages","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/fault_contain_rules_test.cmake","tests":["gtest:test_fault_contain_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/fault_contain_rules_test.cpp","tests":["gtest:test_fault_contain_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/intrin_shim_test.cmake","tests":["gtest:test_intrin_shim","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/tests/intrin_shim_test.cpp","tests":["build","gtest:test_intrin_shim","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

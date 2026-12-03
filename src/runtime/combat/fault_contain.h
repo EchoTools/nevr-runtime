@@ -1,23 +1,28 @@
 #pragma once
 
-// A fault inside a call into the game is contained: the call returns false and the game goes on. The drone's PC bindings
-// (bindings/follow_player_update.cpp, bindings/drone_observers.cpp) use it where he_is_the_cat's dronefix.cpp used a __try block
-// (read as text at 82ad7ba): the follow update's per-follower step reading a null orbit target, a replay of a node context the game
-// has released, a read of a drone's record through a handle that went stale.
+// A fault inside a call into the game is contained: the call returns false and the game goes on. Used where a binding reads or calls
+// through a game pointer that can have gone stale between frames: the drone observers (bindings/drone_observers.cpp: a drone's record
+// through a handle, a node context the game may have released, the deferred disable), the shooter lookup of the damage pass
+// (bindings/process_damage_pass_install.cpp: three game calls and a vtable call), the local equipment read (tac_pick.cpp) and the
+// cooldown node read (bindings/cooldown_node_use.cpp, src/combat/item_use/cooldown_node_use.cpp).
+//
+// What it rests on (ReVault project echovr, binary echovr.exe; the codes and their basis are fault_contain_rules.h): a game read
+// through a pointer it does not test faults in the game's own code, not in ours. FACT, the canonical case: 0x140ce4f10, called once
+// per loop turn by the follow update, loads the orbit target at 0x140ce4f83 `MOV RBX,[R15+0x140]` and passes it untested to
+// 0x140742aa0, whose 0x140742aaa `MOV RAX,[RCX+0xc8]` faults on a null target (revault_disassemble of both). The follow update's
+// replacement (bindings/follow_player_update.cpp) does not reach that read with a null target: it skips the step while the target is
+// null, and uses no containment. A fault inside a contained call is reported (ReportContained: the code and the faulting address)
+// and the call's caller decides what a failed read means; the game's own state is left as the faulting instruction left it.
 //
 // Mechanism: a vectored exception handler, first in the chain, and a setjmp frame per Contained call, kept as a per-thread stack so a
-// call can nest inside another (a contained follow update runs the game's step, which can reach a drone hook that contains its own read).
-// On one of the faults below, with a frame open on the faulting thread, the handler pops the innermost frame and longjmps to it; with no
-// frame open it passes the exception on, so the runtime's crash path (lifecycle/crash_recovery.cpp) sees every other fault. This is
-// the mechanism nevr/pc/safe_memory.h uses, made nestable: safe_memory.h's guard keeps one jmp_buf per thread, so a guard opened inside
-// another leaves the outer one unguarded when it closes.
-//
-// The faults caught are the ones a read through a stale engine pointer raises: memory that is not there, and the arithmetic and
-// instruction faults such a read can lead to. Not a debugger trap (crash_recovery.cpp owns those, N82), not a C++ exception, not a stack
-// overflow (no stack to jump with).
+// call can nest inside another (a contained game call can reach a drone hook that contains its own read). On a code
+// contain_rules::Caught accepts, with a frame open on the faulting thread, the handler pops the innermost frame and longjmps to it;
+// with no frame open, or any other code, it passes the exception on, so the runtime's crash path (lifecycle/crash_recovery.cpp) sees
+// it. This is the mechanism nevr/pc/safe_memory.h uses, made nestable: safe_memory.h's guard keeps one jmp_buf per thread, so a
+// guard opened inside another leaves the outer one unguarded when it closes.
 //
 // What a caller must keep: a local the contained call writes and the caller reads after a fault is not reliable after the jump (setjmp's
-// rule; GCC's -Wclobbered). Each caller below reads only what it set before Contained or what Contained's result says was set.
+// rule; GCC's -Wclobbered). Each caller reads only what it set before Contained or what Contained's result says was set.
 
 #include <winsock2.h>
 #include <windows.h>
@@ -27,6 +32,7 @@
 #include <cstdint>
 
 #include "core/logging.h"
+#include "runtime/combat/fault_contain_rules.h"
 
 namespace nevr_combat::contain {
 
@@ -39,21 +45,16 @@ inline thread_local Frame* t_top = nullptr;
 inline PVOID g_handler = nullptr;
 inline SRWLOCK g_handlerLock = SRWLOCK_INIT;
 
-inline bool Caught(DWORD code) {
-  switch (code) {
-    case EXCEPTION_ACCESS_VIOLATION:
-    case EXCEPTION_IN_PAGE_ERROR:
-    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
-    case EXCEPTION_DATATYPE_MISALIGNMENT:
-    case EXCEPTION_ILLEGAL_INSTRUCTION:
-    case EXCEPTION_PRIV_INSTRUCTION:
-    case EXCEPTION_INT_DIVIDE_BY_ZERO:
-    case EXCEPTION_INT_OVERFLOW:
-      return true;
-    default:
-      return false;
-  }
-}
+// The rules' values are winnt.h's: checked here, where the SDK is included.
+static_assert(contain_rules::kAccessViolation == EXCEPTION_ACCESS_VIOLATION);
+static_assert(contain_rules::kInPageError == EXCEPTION_IN_PAGE_ERROR);
+static_assert(contain_rules::kDatatypeMisalignment == EXCEPTION_DATATYPE_MISALIGNMENT);
+static_assert(contain_rules::kIllegalInstruction == EXCEPTION_ILLEGAL_INSTRUCTION);
+static_assert(contain_rules::kPrivInstruction == EXCEPTION_PRIV_INSTRUCTION);
+static_assert(contain_rules::kIntDivideByZero == EXCEPTION_INT_DIVIDE_BY_ZERO);
+static_assert(contain_rules::kIntOverflow == EXCEPTION_INT_OVERFLOW);
+
+inline bool Caught(DWORD code) { return contain_rules::Caught(code); }
 
 /// The last fault this thread contained. A fault is reported, never swallowed: the count and the site are queryable and the
 /// same call writes the line, so a contained fault leaves a record even when no log reader is attached.
@@ -95,7 +96,7 @@ inline bool Install() {
   return ok;
 }
 
-/// Runs `fn`. True when it returned; false when one of the faults above was raised inside it and contained.
+/// Runs `fn`. True when it returned; false when a fault contain_rules::Caught accepts was raised inside it and contained.
 template <class Fn>
 bool Contained(Fn&& fn) {
   Frame frame;
