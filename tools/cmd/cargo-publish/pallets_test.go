@@ -358,6 +358,7 @@ func TestASetManifestThatDoesNotDecodeOrParseRefusesThePublish(t *testing.T) {
 		"not valid zstd":      append(append([]byte{}, zstdMagic[:]...), []byte("not a frame")...),
 		"not JSON":            zstdFrame(t, []byte("manifest one")),
 		"JSON but not object": zstdFrame(t, []byte(`["pallets"]`)),
+		"JSON null":           zstdFrame(t, []byte("null")),
 	} {
 		dir := setWithManifest(t, [][]byte{[]byte("alpha")}, nil)
 		if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {

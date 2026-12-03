@@ -337,6 +337,9 @@ const (
 )
 
 func palletsOfText(body []byte) (map[string]int64, error) {
+	if t := bytes.TrimLeft(body, " \t\r\n"); len(t) == 0 || t[0] != '{' {
+		return nil, fmt.Errorf("manifest is not a JSON object, so its pallets cannot be checked")
+	}
 	var top struct {
 		Pallets *struct {
 			Format  string `json:"format"`
