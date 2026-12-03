@@ -29,6 +29,12 @@
 // label, with that label's one platform; an added manifest with top-level empties and other than one label or one
 // platform is refused. The base has no top-level empty records to move.
 //
+// A top-level `pallets` key (docs/adr/0055-pallets.md decision 4; format nevr-pallet, version 1) is read from either input and
+// written after schema_version when either input has one: its files are the union of both inputs', one pallet with two sizes
+// is refused, and so is one object (one sha256) placed on two different pallets or offsets, across the inputs. A pallets object
+// of another format or version is refused. Entries keep their exact bytes, so their `pallet` and `pallet_offset` pass through.
+// Inputs with no `pallets` merge as they always did.
+//
 // The merged manifest is written as one zstd frame at <dir>/manifest.json.zst, which is refused when it exists. Its sha256
 // is printed on standard output as one JSON line, with the labels that were joined. The merge writes no object, so the blobs of the added set are not
 // copied here.
@@ -50,6 +56,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
@@ -74,6 +81,10 @@ const (
 	keyEntries    = "entries"
 	keyEmpty      = "empty"
 	keyScripts    = "scripts"
+	keyPallets    = "pallets"
+	// palletsFormat and palletsVersion are the only pallets object this tool reads (docs/adr/0055-pallets.md decision 4).
+	palletsFormat  = "nevr-pallet"
+	palletsVersion = 1
 )
 
 var (
@@ -133,6 +144,8 @@ type scriptEntry struct {
 type manifestIn struct {
 	labels []labelIn
 	empty  []emptyDoc
+	// pallets is the top-level `pallets` key: the size of each pallet by its sha256. Nil when the input has none.
+	pallets map[string]uint64
 }
 
 // labelReport counts one label of the merged manifest.
@@ -302,7 +315,13 @@ func mergeExcluding(baseFrame []byte, baseSha string, addFrame []byte, addSha st
 	if err := moveTopLevelEmpties(&add); err != nil {
 		return nil, err
 	}
+	if err := joinPallets(&base, add); err != nil {
+		return nil, err
+	}
 	dropped := excludeEntries(&add, exclude)
+	if err := checkPlacements(base, add); err != nil {
+		return nil, err
+	}
 	var unchecked []string
 	if check != nil {
 		if unchecked, err = check(&add); err != nil {
@@ -374,6 +393,8 @@ func parseManifest(text []byte, which string) (manifestIn, error) {
 			m.labels, err = parseLabels(dec)
 		case keyEmpty:
 			err = dec.Decode(&m.empty)
+		case keyPallets:
+			m.pallets, err = parsePallets(dec)
 		default:
 			return m, fmt.Errorf("%s: top-level key %q is not one cargo-merge knows, so it is refused rather than dropped", which, k)
 		}
@@ -604,7 +625,13 @@ func joinShared(base, add *manifestIn) []string {
 // encodeMerged writes the merged text: the base's labels as their own bytes, then the added labels encoded, in order.
 func encodeMerged(base, add manifestIn) ([]byte, []labelReport, error) {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `{"%s":"%s","%s":%d,"%s":{`, keySchema, schemaName, keySchemaVer, schemaVersion, keyLabels)
+	fmt.Fprintf(&b, `{"%s":"%s","%s":%d,`, keySchema, schemaName, keySchemaVer, schemaVersion)
+	if base.pallets != nil {
+		b.WriteString(`"` + keyPallets + `":`)
+		b.Write(encodePallets(base.pallets))
+		b.WriteByte(',')
+	}
+	fmt.Fprintf(&b, `"%s":{`, keyLabels)
 	var reports []labelReport
 	first := true
 	put := func(name string, value []byte) error {
@@ -651,6 +678,110 @@ func encodeMerged(base, add manifestIn) ([]byte, []labelReport, error) {
 		return nil, nil, errors.New("the merged manifest is not valid JSON")
 	}
 	return text, reports, nil
+}
+
+// parsePallets reads a `pallets` object: format and version are the ones this tool knows (anything else is refused, never dropped),
+// each key of files is a sha256 in lower-case hex and each size is above 0.
+func parsePallets(dec *json.Decoder) (map[string]uint64, error) {
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Format  string `json:"format"`
+		Version int    `json:"version"`
+		Files   map[string]struct {
+			Size uint64 `json:"size"`
+		} `json:"files"`
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("pallets: %w", err)
+	}
+	if doc.Format != palletsFormat || doc.Version != palletsVersion {
+		return nil, fmt.Errorf("pallets: format %q version %d, want %q version %d: refused rather than dropped", doc.Format, doc.Version, palletsFormat, palletsVersion)
+	}
+	files := make(map[string]uint64, len(doc.Files))
+	for sha, f := range doc.Files {
+		if !hexSha.MatchString(sha) || f.Size == 0 {
+			return nil, fmt.Errorf("pallets: file %q with size %d is not a sha256 and a size above 0", sha, f.Size)
+		}
+		files[sha] = f.Size
+	}
+	return files, nil
+}
+
+// joinPallets makes base.pallets the union of both inputs' pallets. One pallet with two sizes is refused.
+func joinPallets(base *manifestIn, add manifestIn) error {
+	if base.pallets == nil && add.pallets == nil {
+		return nil
+	}
+	union := map[string]uint64{}
+	for _, files := range []map[string]uint64{base.pallets, add.pallets} {
+		for sha, size := range files {
+			if prev, ok := union[sha]; ok && prev != size {
+				return fmt.Errorf("pallets: pallet %s has size %d in one input and %d in the other", sha, prev, size)
+			}
+			union[sha] = size
+		}
+	}
+	base.pallets = union
+	return nil
+}
+
+// placement is where an entry says its object is on a pallet.
+type placement struct {
+	pallet string
+	offset uint64
+}
+
+// checkPlacements refuses one object (one sha256) placed on two different pallets or offsets, across the inputs
+// (docs/adr/0055-pallets.md decision 3: one object, one pallet). An entry with no placement is not checked.
+func checkPlacements(ins ...manifestIn) error {
+	seen := map[string]placement{}
+	for _, in := range ins {
+		for _, l := range in.labels {
+			for _, raw := range l.entries {
+				var e struct {
+					SHA256 string  `json:"sha256"`
+					Pallet *string `json:"pallet"`
+					Offset *uint64 `json:"pallet_offset"`
+				}
+				if err := json.Unmarshal(raw, &e); err != nil {
+					return fmt.Errorf("label %s: entry: %w", l.name, err)
+				}
+				if e.Pallet == nil || e.Offset == nil {
+					continue
+				}
+				at := placement{*e.Pallet, *e.Offset}
+				if prev, ok := seen[e.SHA256]; ok && prev != at {
+					return fmt.Errorf("object %s is placed on pallet %s at %d and on pallet %s at %d: one object lives on one pallet", e.SHA256, prev.pallet, prev.offset, at.pallet, at.offset)
+				}
+				seen[e.SHA256] = at
+			}
+		}
+	}
+	return nil
+}
+
+// encodePallets writes the pallets object, the files in sha256 order.
+func encodePallets(files map[string]uint64) []byte {
+	shas := make([]string, 0, len(files))
+	for sha := range files {
+		shas = append(shas, sha)
+	}
+	sort.Strings(shas)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `{"format":"%s","version":%d,"files":{`, palletsFormat, palletsVersion)
+	for i, sha := range shas {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `"%s":{"size":%d}`, sha, files[sha])
+	}
+	b.WriteString("}}")
+	return b.Bytes()
 }
 
 // encodeLabel writes an added or a joined label: its entries as they were, its empty records when it has any, and its `scripts`

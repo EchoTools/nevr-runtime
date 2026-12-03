@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +76,8 @@ type fakeS3 struct {
 	edge map[string]edgeCopy
 	// publicReqs counts the requests the public domain took.
 	publicReqs int
+	// seen lists, in order, "<METHOD> <key>" of every S3 call the fake took (the public domain's calls are not in it).
+	seen []string
 }
 
 // edgeCopy is what the public domain's edge cache holds for a key: a body with status 200, or a cached 404 (body nil).
@@ -142,6 +145,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	f.seen = append(f.seen, r.Method+" "+key)
 	switch r.Method {
 	case http.MethodHead:
 		f.heads++
@@ -149,7 +153,8 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(f.headCode)
 			return
 		}
-		if _, ok := f.objects[key]; ok && !f.race {
+		if b, ok := f.objects[key]; ok && !f.race {
+			w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -784,6 +789,12 @@ func TestAFailedBlobStopsTheManifests(t *testing.T) {
 }
 
 // replaceSet makes a set whose manifest frame is the bytes given (blobs are not needed for these checks).
+// namedManifest is a valid content manifest (no labels) that carries a note, so two of them differ in bytes and hash.
+func namedManifest(note string) []byte {
+	b, _ := json.Marshal(map[string]any{"schema": "nevr-cargo-manifest", "schema_version": 1, "labels": map[string]any{}, "note": note})
+	return b
+}
+
 func replaceSet(t *testing.T, manifestFrame []byte) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -812,9 +823,9 @@ func replaceCfg(srvURL, expected string) config {
 
 func TestReplaceLiveReplacesTheLiveManifestWithIfMatchAndReadsItBack(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, oldFrame)
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	newFrame := readFileT(t, filepath.Join(dir, manifestFrameName))
 	cfg := replaceCfg(srv.URL, sha256Hex(oldFrame))
 	p, err := buildPlan(dir, cfg.Prefix)
@@ -840,12 +851,12 @@ func TestReplaceLiveReplacesTheLiveManifestWithIfMatchAndReadsItBack(t *testing.
 
 func TestReplaceLiveRefusesWhenTheLiveHashIsNotTheExpectedOne(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest the set expects to replace"))
+	old := zstdFrame(t, namedManifest("the manifest the set expects to replace"))
 	live := zstdFrame(t, []byte("someone else's manifest"))
 	f.objects[livePrefix+manifestFrameName] = live
 	// The recovery copy of the expected manifest is there, so only the live check can refuse.
 	f.objects[manifestsKeyDir+sha256Hex(old)+manifestFrameExt] = old
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -861,10 +872,10 @@ func TestReplaceLiveRefusesWhenTheLiveHashIsNotTheExpectedOne(t *testing.T) {
 
 func TestReplaceLiveRefusesARecoveryCopyThatHoldsOtherContent(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest being replaced"))
+	old := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, old)
 	f.objects[manifestsKeyDir+sha256Hex(old)+manifestFrameExt] = zstdFrame(t, []byte("not the recovery copy"))
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -880,10 +891,10 @@ func TestReplaceLiveRefusesARecoveryCopyThatHoldsOtherContent(t *testing.T) {
 
 func TestReplaceLiveRefusesABucketThatSendsNoETag(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest being replaced"))
+	old := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, old)
 	f.noETag = true
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -899,9 +910,9 @@ func TestReplaceLiveRefusesABucketThatSendsNoETag(t *testing.T) {
 
 func TestReplaceLiveRefusesWithoutTheRecoveryCopy(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest being replaced"))
+	old := zstdFrame(t, namedManifest("the manifest being replaced"))
 	f.objects[livePrefix+manifestFrameName] = old // no v1/manifests copy of it
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -917,11 +928,11 @@ func TestReplaceLiveRefusesWithoutTheRecoveryCopy(t *testing.T) {
 
 func TestReplaceLiveRefusesAConcurrentChangeBetweenCheckAndPut(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest being replaced"))
+	old := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, old)
 	other := zstdFrame(t, []byte("a second writer's manifest"))
 	f.swapKey, f.swapTo = livePrefix+manifestFrameName, other
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -937,11 +948,11 @@ func TestReplaceLiveRefusesAConcurrentChangeBetweenCheckAndPut(t *testing.T) {
 
 func TestReplaceLiveReadbackMismatchFails(t *testing.T) {
 	f, srv := newFake(t)
-	old := zstdFrame(t, []byte("the manifest being replaced"))
+	old := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, old)
 	// Only the live PUT is corrupted: the by-hash copy is written right, so the live read-back is what must refuse.
 	f.corrupt, f.corruptKey = true, livePrefix+manifestFrameName
-	dir := replaceSet(t, zstdFrame(t, []byte("the new manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new manifest")))
 	cfg := replaceCfg(srv.URL, sha256Hex(old))
 	p, err := buildPlan(dir, cfg.Prefix)
 	if err != nil {
@@ -954,10 +965,10 @@ func TestReplaceLiveReadbackMismatchFails(t *testing.T) {
 
 func TestReplaceLiveRollbackIsTheSameCommandWithTheHashesSwapped(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, oldFrame)
 	// Publish the new one first, as the forward replace did: it is now live, and its recovery copy exists.
-	newFrame := zstdFrame(t, []byte("the new manifest"))
+	newFrame := zstdFrame(t, namedManifest("the new manifest"))
 	f.objects[livePrefix+manifestFrameName] = newFrame
 	f.objects[manifestsKeyDir+sha256Hex(newFrame)+manifestFrameExt] = newFrame
 	// The rollback's set holds the old frame as its manifest.
@@ -1055,9 +1066,9 @@ func findRecord(recs []map[string]any, msg string) map[string]any {
 // "readback mismatch after replace". Its live check and If-Match ETag came from the same edge copy.
 func TestReplaceLiveSucceedsWhileTheEdgeServesTheOldManifest(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, oldFrame)
-	newFrame := zstdFrame(t, []byte("the new manifest"))
+	newFrame := zstdFrame(t, namedManifest("the new manifest"))
 	dir := replaceSet(t, newFrame)
 	// One blob of the set is already in the bucket; the edge cached a 404 for it before it was written.
 	present := zstdFrame(t, []byte("a blob an earlier run wrote"))
@@ -1107,9 +1118,9 @@ func TestReplaceLiveSucceedsWhileTheEdgeServesTheOldManifest(t *testing.T) {
 // the edge already serves the new ones. The read-back is the bucket's, so the run fails, and the public domain is not read.
 func TestReplaceLiveFailsWhenTheBucketStillHoldsTheOldManifest(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the manifest being replaced"))
 	liveFixture(t, f, oldFrame)
-	newFrame := zstdFrame(t, []byte("the new manifest"))
+	newFrame := zstdFrame(t, namedManifest("the new manifest"))
 	liveKey := livePrefix + manifestFrameName
 	f.dropKey = liveKey
 	f.edge = map[string]edgeCopy{liveKey: {status: http.StatusOK, body: newFrame}}
@@ -1268,9 +1279,9 @@ func TestReplaceLiveAcceptsTheV2LivePrefix(t *testing.T) {
 // TestReplaceLiveV2ReadsItsRecoveryCopyUnderV2: the recovery copy for v2/ is read from v2/manifests/, not the v1 folder.
 func TestReplaceLiveV2ReadsItsRecoveryCopyUnderV2(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the v2 manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the v2 manifest being replaced"))
 	v2LiveFixture(t, f, oldFrame)
-	dir := replaceSet(t, zstdFrame(t, []byte("the new v2 manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new v2 manifest")))
 	newFrame := readFileT(t, filepath.Join(dir, manifestFrameName))
 	cfg := replaceCfg(srv.URL, sha256Hex(oldFrame))
 	cfg.Prefix = livePrefixV2
@@ -1287,9 +1298,9 @@ func TestReplaceLiveV2ReadsItsRecoveryCopyUnderV2(t *testing.T) {
 // TestReplaceLiveV2IsRoutedToReplaceLive: a v2 publish with -replace-live sends the v2 live key to replaceLive and replaces it.
 func TestReplaceLiveV2IsRoutedToReplaceLive(t *testing.T) {
 	f, srv := newFake(t)
-	oldFrame := zstdFrame(t, []byte("the v2 manifest being replaced"))
+	oldFrame := zstdFrame(t, namedManifest("the v2 manifest being replaced"))
 	v2LiveFixture(t, f, oldFrame)
-	dir := replaceSet(t, zstdFrame(t, []byte("the new v2 manifest")))
+	dir := replaceSet(t, zstdFrame(t, namedManifest("the new v2 manifest")))
 	newFrame := readFileT(t, filepath.Join(dir, manifestFrameName))
 	cfg := replaceCfg(srv.URL, sha256Hex(oldFrame))
 	cfg.Prefix = livePrefixV2
