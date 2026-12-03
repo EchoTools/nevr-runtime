@@ -24,6 +24,8 @@ namespace cdn_test {
 constexpr char kCorruptMask = 0x5a;
 // CURLE_OPERATION_TIMEDOUT: the code a transfer that never answers ends with (FakeEnv::hang_ms).
 constexpr int kCurlTimeoutCode = 28;
+// HTTP 206 Partial Content: the answer a range GET gets from a server that honours the range (FakeEnv::GetFrom).
+constexpr long kFakePartialContent = 206;
 
 struct Response {
   long status = 200;
@@ -110,6 +112,17 @@ class FakeEnv : public nevr_cdn::Env {
   // By URL: the transfer never answers. The clock moves by the wait, and the transport gives up at its own bound with no status
   // (code kCurlTimeoutCode), the way a blackholed CDN looks to the client.
   std::map<std::string, std::uint64_t> hang_ms;
+  // A range the server honours (206 from the requested byte) unless its URL is listed here: such a server answers 200 from zero.
+  std::set<std::string> ignores_range;
+  // By URL, one entry per GET of that URL in order: the body bytes that GET delivers before its transfer goes silent (the clock steps
+  // by stall_jump_ms, past the run's stall window, so the next keep_going finds the window passed). A GET past the list does not stall.
+  std::map<std::string, std::vector<std::size_t>> stall_after;
+  std::uint64_t stall_jump_ms = 60000;
+  // By URL: the `from` of each GET, in order (0 for a GET from the start).
+  std::map<std::string, std::vector<std::uint64_t>> froms;
+  std::map<std::string, std::size_t> gets_of;  // GETs made of each URL, so stall_after can index them
+  // The Env's EndTransfers calls: a resume ends the stalled connection before it makes a new one.
+  std::size_t end_transfers = 0;
   // The PC's share modes (src/cdn/env_windows.cpp): an append handle shares only reading, a blob handle shares only reading, so a
   // blob cannot be opened while an append handle is live on its file, and an appender cannot open a file a blob handle holds.
   bool windows_sharing = false;
@@ -252,7 +265,13 @@ class FakeEnv : public nevr_cdn::Env {
 
   nevr_cdn::HttpResult Get(const std::string& url, const nevr_cdn::HttpBody& on_body,
                              const std::function<bool()>& keep_going) override {
+    return GetFrom(url, 0, on_body, keep_going);
+  }
+  nevr_cdn::HttpResult GetFrom(const std::string& url, std::uint64_t from, const nevr_cdn::HttpBody& on_body,
+                               const std::function<bool()>& keep_going) override {
     requests.push_back(url);
+    froms[url].push_back(from);
+    const std::size_t which = gets_of[url]++;
     body_bytes_delivered.push_back(0);
     nevr_cdn::HttpResult r;
     if (Dead()) return r;  // a killed process makes no request
@@ -274,8 +293,16 @@ class FakeEnv : public nevr_cdn::Env {
       --corrupt->second;
       body[0] = static_cast<char>(body[0] ^ kCorruptMask);
     }
+    long status = resp.status;
+    if (from > 0 && ignores_range.count(url) == 0) {  // a server that honours the range answers the rest of the body
+      body = from < body.size() ? body.substr(static_cast<std::size_t>(from)) : std::string();
+      status = kFakePartialContent;
+    }
     const std::size_t limit = resp.drop_after != std::string::npos ? std::min(resp.drop_after, body.size()) : body.size();
-    r.status = resp.status;
+    r.status = status;
+    std::size_t stallAt = std::string::npos;
+    const auto stalls = stall_after.find(url);
+    if (stalls != stall_after.end() && which < stalls->second.size()) stallAt = stalls->second[which];
     const auto silent = silent_ms.find(url);
     if (silent != silent_ms.end()) clock += silent->second;
     const auto perChunk = chunk_ms.find(url);
@@ -288,23 +315,26 @@ class FakeEnv : public nevr_cdn::Env {
         r.cancelled = true;
         return r;
       }
-      const std::size_t n = std::min<std::size_t>(97, limit - at);
+      std::size_t n = std::min<std::size_t>(97, limit - at);
+      if (stallAt != std::string::npos && at < stallAt) n = std::min(n, stallAt - at);
       body_bytes_delivered.back() += n;
-      if (!on_body(resp.status, body.data() + at, n)) return r;  // the caller ended the transfer
+      if (!on_body(status, body.data() + at, n)) return r;  // the caller ended the transfer
       const bool scheduled = schedule != chunk_schedule.end() && !schedule->second.empty();
       clock += scheduled ? schedule->second[std::min(chunkIndex, schedule->second.size() - 1)] : chunkMs;
       ++chunkIndex;
       at += n;
+      if (at == stallAt) clock += stall_jump_ms;  // the transfer goes silent here
     }
     if (resp.drop_after != std::string::npos && resp.drop_after < body.size()) {
       r.code = 18;  // a dropped connection
       return r;
     }
-    if (body.empty() && !on_body(resp.status, "", 0)) return r;
+    if (body.empty() && !on_body(status, "", 0)) return r;
     r.completed = true;
     return r;
   }
 
+  void EndTransfers() override { ++end_transfers; }
   std::uint64_t NowMs() override { return clock += 3; }
   std::uint64_t UnixMs() override { return unix_ms; }
 

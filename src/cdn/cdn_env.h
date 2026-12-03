@@ -109,6 +109,13 @@ class Env {
 
   // One GET of `url` from its start; the body goes to `on_body` as it arrives.
   virtual HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) = 0;
+  // One GET of `url` from byte `from`: a server that honours the range answers 206 and the body starts at `from`; a server that ignores it
+  // answers 200 and the body starts at zero, and the caller skips the bytes it has (FetchPallet resumes a stalled pallet this way). The default
+  // makes the GET from the start, which is what an Env with no range does.
+  virtual HttpResult GetFrom(const std::string& url, std::uint64_t from, const HttpBody& on_body, const std::function<bool()>& keep_going) {
+    (void)from;
+    return Get(url, on_body, keep_going);
+  }
   // Ends the connections the Env keeps open between GETs (a PC Env reuses one handle, so its connection stays open after a GET). The default
   // keeps none. The first-run prefetch calls it when a run ends (cdn_prefetch.cpp), so no connection outlives the fetch.
   virtual void EndTransfers() {}

@@ -59,6 +59,11 @@ inline constexpr std::uint64_t kServerBootFetchMs = 60000;
 // Without it a pallet trickling under the rate, each chunk inside the no-byte window, runs to the boot's ceiling and no sooner.
 inline constexpr std::uint64_t kPalletFloorBytesPerSecond = 1024;
 inline constexpr std::uint64_t kMsPerSecond = 1000;
+// The resumes a stalled pallet GET gets before the pallet is stopped as stalled (FetchPallet): each resume is a new connection from the
+// bytes the pallet already has. Three stalled GETs cost 3 x kClientBootFetchStallMs = 45 s of the boot's kClientBootFetchCeilingMs (120 s),
+// which leaves 75 s for the per-object fetches of the rest. The record holds no stall to measure this against: it follows from the two
+// constants.
+inline constexpr int kPalletResumeAttempts = 2;
 
 struct RunConfig {
   std::string dir;            // the store directory (absolute)

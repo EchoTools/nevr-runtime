@@ -64,6 +64,8 @@ struct World {
   std::vector<std::size_t> pallet_objs;
   // The same for other_objs, laid after pallet_objs on the same pallet (the second label's objects share the pallet).
   std::vector<std::size_t> other_pallet_objs;
+  // Bytes laid on the pallet before its first object: no object covers them, so only the pallet's own sha256 checks them.
+  std::string pallet_prefix;
 
   explicit World(int n = 4) {
     config.dir = kDir;
@@ -86,7 +88,7 @@ struct World {
                 {"size", o.frame.size()},      {"bytes", o.bytes}, {"align", 16}};
   }
   std::string PalletBytes() const {
-    std::string bytes;
+    std::string bytes = pallet_prefix;
     for (const std::size_t i : pallet_objs) bytes += objs[i].frame;
     for (const std::size_t j : other_pallet_objs) bytes += other_objs[j].frame;
     return bytes;
@@ -97,7 +99,7 @@ struct World {
   std::string ManifestText() const {
     json entries = json::array();
     for (const Obj& o : objs) entries.push_back(EntryOf(o, label, platform));
-    std::uint64_t offset = 0;
+    std::uint64_t offset = pallet_prefix.size();
     for (const std::size_t i : pallet_objs) {
       entries[i]["pallet"] = PalletSha();
       entries[i]["pallet_offset"] = offset;
@@ -2801,6 +2803,87 @@ void APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow() {
   QCHECK(pallet != nullptr && std::stoull(pallet->Get("ms")) >= 2 * kPalletStallMs);
 }
 
+// A stall in the middle of a pallet. The first GET delivers kStallAfterBytes (objects 0 and 1 verify and are cut out of it), then goes
+// silent. The pallet is resumed once: a GET from byte kStallAfterBytes on a new connection (EndTransfers first). The resumed body completes
+// the pallet, and the whole pallet's sha256 verifies over every byte the run was given, the first GET's and the resume's.
+constexpr std::size_t kStallAfterBytes = 300;  // objects 0 and 1 end at 247 bytes, so the stall falls inside object 2
+void AStalledPalletResumesFromItsBytesAndCompletes() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.stall_after[w.PalletUrl()] = {kStallAfterBytes};
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == 2);
+  QCHECK(env.froms[w.PalletUrl()] == std::vector<std::uint64_t>({0, kStallAfterBytes}));
+  QCHECK(env.end_transfers >= 1);
+  QCHECK(GetsOfBlobs(env) == 2);  // the pallet's GET and its resume; no object is fetched per object
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("result") == "ok");
+  QCHECK(pallet != nullptr && pallet->Get("resumes") == "1");
+  QCHECK(pallet != nullptr && pallet->Get("pallet_sha256") == "ok");
+  QCHECK(pallet != nullptr && pallet->Get("bytes_downloaded") == std::to_string(w.PalletBytes().size()));
+}
+
+// A server that ignores the range answers the resume 200 from zero. The run skips the bytes it has, feeds the rest once, and the sha256
+// over the pallet verifies: a resume that fed the first bytes twice would not.
+void AResumeAnsweredWithTheWholeBodyRestartsFromZeroAndSkipsWhatItHas() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.ignores_range.insert(w.PalletUrl());
+  env.stall_after[w.PalletUrl()] = {kStallAfterBytes};
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0);
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == 2);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("result") == "ok" && pallet->Get("resumes") == "1");
+  QCHECK(pallet != nullptr && pallet->Get("pallet_sha256") == "ok");
+  QCHECK(pallet != nullptr && pallet->Get("bytes_downloaded") == std::to_string(w.PalletBytes().size()));
+}
+
+// Every GET stalls after one byte: the resumes are bounded by kPalletResumeAttempts, so the pallet makes 1 + kPalletResumeAttempts GETs,
+// is stopped as stalled, and its objects are fetched per object.
+void AStalledPalletIsResumedAtMostTheBoundedNumberOfTimes() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.stall_after[w.PalletUrl()] = std::vector<std::size_t>(nc::kPalletResumeAttempts + 1, 1);
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == static_cast<std::size_t>(1 + nc::kPalletResumeAttempts));
+  QCHECK(r.fetched == kFourObjects && r.failed == 0);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
+  QCHECK(pallet != nullptr && pallet->Get("resumes") == std::to_string(nc::kPalletResumeAttempts));
+}
+
+// The pallet's whole sha256 covers the bytes no object owns: here a prefix before the first object. The prefix is corrupted on the wire,
+// so every object still verifies by its own sha256 and is kept, and the pallet's own check fails and says so.
+constexpr std::size_t kPalletPrefixBytes = 16;
+void APalletWhoseWholeSha256DoesNotVerifyKeepsItsVerifiedObjectsAndSaysSo() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.pallet_prefix = std::string(kPalletPrefixBytes, 'z');
+  FakeEnv env;
+  w.Serve(env);
+  std::string served = w.PalletBytes();
+  served[0] = static_cast<char>(served[0] ^ cdn_test::kCorruptMask);
+  env.server[w.PalletUrl()] = Response{200, served, std::string::npos, ""};
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0);
+  QCHECK(GetsOfBlobs(env) == 1);  // the pallet's GET only: its verified objects are kept, none is fetched again
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("pallet_sha256") == "mismatch");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "sha256_mismatch");
+  QCHECK(pallet != nullptr && pallet->Get("stored") == std::to_string(kFourObjects));
+}
+
 int main() {
   AColdCacheTakesAPalletWholeAndNoObjectOfIt();
   AFlushTheStoreRefusesHoldsNoneOfThePalletAndItsObjectsAreFetchedPerObject();
@@ -2812,6 +2895,10 @@ int main() {
   APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject();
   APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass();
   APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow();
+  AStalledPalletResumesFromItsBytesAndCompletes();
+  AResumeAnsweredWithTheWholeBodyRestartsFromZeroAndSkipsWhatItHas();
+  AStalledPalletIsResumedAtMostTheBoundedNumberOfTimes();
+  APalletWhoseWholeSha256DoesNotVerifyKeepsItsVerifiedObjectsAndSaysSo();
   AFirstRunHandsPrefetchOnlyThePalletsLeftovers();
   AFirstRunWhosePalletDeliveredEveryObjectEndsComplete();
   AFirstRunWhosePalletFailsHandsEveryObjectToPrefetch();
