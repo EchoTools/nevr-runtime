@@ -9,7 +9,7 @@ summary: CDN objects are proposed to ship on pallets, immutable files of whole f
 
 # ADR 0055: CDN objects ship on pallets; a client that needs an object on a pallet takes the whole pallet and splits it into objects
 
-Status: proposed; nothing is built. Build spec and order of work: `docs/design/pallets.md`. Extends ADR 0045 (the cargo manifest, its host and the client fetch); the object, the store and the mount are unchanged. Reuses ADR 0048 decision 2's frame-boundary rule for the bytes of a pallet; the maps channel itself is not changed.
+Status: proposed; the client half of the first build is built (`docs/design/pallets.md` pieces P1 to P5: the manifest keys and reader rules in `ParseManifest`, `src/cdn/cdn_manifest.cpp`; `PlanPallets` and `PalletSplitter`, `src/cdn/cdn_pallet.h`; the pallet step of `FetchAndMount`, `src/cdn/cdn_run.cpp`); the publish pieces P6 to P8 and the later pieces are not. Build spec and order of work: `docs/design/pallets.md`. Extends ADR 0045 (the cargo manifest, its host and the client fetch); the object, the store and the mount are unchanged. Reuses ADR 0048 decision 2's frame-boundary rule for the bytes of a pallet; the maps channel itself is not changed.
 
 ## Context
 

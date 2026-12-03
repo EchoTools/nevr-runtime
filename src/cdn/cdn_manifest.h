@@ -25,6 +25,12 @@
  * top-level `empty` is the older shape: it belongs to the one label of a manifest that has exactly one, on any platform of it; in a
  * manifest with two or more labels its records are refused as `unscoped_empty` (cdn_validate.h).
  *
+ * Pallets (docs/adr/0055-pallets.md, docs/design/pallets.md section 1): a top-level `pallets` object
+ *   {"format": "nevr-pallet", "version": 1, "files": {"<pallet sha256>": {"size": <bytes>}, ...}}
+ * and, on an entry, `pallet` (a key of `files`) with `pallet_offset` (the object's first byte in that pallet) say where an object also
+ * lies on a pallet: whole zstd frames end to end, served at blobs/sha256/<pallet sha256>. Pallet data never refuses the manifest or an
+ * entry: what breaks a reader rule (PalletIgnored) leaves the entry off pallets, so it is fetched per object, and is counted.
+ *
  * The parser reads with nlohmann::json's non-throwing calls only (the sentinel is built without exceptions). A document that is not
  * exactly this shape is refused whole. An entry the validator refuses (cdn_validate.h) is left out and listed, by rule, in
  * Manifest::refused: one bad record does not take the other 70,000 with it. No size here is a constant: the text, the entry count and
@@ -79,6 +85,34 @@ inline constexpr PairRule kWindowsPairs[] = {{0x4a4c32c49300b8a0ULL, 0xbeac1969c
 inline constexpr Platform kAndroidArm64 = {"android-arm64", kAndroidPairs, 1};
 inline constexpr Platform kWindowsX64 = {"windows-x86_64", kWindowsPairs, 1};
 
+// The `pallets` object's format and version this reader knows (docs/design/pallets.md section 1); any other is ignored whole.
+inline constexpr const char* kPalletFormat = "nevr-pallet";
+inline constexpr std::uint64_t kPalletVersion = 1;
+// Entry::pallet of an entry that is on no pallet.
+inline constexpr std::uint32_t kNoPallet = UINT32_MAX;
+
+// One pallet `pallets.files` names: its sha256 (the file's name, 64 lowercase hex) and its size in bytes.
+struct Pallet {
+  std::string sha256;
+  std::uint64_t size = 0;
+};
+
+// What the parser left off pallets, one count per reason of docs/design/pallets.md section 1. `pallets_format` and `pallets_version`
+// count the `pallets` object (0 or 1); `bad_pallet_file` counts `files` keys; the others count entries taken off pallets.
+struct PalletIgnored {
+  std::uint32_t pallets_format = 0;   // `pallets` is not an object, its `format` is not kPalletFormat, or `files` is not an object
+  std::uint32_t pallets_version = 0;  // `version` is not kPalletVersion
+  std::uint32_t bad_pallet_file = 0;  // a `files` key that is not 64 lowercase hex, or a value without an unsigned `size` > 0
+  std::uint32_t half_placement = 0;   // one of `pallet` and `pallet_offset` without the other, or either of the wrong JSON type
+  std::uint32_t unknown_pallet = 0;   // `pallet` is not a key of `files`
+  std::uint32_t past_end = 0;         // `pallet_offset + size` passes the pallet's size, or overflows 64 bits
+  std::uint32_t overlap = 0;          // entries of a pallet in which two objects of different sha256 overlap
+  std::uint32_t split_object = 0;     // entries of a sha256 that two entries place differently
+  std::uint32_t Total() const noexcept {
+    return pallets_format + pallets_version + bad_pallet_file + half_placement + unknown_pallet + past_end + overlap + split_object;
+  }
+};
+
 struct Entry {
   std::string label;
   std::string platform;
@@ -90,6 +124,11 @@ struct Entry {
   std::uint32_t align = 0;
   bool has_stock_size = false;
   std::uint64_t stock_size = 0;  // meaningful only when has_stock_size
+  // Where the object lies on a pallet: an index into Manifest::pallets of the manifest this entry was parsed into (kNoPallet: on none,
+  // fetched per object), and its first byte there. An entry copied into another manifest (KeepBootOnly, the demand set) keeps the index
+  // of its own manifest; no pallet reader reads a copied entry.
+  std::uint32_t pallet = kNoPallet;
+  std::uint64_t pallet_offset = 0;
 };
 
 struct EmptyRecord {
@@ -127,6 +166,8 @@ struct Manifest {
   std::vector<ScriptEntry> scripts;  // in document order, of the labels that were not refused
   std::vector<Refusal> refused;
   std::uint32_t unknown_fields = 0;  // keys the parser ignored (never named: remote text)
+  std::vector<Pallet> pallets;       // the pallets `pallets.files` names that passed the reader rules, in document order
+  PalletIgnored ignored_pallet;      // what the reader rules left off pallets
 };
 
 // What one entry costs the run in memory: the entry, its shadow record and its chunk entry. For ComputeLimits.

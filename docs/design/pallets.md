@@ -1,7 +1,7 @@
 # Pallets: build spec
 
 The build spec of `docs/adr/0055-pallets.md`. The ADR holds the decisions and their reasons; this file holds the exact formats, the
-steps of each piece, the tests to write first and the order of work. Unimplemented: nothing here is built. Where this file and the
+steps of each piece, the tests to write first and the order of work. Built: the client pieces P1 to P5 (sections 1 and 3, `src/cdn/cdn_manifest.cpp`, `src/cdn/cdn_pallet.h`, `src/cdn/cdn_run.cpp`). Unimplemented: the publish pieces P6 to P8 (section 4) and the later pieces (section 5). Where this file and the
 ADR disagree, the ADR wins and this file is fixed.
 
 ## 1. The manifest
