@@ -921,30 +921,45 @@ void SayPalletsIgnored(Env& env, const PalletIgnored& ignored, const char* sourc
 }
 
 // One pallet, fetched whole through a PalletSplitter (cdn_pallet.h, docs/design/pallets.md section 3 "The run" step 2), and its one
-// `cdn_pallet` record. The GET is the one a single object gets, bounded by the run's own keep_going and by RunConfig::stall_ms with no
-// byte. The splitter's commits are staged (PrefetchSink::Commit defers them); one adapter Flush after the transfer names them as one
-// batch, and only then is each counted through `on_commit`. A refused flush holds none of them. What it does not deliver stays for the
-// per-object path, which takes every needed object `on_commit` was not called for. `downloaded` receives the pallet bytes read. True
-// when the run was cancelled.
+// `cdn_pallet` record. The GET is the one a single object gets, bounded by the run's own keep_going and by RunConfig::stall_ms: no
+// byte for a stall window, or fewer than kPalletFloorBytesPerSecond bytes over a window, ends it as stalled. The splitter's commits are
+// staged (PrefetchSink::Commit defers them); one adapter Flush after the transfer names them as one batch. Every object the pallet
+// carries that verifies is stored (docs/adr/0055-pallets.md decision 5), and only the objects the run needed are counted through
+// `on_commit`. A refused flush holds none of them. What it does not deliver stays for the per-object path, which takes every needed
+// object `on_commit` was not called for. `downloaded` receives the pallet bytes read. True when the run was cancelled.
 bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, const PalletJob& job, const std::function<bool()>& keep_going,
                  const std::function<void(const Entry&)>& on_commit, std::uint64_t* downloaded) {
   const std::uint64_t started = env.NowMs();
   std::vector<Entry> staged;
-  PalletSplitter splitter(env, adapter, job.size, job.needed, [&staged](const Entry& e) { staged.push_back(e); });
+  std::set<std::string> wanted;
+  for (const Entry& e : job.needed) wanted.insert(e.sha256);
+  PalletSplitter splitter(env, adapter, job.size, job.entries, wanted, [&staged](const Entry& e) { staged.push_back(e); });
   long status = 0;
   bool stalled = false;
   std::uint64_t lastByte = started;
+  std::uint64_t windowStart = started;  // the floor's window: where it began, and the bytes read in it
+  std::uint64_t windowBytes = 0;
   const HttpBody body = [&](long st, const void* data, std::size_t length) {
     status = st;
     if (!IsWholeBody(st)) return false;
     if (length == 0) return true;
     lastByte = env.NowMs();
+    windowBytes += length;
     return splitter.Feed(data, length);
   };
   const std::function<bool()> go = [&]() {
-    if (env.NowMs() - lastByte >= config.stall_ms) {
+    const std::uint64_t now = env.NowMs();
+    if (now - lastByte >= config.stall_ms) {  // no byte for a stall window
       stalled = true;
       return false;
+    }
+    if (now - windowStart >= config.stall_ms) {  // a window has ended: its bytes must reach the floor
+      if (windowBytes * kMsPerSecond < kPalletFloorBytesPerSecond * config.stall_ms) {
+        stalled = true;
+        return false;
+      }
+      windowStart = now;
+      windowBytes = 0;
     }
     return keep_going();
   };
@@ -953,12 +968,17 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
   // Every object the splitter committed is staged; the store holds none of them until this flush (cdn_store.h Store::Flush), and the
   // per-object path after the step needs a store with nothing staged (Store::Commit is refused while objects are staged).
   const bool flushed = adapter.Flush() == StoreStatus::kOk;
-  if (flushed) {
-    for (const Entry& e : staged) on_commit(e);
+  // The objects the run needed are counted; the others the pallet carried are kept in the store the same way and not counted.
+  std::size_t stagedNeeded = 0;
+  for (const Entry& e : staged) {
+    if (wanted.count(e.sha256) == 0) continue;
+    ++stagedNeeded;
+    if (flushed) on_commit(e);
   }
-  const std::size_t stored = flushed ? staged.size() : 0;
+  const std::size_t stored = flushed ? stagedNeeded : 0;
+  const std::size_t storedUnneeded = flushed ? staged.size() - stagedNeeded : 0;
   const std::uint64_t bytesStored = flushed ? splitter.bytes_stored() : 0;
-  const std::size_t failed = splitter.returned().size() + (staged.size() - stored);
+  const std::size_t failed = splitter.returned().size() + (stagedNeeded - stored);
   *downloaded = splitter.position();
   const bool cancelled = http.cancelled && !stalled;
   const long answered = status != 0 ? status : http.status;
@@ -987,6 +1007,7 @@ bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, cons
                                {"size", job.size},
                                {"needed", job.needed.size()},
                                {"stored", stored},
+                               {"stored_unneeded", storedUnneeded},
                                {"held", splitter.held()},
                                {"failed", failed},
                                {"bytes_downloaded", splitter.position()},
@@ -1184,9 +1205,12 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
       servedEntries.push_back(item.entry);
     }
   }
-  detail::StorePrefetch adapter(*store, servedEntries);
   std::set<std::string> palletStored;  // objects a pallet delivered: each counts as fetched, once
   const PalletPlan pallets = PlanPallets(served, manifest, std::set<std::string>());
+  // The adapter knows every object the pallets carry, the ones this pass serves and the others a pallet keeps (ADR 0055 decision 5).
+  std::vector<Entry> adapterEntries = servedEntries;
+  for (const PalletJob& job : pallets.pallets) adapterEntries.insert(adapterEntries.end(), job.entries.begin(), job.entries.end());
+  detail::StorePrefetch adapter(*store, adapterEntries);
   const auto palletCommit = [&](const Entry& e) {
     palletStored.insert(e.sha256);
     ++result.fetched;

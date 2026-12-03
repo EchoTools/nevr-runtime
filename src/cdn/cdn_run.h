@@ -54,6 +54,11 @@ inline constexpr std::uint64_t kClientBootFetchCeilingMs = 120000;
 // The dedicated server's boot fetch (PLAN-v7 5.4 "Server"): the one wait of a server's start, from the manifest request to the last object.
 // A named wait, chosen rather than measured. The fetch ends there with `deadline`, and the boot set is what the cache holds.
 inline constexpr std::uint64_t kServerBootFetchMs = 60000;
+// A pallet GET's floor (FetchPallet, cdn_run.cpp): it must deliver at least this many bytes per second, measured over each stall window
+// (RunConfig::stall_ms). The same rate libcurl's low-speed rule holds a single object's GET to (curl_transfer.cpp kMinBytesPerSecond).
+// Without it a pallet trickling under the rate, each chunk inside the no-byte window, runs to the boot's ceiling and no sooner.
+inline constexpr std::uint64_t kPalletFloorBytesPerSecond = 1024;
+inline constexpr std::uint64_t kMsPerSecond = 1000;
 
 struct RunConfig {
   std::string dir;            // the store directory (absolute)

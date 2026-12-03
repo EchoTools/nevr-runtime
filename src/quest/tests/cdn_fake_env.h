@@ -104,6 +104,9 @@ class FakeEnv : public nevr_cdn::Env {
   // before the first byte of the transfer, and `chunk_ms` after each byte chunk that is delivered.
   std::map<std::string, std::uint64_t> silent_ms;
   std::map<std::string, std::uint64_t> chunk_ms;
+  // By URL: the clock step after each chunk, in order, for a rate that changes within one transfer; past the end of the list the last
+  // step repeats. A URL with a schedule takes it in place of its chunk_ms.
+  std::map<std::string, std::vector<std::uint64_t>> chunk_schedule;
   // By URL: the transfer never answers. The clock moves by the wait, and the transport gives up at its own bound with no status
   // (code kCurlTimeoutCode), the way a blackholed CDN looks to the client.
   std::map<std::string, std::uint64_t> hang_ms;
@@ -277,6 +280,8 @@ class FakeEnv : public nevr_cdn::Env {
     if (silent != silent_ms.end()) clock += silent->second;
     const auto perChunk = chunk_ms.find(url);
     const std::uint64_t chunkMs = perChunk != chunk_ms.end() ? perChunk->second : 0;
+    const auto schedule = chunk_schedule.find(url);
+    std::size_t chunkIndex = 0;
     std::size_t at = 0;
     while (at < limit) {
       if (!keep_going()) {
@@ -286,7 +291,9 @@ class FakeEnv : public nevr_cdn::Env {
       const std::size_t n = std::min<std::size_t>(97, limit - at);
       body_bytes_delivered.back() += n;
       if (!on_body(resp.status, body.data() + at, n)) return r;  // the caller ended the transfer
-      clock += chunkMs;
+      const bool scheduled = schedule != chunk_schedule.end() && !schedule->second.empty();
+      clock += scheduled ? schedule->second[std::min(chunkIndex, schedule->second.size() - 1)] : chunkMs;
+      ++chunkIndex;
       at += n;
     }
     if (resp.drop_after != std::string::npos && resp.drop_after < body.size()) {

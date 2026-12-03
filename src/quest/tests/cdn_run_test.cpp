@@ -2501,6 +2501,10 @@ constexpr std::uint64_t kPalletSilentChunkMs = 5000;  // the clock after each pa
 // The clock after each pallet chunk in the trickle case: 97 bytes every 500 ms is 194 bytes in each 1000 ms window (under the 1024-byte
 // floor), and no gap reaches kPalletStallMs.
 constexpr std::uint64_t kPalletTrickleChunkMs = 500;
+// The variable-rate case: kPalletFastChunks chunks 40 ms apart (the first window carries more than the floor), then one chunk each 500 ms.
+constexpr std::size_t kPalletFastChunks = 25;
+constexpr std::uint64_t kPalletFastChunkMs = 40;
+constexpr std::uint64_t kPalletSlowChunkMs = 500;
 constexpr std::size_t kFourObjects = 4;
 constexpr std::size_t kThirdObject = 2;
 constexpr std::size_t kFourthObject = 3;
@@ -2726,7 +2730,7 @@ void IgnoredPalletDataIsSaidOnceAndItsObjectIsFetchedPerObject() {
 }
 
 // A pallet that trickles: every chunk arrives inside the no-byte window, but the bytes arrive under the floor (1 KiB per stall window,
-// PalletFloor), so the transfer is stopped as stalled within its first window and its objects are fetched per object.
+// kPalletFloorBytesPerSecond), so the transfer is stopped as stalled within its first window and its objects are fetched per object.
 void APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject() {
   World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
   w.config.stall_ms = kPalletStallMs;
@@ -2736,9 +2740,11 @@ void APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject() {
   Captured cap;
   const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
   QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
+  // The pallet stops before its end. The objects it verified before the stall are kept; each of the others is fetched once, per object.
   const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
-  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled" && pallet->Get("stored") == "0");
-  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
+  QCHECK(pallet != nullptr && pallet->Get("stored") != std::to_string(kFourObjects));
+  QCHECK(pallet != nullptr && GetsOfBlobs(env) == 1 + kFourObjects - std::stoul(pallet->Get("stored")));  // the pallet's GET, then one per object
 }
 
 // The duplicate download: a boot pass needs label A's objects of a pallet that also carries label B's. The pallet's objects the pass
@@ -2772,6 +2778,29 @@ void APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass() {
   QCHECK(plan != nullptr && plan->Get("cached") == "2" && plan->Get("to_fetch") == "0");
 }
 
+// A pallet whose rate falls after its first window. The floor is measured per window and each window restarts, so the transfer stops in
+// the second window, about two stall windows after it began. A floor summed over the whole transfer, or a window that never restarts,
+// lets it run on (or stops it in the first window): both fail the stop time.
+void APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow() {
+  World w(0);
+  w.Add(3000, 1000, 'p', kArchive, "0x9001");
+  w.Add(3000, 1000, 'q', kArchive, "0x9002");
+  w.Add(3000, 1000, 'r', kArchive, "0x9003");
+  w.Add(3000, 1000, 's', kArchive, "0x9004");
+  w.pallet_objs = {0, 1, 2, 3};
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  std::vector<std::uint64_t> steps(kPalletFastChunks, kPalletFastChunkMs);
+  steps.push_back(kPalletSlowChunkMs);
+  env.chunk_schedule[w.PalletUrl()] = steps;
+  Captured cap;
+  nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled");
+  QCHECK(pallet != nullptr && std::stoull(pallet->Get("ms")) >= 2 * kPalletStallMs);
+}
+
 int main() {
   AColdCacheTakesAPalletWholeAndNoObjectOfIt();
   AFlushTheStoreRefusesHoldsNoneOfThePalletAndItsObjectsAreFetchedPerObject();
@@ -2782,6 +2811,7 @@ int main() {
   AStalledPalletIsStoppedAndItsObjectsFetchedPerObject();
   APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject();
   APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass();
+  APalletThatSlowsAfterAFastWindowIsStoppedInTheSlowWindow();
   AFirstRunHandsPrefetchOnlyThePalletsLeftovers();
   AFirstRunWhosePalletDeliveredEveryObjectEndsComplete();
   AFirstRunWhosePalletFailsHandsEveryObjectToPrefetch();

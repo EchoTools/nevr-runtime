@@ -264,9 +264,63 @@ void AFrameHeaderThatDisagreesWithItsEntryHasNoByteWritten() {
   QCHECK(s.returned().size() == 1 && s.returned()[0].sha256 == wrong.sha256 && store.held.size() == 2);
 }
 
+// The splitter keeps every object the pallet verifies and reports only the wanted ones: an unwanted object that verifies is committed
+// (on_commit is called, the store holds it) but is not in committed(); an unwanted object that fails its check counts nothing and is
+// not handed back.
+void AnUnwantedObjectThatVerifiesIsKeptAndOneThatFailsIsNotCounted() {
+  Pallet p;
+  std::string body = p.bytes;
+  body[kSizeA + kCorruptAt] = static_cast<char>(body[kSizeA + kCorruptAt] ^ kFlip);  // b fails; a and c verify
+  FakeEnv env;
+  MemStore store;
+  std::vector<std::string> said;
+  nc::PalletSplitter s(env, store, body.size(), {p.a.entry, p.b.entry, p.c.entry}, std::set<std::string>{p.a.entry.sha256},
+                       [&said](const nc::Entry& e) { said.push_back(e.sha256); });
+  QCHECK(FeedAll(s, body, 1));
+  s.Finish();
+  QCHECK(store.held.count(p.a.entry.sha256) == 1 && store.held.count(p.c.entry.sha256) == 1 && store.held.count(p.b.entry.sha256) == 0);
+  QCHECK(said.size() == 2 && said[0] == p.a.entry.sha256 && said[1] == p.c.entry.sha256);
+  QCHECK(s.committed().size() == 1 && s.committed()[0].sha256 == p.a.entry.sha256);
+  QCHECK(s.failed() == 0 && s.returned().empty());
+}
+
+// An unwanted entry is neither held, returned nor counted: one the store holds at its size is read past (held() does not count it), one
+// the body ends before is not handed back, and one behind the reader (an overlap the manifest reader would have refused) is not either.
+void AnUnwantedEntryIsNotHeldReturnedOrCountedWhenTheBodyEndsOrOverlaps() {
+  Pallet p;
+  FakeEnv env;
+  {
+    MemStore store;
+    store.held[p.b.entry.sha256] = std::string(p.b.entry.size, 'x');
+    store.held_bytes[p.b.entry.sha256] = p.b.entry.bytes;
+    nc::PalletSplitter s(env, store, p.bytes.size(), {p.a.entry, p.b.entry, p.c.entry}, std::set<std::string>{p.a.entry.sha256}, nullptr);
+    QCHECK(FeedAll(s, p.bytes, p.bytes.size()));
+    s.Finish();
+    QCHECK(s.held() == 0 && s.returned().empty());
+  }
+  {
+    MemStore store;
+    nc::PalletSplitter s(env, store, p.a.frame.size(), {p.a.entry, p.b.entry, p.c.entry}, std::set<std::string>{p.a.entry.sha256}, nullptr);
+    QCHECK(FeedAll(s, p.a.frame, 1));
+    s.Finish();
+    QCHECK(s.returned().empty() && s.failed() == 0);
+  }
+  {
+    nc::Entry overlap = p.b.entry;
+    overlap.pallet_offset = 0;
+    MemStore store;
+    nc::PalletSplitter s(env, store, p.bytes.size(), {p.a.entry, overlap}, std::set<std::string>{p.a.entry.sha256}, nullptr);
+    QCHECK(FeedAll(s, p.bytes, 1));
+    s.Finish();
+    QCHECK(s.returned().empty());
+  }
+}
+
 }  // namespace
 
 int main() {
+  AnUnwantedEntryIsNotHeldReturnedOrCountedWhenTheBodyEndsOrOverlaps();
+  AnUnwantedObjectThatVerifiesIsKeptAndOneThatFailsIsNotCounted();
   NeededEntriesOnTwoPalletsAndOneOffArePlannedInPlanOrder();
   ACachedEntryAndOneAlreadyFetchedAreInNoList();
   TwoEntriesWithOneSha256ArePlannedOnce();

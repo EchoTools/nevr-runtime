@@ -96,21 +96,24 @@ New file src/cdn/cdn_pallet.h and .cpp (new): two pure parts and one streaming p
 1. Take the items the run would fetch today (not cached, not already fetched or failed in this run), in plan order.
 2. For each, if its entry is on a pallet, add the entry to that pallet's list; else add it to the per-object list.
 3. Order pallets by the plan position of their first needed entry; within a pallet, order the needed entries by `pallet_offset`.
-4. Output: the pallets (sha256, size, needed entries) and the per-object list.
+4. Output: the pallets (sha256, size, needed entries, and `entries`: every manifest entry placed on the pallet, one per sha256, the
+   needed ones among them) and the per-object list.
 
-**`PalletSplitter`** (streaming; one per pallet GET). Built from the pallet's size and its needed entries; fed the body as it
-arrives through the `HttpBody` callback; writes through `PrefetchStore`/`ObjectSink` (`src/cdn/cdn_prefetch.h`), which the store
-already adapts (`StorePrefetch`, `src/cdn/cdn_run.h`).
+**`PalletSplitter`** (streaming; one per pallet GET). Built from the pallet's size, its `entries` (cut in pallet order) and the set of
+sha256 the run needs (`wanted`); fed the body as it arrives through the `HttpBody` callback; writes through `PrefetchStore`/`ObjectSink`
+(`src/cdn/cdn_prefetch.h`), which the store already adapts (`StorePrefetch`, `src/cdn/cdn_run.h`).
 1. Keep `pos`, the pallet byte the next body byte is.
-2. Before the next needed entry's offset: discard bytes.
+2. Before the next entry's offset: discard bytes.
 3. At its offset: if the store holds it at the entry's size (`HoldsSized`), read past it. If the store holds that name at another
-   size (`Has` and not `HoldsSized`), read past it and return the entry to the caller, so the per-object path refuses it as today
+   size (`Has` and not `HoldsSized`), read past it and return the entry to the caller if it is wanted, so the per-object path refuses it as today
    (`held_size_mismatch`, `kHeldWrongSize`; never skipped, `src/cdn/cdn_prefetch.h`). Otherwise `Open(sha256, size)`; feed the first header bytes to
-   `CheckFrame` (`src/cdn/cdn_validate.h`) against the entry's `size` and `bytes`, hash every byte, write every byte.
-4. At its end: the digest must equal the entry's `sha256`; then `Commit`. Any failed check: `Abort`, mark the entry failed, go on
-   at the next needed entry's offset.
+   `CheckFrame` (`src/cdn/cdn_validate.h`) against the entry's `size` and `bytes`, hash every byte, write every byte. An entry the run
+   does not want is written and checked the same way.
+4. At its end: the digest must equal the entry's `sha256`; then `Commit`, and `on_commit` is called for every entry committed, wanted or
+   not. Any failed check: `Abort`, and an entry the run wants is marked failed; go on at the next entry's offset.
 5. A body byte past the pallet's `size`: end the transfer (`too_long`).
-6. At the end of the transfer: every needed entry not committed (never reached, or failed) is returned to the caller.
+6. At the end of the transfer: every wanted entry not committed (never reached, or failed) is returned to the caller. An entry the run
+   does not want that was not committed is neither counted nor returned.
 
 **The run** (`FetchAndMount`, `src/cdn/cdn_run.cpp`). The pallet step is one new step of `FetchAndMount`, at its step 3, before
 the branch on `first_run`; it serves every caller of `FetchAndMount` (a client's background fetch, `FetchBeforeBoot` for a client's
@@ -121,8 +124,9 @@ boot-only labels and a server's boot set, the first-run service in `src/cdn/cdn_
    pallet delivers; an adapter built from a narrower list would commit such an object with `bytes` 0.
 2. For each pallet in order: one `env.Get(base_url + "blobs/sha256/" + pallet sha256)` through a `PalletSplitter`, with the run's
    own `keep_going` and a stall bound of `RunConfig::stall_ms` (the bound `Prefetch` is given today; the `Download` loop has none,
-   so a pallet GET in a background run gains one). Accept 200 and 206 (`IsWholeBody`). Any other status, a transport failure, a stall: stop that
-   pallet. Cancel stops the run as today.
+   so a pallet GET in a background run gains one), and a byte floor of `kPalletFloorBytesPerSecond` (1024) bytes a second over each
+   stall window (`src/cdn/cdn_run.h`). Accept 200 and 206 (`IsWholeBody`). Any other status, a transport failure, a stall or a
+   window under the floor: stop that pallet. Cancel stops the run as today.
 3. Write one `cdn_pallet` record per pallet (section 6).
 4. Append the pallet's returned entries to the per-object list, in plan order.
 5. Hand the per-object list to the run's own path, unchanged: a `first_run` run builds `PrefetchConfig::objects` from it and calls
@@ -258,7 +262,7 @@ map rows in the same piece. GTest files are the existing ones under `src/quest/t
 - The pallet breaks after its second object: those two are stored from the pallet, the rest per object; `cdn_done` counts each once.
 - A pin-label object whose per-object fetch then fails with a 4xx still makes the set `undeliverable`; a pallet failure alone never does.
 - A manifest with no `pallets` makes exactly the requests it makes today.
-- A pallet that stalls past `RunConfig::stall_ms` is stopped and its objects fetched per object.
+- A pallet that stalls past `RunConfig::stall_ms`, or delivers fewer than `kPalletFloorBytesPerSecond` bytes a second over a window of that length, is stopped (`stalled`) and its objects fetched per object.
 
 **P5 run, `first_run` branch** (`cdn_run_test.cpp` and `cdn_boot_fetch_test.cpp`): the P4 cases for a `first_run` run, whose
 per-object path is `Prefetch`; the pallet's leftovers reach `Prefetch` and only them; `ClassifyPrefetch`'s outcome for the run is
