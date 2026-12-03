@@ -1,6 +1,5 @@
 // powerboost_core.h: the Quest-only part of powerboost.cpp (src/quest/combat/powerboost.h) that is no rule of EC's POWER BOOST: the link
-// line's repeat filter. The marker decode, the cone and the link / unlink markers are runtime/patch/powerboost_rules.h, which PC's port
-// calls too (#2339). Nothing here calls the game. Tested by src/quest/tests/powerboost_test.cpp.
+// line's repeat filter. The cone is runtime/patch/powerboost_rules.h, which PC's port calls too (#2339). Nothing here calls the game. Tested by src/quest/tests/powerboost_test.cpp.
 //
 // Origin (docs/audits/2026-11-05-q15t-origin-citations.md rows 255-272): the reference build's runtime/native/afkxr/afk_powerboost_core.h
 // (at 1357409), the link line filter of which is this file.

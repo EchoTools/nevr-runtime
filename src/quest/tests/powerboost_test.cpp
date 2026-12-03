@@ -553,6 +553,8 @@ int main() {
     const uint8_t* got = pb::ConeAtForTest(&ta, g_frame, dcs);
     CHECK(got == g_body_a, "a target in the cone did not get its own body");
     CHECK(g_primary_physics == physics && g_primary_handle == owner_handle, "the owner was not asked for with the record's physics system and handle");
+    // the line names the target by the index in UpdateActiveHealBubble's frame ([sp+0xa0], 0x40021: target 33)
+    CHECK(Count({Ev("cone").c_str(), "\"target\":33,", "\"verdict\":\"LINK\""}) == 1, "the cone line does not name the frame's target index");
     CHECK(g_resolve_calls == 2, "ResolveBody calls: %d (target, owner)", g_resolve_calls);
     // a target 10 m off to the side (90 degrees): outside the 60 degree cone: the far stand-in body
     SetPos(g_body_b, 110, 100, 100);
@@ -632,6 +634,12 @@ int main() {
     CHECK(!v.ok && v.send, "300 ms after the last send the unlink goes out: ok %d send %d", v.ok, v.send);
     v = ConeDecide(t, 1, 2, 3, 15.0f, 60, 16.0f, 0.0f, 1500);
     CHECK(!v.ok, "beyond floor(radius) = 15 m");
+    // a bubble record unseen for 2 s is a new bubble: its linked targets are forgotten, so the 5 degree slack no longer holds one
+    ConeTable kept, renewed;
+    CHECK(ConeDecide(kept, 1, 2, 3, 15.0f, 60, 10.0f, 58.0f, 1000).ok && ConeDecide(kept, 1, 2, 3, 15.0f, 60, 10.0f, 62.0f, 2900).ok,
+          "a bubble seen 1.9 s ago lost its linked target");
+    CHECK(ConeDecide(renewed, 1, 2, 3, 15.0f, 60, 10.0f, 58.0f, 1000).ok && !ConeDecide(renewed, 1, 2, 3, 15.0f, 60, 10.0f, 62.0f, 3000).ok,
+          "a bubble unseen for 2 s kept its linked target");
   }
 
   // ---- arena (same APK): with an Echo Arena level loaded, stage 2 installed does NOTHING: every call goes on unchanged, nothing is logged or

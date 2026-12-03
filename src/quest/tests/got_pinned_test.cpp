@@ -982,9 +982,10 @@ void CheckRealBvhAndWallfire(const LoadedElf& elf) {
   }
 }
 
-// POWER BOOST's pins (src/quest/combat/powerboost_targets.h) against the real libr15: the five hooked words (four JUMP_SLOTs and Heal's GLOB_DAT)
-// and the two called functions' JUMP_SLOTs resolve at their pins, each symbol is defined at its pinned function, the cone's call site is the `bl`
-// word, its return address is the next instruction, and that `bl` reaches the PLT stub that loads ResolveBody's slot (adrp x16 + ldr x17).
+// POWER BOOST's pins (src/quest/combat/powerboost_targets.h) against the real libr15: the two hooked words (SetTargetInsideBubble's and
+// ResolveBody's JUMP_SLOTs) and the called PrimaryBody's JUMP_SLOT resolve at their pins, each symbol is defined at its pinned function, the
+// cone's call site is the `bl` word, its return address is the next instruction, and that `bl` reaches the PLT stub that loads ResolveBody's
+// slot (adrp x16 + ldr x17).
 void CheckRealPowerboost(const LoadedElf& elf) {
   namespace pb = nevr_quest::combat::powerboost;
   const unsigned char* const mem = static_cast<const unsigned char*>(elf.mem);
@@ -994,34 +995,12 @@ void CheckRealPowerboost(const LoadedElf& elf) {
     RelocKind kind;
     std::uint64_t slot, fn;
     const char* what;
-  } rows[] = {{pb::kNodeSymbol, RelocKind::kJumpSlot, p.nodeSlot, p.nodeFn, "libr15 CR15NetDamageableHealNode::Enter JUMP_SLOT"},
-              {pb::kHealSymbol, RelocKind::kJumpSlot, p.healSlot, p.healFn, "libr15 CR15NetDamageableCS::Heal JUMP_SLOT"},
-              {pb::kHealSymbol, RelocKind::kGlobDat, p.healGlobDat, p.healFn, "libr15 CR15NetDamageableCS::Heal GLOB_DAT"},
-              {pb::kLinkSymbol, RelocKind::kJumpSlot, p.linkSlot, p.linkFn, "libr15 CR15NetHealBubbleCS::SetTargetInsideBubble JUMP_SLOT"},
-              {pb::kSendSymbol, RelocKind::kJumpSlot, p.sendSlot, p.sendFn, "libr15 CR15NetDamageableCS::DamageFromClient JUMP_SLOT"},
+  } rows[] = {{pb::kLinkSymbol, RelocKind::kJumpSlot, p.linkSlot, p.linkFn, "libr15 CR15NetHealBubbleCS::SetTargetInsideBubble JUMP_SLOT"},
               {pb::kResolveSymbol, RelocKind::kJumpSlot, p.resolveSlot, p.resolveFn, "libr15 CPhTarget::ResolveBody JUMP_SLOT"},
               {pb::kPrimarySymbol, RelocKind::kJumpSlot, p.primarySlot, p.primaryFn, "libr15 CPhysicsCS::PrimaryBody JUMP_SLOT"}};
   for (const auto& row : rows) {
     const GotTarget target{pinned::kLibR15, row.symbol, row.kind, pinned::kLibR15StockBuildId, row.slot};
-    // Heal and DamageFromClient are held by a JUMP_SLOT and a GLOB_DAT word each, so the symbol names a slot of each kind (CheckTarget would
-    // expect the other kind to be absent): the word resolves at its pin and alone, and a pin off by one slot is refused.
-    const bool bothKinds = row.symbol == pb::kHealSymbol || row.symbol == pb::kSendSymbol;
-    if (!bothKinds) {
-      CheckTarget(elf, target, row.what);
-    } else {
-      const SlotResolution at = ResolveSlot(elf.image, target, kAarch64Relocs);
-      if (at.status != GotStatus::kOk) std::fprintf(stderr, "target: %s\n", row.what);
-      QCHECK_STATUS(at.status, GotStatus::kOk);
-      QCHECK(at.slotVaddr == row.slot && at.restoreReadOnly);
-      GotTarget alone = target;
-      alone.slotVaddr = std::nullopt;
-      const SlotResolution only = ResolveSlot(elf.image, alone, kAarch64Relocs);
-      QCHECK_STATUS(only.status, GotStatus::kOk);
-      QCHECK(only.slotVaddr == at.slotVaddr);
-      GotTarget shifted = target;
-      shifted.slotVaddr = row.slot + 8;
-      QCHECK_STATUS(ResolveSlot(elf.image, shifted, kAarch64Relocs).status, GotStatus::kSlotOffsetMismatch);
-    }
+    CheckTarget(elf, target, row.what);
     CheckDefinedAt(elf, row.symbol, row.fn);
   }
   std::uint32_t call = 0;

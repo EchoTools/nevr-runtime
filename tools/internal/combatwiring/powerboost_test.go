@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// #2339: POWER BOOST's cone and link rules (the marker decode, Rotate and AngleTo, the angle in the radius and the bands, the cone
-// decision and its bubble table, LeftSeconds and the link marker) are one definition, src/runtime/patch/powerboost_rules.h, which
-// test_powerboost_rules.cpp drives on PC and powerboost_test.cpp on Quest. These pin the Quest port's wiring: ConeAt decides through the
-// shared rule, NetTick builds its marker through it, and the port keeps no copy of a rule. PC's POWER BOOST is the ported path
-// (src/combat/overcharge), which the native tests cover.
+// #2339: POWER BOOST's cone rules (Rotate and AngleTo, the angle in the radius and the bands, the cone decision and its bubble table,
+// LeftSeconds and the use window) are one definition, src/runtime/patch/powerboost_rules.h, which test_powerboost_rules.cpp drives on PC
+// and powerboost_test.cpp on Quest. These pin the Quest port's wiring: ConeAt decides through the shared rule, and the port keeps no copy
+// of a rule (nor of the heal-marker decode, which neither platform has). PC's POWER BOOST is the ported path (src/combat/overcharge), which
+// the native tests cover.
 
 const (
 	questPowerboost = "src/quest/combat/powerboost.cpp"
@@ -52,9 +52,6 @@ func TestTheQuestConeLeavesEveryBubbleButPowerBoostsToTheGame(t *testing.T) {
 		"if (BubbleOf(angle) != Bubble::kPowerBoost) return body;",
 		"if (dist < kOwnerMinDist) return Reject();",
 		"const ConeVerdict v = ConeDecide(g_coneTable, record, dcs, index, radius, angle, dist, off, now);")
-	if !strings.Contains(body(t, src, "void NetTick() noexcept"), "const float marker = LinkMarker(use, p[i].linked, now);") {
-		t.Error("NetTick no longer builds its marker with the shared LinkMarker")
-	}
 }
 
 func TestTheQuestPortKeepsNoCopyOfARule(t *testing.T) {

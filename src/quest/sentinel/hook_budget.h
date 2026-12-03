@@ -58,7 +58,7 @@ inline constexpr HookBudgetRow kHookBudget[] = {
     {"combat/music.cpp", 1, 0},
     {"combat/new_unlocks_clear.cpp", 2, 0},
     {"combat/peerclamp.cpp", 1, 0},
-    {"combat/powerboost.cpp", 5, 0},
+    {"combat/powerboost.cpp", 2, 0},
     {"combat/season.cpp", 1, 0},
     {"combat/send_guard.cpp", 1, 0},
     {"combat/stuck_scanner.cpp", 3, 0},
