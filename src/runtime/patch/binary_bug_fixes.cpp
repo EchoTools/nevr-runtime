@@ -82,6 +82,11 @@ static constexpr uint64_t VA_HTTP_LISTENER_BRINGUP   = 0x1401F5B00;  // BUG #62
 static constexpr uint64_t VA_NETGAME_HOST_CHECK      = 0x140157FB0;  // DIAG, see issue #45
 
 // N33: save original byte at BusyWait before RET patch, restore on Shutdown.
+// The busy-wait's first byte as the game ships it (revault echovr.exe, VA 0x1401CE4C0: 48 89 5c 24). The install writes
+// the RET over it and the shutdown restore writes the saved byte back over that RET (#1774: PatchBytes pins both).
+static constexpr uint8_t BUSYWAIT_STOCK_BYTE = 0x48;
+static constexpr uint8_t BUSYWAIT_RET_BYTE = 0xC3;
+
 static uint8_t  s_busywait_original_byte = 0;
 static bool     s_busywait_patched       = false;
 
@@ -705,11 +710,12 @@ void nevr_binary_bug_fixes::Init(uintptr_t base_addr) {
     } else {
         // Save original byte before overwriting — N33: restore on Shutdown.
         memcpy(&s_busywait_original_byte, busywait, 1);
-        uint8_t ret_byte = 0xC3;
-        DWORD error = ERROR_SUCCESS;
+        uint8_t ret_byte = BUSYWAIT_RET_BYTE;
         if (WriteBusyWaitByte(busywait, &ret_byte, s_busywait_patched, true,
-                              [&error](void* address, const uint8_t* byte, size_t size) {
-                                  return ProcessMemcpy(address, byte, size, &error);
+                              [](void* address, const uint8_t* byte, size_t size) {
+                                  // Written only over the stock first byte; PatchBytes refuses any other (#1774).
+                                  return PatchBytes(address, &BUSYWAIT_STOCK_BYTE, byte, size,
+                                                    "CPrecisionSleep::BusyWait") != FALSE;
                               })) {
             Log(EchoVR::LogLevel::Info,
                 "[NEVR.PATCH] patched name=CPrecisionSleep::BusyWait va=0x%llX why=\"its QPC + Sleep(0) spin loop starves the hyper-thread sibling; now returns immediately (costs about 250 us of frame-pacing precision)\" saved_orig_byte=0x%02X",
@@ -718,8 +724,8 @@ void nevr_binary_bug_fixes::Init(uintptr_t base_addr) {
             installed++;
         } else {
             Log(EchoVR::LogLevel::Warning,
-                "[NEVR.PATCH] patch failed name=CPrecisionSleep::BusyWait va=0x%llX error=%lu",
-                static_cast<unsigned long long>(VA_PRECISION_SLEEP_BUSYWAIT), static_cast<unsigned long>(error));
+                "[NEVR.PATCH] patch refused name=CPrecisionSleep::BusyWait va=0x%llX — the byte patch refused it (its own Warning names why)",
+                static_cast<unsigned long long>(VA_PRECISION_SLEEP_BUSYWAIT));
             if (!failedNames.empty()) failedNames += ", ";
             failedNames += "CPrecisionSleep::BusyWait";
             failed++;
@@ -882,10 +888,12 @@ void nevr_binary_bug_fixes::Shutdown() {
     if (s_busywait_patched) {
         void* busywait = nevr::ResolveVA_Checked(g_base, VA_PRECISION_SLEEP_BUSYWAIT);
         if (busywait) {
-            DWORD error = ERROR_SUCCESS;
+            // The restore gives back the byte the install's RET replaced: the same owner's record is forgotten first
+            // (PatchBytesRewrite), and the write is refused unless the site still holds that RET (#1774).
             if (WriteBusyWaitByte(busywait, &s_busywait_original_byte, s_busywait_patched, false,
-                                  [&error](void* address, const uint8_t* byte, size_t size) {
-                                      return ProcessMemcpy(address, byte, size, &error);
+                                  [](void* address, const uint8_t* byte, size_t size) {
+                                      return PatchBytesRewrite(address, &BUSYWAIT_RET_BYTE, byte, size,
+                                                               "CPrecisionSleep::BusyWait") != FALSE;
                                   })) {
                 Log(EchoVR::LogLevel::Info,
                     "[NEVR.PATCH] binary bug fixes shutdown restored BusyWait byte 0x%02X at va=0x%llX",
@@ -893,8 +901,8 @@ void nevr_binary_bug_fixes::Shutdown() {
                     static_cast<unsigned long long>(VA_PRECISION_SLEEP_BUSYWAIT));
             } else {
                 Log(EchoVR::LogLevel::Warning,
-                    "[NEVR.PATCH] restore failed name=CPrecisionSleep::BusyWait va=0x%llX error=%lu",
-                    static_cast<unsigned long long>(VA_PRECISION_SLEEP_BUSYWAIT), static_cast<unsigned long>(error));
+                    "[NEVR.PATCH] restore refused name=CPrecisionSleep::BusyWait va=0x%llX — the byte patch refused it (its own Warning names why)",
+                    static_cast<unsigned long long>(VA_PRECISION_SLEEP_BUSYWAIT));
             }
         } else {
             Log(EchoVR::LogLevel::Warning,

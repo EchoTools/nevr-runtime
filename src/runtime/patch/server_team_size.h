@@ -155,7 +155,8 @@ inline Outcome Apply(uint8_t* capSite, uint8_t* slotSite, uint32_t size, nevr_ch
     // puts a size of 5 or less in effect, not while its bytes are no cap this reads.
     const uint32_t capNow = CapInEffect(capSite);
     if (std::memcmp(slotSite, o.slotBefore, sizeof(o.slotBefore)) != 0 && capNow != 0 && capNow <= kGameTeamSize) {
-      write(slotSite, o.slotBefore, sizeof(o.slotBefore));  // the read-back decides, not the writer's word
+      // The rollback of the slot rule: the bytes this apply wrote are what the site holds (#1774). The read-back decides.
+      write(slotSite, kSlotPatched, o.slotBefore, sizeof(o.slotBefore));
       o.slotRestored = std::memcmp(slotSite, o.slotBefore, sizeof(o.slotBefore)) == 0;
     }
     o.inEffect = capNow;

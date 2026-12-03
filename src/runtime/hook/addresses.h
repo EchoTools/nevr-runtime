@@ -588,7 +588,7 @@ constexpr uintptr_t CJSON_GET_FLOAT = 0x5FCA60;
 /// Platform prefix string table entries for PSN (provider 2 in both the game and Nakama numbering).
 /// Patched to "DSC" / "DSC-" so the game paths that read these strings directly (not through the
 /// GetProviderPrefix detour, which returns OVR-ORG) format/parse Discord-based XPIDs.
-/// All three are in .rdata — ProcessMemcpy handles VirtualProtect.
+/// All three are in .rdata — PatchBytes lifts the page protection for them.
 ///
 /// Source: a string search and a memory read on echovr.exe
 /// Region 0x1416D0ED0: "OlPrEfIx" struct array — short platform names

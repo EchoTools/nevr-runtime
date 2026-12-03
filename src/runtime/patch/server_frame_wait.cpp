@@ -198,9 +198,10 @@ bool HookChecked(uint8_t* base, uintptr_t rva, const uint8_t (&prologue)[8], Fn*
 
 nevr_checked_patch::WriteErrors g_writeErrors;  // boot thread only: Install runs once
 
-bool ProcessWrite(void* dest, const void* src, size_t n) {
-  DWORD error = ERROR_SUCCESS;
-  return g_writeErrors.Note(ProcessMemcpy(dest, src, n, &error), error);
+// The one checked site writes only over the bytes Apply matched against `expected` (#1774).
+bool ProcessWrite(void* dest, const void* expected, const void* src, size_t n) {
+  const BOOL ok = PatchBytes(dest, expected, src, n, "server frame wait overrun delta");
+  return g_writeErrors.Note(ok != FALSE, ok != FALSE ? ERROR_SUCCESS : GetLastError());
 }
 
 /// A wait off the game loop thread, or before the loop thread is known: never early, on the clock alone (no socket, no

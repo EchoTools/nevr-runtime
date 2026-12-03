@@ -608,7 +608,7 @@ TEST(OverrunDelta, ThePatchGoesInOnlyOnAServerWhoseFrameWaitCannotReturnEarly) {
 
 TEST(OverrunDelta, TheCheckedPatchWritesOnlyOverTheExpectedBytes) {
   uint8_t code[2] = {0x73, 0x67};
-  auto write = [](void* dest, const void* src, size_t n) {
+  auto write = [](void* dest, const void* /*expected*/, const void* src, size_t n) {
     std::memcpy(dest, src, n);
     return true;
   };

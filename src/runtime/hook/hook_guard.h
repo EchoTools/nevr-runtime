@@ -43,6 +43,11 @@ void RecordBytes(const void* target, const char* name, const unsigned char (&byt
 /// IsOurDetour is false for it, which is no function's entry. Same table, same never-fails contract as Record.
 void RecordSlot(const void* slot, const char* name, const void* value);
 
+/// Record the bytes a byte patch wrote at `site` (PatchBytes in patching.h, ADR 0034 rule 1): the first min(size, 16)
+/// of them, a record of kind "bytes". VerifyAll compares those bytes, FindOverlap reports the range as kind "bytes", and
+/// IsOurDetour is false for it: a patched address is no function's detour. Same table, same never-fails contract as Record.
+void RecordPatch(const void* site, const char* name, const void* bytes, std::size_t size);
+
 /// The name a live record at exactly `target` was recorded under, or null when none is. The name is the call site's
 /// string literal, not owned by the caller. A refusal names its owner with it (ADR 0034 rule 5).
 const char* OwnerOf(const void* target);
@@ -74,7 +79,7 @@ struct Overlap {
   std::size_t length;
   const char* name;  // the hook's or the writer's name
   const char* kind;  // "hook": a recorded detour (its first 16 bytes); "slot": a recorded slot's word (RecordSlot);
-                     // "write": a range ProcessMemcpy wrote
+                     // "bytes": a byte patch's first bytes (RecordPatch); "write": a range ProcessMemcpy wrote
 };
 
 /// Whether [start, start + length) overlaps anything this runtime hooked or wrote: a live HookGuard record (the

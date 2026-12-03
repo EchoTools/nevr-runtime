@@ -49,37 +49,37 @@ struct Image {
 // The writers, as in test_checked_patch.cpp. The order of the writes is recorded so a test can say
 // which site was written first.
 std::vector<const void*> g_writes;
-bool CopyWriter(void* dest, const void* src, size_t n) {
+bool CopyWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   g_writes.push_back(dest);
   std::memcpy(dest, src, n);
   return true;
 }
-bool RefusingWriter(void* dest, const void*, size_t) {
+bool RefusingWriter(void* dest, const void* /*expected*/, const void*, size_t) {
   g_writes.push_back(dest);
   return false;
 }
 // Writes the slot site, refuses the cap site's first write: the cap fails after the slot applied.
 uint8_t* g_refuseAt = nullptr;
-bool RefuseOneSiteWriter(void* dest, const void* src, size_t n) {
+bool RefuseOneSiteWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   g_writes.push_back(dest);
   if (dest == g_refuseAt) return false;
   std::memcpy(dest, src, n);
   return true;
 }
 // As RefuseOneSiteWriter, but a later write to a site already written says it succeeded and writes nothing.
-bool RefuseOneThenDropWriter(void* dest, const void* src, size_t n) {
+bool RefuseOneThenDropWriter(void* dest, const void* expected, const void* src, size_t n) {
   for (const void* earlier : g_writes) {
     if (earlier == dest) {
       g_writes.push_back(dest);
       return true;
     }
   }
-  return RefuseOneSiteWriter(dest, src, n);
+  return RefuseOneSiteWriter(dest, expected, src, n);
 }
 
 // Writes every site, but reports its first write to g_refuseAt as failed, as ProcessMemcpy does when the bytes went
 // in and the protection restore then failed.
-bool WritesButFailsFirstWriter(void* dest, const void* src, size_t n) {
+bool WritesButFailsFirstWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   bool first = true;
   for (const void* earlier : g_writes) first = first && earlier != dest;
   g_writes.push_back(dest);
@@ -89,7 +89,7 @@ bool WritesButFailsFirstWriter(void* dest, const void* src, size_t n) {
 
 // Writes only the first 5 bytes at g_refuseAt (the cap's `mov eax, size`) and reports a failure: a cap write that
 // landed in part. Every other site is written whole.
-bool WritesPartThenFailsWriter(void* dest, const void* src, size_t n) {
+bool WritesPartThenFailsWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   g_writes.push_back(dest);
   if (dest != g_refuseAt) {
     std::memcpy(dest, src, n);

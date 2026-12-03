@@ -41,9 +41,11 @@ std::vector<Patch> g_patches;
 std::map<void*, Module> g_modules;
 std::vector<std::pair<std::uint64_t, FreeListener>> g_free_listeners;
 
-// The production writer of a patch: ProcessMemcpy lifts the page protection, writes, flushes and records the range.
-bool WritePatch(void* dest, const void* src, std::size_t n) {
-  return ProcessMemcpy(dest, src, n, nullptr, "script patch");
+// The production writer of a patch: PatchBytes writes only over the bytes Apply matched (`expected`), and records the range.
+// A script DLL that unloads and loads again maps a fresh image at the same address, so the record of the earlier write
+// is forgotten first, as PatchBytesRewrite does for the same owner (#1774).
+bool WritePatch(void* dest, const void* expected, const void* src, std::size_t n) {
+  return PatchBytesRewrite(dest, expected, src, n, "script patch") != FALSE;
 }
 
 // Whether `p` lies in the game executable's image: where the engine callbacks a script calls through are.

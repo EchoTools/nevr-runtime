@@ -190,7 +190,7 @@ struct SitePlan {
 /// reported a failure) is written back and read back. True when the site reads back as the game's bytes.
 inline bool PutBack(const SitePlan& p, nevr_checked_patch::WriteFn write) {
   if (std::memcmp(p.site, p.expected, kSiteSize) == 0) return true;
-  write(p.site, p.expected, kSiteSize);
+  write(p.site, p.patched, p.expected, kSiteSize);  // the rollback: the patch's own bytes are what the site holds (#1774)
   return std::memcmp(p.site, p.expected, kSiteSize) == 0;
 }
 

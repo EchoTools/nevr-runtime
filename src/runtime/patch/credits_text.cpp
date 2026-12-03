@@ -7,7 +7,7 @@
 #include "abi/echovr_functions.h"
 #include "core/logging.h"
 #include "runtime/hook/near_alloc.h"
-#include "runtime/hook/process_memory.h"
+#include "runtime/hook/patching.h"
 #include "runtime/patch/asset_cache.h"
 #include "runtime/patch/credits_text_install.h"
 
@@ -19,9 +19,12 @@ namespace {
 // (logging Rule 10). Install runs once, from boot.
 nevr_checked_patch::WriteErrors g_writeErrors;
 
-bool ProcessWrite(void* dest, const void* src, size_t n) {
-  DWORD error = 0;
-  return g_writeErrors.Note(ProcessMemcpy(dest, src, n, &error), error);
+// The init and the disabled site are two owners in HookGuard, so each writes under its own name (#1774).
+bool ProcessWrite(void* dest, const void* expected, const void* src, size_t n) {
+  const auto* const base = reinterpret_cast<const uint8_t*>(EchoVR::g_GameBaseAddress);
+  const char* const name = dest == base + kInitSiteRva ? "credits init site" : "credits disabled site";
+  const BOOL ok = PatchBytesRewrite(dest, expected, src, n, name);
+  return g_writeErrors.Note(ok != FALSE, ok != FALSE ? ERROR_SUCCESS : GetLastError());
 }
 
 uint32_t LastWriteError() { return g_writeErrors.last; }

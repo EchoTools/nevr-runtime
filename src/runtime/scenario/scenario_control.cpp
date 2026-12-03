@@ -26,7 +26,7 @@
 #include "runtime/compat/social_roster.h"
 #include "runtime/compat/ws_bridge.h"
 #include "runtime/hook/hook_guard.h"
-#include "runtime/hook/process_memory.h"
+#include "runtime/hook/patching.h"
 #include "runtime/lifecycle/config.h"
 #include "runtime/combat/pass_edge.h"
 #include "runtime/patch/input_filter_hook.h"
@@ -357,12 +357,11 @@ std::string FireEarlyQuit(void* netGame, const nevr_scenario_protocol::Command& 
     const bool isOn = nevr::ValidatePrologue(store, kCountdownActiveOn.data(), kCountdownActiveOn.size());
     if (!isOff && !isOn) return "the countdown-active store at 0x140d96319 is not MOV byte ptr [RBX], 0/1";
     auto want = cmd.flag ? kCountdownActiveOn : kCountdownActiveOff;
-    DWORD error = ERROR_SUCCESS;
-    if (!ProcessMemcpy(store, want.data(), want.size(), &error)) {
-      Log(EchoVR::LogLevel::Warning,
-          "[NEVR.SCENARIO] patch failed name=early_quit_countdown_active va=0x%llX error=%lu",
-          static_cast<unsigned long long>(kCountdownActiveStoreVA), static_cast<unsigned long>(error));
-      return "the countdown-active store patch failed at 0x140d96319 (error " + std::to_string(error) + ")";
+    // The store is rewritten on every command by the same owner, so PatchBytesRewrite retires the earlier record of this
+    // name first. The expected bytes are the state the check above accepted; a refusal is logged by PatchBytes (#1774).
+    const auto& held = isOff ? kCountdownActiveOff : kCountdownActiveOn;
+    if (PatchBytesRewrite(store, held.data(), want.data(), want.size(), "early_quit_countdown_active") == FALSE) {
+      return "the countdown-active store patch was refused at 0x140d96319 (the run log's Warning names why)";
     }
     Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] early quit: lockoutcountdownactive store 0x140d96319 was %d, now %d",
         isOn ? 1 : 0, cmd.flag ? 1 : 0);

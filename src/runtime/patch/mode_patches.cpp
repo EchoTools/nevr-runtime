@@ -47,16 +47,15 @@ static VOID ForceHeadlessSkip(uintptr_t offset, BYTE expectedOpcode, const char*
   const BYTE* site = reinterpret_cast<const BYTE*>(EchoVR::g_GameBaseAddress + offset);
   if (*site == expectedOpcode) {
     const BYTE jmp = 0xEB;
-    DWORD error = ERROR_SUCCESS;
-    if (ProcessMemcpy(const_cast<BYTE*>(site), &jmp, 1, &error)) {
+    // The one byte written is the opcode the test above has just matched (#1774).
+    if (PatchBytes(const_cast<BYTE*>(site), &expectedOpcode, &jmp, 1, what)) {
       Log(EchoVR::LogLevel::Debug,
           "[NEVR.HEADLESS] %s — forced device-free branch (0x%02x->jmp) at +0x%lx",
           what, static_cast<unsigned>(expectedOpcode), static_cast<unsigned long>(offset));
     } else {
       Log(EchoVR::LogLevel::Warning,
-          "[NEVR.HEADLESS] patch failed name=%s va=0x%llX error=%lu",
-          what, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(site)),
-          static_cast<unsigned long>(error));
+          "[NEVR.HEADLESS] patch refused name=%s va=0x%llX — the byte patch refused it (its own Warning names why)",
+          what, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(site)));
     }
   } else {
     Log(EchoVR::LogLevel::Warning,
@@ -166,25 +165,31 @@ VOID PatchEnableHeadless(PVOID pGame) {
 
   // No WriteLog hook here — the built-in filter (runtime/log/builtin_filter.cpp) hooks CLog::PrintfImpl.
 
+  // Each site is written only while it holds the stock bytes pinned here (revault echovr.exe, VA = 0x140000000 + offset, #1774).
+
   // Skip renderer initialization
+  const BYTE rendererStock[] = {0xA8, 0x01};  // TEST al, 1 (revault VA 0x1400FF581)
   const BYTE rendererPatch[] = {0xA8, 0x00};  // TEST al, 0 (always false)
   static_assert(sizeof(rendererPatch) == HEADLESS_RENDERER_SIZE, "HEADLESS_RENDERER patch size mismatch");
-  ApplyPatch(HEADLESS_RENDERER, rendererPatch, sizeof(rendererPatch));
+  PatchBytes(nevr_patch_bytes::GameAddress(HEADLESS_RENDERER), rendererStock, rendererPatch, "headless renderer init");
 
   // Skip effects resource loading
+  const BYTE effectsStock[] = {0x75, 0x41};  // JNZ +0x41 (revault VA 0x14062CA91)
   const BYTE effectsPatch[] = {0xEB, 0x41};  // JMP +0x43
   static_assert(sizeof(effectsPatch) == HEADLESS_EFFECTS_SIZE, "HEADLESS_EFFECTS patch size mismatch");
-  ApplyPatch(HEADLESS_EFFECTS, effectsPatch, sizeof(effectsPatch));
+  PatchBytes(nevr_patch_bytes::GameAddress(HEADLESS_EFFECTS), effectsStock, effectsPatch, "headless effects");
 
   // Skip ApplyGraphicsSettings call — it calls ~66 CGRenderer methods that crash without a renderer
+  const BYTE graphicsStock[] = {0xE8, 0x62, 0x86, 0xB2, 0x00};  // CALL rel32 (revault VA 0x140109209)
   const BYTE graphicsNop[] = {0x90, 0x90, 0x90, 0x90, 0x90};  // 5x NOP over CALL instruction
   static_assert(sizeof(graphicsNop) == HEADLESS_APPLY_GRAPHICS_SIZE, "HEADLESS_APPLY_GRAPHICS patch size mismatch");
-  ApplyPatch(HEADLESS_APPLY_GRAPHICS, graphicsNop, sizeof(graphicsNop));
+  PatchBytes(nevr_patch_bytes::GameAddress(HEADLESS_APPLY_GRAPHICS), graphicsStock, graphicsNop, "headless apply graphics");
 
   // Kill DirectInput8Create call — prevents HID enumeration thread from spinning
+  const BYTE dinputStock[] = {0xE8, 0xA6, 0xF8, 0x48, 0x00};  // CALL rel32 (revault VA 0x141055DBB)
   const BYTE dinputNop[] = {0x90, 0x90, 0x90, 0x90, 0x90};
   static_assert(sizeof(dinputNop) == HEADLESS_DINPUT_SIZE, "HEADLESS_DINPUT patch size mismatch");
-  ApplyPatch(HEADLESS_DINPUT, dinputNop, sizeof(dinputNop));
+  PatchBytes(nevr_patch_bytes::GameAddress(HEADLESS_DINPUT), dinputStock, dinputNop, "headless dinput");
 
   // Skip cgs_dx12 D3D12 device/factory/adapter init (fcn.14058e7f0). Its single
   // call site is gated by the graphics-enable bit (0x100 at CEngine+0x2cfec); in
@@ -198,16 +203,15 @@ VOID PatchEnableHeadless(PVOID pGame) {
     const BYTE* gate = reinterpret_cast<const BYTE*>(EchoVR::g_GameBaseAddress + HEADLESS_DX12_INIT);
     if (*gate == HEADLESS_DX12_INIT_EXPECT) {
       const BYTE jmp = HEADLESS_DX12_INIT_PATCH;
-      DWORD error = ERROR_SUCCESS;
-      if (ProcessMemcpy(const_cast<BYTE*>(gate), &jmp, 1, &error)) {
+      const BYTE expect = HEADLESS_DX12_INIT_EXPECT;  // the byte the test above has just matched (#1774)
+      if (PatchBytes(const_cast<BYTE*>(gate), &expect, &jmp, 1, "D3D12-device-init")) {
         Log(EchoVR::LogLevel::Debug,
             "[NEVR.HEADLESS] D3D12 device init skipped — forced device-free branch at +0x%lx",
             static_cast<unsigned long>(HEADLESS_DX12_INIT));
       } else {
         Log(EchoVR::LogLevel::Warning,
-            "[NEVR.HEADLESS] patch failed name=D3D12-device-init va=0x%llX error=%lu",
-            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(gate)),
-            static_cast<unsigned long>(error));
+            "[NEVR.HEADLESS] patch refused name=D3D12-device-init va=0x%llX — the byte patch refused it (its own Warning names why)",
+            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(gate)));
       }
     } else {
       Log(EchoVR::LogLevel::Warning,
@@ -324,8 +328,16 @@ VOID PatchBypassOvrPlatform() {
   // This allows broadcaster initialization and state machine progression
   const BYTE nopPatch[] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90};  // 6 NOPs to replace JNE instruction
   constexpr uintptr_t OVR_BRANCH_OFFSET = 0x1580e5;              // JNE to OVR initialization path
+  const BYTE ovrBranchStock[] = {0x0F, 0x85, 0xC7, 0x00, 0x00, 0x00};  // JNE +0xC7 (revault VA 0x1401580E5)
 
-  ApplyPatch(OVR_BRANCH_OFFSET, nopPatch, sizeof(nopPatch));
+  // pnsrad_enabler's Init NOPs this same jne on every boot, before this runs (#1774): a site already holding the NOPs
+  // is done, and nothing is written over another owner's record. Any other content is the stock jne, written against it.
+  if (std::memcmp(nevr_patch_bytes::GameAddress(OVR_BRANCH_OFFSET), nopPatch, sizeof(nopPatch)) == 0) {
+    Log(EchoVR::LogLevel::Debug, "[NEVR.PATCH] OVR branch already NOPed at +0x%x (pnsrad enabler)",
+        static_cast<unsigned>(OVR_BRANCH_OFFSET));
+  } else {
+    PatchBytes(nevr_patch_bytes::GameAddress(OVR_BRANCH_OFFSET), ovrBranchStock, nopPatch, "OVR platform branch");
+  }
 
   // CR15NetGame::LogInSuccess checks a platform capability flag before calling the
   // login state update (fcn.1406157c0). The code loads flags from game+0x2DA0, shifts
@@ -340,8 +352,9 @@ VOID PatchBypassOvrPlatform() {
     constexpr uintptr_t LOGIN_CAP_CHECK = nevr_patch_addresses::OFFLINE_TRANSACTION_1;
     auto* site = (const BYTE*)(EchoVR::g_GameBaseAddress + LOGIN_CAP_CHECK);
     if (site[0] == 0x74 && site[1] == 0x1E) {
+      const BYTE stockJe[] = {0x74, 0x1E};  // JE +0x1E (revault VA 0x14017F817)
       const BYTE nop2[] = {0x90, 0x90};
-      ApplyPatch(LOGIN_CAP_CHECK, nop2, sizeof(nop2));
+      PatchBytes(nevr_patch_bytes::GameAddress(LOGIN_CAP_CHECK), stockJe, nop2, "login cap check");
     } else if (site[0] != 0x90) {
       Log(EchoVR::LogLevel::Warning,
           "[NEVR.PATCH] unexpected bytes at LogInSuccess cap check +0x%x: got=%02x%02x want=%02x%02x — NOT patched",
@@ -661,18 +674,28 @@ VOID PatchEnableServer() {
       0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
       0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
   static_assert(sizeof(serverFlagsCheck) == SERVER_FLAGS_CHECK_SIZE, "SERVER_FLAGS_CHECK patch size mismatch");
-  ApplyPatch(SERVER_FLAGS_CHECK, serverFlagsCheck, sizeof(serverFlagsCheck));
+  // The 40 bytes this write finds on a server. The last six are the jne at 0x1580E5 that PatchBypassOvrPlatform NOPs
+  // first (boot.cpp runs it before this on a server), so they hold NOPs here, not the stock jne. Stock bytes read from
+  // revault echovr.exe at VA 0x1401580C3 (#1774).
+  const BYTE serverFlagsFound[] = {
+      0x48, 0x8B, 0x08, 0x0F, 0xB6, 0xC1, 0xD0, 0xE8, 0x41, 0x84, 0xC6, 0x0F, 0x85, 0xDE, 0x00, 0x00,  // 0x1580C3
+      0x00, 0x0F, 0xB6, 0xC1, 0xC0, 0xE8, 0x02, 0x41, 0x84, 0xC6, 0x75, 0x0C, 0xC0, 0xE9, 0x06, 0x41,  // 0x1580D3
+      0x84, 0xCE, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};                                                // 0x1580E3
+  static_assert(sizeof(serverFlagsFound) == SERVER_FLAGS_CHECK_SIZE, "SERVER_FLAGS_CHECK expected-bytes size mismatch");
+  PatchBytes(nevr_patch_bytes::GameAddress(SERVER_FLAGS_CHECK), serverFlagsFound, serverFlagsCheck, "server flags check");
 
   // Disable "r14netserver" logging which depends on missing files
   // String ref: "r14netserver" at 0x1416d2bb0
+  const BYTE netserverStock[] = {0x48, 0x0F, 0x45, 0xD8};  // CMOVNE RBX, RAX (revault VA 0x1400FFA58)
   const BYTE netserverLogging[] = {0x48, 0x89, 0xC3, 0x90};  // MOV RBX, RAX; NOP
   static_assert(sizeof(netserverLogging) == NETSERVER_LOGGING_SIZE, "NETSERVER_LOGGING patch size mismatch");
-  ApplyPatch(NETSERVER_LOGGING, netserverLogging, sizeof(netserverLogging));
+  PatchBytes(nevr_patch_bytes::GameAddress(NETSERVER_LOGGING), netserverStock, netserverLogging, "netserver logging");
 
   // Update logging subject to "r14(server)"
+  const BYTE loggingSubjectStock[] = {0x74, 0x0E};  // JE short +0x0E (revault VA 0x1400FFB0E)
   const BYTE loggingSubject[] = {0xEB, 0x0E};  // JMP short +0x0E
   static_assert(sizeof(loggingSubject) == LOGGING_SUBJECT_SIZE, "LOGGING_SUBJECT patch size mismatch");
-  ApplyPatch(LOGGING_SUBJECT, loggingSubject, sizeof(loggingSubject));
+  PatchBytes(nevr_patch_bytes::GameAddress(LOGGING_SUBJECT), loggingSubjectStock, loggingSubject, "logging subject");
 
   // Force allow_incoming on in the dedicated lobby's netconfig mask: a detour on CBroadcaster::Initialize
   // (N83, P13). Server only; the install stops the server if the hook cannot be placed.
@@ -704,45 +727,54 @@ VOID PatchEnableOffline() {
   // show which offline patches were in effect.
   int attempted = 0;
   int written = 0;
-  const auto apply = [&attempted, &written](const char* site, uintptr_t offset, const BYTE* patch, size_t size) {
+  // Each site is written only while it holds the stock bytes the call passes (revault echovr.exe, #1774).
+  const auto apply = [&attempted, &written](const char* site, uintptr_t offset, const BYTE* expected, const BYTE* patch,
+                                            size_t size) {
     ++attempted;
-    const bool ok = ApplyPatch(offset, patch, size);
+    const bool ok = PatchBytes(nevr_patch_bytes::GameAddress(offset), expected, patch, size, site) != FALSE;
     if (ok) ++written;
     Log(ok ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning, "[NEVR.PATCH] offline site=%s result=%s", site,
         ok ? "applied" : "failed");
   };
 
   // Patch multiplayer initialization for offline mode
+  const BYTE multiplayerStock[] = {0xE8, 0x5D, 0xFC, 0xFF, 0xFF};  // CALL -0x3A3 (revault VA 0x1400FDE0E)
   const BYTE multiplayerPatch[] = {0xE8, 0xCD, 0x02, 0x00, 0x00};  // CALL +0x2CD
   static_assert(sizeof(multiplayerPatch) == OFFLINE_MULTIPLAYER_SIZE, "OFFLINE_MULTIPLAYER patch size mismatch");
-  apply("multiplayer", OFFLINE_MULTIPLAYER, multiplayerPatch, sizeof(multiplayerPatch));
+  apply("multiplayer", OFFLINE_MULTIPLAYER, multiplayerStock, multiplayerPatch, sizeof(multiplayerPatch));
 
   // Patch incident reporting
+  const BYTE incidentsStock[] = {0x74, 0x0A};  // JZ +0x0A (revault VA 0x14017F0B1)
   const BYTE incidentsPatch[] = {0x75, 0x0A};  // JNZ +0x0A
   static_assert(sizeof(incidentsPatch) == OFFLINE_INCIDENTS_SIZE, "OFFLINE_INCIDENTS patch size mismatch");
-  apply("incidents", OFFLINE_INCIDENTS, incidentsPatch, sizeof(incidentsPatch));
+  apply("incidents", OFFLINE_INCIDENTS, incidentsStock, incidentsPatch, sizeof(incidentsPatch));
 
   // Patch title/session checks
+  const BYTE titleStock[] = {0x75, 0x12};  // JNZ +0x12 (revault VA 0x14017F77B)
   const BYTE titlePatch[] = {0x74, 0x12};  // JZ +0x12
   static_assert(sizeof(titlePatch) == OFFLINE_TITLE_SIZE, "OFFLINE_TITLE patch size mismatch");
-  apply("title", OFFLINE_TITLE, titlePatch, sizeof(titlePatch));
+  apply("title", OFFLINE_TITLE, titleStock, titlePatch, sizeof(titlePatch));
 
   // Force transaction service to load (two conditional jumps to NOP)
   // Both patches use the same 2-byte NOP pattern and share the same SIZE constant
+  const BYTE transaction1Stock[] = {0x74, 0x1E};  // JZ +0x1E (revault VA 0x14017F817)
+  const BYTE transaction2Stock[] = {0x74, 0x12};  // JZ +0x12 (revault VA 0x14017F823)
   const BYTE nopConditionalJump[] = {0x90, 0x90};  // 2x NOP
   static_assert(sizeof(nopConditionalJump) == OFFLINE_TRANSACTION_SIZE, "OFFLINE_TRANSACTION patch size mismatch");
-  apply("transaction_1", OFFLINE_TRANSACTION_1, nopConditionalJump, sizeof(nopConditionalJump));
-  apply("transaction_2", OFFLINE_TRANSACTION_2, nopConditionalJump, sizeof(nopConditionalJump));
+  apply("transaction_1", OFFLINE_TRANSACTION_1, transaction1Stock, nopConditionalJump, sizeof(nopConditionalJump));
+  apply("transaction_2", OFFLINE_TRANSACTION_2, transaction2Stock, nopConditionalJump, sizeof(nopConditionalJump));
 
   // Skip failed logon service code
+  const BYTE logonStock[] = {0x0F, 0x85, 0x91, 0x00, 0x00, 0x00};  // JNZ rel32 +0x91 (revault VA 0x1401AC83E)
   const BYTE skipLogon[] = {0xE9, 0x92, 0x00, 0x00, 0x00, 0x00};  // JMP +0x97
   static_assert(sizeof(skipLogon) == OFFLINE_LOGON_SIZE, "OFFLINE_LOGON patch size mismatch");
-  apply("logon", OFFLINE_LOGON, skipLogon, sizeof(skipLogon));
+  apply("logon", OFFLINE_LOGON, logonStock, skipLogon, sizeof(skipLogon));
 
   // Redirect tutorial beginning
+  const BYTE tutorialStock[] = {0xE8, 0x26, 0x18, 0x68, 0xFF};  // CALL rel32 (revault VA 0x140A7C685)
   const BYTE tutorialRedirect[] = {0xE8, 0xD6, 0x17, 0x68, 0xFF};  // CALL relative
   static_assert(sizeof(tutorialRedirect) == OFFLINE_TUTORIAL_SIZE, "OFFLINE_TUTORIAL patch size mismatch");
-  apply("tutorial", OFFLINE_TUTORIAL, tutorialRedirect, sizeof(tutorialRedirect));
+  apply("tutorial", OFFLINE_TUTORIAL, tutorialStock, tutorialRedirect, sizeof(tutorialRedirect));
 
   // The aggregate line is always written, so an offline boot that wrote nothing still says so (N122/N124).
   Log(EchoVR::LogLevel::Info, "[NEVR.PATCH] offline mode: %d of %d patch sites written", written, attempted);
@@ -819,9 +851,10 @@ nevr_checked_patch::Result PatchSpectatorStreamCheck(const char* phase) {
   const nevr_checked_patch::Site spec = nevr_checked_patch::SpectatorStreamSite();
   g_spectatorWriteErrors = {};
   const nevr_checked_patch::Result result = nevr_checked_patch::Apply(
-      site, spec, [](void* dest, const void* src, size_t n) {
-        DWORD error = 0;
-        return g_spectatorWriteErrors.Note(ProcessMemcpy(dest, src, n, &error), error);
+      site, spec, [](void* dest, const void* expected, const void* src, size_t n) {
+        // Apply matched `expected` (kSpectatorStreamExpected) just before it calls this writer (#1774).
+        const BOOL ok = PatchBytesRewrite(dest, expected, src, n, "spectatorstream check");
+        return g_spectatorWriteErrors.Note(ok != FALSE, ok != FALSE ? ERROR_SUCCESS : GetLastError());
       });
 
   char record[192];

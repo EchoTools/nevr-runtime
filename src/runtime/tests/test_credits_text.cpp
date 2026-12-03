@@ -48,17 +48,17 @@ uint64_t TargetOf(const uint8_t* site, uint64_t va) {
   return va + nevr_credits_text::kSiteSize + static_cast<int64_t>(disp);
 }
 
-bool CopyWriter(void* dest, const void* src, size_t n) {
+bool CopyWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   std::memcpy(dest, src, n);
   return true;
 }
-bool RefusingWriter(void*, const void*, size_t) { return false; }
+bool RefusingWriter(void*, const void*, const void*, size_t) { return false; }
 
 // Fails the Nth call (1-based), copies the others. A plain function with state, because WriteFn is
 // a function pointer.
 int g_calls = 0;
 int g_failOn = 0;
-bool FailNthWriter(void* dest, const void* src, size_t n) {
+bool FailNthWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   ++g_calls;
   if (g_calls == g_failOn) return false;
   std::memcpy(dest, src, n);
@@ -308,14 +308,14 @@ TEST(CreditsTextRetarget, AFailedSecondWritePutsTheFirstSiteBack) {
 }
 
 // Copies every write, and reports the Nth call (1-based) as failed after its bytes went in.
-bool LandThenFailNthWriter(void* dest, const void* src, size_t n) {
+bool LandThenFailNthWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   ++g_calls;
   std::memcpy(dest, src, n);
   return g_calls != g_failOn;
 }
 
 // Lands the first write, then refuses every later one without writing: a put-back that cannot land.
-bool FirstLandsThenRefuses(void* dest, const void* src, size_t n) {
+bool FirstLandsThenRefuses(void* dest, const void* /*expected*/, const void* src, size_t n) {
   ++g_calls;
   if (g_calls != 1) return false;
   std::memcpy(dest, src, n);

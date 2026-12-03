@@ -108,12 +108,14 @@ VOID PatchDscProvider() {
   static_assert(sizeof(kDscDash)  == XPID_PLATFORM_FALLBACK_PREFIX_SIZE);
   static_assert(sizeof(kDscShort) == XPID_PLATFORM_COMPACT_FALLBACK_NAME_SIZE);
 
+  // Each site is written only while it still holds the byte the validation above checked it against (#1774, ADR 0034).
+  using nevr_patch_bytes::GameAddress;
   bool allPatched = true;
-  allPatched &= ApplyPatch(XPID_PLATFORM_SHORT_NAME,  kDscShort, sizeof(kDscShort));
-  allPatched &= ApplyPatch(XPID_PLATFORM_DASH_PREFIX, kDscDash,  sizeof(kDscDash));
-  allPatched &= ApplyPatch(XPID_PLATFORM_COMPACT_NAME, kDscShort, sizeof(kDscShort));
-  allPatched &= ApplyPatch(XPID_PLATFORM_FALLBACK_PREFIX, kDscDash, sizeof(kDscDash));
-  allPatched &= ApplyPatch(XPID_PLATFORM_COMPACT_FALLBACK_NAME, kDscShort, sizeof(kDscShort));
+  allPatched &= PatchBytes(GameAddress(XPID_PLATFORM_SHORT_NAME), kPsnShort, kDscShort, "xpid short name") != FALSE;
+  allPatched &= PatchBytes(GameAddress(XPID_PLATFORM_DASH_PREFIX), kPsnDash, kDscDash, "xpid dash prefix") != FALSE;
+  allPatched &= PatchBytes(GameAddress(XPID_PLATFORM_COMPACT_NAME), kPsnShort, kDscShort, "xpid compact name") != FALSE;
+  allPatched &= PatchBytes(GameAddress(XPID_PLATFORM_FALLBACK_PREFIX), kQmarkDash, kDscDash, "xpid fallback prefix") != FALSE;
+  allPatched &= PatchBytes(GameAddress(XPID_PLATFORM_COMPACT_FALLBACK_NAME), kQmarkNull, kDscShort, "xpid compact fallback name") != FALSE;
 
   if (!allPatched) {
     // Same rule as the validation failure above: no ServerFatal before the CLI is

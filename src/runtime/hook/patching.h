@@ -7,21 +7,10 @@
 #include "runtime/hook/process_memory.h"
 #include "runtime/hook/addresses.h"
 #include "runtime/hook/hook_guard.h"
+#include "runtime/hook/write_ranges.h"
 
-/// <summary>
-/// Helper function to apply a memory patch at a specific offset from the game base address.
-/// </summary>
-/// <param name="offset">The offset from the game base address.</param>
-/// <param name="patchData">Pointer to the patch data.</param>
-/// <param name="patchSize">Size of the patch in bytes.</param>
-static inline bool ApplyPatch(uintptr_t offset, const BYTE* patchData, size_t patchSize) {
-  DWORD error = ERROR_SUCCESS;
-  if (ProcessMemcpy(EchoVR::g_GameBaseAddress + offset, patchData, patchSize, &error)) return true;
-  Log(EchoVR::LogLevel::Warning,
-      "[NEVR.PATCH] patch FAILED offset=0x%llX size=%llu error=%lu",
-      static_cast<unsigned long long>(offset), static_cast<unsigned long long>(patchSize), error);
-  return false;
-}
+#include <cstdio>
+#include <cstring>
 
 /// Install a MinHook detour on a function pointer.
 /// Returns TRUE if the hook was installed, FALSE on failure.
@@ -217,6 +206,181 @@ inline BOOL PatchSlotRetire(void** slot, void* original, void* replacement, cons
                                 [](LPVOID address, SIZE_T size, DWORD newProtect, PDWORD oldProtect) {
                                   return VirtualProtect(address, size, newProtect, oldProtect);
                                 });
+}
+
+/// ADR 0034 rule 1, the PC byte write (#1774). A byte patch of game code or game data is a write the manager owns: it
+/// replaces `size` bytes at `site` with `replacement` only while they hold `expected`, refuses a site another owner
+/// already holds, records what it wrote in HookGuard (kind "bytes"), and logs each refusal at Warning (N126, Rule 6).
+/// The expected bytes are a fixed argument, never read from the page at the time of the write: a site whose bytes differ
+/// is refused, not written blind. Protection is lifted for the compare and the store and put back before the instruction
+/// cache is flushed, as ProcessMemcpy orders it. Returns FALSE when nothing was written; a failed restore or flush is
+/// logged and the bytes stand, because they cannot be taken back.
+namespace nevr_patch_bytes {
+
+/// The largest patch PatchBytes takes. The largest site in the tree is 40 bytes (#1774, row P10); the bound keeps the
+/// held bytes on the stack, because a patch can run under the loader lock during boot, where no heap is taken.
+constexpr std::size_t kMaxPatchBytes = 64;
+
+/// Two lowercase hex digits per byte in a log line.
+constexpr std::size_t kHexDigitsPerByte = 2;
+
+/// The game image address of a module offset (the offset from `EchoVR::g_GameBaseAddress`).
+inline void* GameAddress(std::uintptr_t offset) { return EchoVR::g_GameBaseAddress + offset; }
+
+/// Formats `n` bytes as lowercase hex into `out`, NUL-terminated. `out` holds n * kHexDigitsPerByte + 1 bytes.
+inline void FormatHex(const unsigned char* src, std::size_t n, char* out) {
+  for (std::size_t i = 0; i < n; ++i) {
+    std::snprintf(out + i * kHexDigitsPerByte, kHexDigitsPerByte + 1, "%02x", static_cast<unsigned>(src[i]));
+  }
+  out[n * kHexDigitsPerByte] = '\0';
+}
+
+/// The result of one lifted compare-and-store (PatchBytesWithOps shares it).
+enum class Result {
+  kWritten,     // the bytes held `expected`; they hold `replacement` now
+  kMismatch,    // the bytes held something else; nothing was written, `found` holds them
+  kLiftFailed,  // the page could not be made writable; nothing was written
+};
+
+struct Outcome {
+  Result result;
+  DWORD error;         // kLiftFailed: the Win32 error of the protection call
+  DWORD restoreError;  // 0, or the Win32 error of putting the protection back (the bytes stand either way)
+  DWORD flushError;    // 0, or the Win32 error of the instruction cache flush (the bytes stand either way)
+};
+
+/// Lifts the protection of [site, site + size), compares the bytes with `expected` and stores `replacement` only when
+/// they match, then restores the protection and flushes the stored bytes. `protect` and `flush` have VirtualProtect's
+/// and FlushInstructionCache's signatures, so a test can make each fail. On a mismatch the bytes the site held are copied
+/// to `found` (`size` bytes).
+template <typename Protect, typename Flush>
+inline Outcome StoreBytes(void* site, const void* expected, const void* replacement, std::size_t size, unsigned char* found,
+                          Protect&& protect, Flush&& flush) {
+  DWORD oldProtect = 0;
+  if (!protect(site, static_cast<SIZE_T>(size), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+    return Outcome{Result::kLiftFailed, GetLastError(), ERROR_SUCCESS, ERROR_SUCCESS};
+  }
+  Outcome out{Result::kWritten, ERROR_SUCCESS, ERROR_SUCCESS, ERROR_SUCCESS};
+  if (std::memcmp(site, expected, size) != 0) {
+    std::memcpy(found, site, size);
+    out.result = Result::kMismatch;
+  } else {
+    std::memcpy(site, replacement, size);
+  }
+  DWORD ignoredProtect = 0;
+  if (!protect(site, static_cast<SIZE_T>(size), oldProtect, &ignoredProtect)) out.restoreError = GetLastError();
+  if (out.result == Result::kWritten && !flush(GetCurrentProcess(), site, static_cast<SIZE_T>(size))) {
+    out.flushError = GetLastError();
+  }
+  return out;
+}
+
+}  // namespace nevr_patch_bytes
+
+/// The PC byte write with `protect` and `flush` injected (PatchBytes passes the real ones). Refusals are checked in
+/// this order, and each writes nothing, records nothing and logs one Warning: a null name (N84), a null or empty or
+/// oversized patch, a site another owner already holds (the owner is named), a page that cannot be lifted, and bytes
+/// that are not `expected`.
+template <typename Protect, typename Flush>
+inline BOOL PatchBytesWithOps(void* site, const void* expected, const void* replacement, std::size_t size,
+                              const char* name, Protect&& protect, Flush&& flush) {
+  using nevr_patch_slot::Va;
+  if (name == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch refused name=(none) site=0x%llX size=%llu reason=no_name; a patch has no name HookGuard "
+        "can report it under, so nothing was written and the patch is not installed",
+        Va(site), static_cast<unsigned long long>(size));
+    return FALSE;
+  }
+  if (site == nullptr || expected == nullptr || replacement == nullptr || size == 0) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch refused name=%s site=0x%llX size=%llu reason=bad_site; the site or its bytes are null "
+        "or the size is zero, so nothing was written and the patch is not installed",
+        name, Va(site), static_cast<unsigned long long>(size));
+    return FALSE;
+  }
+  if (size > nevr_patch_bytes::kMaxPatchBytes) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch refused name=%s site=0x%llX size=%llu max=%llu reason=too_long; the patch is larger than "
+        "the bound, so nothing was written and the patch is not installed",
+        name, Va(site), static_cast<unsigned long long>(size),
+        static_cast<unsigned long long>(nevr_patch_bytes::kMaxPatchBytes));
+    return FALSE;
+  }
+  if (const char* const owner = nevr_hook_guard::OwnerOf(site)) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch refused name=%s site=0x%llX owner=%s reason=owned; the site already has a patch or a hook "
+        "of this runtime, so nothing was written and this patch is not installed",
+        name, Va(site), owner);
+    return FALSE;
+  }
+  unsigned char found[nevr_patch_bytes::kMaxPatchBytes];
+  const nevr_patch_bytes::Outcome outcome =
+      nevr_patch_bytes::StoreBytes(site, expected, replacement, size, found, protect, flush);
+  if (outcome.result == nevr_patch_bytes::Result::kLiftFailed) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch FAILED name=%s site=0x%llX error=%lu reason=protect_failed; the page could not be made "
+        "writable, so nothing was written and the patch is not installed",
+        name, Va(site), outcome.error);
+    return FALSE;
+  }
+  if (outcome.restoreError != ERROR_SUCCESS) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch protection not restored name=%s site=0x%llX error=%lu; the page stays writable",
+        name, Va(site), outcome.restoreError);
+  }
+  if (outcome.result == nevr_patch_bytes::Result::kMismatch) {
+    char expectedHex[nevr_patch_bytes::kMaxPatchBytes * nevr_patch_bytes::kHexDigitsPerByte + 1];
+    char actualHex[nevr_patch_bytes::kMaxPatchBytes * nevr_patch_bytes::kHexDigitsPerByte + 1];
+    nevr_patch_bytes::FormatHex(static_cast<const unsigned char*>(expected), size, expectedHex);
+    nevr_patch_bytes::FormatHex(found, size, actualHex);
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch refused name=%s site=0x%llX size=%llu expected=%s actual=%s reason=bytes_changed; the "
+        "site does not hold the bytes the patch was written against, so nothing was written and the patch is not installed",
+        name, Va(site), static_cast<unsigned long long>(size), expectedHex, actualHex);
+    return FALSE;
+  }
+  if (outcome.flushError != ERROR_SUCCESS) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] byte patch instruction cache flush failed name=%s site=0x%llX error=%lu reason=flush_failed; the "
+        "bytes were written and stay, so the patch is installed",
+        name, Va(site), outcome.flushError);
+  }
+  nevr_hook_guard::RecordPatch(site, name, replacement, size);
+  nevr_write_ranges::Record(site, size, name);
+  // Per item, so Debug (logging.md, Rule 13): the aggregate is the caller's.
+  Log(EchoVR::LogLevel::Debug, "[NEVR.PATCH] byte patch written name=%s site=0x%llX size=%llu; HookGuard checks its bytes",
+      name, Va(site), static_cast<unsigned long long>(size));
+  return TRUE;
+}
+
+/// PatchBytes with the real VirtualProtect and FlushInstructionCache. The caller names the bytes it expects and the bytes it
+/// writes, both `size` long; a patch of a fixed array is the array form below.
+inline BOOL PatchBytes(void* site, const void* expected, const void* replacement, std::size_t size, const char* name) {
+  return PatchBytesWithOps(
+      site, expected, replacement, size, name,
+      [](LPVOID address, SIZE_T len, DWORD newProtect, PDWORD oldProtect) {
+        return VirtualProtect(address, len, newProtect, oldProtect);
+      },
+      [](HANDLE process, LPCVOID address, SIZE_T len) { return FlushInstructionCache(process, address, len); });
+}
+
+/// The array form: the expected bytes and the replacement are two arrays of one type and length.
+template <typename T, std::size_t N>
+inline BOOL PatchBytes(void* site, const T (&expected)[N], const T (&replacement)[N], const char* name) {
+  return PatchBytes(site, expected, replacement, sizeof(T) * N, name);
+}
+
+/// PatchBytes for a site the same `name` already wrote: the rollback of a checked patch (its writer is handed the bytes the
+/// patch wrote as the expected bytes), and the same patch taken again after its module was reloaded (a fresh image holds the
+/// stock bytes again). The record of that earlier write is forgotten first, as PatchRetire orders it, so PatchBytes does not
+/// refuse the site as owned. A site another owner holds is refused exactly as PatchBytes refuses it (#1774).
+inline BOOL PatchBytesRewrite(void* site, const void* expected, const void* replacement, std::size_t size, const char* name) {
+  if (site != nullptr && name != nullptr) {
+    const char* const owner = nevr_hook_guard::OwnerOf(site);
+    if (owner != nullptr && std::strcmp(owner, name) == 0) nevr_hook_guard::Retire(site);
+  }
+  return PatchBytes(site, expected, replacement, size, name);
 }
 
 /// Layout must match the declaration in gameserver.cpp (used via GetProcAddress).

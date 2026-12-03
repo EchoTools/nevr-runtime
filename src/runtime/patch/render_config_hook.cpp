@@ -242,12 +242,17 @@ __attribute__((noinline)) std::uint64_t ApplyHook(void* settings, void* game, in
   return result;
 }
 
+// The zero double: the value of the score cell when a fill is due. FillGpuScore writes only when the game's own rating is
+// exactly zero (gpu_score.cpp DecideScore keeps any other), so this is the expected value, a constant, and the write is
+// refused, with a Warning naming the bytes, if the game changed the cell since the read (#1774).
+constexpr std::array<std::uint8_t, sizeof(double)> kGpuScoreZero = {};
+
 // Writes the score the selector is about to read (#1419), where the game's getter reads it (fcn.1400df7a0 is
-// MOVSD XMM0,[0x14209d000]). The game's setter (fcn.1400dfeb0) is not called: its bytes are not checked here.
+// MOVSD XMM0,[0x14209d000]). The game's setter (fcn.1400dfeb0) is not called: its bytes are not checked here. FillGpuScore
+// runs before every selector call, so the same owner rewrites the cell: PatchBytesRewrite retires the earlier record first.
 bool WriteGameScore(std::uintptr_t address, double value) {
-  SIZE_T written = 0;
-  return WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<LPVOID>(address), &value, sizeof(value), &written) != 0 &&
-         written == sizeof(value);
+  return PatchBytesRewrite(reinterpret_cast<void*>(address), kGpuScoreZero.data(), &value, sizeof(value), "gpu score cell") !=
+         FALSE;
 }
 
 // Runs in the selector hook before the original selector reads the score. The game's own rating is kept when it is not

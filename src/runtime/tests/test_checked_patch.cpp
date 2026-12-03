@@ -1,5 +1,5 @@
 // #519: the validated, per-site binary patch routine behind the -spectatorstream NOP.
-// Pure byte logic (runtime/patch/checked_patch.h); the production writer is ProcessMemcpy.
+// Pure byte logic (runtime/patch/checked_patch.h); the production writers are PatchBytes and PatchBytesRewrite (#1774).
 
 #include <gtest/gtest.h>
 
@@ -19,23 +19,23 @@ using nevr_checked_patch::Site;
 const uint8_t kJe[6] = {0x0f, 0x84, 0xdf, 0x00, 0x00, 0x00};
 const uint8_t kNop[6] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
 
-bool CopyWriter(void* dest, const void* src, size_t n) {
+bool CopyWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   std::memcpy(dest, src, n);
   return true;
 }
 
-bool RefusingWriter(void*, const void*, size_t) { return false; }
+bool RefusingWriter(void*, const void*, const void*, size_t) { return false; }
 
-bool SilentlyDroppingWriter(void*, const void*, size_t) { return true; }
+bool SilentlyDroppingWriter(void*, const void*, const void*, size_t) { return true; }
 
 // Copies the bytes, then reports a failure: the protection restore after the write failed (ProcessMemcpy).
-bool CopyThenRefuseWriter(void* dest, const void* src, size_t n) {
+bool CopyThenRefuseWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   std::memcpy(dest, src, n);
   return false;
 }
 
 // Reports success after writing only the first half: the read-back must not accept it.
-bool HalfWriter(void* dest, const void* src, size_t n) {
+bool HalfWriter(void* dest, const void* /*expected*/, const void* src, size_t n) {
   std::memcpy(dest, src, n / 2);
   return true;
 }
@@ -70,6 +70,24 @@ TEST(CheckedPatch, SecondApplicationIsAVerifiedNoOpThatDoesNotWrite) {
   // A writer that would fail proves the second pass never reaches the write.
   EXPECT_EQ(nevr_checked_patch::Apply(image, SpectatorSite(), RefusingWriter), Result::AlreadyApplied);
   EXPECT_EQ(std::memcmp(image, kNop, sizeof(kNop)), 0);
+}
+
+// The writer is handed the site's expected bytes before its write: a production writer checks them, so a site another
+// writer changed is refused, not written over (#1774). Apply must hand over the expected bytes, not the patched ones.
+const void* g_expectedSeen = nullptr;
+bool ExpectedRecordingWriter(void* dest, const void* expected, const void* src, size_t n) {
+  g_expectedSeen = expected;
+  std::memcpy(dest, src, n);
+  return true;
+}
+
+TEST(CheckedPatch, TheWriterIsHandedTheExpectedBytesBeforeTheWrite) {
+  uint8_t image[6];
+  std::memcpy(image, kJe, sizeof(image));
+  g_expectedSeen = nullptr;
+  ASSERT_EQ(nevr_checked_patch::Apply(image, SpectatorSite(), ExpectedRecordingWriter), Result::Applied);
+  ASSERT_NE(g_expectedSeen, nullptr);
+  EXPECT_EQ(std::memcmp(g_expectedSeen, kJe, sizeof(kJe)), 0);
 }
 
 TEST(CheckedPatch, ReportsAWriterFailure) {

@@ -37,7 +37,10 @@ struct Site {
   size_t size;
 };
 
-using WriteFn = bool (*)(void* dest, const void* src, size_t n);
+/// Writes `src` (n bytes) over `dest`. Apply has just matched `dest` against `expected` (its n bytes), so a writer that
+/// pins those bytes (PatchBytes, #1774) refuses only what the check already refused. A rollback passes the bytes it is
+/// undoing as `expected`. Production writers are PC-only; Quest does not use this header.
+using WriteFn = bool (*)(void* dest, const void* expected, const void* src, size_t n);
 
 /// The Win32 error of the last failed write (logging Rule 10). 0 when no write failed.
 using WriteErrorFn = uint32_t (*)();
@@ -57,7 +60,7 @@ struct WriteErrors {
 inline Result Apply(uint8_t* site, const Site& spec, WriteFn write) {
   if (std::memcmp(site, spec.patched, spec.size) == 0) return Result::AlreadyApplied;
   if (std::memcmp(site, spec.expected, spec.size) != 0) return Result::Mismatch;
-  const bool reported = write(site, spec.patched, spec.size);
+  const bool reported = write(site, spec.expected, spec.patched, spec.size);
   if (std::memcmp(site, spec.patched, spec.size) != 0) return Result::WriteFailed;
   return reported ? Result::Applied : Result::WrittenWithError;
 }

@@ -346,14 +346,14 @@ static void PnsradNopPatch(uint8_t* site, const uint8_t* expected, size_t expLen
     }
     uint8_t nops[8];
     for (size_t i = 0; i < nopLen && i < sizeof(nops); i++) nops[i] = 0x90;
-    DWORD err = 0;
-    if (ProcessMemcpy(site, nops, nopLen, &err)) {
+    // The bytes written are the first nopLen of `expected`, which the ValidatePrologue above has just matched (#1774).
+    if (PatchBytes(site, expected, nops, nopLen, what)) {
         Log(EchoVR::LogLevel::Debug, "[NEVR.PATCH] pnsrad patched %s at +0x%x", what, rva);
         s_pnsradOk++;
     } else {
         Log(EchoVR::LogLevel::Warning,
-            "[NEVR.PATCH] pnsrad PatchMemory FAILED %s rva=0x%x error=%lu — prologue matched but the "
-            "write did not land", what, rva, err);
+            "[NEVR.PATCH] pnsrad %s not written rva=0x%x — the byte patch refused it (its own Warning names why)",
+            what, rva);
         s_pnsradFail++;
     }
 }
@@ -374,15 +374,15 @@ static void PnsradUserProviderIdPatch(uintptr_t base) {
         return;
     }
     const auto code = ReturnConstant(kOvrProviderSymbol);
-    DWORD err = 0;
-    if (ProcessMemcpy(site, code.data(), code.size(), &err)) {
+    // The bytes overwritten are the first code.size() of the prologue matched above; the rest is left as the game has it (#1774).
+    if (PatchBytes(site, kPnsradUserProviderIdExpected.data(), code.data(), code.size(), "pnsrad UserProviderID")) {
         Log(EchoVR::LogLevel::Debug, "[NEVR.PATCH] pnsrad UserProviderID now returns OVR at +0x%x",
             static_cast<unsigned>(kPnsradUserProviderIdRva));
         s_pnsradOk++;
     } else {
         Log(EchoVR::LogLevel::Warning,
-            "[NEVR.PATCH] pnsrad PatchMemory FAILED UserProviderID rva=0x%x error=%lu — bytes matched but the "
-            "write did not land", static_cast<unsigned>(kPnsradUserProviderIdRva), err);
+            "[NEVR.PATCH] pnsrad UserProviderID not written rva=0x%x — the byte patch refused it (its own Warning names why)",
+            static_cast<unsigned>(kPnsradUserProviderIdRva));
         s_pnsradFail++;
     }
 }
@@ -426,9 +426,17 @@ static void ApplyMatchmakingLoad(uintptr_t base) {
     // stage, so the port is already chosen. That ordering is observed, not enforced; a zero port is reported.
     const uint16_t port = GetMatchmakerBridgePort();
     auto* image = reinterpret_cast<uint8_t*>(base);
+    // A previous load's image is gone, but HookGuard still holds its record at this address (the unload is not observed).
+    // PatchBytesRewrite forgets that record, the same owner's, before the write, so the fresh image is not refused (#1774).
     DWORD err = 0;
     const auto result = nevr_matchmaker_host_patch::Apply(
-        image, port, [&err](uint8_t* dst, const char* src, size_t len) { return ProcessMemcpy(dst, src, len, &err); });
+        image, port, [&err](uint8_t* dst, const char* src, size_t len) {
+          // The bytes overwritten are the first len of the slot string the matchmaker's Apply has matched (#1774).
+          const BOOL ok = PatchBytesRewrite(dst, nevr_matchmaker_host_patch::kHostExpected, src, len,
+                                            "pnsradmatchmaking matchmaker host");
+          if (!ok) err = GetLastError();
+          return ok != FALSE;
+        });
     ReportMatchmakingHostResult(result, image, port, err);
     s_mmLedger.NoteLoad(result);
 }
@@ -528,16 +536,15 @@ void nevr_pnsrad_enabler::Init(uintptr_t base_addr) {
             Log(EchoVR::LogLevel::Debug, "[NEVR.PATCH] pnsrad OVR branch already NOPed");
         } else if (nevr::ValidatePrologue(p, OVR_JNE_EXPECTED, sizeof(OVR_JNE_EXPECTED))) {
             uint8_t nops[] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
-            DWORD err = 0;
-            if (ProcessMemcpy(p, nops, sizeof(nops), &err)) {
+            if (PatchBytes(p, OVR_JNE_EXPECTED, nops, sizeof(nops), "pnsrad OVR branch")) {
                 Log(EchoVR::LogLevel::Info,
                     "[NEVR.PATCH] pnsrad patched OVR branch rva=0x%x (bypasses OVR platform branch)",
                     (unsigned)OVR_BRANCH);
                 patched++;
             } else {
                 Log(EchoVR::LogLevel::Warning,
-                    "[NEVR.PATCH] pnsrad PatchMemory FAILED for OVR branch rva=0x%x error=%lu",
-                    (unsigned)OVR_BRANCH, err);
+                    "[NEVR.PATCH] pnsrad OVR branch not written rva=0x%x — the byte patch refused it (its own Warning names why)",
+                    (unsigned)OVR_BRANCH);
             }
         } else {
             uint8_t actual[6];
