@@ -2,7 +2,7 @@
 // Quest libr15.so VA 0x220bff8; ReVault binary 576.
 // PC address: see src/combat/drone/drone_muzzle_targets.h (S22, its header establishes it); not restated here.
 // Proven by bulkworker 1+14bb37f2c0dc-dirty check-source on 2026-11-23: equivalence check ACCEPT (masked 0.930, strict 0.907); loop L1 proved by cut-point induction.
-// Resolved from revault and the reference .so: vtable 0x1e0 = CComponentSystem::ComponentID, 0x1e8 = CComponentSystem::ComponentOwner (vtable 0x3792018); Broadcast flags = CBroadcaster::kReliable (GOT 0x3813e10); the message owner starts as SR15NetUserId::kInvalid (GOT 0x381a350); the message's first 16 bytes come from DAT_02c2f960 = {~0, 0}.
+// Resolved from revault and the reference .so. PC vtable slots (ReVault node 100895215): ComponentID +0x1d8, ComponentOwner +0x1e0; the Quest .so holds +0x1e0 and +0x1e8 (vtable 0x3792018, recorded in the binding; this body is not built for Quest). Broadcast flags = CBroadcaster::kReliable (GOT 0x3813e10); the message owner starts as SR15NetUserId::kInvalid (GOT 0x381a350); the message's first 16 bytes come from DAT_02c2f960 = {~0, 0}.
 // Shaping: UseHandle(gun) and the local copy of the handle keep the gun pointer and the handle's 64-bit form in the entry block, as the original's x27 and x23; the handle copy constructors copy in the original's chunks.
 #include <cstddef>
 #include "nevr/printf_format.h"
@@ -105,9 +105,9 @@ public:
     virtual void v40(); virtual void v41(); virtual void v42(); virtual void v43(); virtual void v44();
     virtual void v45(); virtual void v46(); virtual void v47(); virtual void v48(); virtual void v49();
     virtual void v50(); virtual void v51(); virtual void v52(); virtual void v53(); virtual void v54();
-    virtual void v55(); virtual void v56(); virtual void v57(); virtual void v58(); virtual void v59();
-    virtual SComponentID ComponentID(SCompactPoolHandle handle) const;  // +0x1e0
-    virtual SActor ComponentOwner(SCompactPoolHandle handle) const;     // +0x1e8
+    virtual void v55(); virtual void v56(); virtual void v57(); virtual void v58();
+    virtual SComponentID ComponentID(SCompactPoolHandle handle) const;  // +0x1d8: echovr.exe 0x140CE2883 and 0x140CE289A
+    virtual SActor ComponentOwner(SCompactPoolHandle handle) const;     // +0x1e0: echovr.exe 0x140CE2955
 };
 
 template <typename V, typename K>

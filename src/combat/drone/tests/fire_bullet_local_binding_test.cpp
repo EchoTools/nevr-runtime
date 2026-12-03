@@ -1,5 +1,5 @@
 // Tests for the PC binding of CR15NetAutoTargetCS::FireBulletLocal (src/runtime/combat/bindings/fire_bullet_local.cpp). The binding
-// includes the body (src/combat/drone/fire_bullet_local.cpp, kept byte for byte); the body's own proof is fire_bullet_local_test.cpp.
+// includes the body (src/combat/drone/fire_bullet_local.cpp, whose declared slots are the PC offsets); the body's own proof is fire_bullet_local_test.cpp.
 // This file runs the body through the binding's routes (g_pc) on fake objects laid out at the offsets the body reads, and tests what
 // the binding adds: the adapted values (target = ~0 on the message, shooter from NetId), the data labels' PC addresses and values,
 // the install gate, the Rule 6 line, the unestablished table, and the inert path with every route null.
@@ -251,7 +251,6 @@ void CComponentSystem::v55() {}
 void CComponentSystem::v56() {}
 void CComponentSystem::v57() {}
 void CComponentSystem::v58() {}
-void CComponentSystem::v59() {}
 
 SComponentID CComponentSystem::ComponentID(SCompactPoolHandle) const {
     g_calls.push_back("ComponentID");
@@ -639,7 +638,7 @@ TEST_F(FireBulletLocalBindingTest, GateInstallsWhenPrologueMatchesAndNoCalleeIsO
 }
 
 TEST_F(FireBulletLocalBindingTest, GateRefusesWhileTheBodyCallsAreNotReached) {
-    // The default table carries the body's two calls as an open entry: the PC slots are read, but the calls do not reach them yet.
+    // The default table carries the body's two calls as an open entry until a PC run shows them at the PC slots (#2861).
     const auto live = LivePrologue();
     const bfire::InstallCheck check = bfire::CheckInstall(live.data(), 0);
     EXPECT_EQ(check.result, bfire::InstallResult::kUnestablished);
@@ -669,7 +668,7 @@ TEST_F(FireBulletLocalBindingTest, GateRefusesAnOpenCalleeWhenEverySlotIsEstabli
     EXPECT_EQ(check.result, bfire::InstallResult::kUnestablished);
 }
 
-// ---- the vtable slots of ComponentID and ComponentOwner (KNOWN-WRONG #2861 for the body's calls) ------------------------------------
+// ---- the vtable slots of ComponentID and ComponentOwner (#2861: open until a PC run shows the body's calls at the PC slots) ------------------------------------
 
 TEST_F(FireBulletLocalBindingTest, PcComponentIdSlotIsTheReadValue) {
     EXPECT_EQ(bfire::kPcSlotComponentId, kReadPcComponentIdOffset);
@@ -702,13 +701,13 @@ TEST_F(FireBulletLocalBindingTest, PcShimReadsThePcSlotNotTheQuestSlot) {
               bfire::PcVtableSlot(pc_vtable.data(), bfire::kQuestSlotComponentId));
 }
 
-// The open entry for the two calls names the shim and the two PC slot values the shim will read, and the table holds the same values.
-TEST_F(FireBulletLocalBindingTest, GateEntryNamesTheShimSlotValues) {
+// The open entry for the two calls names the two declared PC slot values and the issue that closes it, and the table holds the same values.
+TEST_F(FireBulletLocalBindingTest, GateEntryNamesTheDeclaredSlotValues) {
     const bfire::PcSlot& calls = bfire::kPcSlots[2];
     const std::string reason = calls.reason;
-    EXPECT_NE(reason.find("PcVtableSlot(const void* const* pc_vtable, std::size_t pc_offset)"), std::string::npos);
-    EXPECT_NE(reason.find("0x1d8 for ComponentID (kPcSlotComponentId)"), std::string::npos);
-    EXPECT_NE(reason.find("0x1e0 for ComponentOwner (kPcSlotComponentOwner)"), std::string::npos);
+    EXPECT_NE(reason.find("ComponentID at 0x1d8 (kPcSlotComponentId)"), std::string::npos);
+    EXPECT_NE(reason.find("ComponentOwner at 0x1e0 (kPcSlotComponentOwner)"), std::string::npos);
+    EXPECT_NE(reason.find("(#2861)"), std::string::npos);
     EXPECT_EQ(calls.pc_offset, bfire::kPcSlotComponentId);
     EXPECT_EQ(bfire::kPcSlots[1].pc_offset, bfire::kPcSlotComponentOwner);
     std::array<int, kFakeVtableEntries> markers{};
