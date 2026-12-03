@@ -1,5 +1,0 @@
-{"component":"tools/cmd/quest-run","dir":"tools/cmd/quest-run"}
-{"file":"tools/cmd/quest-run/auth.go","tests":["go:cmd/guard-proof","go:cmd/quest-run"]}
-{"file":"tools/cmd/quest-run/auth_test.go","tests":["go:cmd/guard-proof","go:cmd/quest-run"]}
-{"file":"tools/cmd/quest-run/main.go","tests":["go:cmd/guard-proof","go:cmd/quest-run"]}
-{"file":"tools/cmd/quest-run/main_test.go","tests":["go:cmd/guard-proof","go:cmd/quest-run"]}

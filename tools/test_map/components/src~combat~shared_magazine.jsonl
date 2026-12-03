@@ -1,3 +1,3 @@
 {"component":"src/combat/shared_magazine","dir":"src/combat/shared_magazine"}
-{"file":"src/combat/shared_magazine/shared_magazine_rules.h","tests":["build","gtest:test_shared_magazine_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/shared_magazine/shared_magazine_targets.h","tests":["build","gtest:test_shared_magazine_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/shared_magazine/shared_magazine_rules.h","tests":["build","gtest:test_script_hooks","gtest:test_shared_magazine","gtest:test_shared_magazine_binding","gtest:test_shared_magazine_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/shared_magazine/shared_magazine_targets.h","tests":["build","gtest:test_script_hooks","gtest:test_shared_magazine","gtest:test_shared_magazine_binding","gtest:test_shared_magazine_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

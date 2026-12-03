@@ -505,6 +505,16 @@
    ]
   },
   {
+   "name": "walk-test_runtime_lifecycle_invariants",
+   "globs": [
+    "src/runtime/**/*.cpp",
+    "src/runtime/patch/*.cpp"
+   ],
+   "tests": [
+    "pytest:test_runtime_lifecycle_invariants"
+   ]
+  },
+  {
    "name": "walk-test_serverdb_route_wiring",
    "globs": [
     "src/runtime/**/*.cpp",
@@ -548,7 +558,8 @@
    "globs": [
     "**/*CMakeLists.txt",
     "src/combat/**/*_test.cpp",
-    "src/runtime/tests/native/*.cmake"
+    "src/runtime/tests/native/*.cmake",
+    "src/runtime/tests/targets/**/*.cmake"
    ],
    "tests": [
     "pytest:test_werror_live"

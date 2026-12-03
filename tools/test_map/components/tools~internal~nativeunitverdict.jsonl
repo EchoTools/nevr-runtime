@@ -1,2 +1,0 @@
-{"component":"tools/internal/nativeunitverdict","dir":"tools/internal/nativeunitverdict"}
-{"file":"tools/internal/nativeunitverdict/native_unit_verdict_test.go","tests":["go:internal/nativeunitverdict","go:internal/questwiring"]}

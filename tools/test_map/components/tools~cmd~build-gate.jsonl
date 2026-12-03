@@ -1,5 +1,0 @@
-{"component":"tools/cmd/build-gate","dir":"tools/cmd/build-gate"}
-{"file":"tools/cmd/build-gate/gate_linux.go","tests":["go:cmd/build-gate","go:cmd/guard-proof"]}
-{"file":"tools/cmd/build-gate/gate_other.go","tests":["go:cmd/build-gate","go:cmd/guard-proof"]}
-{"file":"tools/cmd/build-gate/main.go","tests":["go:cmd/build-gate","go:cmd/guard-proof"]}
-{"file":"tools/cmd/build-gate/main_test.go","tests":["go:cmd/build-gate","go:cmd/guard-proof"]}

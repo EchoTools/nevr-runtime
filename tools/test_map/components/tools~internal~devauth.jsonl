@@ -1,4 +1,0 @@
-{"component":"tools/internal/devauth","dir":"tools/internal/devauth"}
-{"file":"tools/internal/devauth/devauth.go","tests":["go:cmd/quest-run","go:internal/devauth","go:internal/questwiring"]}
-{"file":"tools/internal/devauth/devauth_test.go","tests":["go:cmd/quest-run","go:internal/devauth","go:internal/questwiring"]}
-{"file":"tools/internal/devauth/ws.go","tests":["go:cmd/quest-run","go:internal/devauth","go:internal/questwiring"]}

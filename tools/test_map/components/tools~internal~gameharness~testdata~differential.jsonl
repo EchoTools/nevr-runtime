@@ -1,3 +1,3 @@
 {"component":"tools/internal/gameharness/testdata/differential","dir":"tools/internal/gameharness/testdata/differential"}
-{"file":"tools/internal/gameharness/testdata/differential/probes.json","tests":["go:internal/gameharness","go:internal/questwiring"]}
-{"file":"tools/internal/gameharness/testdata/differential/pyyaml.json","tests":["go:internal/gameharness","go:internal/questwiring"]}
+{"file":"tools/internal/gameharness/testdata/differential/probes.json","tests":["go:cmd/game-harness","go:internal/gameharness","go:internal/questwiring"]}
+{"file":"tools/internal/gameharness/testdata/differential/pyyaml.json","tests":["go:cmd/game-harness","go:internal/gameharness","go:internal/questwiring"]}

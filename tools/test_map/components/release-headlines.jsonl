@@ -1,2 +1,0 @@
-{"component":"release-headlines","dir":"release-headlines"}
-{"file":"release-headlines/README.md","tests":["pytest:test_package_release","pytest:test_release_headlines","pytest:test_release_train"]}

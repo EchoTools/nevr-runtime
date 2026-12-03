@@ -1,2 +1,2 @@
 {"component":"src/combat/announcer","dir":"src/combat/announcer"}
-{"file":"src/combat/announcer/announcer_callouts_rules.h","tests":["build","gtest:test_announcer_callouts_binding","gtest:test_announcer_callouts_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/announcer/announcer_callouts_rules.h","tests":["build","gtest:test_announcer_callouts","gtest:test_announcer_callouts_binding","gtest:test_announcer_callouts_rules","gtest:test_announcer_stock_listeners","gtest:test_script_hooks","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

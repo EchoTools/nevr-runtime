@@ -1,2 +1,0 @@
-{"component":"tools/internal/runtestverdict","dir":"tools/internal/runtestverdict"}
-{"file":"tools/internal/runtestverdict/run_test_test.go","tests":["go:internal/questwiring","go:internal/runtestverdict"]}

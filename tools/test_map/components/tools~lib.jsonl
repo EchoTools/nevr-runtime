@@ -1,6 +1,6 @@
 {"component":"tools/lib","dir":"tools/lib"}
-{"file":"tools/lib/game_install.sh","tests":["pytest:test_game_pids","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_verify_parallel"]}
+{"file":"tools/lib/game_install.sh","tests":["go:cmd/game-harness","go:internal/gameharness","pytest:test_game_pids","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_vcpkg_root","pytest:test_verify_parallel"]}
 {"file":"tools/lib/owned.sh","tests":["pytest:test_launch_client","pytest:test_owned_sh","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_vcpkg_root","pytest:test_verify_parallel","pytest:test_worktree_setup"]}
-{"file":"tools/lib/run_root.sh","tests":["pytest:test_launch_client","pytest:test_quest_diagnose","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_verify_parallel"]}
-{"file":"tools/lib/wine_prefix.sh","tests":["go:internal/wineprefix","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_verify_parallel"]}
-{"file":"tools/lib/work_root.sh","tests":["go:internal/runroot","go:internal/wineprefix","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_verify_parallel","pytest:test_work_root_runs"]}
+{"file":"tools/lib/run_root.sh","tests":["pytest:test_launch_client","pytest:test_quest_diagnose","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_vcpkg_root","pytest:test_verify_parallel"]}
+{"file":"tools/lib/wine_prefix.sh","tests":["go:internal/wineprefix","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_vcpkg_root","pytest:test_verify_parallel"]}
+{"file":"tools/lib/work_root.sh","tests":["go:internal/runroot","go:internal/wineprefix","pytest:test_launch_client","pytest:test_release_quest_apk","pytest:test_smoke_sync","pytest:test_vcpkg_root","pytest:test_verify_parallel","pytest:test_work_root_runs","pytest:test_worktree_setup"]}

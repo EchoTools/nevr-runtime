@@ -1,2 +1,2 @@
 {"component":"src/combat/tests/native_include","dir":"src/combat/tests/native_include"}
-{"file":"src/combat/tests/native_include/intrin.h","tests":["gtest:test_intrin_shim","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/tests/native_include/intrin.h","tests":["build","gtest:test_intrin_shim","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

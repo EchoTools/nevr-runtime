@@ -5,5 +5,5 @@
 {"file":"src/modules/token_auth/src/device_poll_response.h","tests":["build","gtest:test_token_auth","pytest:test_config_yaml_source"]}
 {"file":"src/modules/token_auth/src/off_thread_wait.cpp","tests":["build","gtest:test_token_auth","pytest:test_config_yaml_source"]}
 {"file":"src/modules/token_auth/src/off_thread_wait.h","tests":["build","gtest:test_token_auth","pytest:test_config_yaml_source"]}
-{"file":"src/modules/token_auth/src/token_auth.cpp","tests":["build","gtest:test_token_auth","go:internal/logwiring","pytest:test_config_yaml_source","pytest:test_login_refusal_wiring","pytest:test_verify_self_check_wiring"]}
+{"file":"src/modules/token_auth/src/token_auth.cpp","tests":["build","gtest:test_token_auth","go:cmd/standards-audit","go:internal/logwiring","pytest:test_config_yaml_source","pytest:test_login_refusal_wiring","pytest:test_verify_self_check_wiring"]}
 {"file":"src/modules/token_auth/src/token_auth.h","tests":["build","gtest:test_token_auth","pytest:test_config_yaml_source"]}

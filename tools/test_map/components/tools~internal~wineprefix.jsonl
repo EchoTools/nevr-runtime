@@ -1,2 +1,0 @@
-{"component":"tools/internal/wineprefix","dir":"tools/internal/wineprefix"}
-{"file":"tools/internal/wineprefix/wineprefix_test.go","tests":["go:internal/questwiring","go:internal/wineprefix"]}

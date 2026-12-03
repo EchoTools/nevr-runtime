@@ -1,3 +1,0 @@
-{"component":"tools/internal/afkdefaulton","dir":"tools/internal/afkdefaulton"}
-{"file":"tools/internal/afkdefaulton/afkdefaulton.go","tests":["go:cmd/quest-default-on","go:internal/afkdefaulton","go:internal/questwiring"]}
-{"file":"tools/internal/afkdefaulton/afkdefaulton_test.go","tests":["go:cmd/quest-default-on","go:internal/afkdefaulton","go:internal/questwiring"]}

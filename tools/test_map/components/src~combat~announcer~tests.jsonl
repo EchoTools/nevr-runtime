@@ -1,5 +1,5 @@
 {"component":"src/combat/announcer/tests","dir":"src/combat/announcer/tests"}
-{"file":"src/combat/announcer/tests/announcer_callouts_binding_test.cmake","tests":["gtest:test_announcer_callouts_binding","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/announcer/tests/announcer_callouts_binding_test.cmake","tests":["gtest:test_announcer_callouts_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/announcer/tests/announcer_callouts_binding_test.cpp","tests":["build","gtest:test_announcer_callouts_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/announcer/tests/announcer_callouts_rules_test.cmake","tests":["gtest:test_announcer_callouts_rules","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/announcer/tests/announcer_callouts_rules_test.cmake","tests":["gtest:test_announcer_callouts_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/announcer/tests/announcer_callouts_rules_test.cpp","tests":["build","gtest:test_announcer_callouts_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

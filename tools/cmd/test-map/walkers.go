@@ -59,7 +59,6 @@ var goWalks = map[string]goWalk{
 		why: "treeHas reads the C++ sources and the host tests' CMake files for the shelf's entries"},
 	"cmd/standards-audit": {globs: []string{"**/*.cpp", "src/core/hooking.h"},
 		why: "rawhook_test.go walks every non-test .cpp of the repository for the raw-install form ADR 0034 H2 forbids, and reads src/core/hooking.h for the namespace it guards"},
-	"cmd/content-set":      {why: "reads the pack, set, base and stock folders it is given (external inputs named by the six NEVR_CONTENT_* variables), lists the stock manifests folder, and writes the tar it makes; it reads no repository file"},
 	"cmd/quest-keystore":   {why: "walks a temporary directory the test makes"},
 	"cmd/run-copy":         {why: "walks a copy of a game install"},
 	"cmd/test-map":         {why: "lists the tracked files of the checkout it maps; a changed path is mapped by this generator"},

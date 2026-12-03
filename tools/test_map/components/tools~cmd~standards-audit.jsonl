@@ -1,9 +1,2 @@
 {"component":"tools/cmd/standards-audit","dir":"tools/cmd/standards-audit"}
-{"file":"tools/cmd/standards-audit/catalog.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/diff.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/main.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/main_test.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/report.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
 {"file":"tools/cmd/standards-audit/report.schema.json","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/scan.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}
-{"file":"tools/cmd/standards-audit/source.go","tests":["go:cmd/guard-proof","go:cmd/standards-audit"]}

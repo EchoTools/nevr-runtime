@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/testkit"
+	"github.com/EchoTools/nevr-runtime/tools/internal/treetests"
 )
 
 // Named constants for the literals the tests use (AGENTS.md, "No magic numbers").
@@ -369,6 +370,10 @@ func TestTheRepositoryMapNamesRealTests(t *testing.T) {
 	}
 	for _, s := range m.Scanners {
 		uses = append(uses, s.Tests...)
+	}
+	// A fixed rule names its tests for a file with no map row (#2881): a target only a fixed rule names is used.
+	for _, r := range treetests.FixedRules {
+		uses = append(uses, r.Tests...)
 	}
 	used := map[string]bool{}
 	for _, id := range uses {

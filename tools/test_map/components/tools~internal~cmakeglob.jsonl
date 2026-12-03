@@ -1,3 +1,0 @@
-{"component":"tools/internal/cmakeglob","dir":"tools/internal/cmakeglob"}
-{"file":"tools/internal/cmakeglob/cmakeglob.go","tests":["go:internal/cmakeglob","go:internal/questwiring"]}
-{"file":"tools/internal/cmakeglob/cmakeglob_test.go","tests":["go:internal/cmakeglob","go:internal/questwiring"]}
