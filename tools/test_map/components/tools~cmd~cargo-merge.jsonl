@@ -3,3 +3,4 @@
 {"file":"tools/cmd/cargo-merge/main_test.go","tests":["go:cmd/cargo-merge","go:cmd/guard-proof"]}
 {"file":"tools/cmd/cargo-merge/script_gate_test.go","tests":["go:cmd/cargo-merge","go:cmd/guard-proof"]}
 {"file":"tools/cmd/cargo-merge/scripts.go","tests":["go:cmd/cargo-merge","go:cmd/guard-proof"]}
+{"file":"tools/cmd/cargo-merge/pallets_test.go","tests":["go:cmd/cargo-merge","go:cmd/guard-proof"]}
