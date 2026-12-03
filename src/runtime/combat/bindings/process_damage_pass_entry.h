@@ -200,7 +200,12 @@ inline void ProcessDamageServerPassThroughEntry(void* self, std::uint64_t hdamag
   // Cat looks the shooter up only for a hit above zero (Hooked_Damage, damage > 0).
   const std::uint32_t shooter = damage > 0.0f ? ShooterDamageableGuarded(self) : nevr_combat::overcharge::kSlotNone;
   call.shooterBoosted = nevr_combat::overcharge::ShooterBoosted(*g_rules, shooter, now);
+  // KNOWN-WRONG #2972: t_apply.gun is the stock call's 8th argument, the key LookupDamageMultiplier combines with a table (0x140CC0720),
+  // not a gun flag. ShooterBonusDamage (src/combat/overcharge/overcharge_rules.h) reads call.gun as one. Same fix as bodyPart below.
   call.gun = t_apply.inApply && t_apply.cs == self && t_apply.gun != 0 && t_apply.gun != nevr_combat::overcharge::kNoShooter;
+  // KNOWN-WRONG #2972: t_apply.part is the stock call's 7th argument, low byte, the damage table selector (0x140CC1211), not a body
+  // part. ShooterBonusDamage (src/combat/overcharge/overcharge_rules.h) takes it as a body part. The fix changes damage numbers, so it
+  // waits for row 10's tests and the ADR 0038 measurement; no behaviour changes in this commit.
   call.bodyPart = t_apply.part;
   nevr_combat::overcharge::ProcessDamagePassThrough(
       *g_rules, now, call, [row] { return RowVitals(row); },

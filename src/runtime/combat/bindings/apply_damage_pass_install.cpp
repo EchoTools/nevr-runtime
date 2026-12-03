@@ -2,7 +2,8 @@
 // the 13 pinned prologue bytes at the checked game address (nevr::ResolveVA_Checked, nevr::ValidatePrologue), then attaches the entry through
 // the hook manager (PatchDetour: HookGuard records the target, and a failed attach is a Warning there). The order is the shared one in
 // pass_through_slot.h. This is the one file of the apply pass-through that includes a Windows header. Inert until the cutover calls the
-// install.
+// install. The 13 pinned bytes are the prologue of ApplyDamageAndNotify at echovr.exe 0x140CC10B0 (0x140CC10B0 to 0x140CC10BC), read in
+// the disassembly.
 #include <winsock2.h>
 #include <windows.h>
 
@@ -77,7 +78,8 @@ bool InstallApplyDamageAndNotify(std::uintptr_t imageBase) {
   if (ok) {
     g_installed = true;
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] apply pass-through installed va=0x%llX (the hit's shooter, gun and body part are recorded for the stock call)",
+        "[NEVR.COMBAT] apply pass-through installed va=0x%llX "
+        "(the hit's shooter, the a8 key and the a7 table selector are recorded for the stock call)",
         static_cast<unsigned long long>(nevr_combat_overcharge::kApplyDamageAndNotify));
   }
   return ok;

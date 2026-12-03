@@ -12,6 +12,12 @@
 // Why: B008 requires a full read against the disassembly plus a host test per decision (rows 7l, 7ae, 7v). The state the body hands to its chunks is not read on PC, so the chunks cannot yet be called.
 // Owner: nevr-pm.
 // What ends it: the chunks 0x140CC1110 and 0x140CC1395 are reconstructed or proven (row 7ae), or a live run shows the damage path.
+// Where the chunks are, read in the disassembly of echovr.exe 0x140CC10B0 (169 instructions): the 96-byte
+// body is 0x140CC10B0 to 0x140CC110F and holds no CALL. 0x140CC1110 is the first byte past it, and is the rest of the stock
+// function itself, reached by the JZ at 0x140CC1103 and by the fall-through of the JZ at 0x140CC110A. The stock function's state at
+// 0x140CC1110 is in registers and in its frame (for example RSI = self, R12 = arg4, RDI = a8 loaded from [RSP+0xE8]), so the
+// chunk_1110 signature below, which names id, damage, entry and def as arguments, is not established by that listing.
+// 0x140CC1395 is the shared epilogue (ADD RSP,0x78; six POPs; RET), reached by the JZ at 0x140CC110A when the gate fails.
 //
 // Inert: nothing in the tree installs this binding in this step. The gate (CheckInstall) refuses to install while a chunk is open, and
 // the cutover seam that installs the detour is the one that reads it. On a server the apply pass-through, installed by overcharge_cutover::Start,
