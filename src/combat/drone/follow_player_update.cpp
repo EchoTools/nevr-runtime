@@ -1,6 +1,7 @@
 // CR15NetFollowPlayerCS::Update
 // Status: WRITTEN FROM THE PC DISASSEMBLY, not imported and not checker-proven. The seam's import source (a nevr-giveyouup
 // body at bcbdc31298) is not in any tree this seam could read, so this body is the instructions below written as C++.
+// The PC reconstruction is ReVault node 100895207 (reconstructed, grade H); its listing is read below.
 // PC echovr.exe (sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, image base 0x140000000) VA
 // 0x140d65cb0, 135 bytes (the RET at 0x140d65d36). The address, size, prologue, offsets, callees and callers are recorded in
 // src/combat/drone/drone_follow_targets.h (S20, read in ReVault); this body takes every offset from that header, so no
@@ -25,7 +26,7 @@
 //   0x140d65d0a  0f b7 4c 90 02          MOVZX ECX,word [RAX+RDX*4+2]    the u16 at +2 of handle entry `index` (stride 4)
 //   0x140d65d0f  66 89 4c 24 32          MOV [RSP+0x32],CX               pair high half = that u16
 //   0x140d65d14  48 8b cb / 8b 54 24 30  MOV RCX,RBX ; MOV EDX,[RSP+0x30]
-//   0x140d65d1b  e8 f0 f1 f7 ff          CALL 0x140ce4f10                Follow(self, pair)
+//   0x140d65d1b  e8 f0 f1 f7 ff          CALL 0x140ce4f10                callee with (self, pair); its name is unresolved (ReVault: BuildEntityCreatePacket)
 //   0x140d65d20  66 ff c7                INC DI
 //   0x140d65d23  66 3b bb f4 00 00 00    CMP DI,[RBX+0xf4] ; JB 0x140d65cf0   the count is read again after every call
 //   0x140d65d2c  48 8b 5c 24 38 / 48 83 c4 20 / 5f / c3   epilogue, RET (no return value is set)
