@@ -9,7 +9,7 @@ summary: A player's tap is proposed to upload the current and previous session l
 
 # ADR 0030: A player sends their log with one tap and gets a short code
 
-Status: proposed. Nothing below is implemented. The service half needs a deploy that only the owner makes. Tracking issue: #1788.
+Status: proposed. Built: the shared client core, `src/core/log_send.h` (header only, commit 8ffa3122a), tested by `src/runtime/tests/test_log_send.cpp`; no code outside that test includes it. Not built: each platform's file list, transport, worker thread and in-game control, the Quest host test, and the service route. The service half needs a deploy that only the owner makes. Tracking issue: #1788.
 
 A player who reports a problem has to find a log file, know its path and answer questions about headset and version; the log already holds all of that. Outcome: on Quest and PC the player picks 'Send log' in the game, the runtime uploads the current session's log and the previous session's log (where a crash or bug usually is) to our service, and shows a short code. The player posts the code in Discord and a maintainer fetches the log by it.
 
@@ -37,7 +37,7 @@ The player pastes the code into Discord and into the community bug-report form's
 
 Client (shared, `src/core/log_send.h`; written once for both binaries, #1598), modelled on `crash_send.h`: a pure core (collect, bound, build the body with `nlohmann::json`, parse the answer) and an injected `post` function. PC: libcurl (`src/core/nevr_curl.h`, as `invite_transport_curl.cpp`). Quest: `curl_http.h` `PostJsonWithHeaders`. Certificates are verified, redirects are refused, as in the crash path.
 
-Which files: the current session's log and the previous session's log, nothing else: on PC the run log of this process and the newest earlier run log; on Quest the run's log and the newest earlier one (`sentinel::PreviousSessionLog`). No minidump, no crash folder, no config, no credentials file, no directory listing. The file list is fixed in code, not read from the file system.
+Which files: the current session's log and the previous session's log, nothing else: on PC the run log of this process and the newest earlier run log; on Quest the run's log and the newest earlier one (`sentinel::PreviousSessionLog`). No minidump, no crash folder, no config, no credentials file, no directory listing. The file list is fixed in code, not read from the file system. The core reads at most `kMaxFiles` (4) of the files its platform lists, in order (`Collect`, `src/core/log_send.h`; the cap is stated in commit 8ffa3122a); that is a bound on the list, and a platform's list names only the two files above.
 
 Size: the last 256 KiB of each file; `truncated` says when the head was cut. The whole body is at most 1 MiB; a body that would exceed it drops the previous session's file first and says so in the answer to the player.
 
