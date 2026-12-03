@@ -280,6 +280,45 @@ void TheHeadsetIsTheIdentityStepsProfile() {
   Done();
 }
 
+// The level rate is the profile row's `levelHz` (ADR 0031 decision 4, R4), not a rate the rule picks by the profile's id: a row whose
+// id is not the Quest 2's asks its own rate, and so does a Quest 2 row with a rate of its own. `refresh_rate_quest2_72` off asks the match
+// rate whatever the row holds; the rule off asks none. Each rate below is one no row of the table holds, so only a read of the row passes.
+void TheLevelRateIsTheProfileRowsLevelHz() {
+  namespace hp = nevr_quest::headset_profile;
+  constexpr float kOwnRowHz = 60.f;     // a row's rate that is neither the match rate nor the Quest 2's
+  constexpr float kOwnQuest2Hz = 80.f;  // a Quest 2 row's rate that is not the table's 72
+  static constexpr hp::Profile kOtherRow = {hp::Id::kGeneric, "other", hp::kQuest2Eyes, 0, kOwnRowHz};
+  static constexpr hp::Profile kOtherQuest2Row = {hp::Id::kQuest2, "quest2_other", hp::kQuest2Eyes, 0, kOwnQuest2Hz};
+  struct Row {
+    const hp::Profile* profile;
+    bool rule, at72;
+    const char* hz;  // the install line's level_hz
+  };
+  const Row rows[] = {{&kOtherRow, true, true, "\"level_hz\":\"60\""},
+                      {&kOtherQuest2Row, true, true, "\"level_hz\":\"80\""},
+                      {&kOtherRow, true, false, "\"level_hz\":\"90\""},
+                      {&kOtherQuest2Row, true, false, "\"level_hz\":\"90\""},
+                      {&kOtherRow, false, true, "\"level_hz\":\"90\""}};
+  for (const Row& r : rows) {
+    World(bv::Variant::kCombat, Keys(r.rule, false, r.at72));
+    nevr_quest::headset_active::SetActive(r.profile);
+    QCHECK(InstallRule().installed);
+    const std::vector<Line> l = Lines("combat_refresh_rate_install");
+    QCHECK(l.size() == 1U && Has(l[0].text, r.hz));
+    Done();
+  }
+  // The rate the row holds is the rate the tick asks when a combat level loads.
+  constexpr float kSessionHz = 120.f;
+  World(bv::Variant::kCombat, Keys(true, false, true));
+  nevr_quest::headset_active::SetActive(&kOtherRow);
+  QCHECK(InstallRule().installed);
+  QCHECK(GameAsks(kSessionHz) == kSessionHz);
+  PutLevel(0, 0, CSymbol64Hash("mpl_combat_dyson"));
+  Frame();
+  QCHECK(!g_asks.empty() && g_asks.back().hz == kOwnRowHz);
+  Done();
+}
+
 void ARequestAboveTheLevelRateInALevelIsKept() {
   rr::Rule on;
   on.on = true;
@@ -834,6 +873,7 @@ void TheProductionReaskWithoutALookupFindsNoImage() {
 int main() {
   TheRuleFollowsItsThreeKeysAndTheHeadset();
   TheHeadsetIsTheIdentityStepsProfile();
+  TheLevelRateIsTheProfileRowsLevelHz();
   ARequestAboveTheLevelRateInALevelIsKept();
   ThePlainReleaseHasNoOwnerAndTheGamesRateIsUntouched();
   ACombatVariantApkOwnsTheRuleAndSaysWhatItCombined();
