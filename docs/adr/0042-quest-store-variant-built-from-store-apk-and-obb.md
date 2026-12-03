@@ -9,7 +9,7 @@ summary: The Quest store variant is proposed to be built from the store APK and 
 
 # ADR 0042: the Quest store variant is built from the store APK and the store OBB
 
-Status: proposed. Tracked by #2081. Builds on ADR 0007 (the game mounts an OBB), ADR 0021 (`libr15.so` is patched on the host) and ADR 0041 (native code is built by CMake).
+Status: proposed. Tracked by #2081. Built: the recipes `quest-stock-data`, `quest-store-build` and `quest-store-install` (`justfile`), the extractor `nevr_quest_obb_extract` (`src/quest/host/CMakeLists.txt`, `src/quest/obb/`), the pins `tools/quest_stock_data.pin` and the tools `tools/quest_store_build.py` and `tools/quest_store_install.py`. Builds on ADR 0007 (the game mounts an OBB), ADR 0021 (`libr15.so` is patched on the host) and ADR 0041 (native code is built by CMake).
 
 ## Context
 The Quest store variant is the stock game plus the sentinel this repository builds. Its inputs are two files the store ships: the store APK `r15_goldmaster_store-4987566.apk` and the store OBB `main.4987566.com.readyatdawn.r15.obb`, the game's stock data.
@@ -17,7 +17,7 @@ The Quest store variant is the stock game plus the sentinel this repository buil
 Horizon OS no longer mounts the OBB (ADR 0007), so the data reaches the headset another way: `/sdcard/Android/media/com.readyatdawn.r15/files/_data`, which the first-run data step (ADR 0011) reads.
 
 ## Decision
-1. **Two game inputs, both per-machine.** The store variant is built from the store APK and the store OBB, and from nothing else of the game's. Each is an environment variable with no default: `NEVR_STORE_APK` and `NEVR_STORE_OBB`. A recipe that needs one and finds it unset or not a file stops with a line that names the variable. Neither path, nor any other per-machine path, appears in the tree.
+1. **Two game inputs, both per-machine.** The store variant is built from the store APK and the store OBB, and from nothing else of the game's. Each is an environment variable, and no recipe puts a path in its place: `NEVR_STORE_APK` and `NEVR_STORE_OBB`. A recipe that needs one and finds it unset stops with a line that names the variable: `just` itself for a parameter read with `env("<name>")`; `build-quest-combat-libs` and `test-quest-obb-pinned` (read with `env("<name>", "")`, where an unset variable reads as the empty string) and `tools/quest_store_build.py require` refuse it empty too, naming it. A recipe read with `env("<name>")` and given an empty value stops at its not-a-file check. A recipe that finds a path that is not a file stops with a line that names the path; `test-quest-obb-pinned` and `tools/quest_store_build.py require` name the variable too. Neither path, nor any other per-machine path, appears in the tree.
 
 2. **Every step is a cached step.** A step's output is stored under `build/`, in a directory or a manifest keyed by the SHA-256 of its inputs. A second run with the same inputs finds the output, logs `cache_hit` with the key and does nothing else; a different input makes a different key. An incomplete or stale output is never trusted: the stock-data directory is made under another name and renamed into place only when finished, and a store-build manifest is removed before a rebuild starts. What a hit reads: stock-data finds the pinned files by path and size, finds nothing else in the tree, and takes the digests the extraction recorded (`--rehash` hashes every file again); store-build reads every output file again and compares it with the manifest.
 
