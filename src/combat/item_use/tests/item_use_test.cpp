@@ -330,12 +330,12 @@ TEST(ItemUseServer, ASendTheEdgeRefusesIsAWarningWithItsStatusAndTheTokenStaysAd
   EXPECT_NE(FieldOf(*notSent[0], "consequence"), "<absent>");
 }
 
-TEST(ItemUseServer, ATakenRequestWritesOneDebugRecordWithItsFields) {
+TEST(ItemUseServer, ATakenRequestWritesOneInfoRecordWithItsFields) {
   ServerRig rig;
   rig.host.Deliver(kPeerB, kItemUseType, AsBytes(UseBody(Item::kTeleport, kIdBig)));
   const auto taken = RecordsOf(rig.host, "item_use taken");
   ASSERT_EQ(taken.size(), 1u);
-  EXPECT_EQ(taken[0]->level, LogLevel::kDebug);
+  EXPECT_EQ(taken[0]->level, LogLevel::kInfo);
   EXPECT_EQ(FieldOf(*taken[0], "item"), "teleport");
   EXPECT_EQ(FieldOf(*taken[0], "id"), std::to_string(kIdBig));
   EXPECT_EQ(FieldOf(*taken[0], "peer"), std::to_string(kPeerB));

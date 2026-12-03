@@ -271,7 +271,7 @@ class ItemUseRelay {
     const LogField fields[] = {{"kind", KindOf(kItemUseMessageType)}, {"item", ItemWord(decision.item)}, {"id", id.View()},
                                {"peer", from.View()},                 {"recipients", recipients.View()},
                                {"server_token", decision.serverToken ? "true" : "false"}};
-    Write(LogLevel::kDebug, "item_use taken", fields);
+    Write(LogLevel::kInfo, "item_use taken", fields);
   }
 
   // The client's half: the server's outcome for another player's use.
