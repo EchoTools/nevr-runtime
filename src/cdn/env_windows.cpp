@@ -27,6 +27,7 @@
 
 #include "cdn/env_windows.h"
 #include "core/curl_global.h"
+#include "core/device_memory.h"
 #include "core/logging.h"
 
 namespace nevr_cdn {
@@ -516,11 +517,11 @@ bool WindowsEnv::QueryDevice(const std::string& dir, DeviceFacts* out) {
     out->have_free = true;
     out->free_bytes = free_to_caller.QuadPart;
   }
-  MEMORYSTATUSEX memory{};
-  memory.dwLength = static_cast<DWORD>(sizeof(memory));
-  if (GlobalMemoryStatusEx(&memory) != FALSE) {
+  // The one memory reader (core/device_memory.h; docs/adr/0045-cdn-texture-delivery.md decision 8), as env_posix.cpp calls it.
+  std::uint64_t memory = 0;
+  if (nevr_device::MemoryAvailable(&memory)) {
     out->have_memory = true;
-    out->memory_available = memory.ullAvailPhys;
+    out->memory_available = memory;
   }
   DWORD handles = 0;
   const bool platform_ok = GetProcessHandleCount(GetCurrentProcess(), &handles) != FALSE;

@@ -57,9 +57,40 @@ func memoryReadSites(text string) []string {
 	return sites
 }
 
-// TestAvailableMemoryIsReadOnlyByTheReader holds ADR 0045 decision 8 on every tracked C-family source under src/ and sdk/:
-// a line of code that reads available memory is in the reader, or in a file memoryReadNotABound names with its reason. The
-// reader and every named file still hold a read, so neither the rule nor an exemption is checked against nothing.
+// memoryReadProblems holds ADR 0045 decision 8 on a set of sources (repository path to text): a line of code that reads
+// available memory is in the reader, or in a file memoryReadNotABound names with its reason. The reader and every named file
+// still hold a read, so neither the rule nor an exemption is checked against nothing.
+func memoryReadProblems(files map[string]string) []string {
+	read := map[string]bool{}
+	var problems []string
+	for rel, text := range files {
+		sites := memoryReadSites(text)
+		if len(sites) == 0 {
+			continue
+		}
+		read[rel] = true
+		if _, exempt := memoryReadNotABound[rel]; rel == memoryReaderFile || exempt {
+			continue
+		}
+		for _, s := range sites {
+			problems = append(problems, rel+":"+s+": available memory is read outside the one reader; call "+
+				"nevr_device::MemoryAvailable (src/core/device_memory.h, ADR 0045 decision 8), or name the file in "+
+				"memoryReadNotABound with why it is no bound")
+		}
+	}
+	if !read[memoryReaderFile] {
+		problems = append(problems, memoryReaderFile+" holds no memory read, so this check no longer finds the reader")
+	}
+	for rel := range memoryReadNotABound {
+		if !read[rel] {
+			problems = append(problems, "memoryReadNotABound names "+rel+", which no longer reads available memory: remove the entry")
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+// TestAvailableMemoryIsReadOnlyByTheReader runs memoryReadProblems on every tracked C-family source under src/ and sdk/.
 func TestAvailableMemoryIsReadOnlyByTheReader(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
@@ -67,8 +98,7 @@ func TestAvailableMemoryIsReadOnlyByTheReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := map[string]bool{}
-	var breaches []string
+	files := map[string]string{}
 	for _, rel := range strings.Split(out, "\x00") {
 		if rel == "" || !memoryReadSourceExts[path.Ext(rel)] {
 			continue
@@ -77,33 +107,38 @@ func TestAvailableMemoryIsReadOnlyByTheReader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sites := memoryReadSites(string(data))
-		if len(sites) == 0 {
-			continue
-		}
-		read[rel] = true
-		if rel == memoryReaderFile {
-			continue
-		}
-		if _, ok := memoryReadNotABound[rel]; ok {
-			continue
-		}
-		for _, s := range sites {
-			breaches = append(breaches, rel+":"+s)
-		}
+		files[rel] = string(data)
 	}
-	sort.Strings(breaches)
-	for _, b := range breaches {
-		t.Errorf("%s: available memory is read outside the one reader; call nevr_device::MemoryAvailable "+
-			"(src/core/device_memory.h, ADR 0045 decision 8), or name the file in memoryReadNotABound with why it is no bound", b)
+	for _, p := range memoryReadProblems(files) {
+		t.Error(p)
 	}
-	if !read[memoryReaderFile] {
-		t.Errorf("%s holds no memory read, so this check no longer finds the reader", memoryReaderFile)
-	}
+}
+
+// memoryReadFixture is a tree that keeps the rule: the reader and each exempt file hold one read.
+func memoryReadFixture() map[string]string {
+	files := map[string]string{memoryReaderFile: "  if (!GlobalMemoryStatusEx(&status)) return false;\n"}
 	for rel := range memoryReadNotABound {
-		if !read[rel] {
-			t.Errorf("memoryReadNotABound names %s, which no longer reads available memory: remove the entry", rel)
-		}
+		files[rel] = `  ReadTextFile(root, "/proc/meminfo");` + "\n"
+	}
+	return files
+}
+
+// TestAMissingReaderAndAStaleExemptionAreFlagged: the fixture passes; a reader that no longer reads, and an exempt file that
+// no longer reads, each fail it.
+func TestAMissingReaderAndAStaleExemptionAreFlagged(t *testing.T) {
+	t.Parallel()
+	if got := memoryReadProblems(memoryReadFixture()); len(got) != 0 {
+		t.Fatalf("the fixture keeps the rule: want no problem, got %v", got)
+	}
+	noReader := memoryReadFixture()
+	noReader[memoryReaderFile] = "bool MemoryAvailable(std::uint64_t* bytes) noexcept;\n"
+	if got := memoryReadProblems(noReader); len(got) != 1 || !strings.Contains(got[0], "no longer finds the reader") {
+		t.Errorf("a reader with no read: want one problem naming it, got %v", got)
+	}
+	stale := memoryReadFixture()
+	stale["src/core/system_info.cpp"] = "  h.memory_total_mb = 0;\n"
+	if got := memoryReadProblems(stale); len(got) != 1 || !strings.Contains(got[0], "names src/core/system_info.cpp") {
+		t.Errorf("an exempt file with no read: want one problem naming it, got %v", got)
 	}
 }
 
@@ -120,6 +155,11 @@ func TestTheWindowsEnvsOwnReadIsFlagged(t *testing.T) {
 `
 	if got := memoryReadSites(direct); strings.Join(got, ",") != "3: GlobalMemoryStatus,5: ullAvailPhys" {
 		t.Errorf("the direct read: want the two lines that read, got %v", got)
+	}
+	tree := memoryReadFixture()
+	tree["src/cdn/env_windows.cpp"] = direct
+	if got := memoryReadProblems(tree); len(got) != 2 {
+		t.Errorf("the pre-fix Env in a tree that otherwise keeps the rule: want its two lines flagged, got %v", got)
 	}
 	const comments = `// GlobalMemoryStatusEx's available physical memory
 /* ullAvailPhys */

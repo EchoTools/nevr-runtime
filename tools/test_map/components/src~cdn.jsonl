@@ -31,7 +31,7 @@
 {"file":"src/cdn/combat_script_bundle.h","tests":["build","gtest:test_cargo_pin_edge","gtest:test_combat_script_bundle","just:test-android","just:test-quest-data"]}
 {"file":"src/cdn/env_posix.cpp","tests":["just:test-android","just:test-quest-data"]}
 {"file":"src/cdn/env_posix.h","tests":["just:test-android","just:test-quest-data"]}
-{"file":"src/cdn/env_windows.cpp","tests":["build","gtest:test_env_windows","gtest:test_map_scripts","gtest:test_stock_source","gtest:test_windows_map_fs"]}
+{"file":"src/cdn/env_windows.cpp","tests":["build","gtest:test_env_windows","gtest:test_map_scripts","gtest:test_stock_source","gtest:test_windows_map_fs","go:internal/policy"]}
 {"file":"src/cdn/env_windows.h","tests":["build","gtest:test_env_windows","gtest:test_map_scripts","gtest:test_stock_source","gtest:test_windows_map_fs"]}
 {"file":"src/cdn/posix_map_fs.cpp","tests":["just:test-android","just:test-quest-shared"]}
 {"file":"src/cdn/posix_map_fs.h","tests":["just:test-android","just:test-quest-shared"]}

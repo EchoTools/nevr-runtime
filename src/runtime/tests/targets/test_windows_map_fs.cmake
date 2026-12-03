@@ -1,8 +1,8 @@
     # docs/adr/0048: the PC's nevr_maps::MapFs (cdn/windows_map_fs.cpp) on a temp folder, through WindowsEnv's held open (env_windows.cpp),
-    # and the map channel's event tag. The test defines Log() to read the event lines, so it compiles the two files it needs instead of
-    # linking nevr_core.
+    # and the map channel's event tag. The test defines Log() to read the event lines, so it compiles the files it needs instead of
+    # linking nevr_core: the Env reads memory through the one reader (core/device_memory.cpp).
     set(_windows_map_fs_test_sources tests/windows_map_fs_test.cpp "${CMAKE_SOURCE_DIR}/src/cdn/windows_map_fs.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp")
+      "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp" "${CMAKE_SOURCE_DIR}/src/core/device_memory.cpp")
 
     add_executable(test_windows_map_fs ${_windows_map_fs_test_sources})
 
