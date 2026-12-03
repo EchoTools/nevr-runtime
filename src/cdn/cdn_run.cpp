@@ -5,6 +5,7 @@
 #include "cdn/cdn_service.h"
 #include "core/cargo_session_pin.h"
 
+#include "cdn/cdn_pallet.h"
 #include "cdn/cdn_prefetch.h"
 #include "cdn/cdn_scripts.h"
 #include "cdn/combat_script_bundle.h"
@@ -902,6 +903,104 @@ std::string EndOfFetch(Env& env, const RunConfig& config, const FetchEnd& end) {
   return cause;
 }
 
+// One `cdn_pallet result=ignored` record for a manifest whose pallet data broke a reader rule (cdn_manifest.h, PalletIgnored): the count
+// of each reason that has any. `source` is "boot" for the boot fetch, "fetch" otherwise.
+void SayPalletsIgnored(Env& env, const PalletIgnored& ignored, const char* source) {
+  if (ignored.Total() == 0) return;
+  const std::pair<const char*, std::uint32_t> reasons[] = {
+      {"pallets_format", ignored.pallets_format}, {"pallets_version", ignored.pallets_version},
+      {"bad_pallet_file", ignored.bad_pallet_file}, {"half_placement", ignored.half_placement},
+      {"unknown_pallet", ignored.unknown_pallet}, {"past_end", ignored.past_end},
+      {"overlap", ignored.overlap}, {"split_object", ignored.split_object}};
+  std::vector<Field> fields = {{"result", "ignored"}, {"source", source}};
+  for (const auto& r : reasons) {
+    if (r.second != 0) fields.push_back({r.first, r.second});
+  }
+  fields.push_back({"consequence", "these objects are fetched one at a time"});
+  env.Event(EventLevel::kWarn, "cdn_pallet", fields);
+}
+
+// One pallet, fetched whole through a PalletSplitter (cdn_pallet.h, docs/design/pallets.md section 3 "The run" step 2), and its one
+// `cdn_pallet` record. The GET is the one a single object gets, bounded by the run's own keep_going and by RunConfig::stall_ms with no
+// byte. The splitter's commits are staged (PrefetchSink::Commit defers them); one adapter Flush after the transfer names them as one
+// batch, and only then is each counted through `on_commit`. A refused flush holds none of them. What it does not deliver stays for the
+// per-object path, which takes every needed object `on_commit` was not called for. `downloaded` receives the pallet bytes read. True
+// when the run was cancelled.
+bool FetchPallet(Env& env, const RunConfig& config, PrefetchStore& adapter, const PalletJob& job, const std::function<bool()>& keep_going,
+                 const std::function<void(const Entry&)>& on_commit, std::uint64_t* downloaded) {
+  const std::uint64_t started = env.NowMs();
+  std::vector<Entry> staged;
+  PalletSplitter splitter(env, adapter, job.size, job.needed, [&staged](const Entry& e) { staged.push_back(e); });
+  long status = 0;
+  bool stalled = false;
+  std::uint64_t lastByte = started;
+  const HttpBody body = [&](long st, const void* data, std::size_t length) {
+    status = st;
+    if (!IsWholeBody(st)) return false;
+    if (length == 0) return true;
+    lastByte = env.NowMs();
+    return splitter.Feed(data, length);
+  };
+  const std::function<bool()> go = [&]() {
+    if (env.NowMs() - lastByte >= config.stall_ms) {
+      stalled = true;
+      return false;
+    }
+    return keep_going();
+  };
+  const HttpResult http = env.Get(config.base_url + kBlobPrefix + job.sha256, body, go);
+  splitter.Finish();
+  // Every object the splitter committed is staged; the store holds none of them until this flush (cdn_store.h Store::Flush), and the
+  // per-object path after the step needs a store with nothing staged (Store::Commit is refused while objects are staged).
+  const bool flushed = adapter.Flush() == StoreStatus::kOk;
+  if (flushed) {
+    for (const Entry& e : staged) on_commit(e);
+  }
+  const std::size_t stored = flushed ? staged.size() : 0;
+  const std::uint64_t bytesStored = flushed ? splitter.bytes_stored() : 0;
+  const std::size_t failed = splitter.returned().size() + (staged.size() - stored);
+  *downloaded = splitter.position();
+  const bool cancelled = http.cancelled && !stalled;
+  const long answered = status != 0 ? status : http.status;
+  const char* reason = "";
+  if (!flushed) {
+    reason = "store_flush";
+  } else if (cancelled) {
+    reason = "cancelled";
+  } else if (stalled) {
+    reason = "stalled";
+  } else if (answered != 0 && !IsWholeBody(answered)) {
+    reason = "http_status";
+  } else if (splitter.too_long()) {
+    reason = "too_long";
+  } else if (!http.completed) {
+    reason = "transport";
+  } else if (splitter.position() < job.size) {
+    reason = "too_short";
+  } else if (failed != 0) {
+    reason = "objects";
+  }
+  const bool whole = failed == 0;
+  const char* resultText = whole ? "ok" : stored != 0 ? "partial" : "failed";
+  std::vector<Field> fields = {{"result", resultText},
+                               {"pallet", job.sha256},
+                               {"size", job.size},
+                               {"needed", job.needed.size()},
+                               {"stored", stored},
+                               {"held", splitter.held()},
+                               {"failed", failed},
+                               {"bytes_downloaded", splitter.position()},
+                               {"bytes_stored", bytesStored},
+                               {"ms", env.NowMs() - started},
+                               {"http_status", answered}};
+  if (!whole) {
+    fields.push_back({"reason", reason});
+    fields.push_back({"consequence", "the rest of this pallet's objects are fetched one at a time"});
+  }
+  env.Event(whole ? EventLevel::kInfo : EventLevel::kWarn, "cdn_pallet", fields);
+  return cancelled;
+}
+
 }  // namespace
 
 const char* ReadSavedManifestChecked(Env& env, const std::string& dir, const Limits& limits, SavedManifest* out) {
@@ -922,6 +1021,8 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
   RunResult result;
   result.manifest_path = config.manifest_path;  // the key the manifest request asks; FetchManifestOrLegacy may move it to the legacy key
   const std::uint64_t started = env.NowMs();
+  std::size_t palletsFetched = 0;  // pallet GETs this run made (the pallet step, step 3)
+  std::uint64_t palletBytes = 0;   // pallet bytes they downloaded
   const auto done = [&](const char* resultText) {
     env.Event(result.failed != 0 || std::string(result.stopped) == "write_failed" ? EventLevel::kWarn : EventLevel::kInfo, "cdn_done",
               {{"result", resultText},
@@ -930,6 +1031,8 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
                {"failed", result.failed},
                {"refused", result.refused},
                {"bytes", result.bytes},
+               {"pallets", palletsFetched},
+               {"pallet_bytes", palletBytes},
                {"ms", env.NowMs() - started}});
   };
   if (!env.MakeDirs(config.dir)) {
@@ -1029,6 +1132,7 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     if (pl.skipped != SkipReason::kNone) result.skipped.emplace_back(pl.label, pl.skipped);
   }
   ReportRefusals(env, manifest, "fetch");
+  SayPalletsIgnored(env, manifest.ignored_pallet, config.store_only ? "boot" : "fetch");
   for (const PlanLabel& pl : plan.labels) {
     std::vector<Field> fields = {{"label", pl.label},   {"state", LabelStateName(pl.state)}, {"entries", pl.entries},
                                  {"empty_records", pl.empty_records}, {"cached", pl.cached}, {"to_fetch", pl.to_fetch},
@@ -1059,25 +1163,77 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     if (config.progress) config.progress(progress);
   };
   report();
+  std::set<std::string> cachedShas;
+  for (const PlanLabel& pl : plan.labels) {
+    for (const PlanItem& item : pl.items) {
+      if (item.cached) cachedShas.insert(item.entry.sha256);
+    }
+  }
+  result.cached = cachedShas.size();
+
+  // The pallet step (docs/adr/0055-pallets.md decision 5, docs/design/pallets.md section 3 "The run"): each pallet that holds an object
+  // the run needs is fetched whole, once, and split into the objects it needs. What it does not deliver goes to the run's own
+  // per-object path below, unchanged. The store adapter is built from every served item, so an object a pallet delivers is committed
+  // with its manifest `bytes`.
+  std::vector<PlanItem> served;
+  std::vector<Entry> servedEntries;
+  for (const PlanLabel& pl : plan.labels) {
+    if (pl.skipped != SkipReason::kNone) continue;
+    for (const PlanItem& item : pl.items) {
+      served.push_back(item);
+      servedEntries.push_back(item.entry);
+    }
+  }
+  detail::StorePrefetch adapter(*store, servedEntries);
+  std::set<std::string> palletStored;  // objects a pallet delivered: each counts as fetched, once
+  const PalletPlan pallets = PlanPallets(served, manifest, std::set<std::string>());
+  const auto palletCommit = [&](const Entry& e) {
+    palletStored.insert(e.sha256);
+    ++result.fetched;
+    if (std::find(bootOnly.begin(), bootOnly.end(), e.label) == bootOnly.end()) ++fetchedOutside;
+    result.bytes += e.size;
+    progress.done_bytes += e.size;
+    ++progress.done_blobs;
+    env.Event(EventLevel::kDebug, "cdn_blob",
+              {{"result", "stored"}, {"label", e.label}, {"type", FormatHex64(e.type)}, {"name", FormatHex64(e.name)},
+               {"sha256", e.sha256}, {"size", e.size}, {"via", "pallet"}});
+    report();
+  };
+  for (const PalletJob& job : pallets.pallets) {
+    if (!keep_going()) {
+      result.stopped = "cancelled";
+      finish("cancelled");
+      return result;
+    }
+    std::uint64_t downloaded = 0;
+    ++palletsFetched;
+    const bool cancelled = FetchPallet(env, config, adapter, job, keep_going, palletCommit, &downloaded);
+    palletBytes += downloaded;
+    if (cancelled) {
+      result.stopped = "cancelled";
+      finish("cancelled");
+      return result;
+    }
+  }
+
   if (config.first_run) {
-    // The first-run hold: every object of every served label, one after another, ending at the first one that cannot be had.
+    // The first-run hold: every object of every served label a pallet did not deliver and the store does not hold, one after another,
+    // ending at the first one that cannot be had.
     PrefetchConfig prefetch;
     prefetch.base_url = config.base_url;
-    for (const PlanLabel& pl : plan.labels) {
-      if (pl.skipped != SkipReason::kNone) continue;
-      for (const PlanItem& item : pl.items) prefetch.objects.push_back(item.entry);
+    for (const PlanItem& item : served) {
+      if (!item.cached && palletStored.count(item.entry.sha256) == 0) prefetch.objects.push_back(item.entry);
     }
     prefetch.stall_ms = config.stall_ms;
     prefetch.keep_going = keep_going;
+    const std::uint64_t palletDone = progress.done_bytes;  // what the pallet step stored: the prefetch's count adds to it
     prefetch.progress = [&](std::uint64_t done, std::uint64_t) {
-      progress.done_bytes = done;
+      progress.done_bytes = palletDone + done;
       report();
     };
-    detail::StorePrefetch adapter(*store, prefetch.objects);
     const PrefetchResult fetched = Prefetch(env, adapter, prefetch);
-    result.fetched = fetched.fetched;
-    result.cached = fetched.held;
-    result.bytes = fetched.bytes_fetched;
+    result.fetched += fetched.fetched;
+    result.bytes += fetched.bytes_fetched;
     result.prefetched = true;
     result.prefetch_status = fetched.status;
     result.prefetch_http_status = fetched.http_status;
@@ -1097,7 +1253,7 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
     if (config.store_only && learned.empty()) learned = SkipCauseOf(result.skipped);
   }
   std::size_t lastDecile = 0;
-  std::set<std::string> fetchedShas, failedShas;
+  std::set<std::string> fetchedShas = palletStored, failedShas;
   std::size_t failureLines = 0;
   bool stoppedRun = false;
   for (const PlanLabel& pl : plan.labels) {
@@ -1164,13 +1320,6 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
       if (stoppedRun) break;
     }
   }
-  std::set<std::string> cachedShas;
-  for (const PlanLabel& pl : plan.labels) {
-    for (const PlanItem& item : pl.items) {
-      if (item.cached) cachedShas.insert(item.entry.sha256);
-    }
-  }
-  if (!config.first_run) result.cached = cachedShas.size();
   if (stoppedRun) {
     // The store failed (a full disk, a file that would not open): what was stored stays, the manifest is not saved and nothing new is
     // mounted, so the next launch plans again from the same store.

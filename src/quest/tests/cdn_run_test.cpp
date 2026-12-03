@@ -60,6 +60,8 @@ struct World {
   std::vector<json> script_list;  // the label's own `scripts` list (cdn_manifest.h), when non-empty
   nc::RunConfig config;
   std::string platform = "android-arm64";  // the platform every entry of this manifest names
+  // The objects laid end to end on one pallet (docs/adr/0055-pallets.md), by index into objs, in pallet order; empty: no `pallets` key.
+  std::vector<std::size_t> pallet_objs;
 
   explicit World(int n = 4) {
     config.dir = kDir;
@@ -81,9 +83,22 @@ struct World {
     return json{{"platform", plat}, {"type", o.type}, {"name", o.name}, {"format", "zstd-frame"}, {"sha256", o.sha},
                 {"size", o.frame.size()},      {"bytes", o.bytes}, {"align", 16}};
   }
+  std::string PalletBytes() const {
+    std::string bytes;
+    for (const std::size_t i : pallet_objs) bytes += objs[i].frame;
+    return bytes;
+  }
+  std::string PalletSha() const { return Sha256Of(PalletBytes()); }
+  std::string PalletUrl() const { return std::string(kBase) + "blobs/sha256/" + PalletSha(); }
   std::string ManifestText() const {
     json entries = json::array();
     for (const Obj& o : objs) entries.push_back(EntryOf(o, label, platform));
+    std::uint64_t offset = 0;
+    for (const std::size_t i : pallet_objs) {
+      entries[i]["pallet"] = PalletSha();
+      entries[i]["pallet_offset"] = offset;
+      offset += objs[i].frame.size();
+    }
     for (const json& e : extra_entries) entries.push_back(e);
     json labels = json::object();
     json own = json{{"entries", entries}};
@@ -98,10 +113,17 @@ struct World {
       for (const Obj& o : other_objs) others.push_back(EntryOf(o, other_label, platform));
       labels[other_label] = json{{"entries", others}};
     }
-    return json{{"schema", "nevr-cargo-manifest"}, {"schema_version", 1}, {"labels", labels}, {"empty", empty}}.dump();
+    json doc = json{{"schema", "nevr-cargo-manifest"}, {"schema_version", 1}, {"labels", labels}, {"empty", empty}};
+    if (!pallet_objs.empty()) {
+      json files = json::object();
+      files[PalletSha()] = json{{"size", PalletBytes().size()}};
+      doc["pallets"] = json{{"format", "nevr-pallet"}, {"version", 1}, {"files", files}};
+    }
+    return doc.dump();
   }
   void Serve(FakeEnv& env) const {
     env.server[std::string(kBase) + kManifestPath] = Response{200, cdn_test::ZstdFrameOf(ManifestText()), std::string::npos, ""};
+    if (!pallet_objs.empty()) env.server[PalletUrl()] = Response{200, PalletBytes(), std::string::npos, ""};
     for (const Obj& o : objs) env.server[std::string(kBase) + "blobs/sha256/" + o.sha] = Response{200, o.frame, std::string::npos, ""};
     for (const Obj& o : other_objs) env.server[std::string(kBase) + "blobs/sha256/" + o.sha] = Response{200, o.frame, std::string::npos, ""};
   }
@@ -2463,7 +2485,247 @@ void AManifestThatListsScriptsForTheLabelKeepsItsOwnList() {
   QCHECK(env.FindRecord("cdn_scripts_bundle", "result", "applied") == nullptr);
 }
 
+// ── pallets (docs/adr/0055-pallets.md decision 5, docs/design/pallets.md section 7, P4 and P5) ─────────────────────────────────
+
+constexpr std::uint64_t kPalletStallMs = 1000;        // the run's no-byte window in the stall case
+constexpr std::uint64_t kPalletSilentChunkMs = 5000;  // the clock after each pallet chunk: past kPalletStallMs
+constexpr std::size_t kFourObjects = 4;
+constexpr std::size_t kThirdObject = 2;
+constexpr std::size_t kFourthObject = 3;
+
+std::size_t RequestsOfUrl(const FakeEnv& env, const std::string& url) {
+  std::size_t n = 0;
+  for (const std::string& r : env.requests) n += r == url ? 1 : 0;
+  return n;
+}
+
+World PalletWorld(const std::vector<std::size_t>& on) {
+  World w;
+  w.pallet_objs = on;
+  return w;
+}
+
+void AColdCacheTakesAPalletWholeAndNoObjectOfIt() {
+  const World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  FakeEnv env;
+  w.Serve(env);
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && std::string(r.stopped).empty() && r.published);
+  QCHECK(RequestsOfUrl(env, w.PalletUrl()) == 1 && GetsOfBlobs(env) == 1);  // the pallet's is the one blobs/sha256/ request
+  QCHECK(cap.sets.size() == 1 && cap.sets[0]->records == kFourObjects && cap.sets[0]->missing == 0);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet", "result", "ok");
+  QCHECK(pallet != nullptr && pallet->Get("stored") == "4" && pallet->Get("needed") == "4" && pallet->Get("pallet") == w.PalletSha());
+  QCHECK(pallet != nullptr && pallet->Get("bytes_downloaded") == std::to_string(w.PalletBytes().size()));
+  const cdn_test::Record* done = env.FindRecord("cdn_done");
+  QCHECK(done != nullptr && done->Get("fetched") == "4" && done->Get("pallets") == "1" &&
+         done->Get("pallet_bytes") == std::to_string(w.PalletBytes().size()));
+  std::unique_ptr<nc::Store> store = OpenStore(env, w.config);
+  for (const Obj& o : w.objs) QCHECK(store->HoldsSized(o.sha, o.frame.size(), o.bytes));
+}
+
+void APalletThatAnswers404IsFetchedPerObjectAndTheRunEndsOk() {
+  const World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  FakeEnv env;
+  w.Serve(env);
+  env.server.erase(w.PalletUrl());
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && std::string(r.stopped).empty() && r.published);
+  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("result") == "failed" && pallet->Get("reason") == "http_status" && pallet->Get("http_status") == "404");
+  QCHECK(env.FindRecord("cdn_done", "result", "ok") != nullptr);
+}
+
+void APalletThatBreaksAfterItsSecondObjectStoresTwoAndFetchesTheRestPerObject() {
+  const World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  FakeEnv env;
+  w.Serve(env);
+  env.server[w.PalletUrl()].drop_after = w.objs[0].frame.size() + w.objs[1].frame.size();
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[0])) == 0 && RequestsOfUrl(env, BlobUrl(w.objs[1])) == 0);
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[kThirdObject])) == 1 && RequestsOfUrl(env, BlobUrl(w.objs[kFourthObject])) == 1);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("result") == "partial" && pallet->Get("stored") == "2" && pallet->Get("failed") == "2" &&
+         pallet->Get("reason") == "transport");
+  const cdn_test::Record* done = env.FindRecord("cdn_done");
+  QCHECK(done != nullptr && done->Get("fetched") == "4" && done->Get("failed") == "0");
+}
+
+// The pallet's commits are staged and held only by the one flush after its transfer; a flush the store refuses holds none of them, so
+// the pallet stored nothing and every object it carried is fetched per object.
+void AFlushTheStoreRefusesHoldsNoneOfThePalletAndItsObjectsAreFetchedPerObject() {
+  const World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  FakeEnv env;
+  w.Serve(env);
+  env.fail_syncs = 1;  // the first Sync of the run is the pallet batch's store file
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && std::string(r.stopped).empty() && r.published);
+  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("result") == "failed" && pallet->Get("reason") == "store_flush" &&
+         pallet->Get("stored") == "0" && pallet->Get("failed") == "4" && pallet->Get("bytes_stored") == "0");
+  std::unique_ptr<nc::Store> store = OpenStore(env, w.config);
+  for (const Obj& o : w.objs) QCHECK(store->HoldsSized(o.sha, o.frame.size(), o.bytes));
+}
+
+void APinObjectThatFailsPerObjectIsUndeliverableAndAPalletFailureAloneIsNot() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.label = kCombat;
+  {
+    FakeEnv env;
+    w.Serve(env);
+    env.server.erase(w.PalletUrl());
+    env.server.erase(BlobUrl(w.objs[kThirdObject]));  // a 404 for this object, after the pallet's
+    Captured cap;
+    const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+    QCHECK(r.failed == 1 && r.end_cause == "undeliverable");
+  }
+  {
+    FakeEnv env;
+    w.Serve(env);
+    env.server.erase(w.PalletUrl());
+    Captured cap;
+    const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+    QCHECK(r.failed == 0 && r.fetched == kFourObjects && r.end_cause != "undeliverable");
+  }
+}
+
+void AManifestWithNoPalletsMakesTodaysRequests() {
+  const World w;
+  FakeEnv env;
+  w.Serve(env);
+  Captured cap;
+  nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  std::vector<std::string> expected = {ManifestUrl()};
+  for (const Obj& o : w.objs) expected.push_back(BlobUrl(o));
+  QCHECK(env.requests == expected);
+  QCHECK(env.FindRecord("cdn_pallet") == nullptr);
+  const cdn_test::Record* done = env.FindRecord("cdn_done");
+  QCHECK(done != nullptr && done->Get("pallets") == "0" && done->Get("pallet_bytes") == "0");
+}
+
+void AStalledPalletIsStoppedAndItsObjectsFetchedPerObject() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.chunk_ms[w.PalletUrl()] = kPalletSilentChunkMs;
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled" && pallet->Get("stored") == "0");
+  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+}
+
+// P5: a first_run run (the first-run service, the boot fetch) hands Prefetch what the pallet step left, and only that.
+void AFirstRunHandsPrefetchOnlyThePalletsLeftovers() {
+  World w = PalletWorld({0, 1});
+  w.config.first_run = true;
+  std::vector<nc::FetchProgress> seen;
+  w.config.progress = [&seen](const nc::FetchProgress& p) { seen.push_back(p); };
+  FakeEnv env;
+  w.Serve(env);
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && std::string(r.stopped).empty() && r.prefetch_status == nc::PrefetchStatus::kComplete);
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[0])) == 0 && RequestsOfUrl(env, BlobUrl(w.objs[1])) == 0);
+  QCHECK(RequestsOfUrl(env, BlobUrl(w.objs[kThirdObject])) == 1 && RequestsOfUrl(env, BlobUrl(w.objs[kFourthObject])) == 1);
+  const cdn_test::Record* start = env.FindRecord("cdn_prefetch_start");
+  QCHECK(start != nullptr && start->Get("objects") == "2");
+  // Progress never goes back and never passes the total, and ends at it.
+  QCHECK(!seen.empty());
+  for (std::size_t i = 0; i < seen.size(); ++i) {
+    QCHECK(seen[i].done_bytes <= seen[i].total_bytes);
+    if (i != 0) QCHECK(seen[i].done_bytes >= seen[i - 1].done_bytes);
+  }
+  QCHECK(!seen.empty() && seen.back().done_bytes == seen.back().total_bytes);
+  // An object a pallet delivered is held with its manifest's decompressed size, not 0.
+  std::unique_ptr<nc::Store> store = OpenStore(env, w.config);
+  for (const Obj& o : w.objs) {
+    const nc::BlobLoc* loc = store->Find(o.sha);
+    QCHECK(loc != nullptr && loc->bytes == o.bytes);
+  }
+}
+
+void AFirstRunWhosePalletDeliveredEveryObjectEndsComplete() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.first_run = true;
+  FakeEnv env;
+  w.Serve(env);
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && std::string(r.stopped).empty() && r.published);
+  QCHECK(r.prefetched && r.prefetch_status == nc::PrefetchStatus::kComplete && nc::BootFetchResultOf(r) == "ok");
+  QCHECK(GetsOfBlobs(env) == 1);
+}
+
+void AFirstRunWhosePalletFailsHandsEveryObjectToPrefetch() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.first_run = true;
+  FakeEnv env;
+  w.Serve(env);
+  env.server.erase(w.PalletUrl());
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.prefetch_status == nc::PrefetchStatus::kComplete && r.published);
+  const cdn_test::Record* start = env.FindRecord("cdn_prefetch_start");
+  QCHECK(start != nullptr && start->Get("objects") == "4");
+}
+
+// The client's boot fetch (FetchBeforeBoot, through ClientBoot) is a first_run run: its boot-only label comes on the pallet.
+void AColdClientsBootFetchTakesItsLabelsPalletWhole() {
+  World b = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  b.label = kCombat;
+  FakeEnv env;
+  b.Serve(env);
+  Captured cap;
+  const nc::BootMount bm = nc::ClientBoot(env, ClientConfig(b), cap.Sink());
+  QCHECK(bm.published && cap.sets.size() == 1 && cap.sets[0]->records == kFourObjects);
+  QCHECK(RequestsOfUrl(env, b.PalletUrl()) == 1 && GetsOfBlobs(env) == 1);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet", "result", "ok");
+  QCHECK(pallet != nullptr && pallet->Get("stored") == "4");
+}
+
+// Pallet data that breaks a reader rule is said once per manifest, and that object is fetched per object.
+void IgnoredPalletDataIsSaidOnceAndItsObjectIsFetchedPerObject() {
+  World w;
+  json bad = World::EntryOf(w.objs[0], w.label);
+  bad["pallet"] = std::string(nc::kSha256HexChars, 'f');  // no such pallet
+  bad["pallet_offset"] = 0;
+  const Obj moved = w.objs[0];
+  w.objs.erase(w.objs.begin());
+  w.extra_entries.push_back(bad);
+  FakeEnv env;
+  w.Serve(env);
+  env.server[BlobUrl(moved)] = Response{200, moved.frame, std::string::npos, ""};
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && RequestsOfUrl(env, BlobUrl(moved)) == 1);
+  QCHECK(env.CountRecords("cdn_pallet") == 1);
+  const cdn_test::Record* ignored = env.FindRecord("cdn_pallet", "result", "ignored");
+  QCHECK(ignored != nullptr && ignored->level == nc::EventLevel::kWarn && ignored->Get("unknown_pallet") == "1" &&
+         ignored->Get("source") == "fetch");
+}
+
 int main() {
+  AColdCacheTakesAPalletWholeAndNoObjectOfIt();
+  AFlushTheStoreRefusesHoldsNoneOfThePalletAndItsObjectsAreFetchedPerObject();
+  APalletThatAnswers404IsFetchedPerObjectAndTheRunEndsOk();
+  APalletThatBreaksAfterItsSecondObjectStoresTwoAndFetchesTheRestPerObject();
+  APinObjectThatFailsPerObjectIsUndeliverableAndAPalletFailureAloneIsNot();
+  AManifestWithNoPalletsMakesTodaysRequests();
+  AStalledPalletIsStoppedAndItsObjectsFetchedPerObject();
+  AFirstRunHandsPrefetchOnlyThePalletsLeftovers();
+  AFirstRunWhosePalletDeliveredEveryObjectEndsComplete();
+  AFirstRunWhosePalletFailsHandsEveryObjectToPrefetch();
+  AColdClientsBootFetchTakesItsLabelsPalletWhole();
+  IgnoredPalletDataIsSaidOnceAndItsObjectIsFetchedPerObject();
   AHangingDefaultManifestIsAskedOnceByTheBootFetch();
   ADefaultKeyThat404sFallsBackToTheLegacyKeyOnceInTheBootFetch();
   TheLegacyFallbackAppliesTheBundleForTheRecordsTheLabelNames();

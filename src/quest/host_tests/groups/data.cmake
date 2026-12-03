@@ -37,7 +37,7 @@ nevr_ht_test(pack_test GROUP data HOST ENV ${_data_env}
 # The CDN texture delivery (docs/adr/0045-cdn-texture-delivery.md): the shared pure core in src/cdn (and the shadow builder in src/core), built here as the sentinel builds
 # it (no exceptions; nlohmann::json is used through its non-throwing calls only).
 nevr_ht_obj(o_cdn_resource_shadow GROUP data NOEXC HOST SRC src/core/resource_shadow.cpp)
-foreach(f cdn_limits cdn_validate cdn_manifest cdn_plan cdn_script_gate cdn_scripts cdn_store cdn_run cdn_resolver cdn_service cdn_boot_fetch)
+foreach(f cdn_limits cdn_validate cdn_manifest cdn_plan cdn_script_gate cdn_scripts cdn_store cdn_run cdn_pallet cdn_resolver cdn_service cdn_boot_fetch)
   nevr_ht_obj(o_cdn_${f} GROUP data NOEXC HOST SRC src/cdn/${f}.cpp)
 endforeach()
 nevr_ht_test(resource_shadow_test GROUP data HOST NOEXC
@@ -53,7 +53,7 @@ nevr_ht_obj(o_core_map_session_pin GROUP data NOEXC HOST INCS sdk/include src SR
 # The map pin's join hold sizes its wait with MapHoldTimeoutMs (core/map_server_hold.cpp), so every target that links the pin links it too.
 nevr_ht_obj(o_core_map_server_hold GROUP data NOEXC HOST INCS src SRC src/core/map_server_hold.cpp)
 # cdn_service.cpp holds the entry points (Start, FirstRun, RunOnce) that call cdn_run.cpp's FetchAndMount, so every target that links cdn_run links the service too.
-set(_cdn_objs o_cdn_device_memory o_cdn_resource_shadow o_cdn_cdn_limits o_cdn_cdn_validate o_cdn_cdn_manifest o_cdn_cdn_plan o_cdn_cdn_script_gate o_cdn_cdn_scripts o_cdn_cdn_store o_cdn_cdn_run o_cdn_cdn_prefetch o_cdn_cdn_demand o_cdn_cdn_boot_fetch o_core_cargo_session_pin o_core_map_session_pin o_core_map_server_hold o_cdn_cdn_service o_data_sha256)
+set(_cdn_objs o_cdn_device_memory o_cdn_resource_shadow o_cdn_cdn_limits o_cdn_cdn_validate o_cdn_cdn_manifest o_cdn_cdn_plan o_cdn_cdn_script_gate o_cdn_cdn_scripts o_cdn_cdn_store o_cdn_cdn_run o_cdn_cdn_pallet o_cdn_cdn_prefetch o_cdn_cdn_demand o_cdn_cdn_boot_fetch o_core_cargo_session_pin o_core_map_session_pin o_core_map_server_hold o_cdn_cdn_service o_data_sha256)
 nevr_ht_test(device_memory_test GROUP data HOST
   SRC src/quest/tests/device_memory_test.cpp OBJS o_cdn_device_memory)
 nevr_ht_test(cdn_limits_test GROUP data HOST
@@ -72,6 +72,9 @@ nevr_ht_test(cdn_scale_test GROUP data HOST
   SRC src/quest/tests/cdn_scale_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_prefetch_test GROUP data HOST
   SRC src/quest/tests/cdn_prefetch_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
+# Pallets on the client (docs/adr/0055-pallets.md): the plan and the splitter (src/cdn/cdn_pallet.*).
+nevr_ht_test(cdn_pallet_test GROUP data HOST
+  SRC src/quest/tests/cdn_pallet_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 # The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h): a loopback server counts the connections it accepts.
 nevr_ht_test(curl_session_test GROUP data HOST CURL PTHREAD
   SRC src/quest/tests/curl_session_test.cpp src/cdn/curl_transfer.cpp)
