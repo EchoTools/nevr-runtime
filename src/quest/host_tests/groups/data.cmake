@@ -72,6 +72,13 @@ nevr_ht_test(cdn_scale_test GROUP data HOST
   SRC src/quest/tests/cdn_scale_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_prefetch_test GROUP data HOST
   SRC src/quest/tests/cdn_prefetch_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
+# The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h): a loopback server counts the connections it accepts.
+nevr_ht_test(curl_session_test GROUP data HOST CURL PTHREAD
+  SRC src/quest/tests/curl_session_test.cpp src/cdn/curl_transfer.cpp)
+# The first-run measurement (ORDER cdn-http2, item 3): the production prefetch over the live combat set, with the transport before the change
+# and with CurlSession. A program, not a test: it reaches the network, so no ctest runs it (the run is the measurement).
+nevr_ht_test(cdn_fetch_bench GROUP data HOST CURL PTHREAD NO_TEST
+  SRC src/quest/tests/cdn_fetch_bench.cpp src/cdn/curl_transfer.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_demand_test GROUP data HOST
   SRC src/quest/tests/cdn_demand_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_boot_fetch_test GROUP data HOST

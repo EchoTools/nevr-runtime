@@ -13,6 +13,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 
 #include "cdn/cdn_env.h"
 
@@ -60,6 +62,8 @@ void HandleDecisionRecord(const HandleFact& fact, EventLevel* level, std::vector
 // keeps it, and only a test passes a shorter one.
 inline constexpr long kShippedStallSeconds = 30;
 
+class CurlSession;
+
 class WindowsEnv : public Env {
  public:
   // `event_tag` starts every Event line: "[NEVR.CDN]" for the CDN, "[NEVR.MAPS]" for the map channel. `allow_plain_http` admits
@@ -67,6 +71,7 @@ class WindowsEnv : public Env {
   // `stall_seconds` is the stall window Get gives up on; production uses kShippedStallSeconds.
   explicit WindowsEnv(const char* event_tag = "[NEVR.CDN]", bool allow_plain_http = false,
                       long stall_seconds = kShippedStallSeconds);
+  ~WindowsEnv() override;
 
   bool ReadSmallFile(const std::string& path, std::string* out, std::size_t max_bytes) override;
   bool MakeDirs(const std::string& dir) override;
@@ -79,6 +84,7 @@ class WindowsEnv : public Env {
   void CloseBlob(std::int64_t handle) override;
   std::unique_ptr<Hasher> NewHasher() override;
   HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) override;
+  void EndTransfers() override;
   std::uint64_t NowMs() override;
   std::uint64_t UnixMs() override;
   void Event(EventLevel level, const char* name, const std::vector<Field>& fields) override;
@@ -88,6 +94,8 @@ class WindowsEnv : public Env {
   bool allow_plain_http_;
   long stall_seconds_;
   std::atomic<bool> handle_count_logged_{false};  // the first decision of the handle-count workaround is logged (ADR 0032 rule 3)
+  std::mutex transfer_mutex_;                     // one GET at a time on the reused handle
+  std::unique_ptr<CurlSession> curl_;             // made by the first GET; its connection stays open for the next (curl_transfer.h)
 };
 
 }  // namespace nevr_cdn

@@ -230,6 +230,7 @@ PrefetchResult Prefetch(Env& env, PrefetchStore& store, const PrefetchConfig& co
     break;
   }
 
+  env.EndTransfers();  // the run's connection (a PC Env keeps one open between GETs) closes with the run, however it ended
   env.Event(result.status == PrefetchStatus::kComplete ? EventLevel::kInfo : EventLevel::kError, "cdn_prefetch_done",
             {{"result", PrefetchStatusName(result.status)},
              {"objects", static_cast<std::uint64_t>(result.objects)},

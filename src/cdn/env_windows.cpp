@@ -13,7 +13,6 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <bcrypt.h>
-#include <curl/curl.h>
 
 #include <atomic>
 #include <cstddef>
@@ -21,12 +20,13 @@
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "cdn/curl_transfer.h"
 #include "cdn/env_windows.h"
-#include "core/curl_global.h"
 #include "core/device_memory.h"
 #include "core/logging.h"
 
@@ -79,8 +79,6 @@ constexpr const char* kTempSuffix = ".tmp";
 constexpr std::uint64_t kFileTimeTicksPerMs = 10000;
 constexpr std::uint64_t kFileTimeEpochToUnixMs = 11644473600000ULL;
 constexpr const char* kDefaultLogTag = "[NEVR.CDN]";
-constexpr const char* kAllowedProtocols = "https";
-constexpr const char* kPlainHttpProtocols = "http,https";
 
 // The offset of a ReadFile is a 64-bit number split across two DWORDs.
 constexpr int kBitsPerDword = 32;
@@ -106,13 +104,6 @@ constexpr std::size_t kDriveSeparatorIndex = 2;
 // The first printable character and the delete character: control characters are written as spaces in an event line.
 constexpr unsigned char kFirstPrintableCharacter = 0x20;
 constexpr unsigned char kDeleteCharacter = 0x7F;
-
-// libcurl's progress callback returns this to end the transfer (non-zero: CURLE_ABORTED_BY_CALLBACK).
-constexpr int kCurlAbortTransfer = 1;
-// The Quest transport's numbers (quest/data/curl_transport.h): a connect may take 15 s, and a transfer slower than 1024 bytes a
-// second for the stall window (kShippedStallSeconds, env_windows.h) is given up, so a stalled object fails and the next one is tried.
-constexpr long kConnectTimeoutSeconds = 15;
-constexpr long kMinBytesPerSecond = 1024;
 
 bool IsSeparator(wchar_t c) { return c == L'\\' || c == L'/'; }
 
@@ -299,34 +290,6 @@ class BcryptHasher : public Hasher {
   std::vector<UCHAR> object_;
   bool failed_ = false;
 };
-
-// The state of one libcurl transfer, seen from its callbacks.
-struct TransferState {
-  CURL* curl = nullptr;
-  const HttpBody* on_body = nullptr;
-  const std::function<bool()>* keep_going = nullptr;
-  bool cancelled = false;
-};
-
-std::size_t WriteBody(char* data, std::size_t size, std::size_t count, void* userdata) {
-  TransferState* state = static_cast<TransferState*>(userdata);
-  const std::size_t length = size * count;
-  long status = 0;
-  curl_easy_getinfo(state->curl, CURLINFO_RESPONSE_CODE, &status);
-  // A body the core refuses (over its limit, a status it does not take) ends the transfer as a failure, not as a stop: only
-  // keep_going says stop (the Quest transport does the same, quest/data/curl_transport.cpp).
-  if (!(*state->on_body)(status, data, length)) return 0;
-  return length;
-}
-
-int CheckKeepGoing(void* userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-  TransferState* state = static_cast<TransferState*>(userdata);
-  if (state->keep_going != nullptr && *state->keep_going && !(*state->keep_going)()) {
-    state->cancelled = true;
-    return kCurlAbortTransfer;
-  }
-  return 0;
-}
 
 // Makes one event value fit on one line: control characters become spaces, and a value that is empty or holds a space, '=', a quote or
 // a backslash is written in double quotes with each quote and backslash escaped.
@@ -577,42 +540,19 @@ void WindowsEnv::CloseBlob(std::int64_t handle) { CloseHandle(BlobHandle(handle)
 
 std::unique_ptr<Hasher> WindowsEnv::NewHasher() { return std::make_unique<BcryptHasher>(); }
 
+WindowsEnv::~WindowsEnv() = default;
+
+// The GETs of one Env share one reused handle (curl_transfer.h), so they run one at a time: the lock makes a second caller wait for the
+// first GET to end, and the handle is never used by two transfers at once.
 HttpResult WindowsEnv::Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) {
-  nevr::EnsureCurlGlobalInit();
-  HttpResult out;
-  CURL* curl = curl_easy_init();
-  if (curl == nullptr) {
-    out.code = static_cast<int>(CURLE_FAILED_INIT);
-    return out;
-  }
-  TransferState state;
-  state.curl = curl;
-  state.on_body = &on_body;
-  state.keep_going = &keep_going;
-  // The CDN serves each object at its own URL: a redirect is not followed, and it is a failure. The TLS settings are libcurl's
-  // defaults, as every other PC libcurl caller in the runtime has them (no CAINFO is set).
-  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-  curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, allow_plain_http_ ? kPlainHttpProtocols : kAllowedProtocols);
-  curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-  curl_easy_setopt(curl, CURLOPT_FAILONERROR, 0L);
-  curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, kConnectTimeoutSeconds);
-  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, kMinBytesPerSecond);
-  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, stall_seconds_);
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &WriteBody);
-  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &state);
-  curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-  curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &CheckKeepGoing);
-  curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &state);
-  const CURLcode res = curl_easy_perform(curl);
-  long status = 0;
-  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-  curl_easy_cleanup(curl);
-  out.completed = res == CURLE_OK;
-  out.status = status;
-  out.code = static_cast<int>(res);
-  out.cancelled = state.cancelled;
-  return out;
+  std::lock_guard<std::mutex> lock(transfer_mutex_);
+  if (curl_ == nullptr) curl_ = std::make_unique<CurlSession>(CurlPolicy{allow_plain_http_, stall_seconds_});
+  return curl_->Get(url, on_body, keep_going);
+}
+
+void WindowsEnv::EndTransfers() {
+  std::lock_guard<std::mutex> lock(transfer_mutex_);
+  if (curl_ != nullptr) curl_->End();
 }
 
 std::uint64_t WindowsEnv::NowMs() { return static_cast<std::uint64_t>(GetTickCount64()); }

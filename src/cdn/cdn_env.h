@@ -96,6 +96,9 @@ class Env {
 
   // One GET of `url` from its start; the body goes to `on_body` as it arrives.
   virtual HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) = 0;
+  // Ends the connections the Env keeps open between GETs (a PC Env reuses one handle, so its connection stays open after a GET). The default
+  // keeps none. The first-run prefetch calls it when a run ends (cdn_prefetch.cpp), so no connection outlives the fetch.
+  virtual void EndTransfers() {}
 
   virtual std::uint64_t NowMs() = 0;  // a monotonic millisecond clock
   // The wall clock, milliseconds since 1970-01-01 UTC, for an age that spans process starts (the saved manifest's, cdn_run.h). 0 when the

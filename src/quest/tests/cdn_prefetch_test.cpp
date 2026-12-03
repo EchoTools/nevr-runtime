@@ -495,9 +495,43 @@ void TestHeldSize() {
 
 }  // namespace
 
+// An Env that counts the EndTransfers calls a run makes (the connections a PC Env keeps open between GETs close at the run's end).
+class EndCountingEnv : public FakeEnv {
+ public:
+  using FakeEnv::FakeEnv;
+  void EndTransfers() override { ++ends; }
+  int ends = 0;
+};
+
+// A run that completes and a run that fails each end their transfers once, at their end.
+void TestEndsTransfersWhenRunEnds() {
+  constexpr int kNotFoundStatus = 404;
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    EndCountingEnv env(fs);
+    const nc::Entry a = EntryOf("boot", 1, kA);
+    env.server[UrlOf(a.sha256)] = Response{nc::kHttpOk, kA, std::string::npos, std::string()};
+    MemStore store(&env);
+    const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf({a}));
+    QCHECK(r.status == nc::PrefetchStatus::kComplete);
+    QCHECK(env.ends == 1);
+  }
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    EndCountingEnv env(fs);
+    const nc::Entry b = EntryOf("boot", 1, kB);
+    env.server[UrlOf(b.sha256)] = Response{kNotFoundStatus, "<Error>NoSuchKey</Error>", std::string::npos, std::string()};
+    MemStore store(&env);
+    const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf({b}));
+    QCHECK(r.status == nc::PrefetchStatus::kHttpFailed);
+    QCHECK(env.ends == 1);
+  }
+}
+
 int main() {
   TestFull();
   TestResumed();
+  TestEndsTransfersWhenRunEnds();
   TestNotFound();
   TestStalled();
   TestHashMismatch();

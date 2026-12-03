@@ -88,6 +88,7 @@ set(PATCHES_SOURCES
     "${CMAKE_SOURCE_DIR}/src/cdn/cdn_resolver.cpp"
     "${CMAKE_SOURCE_DIR}/src/cdn/cdn_service.cpp"
     "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp"
+    "${CMAKE_SOURCE_DIR}/src/cdn/curl_transfer.cpp"
 )
 
 set(PATCHES_HEADERS
