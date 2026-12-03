@@ -1,0 +1,1 @@
+Joining a private match the moment it is ready no longer fails with "Server is full" while the match is still starting.

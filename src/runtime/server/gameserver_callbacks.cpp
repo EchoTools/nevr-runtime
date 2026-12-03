@@ -27,6 +27,7 @@
 #include "runtime/server/ended_session_watchdog.h"
 #include "runtime/server/constants.h"
 #include "runtime/server/failure_detail.h"
+#include "runtime/server/early_join_hold.h"
 #include "runtime/server/join_hold.h"
 #include "runtime/server/map_hold.h"
 #include "runtime/server/game_type_table.h"
@@ -168,6 +169,7 @@ void OnTcpMsgProtobuf(GameServerLib* self, VOID*, EchoVR::TcpPeer, const VOID* m
 
       // #1737 (101f): arm the join hold for this session's level load; an earlier session's held accepts are dropped.
       nevr_join_hold::OnSessionCreate(sessionCreate.lobby_session_id().c_str());
+      nevr_early_join_hold::OnSessionCreate(sessionCreate.lobby_session_id().c_str());
       // ADR 0048 decision 17: the session's group is fetched when its maps are not mounted, and joins wait for them on the maps
       // hold (its own, beside the levels hold above; a join waits for both).
       nevr_map_hold::OnSessionCreate(sessionCreate.group_id(), sessionCreate.lobby_session_id());

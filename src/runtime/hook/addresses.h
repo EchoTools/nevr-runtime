@@ -865,6 +865,18 @@ constexpr uintptr_t CGAMELEVELRESOURCE_ENABLE = 0x4ED4B0;
 /// the gamespace's value at +0x58.
 constexpr uintptr_t CR15NETGAME_ENABLE_GAME_SPACES = 0x161940;
 
+/// Address: CNSLobby::JoinRequestCBHost (0x14060A920, 1781 bytes), the host's handler of SNSLobbyJoinRequestv4: `void (CNSLobby*,
+/// request)`, the request being {peer, entrants pointer, entrant count} with 0x28-byte entrants. ReVault's name (source: imported,
+/// confidence H comments). With the entrant table not yet built by CNSLobby::StartSessionCBHost (0x140616AE0) it rejects the join
+/// with reason 5. server/early_join_hold.cpp detours it on a dedicated server (#2965; docs/reference/join-hold.md "Early join hold").
+constexpr uintptr_t CNSLOBBY_JOIN_REQUEST_CB_HOST = 0x60A920;
+
+/// Address: RemovePeer (0x140610C50, 276 bytes), `void (CNSLobby*, SPeer peer, u8 reason)` (ReVault raw decompilation; its callers are
+/// CNSLobby::LostConnectionCBHost 0x140607A70, CNSLobby::EndSession 0x140607E00, RemoveEntrant and CNSLobby::Update 0x140617890, which
+/// calls it at 0x140617983). It erases the peer's pending-connection record, removes its entrants and disconnects it. server/
+/// early_join_hold.cpp detours it to drop a join held for a peer the game removed (#2965).
+constexpr uintptr_t CNSLOBBY_REMOVE_PEER = 0x610C50;
+
 // ============================================================================
 // ConfigAlias (docs/adr/0048 decision 5; runtime/content/config_alias_hook.cpp). Every RVA and offset below was read
 // from echovr.exe (sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, image base 0x140000000)

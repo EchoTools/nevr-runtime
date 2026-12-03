@@ -189,6 +189,18 @@
       "prologue": "48895c240848896c"
     },
     {
+      "va": "0x14060A920",
+      "name": "CNSLobby::JoinRequestCBHost",
+      "prologue": "48895c2408555657",
+      "note": "ReVault name (imported); server/early_join_hold.cpp detours it on a dedicated server (#2965)"
+    },
+    {
+      "va": "0x140610C50",
+      "name": "CNSLobby::RemovePeer",
+      "prologue": "4053564883ec3848",
+      "note": "ReVault name (imported); server/early_join_hold.cpp detours it to drop a held join of a removed peer (#2965)"
+    },
+    {
       "va": "0x140621EC0",
       "name": "EchoVR::UriContainerParse",
       "prologue": "48895c2420488954"

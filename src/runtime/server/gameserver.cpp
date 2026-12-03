@@ -22,6 +22,7 @@
 #include "runtime/server/failure_detail.h"
 #include "runtime/server/gameserver_internal.h"
 #include "runtime/server/join_hold.h"
+#include "runtime/server/early_join_hold.h"
 #include "runtime/server/session_demand.h"
 #include "runtime/server/session_envelopes.h"
 #include "runtime/server/protobuf_transport.h"
@@ -320,6 +321,9 @@ VOID GameServerLib::Update() {
   // messages (so a held accept is never overtaken); one atomic read when nothing is held.
   nevr_join_hold::ReleaseDue(m_context->GetBroadcaster(), m_context->GetSessionState().lobbySessionId.c_str());
 
+  // #2965: joins held before the session start go to the game's handler here, once the start was applied (one atomic read when none).
+  nevr_early_join_hold::ReleaseDue();
+
   // Telemetry: snapshot game state and process responses
   if (m_telemetry && m_telemetry->IsActive()) {
     m_telemetry->SnapshotIfDue();
@@ -490,6 +494,7 @@ void GameServerLib::EndServerSession(nevr_server_timestep::SessionEndCause cause
   // #1737 (101f): the session is over (the game ended it, or the service did and this is the second call): held accepts are
   // dropped, never forwarded to the next session. A reconnect's EndSession (below) does not come through here.
   nevr_join_hold::OnSessionEnd(nevr_server_timestep::SessionEndCauseName(cause), endingSessionId.c_str());
+  nevr_early_join_hold::OnSessionEnd();
   // PLAN-v5 R6-a-2b review F1: the game's own end (kGameEnded) does not drop a held start. A start that is held has not been forwarded,
   // so the game knows no session of it: a game-side end while it is held is the teardown of an EARLIER session, and the context's id
   // already names the held one. kContentFailed needs no call: Poll released the hold. The service's end is the CODE_ENDED path

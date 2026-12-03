@@ -49,6 +49,7 @@
 #include "runtime/patch/server_team_size_install.h"
 #include "runtime/patch/server_frame_wait_install.h"
 #include "runtime/hook/load_timing.h"
+#include "runtime/server/early_join_hold.h"
 #include "runtime/server/join_hold.h"
 #include "runtime/ext/plugin_loader.h"
 #include "runtime/ext/plugin_trust.h"
@@ -959,6 +960,9 @@ void RunDeferredRuntimeBootstrap(PVOID pGame, const char* trigger) {
   // (docs/reference/join-hold.md); off by default, and a client or a server with the key off logs that it does not
   // apply (N122/N124). Server-only (N146): this runs in the deferred bootstrap, after the original call.
   nevr_join_hold::Install(g_isServer != FALSE);
+  // #2965: a server keeps a join request that reaches it before the session start and gives it to the game's handler after it, where
+  // the game would refuse it as full; a client logs that it does not apply (N122/N124).
+  nevr_early_join_hold::Install(g_isServer != FALSE);
   // The per-level-load timing record (runtime/hook/load_timing_rules.h): one detour on LoadLevel, unless the join hold holds that address.
   nevr_load_timing::Install(nevr_join_hold::HooksLoadLevel());
 
