@@ -43,7 +43,7 @@ Scope: `src/quest`, its plugins, `src/runtime`, `src/modules`, and shared subsys
 
 Review a new or migrated integration with its first feature disabled. The subsystem still supplies the function to any other enabled consumer. A base-game replacement, when selected, still runs its ordinary behaviour. Enabling the feature adds its input to the same subsystem entry.
 
-`HealServer` is the combat example. The damageable subsystem owns the entry and the ordinary healing path. OVERCHARGE supplies marker handling through that entry. A handled marker completes the call before ordinary healing. Once the reconstruction meets ADR 0050 section 10, the replacement entry runs the proven body for ordinary heals.
+`HealServer` is the combat example. The damageable subsystem owns the entry and the ordinary healing path. The entry drops an amount of 1,000,000 or more, which only the content set's POWER BOOST script sends, and OVERCHARGE reads no marker from it. The heal bubble subsystem owns the game's bubble activation (`src/combat/medigun/heal_bubble_activate.h`): it observes the call after the game's own, and OVERCHARGE supplies the sink that takes a local POWER BOOST use from it (`src/runtime/combat/combat.cpp`). Once the reconstruction meets ADR 0050 section 10, the replacement entry runs the proven body for ordinary heals.
 
 ## Not claimed
 

@@ -8,6 +8,7 @@
 #include <deque>
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -324,65 +325,79 @@ bool g_wired = false;
 // same clock as the rules' own.
 std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
 
-// This client's own POWER BOOST use, from the game's OVERCHARGE use counter (the EC page's O counter, the one the item-use relay watches
-// for the token): when it rises, the local player used the ability. The damageable is the player index EquipInit records at cs+0x130
-// (equip_init_targets.h, FACT; the heal entry's id & 0xffff indexes the same table, ReVault 0x140cecc40), the local use is recorded for the
-// cone's link (ClientUse) and one typed overcharge_use goes to the authority. Nothing here is Cat's: his marker (fix_buff.py marker_stub)
-// carried this from a script patch the port never took (reports/overcharge-use-source.md).
+// This client's own POWER BOOST use, from the game's heal-bubble activation (ADR 0039 decision
+// 5): the ability script's node R15NetHealBubbleActivateNode ends in CR15NetHealBubbleCS's activation (0x140ca5710,
+// combat/medigun/heal_bubble_activate_targets.h), which runs on the machine of the player who used the ability. The binding observes it
+// (bindings/heal_bubble_activate.cpp) and decides (combat/medigun/heal_bubble_activate_rules.h DecideLocalUse): a bubble whose radius
+// carries a cone angle is POWER BOOST's, and its own damageable is this machine's player. The use's seconds are the bubble's own
+// healduration (the content set's buff.dr_duration), its damageable is the bubble's damageable index, and its reduction claim is the
+// server's own (the bubble holds no reduction, and the server never uses the claim). The use is recorded for the cone's link (ClientUse)
+// and one typed overcharge_use goes to the authority. This is the one source of the local use: the O counter this replaced is written only by
+// Cat's script patch (fix_buff.py), which this tree never took.
 //
 // DEBT (ADR 0051 rule 5), five fields.
-//   debt   -- the use's `seconds` is a constant, kLocalUseSeconds, not the game's buff length; and the use's dcs is not set (the apply path
-//             that knows the damageable system is hooked on the server only), so the own-damage boost (ClientUse::boostedUntilMs) is not
-//             matched to this player; the link and the use window do not need it.
+//   debt   -- the use's `rez` is false: the cheat-death flag Cat's marker carried (REZ_FLAG, set when ability_properties.buff.do_rez_buff)
+//             is not read from the game; and the use's dcs is not set (the apply path that knows the damageable system is hooked on the
+//             server only), so the own-damage boost (ClientUse::boostedUntilMs) is not matched to this player; the link and the use window
+//             do not need either.
 //   rule   -- ADR 0050 section 5 (a body's values are the game's, not a claim made up by the sender).
-//   why    -- the buff's duration is in no table of this tree (ability_properties.buff has dr 0.09 and cheat_death_seconds 5, no use length),
-//             and the server uses the claimed seconds to open the window. 10 is his own default (EchoCombat plugin/powerboost.cpp:150,
-//             g_dr_seconds = 10). The server's reduction is its own (kServerDamageReductionPermille), so the claim opens a window and nothing else.
+//   why    -- no field of the heal bubble's record carries the flag, and no other source of it is read in this tree.
 //   owner  -- the coordinator (nevr-pm).
-//   ends   -- the buff's duration read from the game (the buff script's bubble data, or a live measurement) replaces the constant.
-// Not verified in a game: the counter's meaning and the index. The line below is what a run shows; absent means the counter does not rise.
-constexpr std::uint32_t kLocalUseSeconds = 10;
-constexpr std::uint32_t kLocalUseDrPermille = 90;          // the server ignores it (overcharge_rules.h kServerDamageReductionPermille)
+//   ends   -- the flag read from the game (the buff script's settings), or the server taking its own.
 constexpr std::uint64_t kLocalUseHoldMs = 2000;             // a use the authority is not ready for is dropped after this
-constexpr std::uint32_t kNoPlayerIndex = 0xffffu;
 
 std::uintptr_t g_localImageBase = 0;
 bool g_localServer = false;
-std::uint32_t g_localLastCount = 0;
-bool g_localSeen = false;
 bool g_localPending = false;
 std::uint64_t g_localPendingSince = 0;
 nevr_combat::overcharge::OverchargeUse g_localUse{};
 
-// Once per frame, game-loop thread: notices a rise of the counter and holds the use for SendLocalUse.
+// One activation the game made, kept between the game's call (any thread the script runs on) and the next frame that reads it. A second
+// activation before that frame replaces the first: the ability has a cooldown far longer than a frame, so the later one is the use.
+struct Activation {
+  nevr_combat_medigun::heal_bubble_activate::Bubble bubble;
+  nevr_combat_medigun::heal_bubble_activate::Decision decision;
+};
+std::mutex g_activationLock;
+std::optional<Activation> g_activation;
+
+// The binding's sink: runs inside the game's activation, so it only keeps the fact. Nothing unwinds out of it.
+void OnBubbleActivation(const nevr_combat_medigun::heal_bubble_activate::Bubble& bubble,
+                        const nevr_combat_medigun::heal_bubble_activate::Decision& decision) noexcept {
+  std::lock_guard<std::mutex> lock(g_activationLock);
+  if (g_activation && !nevr_combat_medigun::heal_bubble_activate::ReplacesStored(g_activation->decision, decision)) return;
+  g_activation = Activation{bubble, decision};
+}
+
+// Once per frame, game-loop thread: takes the activation the sink kept, logs what was decided and holds the use for SendLocalUse.
 void NoticeLocalUse() {
-  if (g_localImageBase == 0 || g_localServer) return;
-  const auto* page = reinterpret_cast<const std::uint8_t*>(g_localImageBase + ::nevr_ec::kPageRva);
-  const std::uint32_t count = ::nevr_ec::Load32(page + ::nevr_ec::UseOf(3));
-  if (!g_localSeen) {
-    g_localSeen = true;
-    g_localLastCount = count;
+  if (g_localServer) return;
+  std::optional<Activation> taken;
+  {
+    std::lock_guard<std::mutex> lock(g_activationLock);
+    taken = std::move(g_activation);
+    g_activation.reset();
+  }
+  if (!taken) return;
+  const nevr_combat_medigun::heal_bubble_activate::Bubble& bubble = taken->bubble;
+  const nevr_combat_medigun::heal_bubble_activate::Decision& decision = taken->decision;
+  if (decision.refusal != nevr_combat_medigun::heal_bubble_activate::Refusal::kNone) {
+    // A bubble that is not POWER BOOST's (Repair Matrix, MEDIGUN) is the ordinary case; any other refusal is a use that was not sent.
+    const bool ordinary = decision.refusal == nevr_combat_medigun::heal_bubble_activate::Refusal::kNotPowerBoost;
+    Log(ordinary ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning,
+        "[NEVR.COMBAT] overcharge use not sent reason=%s handle=%u damageable=%u radius=%.5f duration_s=%.3f (%s)",
+        nevr_combat_medigun::heal_bubble_activate::RefusalName(decision.refusal), static_cast<unsigned>(bubble.handle),
+        static_cast<unsigned>(bubble.damageableIndex), static_cast<double>(bubble.healRadius), static_cast<double>(bubble.healDuration),
+        ordinary ? "the activated bubble is not POWER BOOST's"
+                 : "the game's heal-bubble activation could not be turned into this player's use; nothing was sent");
     return;
   }
-  if (count == g_localLastCount) return;
-  g_localLastCount = count;
-  std::uint32_t index = kNoPlayerIndex;
-  const std::uint64_t cs = nevr_combat::tac_pick::LocalEquipSystem();
-  if (cs != 0) {
-    nevr_combat::contain::Contained(
-        [&] { index = *reinterpret_cast<const volatile std::uint32_t*>(cs + 0x130) & 0xffffu; });
-  }
+  g_localUse = decision.use;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] overcharge local use seen count=%u damageable=%u equipment=%s (the O counter rose; the index is the equipment "
-      "record's local player, 65535 is none)",
-      static_cast<unsigned>(count), static_cast<unsigned>(index), cs != 0 ? "set" : "unset");
-  if (index == kNoPlayerIndex) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use not sent reason=no_local_index (the equipment record has no local player yet, so the use cannot name "
-        "its damageable; sending a guess would name another player)");
-    return;
-  }
-  g_localUse = nevr_combat::overcharge::OverchargeUse{index, kLocalUseDrPermille, kLocalUseSeconds, false};
+      "[NEVR.COMBAT] overcharge local use seen handle=%u damageable=%u seconds=%u radius=%.5f (the game's heal-bubble activation for this "
+      "player's own POWER BOOST bubble; the seconds are the bubble's own duration)",
+      static_cast<unsigned>(bubble.handle), static_cast<unsigned>(g_localUse.damageable), static_cast<unsigned>(g_localUse.seconds),
+      static_cast<double>(bubble.healRadius));
   nevr_combat::overcharge::RecordClientUse(*nevr_combat::binding_heal_server::ClientUseState(), g_localUse, Clock(), 0);
   g_localPending = true;
   g_localPendingSince = Clock();
@@ -527,13 +542,17 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // the OVERCHARGE link cone. It installs whenever the OVERCHARGE group starts, on either role; a refusal (prologue, the stacking switch's
   // word, the attach) logs its reason and leaves the stock update running.
   const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
+  // The heal bubble's activation is where this client's own use shows (NoticeLocalUse): it runs on the player's machine, so only a client
+  // installs it, and a refusal logs its reason and leaves the use unseen (the cone then links nobody).
+  const bool activation = !isServer && nevr_combat::heal_bubble_activate_bind::Install(imageBase, &OnBubbleActivation);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input)",
+        "[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s activation=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input; activation is the game's heal-bubble activation, this client's own use)",
         OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only",
-        OnOff(cone));
+        OnOff(cone), isServer ? "client_only" : OnOff(activation));
   } else {
+    if (activation) nevr_combat::heal_bubble_activate_bind::Remove();  // nothing reads the use when OVERCHARGE is not wired
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s cone=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
         "stock function and ordinary heals run the %s function)",
@@ -557,7 +576,7 @@ void OnFrame() {
   if (const std::uint64_t drops = nevr_combat::binding_heal_server::TakeLargeHealDrops(); drops != 0) {
     Log(EchoVR::LogLevel::Info,
         "[NEVR.COMBAT] heal dropped count=%llu reason=amount_not_a_heal (a heal of 1,000,000 or more is the content set's POWER BOOST marker, "
-        "not a heal; nothing reads its value, the use comes from the game's counter)",
+        "not a heal; nothing reads its value, the use comes from the game's heal-bubble activation)",
         static_cast<unsigned long long>(drops));
   }
   if (!g_wanted) return;

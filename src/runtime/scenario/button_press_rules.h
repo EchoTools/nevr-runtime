@@ -4,8 +4,8 @@
 // by scenario_control.cpp through runtime/patch/input_filter_hook.h (the owner of the game's input, ADR 0039).
 //
 // Why an op of this kind: the stock tac-mod use starts from the player's own input, and the existing `ability_activate` op sends
-// the use message from the client without the input path, so it never moves the game's local use counter that
-// combat.cpp NoticeLocalUse reads. A press through the input state does.
+// the use message from the client without the input path, so it never runs the ability script that ends in the game's heal-bubble
+// activation, which combat.cpp NoticeLocalUse reads. A press through the input state does.
 #pragma once
 
 #include <atomic>

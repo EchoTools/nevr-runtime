@@ -119,9 +119,9 @@ inline InstallCheck CheckInstall(const std::uint8_t* live) {
   return {InstallResult::kInstall, first};
 }
 
-// This client's OVERCHARGE use, which a link marker would read and the cone reads today. Nothing fills it since the marker route was
-// deleted with defect 4: the use's Cat-free producer is not wired (reports/overcharge-use-source.md), so the cone sees "no use" and
-// links nothing. The state stays because the cone's route takes it (combat.cpp, SetConeRoute) and the producer will fill it.
+// This client's OVERCHARGE use, which the cone reads (combat.cpp, SetConeRoute). combat.cpp NoticeLocalUse fills it when the game's
+// heal-bubble activation names this player's own POWER BOOST bubble (combat/medigun/heal_bubble_activate_rules.h); until then the cone sees
+// "no use" and links nothing.
 nevr_combat::overcharge::ClientUse g_client_use{};
 
 nevr_combat::overcharge::ClientUse* ClientUseState() { return &g_client_use; }
@@ -147,13 +147,12 @@ void EnableBody(const HealCallees& callees) {
 
 bool BodyEnabled() { return g_body_enabled.load(std::memory_order_acquire); }
 
-// The entry the install attaches (ADR 0039 decision 5): the damageable subsystem owns HealServer's ordinary path, and a marker is the one
-// input OVERCHARGE gives it (EchoCombat's Hooked_Heal, plugin/powerboost.cpp at c3ff4b54, routed the markers before Real_Heal). A marker
-// is routed and never reaches the body or the stock function. Every other amount runs the reconstructed body once EnableBody has
+// The entry the install attaches (ADR 0039 decision 5): the damageable subsystem owns HealServer's ordinary path. EchoCombat's Hooked_Heal
+// (plugin/powerboost.cpp at c3ff4b54) routed the markers before Real_Heal; this entry routes none and drops them (below). Every other amount runs the reconstructed body once EnableBody has
 // run, with the 32-bit healer handle the stock function takes in R9D; before that it runs the stock function with its arguments unchanged.
 // No heal in this game is near a million: the largest is a player's health plus armour. The EchoCombat content set's POWER BOOST script
 // heals its user with an amount of that size (his marker, fix_buff.py marker_stub) as a signal for his plugin; ours reads the use from
-// the game's counter instead (combat.cpp NoticeLocalUse). Run as a heal, such an amount fills health and armour on every use, so it is
+// the game's heal-bubble activation instead (combat.cpp NoticeLocalUse). Run as a heal, such an amount fills health and armour on every use, so it is
 // dropped here and counted (TakeLargeHealDrops). A NaN fails the compare and is dropped with it. Not a decode of his marker: nothing
 // reads its value.
 constexpr float kLargestPossibleHeal = 1000000.0f;

@@ -1,8 +1,7 @@
 #pragma once
-// This client's own OVERCHARGE use: the state a link reads (the cone's LinkMarker) and the record a use writes. It held Cat's marker
-// route too (DecideHeal, the declined count) until that route was deleted with defect 4; nothing in this tree produced a marker
-// (reports/overcharge-use-source.md). What is left is the record the Cat-free producer will fill and the cone reads today, empty,
-// so the cone links nothing.
+// This client's own OVERCHARGE use: the state a link reads (the cone's LinkMarker) and the record a use writes. The use comes from the
+// game's heal-bubble activation (combat/medigun/heal_bubble_activate_rules.h, DecideLocalUse; recorded by combat.cpp NoticeLocalUse).
+// Cat's marker route (DecideHeal, the declined count) is gone with defect 4, and no heal amount is read as a use.
 #include <cstdint>
 #include <optional>
 
