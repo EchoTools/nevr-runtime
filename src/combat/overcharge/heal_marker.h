@@ -1,6 +1,6 @@
 #pragma once
 // This client's own OVERCHARGE use: the state a link reads (the cone's LinkMarker) and the record a use writes. The use comes from the
-// game's heal-bubble activation (combat/medigun/heal_bubble_activate_rules.h, DecideLocalUse; recorded by combat.cpp NoticeLocalUse).
+// game's ability cooldown node (combat/item_use/cooldown_node_use_rules.h, DecideLocalUse; recorded by combat.cpp NoticeLocalUse).
 // Cat's marker route (DecideHeal, the declined count) is gone with defect 4, and no heal amount is read as a use.
 #include <cstdint>
 #include <optional>

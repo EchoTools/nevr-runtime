@@ -1,5 +1,9 @@
 {"component":"src/combat/item_use","dir":"src/combat/item_use"}
 {"file":"src/combat/item_use/ability_activate_targets.h","tests":["gtest:test_ability_activate_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_use.cpp","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_use.h","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_use_rules.h","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_use_targets.h","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/cr15_net_customization_cs_load_and_apply_item.cpp","tests":["gtest:test_load_and_apply_item","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/item_use.h","tests":["gtest:test_item_use","gtest:test_item_use_relay_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/item_use_rules.h","tests":["gtest:test_item_use","gtest:test_item_use_relay_binding","gtest:test_item_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}

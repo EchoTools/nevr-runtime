@@ -1,4 +1,4 @@
-#include "combat/medigun/heal_bubble_activate.h"
+#include "combat/item_use/cooldown_node_use.h"
 
 #include <winsock2.h>
 #include <windows.h>
@@ -13,34 +13,33 @@
 #include "runtime/combat/write_gate.h"
 #include "runtime/hook/patching.h"
 
-namespace nevr_combat_medigun::heal_bubble_activate {
+namespace nevr_combat_item_use::cooldown_node {
 namespace {
 
-// The game's signature: CR15NetHealBubbleCS::ActivateHealBubble(this, handle), Win64 RCX and EDX (the prologue stores EDX at [RSP+0x10]).
-using ActivateFn = void(__fastcall*)(std::uint64_t, std::uint32_t);
-using LocalIndexFn = std::uint32_t (*)() noexcept;
+// The game's signature: R15NetAbilityCooldownNode::Enter(this), Win64 RCX; it returns the node's status in RAX (-1 or 0 on the paths read).
+using EnterFn = std::int64_t(__fastcall*)(std::uint64_t);
 
 SRWLOCK g_lock = SRWLOCK_INIT;  // guards g_target and the install / removal
 void* g_target = nullptr;       // the hooked address while the detour is in place
 // The trampoline while the detour is in place. PatchDetour publishes it before it enables the detour (core/hook_lifecycle.h).
-ActivateFn g_real = nullptr;
+EnterFn g_real = nullptr;
 std::atomic<UseSink> g_sink{nullptr};
-std::atomic<LocalIndexFn> g_localIndex{nullptr};
+std::atomic<LocalFactsFn> g_localFacts{nullptr};
 
-// A read that cannot fault the game: a stale handle or a freed system is "unreadable", never a crash.
+// A read that cannot fault the game: a stale node is "unreadable", never a crash.
 struct ContainedRead {
   bool operator()(std::uint64_t address, void* out, std::size_t size) const {
     return nevr_combat::contain::Contained([&] { std::memcpy(out, reinterpret_cast<const void*>(address), size); });
   }
 };
 
-void __fastcall Detour(std::uint64_t cs, std::uint32_t handle) {
+std::int64_t __fastcall Detour(std::uint64_t node) {
   ContainedRead read;
-  ObserveCall(
-      cs, handle, [&] { g_real(cs, handle); }, read,
+  return ObserveCall(
+      node, [&] { return g_real(node); }, read,
       [] {
-        const LocalIndexFn fn = g_localIndex.load(std::memory_order_acquire);
-        return fn != nullptr ? fn() : kNoPlayerIndex;
+        const LocalFactsFn fn = g_localFacts.load(std::memory_order_acquire);
+        return fn != nullptr ? fn() : LocalFacts{};
       },
       g_sink.load(std::memory_order_acquire));
 }
@@ -51,38 +50,38 @@ void Warn(const std::string& line) { Log(EchoVR::LogLevel::Warning, "%s", line.c
 
 }  // namespace
 
-bool Install(std::uintptr_t gameBase, UseSink sink, std::uint32_t (*localIndex)() noexcept) {
+bool Install(std::uintptr_t gameBase, UseSink sink, LocalFactsFn localFacts) {
   AcquireSRWLockExclusive(&g_lock);
   if (g_target != nullptr) {
     ReleaseSRWLockExclusive(&g_lock);
     return true;
   }
-  void* const target = nevr::ResolveVA_Checked(gameBase, kHealBubbleActivateVa);
+  void* const target = nevr::ResolveVA_Checked(gameBase, kEnterVa);
   if (target == nullptr) {
-    Warn(RefusedLine(gameBase + kHealBubbleActivateRva, "unresolved", nullptr));
+    Warn(RefusedLine(gameBase + kEnterRva, "unresolved", nullptr));
     ReleaseSRWLockExclusive(&g_lock);
     return false;
   }
-  if (!nevr::ValidatePrologue(target, kHealBubbleActivatePrologue.data(), kHealBubbleActivatePrologueSize)) {
+  if (!nevr::ValidatePrologue(target, kPrologue.data(), kPrologueSize)) {
     Prologue actual{};
-    std::memcpy(actual.data(), target, kHealBubbleActivatePrologueSize);
+    std::memcpy(actual.data(), target, kPrologueSize);
     Warn(RefusedLine(AsVa(target), actual, CheckPrologue(actual)));
     ReleaseSRWLockExclusive(&g_lock);
     return false;
   }
   // GateWrite logs the runtime's range it met; the line below says what this component loses.
-  if (!nevr_combat::GateWrite(target, kHealBubbleActivatePrologueSize, kHookName)) {
+  if (!nevr_combat::GateWrite(target, kPrologueSize, kHookName)) {
     Warn(RefusedLine(AsVa(target), "overlap", nullptr));
     ReleaseSRWLockExclusive(&g_lock);
     return false;
   }
   g_sink.store(sink, std::memory_order_release);
-  g_localIndex.store(localIndex, std::memory_order_release);
-  g_real = reinterpret_cast<ActivateFn>(target);
+  g_localFacts.store(localFacts, std::memory_order_release);
+  g_real = reinterpret_cast<EnterFn>(target);
   if (!PatchDetour(&g_real, reinterpret_cast<PVOID>(&Detour), kHookName)) {  // PatchDetour logs the failed stage (N126)
     g_real = nullptr;
     g_sink.store(nullptr, std::memory_order_release);
-    g_localIndex.store(nullptr, std::memory_order_release);
+    g_localFacts.store(nullptr, std::memory_order_release);
     Warn(RefusedLine(AsVa(target), "detour_failed", nevr_hooking::LastAttachError()));
     ReleaseSRWLockExclusive(&g_lock);
     return false;
@@ -108,7 +107,7 @@ bool Remove() {
   }
   Log(EchoVR::LogLevel::Info, "%s status=%s", Head("hook removed", AsVa(g_target)).c_str(), MH_StatusToString(status));
   g_sink.store(nullptr, std::memory_order_release);
-  g_real = reinterpret_cast<ActivateFn>(g_target);
+  g_real = reinterpret_cast<EnterFn>(g_target);
   g_target = nullptr;
   ReleaseSRWLockExclusive(&g_lock);
   return true;
@@ -121,4 +120,4 @@ bool Installed() {
   return on;
 }
 
-}  // namespace nevr_combat_medigun::heal_bubble_activate
+}  // namespace nevr_combat_item_use::cooldown_node

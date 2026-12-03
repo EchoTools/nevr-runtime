@@ -342,25 +342,27 @@ bool g_wired = false;
 // same clock as the rules' own.
 std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount64()); }
 
-// This client's own POWER BOOST use, from the game's heal-bubble activation (ADR 0039 decision
-// 5): the ability script's node R15NetHealBubbleActivateNode ends in CR15NetHealBubbleCS's activation (0x140ca5710,
-// combat/medigun/heal_bubble_activate_targets.h), which runs on the machine of the player who used the ability. The binding observes it
-// (bindings/heal_bubble_activate.cpp) and decides (combat/medigun/heal_bubble_activate_rules.h DecideLocalUse): a bubble whose radius
-// carries a cone angle is POWER BOOST's, and its own damageable is this machine's player. The use's seconds are the bubble's own
-// healduration (the content set's buff.dr_duration), its damageable is the bubble's damageable index, and its reduction claim is the
-// server's own (the bubble holds no reduction, and the server never uses the claim). The use is recorded for the cone's link (ClientUse)
-// and one typed overcharge_use goes to the authority. This is the one source of the local use: the O counter this replaced is written only by
-// Cat's script patch (fix_buff.py), which this tree never took.
+// This client's own POWER BOOST use, from the game's ability cooldown node (ADR 0039 decision 5): every ability script ends in
+// R15NetAbilityCooldownNode::Enter (0x140dd8f40, combat/item_use/cooldown_node_use_targets.h), which on the machine of the player who used
+// the ability sends SR15NetAbilityActivate to the authority peer (the game's log says "Cooldown node activate"). The binding observes it
+// (bindings/cooldown_node_use.cpp) and decides (combat/item_use/cooldown_node_use_rules.h DecideLocalUse): a call in the node's send state,
+// in its activate mode, with its activated byte set, for this machine's player slot, while this player's tac mod is POWER BOOST's
+// ("buff"). The use's damageable is the local player's equipment index, its reduction claim is the server's own, and its seconds are the
+// rules' debt constant (the node carries no duration). The use is recorded for the cone's link (ClientUse) and one typed overcharge_use
+// goes to the authority. This is the one source of the local use: the heal bubble's activation (0x140ca5710) this replaced is entered
+// neither on the client nor on the server when the ability fires (rig run 8), and the O counter is written only by Cat's script patch
+// (fix_buff.py), which this tree never took.
 //
 // DEBT (ADR 0051 rule 5), five fields.
-//   debt   -- the use's `rez` is false: the cheat-death flag Cat's marker carried (REZ_FLAG, set when ability_properties.buff.do_rez_buff)
-//             is not read from the game; and the use's dcs is not set (the apply path that knows the damageable system is hooked on the
-//             server only), so the own-damage boost (ClientUse::boostedUntilMs) is not matched to this player; the link and the use window
-//             do not need either.
+//   debt   -- the use's seconds are a constant (cooldown_node_use_rules.h kPowerBoostSeconds), not the ability's own duration, which no
+//             node data or echovr string carries; the use's `rez` is false (Cat's REZ_FLAG, ability_properties.buff.do_rez_buff, is not
+//             read from the game); and the use's dcs is not set (the apply path that knows the damageable system is hooked on the server
+//             only), so the own-damage boost (ClientUse::boostedUntilMs) is not matched to this player; the link and the use window need
+//             neither the flag nor the dcs.
 //   rule   -- ADR 0050 section 5 (a body's values are the game's, not a claim made up by the sender).
-//   why    -- no field of the heal bubble's record carries the flag, and no other source of it is read in this tree.
+//   why    -- neither the cooldown node nor any other source read in this tree carries the ability's duration or the flag.
 //   owner  -- the coordinator (nevr-pm).
-//   ends   -- the flag read from the game (the buff script's settings), or the server taking its own.
+//   ends   -- the duration and the flag read from the game (the buff script's settings), or the server taking its own.
 constexpr std::uint64_t kLocalUseHoldMs = 2000;             // a use the authority is not ready for is dropped after this
 
 std::uintptr_t g_localImageBase = 0;
@@ -369,52 +371,55 @@ bool g_localPending = false;
 std::uint64_t g_localPendingSince = 0;
 nevr_combat::overcharge::OverchargeUse g_localUse{};
 
-// One activation the game made, kept between the game's call (any thread the script runs on) and the next frame that reads it. A second
-// activation before that frame replaces the first: the ability has a cooldown far longer than a frame, so the later one is the use.
-struct Activation {
-  nevr_combat_medigun::heal_bubble_activate::Bubble bubble;
-  nevr_combat_medigun::heal_bubble_activate::Decision decision;
+// One call of the node that the game made, kept between the game's call (any thread the script runs on) and the next frame that reads
+// it. A second call before that frame replaces the first, except that a use the player made is kept over a later refusal (ReplacesStored):
+// the ability has a cooldown far longer than a frame, so the later use is the use.
+struct NodeCall {
+  nevr_combat_item_use::cooldown_node::Node node;
+  nevr_combat_item_use::cooldown_node::LocalFacts local;
+  nevr_combat_item_use::cooldown_node::Decision decision;
 };
-std::mutex g_activationLock;
-std::optional<Activation> g_activation;
+std::mutex g_nodeLock;
+std::optional<NodeCall> g_nodeCall;
 
-// The binding's sink: runs inside the game's activation, so it only keeps the fact. Nothing unwinds out of it.
-void OnBubbleActivation(const nevr_combat_medigun::heal_bubble_activate::Bubble& bubble,
-                        const nevr_combat_medigun::heal_bubble_activate::Decision& decision) noexcept {
-  std::lock_guard<std::mutex> lock(g_activationLock);
-  if (g_activation && !nevr_combat_medigun::heal_bubble_activate::ReplacesStored(g_activation->decision, decision)) return;
-  g_activation = Activation{bubble, decision};
+// The binding's sink: runs inside the game's node call, so it only keeps the fact. Nothing unwinds out of it.
+void OnNodeCall(const nevr_combat_item_use::cooldown_node::Node& node, const nevr_combat_item_use::cooldown_node::LocalFacts& local,
+                const nevr_combat_item_use::cooldown_node::Decision& decision) noexcept {
+  std::lock_guard<std::mutex> lock(g_nodeLock);
+  if (g_nodeCall && !nevr_combat_item_use::cooldown_node::ReplacesStored(g_nodeCall->decision, decision)) return;
+  g_nodeCall = NodeCall{node, local, decision};
 }
 
-// Once per frame, game-loop thread: takes the activation the sink kept, logs what was decided and holds the use for SendLocalUse.
+// Once per frame, game-loop thread: takes the call the sink kept, logs what was decided and holds the use for SendLocalUse.
 void NoticeLocalUse() {
   if (g_localServer) return;
-  std::optional<Activation> taken;
+  std::optional<NodeCall> taken;
   {
-    std::lock_guard<std::mutex> lock(g_activationLock);
-    taken = std::move(g_activation);
-    g_activation.reset();
+    std::lock_guard<std::mutex> lock(g_nodeLock);
+    taken = std::move(g_nodeCall);
+    g_nodeCall.reset();
   }
   if (!taken) return;
-  const nevr_combat_medigun::heal_bubble_activate::Bubble& bubble = taken->bubble;
-  const nevr_combat_medigun::heal_bubble_activate::Decision& decision = taken->decision;
-  if (decision.refusal != nevr_combat_medigun::heal_bubble_activate::Refusal::kNone) {
-    // A bubble that is not POWER BOOST's (Repair Matrix, MEDIGUN) is the ordinary case; any other refusal is a use that was not sent.
-    const bool ordinary = decision.refusal == nevr_combat_medigun::heal_bubble_activate::Refusal::kNotPowerBoost;
+  const nevr_combat_item_use::cooldown_node::Node& node = taken->node;
+  const nevr_combat_item_use::cooldown_node::Decision& decision = taken->decision;
+  if (decision.refusal != nevr_combat_item_use::cooldown_node::Refusal::kNone) {
+    // A node that is another ability's (the local tac mod is not POWER BOOST's) is the ordinary case; any other refusal is a use that was not sent.
+    const bool ordinary = decision.refusal == nevr_combat_item_use::cooldown_node::Refusal::kNotPowerBoost ||
+                          decision.refusal == nevr_combat_item_use::cooldown_node::Refusal::kNotActive;
     Log(ordinary ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] overcharge use not sent reason=%s handle=%u damageable=%u radius=%.5f duration_s=%.3f (%s)",
-        nevr_combat_medigun::heal_bubble_activate::RefusalName(decision.refusal), static_cast<unsigned>(bubble.handle),
-        static_cast<unsigned>(bubble.damageableIndex), static_cast<double>(bubble.healRadius), static_cast<double>(bubble.healDuration),
-        ordinary ? "the activated bubble is not POWER BOOST's"
-                 : "the game's heal-bubble activation could not be turned into this player's use; nothing was sent");
+        "[NEVR.COMBAT] overcharge use not sent reason=%s node_handle=0x%08x local_handle=0x%08x mode=%u activated=%u state=%llu tac_mod=0x%llx (%s)",
+        nevr_combat_item_use::cooldown_node::RefusalName(decision.refusal), static_cast<unsigned>(node.handle),
+        static_cast<unsigned>(taken->local.slotHandle.value_or(0)), static_cast<unsigned>(node.mode), static_cast<unsigned>(node.activated),
+        static_cast<unsigned long long>(node.state), static_cast<unsigned long long>(taken->local.tacMod.value_or(0)),
+        ordinary ? "the ability that fired is not POWER BOOST's, or the node switched it off"
+                 : "the game's cooldown node call could not be turned into this player's use; nothing was sent");
     return;
   }
   g_localUse = decision.use;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] overcharge local use seen handle=%u damageable=%u seconds=%u radius=%.5f (the game's heal-bubble activation for this "
-      "player's own POWER BOOST bubble; the seconds are the bubble's own duration)",
-      static_cast<unsigned>(bubble.handle), static_cast<unsigned>(g_localUse.damageable), static_cast<unsigned>(g_localUse.seconds),
-      static_cast<double>(bubble.healRadius));
+      "[NEVR.COMBAT] overcharge local use seen handle=0x%08x damageable=%u seconds=%u (the game's cooldown node activation for this "
+      "player's own POWER BOOST; the seconds are the rules' debt constant)",
+      static_cast<unsigned>(node.handle), static_cast<unsigned>(g_localUse.damageable), static_cast<unsigned>(g_localUse.seconds));
   nevr_combat::overcharge::RecordClientUse(*nevr_combat::binding_heal_server::ClientUseState(), g_localUse, Clock(), 0);
   g_localPending = true;
   g_localPendingSince = Clock();
@@ -559,9 +564,9 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   // the OVERCHARGE link cone. It installs whenever the OVERCHARGE group starts, on either role; a refusal (prologue, the stacking switch's
   // word, the attach) logs its reason and leaves the stock update running.
   const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);
-  // The heal bubble's activation is where this client's own use shows (NoticeLocalUse): it runs on the player's machine, so only a client
+  // The ability's cooldown node is where this client's own use shows (NoticeLocalUse): it runs on the player's machine, so only a client
   // installs it, and a refusal logs its reason and leaves the use unseen (the cone then links nobody).
-  const bool activation = !isServer && nevr_combat::heal_bubble_activate_bind::Install(imageBase, &OnBubbleActivation);
+  const bool activation = !isServer && nevr_combat::cooldown_node_bind::Install(imageBase, &OnNodeCall);
   g_wanted = heal && damage;
   if (g_wanted) {
     Log(EchoVR::LogLevel::Debug,
@@ -569,7 +574,7 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
         OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : "server_only", isServer ? OnOff(shooterLookup) : "server_only",
         OnOff(cone), isServer ? "client_only" : OnOff(activation));
   } else {
-    if (activation) nevr_combat::heal_bubble_activate_bind::Remove();  // nothing reads the use when OVERCHARGE is not wired
+    if (activation) nevr_combat::cooldown_node_bind::Remove();  // nothing reads the use when OVERCHARGE is not wired
     Log(EchoVR::LogLevel::Warning,
         "[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s cone=%s (the OVERCHARGE rules are not wired; ordinary damage runs the "
         "stock function and ordinary heals run the %s function)",

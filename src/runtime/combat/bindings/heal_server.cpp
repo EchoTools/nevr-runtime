@@ -9,7 +9,7 @@
 // kHealInvalidHandleRva. The pin of the hooked function (VA and prologue) is src/combat/overcharge/heal_server_targets.h.
 //
 // The entry runs the reconstructed body for every amount. It routed OVERCHARGE's heal markers once; that route is deleted with Cat
-// defect 4 (nothing in this tree produced a marker: reports/overcharge-use-source.md).
+// defect 4 (nothing in this tree produced a marker; the use comes from the ability's cooldown node, combat.cpp NoticeLocalUse).
 //
 // Proof basis: HealServer is proven. Its code is the same on PC and Quest apart from its addresses (the body's header, heal_server.cpp:3), so
 // the one body serves both and no second equivalence check is made for PC. What this binding establishes for PC is the part the body leaves
@@ -120,7 +120,7 @@ inline InstallCheck CheckInstall(const std::uint8_t* live) {
 }
 
 // This client's OVERCHARGE use, which the cone reads (combat.cpp, SetConeRoute). combat.cpp NoticeLocalUse fills it when the game's
-// heal-bubble activation names this player's own POWER BOOST bubble (combat/medigun/heal_bubble_activate_rules.h); until then the cone sees
+// ability cooldown node names this player's own POWER BOOST activation (combat/item_use/cooldown_node_use_rules.h); until then the cone sees
 // "no use" and links nothing.
 nevr_combat::overcharge::ClientUse g_client_use{};
 

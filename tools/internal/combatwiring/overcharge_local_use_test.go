@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// OVERCHARGE's local use is sent from the game's heal-bubble activation for the local player (src/combat/medigun/heal_bubble_activate.h),
-// not from a heal marker. The decision is native-tested (test_heal_bubble_activate_rules); these pin its use at the site: that a refused
-// decision is never sent, that the use is recorded for the cone, and that its debt row is written at the site.
+// OVERCHARGE's local use is sent from the game's ability cooldown node for the local player (src/combat/item_use/cooldown_node_use.h),
+// not from a heal marker or the heal bubble's activation. The decision is native-tested (test_cooldown_node_use_rules); these pin its use
+// at the site: that a refused decision is never sent, that the use is recorded for the cone, and that its debt row is written at the site.
 
 func TestTheLocalUseIsNotSentWithoutALocalPlayerIndex(t *testing.T) {
 	src := code(t, "src/runtime/combat/combat.cpp")
 	notice := body(t, src, "void NoticeLocalUse() {")
-	idx := strings.Index(notice, "if (decision.refusal != nevr_combat_medigun::heal_bubble_activate::Refusal::kNone) {")
+	idx := strings.Index(notice, "if (decision.refusal != nevr_combat_item_use::cooldown_node::Refusal::kNone) {")
 	hold := strings.Index(notice, "g_localPending = true;")
 	if idx < 0 || hold < 0 || idx > hold {
 		t.Fatalf("NoticeLocalUse no longer refuses a use the activation's decision refused before it holds the use:\n%s", notice)
@@ -22,7 +22,7 @@ func TestTheLocalUseIsNotSentWithoutALocalPlayerIndex(t *testing.T) {
 	if !strings.Contains(notice, "RecordClientUse(") {
 		t.Error("NoticeLocalUse no longer records the use the link cone reads")
 	}
-	if !strings.Contains(code(t, "src/runtime/combat/combat.cpp"), "heal_bubble_activate::ReplacesStored(g_activation->decision, decision)") {
+	if !strings.Contains(code(t, "src/runtime/combat/combat.cpp"), "cooldown_node::ReplacesStored(g_nodeCall->decision, decision)") {
 		t.Error("the activation sink no longer keeps a use over a later refusal")
 	}
 	if !strings.Contains(notice, "g_localServer") {

@@ -78,7 +78,7 @@
 //    0x140150fde  MOV [RCX+RBX+0x63feb],DL the flag byte (kActiveByteDisp).
 //
 // 4. Owners (ADR 0039): kReceiverVa is hooked in this tree only by the scenario probe (src/runtime/scenario/ability_probe.cpp, test
-//    builds). kSenderVa, kSizeHelperVa and kEnterVa are not hooked. A shipped listener on kReceiverVa would be a second owner in
+//    builds). kSenderVa and kSizeHelperVa are not hooked; kEnterVa is hooked on a client by the cooldown-node observer (cooldown_node_use_targets.h), which owns it. A shipped listener on kReceiverVa would be a second owner in
 //    scenario builds, so none is built by this piece.
 //
 // 5. Frequency, INFERRED (ADR 0038): the receiver runs once per received message per peer, the node once per node entry. Neither

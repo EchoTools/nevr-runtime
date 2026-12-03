@@ -9,17 +9,17 @@
 
 #include "combat/match_control/payload_facts.h"
 
-#include "combat/medigun/heal_bubble_activate_rules.h"
+#include "combat/item_use/cooldown_node_use_rules.h"
 
-namespace nevr_combat::heal_bubble_activate_bind {
-/// Installs the port's heal-bubble activation observer once (a client, when OVERCHARGE starts), with `sink` taking each activation's
+namespace nevr_combat::cooldown_node_bind {
+/// Installs the port's cooldown-node observer once (a client, when OVERCHARGE starts), with `sink` taking each send-state call's
 /// decision. True when it is bound.
-bool Install(std::uintptr_t gameBase, nevr_combat_medigun::heal_bubble_activate::UseSink sink);
+bool Install(std::uintptr_t gameBase, nevr_combat_item_use::cooldown_node::UseSink sink);
 /// True when the binding is installed.
 bool Bound();
 /// Removes the binding. True when no detour is left in place.
 bool Remove();
-}  // namespace nevr_combat::heal_bubble_activate_bind
+}  // namespace nevr_combat::cooldown_node_bind
 
 namespace nevr_combat::equip_init_bind {
 /// Installs the port's EquipInit binding once, with the tac pick's observer as its sink (combat.equip_init and
