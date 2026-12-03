@@ -341,6 +341,8 @@ TEST(ItemUseServer, ATakenRequestWritesOneInfoRecordWithItsFields) {
   EXPECT_EQ(FieldOf(*taken[0], "peer"), std::to_string(kPeerB));
   EXPECT_EQ(FieldOf(*taken[0], "recipients"), "2");
   EXPECT_EQ(FieldOf(*taken[0], "server_token"), "false");
+  EXPECT_EQ(FieldOf(*taken[0], "consequence"),
+            "each recipient peer was sent the outcome (a failed send has its own record); the server adds its own token when server_token is true");
 }
 
 TEST(ItemUseServer, AMatchOfOneAnswersNoOneAndStillTakesItsOwnToken) {
