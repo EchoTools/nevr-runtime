@@ -1,7 +1,11 @@
 /* The first-run prefetch (docs/adr/0045-cdn-texture-delivery.md, the first-run hold of docs/engine/asset-system.md): before the engine
- * starts, fetch every object a CDN manifest lists into the store, one after another on the caller's thread, verify each against
- * its SHA-256 and store it. A run that is killed midway is resumed by the next one: an object the store already holds is not
- * requested again.
+ * starts, fetch every object a CDN manifest lists into the store, verify each against its SHA-256 and store it. A run that is killed midway
+ * is resumed by the next one: an object the store already holds is not requested again.
+ *
+ * The transfers run on the caller's thread. An Env that can run GETs side by side (Env::OpenConcurrentGets) has up to kPrefetchWindow of
+ * them in flight at once, with the bodies of the objects in flight held in memory (at most kPrefetchInFlightBytes) until each one's transfer
+ * ends; any other Env makes one GET at a time and streams its body into the sink as it arrives. Either way the store is written from the
+ * caller's thread, one object at a time, and each object is verified before it is committed.
  *
  * The run ends at the first object that cannot be had, with one status naming why: a non-200 answer (404 included), a transfer that
  * stops returning bytes for stall_ms, a body whose SHA-256 or size is not the manifest's, or a store that refuses a write (no space
@@ -54,6 +58,14 @@ class PrefetchStore {
 // format or a device fact: the player is held at the first-run screen meanwhile.
 inline constexpr std::uint64_t kPrefetchStallMs = 30000;
 
+// The transfers of a run that can overlap (Env::OpenConcurrentGets). The window is the number of GETs in flight at once: where the transport
+// has no HTTP/2 that is one connection per GET in flight, so 16 is at most 16 sockets. The byte budget bounds the memory the bodies in
+// flight take: the largest entry of the live combat_content label is 3,066,514 bytes (read from the v2 manifest), so 64 MiB holds more
+// than twenty of them. A poll of the transfers waits at most kPrefetchDriveMs.
+inline constexpr std::size_t kPrefetchWindow = 16;
+inline constexpr std::uint64_t kPrefetchInFlightBytes = 64ull * 1024 * 1024;
+inline constexpr std::uint64_t kPrefetchDriveMs = 100;
+
 // The object URL is `base_url` + "blobs/sha256/" + sha256 (the bucket's immutable blob path, docs/adr/0045 decision 5).
 struct PrefetchConfig {
   std::string base_url;             // ends in '/', e.g. "https://cargo.echo.taxi/"
@@ -64,6 +76,8 @@ struct PrefetchConfig {
   // progress callback).
   std::function<bool()> keep_going;
   std::function<void(std::uint64_t done_bytes, std::uint64_t total_bytes)> progress;  // null: none
+  // The bodies in flight at once may take this many bytes (kPrefetchInFlightBytes is the production budget; a test sets a smaller one).
+  std::uint64_t in_flight_bytes = kPrefetchInFlightBytes;
 };
 
 enum class PrefetchStatus {

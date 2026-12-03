@@ -1,31 +1,20 @@
-// The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h, docs/adr/0045). A loopback HTTP/1.1 server answers four paths and counts
-// the connections it accepts: /ok (200, five bytes), /missing (404), /big (1 MiB), /stall (headers, then no body for kStallSleepMs). The
-// checks: one session reuses its handle and its connection across GETs; a 404 and a refused body leave the next GET working; a GET with no
-// bytes for the stall window is ended and the next one works; an http URL is refused, with no connection, unless the policy admits it.
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
-
-#include <atomic>
+// The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h, docs/adr/0045). A loopback HTTP/1.1 server (loopback_http_server.h) answers
+// four paths and counts the connections it accepts: /ok (200, five bytes), /missing (404), /big (1 MiB), /stall (headers, then no body for
+// kStallSleepMs). The checks: one session reuses its handle and its connection across GETs; a 404 and a refused body leave the next GET
+// working; a GET with no bytes for the stall window is ended and the next one works; an http URL is refused, with no connection, unless the
+// policy admits it.
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <functional>
-#include <mutex>
-#include <set>
 #include <string>
 #include <thread>
-#include <vector>
 
 #include "cdn/curl_transfer.h"
+#include "quest/tests/loopback_http_server.h"
 
 namespace {
 
-constexpr int kListenBacklog = 16;
-constexpr std::size_t kReadChunkBytes = 4096;
-constexpr std::size_t kHeaderEndBytes = 4;  // "\r\n\r\n"
 constexpr int kHttpOkStatus = 200;
 constexpr int kHttpNotFoundStatus = 404;
 constexpr const char* kOkBody = "hello";
@@ -47,126 +36,19 @@ void Check(bool ok, const char* what) {
   }
 }
 
-// A loopback HTTP/1.1 server with one thread per connection (a stalled connection does not hold up the next).
-class LoopbackServer {
- public:
-  LoopbackServer() {
-    listen_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    int reuse = 1;
-    setsockopt(listen_fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    address.sin_port = 0;
-    bind(listen_fd_, reinterpret_cast<sockaddr*>(&address), sizeof address);
-    listen(listen_fd_, kListenBacklog);
-    socklen_t length = sizeof address;
-    getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&address), &length);
-    port_ = ntohs(address.sin_port);
-    accepter_ = std::thread([this] { AcceptLoop(); });
+// The four paths of this test's server.
+bool Respond(int fd, const std::string& path) {
+  if (path == "/ok") return loopback::SendBody(fd, kHttpOkStatus, "OK", std::string(kOkBody));
+  if (path == "/missing") return loopback::SendBody(fd, kHttpNotFoundStatus, "Not Found", std::string(kMissingBody));
+  if (path == "/big") return loopback::SendBody(fd, kHttpOkStatus, "OK", std::string(kBigBodyBytes, 'x'));
+  if (path == "/stall") {
+    const std::string body(kOkBody);
+    if (!loopback::Send(fd, loopback::Head(kHttpOkStatus, "OK", body.size()))) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(kStallSleepMs));
+    return loopback::Send(fd, body);
   }
-
-  ~LoopbackServer() {
-    shutdown(listen_fd_, SHUT_RDWR);
-    close(listen_fd_);
-    if (accepter_.joinable()) accepter_.join();
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      for (const int fd : open_) shutdown(fd, SHUT_RDWR);
-    }
-    for (std::thread& worker : workers_) worker.join();
-  }
-
-  LoopbackServer(const LoopbackServer&) = delete;
-  LoopbackServer& operator=(const LoopbackServer&) = delete;
-
-  unsigned port() const { return port_; }
-  int connections() const { return connections_.load(); }
-  std::string Url(const char* path) const { return "http://127.0.0.1:" + std::to_string(port_) + path; }
-
- private:
-  void AcceptLoop() {
-    while (true) {
-      const int fd = accept(listen_fd_, nullptr, nullptr);
-      if (fd < 0) return;  // the listening socket was shut down
-      connections_.fetch_add(1);
-      {
-        std::lock_guard<std::mutex> lock(mutex_);
-        open_.insert(fd);
-      }
-      workers_.emplace_back([this, fd] { Serve(fd); });
-    }
-  }
-
-  void Serve(int fd) {
-    std::string buffer;
-    bool open = true;
-    while (open) {
-      const std::size_t end = buffer.find("\r\n\r\n");
-      if (end == std::string::npos) {
-        char chunk[kReadChunkBytes];
-        const ssize_t got = recv(fd, chunk, sizeof chunk, 0);
-        if (got <= 0) break;
-        buffer.append(chunk, static_cast<std::size_t>(got));
-        continue;
-      }
-      const std::string head = buffer.substr(0, end);
-      buffer.erase(0, end + kHeaderEndBytes);
-      open = Respond(fd, PathOf(head));
-    }
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      open_.erase(fd);
-    }
-    close(fd);
-  }
-
-  static std::string PathOf(const std::string& head) {
-    const std::size_t first = head.find(' ');
-    const std::size_t second = first == std::string::npos ? std::string::npos : head.find(' ', first + 1);
-    if (first == std::string::npos || second == std::string::npos) return "";
-    return head.substr(first + 1, second - first - 1);
-  }
-
-  static bool Respond(int fd, const std::string& path) {
-    if (path == "/ok") return SendBody(fd, kHttpOkStatus, "OK", std::string(kOkBody));
-    if (path == "/missing") return SendBody(fd, kHttpNotFoundStatus, "Not Found", std::string(kMissingBody));
-    if (path == "/big") return SendBody(fd, kHttpOkStatus, "OK", std::string(kBigBodyBytes, 'x'));
-    if (path == "/stall") {
-      const std::string body(kOkBody);
-      if (!Send(fd, Head(kHttpOkStatus, "OK", body.size()))) return false;
-      std::this_thread::sleep_for(std::chrono::milliseconds(kStallSleepMs));
-      return Send(fd, body);
-    }
-    return SendBody(fd, kHttpNotFoundStatus, "Not Found", std::string());
-  }
-
-  static bool SendBody(int fd, int status, const char* reason, const std::string& body) {
-    return Send(fd, Head(status, reason, body.size())) && Send(fd, body);
-  }
-
-  static std::string Head(int status, const char* reason, std::size_t length) {
-    return "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\nContent-Length: " + std::to_string(length) + "\r\n\r\n";
-  }
-
-  static bool Send(int fd, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-      const ssize_t n = send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-      if (n <= 0) return false;
-      sent += static_cast<std::size_t>(n);
-    }
-    return true;
-  }
-
-  int listen_fd_ = -1;
-  unsigned port_ = 0;
-  std::atomic<int> connections_{0};
-  std::thread accepter_;
-  std::vector<std::thread> workers_;
-  std::mutex mutex_;
-  std::set<int> open_;
-};
+  return loopback::SendBody(fd, kHttpNotFoundStatus, "Not Found", std::string());
+}
 
 nevr_cdn::HttpBody Collect(std::string* body) {
   return [body](long, const void* data, std::size_t length) -> bool {
@@ -179,7 +61,7 @@ std::function<bool()> Always() {
   return [] { return true; };
 }
 
-void TestReusesHandleAndConnection(const LoopbackServer& server) {
+void TestReusesHandleAndConnection(const loopback::LoopbackServer& server) {
   const int before = server.connections();
   nevr_cdn::CurlSession session(nevr_cdn::CurlPolicy{true, kPolicyStallSeconds});
   for (std::size_t i = 0; i < kReuseGets; ++i) {
@@ -197,7 +79,7 @@ void TestReusesHandleAndConnection(const LoopbackServer& server) {
   Check(server.connections() - before == kConnectionsAfterEnd, "reuse: a GET after End opens a new connection");
 }
 
-void TestFailedGetsDoNotPoisonNext(const LoopbackServer& server) {
+void TestFailedGetsDoNotPoisonNext(const loopback::LoopbackServer& server) {
   nevr_cdn::CurlSession session(nevr_cdn::CurlPolicy{true, kPolicyStallSeconds});
   std::string missing_body;
   const nevr_cdn::HttpResult missing = session.Get(server.Url("/missing"), Collect(&missing_body), Always());
@@ -216,7 +98,7 @@ void TestFailedGetsDoNotPoisonNext(const LoopbackServer& server) {
   Check(ok.completed && ok.status == kHttpOkStatus && body == kOkBody, "failed: the next GET on the session completes");
 }
 
-void TestStalledGetEndsAndNextSucceeds(const LoopbackServer& server) {
+void TestStalledGetEndsAndNextSucceeds(const loopback::LoopbackServer& server) {
   nevr_cdn::CurlSession session(nevr_cdn::CurlPolicy{true, kStallPolicySeconds});
   std::string stalled_body;
   const nevr_cdn::HttpResult stalled = session.Get(server.Url("/stall"), Collect(&stalled_body), Always());
@@ -227,7 +109,7 @@ void TestStalledGetEndsAndNextSucceeds(const LoopbackServer& server) {
   Check(ok.completed && body == kOkBody, "stall: the next GET on the session completes");
 }
 
-void TestHttpRefusedUnlessAdmitted(const LoopbackServer& server) {
+void TestHttpRefusedUnlessAdmitted(const loopback::LoopbackServer& server) {
   const int before = server.connections();
   nevr_cdn::CurlSession session(nevr_cdn::CurlPolicy{false, kPolicyStallSeconds});
   std::string body;
@@ -239,7 +121,7 @@ void TestHttpRefusedUnlessAdmitted(const LoopbackServer& server) {
 }  // namespace
 
 int main() {
-  LoopbackServer server;
+  loopback::LoopbackServer server(&Respond);
   Check(server.port() != 0, "server: listening on loopback");
   TestReusesHandleAndConnection(server);
   TestFailedGetsDoNotPoisonNext(server);

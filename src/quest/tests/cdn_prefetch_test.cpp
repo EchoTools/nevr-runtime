@@ -1,9 +1,12 @@
 // Host test for the first-run prefetch (src/cdn/cdn_prefetch.*; docs/adr/0045-cdn-texture-delivery.md, the first-run hold). A scripted
 // server and an in-memory store (cdn_fake_env.h) run the six ways a first run can go: full, resumed after a kill, 404, stalled,
-// hash-mismatch and disk-full. Each run's events are checked by name and reason.
+// hash-mismatch and disk-full. Each run's events are checked by name and reason. An Env whose GETs overlap (OverlappingGets) runs the
+// concurrent path: the window, the byte budget, the store's refusals, the agreement with the serial path, and the stall and the stop.
 //
 // Built and run by `just test-quest-data` (the cdn_prefetch_test target of src/quest/host_tests/groups/data.cmake).
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -493,6 +496,215 @@ void TestHeldSize() {
   }
 }
 
+// A ConcurrentGets whose GETs run when Drive is called: Start queues a GET, and Drive runs every GET queued so far, in the order they were
+// started, and reports each one ended. So the run's window is what the test sees: `*peak` is the most GETs queued at one moment.
+class OverlappingGets : public nc::ConcurrentGets {
+ public:
+  OverlappingGets(nc::Env* env, std::size_t* peak) : env_(env), peak_(peak) {}
+
+  void Start(std::size_t id, const std::string& url, const nc::HttpBody& on_body, const std::function<bool()>& keep_going) override {
+    pending_.push_back(Pending{id, url, on_body, keep_going});
+    *peak_ = std::max(*peak_, pending_.size());
+  }
+  void Drive(std::uint64_t, std::vector<std::pair<std::size_t, nc::HttpResult>>* ended) override {
+    std::vector<Pending> batch;
+    batch.swap(pending_);
+    for (const Pending& p : batch) ended->push_back({p.id, env_->Get(p.url, p.on_body, p.keep_going)});
+  }
+  std::size_t in_flight() const override { return pending_.size(); }
+
+ private:
+  struct Pending {
+    std::size_t id;
+    std::string url;
+    nc::HttpBody on_body;
+    std::function<bool()> keep_going;
+  };
+  nc::Env* env_;
+  std::size_t* peak_;
+  std::vector<Pending> pending_;
+};
+
+// An Env whose GETs overlap (see OverlappingGets). `Base` is the env the GETs run on: a FakeEnv, or one whose transfers stall.
+template <typename Base>
+class Overlapping : public Base {
+ public:
+  using Base::Base;
+  std::unique_ptr<nc::ConcurrentGets> OpenConcurrentGets(std::size_t) override {
+    return std::unique_ptr<nc::ConcurrentGets>(new OverlappingGets(this, &peak_in_flight));
+  }
+  std::size_t peak_in_flight = 0;
+};
+
+using OverlapEnv = Overlapping<FakeEnv>;
+using OverlapStallEnv = Overlapping<StallEnv>;
+
+// The body of object `index`: `length` bytes of one letter, so the objects of a set have different names.
+std::string BodyOf(std::size_t index, std::size_t length) { return std::string(length, static_cast<char>('a' + index % 26)); }
+
+// The first window's worth of objects is the most the run has in flight at once: 40 objects make the run start the window's GETs, and
+// each body lands at its own object, with no temp file left behind.
+void TestConcurrentWindow() {
+  constexpr std::size_t kObjects = 40;
+  constexpr std::size_t kBaseBodyBytes = 100;  // object i is kBaseBodyBytes + i bytes, so no two objects share a name
+  auto fs = std::make_shared<cdn_test::Fs>();
+  OverlapEnv env(fs);
+  std::vector<nc::Entry> set;
+  std::vector<std::string> bodies;
+  for (std::size_t i = 0; i < kObjects; ++i) {
+    bodies.push_back(BodyOf(i, kBaseBodyBytes + i));
+    set.push_back(EntryOf("lobby_posters", i + 1, bodies.back()));
+    env.server[UrlOf(set.back().sha256)] = Response{nc::kHttpOk, bodies.back(), std::string::npos, std::string()};
+  }
+  MemStore store(&env);
+
+  const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf(set));
+
+  QCHECK(r.status == nc::PrefetchStatus::kComplete);
+  QCHECK(r.fetched == kObjects);
+  QCHECK(env.peak_in_flight == nc::kPrefetchWindow);
+  for (std::size_t i = 0; i < kObjects; ++i) {
+    QCHECK(fs->files[BlobPath(kDir, set[i].sha256)] == bodies[i]);
+    QCHECK(CountRequests(env, set[i].sha256) == 1);
+  }
+  for (const auto& file : fs->files) QCHECK(file.first.find("/.tmp") == std::string::npos);
+  QCHECK(env.EventsNamed("cdn_prefetch_object").size() == kObjects);
+  std::printf("concurrent window: status=%s fetched=%zu peak_in_flight=%zu\n", nc::PrefetchStatusName(r.status), r.fetched,
+              env.peak_in_flight);
+}
+
+// The byte budget: a GET starts only while the bodies in flight stay within the budget, and one GET is always allowed, so an object larger
+// than the budget is still fetched.
+void TestConcurrentByteBudget() {
+  constexpr std::size_t kObjects = 6;
+  constexpr std::uint64_t kSize = 300;
+  struct Case {
+    std::uint64_t budget;
+    std::size_t peak;
+  };
+  constexpr std::size_t kTwoAtATime = 2;  // the budget of two objects at a time, and the peak it allows
+  const Case cases[] = {{kTwoAtATime * kSize, kTwoAtATime}, {1, 1}};  // {budget, peak}: one object's budget allows one at a time
+  for (const Case& c : cases) {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    OverlapEnv env(fs);
+    std::vector<nc::Entry> set;
+    std::vector<std::string> bodies;
+    for (std::size_t i = 0; i < kObjects; ++i) {
+      bodies.push_back(BodyOf(i, kSize));
+      set.push_back(EntryOf("lobby_posters", i + 1, bodies.back()));
+      env.server[UrlOf(set.back().sha256)] = Response{nc::kHttpOk, bodies.back(), std::string::npos, std::string()};
+    }
+    MemStore store(&env);
+    nc::PrefetchConfig config = ConfigOf(set);
+    config.in_flight_bytes = c.budget;
+
+    const nc::PrefetchResult r = nc::Prefetch(env, store, config);
+
+    QCHECK(r.status == nc::PrefetchStatus::kComplete);
+    QCHECK(r.fetched == kObjects);
+    QCHECK(env.peak_in_flight == c.peak);
+    std::printf("concurrent byte budget %llu: fetched=%zu peak_in_flight=%zu\n", static_cast<unsigned long long>(c.budget), r.fetched,
+                env.peak_in_flight);
+  }
+}
+
+// The store's refusals reach the run the same way on the concurrent path: an open refused is an I/O error; a sink with no room is no_space.
+void TestConcurrentStoreRefusals() {
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    OverlapEnv env(fs);
+    const nc::Entry a = EntryOf("lobby_posters", 1, kA);
+    env.server[UrlOf(a.sha256)] = Response{200, kA, std::string::npos, std::string()};
+    MemStore store(&env);
+    store.refuse_open = 1;
+    const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf({a}));
+    QCHECK(r.status == nc::PrefetchStatus::kStoreFailed);
+    QCHECK(r.detail == "io_error");
+    QCHECK(!Held(env, a.sha256));
+  }
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    OverlapEnv env(fs);
+    const nc::Entry a = EntryOf("lobby_posters", 1, kA);
+    env.server[UrlOf(a.sha256)] = Response{200, kA, std::string::npos, std::string()};
+    MemStore store(&env);
+    store.fail_open = 1;
+    const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf({a}));
+    QCHECK(r.status == nc::PrefetchStatus::kNoSpace);
+    QCHECK(r.detail == "no_space");
+    QCHECK(!Held(env, a.sha256));
+  }
+}
+
+constexpr long kMissingStatus = 404;  // the status of a missing object, for the agreement check
+
+// The same set on the serial path and on the concurrent path ends the same way when one object is answered badly: the same status, the
+// same object ends the run, and the same objects are held. The concurrent path spends GETs on the objects after that one; it stores none.
+void CheckSerialAndConcurrentAgree(const char* what, const Response& bad_b) {
+  const nc::Entry a = EntryOf("lobby_posters", 1, kA);
+  const nc::Entry b = EntryOf("lobby_posters", 2, kB);
+  const nc::Entry c = EntryOf("boot", 3, kC);
+  const std::vector<nc::Entry> set = {a, b, c};
+  const auto serve = [&](FakeEnv& env) {
+    env.server[UrlOf(a.sha256)] = Response{nc::kHttpOk, kA, std::string::npos, std::string()};
+    env.server[UrlOf(b.sha256)] = bad_b;
+    env.server[UrlOf(c.sha256)] = Response{nc::kHttpOk, kC, std::string::npos, std::string()};
+  };
+
+  auto serial_fs = std::make_shared<cdn_test::Fs>();
+  FakeEnv serial(serial_fs);
+  serve(serial);
+  MemStore serial_store(&serial);
+  const nc::PrefetchResult s = nc::Prefetch(serial, serial_store, ConfigOf(set));
+
+  auto concurrent_fs = std::make_shared<cdn_test::Fs>();
+  OverlapEnv concurrent(concurrent_fs);
+  serve(concurrent);
+  MemStore concurrent_store(&concurrent);
+  const nc::PrefetchResult p = nc::Prefetch(concurrent, concurrent_store, ConfigOf(set));
+
+  QCHECK(s.status == p.status);
+  QCHECK(s.failed_sha256 == p.failed_sha256);
+  QCHECK(s.fetched == p.fetched);
+  for (const nc::Entry* e : {&a, &b, &c}) QCHECK(Held(serial, e->sha256) == Held(concurrent, e->sha256));
+  std::printf("agree %s: serial=%s concurrent=%s fetched=%zu/%zu\n", what, nc::PrefetchStatusName(s.status),
+              nc::PrefetchStatusName(p.status), s.fetched, p.fetched);
+}
+
+void TestSerialAndConcurrentAgree() {
+  CheckSerialAndConcurrentAgree("404", Response{kMissingStatus, "<Error>NoSuchKey</Error>", std::string::npos, std::string()});
+  CheckSerialAndConcurrentAgree("hash-mismatch", Response{nc::kHttpOk, std::string(kB.size(), 'x'), std::string::npos, std::string()});
+}
+
+// The concurrent path's stall and stop rules: a transfer with no byte for stall_ms ends the run as stalled, and a stop from the caller
+// ends it as cancelled, with nothing held either way.
+void TestConcurrentStallAndCancel() {
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    OverlapStallEnv env(fs);
+    const nc::Entry a = EntryOf("lobby_posters", 1, kA);
+    MemStore store(&env);
+    const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf({a}));
+    QCHECK(r.status == nc::PrefetchStatus::kStalled);
+    QCHECK(r.failed_sha256 == a.sha256);
+    QCHECK(!Held(env, a.sha256));
+    QCHECK(FakeEnv::Value(FirstEvent(env, "cdn_prefetch_failed"), "reason") == "stalled");
+    QCHECK(env.peak_in_flight == 1);
+  }
+  {
+    auto fs = std::make_shared<cdn_test::Fs>();
+    OverlapEnv env(fs);
+    const nc::Entry a = EntryOf("lobby_posters", 1, kA);
+    env.server[UrlOf(a.sha256)] = Response{200, kA, std::string::npos, std::string()};
+    MemStore store(&env);
+    nc::PrefetchConfig c = ConfigOf({a});
+    c.keep_going = []() { return false; };
+    const nc::PrefetchResult r = nc::Prefetch(env, store, c);
+    QCHECK(r.status == nc::PrefetchStatus::kCancelled);
+    QCHECK(!Held(env, a.sha256));
+  }
+}
+
 }  // namespace
 
 // An Env that counts the EndTransfers calls a run makes (the connections a PC Env keeps open between GETs close at the run's end).
@@ -538,6 +750,11 @@ int main() {
   TestDiskFull();
   TestEdges();
   TestHeldSize();
+  TestConcurrentWindow();
+  TestConcurrentByteBudget();
+  TestConcurrentStoreRefusals();
+  TestSerialAndConcurrentAgree();
+  TestConcurrentStallAndCancel();
   const int failures = quest_test::Failures();
   std::printf("cdn_prefetch_test: %s (%d failed checks)\n", failures == 0 ? "OK" : "FAIL", failures);
   return failures == 0 ? 0 : 1;
