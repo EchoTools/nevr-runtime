@@ -311,9 +311,9 @@ func splitPallets(p *plan, pallets map[string]int64) error {
 	return nil
 }
 
-// palletsOfFrame reads the manifest frame's top-level `pallets.files` (sha256 -> size). A frame that is not a JSON object has
-// none: this tool never read the set's manifest before, and a manifest that does not parse names no pallet. A pallets object of a
-// format or version this tool does not know is refused.
+// palletsOfFrame reads the manifest frame's top-level `pallets.files` (sha256 -> size). A frame that does not decode, or whose
+// text is not a JSON object, is refused: the pallet check is never skipped for a manifest that cannot be read. A pallets object of
+// a format or version this tool does not know is refused.
 func palletsOfFrame(path string) (map[string]int64, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -326,7 +326,7 @@ func palletsOfFrame(path string) (map[string]int64, error) {
 	body, err := dec.DecodeAll(raw, nil)
 	dec.Close()
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("manifest frame does not decode, so its pallets cannot be checked: %w", err)
 	}
 	return palletsOfText(body)
 }
@@ -346,7 +346,10 @@ func palletsOfText(body []byte) (map[string]int64, error) {
 			} `json:"files"`
 		} `json:"pallets"`
 	}
-	if err := json.Unmarshal(body, &top); err != nil || top.Pallets == nil {
+	if err := json.Unmarshal(body, &top); err != nil {
+		return nil, fmt.Errorf("manifest is not a JSON object, so its pallets cannot be checked: %w", err)
+	}
+	if top.Pallets == nil {
 		return nil, nil
 	}
 	if top.Pallets.Format != palletsFormat || top.Pallets.Version != palletsVersion {

@@ -350,3 +350,26 @@ func TestByHashOnlyIsNotCombinedWithReplaceLive(t *testing.T) {
 		t.Errorf("the refused run still called the bucket: %v", f.seen)
 	}
 }
+
+// A set whose manifest frame is not valid zstd, or decodes to something that is not a JSON object, is refused when the plan is
+// built: the pallet check is never skipped for a manifest that cannot be read.
+func TestASetManifestThatDoesNotDecodeOrParseRefusesThePublish(t *testing.T) {
+	for name, frame := range map[string][]byte{
+		"not valid zstd":      append(append([]byte{}, zstdMagic[:]...), []byte("not a frame")...),
+		"not JSON":            zstdFrame(t, []byte("manifest one")),
+		"JSON but not object": zstdFrame(t, []byte(`["pallets"]`)),
+	} {
+		dir := setWithManifest(t, [][]byte{[]byte("alpha")}, nil)
+		if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {
+			t.Fatal(err)
+		}
+		f, srv := newFake(t)
+		_, err := buildPlan(dir, testConfig(srv.URL).Prefix)
+		if err == nil || !strings.Contains(err.Error(), "manifest") {
+			t.Errorf("%s: buildPlan err = %v, want a refusal that names the manifest", name, err)
+		}
+		if len(f.seen) != 0 {
+			t.Errorf("%s: the bucket was called: %v", name, f.seen)
+		}
+	}
+}
