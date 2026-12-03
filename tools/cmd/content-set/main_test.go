@@ -396,6 +396,35 @@ func TestTheTarHoldsTheNamedObjectsAndNoOther(t *testing.T) {
 	}
 }
 
+// TestDeriveBaseKeepsARecordOnAnotherPlatform: a record is the set's only when its platform matches too; the same type and name
+// on another platform is not built by the set and stays.
+func TestDeriveBaseKeepsARecordOnAnotherPlatform(t *testing.T) {
+	base := writeBase(t, map[string]any{combatLabel: map[string]any{
+		"entries": []any{rec("android-arm64", "0x01", "0x0a", "q1"), rec(winPlatform, "0x01", "0x0a", "q0")},
+		"scripts": []any{script("0x0f")},
+	}}, nil)
+	set := combatSet(t, []any{rec(winPlatform, "0x01", "0x0a", "q2")}, nil, []any{script("0x0f")})
+	out, err := deriveBase(base, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shasOf(decodeDerived(t, out).Labels[combatLabel].Entries); got != "q1" {
+		t.Errorf("kept shas %q, want q1: the set builds the windows record, not the android one", got)
+	}
+}
+
+// TestDeriveBaseRefusesANameThatIsNotHex: a set record whose name is not hex is refused, not keyed as zero.
+func TestDeriveBaseRefusesANameThatIsNotHex(t *testing.T) {
+	base := writeBase(t, map[string]any{combatLabel: map[string]any{
+		"entries": []any{rec(winPlatform, "0x01", "0x0a", "q1")},
+		"scripts": []any{script("0x0f")},
+	}}, nil)
+	set := combatSet(t, []any{rec(winPlatform, "0x01", "zz", "q2")}, nil, []any{script("0x0f")})
+	if _, err := deriveBase(base, set); err == nil {
+		t.Errorf("a set record with the name zz (not hex) was accepted")
+	}
+}
+
 func write(t *testing.T, p string, b []byte) {
 	t.Helper()
 	if err := os.WriteFile(p, b, filePerm); err != nil {
