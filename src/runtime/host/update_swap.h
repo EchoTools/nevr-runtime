@@ -46,6 +46,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace nevr_host {
 
@@ -102,6 +103,16 @@ UpdateResult RollBackInProcess(const wchar_t* runtime_path, BootstrapDiagnostics
 /// update\pending.json under the lock. True when it was written. Never throws.
 bool MarkPendingFailed(const wchar_t* runtime_path, BootstrapDiagnostics& diagnostics, UpdateLock& lock,
                        const char* reason) noexcept;
+
+/// The Win32 UpdateFs and ArtifactVerifier a start binds (this file's HostFs and HostVerifier), for the host's fetch of an absent
+/// runtime (runtime_fetch.h): the same calls, and the same verdict (the size and sha256 asked, then the signature under
+/// HostVerifyPolicy, with no allowance for an unsigned file in any build). Null only when out of memory.
+std::unique_ptr<nevr_update::UpdateFs> MakeHostFs() noexcept;
+std::unique_ptr<nevr_update::ArtifactVerifier> MakeHostVerifier() noexcept;
+
+/// The nevr root of `runtime_path` (the path without its last element), in UTF-8, the spelling the engine's paths use. False
+/// when it does not convert.
+bool RootOfRuntime(const wchar_t* runtime_path, std::string* root) noexcept;
 
 #if defined(NEVR_HOST_TESTING)
 /// Test seam: the lock wait (production: kUpdateLockTimeoutMs, kUpdateLockStepMs). Zero restores the defaults.

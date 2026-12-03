@@ -63,6 +63,20 @@ class SnapshotTest(unittest.TestCase):
                 self.assertEqual(len(found), 1 + (name == "a file in a new folder"), found)
                 self.assertTrue(any(expected in v for v in found), found)
 
+    def test_the_core_installer_beside_the_host_may_come_change_and_go_as_a_file(self):
+        # ADR 0012: install puts install-nevr-runtime.exe beside the host, an update replaces it, uninstall removes it.
+        root, before = self.fresh()
+        tool = root / "bin/win10/install-nevr-runtime.exe"
+        tool.write_bytes(b"core installer")
+        self.assertEqual(inv.violations(before, inv.snapshot(root)), [])
+        added = inv.snapshot(root)
+        tool.write_bytes(b"a newer core installer")
+        self.assertEqual(inv.violations(added, inv.snapshot(root)), [])
+        tool.unlink()
+        self.assertEqual(inv.violations(added, inv.snapshot(root)), [])
+        tool.mkdir()
+        self.assertTrue(any("install-nevr-runtime.exe" in v for v in inv.violations(before, inv.snapshot(root))))
+
     def test_the_host_replaced_by_a_folder_is_a_violation(self):
         root, before = self.fresh()
         (root / "bin/win10/BugSplat64.dll").unlink()

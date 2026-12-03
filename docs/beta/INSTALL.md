@@ -24,8 +24,9 @@ is one the launcher lists, and changes nothing.
 3. Copy (do not rename) the existing `bin\win10\BugSplat64.dll` to `%LOCALAPPDATA%\nevr\echovr\installer\aside\BugSplat64.dll.original`
    (paste the folder into the File Explorer address bar; create the folders if they are not there). Keep it: it is how
    you uninstall. (`install.ps1` keeps the backup there as `BugSplat64.dll.original-<timestamp>` instead.) Nothing but
-   `BugSplat64.dll` of ours belongs in the game folder.
-4. Copy `BugSplat64.dll` from the zip into `bin\win10`. Copy `nevr-runtime.dll` into `%LOCALAPPDATA%\nevr\echovr`.
+   `BugSplat64.dll` and `install-nevr-runtime.exe` of ours belongs in the game folder.
+4. Copy `BugSplat64.dll` and `install-nevr-runtime.exe` from the zip into `bin\win10` (the game runs the second to
+   download `nevr-runtime.dll` again when the nEVR folder is deleted). Copy `nevr-runtime.dll` into `%LOCALAPPDATA%\nevr\echovr`.
    If an older release left a `nevr-runtime.dll` in `bin\win10`, delete it: the game no longer loads it.
 5. Start Echo VR the way you normally do.
 

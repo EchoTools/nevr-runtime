@@ -731,7 +731,7 @@ TEST(HostRuntimeLoad, EveryOutcomeButLoadedNamesTheStopAsItsAction) {
   for (const RuntimeLoadOutcome outcome :
        {RuntimeLoadOutcome::kNoPath, RuntimeLoadOutcome::kRuntimeAbsent, RuntimeLoadOutcome::kDependencyLoadFailed,
         RuntimeLoadOutcome::kLoadFailed, RuntimeLoadOutcome::kMissingEntry, RuntimeLoadOutcome::kNullDescriptor,
-        RuntimeLoadOutcome::kAbiRejected, RuntimeLoadOutcome::kInitFailed}) {
+        RuntimeLoadOutcome::kAbiRejected, RuntimeLoadOutcome::kInitFailed, RuntimeLoadOutcome::kRuntimeFetchFailed}) {
     result.outcome = outcome;
     EXPECT_STREQ(result.DegradedAction(), "stop_game") << result.OutcomeName();
   }

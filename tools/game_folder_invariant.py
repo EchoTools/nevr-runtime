@@ -1,7 +1,9 @@
-"""The game-folder invariant: nothing of ours is written to the game install except BugSplat64.dll.
+"""The game-folder invariant: nothing of ours is written to the game install except BugSplat64.dll and install-nevr-runtime.exe.
 
 The game directory is the install root, the folder that holds `bin\\win10`, `_local` and the game's own data. The only
-file of ours that sits in it is `bin\\win10\\BugSplat64.dll`, the host the game loads. No config.yaml, no `_local`, no
+files of ours that sit in it are `bin\\win10\\BugSplat64.dll`, the host the game loads, and `bin\\win10\\install-nevr-runtime.exe`,
+the core installer the host runs to fetch a runtime a reset deleted (ADR 0012); it is a file that install adds, an update
+replaces and uninstall removes. No config.yaml, no `_local`, no
 `_temp`, no logs, no install record, no set-aside or backup files, no plugins folder, no MOVED-TO notes: all of it lives
 under `%LOCALAPPDATA%\\nevr\\echovr`.
 
@@ -29,6 +31,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Mapping
 
 HOST = "bin/win10/BugSplat64.dll"
+# The core installer beside the host (ADR 0012, "A missing runtime is fetched"): it may come, change and go, as a file.
+TOOL = "bin/win10/install-nevr-runtime.exe"
 CLIENT_RUN_ENV = "NEVR_INVARIANT_CLIENT_RUN"
 SERVER_RUN_ENV = "NEVR_INVARIANT_SERVER_RUN"
 
@@ -50,7 +54,8 @@ def snapshot(root: pathlib.Path) -> dict[str, str]:
 
 
 def violations(before: Mapping[str, str], after: Mapping[str, str], host: str = HOST) -> list[str]:
-    """What differs between two snapshots, except the content of the host. The host itself must still be a file."""
+    """What differs between two snapshots, except the content of the host and the core installer beside it. The host must
+    still be a file; the core installer, when it is there, must be a file."""
     found: list[str] = []
     for rel in sorted(set(before) | set(after)):
         old, new = before.get(rel), after.get(rel)
@@ -59,6 +64,8 @@ def violations(before: Mapping[str, str], after: Mapping[str, str], host: str = 
         if rel == host and old is not None and new is not None and old.startswith("file ") and new.startswith("file "):
             if old.split()[1] != new.split()[1]:
                 found.append(f"{rel}: the mode changed ({old.split()[1]} -> {new.split()[1]})")
+            continue
+        if rel == TOOL and (old is None or old.startswith("file ")) and (new is None or new.startswith("file ")):
             continue
         if old is None:
             found.append(f"{rel}: added ({new})")

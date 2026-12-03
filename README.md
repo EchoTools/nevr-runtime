@@ -137,8 +137,9 @@ here until a passing run on a current build is recorded in that issue.
    installs the two DLLs from the zip when their SHA-256 matches the manifest's entry for that release and downloads
    the package the manifest names when they are missing or differ, copies your original `BugSplat64.dll` to
    `BugSplat64.dll.original-<timestamp>` in the nEVR folder (`%LOCALAPPDATA%\nevr\echovr\installer\aside`), moves
-   a legacy `dbgcore.dll` there as `dbgcore.dll.legacy-<date>` and installs the two files. The only file of ours in
-   the game folder is `BugSplat64.dll`. It deletes nothing, puts the folder back as it was if a
+   a legacy `dbgcore.dll` there as `dbgcore.dll.legacy-<date>` and installs the two files. The only files of ours in
+   the game folder are `BugSplat64.dll` and `install-nevr-runtime.exe`, which the game runs to download
+   `nevr-runtime.dll` again when the nEVR folder is deleted. It deletes nothing, puts the folder back as it was if a
    step fails, and writes a `[NEVR.INSTALL]` log whose path it prints.
 
    If you installed the beta by hand ([`docs/beta/INSTALL.md`](docs/beta/INSTALL.md)), the game folder already holds
@@ -289,6 +290,7 @@ Arguments the runtime reads from the game's command line (`--name` works as well
 | `-upnp` | Enable UPnP port forwarding |
 | `-server-port` | A dedicated server's broadcaster port, 1-65535 (default: `network.server_port` in `config.yaml`, else the game's own) |
 | `-no-update` | Do not check for a newer release in this run (`update.enabled: false` in `config.yaml` does it for every run). A release the host already swapped in is still confirmed. The `update disabled` line in the log says which applied |
+| `-set-nevr-release-channel` | Takes a channel. Set the release channel, `stable` or `beta`: `BugSplat64.dll` writes `update.channel` in the nEVR root's `config.yaml` (making the folder and the file when they are missing, and keeping every other key and comment) before this start fetches a missing `nevr-runtime.dll` or checks for an update. Any other value changes nothing and is logged (`channel_option` in the run's log) |
 | `-require-signed-plugins` | Load only plugins signed through the release pipeline and refuse the rest. Without it, plugins load whether or not they are signed. The `plugin trust:` line in the log states which applied |
 
 ### Runtime-loaded modules

@@ -1,6 +1,7 @@
 //! The PC plan (ADR 0023, section 2): the semantics of `tools/package-release/install.ps1`, made data and tested, with the
-//! layout of ADR 0012. The only file written beside `echovr.exe` is the host, `BugSplat64.dll`; the runtime, the record and
-//! every set-aside file go to the nevr root. The game's own `BugSplat64.dll` is copied aside, never deleted; the runtime is
+//! layout of ADR 0012. The only files written beside `echovr.exe` are the host, `BugSplat64.dll`, and the core installer,
+//! `install-nevr-runtime.exe`, which the host runs to fetch a runtime the root no longer has (ADR 0012, "A missing runtime is
+//! fetched"); the runtime, the record and every set-aside file go to the nevr root. The game's own `BugSplat64.dll` is copied aside, never deleted; the runtime is
 //! written before the host that loads it; every file is read back; any failure puts every changed file back, and the run
 //! says `restored` only when that worked.
 
@@ -15,6 +16,9 @@ use std::path::{Path, PathBuf};
 
 pub const HOST: &str = "BugSplat64.dll";
 pub const RUNTIME: &str = "nevr-runtime.dll";
+/// The core installer, copied from the package beside the host: a reset deletes the nevr root, and the host runs this file to
+/// fetch the runtime again (ADR 0012).
+pub const TOOL: &str = "install-nevr-runtime.exe";
 pub const STATE_FILE: &str = "nevr-install.txt";
 /// What this installer writes as `owner` in the record. Another installer that manages the same folder writes its own
 /// name (the launcher writes `launcher`); a record with any other owner is not ours to change (#1285).
@@ -49,6 +53,10 @@ impl Layout {
     pub fn runtime(&self) -> PathBuf {
         self.root.join(RUNTIME)
     }
+    /// The core installer beside the host, where the host's fetch of an absent runtime runs it from.
+    pub fn tool(&self) -> PathBuf {
+        self.game.join(TOOL)
+    }
     /// Where the runtime loads plugins from (ADR 0012). The install makes it and puts nothing in it.
     pub fn plugins(&self) -> PathBuf {
         self.root.join("plugins")
@@ -78,6 +86,8 @@ impl Layout {
 pub struct Package {
     pub host: Vec<u8>,
     pub runtime: Vec<u8>,
+    /// The core installer, when the package's manifest lists it; a package without it installs no copy beside the host.
+    pub tool: Option<Vec<u8>>,
     pub version: String,
 }
 
@@ -87,6 +97,9 @@ impl Package {
     }
     pub fn runtime_sha(&self) -> String {
         sha256_hex(&self.runtime)
+    }
+    pub fn tool_sha(&self) -> Option<String> {
+        self.tool.as_deref().map(sha256_hex)
     }
 }
 
@@ -108,6 +121,8 @@ pub struct RecordFields<'a> {
     pub release: &'a str,
     pub installed: &'a str,
     pub runtime: &'a str,
+    /// The sha256 of the core installer this install put beside the host; empty when it put none.
+    pub tool: &'a str,
     pub previous: Option<&'a str>,
     /// The game's own host was not kept (the install adopted a NEVR host with no record): writes `original=unknown`.
     pub original_unknown: bool,
@@ -155,6 +170,7 @@ impl Record {
             format!("release={}", f.release),
             format!("installed_sha256={}", f.installed),
             format!("runtime_sha256={}", f.runtime),
+            format!("tool_sha256={}", f.tool),
         ];
         if let Some(p) = f.previous {
             lines.push(format!("previous_sha256={p}"));
@@ -188,6 +204,8 @@ pub struct Observed {
     pub backup_sha: Option<String>,
     /// The runtime in the root.
     pub runtime_sha: Option<String>,
+    /// The file beside the host under the core installer's name.
+    pub tool_sha: Option<String>,
     pub dbgcore_present: bool,
     /// A runtime beside the game that carries the NEVR identity: the earlier layout, moved into the root's aside folder.
     /// A file of that name that is not ours is left alone.
@@ -265,6 +283,7 @@ pub fn observe(l: &Layout, game_running: bool) -> Result<Observed> {
         backup_is_nevr: backup.as_deref().is_some_and(is_nevr_runtime),
         backup_sha: backup.as_deref().map(sha256_hex),
         runtime_sha: runtime.as_deref().map(sha256_hex),
+        tool_sha: read_opt(&l.tool())?.as_deref().map(sha256_hex),
         dbgcore_present: l.legacy_dbgcore().exists(),
         legacy_runtime_is_nevr: legacy_runtime.as_deref().is_some_and(is_nevr_runtime),
     })
@@ -377,7 +396,9 @@ pub fn plan(obs: &Observed, pkg: &Package, allow_downgrade: bool) -> Plan {
             }
             if orig == ours {
                 let runtime_current = obs.runtime_sha.as_deref() == Some(ours_rt.as_str());
-                if r.get("installed_sha256") == Some(ours.as_str()) && runtime_current && r.get("release") == Some(pkg.version.as_str()) && obs.record_in_root && !obs.legacy_runtime_is_nevr {
+                // The core installer beside the host is this package's (or the package carries none).
+                let tool_current = pkg.tool_sha().is_none_or(|t| obs.tool_sha.as_deref() == Some(t.as_str()));
+                if r.get("installed_sha256") == Some(ours.as_str()) && runtime_current && tool_current && r.get("release") == Some(pkg.version.as_str()) && obs.record_in_root && !obs.legacy_runtime_is_nevr {
                     return p(Outcome::Unchanged, None, "unchanged", Some("the installed BugSplat64.dll and nevr-runtime.dll are already this package".into()), false);
                 }
                 return p(Outcome::Proceed, Some(Action::RecordOnly), "record", None, false);
@@ -458,7 +479,7 @@ pub struct End {
 }
 
 /// Test hooks: make the named step, or the named undo, fail as an I/O error would. Steps: `runtime_written`,
-/// `host_written`, `legacy_moved`, `verify_installed`, `record_written` (before the record is written), `record_final` (after). Undos: `legacy_runtime`, `legacy_dbgcore`, `host`,
+/// `host_written`, `tool_written`, `legacy_moved`, `verify_installed`, `record_written` (before the record is written), `record_final` (after). Undos: `legacy_runtime`, `legacy_dbgcore`, `host`,
 /// `runtime`.
 #[derive(Debug, Default, Clone)]
 pub struct Seam {
@@ -615,6 +636,22 @@ fn uninstall_apply(l: &Layout, obs: &Observed, log: &Log, seam: &Seam, undo: &mu
     verify_file(&host, &sha256_hex(&backup_bytes))?;
     restored("host", &host, &backup)?;
     seam.step("uninstall_restored")?;
+
+    // 1b. The core installer this install put beside the host goes, when it is still the recorded file; any other file
+    // under that name is left alone.
+    let tool = l.tool();
+    let tool_recorded = r.get("tool_sha256").unwrap_or("");
+    if let Some(present) = obs.tool_sha.as_deref() {
+        if !tool_recorded.is_empty() && present == tool_recorded {
+            let bytes = fs::read(&tool).map_err(|e| io(&tool, e))?;
+            fs::remove_file(&tool).map_err(|e| io(&tool, e))?;
+            undo.push(Undo::Restore { what: "tool", path: tool.clone(), bytes });
+            restored("tool_removed", &tool, "")?;
+            seam.step("uninstall_tool_removed")?;
+        } else {
+            kept("tool", &tool, "not the install-nevr-runtime.exe this install recorded, so install did not put it there")?;
+        }
+    }
 
     // 2. A legacy dbgcore.dll goes back beside echovr.exe (uninstall.ps1: Move-Item of dbgcore.dll.legacy-<stamp>).
     let legacy = r.get("legacy").unwrap_or("").to_string();
@@ -851,6 +888,32 @@ fn apply(l: &Layout, plan: &Plan, obs: &Observed, pkg: &Package, log: &Log, seam
         seam.step("host_written")?;
     }
 
+    // The core installer beside the host, so a start that finds the root gone can fetch the runtime again (ADR 0012). A file
+    // under that name that is not this package's is copied aside first and put back on failure; one that is already this
+    // package's is left as it is.
+    let mut tool_recorded = record.as_ref().and_then(|r| r.get("tool_sha256")).unwrap_or("").to_string();
+    if let (Some(tool_bytes), Some(tool_sha)) = (pkg.tool.as_ref(), pkg.tool_sha()) {
+        let tool = l.tool();
+        let prior_tool = fs::read(&tool).ok();
+        if prior_tool.as_deref().map(sha256_hex).as_deref() != Some(tool_sha.as_str()) {
+            if let Some(prior) = prior_tool.as_ref() {
+                let to = fresh(&aside, &format!("{TOOL}.replaced-{st}"));
+                put(&to, prior).map_err(|e| io(&to, e))?;
+                undo.push(Undo::Remove { what: "tool_replaced_copy", path: to.clone() });
+                write_log(&to, &sha256_hex(prior), "", &tool.display().to_string())?;
+            }
+            put(&tool, tool_bytes).map_err(|e| io(&tool, e))?;
+            undo.push(match prior_tool.clone() {
+                Some(bytes) => Undo::Restore { what: "tool", path: tool.clone(), bytes },
+                None => Undo::Remove { what: "tool", path: tool.clone() },
+            });
+            write_log(&tool, &tool_sha, &prior_tool.as_deref().map(sha256_hex).unwrap_or_default(), "")?;
+            verify_file(&tool, &tool_sha)?;
+            seam.step("tool_written")?;
+        }
+        tool_recorded = tool_sha;
+    }
+
     // The earlier layout's runtime beside the game goes last, so a failure above leaves it where it was.
     if obs.legacy_runtime_is_nevr {
         let to = fresh(&aside, &format!("{RUNTIME}.legacy-{st}"));
@@ -894,6 +957,7 @@ fn apply(l: &Layout, plan: &Plan, obs: &Observed, pkg: &Package, log: &Log, seam
         release: &pkg.version,
         installed: &ours,
         runtime: &ours_rt,
+        tool: &tool_recorded,
         previous: if action == Action::First { None } else { Some(&previous) },
         original_unknown,
     });
@@ -911,11 +975,15 @@ fn apply(l: &Layout, plan: &Plan, obs: &Observed, pkg: &Package, log: &Log, seam
     Ok(())
 }
 
-/// Step 10: both files read back against the manifest's hashes (the package was checked against them when it was read).
+/// Step 10: every installed file read back against the manifest's hashes (the package was checked against them when it was read).
 pub fn verify_installed(l: &Layout, pkg: &Package, log: &Log, seam: &Seam) -> std::result::Result<(), String> {
     let mut observed = serde_json::Map::new();
     let mut ok = true;
-    for (name, path, want) in [(HOST, l.host(), pkg.host_sha()), (RUNTIME, l.runtime(), pkg.runtime_sha())] {
+    let mut files = vec![(HOST, l.host(), pkg.host_sha()), (RUNTIME, l.runtime(), pkg.runtime_sha())];
+    if let Some(tool_sha) = pkg.tool_sha() {
+        files.push((TOOL, l.tool(), tool_sha));
+    }
+    for (name, path, want) in files {
         let got = fs::read(&path).map(|b| sha256_hex(&b)).unwrap_or_default();
         ok &= got == want;
         observed.insert(name.into(), json!({"expected": want, "observed": got}));

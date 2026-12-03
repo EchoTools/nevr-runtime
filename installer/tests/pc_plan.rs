@@ -18,7 +18,15 @@ fn pkg(host: &[u8], rt: &[u8]) -> Package {
 }
 
 fn pkg_v(version: &str, host: &[u8], rt: &[u8]) -> Package {
-    Package { host: host.to_vec(), runtime: rt.to_vec(), version: version.to_string() }
+    Package { host: host.to_vec(), runtime: rt.to_vec(), tool: None, version: version.to_string() }
+}
+
+const TOOL_A: &[u8] = b"install-nevr-runtime.exe A";
+const TOOL_B: &[u8] = b"install-nevr-runtime.exe B";
+
+/// A package that carries the core installer, as every release zip does.
+fn pkg_tool(version: &str, host: &[u8], rt: &[u8], tool: &[u8]) -> Package {
+    Package { host: host.to_vec(), runtime: rt.to_vec(), tool: Some(tool.to_vec()), version: version.to_string() }
 }
 
 struct World {
@@ -744,4 +752,76 @@ fn a_folder_with_a_non_ascii_name_round_trips_through_the_record() {
     let again = pc::observe(&layout, false).unwrap();
     assert!(again.backup_exists, "the backup path in the record resolves");
     assert_eq!(again.record.unwrap().get("game_dir"), Some(game.to_str().unwrap()));
+}
+
+// ---- The core installer beside the host (ADR 0012, "A missing runtime is fetched"; #2967) -----------------------------------
+
+#[test]
+fn the_core_installer_is_copied_beside_the_host_and_recorded() {
+    let w = world();
+    let (plan, end) = run(&w, &pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A));
+    assert_eq!((plan.action, end.state), (Some(Action::First), "installed"), "{}", end.reason);
+    assert_eq!(listing(w.game.path()), vec!["BugSplat64.dll", "echovr.exe", pc::TOOL], "the host and the core installer, nothing else");
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), TOOL_A);
+    assert_eq!(w.record().get("tool_sha256"), Some(nevr_install::util::sha256_hex(TOOL_A).as_str()));
+}
+
+#[test]
+fn a_package_without_the_core_installer_records_none_and_writes_none() {
+    let w = world();
+    run(&w, &pkg(HOST_A, RT_A));
+    assert!(!w.layout().tool().exists());
+    assert_eq!(w.record().get("tool_sha256"), Some(""));
+}
+
+#[test]
+fn an_install_whose_core_installer_is_gone_is_not_unchanged_and_gets_it_back() {
+    let w = world();
+    let p = pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A);
+    run(&w, &p);
+    assert_eq!(plan_of(&w, &p, false).1.outcome, Outcome::Unchanged);
+    fs::remove_file(w.layout().tool()).unwrap();
+    let (plan, end) = run(&w, &p);
+    assert_eq!((plan.action, end.state), (Some(Action::RecordOnly), "installed"), "{}", end.reason);
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), TOOL_A);
+}
+
+#[test]
+fn an_update_replaces_the_core_installer_and_keeps_the_one_it_replaces_aside() {
+    let w = world();
+    run(&w, &pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A));
+    let (_, end) = run(&w, &pkg_tool("2.0.0", HOST_B, RT_B, TOOL_B));
+    assert_eq!(end.state, "installed", "{}", end.reason);
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), TOOL_B);
+    assert_eq!(fs::read(aside_named(&w, "install-nevr-runtime.exe.replaced-")).unwrap(), TOOL_A);
+    assert_eq!(w.record().get("tool_sha256"), Some(nevr_install::util::sha256_hex(TOOL_B).as_str()));
+}
+
+#[test]
+fn a_failure_after_the_core_installer_is_written_takes_it_back() {
+    let w = world();
+    let seam = Seam { fail_step: Some("tool_written"), fail_undo: None };
+    let (_, end) = run_with(&w, &pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A), &seam);
+    assert_eq!(end.state, "restored", "{}", end.reason);
+    assert_eq!(listing(w.game.path()), vec!["BugSplat64.dll", "echovr.exe"], "no core installer is left beside the game");
+    assert_eq!(fs::read(w.game.path().join(pc::HOST)).unwrap(), GAME);
+}
+
+#[test]
+fn a_stranger_under_the_core_installers_name_is_put_back_when_the_install_fails() {
+    let w = world();
+    fs::write(w.layout().tool(), b"someone's file").unwrap();
+    let seam = Seam { fail_step: Some("record_final"), fail_undo: None };
+    let (_, end) = run_with(&w, &pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A), &seam);
+    assert_eq!(end.state, "restored", "{}", end.reason);
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), b"someone's file");
+}
+
+#[test]
+fn the_read_back_covers_the_core_installer() {
+    let w = world();
+    let p = pkg_tool("1.0.0", HOST_A, RT_A, TOOL_A);
+    run(&w, &p);
+    fs::write(w.layout().tool(), b"changed").unwrap();
+    assert!(pc::verify_installed(&w.layout(), &p, &w.log(), &Seam::default()).is_err());
 }
