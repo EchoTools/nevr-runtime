@@ -1,9 +1,9 @@
 // Command content-set reproduces the combat set from the commit: it verifies the external content pack, derives the base
-// from the live v2 manifest (combat_content's entries and its label empties emptied; its four scripts kept), rebuilds the
-// merged manifest with cargo-merge, maps every merged combat_content entry to a stock set or a pack blob, and writes the
-// set's tar.zst.
+// from the live v2 manifest (the records the set builds, and the records of a script the set does not list, taken out of
+// the base), rebuilds the merged manifest with cargo-merge, maps every merged combat_content entry to a stock set, a pack
+// blob or a base blob, and writes the set's tar.zst with the objects those entries name.
 //
-//	content-set -pack <dir> -set <dir> -base <v2-manifest.json.zst> -game-data <dir> -out <dir> -cargo-merge <file>
+//	content-set -pack <dir> -set <dir> -base <v2-manifest.json.zst> -base-blobs <dir> -game-data <dir> -stock-data <dir> -out <dir> -cargo-merge <file>
 //
 // The pack, the set's manifest and the game data are external inputs (a per-machine input is an input, AGENTS.md); nothing
 // here writes a live prefix, and dist/ keeps the output out of git.
@@ -241,9 +241,10 @@ func verifyPack(pack string) error {
 	return nil
 }
 
-// deriveBase is the live v2 manifest with combat_content's entries and its label empties emptied; its scripts stay. The
-// merge's added set carries that label whole, and the base supplies the other labels, so the merge is not refused on a
-// duplicate key and the label's four scripts stay the base's.
+// deriveBase is the live v2 manifest without what the set brings: every combat_content entry and label empty whose
+// (platform, type, name) the set builds, and every record named by a base script the set does not list. The base's
+// combat_content scripts are emptied, because the set lists the label's scripts and cargo-merge refuses a script both
+// inputs list. The other labels stay whole, and the top-level empties go (cargo-merge refuses a base that has them).
 func deriveBase(path string, setFrame []byte) ([]byte, error) {
 	plain, err := zstdDecompress(path)
 	if err != nil {
@@ -267,7 +268,54 @@ func deriveBase(path string, setFrame []byte) ([]byte, error) {
 	if len(l.Scripts) == 0 {
 		return nil, fmt.Errorf("the base's %s label lists no scripts (the four are expected)", combatLabel)
 	}
-	l.Entries, l.Empty = nil, nil
+	plan, err := readSetPlan(setFrame)
+	if err != nil {
+		return nil, fmt.Errorf("the set: %w", err)
+	}
+	gone := map[string]bool{}
+	for _, raw := range l.Scripts {
+		var s scriptRef
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, err
+		}
+		k, err := scriptKey(s.Platform, s.Name)
+		if err != nil {
+			return nil, err
+		}
+		if !plan.scripts[k] {
+			gone[k] = true
+		}
+	}
+	keep := func(raws []json.RawMessage) ([]json.RawMessage, error) {
+		var out []json.RawMessage
+		for _, raw := range raws {
+			var e entry
+			if err := json.Unmarshal(raw, &e); err != nil {
+				return nil, err
+			}
+			rk, err := recordKey(e.Platform, e.Type, e.Name)
+			if err != nil {
+				return nil, err
+			}
+			sk, err := scriptKey(e.Platform, e.Name)
+			if err != nil {
+				return nil, err
+			}
+			if plan.keys[rk] || gone[sk] {
+				continue
+			}
+			out = append(out, raw)
+		}
+		return out, nil
+	}
+	if l.Entries, err = keep(l.Entries); err != nil {
+		return nil, err
+	}
+	if l.Empty, err = keep(l.Empty); err != nil {
+		return nil, err
+	}
+	// The set lists the label's scripts and the merge takes them from it: a base script left here would be listed twice.
+	l.Scripts = nil
 	b, err := json.Marshal(l)
 	if err != nil {
 		return nil, err
@@ -279,6 +327,82 @@ func deriveBase(path string, setFrame []byte) ([]byte, error) {
 		return nil, err
 	}
 	return zstdCompress(enc)
+}
+
+// scriptRef is one entry of a label's scripts list.
+type scriptRef struct {
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+}
+
+// setPlan is what the set brings to the merge: the (platform, type, name) of each entry and empty it builds, and the
+// script of each script it lists.
+type setPlan struct {
+	keys    map[string]bool
+	scripts map[string]bool
+}
+
+// readSetPlan reads the set's combat_content label. A set that lists no scripts is refused: the merge takes the label's
+// scripts from it.
+func readSetPlan(setFrame []byte) (setPlan, error) {
+	plain, err := zstdDecompressBytes(setFrame)
+	if err != nil {
+		return setPlan{}, err
+	}
+	var m manifestIn
+	if err := json.Unmarshal(plain, &m); err != nil {
+		return setPlan{}, err
+	}
+	raw, ok := m.Labels.Vals[combatLabel]
+	if !ok {
+		return setPlan{}, fmt.Errorf("the set has no %s label", combatLabel)
+	}
+	var l struct {
+		Entries []entry     `json:"entries"`
+		Empty   []entry     `json:"empty"`
+		Scripts []scriptRef `json:"scripts"`
+	}
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return setPlan{}, err
+	}
+	if len(l.Scripts) == 0 {
+		return setPlan{}, fmt.Errorf("the set's %s label lists no scripts", combatLabel)
+	}
+	p := setPlan{keys: map[string]bool{}, scripts: map[string]bool{}}
+	for _, e := range append(l.Entries, l.Empty...) {
+		k, err := recordKey(e.Platform, e.Type, e.Name)
+		if err != nil {
+			return setPlan{}, err
+		}
+		p.keys[k] = true
+	}
+	for _, s := range l.Scripts {
+		k, err := scriptKey(s.Platform, s.Name)
+		if err != nil {
+			return setPlan{}, err
+		}
+		p.scripts[k] = true
+	}
+	return p, nil
+}
+
+// recordKey is a record's (platform, type, name) in one spelling, so the base's and the set's hex forms compare equal.
+func recordKey(platform, typ, name string) (string, error) {
+	t, ok1 := parseHex(typ)
+	n, ok2 := parseHex(name)
+	if !ok1 || !ok2 {
+		return "", fmt.Errorf("record %s %s %s: its type or name is not hex", platform, typ, name)
+	}
+	return fmt.Sprintf("%s/%016x/%016x", platform, uint64(t), uint64(n)), nil
+}
+
+// scriptKey is a script's (platform, name); the records a script names share it.
+func scriptKey(platform, name string) (string, error) {
+	n, ok := parseHex(name)
+	if !ok {
+		return "", fmt.Errorf("script %s %s: its name is not hex", platform, name)
+	}
+	return fmt.Sprintf("%s/%016x", platform, uint64(n)), nil
 }
 
 // runMerge runs cargo-merge over the derived base and the set, with the stock sets for the script gate and the set's
@@ -333,6 +457,7 @@ func mapEntries(frame []byte, data, set, baseBlobs string) ([]string, int, error
 		sets = append(sets, s)
 	}
 	blobs := filepath.Join(set, "blobs", "sha256")
+	liveBlobs := filepath.Join(baseBlobs, "blobs", "sha256")
 	combat, ok := m.Labels[combatLabel]
 	if !ok || len(combat.Entries) < minEntries {
 		return nil, 0, fmt.Errorf("the merged manifest carries no %s entries", combatLabel)
@@ -368,6 +493,11 @@ func mapEntries(frame []byte, data, set, baseBlobs string) ([]string, int, error
 				}
 			}
 			if src == "" {
+				if _, err := os.Stat(filepath.Join(liveBlobs, e.Sha256)); err == nil {
+					src = "base blob " + e.Sha256
+				}
+			}
+			if src == "" {
 				src = "GAP"
 				gaps++
 			}
@@ -392,8 +522,40 @@ func stockSets(data string) ([]string, error) {
 	return ids, nil
 }
 
+// mergedObjects names the object each merged combat_content entry takes its bytes from: the set's blob when the set holds
+// it, else the live base's. An object in neither folder is an error that names it: the output carries every object its
+// combat manifest names. The other labels are the base's as set2 ships them; their objects are not this tool's to copy.
 func mergedObjects(frame []byte, set, baseBlobs string) (map[string]string, error) {
-	return nil, fmt.Errorf("mergedObjects: not written yet")
+	plain, err := zstdDecompressBytes(frame)
+	if err != nil {
+		return nil, err
+	}
+	var m struct {
+		Labels map[string]struct {
+			Entries []entry `json:"entries"`
+		} `json:"labels"`
+	}
+	if err := json.Unmarshal(plain, &m); err != nil {
+		return nil, err
+	}
+	dirs := []string{filepath.Join(set, "blobs", "sha256"), filepath.Join(baseBlobs, "blobs", "sha256")}
+	objects := map[string]string{}
+	for _, e := range m.Labels[combatLabel].Entries {
+		if _, done := objects[e.Sha256]; done {
+			continue
+		}
+		for _, dir := range dirs {
+			p := filepath.Join(dir, e.Sha256)
+			if _, err := os.Stat(p); err == nil {
+				objects[e.Sha256] = p
+				break
+			}
+		}
+		if _, ok := objects[e.Sha256]; !ok {
+			return nil, fmt.Errorf("%s %s: object %s is in neither %s nor %s", e.Type, e.Name, e.Sha256, dirs[0], dirs[1])
+		}
+	}
+	return objects, nil
 }
 
 func writeTar(manifest string, objects map[string]string, out string) (string, int, error) {
@@ -411,7 +573,25 @@ func writeTar(manifest string, objects map[string]string, out string) (string, i
 	if err := os.Chmod(filepath.Join(stage, "blobs"), dirPerm); err != nil {
 		return "", 0, err
 	}
-	return "", 0, fmt.Errorf("writeTar: the objects are not copied yet")
+	objDir := filepath.Join(stage, "blobs", "sha256")
+	if err := os.MkdirAll(objDir, dirPerm); err != nil {
+		return "", 0, err
+	}
+	if err := os.Chmod(objDir, dirPerm); err != nil {
+		return "", 0, err
+	}
+	for sha, src := range objects {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return "", 0, err
+		}
+		if err := os.WriteFile(filepath.Join(objDir, sha), b, filePerm); err != nil {
+			return "", 0, err
+		}
+		if err := os.Chmod(filepath.Join(objDir, sha), filePerm); err != nil {
+			return "", 0, err
+		}
+	}
 	b, err := os.ReadFile(manifest)
 	if err != nil {
 		return "", 0, err
@@ -434,33 +614,6 @@ func writeTar(manifest string, objects map[string]string, out string) (string, i
 		return "", 0, err
 	}
 	return sha256Hex(b), len(b), nil
-}
-
-func copyTree(src, dst string) error {
-	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		q := filepath.Join(dst, rel)
-		if info.IsDir() {
-			if err := os.MkdirAll(q, dirPerm); err != nil {
-				return err
-			}
-			return os.Chmod(q, dirPerm)
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(q, b, filePerm); err != nil {
-			return err
-		}
-		return os.Chmod(q, filePerm)
-	})
 }
 
 func zstdDecompress(path string) ([]byte, error) {
