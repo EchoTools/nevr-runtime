@@ -53,4 +53,20 @@ inline constexpr std::size_t kNodeDataModeOffset = 5;       // CMP byte [RBX+5],
 inline constexpr std::size_t kNodeDataActivatedOffset = aa::kNodeDataActivatedOffset;
 inline constexpr std::uint8_t kModeActivate = 0;            // JZ 0x140dd900d: the activate path
 
+// The game's calls the reconstructed Enter makes (cooldown_node_enter.h). Each VA is the target of the CALL named beside it; a name in
+// brackets is the callgraph's or an annotation's, not read in the body's proof. Read in ReVault (revault node 100895198, grade M).
+inline constexpr std::uint64_t kScriptResourceInitVa = 0x140532220;  // CALL at 0x140dd90b8 (CScriptResource::Init)
+inline constexpr std::uint64_t kNodeRefBindVa = 0x1400d45a0;         // CALL at 0x140dd90c4 (CNodeRef::Bind)
+inline constexpr std::uint64_t kGetNetGameVa = 0x140113a90;          // CALL at 0x140dd8fa1 (GetNetGameFromContext)
+// GetAuthorityPeer(net, out) stores its result through `out` on every path (0x1401ab5c0..0x1401ab646) and returns `out`; the content
+// `out` holds on entry is not read. The two calls are at 0x140dd8fe6 and 0x140dd904c.
+inline constexpr std::uint64_t kGetAuthorityPeerVa = 0x1401ab5c0;
+inline constexpr std::uint64_t kWriteLogVa = 0x1400ebe50;            // CALL at 0x140dd9019 (NWriteLog::WriteLog)
+// SendActivate and SendCooldown take R8 = 0 and R9 = 0 (0x140dd8ff8, 0x140dd905e; the sends' R8 and R9 are zeroed by XOR, 0x140dd8ff5 and
+// 0x140dd905b). The platform binding passes them as zero.
+inline constexpr std::uint64_t kSendActivateVa = 0x14012a010;        // CALL at 0x140dd906c [SR15NetAbilityActivate, annotation]
+inline constexpr std::uint64_t kSendCooldownVa = 0x14012a420;        // CALL at 0x140dd9006 [SR15NetAbilityCooldown, annotation]
+inline constexpr std::uint64_t kSendGlobalVa = 0x141ccfb90;          // the qword read at 0x140dd8fc3 and 0x140dd9041: the send's sixth argument
+inline constexpr std::uint64_t kLogTextVa = 0x141cbb978;             // LEA R8 at 0x140dd900f: the WriteLog text (contents NOT read here)
+
 }  // namespace nevr_combat_item_use::cooldown_node

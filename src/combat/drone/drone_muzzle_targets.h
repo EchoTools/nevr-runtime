@@ -78,7 +78,9 @@ struct Targets {
   Function fireBulletLocal;  // R2, 0x140ce2550: FACT (prologue above)
   Function fireBullet;       // CR15NetBulletCS::FireBullet 0x140ce2020: FACT entry and prologue; size not read (0)
   Call fireBulletCall;       // R2's call to FireBullet at 0x140ce286a: FACT
-  Call transformCall;        // Cat's P41 site 0x140ce27e3, the bytes it overwrites: FACT (the call to `get` 0x1403c4470)
+  Call transformCall;        // the stock call to `get` 0x1403c4470 at 0x140ce27e3: FACT (not rewritten; g_transformGet names its target)
+  Function worldTeleport;    // 0x140519e00, the teleport the shot's pose copy is passed to: FACT (prologue read, 16 bytes; size not read)
+  Call worldTeleportCall;    // 0x140ce2806 inside FireBulletLocal, the call that takes the shot's pose copy: FACT (its bytes decode to 0x140519e00)
   std::uint64_t attackTarget;           // 0x140caf9b0: FACT (calls R2 at attackTargetCallSite)
   std::uint64_t attackTargetCallSite;   // 0x140cb0089: FACT (call graph; the decompile shows the call with 0 as the fourth argument)
   std::uint64_t fireBulletNetwork;      // 0x140ce2a00: FACT (calls R2 at fireBulletNetworkCallSite with 1)
@@ -91,6 +93,8 @@ inline constexpr Targets kPcTargets = {
     {0x140ce2020, 0, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57}, Grade::kFact},
     {0x140ce286a, {0xe8, 0xb1, 0xf7, 0xff, 0xff}, 0x140ce2020, Grade::kFact},
     {0x140ce27e3, {0xe8, 0x88, 0x1c, 0x6e, 0xff}, 0x1403c4470, Grade::kFact},
+    {0x140519e00, 0, {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x57, 0x48, 0x81, 0xec, 0xa0}, Grade::kFact},
+    {0x140ce2806, {0xe8, 0xf5, 0x75, 0x83, 0xff}, 0x140519e00, Grade::kFact},
     0x140caf9b0,
     0x140cb0089,
     0x140ce2a00,

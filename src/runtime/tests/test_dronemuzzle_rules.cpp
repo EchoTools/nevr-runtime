@@ -20,6 +20,16 @@ using nevr_dronemuzzle::MuzzleMove;
 constexpr float kRoot[3] = {1.5f, -2.0f, 3.25f};
 constexpr float kTol = 1e-5f;
 
+// The gate of the WorldTeleport detour (bindings/drone_observers.cpp WorldTeleportHook): a shot moves the pose only at the one call
+// inside FireBulletLocal (its return address) and only while a shot is in progress (a velocity is set).
+TEST(DroneMuzzleRules, ShotGateOpensOnlyAtTheFireBulletLocalCallDuringAShot) {
+  constexpr std::uintptr_t kReturn = 0x140ce280b;
+  constexpr float kVelocity[3] = {0.0f, 0.0f, 1.0f};
+  EXPECT_TRUE(nevr_dronemuzzle::MuzzleShotGate(kReturn, kReturn, kVelocity));
+  EXPECT_FALSE(nevr_dronemuzzle::MuzzleShotGate(kReturn + 0x10, kReturn, kVelocity));  // another caller of WorldTeleport
+  EXPECT_FALSE(nevr_dronemuzzle::MuzzleShotGate(kReturn, kReturn, nullptr));           // no shot in progress
+}
+
 // The spawn the rule promises, from the aim's yaw and pitch rather than from the rule's own arithmetic: Z = (cos p sin y, sin p,
 // cos p cos y), X = (cos y, 0, -sin y) (horizontal, AttackTarget's row 0), Y = Z x X = (-sin p sin y, cos p, -sin p cos y) (as near world
 // up as it can be), spawn = root + kMuzzle in (X, Y, Z) - min(speed dt, kBackMax) Z, dt clamped to [1/120, 1/30].

@@ -32,8 +32,11 @@ namespace nevr_combat::binding_damageable_enable {
 // 0x140d190a4, 0x140d190f1 and 0x140d1913f). Its RAX on return is passed back unchanged.
 using StockEnableFn = std::uintptr_t (*)(void* system);
 
-// The stock OnDisabledBeforeComponents: (this). It reads RCX; RDX is written at 0x140d187ac, but the callee 0x1400db950 at 0x140d187a0
-// runs before that write and was not read, so the entry passes RDX, R8 and R9 on unchanged. Its RAX is passed back unchanged.
+// The stock OnDisabledBeforeComponents: (this). It reads RCX (its first memory read is of self + 0x80). RDX is written at 0x140d187ac, after the
+// call to 0x1400db950 at 0x140d187a0; whether that callee reads RDX is not established. The entry passes RDX, R8 and R9 on unchanged, so the
+// stock call gets exactly what the game passed, whatever it reads. Its RAX is passed back unchanged.
+// Reconstructed in revault as echovr.exe 0x140d18790, node 100895197 (confidence M). Its callees fcn.1400db950, FUN_140d60e50 and
+// FUN_140f8e150 are UNRESOLVED there, so that node establishes the 28 instructions of this function and not the callees' bodies.
 using StockDisableFn = std::uintptr_t (*)(void* system, std::uint64_t a2, std::uint64_t a3, std::uint64_t a4);
 
 // The stock functions, null until the install publishes them.
