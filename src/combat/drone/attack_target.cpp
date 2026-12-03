@@ -173,8 +173,9 @@ void AttackTarget(void* self, uint32_t index)
                                          static_cast<long>(0xffffffff), 0) != 0); // 0x140cafb9e
 
     if (at<int64_t>(ref.space, 0x2138) != ref.generation) {                    // 0x140cafbae
-        // 0x140cafbbb..0x140cafbdb
-        if (ref.slotA == 0xffff || ref.slotB == 0xffff)
+        // 0x140cafbbb..0x140cafbdb: the stock tests the word at +0x18 (idLo) and the word at +0x20 (slotA); slot B (+0x22)
+        // is never tested (CMP word [RSP+0x68],R15W; CMP word [RSP+0x70],R15W)
+        if (ref.idLo == 0xffff || ref.slotA == 0xffff)
             RefInitialize_14011c680(&ref);
 
         // 0x140cafbe0..0x140cafc12: build the 16-byte key, optionally through the space transform
