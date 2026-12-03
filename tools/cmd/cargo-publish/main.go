@@ -23,6 +23,17 @@
 // shares those same root blobs and writes v2/manifests/<sha>.json.zst and v2/manifest.json.zst; v1 keys are never written under it. Every blob is sent first, then the by-hash manifest, then
 // <prefix>manifest.json.zst, and an error stops the later phases.
 //
+// Pallets (docs/adr/0055-pallets.md): a pallet is a blob like any other (a file under blobs/sha256/ that starts with the zstd
+// magic and hashes to its name), so it is sent by the same rules. Before anything is sent, every pallet the manifest's top-level
+// `pallets.files` names must be in the set or already in the bucket (a signed HEAD of the key the set's blobs go to: the bucket
+// root under v1/ and v2/, <prefix>blobs/sha256/ under a staging prefix), and its stored size must equal the manifest's; a missing
+// pallet or one of another size refuses the publish. -manifest-only HEADs the named pallets as well. The summary counts pallets
+// (pallets, pallet_bytes) apart from blobs, and the pallets only the bucket holds (pallets_in_bucket).
+//
+// -by-hash-only sends the set's blobs (the HEAD-skip rule applies) and then only the by-hash manifest (v1/manifests/,
+// v2/manifests/, or <prefix>manifests/ under a staging prefix). It never PUTs, HEADs or reads <prefix>manifest.json.zst, the
+// live pointer, so the pointer does not move; it is not combined with -replace-live.
+//
 // Every read whose answer decides a write or proves one goes to the bucket through the S3 API on the endpoint, signed like
 // the PUT: never through the public domain, whose edge cache can serve a copy (or a 404) older than the bucket. Per object:
 // a signed HEAD of the bucket key (200 skips the object, 404 puts it, any other status is an error), a PUT with
@@ -179,8 +190,13 @@ type object struct {
 
 type plan struct {
 	Objects []object
-	Blobs   int
-	Bytes   int64
+	// Blobs counts the blobs that are not pallets; Pallets and PalletBytes count the manifest's pallets that are in the set.
+	Blobs       int
+	Pallets     int
+	PalletBytes int64
+	Bytes       int64
+	// External is the pallets the manifest names that the set does not hold (sha256 -> size): the bucket must.
+	External map[string]int64
 }
 
 // checkZstd refuses a file whose first four bytes are not the zstd frame magic.
@@ -250,6 +266,13 @@ func buildPlan(dir, prefix string) (plan, error) {
 	if err != nil {
 		return plan{}, fmt.Errorf("hash manifest frame: %w", err)
 	}
+	pallets, err := palletsOfFrame(frame)
+	if err != nil {
+		return plan{}, err
+	}
+	if err := splitPallets(&p, pallets); err != nil {
+		return plan{}, err
+	}
 	keys := []string{prefix + manifestFrameName, manifestsDirFor(prefix) + sum + manifestFrameExt}
 	for _, k := range keys {
 		if k == liveManifestKey {
@@ -260,6 +283,122 @@ func buildPlan(dir, prefix string) (plan, error) {
 	}
 	sort.Slice(p.Objects, func(i, j int) bool { return p.Objects[i].Key < p.Objects[j].Key })
 	return p, nil
+}
+
+// splitPallets sorts the manifest's pallets into those the set holds (counted apart from the blobs; the file must be the size the
+// manifest states) and those only the bucket may hold (p.External).
+func splitPallets(p *plan, pallets map[string]int64) error {
+	inSet := map[string]int64{}
+	for _, o := range p.Objects {
+		inSet[o.SHA] = o.Size
+	}
+	for sha, size := range pallets {
+		have, ok := inSet[sha]
+		if !ok {
+			if p.External == nil {
+				p.External = map[string]int64{}
+			}
+			p.External[sha] = size
+			continue
+		}
+		if have != size {
+			return fmt.Errorf("pallet %s is %d bytes in the set, but the manifest states size %d", sha, have, size)
+		}
+		p.Pallets++
+		p.PalletBytes += size
+		p.Blobs--
+	}
+	return nil
+}
+
+// palletsOfFrame reads the manifest frame's top-level `pallets.files` (sha256 -> size). A frame that is not a JSON object has
+// none: this tool never read the set's manifest before, and a manifest that does not parse names no pallet. A pallets object of a
+// format or version this tool does not know is refused.
+func palletsOfFrame(path string) (map[string]int64, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read manifest frame: %w", err)
+	}
+	dec, err := zstd.NewReader(nil)
+	if err != nil {
+		return nil, err
+	}
+	body, err := dec.DecodeAll(raw, nil)
+	dec.Close()
+	if err != nil {
+		return nil, nil
+	}
+	return palletsOfText(body)
+}
+
+const (
+	palletsFormat  = "nevr-pallet"
+	palletsVersion = 1
+)
+
+func palletsOfText(body []byte) (map[string]int64, error) {
+	var top struct {
+		Pallets *struct {
+			Format  string `json:"format"`
+			Version int    `json:"version"`
+			Files   map[string]struct {
+				Size int64 `json:"size"`
+			} `json:"files"`
+		} `json:"pallets"`
+	}
+	if err := json.Unmarshal(body, &top); err != nil || top.Pallets == nil {
+		return nil, nil
+	}
+	if top.Pallets.Format != palletsFormat || top.Pallets.Version != palletsVersion {
+		return nil, fmt.Errorf("manifest pallets: format %q version %d, want %q version %d", top.Pallets.Format, top.Pallets.Version, palletsFormat, palletsVersion)
+	}
+	out := make(map[string]int64, len(top.Pallets.Files))
+	for sha, f := range top.Pallets.Files {
+		if !hexName.MatchString(sha) || f.Size <= 0 {
+			return nil, fmt.Errorf("manifest pallets: file %q with size %d is not a sha256 and a size above 0", sha, f.Size)
+		}
+		out[sha] = f.Size
+	}
+	return out, nil
+}
+
+// byHashOnly is the plan without the live pointer, <prefix>manifest.json.zst: the blobs and the by-hash manifest stay.
+func byHashOnly(p plan) plan {
+	kept := p
+	kept.Objects = nil
+	kept.Bytes = 0
+	for _, o := range p.Objects {
+		if strings.HasSuffix(o.Key, manifestFrameName) {
+			continue
+		}
+		kept.Objects = append(kept.Objects, o)
+		kept.Bytes += o.Size
+	}
+	return kept
+}
+
+// checkPallets refuses the publish unless every pallet the manifest names that the set does not hold is in the bucket, at the
+// key the set's blobs go to, with the size the manifest states. Every failure is named. It sends nothing.
+func checkPallets(ctx context.Context, cfg config, p plan) error {
+	shas := make([]string, 0, len(p.External))
+	for sha := range p.External {
+		shas = append(shas, sha)
+	}
+	sort.Strings(shas)
+	var errs []error
+	for _, sha := range shas {
+		key := blobBase(cfg.Prefix) + blobsDir + sha
+		present, size, err := bucketHeadSize(ctx, cfg, key)
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("pallet %s: head: %w", sha, err))
+		case !present:
+			errs = append(errs, fmt.Errorf("pallet %s the manifest names is neither in the set nor at %s: nothing sent", sha, key))
+		case size != p.External[sha]:
+			errs = append(errs, fmt.Errorf("pallet %s at %s is %d bytes, but the manifest states size %d: nothing sent", sha, key, size, p.External[sha]))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // blobBase is where a set's blobs go: under its prefix, except for the live prefixes v1/ and v2/, whose blobs are the one
@@ -299,26 +438,34 @@ func hashFile(p string) (string, int64, error) {
 }
 
 type summary struct {
-	Dry           bool   `json:"dry_run"`
-	Objects       int    `json:"objects"`
-	Bytes         int64  `json:"bytes"`
-	Blobs         int    `json:"blobs"`
-	Uploaded      int    `json:"uploaded"`
-	UploadedBytes int64  `json:"uploaded_bytes"`
-	Skipped       int    `json:"skipped_present"`
-	SkippedBytes  int64  `json:"skipped_bytes"`
-	Verified      int    `json:"verified"`
-	Prefix        string `json:"prefix"`
+	Dry         bool  `json:"dry_run"`
+	Objects     int   `json:"objects"`
+	Bytes       int64 `json:"bytes"`
+	Blobs       int   `json:"blobs"`
+	Pallets     int   `json:"pallets"`
+	PalletBytes int64 `json:"pallet_bytes"`
+	// PalletsInBucket counts the manifest's pallets that the set does not hold and the bucket does (checked by HEAD).
+	PalletsInBucket int    `json:"pallets_in_bucket"`
+	Uploaded        int    `json:"uploaded"`
+	UploadedBytes   int64  `json:"uploaded_bytes"`
+	Skipped         int    `json:"skipped_present"`
+	SkippedBytes    int64  `json:"skipped_bytes"`
+	Verified        int    `json:"verified"`
+	Prefix          string `json:"prefix"`
 }
 
 func dryRunSummary(p plan) summary {
-	return summary{Dry: true, Objects: len(p.Objects), Bytes: p.Bytes, Blobs: p.Blobs}
+	return summary{Dry: true, Objects: len(p.Objects), Bytes: p.Bytes, Blobs: p.Blobs, Pallets: p.Pallets, PalletBytes: p.PalletBytes, PalletsInBucket: len(p.External)}
 }
 
 // runPublish sends every object of the plan that the bucket does not already hold (a signed HEAD on the bucket key decides,
 // never the public domain). It keeps going past a failed object so every failure is named, then returns them joined.
 func runPublish(ctx context.Context, cfg config, p plan, log *slog.Logger) (summary, error) {
-	sum := summary{Objects: len(p.Objects), Bytes: p.Bytes, Blobs: p.Blobs, Prefix: cfg.Prefix}
+	sum := summary{Objects: len(p.Objects), Bytes: p.Bytes, Blobs: p.Blobs, Pallets: p.Pallets, PalletBytes: p.PalletBytes, PalletsInBucket: len(p.External), Prefix: cfg.Prefix}
+	if err := checkPallets(ctx, cfg, p); err != nil {
+		log.Error("pallet check failed", "error", err.Error())
+		return sum, err
+	}
 	workers := cfg.Workers
 	if workers < 1 {
 		workers = 1
@@ -566,23 +713,29 @@ func bucketRequest(ctx context.Context, cfg config, method, key string, body io.
 
 // bucketHead reports whether the bucket holds the key, by a signed S3 HEAD: true on 200, false on 404, an error otherwise.
 func bucketHead(ctx context.Context, cfg config, key string) (bool, error) {
+	present, _, err := bucketHeadSize(ctx, cfg, key)
+	return present, err
+}
+
+// bucketHeadSize is bucketHead with the stored size (the Content-Length of the HEAD answer; -1 when the bucket sent none).
+func bucketHeadSize(ctx context.Context, cfg config, key string) (bool, int64, error) {
 	req, err := bucketRequest(ctx, cfg, http.MethodHead, key, nil)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	signV4(req, cfg, time.Now())
 	resp, err := cfg.HTTP.Do(req)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return true, nil
+		return true, resp.ContentLength, nil
 	case http.StatusNotFound:
-		return false, nil
+		return false, 0, nil
 	default:
-		return false, fmt.Errorf("HEAD answered HTTP %d, not 200 or 404", resp.StatusCode)
+		return false, 0, fmt.Errorf("HEAD answered HTTP %d, not 200 or 404", resp.StatusCode)
 	}
 }
 
@@ -765,6 +918,7 @@ func main() {
 	replaceLive := flag.String("replace-live", "", "replace the live manifest of NEVR_CARGO_PREFIX (v1/ or v2/), only while it holds this sha256 (its recovery copy must exist)")
 	workers := flag.Int("workers", defaultWorkers, "parallel objects")
 	manifestOnly := flag.Bool("manifest-only", false, "send only the manifest (its two keys); the blobs it names must already be on the CDN at blobs/sha256/<hex>, checked by HEAD")
+	byHash := flag.Bool("by-hash-only", false, "send the set's blobs and then only the by-hash manifest; never touch <prefix>manifest.json.zst, the live pointer")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: logLevelDefault}))
 	fail := func(err error) {
@@ -784,6 +938,9 @@ func main() {
 			fail(err)
 		}
 	}
+	if *byHash && *replaceLive != "" {
+		fail(errors.New("-by-hash-only and -replace-live are not combined: -by-hash-only never touches the live pointer, -replace-live only does"))
+	}
 	if *manifestOnly {
 		if *replaceLive != "" {
 			fail(errors.New("-manifest-only and -replace-live are not combined"))
@@ -791,6 +948,9 @@ func main() {
 		mp, names, err := buildManifestOnlyPlan(*dir, prefix)
 		if err != nil {
 			fail(err)
+		}
+		if *byHash {
+			mp = byHashOnly(mp)
 		}
 		if *dry {
 			sum := dryRunSummary(mp)
@@ -823,6 +983,9 @@ func main() {
 	p, err := buildPlan(*dir, prefix)
 	if err != nil {
 		fail(err)
+	}
+	if *byHash {
+		p = byHashOnly(p)
 	}
 	if *dry {
 		sum := dryRunSummary(p)
@@ -909,7 +1072,12 @@ func buildManifestOnlyPlan(dir, prefix string) (plan, []string, error) {
 		}
 	}
 	sort.Strings(names)
+	pallets, err := palletsOfText(body)
+	if err != nil {
+		return plan{}, nil, err
+	}
 	var p plan
+	p.External = pallets
 	keys := []string{prefix + manifestFrameName, manifestsDirFor(prefix) + sum + manifestFrameExt}
 	for _, k := range keys {
 		if liveManifestKeys[k] {
