@@ -366,7 +366,8 @@ class PrefetchSink : public ObjectSink {
   StoreStatus Commit() override {
     if (!head_checked_ && CheckFrame(head_, head_have_, size_, bytes_) != Rule::kNone) return StoreStatus::kIoError;  // shorter than any header
     committed_ = true;
-    return writer_->Commit(sha256_, bytes_) ? StoreStatus::kOk : StoreStatus::kIoError;
+    // Staged, not named: the prefetch flushes the store once per window of objects (StorePrefetch::Flush), which names them as one batch.
+    return writer_->Defer(sha256_, bytes_) ? StoreStatus::kOk : StoreStatus::kIoError;
   }
   void Abort() override {
     if (!committed_) writer_->Abort();
@@ -404,6 +405,8 @@ std::unique_ptr<ObjectSink> StorePrefetch::Open(const std::string& sha256, std::
   }
   return std::unique_ptr<ObjectSink>(new PrefetchSink(std::move(writer), sha256, size, bytes_[sha256]));
 }
+
+StoreStatus StorePrefetch::Flush() { return store_.Flush() ? StoreStatus::kOk : StoreStatus::kIoError; }
 
 }  // namespace detail
 

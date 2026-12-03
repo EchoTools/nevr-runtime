@@ -11,8 +11,9 @@
  *                          each object is
  *
  * Hashing happens once, while an object is downloaded (cdn_run.cpp), and never again at boot: Open() reads the index and
- * measures each store file's length, nothing more. The order is the whole safety argument: an object's bytes are synced, then its
- * index record is appended and synced. A kill between the two leaves bytes no record names; the next Begin() cuts them off before it
+ * measures each store file's length, nothing more. The order is the whole safety argument: a batch's bytes are synced, then its index
+ * records are appended in one write and synced (a Commit is a batch of one; a Defer/Flush batch is one sync per store file it lies in and
+ * one for the index). A kill between the two leaves bytes no record names; the next Begin() cuts them off before it
  * appends (the store file is truncated to the end of the last object the index names in it); Open() never writes a store file. A
  * kill inside a record leaves a short or crc-bad tail of the index, and Open() cuts that off: its one write, to blobs.idx, and only
  * when it finds a tail or a wrong header. Otherwise Open() only reads. A record that names bytes past the end of its store file
@@ -99,22 +100,30 @@ class Store {
   std::uint64_t held_bytes() const { return held_bytes_; }
   const std::string& dir() const { return dir_; }
 
-  // One object being appended. Write streams its bytes; Commit makes it durable and names it in the index; Abort (or destruction
-  // without Commit) cuts the bytes off again. Exactly one Writer is live at a time.
+  // One object being appended. Write streams its bytes. Commit makes the object durable and named now: its bytes are synced, then its
+  // index record is appended and synced. Defer stages it instead: the bytes are written, and the object is named by the next Flush,
+  // with the other objects of its batch. Abort (or destruction without Commit or Defer) cuts the bytes off again. Exactly one Writer
+  // is live at a time. Commit is refused while objects are staged: a staged batch is Flush's alone.
   class Writer {
    public:
     virtual ~Writer() = default;
     virtual bool Write(const void* data, std::size_t length) = 0;
     virtual bool Commit(const std::string& sha256, std::uint64_t bytes) = 0;
+    virtual bool Defer(const std::string& sha256, std::uint64_t bytes) = 0;
     virtual void Abort() = 0;
   };
+  // Makes every staged object durable, as one batch: the store files the batch lies in are synced (one sync each), then the batch's
+  // index records are appended in one write and synced. True: every staged object is held. False: none is held, and each file the
+  // batch touched is cut back to where it ended before the batch. True when nothing is staged.
+  bool Flush();
+  std::size_t staged_count() const { return staged_.size(); }
   // `size` is the stored size the object will have. Null, with *reason set, when there is no room: "no_store_file" (the file count
   // would pass Limits::max_store_files), "too_large" (the object is larger than a store file) or "open_failed".
   std::unique_ptr<Writer> Begin(std::uint64_t size, const char** reason);
   // Closes the store file being appended to, so a mount can open it. On the PC a mounted store file is held with
   // FILE_SHARE_READ alone (no writer while the engine reads it), so an append handle still open on it makes that open fail with a
-  // sharing violation, on Windows and under Wine alike. Does nothing while a Writer is live. A later Begin opens the file again, or,
-  // when a mount holds it, the next store file.
+  // sharing violation, on Windows and under Wine alike. Does nothing while a Writer is live or objects are staged (Flush first). A later
+  // Begin opens the file again, or, when a mount holds it, the next store file.
   void EndWrites();
 
   // Reads every object back and hashes it, for a person or a test that wants to know. Never called at boot.
@@ -124,10 +133,25 @@ class Store {
  private:
   struct File {
     std::uint64_t length = 0;  // bytes in the file
-    std::uint64_t end = 0;     // the end of the last object the index names in it
+    std::uint64_t end = 0;     // the end of the last object the index names in it, or of the last staged one
+  };
+  // An object staged by Defer: its index record is built, its bytes are written, and no index names it until Flush.
+  struct Staged {
+    std::string sha256;
+    BlobLoc loc;
+    std::string record;  // the kIndexRecordBytes bytes the index will hold for it
+  };
+  // A store file that holds staged bytes: where it ended before the batch (what Flush cuts it back to), and, once Begin has moved on
+  // to the next file, the append handle that still has to sync it.
+  struct StagedFile {
+    std::uint64_t start = 0;
+    std::unique_ptr<AppendFile> handle;
   };
   friend class StoreWriter;
   Store(Env& env, std::string dir, const Limits& limits) : env_(env), dir_(std::move(dir)), limits_(limits) {}
+  // The append handle of a file that holds staged bytes, or null.
+  AppendFile* HandleFor(std::uint32_t file);
+  bool IsStaged(const std::string& sha256) const;
 
   Env& env_;
   std::string dir_;
@@ -135,10 +159,12 @@ class Store {
   std::unordered_map<std::string, BlobLoc> blobs_;
   std::vector<File> files_;
   std::uint64_t held_bytes_ = 0;
-  std::unique_ptr<AppendFile> index_;                  // opened at the first Commit
+  std::unique_ptr<AppendFile> index_;                  // opened at the first Commit or Flush
   std::unique_ptr<AppendFile> current_;                // the store file being appended to
   std::uint32_t current_file_ = 0;
   bool writer_live_ = false;
+  std::vector<Staged> staged_;                         // in the order they were deferred
+  std::map<std::uint32_t, StagedFile> staged_files_;   // the files the staged objects lie in
 };
 
 // One label's share of a mount (PLAN-v7 F5): the names it mounted, the names left out because a blob is not in the store (missing) and

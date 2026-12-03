@@ -1,13 +1,17 @@
 // The first-run fetch measured on this host, without the game (docs/adr/0045-cdn-texture-delivery.md). The live manifest's set for one label
 // (cdn_service.h kDefaultManifestPath, the v2 manifest) is fetched into an empty directory through the production Prefetch (cdn_prefetch.cpp)
 // and the production store (cdn_store.cpp, on PosixEnv's real files, through StorePrefetch), so each commit's syncs are this host's.
-// Only the transport differs between the two modes:
+// Only the transport differs between the three modes:
 //   old  the transport before this change, copied verbatim from WindowsEnv::Get (env_windows.cpp at origin/main): one easy handle per GET,
 //        cleaned up after it, and no HTTP version asked for. It is here so the "before" numbers come from the old code.
-//   new  curl_transfer.cpp's CurlSession: one reused handle, HTTP/2 asked for (CURL_HTTP_VERSION_2TLS), ended when the run ends.
+//   new  the production transport with its GETs in parallel: Env::OpenConcurrentGets gives this run one CurlMultiGets (curl_transfer.cpp), one
+//        multi handle for the whole run, up to kPrefetchWindow GETs in flight, HTTP/2 asked for (CURL_HTTP_VERSION_2TLS).
+//   serial  the same production transport with one GET at a time: Env::OpenConcurrentGets gives nothing, so the run is the serial path on
+//        CurlSession (one reused handle, HTTP/2 asked for). It is the transport of the first commit of this branch, measured on its own.
 // Every stage of the run is timed: the GET (its first byte and its body), the body callbacks (SHA-256 and the store write), the store's
-// writer begin, and the commit (the data file's append and sync, the index's append and sync). Each stage's total is printed on a second line.
-// Usage: cdn_fetch_bench <old|new> <dir> [base_url] [label]
+// writer begin, the commit (the sink's Commit, which stages the object), and the flush (the store's Flush: each batch's data syncs, then its
+// index append and sync, timed by the file wrapper as data_sync and index_sync). Each stage's total is printed on a second line.
+// Usage: cdn_fetch_bench <old|new|serial> <dir> [base_url] [label]
 //   dir  an empty directory (created when absent); the store writes into it
 // Prints two lines on stdout: the run's numbers, then the stage totals. Exit 0 when the run completed, 1 when it did not, 2 on a usage error.
 #include <curl/curl.h>
@@ -82,7 +86,9 @@ struct Stages {
   double open_ms = 0;           // the store's sink Open (writer begin)
   std::uint64_t committed = 0;
   std::uint64_t aborted = 0;
-  double commit_ms = 0;         // the store's sink Commit, all of it
+  double commit_ms = 0;         // the store's sink Commit, all of it (a staged object: the store names it at the flush)
+  double flush_ms = 0;          // the store's Flush, all of it: a batch's data syncs and its index append and sync
+  std::uint64_t flushes = 0;
   double data_append_ms = 0;
   std::uint64_t data_syncs = 0;
   double data_sync_ms = 0;
@@ -268,8 +274,8 @@ class TimedGets : public nevr_cdn::ConcurrentGets {
 
 class TimedEnv : public nevr_cdn::Env {
  public:
-  TimedEnv(std::string dir, bool old_transport)
-      : dir_(std::move(dir)), old_(old_transport), session_(nevr_cdn::CurlPolicy{false, kProductionStallSeconds}) {}
+  TimedEnv(std::string dir, bool old_transport, bool concurrent)
+      : dir_(std::move(dir)), old_(old_transport), concurrent_(concurrent), session_(nevr_cdn::CurlPolicy{false, kProductionStallSeconds}) {}
 
   nevr_cdn::HttpResult Get(const std::string& url, const nevr_cdn::HttpBody& on_body,
                            const std::function<bool()>& keep_going) override {
@@ -312,7 +318,7 @@ class TimedEnv : public nevr_cdn::Env {
   void EndTransfers() override { session_.End(); }
   // The window's GETs, on one multi handle for the run. The OldGet transport has none: its runs make one GET at a time.
   std::unique_ptr<nevr_cdn::ConcurrentGets> OpenConcurrentGets(std::size_t max_in_flight) override {
-    if (old_) return nullptr;
+    if (old_ || !concurrent_) return nullptr;
     return std::make_unique<TimedGets>(nevr_cdn::CurlPolicy{false, kProductionStallSeconds}, max_in_flight, &gets_);
   }
 
@@ -360,6 +366,7 @@ class TimedEnv : public nevr_cdn::Env {
  private:
   std::string dir_;
   bool old_;
+  bool concurrent_;
   nevr_cdn::CurlSession session_;
   nevr_cdn::PosixEnv files_{nullptr};
   std::uint64_t gets_ = 0;
@@ -411,6 +418,13 @@ class TimedStore : public nevr_cdn::PrefetchStore {
     ++gStages.opened;
     return std::make_unique<TimedSink>(std::move(sink));
   }
+  nevr_cdn::StoreStatus Flush() override {
+    const Clock::time_point t = Now();
+    const nevr_cdn::StoreStatus status = inner_.Flush();
+    gStages.flush_ms += MsSince(t);
+    ++gStages.flushes;
+    return status;
+  }
 
  private:
   nevr_cdn::PrefetchStore& inner_;
@@ -419,7 +433,7 @@ class TimedStore : public nevr_cdn::PrefetchStore {
 // ---- the output --------------------------------------------------------------------------------------------------------------------------
 
 int Usage() {
-  std::fprintf(stderr, "usage: cdn_fetch_bench <old|new> <empty dir> [base_url] [label]\n");
+  std::fprintf(stderr, "usage: cdn_fetch_bench <old|new|serial> <empty dir> [base_url] [label]\n");
   return kUsageError;
 }
 
@@ -428,7 +442,8 @@ int Usage() {
 int main(int argc, char** argv) {
   if (argc < kMinArgs) return Usage();
   const bool old_transport = std::strcmp(argv[kArgMode], "old") == 0;
-  if (!old_transport && std::strcmp(argv[kArgMode], "new") != 0) return Usage();
+  const bool concurrent = std::strcmp(argv[kArgMode], "new") == 0;
+  if (!old_transport && !concurrent && std::strcmp(argv[kArgMode], "serial") != 0) return Usage();
   const std::string dir = argv[kArgDir];
   const std::string base = argc > kArgBase ? argv[kArgBase] : kDefaultBase;
   const std::string label = argc > kArgLabel ? argv[kArgLabel] : kDefaultLabel;
@@ -440,7 +455,7 @@ int main(int argc, char** argv) {
     return kUsageError;
   }
 
-  TimedEnv env(dir, old_transport);
+  TimedEnv env(dir, old_transport, concurrent);
   nevr_cdn::DeviceFacts facts;
   if (!env.QueryDevice(dir, &facts)) {
     std::fprintf(stderr, "cdn_fetch_bench: the machine's facts could not be read for %s\n", dir.c_str());
@@ -509,7 +524,7 @@ int main(int argc, char** argv) {
       "objects=%zu set_bytes=%llu matches_client_log=%s fetched=%zu held=%zu bytes=%llu status=%s seconds=%.2f kib_per_s=%.1f "
       "gets=%llu connects=%llu http2_gets=%llu http11_gets=%llu other_gets=%llu store_opened=%llu store_committed=%llu "
       "store_aborted=%llu\n",
-      old_transport ? "old" : "new", base.c_str(), label.c_str(), manifest.size(), manifest_sha256.c_str(),
+      old_transport ? "old" : (concurrent ? "new" : "serial"), base.c_str(), label.c_str(), manifest.size(), manifest_sha256.c_str(),
       key_matches ? "yes" : "no", config.objects.size(), static_cast<unsigned long long>(set_bytes), matches_log ? "yes" : "no",
       result.fetched, result.held, static_cast<unsigned long long>(result.bytes_fetched), nevr_cdn::PrefetchStatusName(result.status),
       seconds, kib_per_second, static_cast<unsigned long long>(env.gets()), static_cast<unsigned long long>(env.connects()),
@@ -518,11 +533,12 @@ int main(int argc, char** argv) {
       static_cast<unsigned long long>(gStages.committed), static_cast<unsigned long long>(gStages.aborted));
   std::printf(
       "cdn_fetch_bench stages: wall_ms=%.1f get_ms=%.1f first_byte_gets=%llu first_byte_ms=%.1f body_cb_ms=%.1f hash_ms=%.1f writes=%llu "
-      "write_ms=%.1f open_ms=%.1f commit_ms=%.1f data_append_ms=%.1f data_syncs=%llu data_sync_ms=%.1f index_append_ms=%.1f "
-      "index_syncs=%llu index_sync_ms=%.1f\n",
+      "write_ms=%.1f open_ms=%.1f commit_ms=%.1f flush_ms=%.1f flushes=%llu data_append_ms=%.1f data_syncs=%llu data_sync_ms=%.1f "
+      "index_append_ms=%.1f index_syncs=%llu index_sync_ms=%.1f\n",
       seconds * kMillisPerSecond, gStages.get_ms, static_cast<unsigned long long>(gStages.first_byte_gets), gStages.first_byte_ms,
       gStages.body_cb_ms, gStages.hash_ms, static_cast<unsigned long long>(gStages.writes), gStages.write_ms, gStages.open_ms,
-      gStages.commit_ms, gStages.data_append_ms, static_cast<unsigned long long>(gStages.data_syncs), gStages.data_sync_ms,
+      gStages.commit_ms, gStages.flush_ms, static_cast<unsigned long long>(gStages.flushes), gStages.data_append_ms,
+      static_cast<unsigned long long>(gStages.data_syncs), gStages.data_sync_ms,
       gStages.index_append_ms, static_cast<unsigned long long>(gStages.index_syncs), gStages.index_sync_ms);
   return result.status == nevr_cdn::PrefetchStatus::kComplete ? 0 : kRunFailed;
 }
