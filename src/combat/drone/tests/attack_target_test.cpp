@@ -664,17 +664,20 @@ TEST_F(AttackFixture, Decision08SlotAUnsetRunsRefInitialize) {
   EXPECT_EQ(g_ri_ref.size(), 1u) << "slot A is 0xffff: RefInitialize runs";
 }
 
-// Decision 9: slot B is 0xffff with slot A set: RefInitialize runs; with both set it does not.
-TEST_F(AttackFixture, Decision09SlotBUnsetRunsRefInitializeAndSetBothDoesNot) {
+// Decision 9: the stock tests the ref's id low word (+0x18), not slot B (+0x22), at 0x140cafbbb..0x140cafbcf. An id low
+// word of 0xffff with slot A set runs RefInitialize; slot B alone at 0xffff does not.
+TEST_F(AttackFixture, Decision09IdLoUnsetRunsRefInitializeSlotBAloneDoesNot) {
+  g_ref_id_lo = 0x00000000ffffull;  // the ref's id low word (+0x18) is 0xffff
   g_find_slot_a = 1;
-  g_find_slot_b = kSlotUnset;
+  g_find_slot_b = 0;
   Run(kIndex);
-  EXPECT_EQ(g_ri_ref.size(), 1u) << "slot B is 0xffff: RefInitialize runs";
+  EXPECT_EQ(g_ri_ref.size(), 1u) << "id low word is 0xffff: RefInitialize runs";
   g_ri_ref.clear();
+  g_ref_id_lo = kRefIdLo;           // id low word 0x7788: not unset
   g_find_slot_a = 1;
-  g_find_slot_b = kSlotTwo;
+  g_find_slot_b = kSlotUnset;       // slot B 0xffff alone: the stock does not test it
   Run(kIndex);
-  EXPECT_TRUE(g_ri_ref.empty()) << "both slots set: RefInitialize does not run";
+  EXPECT_TRUE(g_ri_ref.empty()) << "slot B is 0xffff, the id and slot A are set: RefInitialize does not run";
 }
 
 // Decision 10: flags bit 0 takes the key through the space transform; without it the key is the holder's key.
