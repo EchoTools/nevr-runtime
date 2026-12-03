@@ -522,7 +522,6 @@ void CComponentSystem::v55() {}
 void CComponentSystem::v56() {}
 void CComponentSystem::v57() {}
 void CComponentSystem::v58() {}
-void CComponentSystem::v59() {}
 
 // Records the handle each call names: the body passes its own copy of the handle in both calls.
 SComponentID CComponentSystem::ComponentID(SCompactPoolHandle handle) const {
@@ -811,6 +810,23 @@ TEST_F(FireBulletLocalTest, FieldsSitAtTheOffsetsTheBodyReads) {
     EXPECT_EQ(sizeof(CComponentHandle<NRadGame::CR15NetBulletCS>), kSizeComponentHandle);
     EXPECT_EQ(at(&g_netActors, &g_netActors.m_slots), kOffsetNetActorSlots);
     EXPECT_EQ(at(&g_netActors, &g_netActors.m_records), kOffsetNetActorRecords);
+}
+
+// The body's two calls dispatch through the vtable slots echovr.exe's call sites use: ComponentID at +0x1d8 (0x140CE2883 and
+// 0x140CE289A) and ComponentOwner at +0x1e0 (0x140CE2955). On the Itanium ABI (the MinGW and host GCC and Clang this test builds
+// with) a pointer to a virtual member function holds 1 + the byte offset of its slot, so the slot of each declaration is read back.
+TEST_F(FireBulletLocalTest, DeclaredSlotsSitAtThePcVtableOffsets) {
+    constexpr std::uint64_t kPcComponentIdOffset = 0x1d8;     // echovr.exe 0x140CE2883 and 0x140CE289A
+    constexpr std::uint64_t kPcComponentOwnerOffset = 0x1e0;  // echovr.exe 0x140CE2955
+    constexpr std::uint64_t kItaniumVirtualMarker = 1;
+    const auto component_id = &CComponentSystem::ComponentID;
+    const auto component_owner = &CComponentSystem::ComponentOwner;
+    std::uint64_t id_word = 0;
+    std::uint64_t owner_word = 0;
+    std::memcpy(&id_word, &component_id, sizeof id_word);
+    std::memcpy(&owner_word, &component_owner, sizeof owner_word);
+    EXPECT_EQ(id_word, kPcComponentIdOffset + kItaniumVirtualMarker);
+    EXPECT_EQ(owner_word, kPcComponentOwnerOffset + kItaniumVirtualMarker);
 }
 
 }  // namespace

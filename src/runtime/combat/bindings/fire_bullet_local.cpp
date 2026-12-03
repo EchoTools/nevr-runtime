@@ -22,8 +22,8 @@
 // drone_muzzle_targets.h. The table is tracked by #2851 (milestone v6.20.0). It ends when every kUnestablished entry has its PC address and ABI
 // (or value) read and pinned, and the binding calls it.
 //
-// The vtable layout: the body declares ComponentID and ComponentOwner at the Quest offsets, and the PC binary keeps them at other
-// offsets. The two calls are tracked by #2861 (KNOWN-WRONG, below); the constants and the slot shim below are their PC side.
+// The vtable layout: the body declares ComponentID and ComponentOwner at the PC offsets (0x1d8 and 0x1e0). The Quest offsets (0x1e0 and
+// 0x1e8) are kept below as the Quest record. The calls stay open until a PC run shows them at the PC slots (#2861).
 #include <array>
 #include "nevr/printf_format.h"
 #include <cstdarg>
@@ -114,10 +114,9 @@ struct PcCallees {
 inline PcCallees g_pc{};
 
 // ---- the vtable slots of ComponentID and ComponentOwner ----------------------------------------------------------------------------
-// The body declares both at the Quest offsets (body lines 108 and 109), and its calls at body lines 454-455 and 468 dispatch through
-// those offsets.
-// KNOWN-WRONG #2861: the body's two calls still dispatch through the Quest offsets (ComponentID at +0x1e0, ComponentOwner at +0x1e8),
-// and the PC slots below are read but not reached by them. The install gate refuses while the open entry for those calls is open.
+// The body declares both at the PC offsets (body lines 108 and 109: ComponentID at index 59, ComponentOwner at index 60), so its calls
+// at body lines 454-455 and 468 dispatch through the PC slots. The native test DeclaredSlotsSitAtThePcVtableOffsets pins that layout.
+// The calls stay open until a PC run shows them at those slots (#2861), and the install gate refuses while their entry is open.
 // The PC call sites are read in the ReVault disassembly of echovr.exe (the function at 0x140CE2550): CALL qword ptr [RAX + 0x1d8] at
 // 0x140CE2883 and 0x140CE289A (ComponentID), and CALL qword ptr [RAX + 0x1e0] at 0x140CE2955 (ComponentOwner). RAX is the object's
 // vtable: MOV RAX,[R14] at 0x140CE286F (first ComponentID call), 0x140CE2897 (second ComponentID call) and 0x140CE294B (ComponentOwner).
@@ -126,10 +125,8 @@ inline constexpr std::size_t kQuestSlotComponentOwner = 0x1e8;  // the body's de
 inline constexpr std::size_t kPcSlotComponentId = 0x1d8;        // PC call sites 0x140CE2883 and 0x140CE289A
 inline constexpr std::size_t kPcSlotComponentOwner = 0x1e0;     // PC call site 0x140CE2955
 
-// The PC shim. The body's calls cannot be re-pointed from the binding: they dispatch through the vtable the object holds, at the Quest
-// offsets. The only route is a shim that calls the PC slot instead, given the PC vtable (the object's first word as the PC build
-// holds it). The shim is written here; nothing calls it in this change, because the body's calls reach it only once the cutover installs
-// a shim vtable on the auto-target object, and that install is not part of this change.
+// The PC slot reader: the slot at pc_offset of a PC vtable (the object's first word as the PC build holds it). The body's calls do not
+// go through it; they dispatch at the PC offsets its declared layout gives. It stays for the PC run that closes #2861.
 inline const void* PcVtableSlot(const void* const* pc_vtable, std::size_t pc_offset) {
     return pc_vtable[pc_offset / sizeof(void*)];
 }
@@ -306,7 +303,7 @@ struct InstallCheck {
 enum class SlotGrade : std::uint8_t { kEstablished, kOpen };
 
 // The vtable slots the body's calls use, and the open entry for the calls themselves. A slot is established when its PC offset is read
-// at the PC call site; the entry for the calls is open until the shim is reached by them.
+// at the PC call site; the entry for the calls is open until a PC run shows the calls at the PC slots (#2861).
 struct PcSlot {
     const char* name;
     std::size_t quest_offset;
@@ -322,10 +319,9 @@ inline constexpr PcSlot kPcSlots[] = {
     // One open entry for the two calls. Its offsets are the ComponentID pair; the name says both calls.
     {"the body's calls at fire_bullet_local.cpp:454-455 and :468 (ComponentID, ComponentOwner)", kQuestSlotComponentId,
      kPcSlotComponentId, SlotGrade::kOpen,
-     "the two calls reach the PC slots only through the shim PcVtableSlot(const void* const* pc_vtable, std::size_t pc_offset), which "
-     "reads the PC slot at pc_offset: 0x1d8 for ComponentID (kPcSlotComponentId), 0x1e0 for ComponentOwner (kPcSlotComponentOwner). "
-     "The body still dispatches both calls through the Quest offsets (0x1e0 and 0x1e8), and nothing routes them to the shim here; "
-     "the cutover installs a shim vtable on the auto-target object and routes both calls to it, and until then this entry stays open"},
+     "the body's declared layout puts ComponentID at 0x1d8 (kPcSlotComponentId) and ComponentOwner at 0x1e0 (kPcSlotComponentOwner), "
+     "the offsets the three PC call sites read; the native test DeclaredSlotsSitAtThePcVtableOffsets pins that layout, and this entry "
+     "stays open until a PC run shows the calls reach those slots (#2861)"},
 };
 
 inline InstallCheck CheckInstall(const std::uint8_t* live, std::size_t unestablished_open, const PcSlot* slots = kPcSlots,
