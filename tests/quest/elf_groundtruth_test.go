@@ -694,17 +694,23 @@ func TestBackendCompiledOnce(t *testing.T) {
 // callback_thunk.h's exception contract depends on the sentinel having its own
 // C++ runtime while libr15.so uses libc++_shared.so. If the sentinel starts
 // linking libc++_shared.so, that contract (and docs/adr/0003) must be revisited.
+// "The sentinel" is both objects: the shim (libovrplatformloader.so) and the runtime
+// library (libnevr-runtime.so), which runs the hooks since 900d78d77 / 590a48321.
 func TestStlContract(t *testing.T) {
 	requireArtifact(t)
-	dyn := run(t, "readelf", "-d", soPath(t))
-	if strings.Contains(dyn, "libc++_shared.so") {
-		t.Errorf("sentinel NEEDs libc++_shared.so; revisit the Exceptions section of callback_thunk.h and ADR 0003\n%s", dyn)
-	}
-	exported := run(t, "nm", "-D", "--defined-only", soPath(t))
-	for _, sym := range []string{"__cxa_throw", "__cxa_begin_catch", "__gxx_personality_v0"} {
-		if strings.Contains(exported, sym) {
-			t.Errorf("C++ runtime symbol %s is exported by the sentinel", sym)
-		}
+	for name, path := range map[string]string{"shim": soPath(t), "runtime": runtimeSoPath(t)} {
+		t.Run(name, func(t *testing.T) {
+			dyn := run(t, "readelf", "-d", path)
+			if strings.Contains(dyn, "libc++_shared.so") {
+				t.Errorf("%s NEEDs libc++_shared.so; revisit the Exceptions section of callback_thunk.h and ADR 0003\n%s", path, dyn)
+			}
+			exported := run(t, "nm", "-D", "--defined-only", path)
+			for _, sym := range []string{"__cxa_throw", "__cxa_begin_catch", "__gxx_personality_v0"} {
+				if strings.Contains(exported, sym) {
+					t.Errorf("C++ runtime symbol %s is exported by %s", sym, path)
+				}
+			}
+		})
 	}
 }
 
