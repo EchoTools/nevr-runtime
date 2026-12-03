@@ -128,20 +128,21 @@ func main() {
 	stock := flag.String("stock-data", "", "the stock data the merge gate reads (manifests/)")
 	out := flag.String("out", "", "the output folder")
 	merge := flag.String("cargo-merge", "", "the cargo-merge binary")
+	baseBlobs := flag.String("base-blobs", "", "a folder holding the live base's blobs/sha256/<hex>")
 	flag.Parse()
-	for name, v := range map[string]string{"pack": *pack, "set": *set, "base": *base, "game-data": *data, "stock-data": *stock, "out": *out, "cargo-merge": *merge} {
+	for name, v := range map[string]string{"pack": *pack, "set": *set, "base": *base, "base-blobs": *baseBlobs, "game-data": *data, "stock-data": *stock, "out": *out, "cargo-merge": *merge} {
 		if v == "" {
 			fmt.Fprintf(os.Stderr, "content-set: -%s names nothing\n", name)
 			os.Exit(exitUsage)
 		}
 	}
-	if err := run(*pack, *set, *base, *data, *stock, *out, *merge); err != nil {
+	if err := run(*pack, *set, *base, *baseBlobs, *data, *stock, *out, *merge); err != nil {
 		fmt.Fprintf(os.Stderr, "content-set: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(pack, set, base, data, stock, out, merge string) error {
+func run(pack, set, base, baseBlobs, data, stock, out, merge string) error {
 	if err := verifyPack(pack); err != nil {
 		return err
 	}
@@ -149,7 +150,11 @@ func run(pack, set, base, data, stock, out, merge string) error {
 	if err != nil {
 		return err
 	}
-	derived, err := deriveBase(base)
+	setFrame, err := os.ReadFile(filepath.Join(set, "manifest.json.zst"))
+	if err != nil {
+		return err
+	}
+	derived, err := deriveBase(base, setFrame)
 	if err != nil {
 		return fmt.Errorf("derive the base: %w", err)
 	}
@@ -158,10 +163,6 @@ func run(pack, set, base, data, stock, out, merge string) error {
 	}
 	derivedPath := filepath.Join(out, "base-derived.json.zst")
 	if err := os.WriteFile(derivedPath, derived, filePerm); err != nil {
-		return err
-	}
-	setFrame, err := os.ReadFile(filepath.Join(set, "manifest.json.zst"))
-	if err != nil {
 		return err
 	}
 	mergedPath := filepath.Join(out, "manifest.json.zst")
@@ -179,7 +180,7 @@ func run(pack, set, base, data, stock, out, merge string) error {
 	if got := sha256Hex(frame); got != merged {
 		return fmt.Errorf("the merged frame's sha256 is %s, cargo-merge said %s", got, merged)
 	}
-	rows, gaps, err := mapEntries(frame, data, set)
+	rows, gaps, err := mapEntries(frame, data, set, baseBlobs)
 	if err != nil {
 		return err
 	}
@@ -189,7 +190,11 @@ func run(pack, set, base, data, stock, out, merge string) error {
 	if gaps != 0 {
 		return fmt.Errorf("%d of %d entries resolve to neither a stock set nor a pack blob (provenance.tsv)", gaps, len(rows))
 	}
-	tarSha, tarLen, err := writeTar(mergedPath, filepath.Join(set, "blobs"), out)
+	objects, err := mergedObjects(frame, set, baseBlobs)
+	if err != nil {
+		return err
+	}
+	tarSha, tarLen, err := writeTar(mergedPath, objects, out)
 	if err != nil {
 		return err
 	}
@@ -239,7 +244,7 @@ func verifyPack(pack string) error {
 // deriveBase is the live v2 manifest with combat_content's entries and its label empties emptied; its scripts stay. The
 // merge's added set carries that label whole, and the base supplies the other labels, so the merge is not refused on a
 // duplicate key and the label's four scripts stay the base's.
-func deriveBase(path string) ([]byte, error) {
+func deriveBase(path string, setFrame []byte) ([]byte, error) {
 	plain, err := zstdDecompress(path)
 	if err != nil {
 		return nil, err
@@ -302,7 +307,7 @@ func runMerge(mergePath, basePath, baseSum, addPath, addSum, data string, stockS
 
 // mapEntries writes one row per merged combat_content entry: the stock set whose (type, name) lists it and the package file
 // its frame is in, or the pack blob; a row that is neither is a gap and is counted. The set's blobs are the pack's own.
-func mapEntries(frame []byte, data, set string) ([]string, int, error) {
+func mapEntries(frame []byte, data, set, baseBlobs string) ([]string, int, error) {
 	plain, err := zstdDecompressBytes(frame)
 	if err != nil {
 		return nil, 0, err
@@ -387,7 +392,11 @@ func stockSets(data string) ([]string, error) {
 	return ids, nil
 }
 
-func writeTar(manifest, blobsDir, out string) (string, int, error) {
+func mergedObjects(frame []byte, set, baseBlobs string) (map[string]string, error) {
+	return nil, fmt.Errorf("mergedObjects: not written yet")
+}
+
+func writeTar(manifest string, objects map[string]string, out string) (string, int, error) {
 	stage, err := os.MkdirTemp(out, ".stage-")
 	if err != nil {
 		return "", 0, err
@@ -402,9 +411,7 @@ func writeTar(manifest, blobsDir, out string) (string, int, error) {
 	if err := os.Chmod(filepath.Join(stage, "blobs"), dirPerm); err != nil {
 		return "", 0, err
 	}
-	if err := copyTree(blobsDir, filepath.Join(stage, "blobs")); err != nil {
-		return "", 0, err
-	}
+	return "", 0, fmt.Errorf("writeTar: the objects are not copied yet")
 	b, err := os.ReadFile(manifest)
 	if err != nil {
 		return "", 0, err
