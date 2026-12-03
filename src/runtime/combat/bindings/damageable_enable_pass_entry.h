@@ -2,9 +2,9 @@
 // The pass-throughs of CR15NetDamageableCS::OnEnabledAfterComponents (PC 0x140d19080, process_damage_server_targets.h kDamageableEnable)
 // and OnDisabledBeforeComponents (0x140d18790, kDamageableDisable). The install (damageable_enable_pass_install.cpp) attaches the disable
 // entry, then the enable entry, each once its 16 pinned prologue bytes match. The enable entry records `this`, the damageable system
-// ApplyDamageAndNotify takes as its first argument (the grades are at kDamageableEnable); the disable entry forgets it when that same system
-// is disabled, so the op never takes a system the game has taken down. Each calls the stock function unchanged and changes nothing in the
-// game. A client installs it in every build (its POWER BOOST use reads the recorded system); a server only in a scenario build.
+// ApplyDamageAndNotify takes as its first argument (the pinned address is kDamageableEnable in process_damage_server_targets.h);
+// the disable entry forgets it when that same system is disabled, so the op never takes a system the game has taken down. Each calls the
+// stock function unchanged and changes nothing in the game. A client installs it in every build (its POWER BOOST use reads the recorded system); a server only in a scenario build.
 //
 // Why it exists: the scenario op `damage` (scenario/damage_op.cpp) needs the damageable system, and the apply pass-through notes it
 // (binding_apply_damage_pass::g_last_system) only on a real hit, so on a server where nobody has been hit the op could not run. The enable
@@ -15,9 +15,10 @@
 // component systems are enabled, before the match is in game; NOT MEASURED live), so a capture there would be cleared before the match
 // starts. The enabled system is replaced by the next enable instead; the op prefers it (scenario/damage_op_rules.h ChooseSystem).
 //
-// How often (INFERRED, not hot): the function has no direct caller; its only references are its vtable slot and its unwind entry
-// (kDamageableEnable), and its body registers the system's broadcaster listeners once (CBroadcaster::Listen), which a per-frame call would
-// repeat. So it runs once per enable of a damageable system. The install's Info line and the new-system line below are the live count.
+// How often (INFERRED, not hot): no measured call reaches it directly. Four indirect call edges from two functions are inferred from
+// the vtable, not measured: the class constructor (0x140C942D0) and 0x140CA3450. Its body registers the system's broadcaster listeners
+// (0x140F80ED0, CBroadcaster::Listen per AGENTS.md; eight call sites among its measured callees), which a per-frame call would repeat.
+// So it runs once per enable of a damageable system. The install's Info line and the new-system line below are the live count.
 //
 // This header includes no Windows header.
 #include <atomic>
@@ -28,18 +29,21 @@
 
 namespace nevr_combat::binding_damageable_enable {
 
-// The stock OnEnabledAfterComponents: (this). It reads no other argument register: RDX, R8 and R9 are written before any read, at
-// 0x140d190a4, 0x140d190f1 and 0x140d1913f; the only argument register it reads is RCX, at 0x140d1909a (node 100895202). Its RAX on return
-// is passed back unchanged. Reconstructed in revault as echovr.exe 0x140d19080, node 100895202 (confidence M, 403 instructions covered).
-// The node's UNRESOLVED list (its M reason) is 0x1400db950, 0x1400ee550, 0x1414ed51c and 0x1414ed4bc, and the address-taken handlers;
-// its other callees are not listed as unresolved there.
+// The stock OnEnabledAfterComponents: (this). It reads RCX only, at 0x140d1909a (MOV RDI, RCX). RDX, R8 and R9 are each written before any
+// read, at 0x140d190a4, 0x140d190f1 and 0x140d1913f. Its RAX on return is passed back unchanged. Its body is reconstructed from the
+// disassembly and is not yet proven. Its measured direct callees: 0x140f80ed0 (eight call sites, the broadcaster's listen); 0x1400ce370
+// (eight call sites, a checked copy of 14 instructions, read in full); 0x1414ed4bc and 0x1414ed51c (a locked id handoff; their lock and
+// sleep calls are not read); 0x140107f80 and 0x140107fd0 (a hash pair, not read); 0x1400db950 (returns its argument, read in full);
+// 0x1400ee550 and 0x140d0e350 (each read for its first 60 instructions only).
 using StockEnableFn = std::uintptr_t (*)(void* system);
 
-// The stock OnDisabledBeforeComponents: (this). It reads RCX (its first memory read is of self + 0x80). RDX is written at 0x140d187ac, after the
-// call to 0x1400db950 at 0x140d187a0; whether that callee reads RDX is not established. The entry passes RDX, R8 and R9 on unchanged, so the
-// stock call gets exactly what the game passed, whatever it reads. Its RAX is passed back unchanged.
-// Reconstructed in revault as echovr.exe 0x140d18790, node 100895197 (confidence M). Its callees fcn.1400db950, FUN_140d60e50 and
-// FUN_140f8e150 are UNRESOLVED there, so that node establishes the 28 instructions of this function and not the callees' bodies.
+// The stock OnDisabledBeforeComponents: (this). It reads RCX only: its first memory read is of this + 0x80, and the call at 0x140d187a0
+// passes that value to 0x1400db950, which returns it and reads nothing else (two instructions, read in full). RDX is written at
+// 0x140d187ac, after that call; R8 is written at 0x140d187c4 before any read; R9 is not read. The entry passes RDX, R8 and R9 on unchanged,
+// so the stock call gets exactly what the game passed. Its RAX is passed back unchanged.
+// Its callees, read: 0x140d60e50 (34 instructions) calls vtable slot 0 of the object at each entry's +0x8 with (object, this), over the list
+// at owner+0xbd8, under the lock at list+0x38. 0x140f8e150 (48 instructions) removes each listener entry whose target is this, or, when this
+// is null, the container; its removal call 0x140f8df20 is not read. The disable's own 28 instructions are reconstructed and not yet proven.
 using StockDisableFn = std::uintptr_t (*)(void* system, std::uint64_t a2, std::uint64_t a3, std::uint64_t a4);
 
 // The stock functions, null until the install publishes them.
