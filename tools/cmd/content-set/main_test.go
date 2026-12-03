@@ -425,6 +425,14 @@ func TestDeriveBaseRefusesANameThatIsNotHex(t *testing.T) {
 	}
 }
 
+// TestTheBaseObjectsSitBesideItsManifest: the live base's objects are read from the folder its manifest is in.
+func TestTheBaseObjectsSitBesideItsManifest(t *testing.T) {
+	const base = "/x/live/live-v2.json.zst"
+	if got := baseFolder(base); got != "/x/live" {
+		t.Errorf("baseFolder(%q) = %q, want /x/live (its blobs/sha256 sits beside the manifest)", base, got)
+	}
+}
+
 func write(t *testing.T, p string, b []byte) {
 	t.Helper()
 	if err := os.WriteFile(p, b, filePerm); err != nil {

@@ -3,7 +3,10 @@
 // the base), rebuilds the merged manifest with cargo-merge, maps every merged combat_content entry to a stock set, a pack
 // blob or a base blob, and writes the set's tar.zst with the objects those entries name.
 //
-//	content-set -pack <dir> -set <dir> -base <v2-manifest.json.zst> -base-blobs <dir> -game-data <dir> -stock-data <dir> -out <dir> -cargo-merge <file>
+//	content-set -pack <dir> -set <dir> -base <v2-manifest.json.zst> -game-data <dir> -stock-data <dir> -out <dir> -cargo-merge <file>
+//
+// The base's objects are read from the base manifest's own folder (baseFolder): the live base is stored as a set is, a
+// manifest beside its blobs/sha256.
 //
 // The pack, the set's manifest and the game data are external inputs (a per-machine input is an input, AGENTS.md); nothing
 // here writes a live prefix, and dist/ keeps the output out of git.
@@ -128,15 +131,14 @@ func main() {
 	stock := flag.String("stock-data", "", "the stock data the merge gate reads (manifests/)")
 	out := flag.String("out", "", "the output folder")
 	merge := flag.String("cargo-merge", "", "the cargo-merge binary")
-	baseBlobs := flag.String("base-blobs", "", "a folder holding the live base's blobs/sha256/<hex>")
 	flag.Parse()
-	for name, v := range map[string]string{"pack": *pack, "set": *set, "base": *base, "base-blobs": *baseBlobs, "game-data": *data, "stock-data": *stock, "out": *out, "cargo-merge": *merge} {
+	for name, v := range map[string]string{"pack": *pack, "set": *set, "base": *base, "game-data": *data, "stock-data": *stock, "out": *out, "cargo-merge": *merge} {
 		if v == "" {
 			fmt.Fprintf(os.Stderr, "content-set: -%s names nothing\n", name)
 			os.Exit(exitUsage)
 		}
 	}
-	if err := run(*pack, *set, *base, *baseBlobs, *data, *stock, *out, *merge); err != nil {
+	if err := run(*pack, *set, *base, baseFolder(*base), *data, *stock, *out, *merge); err != nil {
 		fmt.Fprintf(os.Stderr, "content-set: %v\n", err)
 		os.Exit(1)
 	}
@@ -188,7 +190,7 @@ func run(pack, set, base, baseBlobs, data, stock, out, merge string) error {
 		return err
 	}
 	if gaps != 0 {
-		return fmt.Errorf("%d of %d entries resolve to neither a stock set nor a pack blob (provenance.tsv)", gaps, len(rows))
+		return fmt.Errorf("%d of %d entries resolve to neither a stock set, a pack blob nor a base blob (provenance.tsv)", gaps, len(rows))
 	}
 	objects, err := mergedObjects(frame, set, baseBlobs)
 	if err != nil {
@@ -266,7 +268,7 @@ func deriveBase(path string, setFrame []byte) ([]byte, error) {
 		return nil, err
 	}
 	if len(l.Scripts) == 0 {
-		return nil, fmt.Errorf("the base's %s label lists no scripts (the four are expected)", combatLabel)
+		return nil, fmt.Errorf("the base's %s label lists no scripts", combatLabel)
 	}
 	plan, err := readSetPlan(setFrame)
 	if err != nil {
@@ -430,7 +432,8 @@ func runMerge(mergePath, basePath, baseSum, addPath, addSum, data string, stockS
 }
 
 // mapEntries writes one row per merged combat_content entry: the stock set whose (type, name) lists it and the package file
-// its frame is in, or the pack blob; a row that is neither is a gap and is counted. The set's blobs are the pack's own.
+// its frame is in, else the pack blob, else the base blob in the base manifest's folder; a row that is none of these is a
+// gap and is counted. The set's blobs are the pack's own.
 func mapEntries(frame []byte, data, set, baseBlobs string) ([]string, int, error) {
 	plain, err := zstdDecompressBytes(frame)
 	if err != nil {
@@ -520,6 +523,12 @@ func stockSets(data string) ([]string, error) {
 	}
 	sort.Strings(ids)
 	return ids, nil
+}
+
+// baseFolder is the folder the live base's objects are read from: the base manifest's own folder, which holds blobs/sha256
+// as a set folder does (the live base is pallet-build's live/live-v2.json.zst beside live/blobs/sha256).
+func baseFolder(base string) string {
+	return filepath.Dir(base)
 }
 
 // mergedObjects names the object each merged combat_content entry takes its bytes from: the set's blob when the set holds

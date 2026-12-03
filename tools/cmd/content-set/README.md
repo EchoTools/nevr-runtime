@@ -8,11 +8,25 @@
 | variable | what it is |
 | --- | --- |
 | `NEVR_CONTENT_PACK` | the EchoCombat content pack folder (`content.json` and its files) |
-| `NEVR_CONTENT_SET` | the prepared set (`manifest.json.zst`, `blobs/sha256/`) |
-| `NEVR_CONTENT_BASE` | the live v2 manifest (`v2-manifest.json.zst`) |
+| `NEVR_CONTENT_SET` | the pack's cargo set (`manifest.json.zst`, `blobs/sha256/`, as `cargo-pack` writes it) |
+| `NEVR_CONTENT_BASE` | the live v2 manifest (`v2-manifest.json.zst`), in a folder whose `blobs/sha256/<hex>` holds the `combat_content` objects its records name |
 | `NEVR_CONTENT_GAME_DATA` | a stock PC data folder (`manifests/` and `packages/`) for the entry map |
 | `NEVR_CONTENT_STOCK_DATA` | the stock data the merge's script gate reads (`manifests/`) |
 | `NEVR_CONTENT_OUT` | the output folder (git-ignored under `dist/` when pointed there) |
+
+## The merge
+
+- The base is the live v2 manifest without what the set brings. Every `combat_content` entry and label empty whose
+  (platform, type, name) the set builds is dropped, and so is every record named by a base script the set does not list.
+  The base's `combat_content` scripts are dropped, because the set lists the label's scripts and cargo-merge refuses a
+  script both inputs list. The other labels stay whole, and the top-level empties go (cargo-merge refuses them in a base).
+- The set must list its scripts; the tool refuses a set that lists none.
+- The output tar holds the merged manifest and the objects the merged `combat_content` entries name, under
+  `blobs/sha256/`, each taken from the set's blobs first and then from the base manifest's folder (`blobs/sha256/`
+  beside `NEVR_CONTENT_BASE`). An object in neither is an error that names it. The other labels' objects are not copied.
+  The five android-arm64 `lobby_posters` objects the live base names are not in its blob folder either.
+- `provenance.tsv` names each merged entry's source: a `base install` (the stock set lists it), a `pack blob` or a
+  `base blob`, or a `GAP` (which fails the run).
 
 ## The pack's derivation (external input; recorded, not rebuilt here)
 
