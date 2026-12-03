@@ -62,6 +62,8 @@ struct World {
   std::string platform = "android-arm64";  // the platform every entry of this manifest names
   // The objects laid end to end on one pallet (docs/adr/0055-pallets.md), by index into objs, in pallet order; empty: no `pallets` key.
   std::vector<std::size_t> pallet_objs;
+  // The same for other_objs, laid after pallet_objs on the same pallet (the second label's objects share the pallet).
+  std::vector<std::size_t> other_pallet_objs;
 
   explicit World(int n = 4) {
     config.dir = kDir;
@@ -86,8 +88,10 @@ struct World {
   std::string PalletBytes() const {
     std::string bytes;
     for (const std::size_t i : pallet_objs) bytes += objs[i].frame;
+    for (const std::size_t j : other_pallet_objs) bytes += other_objs[j].frame;
     return bytes;
   }
+  bool HasPallet() const { return !pallet_objs.empty() || !other_pallet_objs.empty(); }
   std::string PalletSha() const { return Sha256Of(PalletBytes()); }
   std::string PalletUrl() const { return std::string(kBase) + "blobs/sha256/" + PalletSha(); }
   std::string ManifestText() const {
@@ -111,10 +115,15 @@ struct World {
     if (!other_label.empty()) {
       json others = json::array();
       for (const Obj& o : other_objs) others.push_back(EntryOf(o, other_label, platform));
+      for (const std::size_t j : other_pallet_objs) {
+        others[j]["pallet"] = PalletSha();
+        others[j]["pallet_offset"] = offset;
+        offset += other_objs[j].frame.size();
+      }
       labels[other_label] = json{{"entries", others}};
     }
     json doc = json{{"schema", "nevr-cargo-manifest"}, {"schema_version", 1}, {"labels", labels}, {"empty", empty}};
-    if (!pallet_objs.empty()) {
+    if (HasPallet()) {
       json files = json::object();
       files[PalletSha()] = json{{"size", PalletBytes().size()}};
       doc["pallets"] = json{{"format", "nevr-pallet"}, {"version", 1}, {"files", files}};
@@ -123,7 +132,7 @@ struct World {
   }
   void Serve(FakeEnv& env) const {
     env.server[std::string(kBase) + kManifestPath] = Response{200, cdn_test::ZstdFrameOf(ManifestText()), std::string::npos, ""};
-    if (!pallet_objs.empty()) env.server[PalletUrl()] = Response{200, PalletBytes(), std::string::npos, ""};
+    if (HasPallet()) env.server[PalletUrl()] = Response{200, PalletBytes(), std::string::npos, ""};
     for (const Obj& o : objs) env.server[std::string(kBase) + "blobs/sha256/" + o.sha] = Response{200, o.frame, std::string::npos, ""};
     for (const Obj& o : other_objs) env.server[std::string(kBase) + "blobs/sha256/" + o.sha] = Response{200, o.frame, std::string::npos, ""};
   }
@@ -2489,6 +2498,9 @@ void AManifestThatListsScriptsForTheLabelKeepsItsOwnList() {
 
 constexpr std::uint64_t kPalletStallMs = 1000;        // the run's no-byte window in the stall case
 constexpr std::uint64_t kPalletSilentChunkMs = 5000;  // the clock after each pallet chunk: past kPalletStallMs
+// The clock after each pallet chunk in the trickle case: 97 bytes every 500 ms is 194 bytes in each 1000 ms window (under the 1024-byte
+// floor), and no gap reaches kPalletStallMs.
+constexpr std::uint64_t kPalletTrickleChunkMs = 500;
 constexpr std::size_t kFourObjects = 4;
 constexpr std::size_t kThirdObject = 2;
 constexpr std::size_t kFourthObject = 3;
@@ -2713,6 +2725,53 @@ void IgnoredPalletDataIsSaidOnceAndItsObjectIsFetchedPerObject() {
          ignored->Get("source") == "fetch");
 }
 
+// A pallet that trickles: every chunk arrives inside the no-byte window, but the bytes arrive under the floor (1 KiB per stall window,
+// PalletFloor), so the transfer is stopped as stalled within its first window and its objects are fetched per object.
+void APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject() {
+  World w = PalletWorld({0, 1, kThirdObject, kFourthObject});
+  w.config.stall_ms = kPalletStallMs;
+  FakeEnv env;
+  w.Serve(env);
+  env.chunk_ms[w.PalletUrl()] = kPalletTrickleChunkMs;
+  Captured cap;
+  const nc::RunResult r = nc::FetchAndMount(env, w.config, cap.Sink(), kGo);
+  QCHECK(r.fetched == kFourObjects && r.failed == 0 && r.published);
+  const cdn_test::Record* pallet = env.FindRecord("cdn_pallet");
+  QCHECK(pallet != nullptr && pallet->Get("reason") == "stalled" && pallet->Get("stored") == "0");
+  for (const Obj& o : w.objs) QCHECK(RequestsOfUrl(env, BlobUrl(o)) == 1);
+}
+
+// The duplicate download: a boot pass needs label A's objects of a pallet that also carries label B's. The pallet's objects the pass
+// did not need are stored as well (whichever pass asked), so the later pass plans them cached and fetches the pallet no more.
+void APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass() {
+  World w(2);  // label "game" (required by default): objs 0 and 1
+  World other(0);
+  other.Add(900, 150, 'x', kArchive, "0x8000");
+  other.Add(901, 160, 'y', kArchive, "0x8001");
+  w.other_label = "lobby_posters";
+  w.other_objs = other.objs;
+  w.pallet_objs = {0, 1};
+  w.other_pallet_objs = {0, 1};
+  const std::shared_ptr<cdn_test::Fs> fs = std::make_shared<cdn_test::Fs>();
+  FakeEnv first(fs);
+  w.Serve(first);
+  nc::RunConfig boot = w.config;
+  boot.first_run = true;
+  boot.policy.overrides["lobby_posters"] = nc::LabelState::kOff;
+  Captured cap1;
+  const nc::RunResult r1 = nc::FetchAndMount(first, boot, cap1.Sink(), kGo);
+  QCHECK(r1.fetched == 2 && r1.failed == 0 && RequestsOfUrl(first, w.PalletUrl()) == 1);
+  FakeEnv second(fs);
+  w.Serve(second);
+  nc::RunConfig later = w.config;
+  later.policy.overrides["lobby_posters"] = nc::LabelState::kOn;
+  Captured cap2;
+  const nc::RunResult r2 = nc::FetchAndMount(second, later, cap2.Sink(), kGo);
+  QCHECK(r2.failed == 0 && RequestsOfUrl(second, w.PalletUrl()) == 0 && GetsOfBlobs(second) == 0);
+  const cdn_test::Record* plan = second.FindRecord("cdn_plan", "label", "lobby_posters");
+  QCHECK(plan != nullptr && plan->Get("cached") == "2" && plan->Get("to_fetch") == "0");
+}
+
 int main() {
   AColdCacheTakesAPalletWholeAndNoObjectOfIt();
   AFlushTheStoreRefusesHoldsNoneOfThePalletAndItsObjectsAreFetchedPerObject();
@@ -2721,6 +2780,8 @@ int main() {
   APinObjectThatFailsPerObjectIsUndeliverableAndAPalletFailureAloneIsNot();
   AManifestWithNoPalletsMakesTodaysRequests();
   AStalledPalletIsStoppedAndItsObjectsFetchedPerObject();
+  APalletTrickledBelowItsFloorIsStoppedAndItsObjectsFetchedPerObject();
+  APalletsObjectsTheFirstPassDoesNotNeedAreStoredForTheNextPass();
   AFirstRunHandsPrefetchOnlyThePalletsLeftovers();
   AFirstRunWhosePalletDeliveredEveryObjectEndsComplete();
   AFirstRunWhosePalletFailsHandsEveryObjectToPrefetch();
