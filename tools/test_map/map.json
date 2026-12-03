@@ -142,6 +142,28 @@
    ]
   },
   {
+   "name": "walk-internal-policy",
+   "globs": [
+    "src/**/*.c",
+    "src/**/*.cc",
+    "src/**/*.cpp",
+    "src/**/*.h",
+    "src/**/*.hpp",
+    "src/**/*.inc",
+    "src/**/*.inl",
+    "sdk/**/*.c",
+    "sdk/**/*.cc",
+    "sdk/**/*.cpp",
+    "sdk/**/*.h",
+    "sdk/**/*.hpp",
+    "sdk/**/*.inc",
+    "sdk/**/*.inl"
+   ],
+   "tests": [
+    "go:internal/policy"
+   ]
+  },
+  {
    "name": "walk-internal-questwiring",
    "globs": [
     "**"
