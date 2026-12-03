@@ -384,8 +384,10 @@ class EveryProgramIsATarget(unittest.TestCase):
             base = group.removesuffix("-jni")
             for program, by_name in programs.items():
                 with self.subTest(program=program):
+                    # cdn_fetch_bench is NO_TEST with no ctest wrapper and no recipe: it is a measurement the operator runs by
+                    # hand (src/quest/host_tests/groups/data.cmake, "the run is the measurement"), so it is named here.
                     self.assertEqual(by_name, base in RUN_BY_NAME or program == "unparsable_identity_test"
-                                     or program == "embedding_check", program)
+                                     or program == "embedding_check" or program == "cdn_fetch_bench", program)
 
     def test_every_group_has_a_group_file_and_a_group_target(self):
         text = "\n".join(p.read_text(encoding="utf-8") for p in (HOST_TESTS / "groups").glob("*.cmake"))

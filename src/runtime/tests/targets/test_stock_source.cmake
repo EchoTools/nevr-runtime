@@ -2,7 +2,7 @@
     # (core/stock_source.cpp), the PC file seam's stamps (cdn/windows_map_fs.cpp) and the manifest folders installed_levels finds.
     set(_stock_source_test_sources tests/stock_source_test.cpp cargo/stock_source.cpp
       "${CMAKE_SOURCE_DIR}/src/cdn/windows_map_fs.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp"
-      "${CMAKE_SOURCE_DIR}/src/core/stock_source.cpp" server/installed_levels.cpp)
+      "${CMAKE_SOURCE_DIR}/src/core/stock_source.cpp" server/installed_levels.cpp "${CMAKE_SOURCE_DIR}/src/cdn/curl_transfer.cpp")
 
     add_executable(test_stock_source ${_stock_source_test_sources})
 
