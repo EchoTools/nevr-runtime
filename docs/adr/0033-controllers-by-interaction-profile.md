@@ -21,7 +21,7 @@ OpenXR model: an application suggests bindings once per interaction profile it s
 
 1. **Controller differences are handled in the VrApi-on-OpenXR layer**: button layouts as suggested bindings per interaction profile, and pose corrections (grip or aim, an orientation offset) keyed by the path `xrGetCurrentInteractionProfile` reports.
 
-2. **Code above the VrApi boundary does not branch on the controller to change input.** That covers the sentinel, plugins, and hooks on libr15. It may read and log the controller, as `hand_pose_log_hook.cpp` does.
+2. **Code above the VrApi boundary does not branch on the controller to change input.** That covers the sentinel, plugins, and hooks on libr15. It may read and log the controller, as `hand_pose_log_hook.cpp` does. The one exception is a fix marked under rule 3: today the Controller Hand Flip roll (`RollOrientation` and `TrackingHandler` in `src/quest/sentinel/hand_pose_log_hook.cpp`, `src/quest/sentinel/hand_flip.h`), behind the player's menu toggle and marked `KNOWN-WRONG #2043` at each site. It ends when #2043 moves the roll into the VrApi layer under rule 3, and the marker and the exception go with it.
 
 3. **Where the layer is in this repo's scope, it is ours, reconstructed in this repo** (ADR 0035), with EchoFrame and Ducky's reference combat build as cited references, never their sources taken whole (AGENTS.md 'Guardrails'); #1737 decides that scope (its section H15 keeps OpenXR runtime work out of scope today). A controller fix goes into that reconstruction. Until then, a fix made above the boundary for players who need it now is marked at its site with the literal `KNOWN-WRONG #<issue>`, naming the open issue that tracks moving it into the layer, so a search for the marker finds it.
 
