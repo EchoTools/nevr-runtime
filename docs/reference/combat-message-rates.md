@@ -3,7 +3,7 @@
 
 | Message | When it is sent |
 | --- | --- |
-| `item_use` | once per local use (the relay's `OnFrame` reads the four counters once per frame, at most 4 uses per frame); the real rate is the tac mods' cooldowns, not read |
+| `item_use` | once per local use (the relay's `OnFrame` reads only the teleport counter, once per frame; the veil's and the point's uses come from the cooldown node, one call per use); the real rate is the tac mods' cooldowns, not read |
 | `veil`, `point`, `teleport`, `overcharge` | once per `item_use` the server took, to each other peer |
 | `drone_killed` | once per drone death on the server |
 | `medigun_beam` | on each beam on and off, and once per 1000 ms while on (the trigger's resend); a beam unheard for 2500 ms ends (`OwnerOn`) |

@@ -270,7 +270,9 @@ class ItemUseRelay {
     const detail::Number recipients(decision.recipients.size());
     const LogField fields[] = {{"kind", KindOf(kItemUseMessageType)}, {"item", ItemWord(decision.item)}, {"id", id.View()},
                                {"peer", from.View()},                 {"recipients", recipients.View()},
-                               {"server_token", decision.serverToken ? "true" : "false"}};
+                               {"server_token", decision.serverToken ? "true" : "false"},
+                               {"consequence", "each recipient peer was sent the outcome (a failed send is reported by the message not sent record); "
+                                               "the server adds its own token when server_token is true"}};
     Write(LogLevel::kInfo, "item_use taken", fields);
   }
 

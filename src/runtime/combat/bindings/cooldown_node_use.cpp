@@ -67,8 +67,6 @@ bool Install(std::uintptr_t gameBase, nevr_combat_item_use::cooldown_node::UseSi
   return g_bound;
 }
 
-bool Bound() { return g_bound; }
-
 bool Remove() {
   g_bound = !nevr_combat_item_use::cooldown_node::Remove();
   return !g_bound;

@@ -82,7 +82,7 @@ All are `[NEVR.COMBAT] <event> role=<server|client> <key>=<value> ...` lines wri
 | Warning | `message refused kind peer bytes reason suppressed` | a message the relay refuses. `reason` is one of the codec's tokens (`empty`, `oversize`, `bad_body`, `missing_field`, `wrong_type`, `out_of_range`, `unknown_word`, `unknown_field`) or the rule's (`wrong_sender`, `not_for_server`, `not_for_client`); at most 10 in 10 s, the rest counted in the next one's `suppressed` |
 | Debug | `message repeated kind peer bytes id` | an id already acted on: no second token, no second outcome |
 | Warning | `message not sent kind peer id reason suppressed consequence` | a request or outcome that did not go: `reason` is `server_states_no_echocombat` (a client whose server does not state EchoCombat; its own token is still added), `no_authority` (no server peer yet), or the edge's status word (`not_ready`, `bad_argument`, `reserved_type`, `duplicate_type`, `send_failed`, `not_offered`); `peer` is 0 where no peer was chosen; at most 10 in 10 s |
-| Info | `item_use taken kind item id peer recipients server_token` | the server granted a request |
+| Info | `item_use taken kind item id peer recipients server_token consequence` | the server granted a request; `consequence` says each recipient was sent the outcome and the server's own token is added when `server_token` is true |
 | Debug | `token added kind id peer` | a client took an outcome |
 | Warning | `item_use call failed where reason` | an exception ended a message handler (`where=on_message`) or the frame call (`where=on_frame`); the call answers nothing and the frame goes on |
 
