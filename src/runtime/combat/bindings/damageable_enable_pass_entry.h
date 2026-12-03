@@ -28,8 +28,11 @@
 
 namespace nevr_combat::binding_damageable_enable {
 
-// The stock OnEnabledAfterComponents: (this). It reads no other argument register (FACT: RDX, R8 and R9 are written before any read, at
-// 0x140d190a4, 0x140d190f1 and 0x140d1913f). Its RAX on return is passed back unchanged.
+// The stock OnEnabledAfterComponents: (this). It reads no other argument register: RDX, R8 and R9 are written before any read, at
+// 0x140d190a4, 0x140d190f1 and 0x140d1913f; the only argument register it reads is RCX, at 0x140d1909a (node 100895202). Its RAX on return
+// is passed back unchanged. Reconstructed in revault as echovr.exe 0x140d19080, node 100895202 (confidence M, 403 instructions covered).
+// The node's UNRESOLVED list (its M reason) is 0x1400db950, 0x1400ee550, 0x1414ed51c and 0x1414ed4bc, and the address-taken handlers;
+// its other callees are not listed as unresolved there.
 using StockEnableFn = std::uintptr_t (*)(void* system);
 
 // The stock OnDisabledBeforeComponents: (this). It reads RCX (its first memory read is of self + 0x80). RDX is written at 0x140d187ac, after the
