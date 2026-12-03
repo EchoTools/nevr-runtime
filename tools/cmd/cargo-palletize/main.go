@@ -554,6 +554,10 @@ func writePallet(dir, blobs string, p plannedPallet) (string, int64, []uint64, e
 		os.Remove(name)
 		return "", 0, nil, err
 	}
+	if err := os.Chmod(name, filePerm); err != nil {
+		os.Remove(name)
+		return "", 0, nil, err
+	}
 	sha := hex.EncodeToString(h.Sum(nil))
 	if err := os.Rename(name, filepath.Join(dir, sha)); err != nil {
 		os.Remove(name)

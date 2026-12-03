@@ -345,6 +345,25 @@ func TestPalletBytesAtEachOffsetAreTheBlobAndTheNameIsTheSha(t *testing.T) {
 	}
 }
 
+func TestAPalletIsWrittenAtTheBlobMode(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	r := newRig(t, f.text, f.all()...)
+	s, doc := r.ok()
+	if s.Pallets == 0 {
+		t.Fatal("no pallet was written")
+	}
+	for sha := range palletFiles(doc) {
+		info, err := os.Stat(filepath.Join(r.out, "blobs", "sha256", sha))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != filePerm {
+			t.Errorf("pallet %s has mode %o, want the blob mode %o", sha, got, filePerm)
+		}
+	}
+}
+
 func TestOutputKeepsEveryOtherByteOfEachEntryAndOfTheDocument(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
