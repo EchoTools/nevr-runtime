@@ -1,14 +1,13 @@
 // Component_Disable  (echovr.exe, VA 0x1409cb780 (RVA 0x9CB780), 93 bytes)
 // sha256 of the file read: b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043
-// Status: unproven, J543/J608. Not checked against the original by any checker or emulator.
+// Status: the PC reconstruction is ReVault node 100895208 (reconstructed, grade H); the body matches that listing.
 // Names are inferred from the code; no PDB exists for this module.
-// Confidence: high. Biggest open question: the uninitialised high dword of the 24-byte PMF copy (+0x14) reaches the queue entry; does any consumer read it?
+// Pad: the 24-byte PMF copy's high dword (+0x14) is never written, as the listing also leaves it (the MOVSD reads [RSP+0x44], which no instruction writes). Open: whether a consumer of the queue entry reads it is not established.
 //
 // What it does: defers a call of this->vfunc[0x208/8](a, b) through
 // CDeferredMethodQueue::Add (0x140198b20) on the queue at *(this+0x80)+0x170.
-// Same queue and record layout as Component_Enable (0x140160070), which inlines Add.
-// The target 0x1402b1e0c is a vcall thunk (MOV RAX,[RCX]; JMP [RAX+0x208]);
-// revault names it "deallocation", which the code does not support.
+// Same queue and record layout as Component_Enable (0x140160070); its inlining of Add is not checked here.
+// The target 0x1402b1e0c is a vcall thunk (MOV RAX,[RCX]; JMP [RAX+0x208]).
 
 #include <cstdint>
 
