@@ -1,7 +1,7 @@
 #pragma once
 // Drone bullet muzzle: where a drone's bullet starts, from the drone's transform and the shot velocity (#2337). This header is the whole
 // rule, for both builds: the muzzle offset, the back-off cap, the running frame time and its clamp, and the spawn. It reads no memory and
-// calls nothing of the game's, so it needs no Env. The hooks that feed it are runtime/combat/bindings/drone_observers.cpp on PC (FrameBefore, MuzzleTransform)
+// calls nothing of the game's, so it needs no Env. The hooks that feed it are runtime/combat/bindings/drone_observers.cpp on PC (FrameBefore, WorldTeleportHook)
 // and quest/combat/dronemuzzle.cpp on Quest (the frame tick, the teleport continuation); each keeps its own clock, its own read of the pose
 // and its own log lines. The PC GTest (runtime/tests/test_dronemuzzle_rules.cpp) and the Quest host test (quest/tests/dronemuzzle_test.cpp)
 // both compile this one definition.
@@ -17,7 +17,7 @@
 // The game's code on this path, PC (echovr.exe; offsets from the image base, runtime/combat/bindings/drone_observers.cpp):
 //   CR15NetAutoTargetCS::FireBulletLocal  +0xce2550 (cs, handle, velocity, remote). Its call at +0xce27e3 to CTransformCS::get (+0x3c4470)
 //                                         reads the bullet's spawn pose, which is the drone's root; bindings/drone_observers.cpp redirects that one call
-//                                         to MuzzleTransform, which applies MuzzleMove to the pose's position.
+//                                         to WorldTeleportHook, which applies MuzzleMove to the pose's position.
 //   CR15NetFollowPlayerCS::Update         +0xd65cb0, once a frame: bindings/drone_observers.cpp's FrameBefore takes the frame interval there (QPC) and feeds
 //                                         FrameDt.
 //
@@ -79,6 +79,8 @@
 // the code read does not show it.
 #include <math.h>
 
+#include <cstdint>
+
 namespace nevr_dronemuzzle {
 
 // The drone gun's muzzle offset, in the aim basis built from v: x along X, y along Y, z along Z, metres. Ducky's reference combat build's
@@ -109,6 +111,13 @@ inline bool MuzzleMove(const float* root, const float* v, float frameDt, float* 
         out[i] += kMuzzle[0] * x[i] + kMuzzle[1] * y[i] + kMuzzle[2] * z[i] - v[i] * back;
     }
     return true;
+}
+
+// Whether the WorldTeleport detour moves the shot's pose: only at the one call inside FireBulletLocal (its return address,
+// muzzleReturn), and only while a shot is in progress (velocity set by the FireBulletLocal hook). Another caller of WorldTeleport
+// returns a different address, so it keeps its pose.
+inline bool MuzzleShotGate(std::uintptr_t returnAddress, std::uintptr_t muzzleReturn, const float* velocity) {
+    return returnAddress == muzzleReturn && velocity != nullptr;
 }
 
 }  // namespace nevr_dronemuzzle

@@ -1,7 +1,7 @@
 // PC binding of the DRONE ordnance's observers (runtime/combat/drone.h). Ported from he_is_the_cat's dronefix.cpp (read as text at
 // 82ad7ba): InstallDeathRule, Hooked_EnableComp, Revive, Shutdown, ExpiryHold, ExpiredDamageable, Hooked_Death, DroneFix_Killed,
 // InstallEnableMirror, Hooked_EnableEnter, InstallGrabRule, Hooked_Disable, TouchLive, SafeDisable, LockedOn, InstallMuzzle,
-// Hooked_FireLocal, MuzzleTransform, AfterBulletSpawn, InstallChase, Hooked_Attack, ChaseTarget, DroneHitsDue, QueueDeathFx,
+// Hooked_FireLocal, WorldTeleportHook, AfterBulletSpawn, InstallChase, Hooked_Attack, ChaseTarget, DroneHitsDue, QueueDeathFx,
 // SpawnDeathFx, DeathFxDue, WallFxDue and TickFrame. Installed by combat.cpp with combat.drone on.
 //
 // The decisions are the pure rules: runtime/patch/dronekill_rules.h (the drone groups, the gun table, the explosion queue, the expiry,
@@ -848,15 +848,20 @@ void __fastcall FireLocalHook(void* cs, std::uint32_t handle, const float* veloc
   t_velocity = nullptr;
 }
 
-// FireBulletLocal's call of CTransformCS::get is re-pointed here: the spawn pose moves from the drone's root to its gun's muzzle,
-// turned the way AttackTarget turns the drone for this shot, a frame's travel behind it (dronemuzzle_rules.h MuzzleMove).
-Pose* __fastcall MuzzleTransform(void* transforms, Pose* out, std::uint32_t index) {
-  g_transformGet(transforms, out, index);
+// FireBulletLocal's WorldTeleport call takes a copy of the shot's pose, and its position (p) is the spawn point. The detour moves that
+// position from the drone's root to its gun's muzzle, turned the way AttackTarget turns the drone for this shot, a frame's travel
+// behind it (dronemuzzle_rules.h MuzzleMove). The gate is that one call during a shot (dm::MuzzleShotGate); the return address is the
+// caller's, because the game's call enters the detour. FireBullet reads only the rotation q of the transform's output, which the muzzle
+// does not change. Debt (ADR 0051 rule 5, ADR 0038 decision 4): the call rate of WorldTeleport is not measured (#2785).
+using WorldTeleportFn = std::uintptr_t(__fastcall*)(void* self, std::uint64_t arg, Pose* pose, std::uint64_t flag);
+WorldTeleportFn g_realWorldTeleport = nullptr;
+std::uintptr_t g_muzzleReturn = 0;  // the return address of FireBulletLocal's WorldTeleport call (the install resolves it)
+
+void MuzzlePose(Pose* out) {
   const float* v = t_velocity;
-  if (v == nullptr) return out;
   const float root[hit::kAxes] = {out->p[0], out->p[1], out->p[2]};
   const float frame = g_frameDt;
-  if (!dm::MuzzleMove(root, v, frame, out->p)) return out;
+  if (!dm::MuzzleMove(root, v, frame, out->p)) return;
   const LONG n = InterlockedIncrement(&g_muzzleShots);
   if (n <= kShotLines) {
     Log(EchoVR::LogLevel::Debug,
@@ -865,7 +870,12 @@ Pose* __fastcall MuzzleTransform(void* transforms, Pose* out, std::uint32_t inde
         static_cast<double>(out->p[0]), static_cast<double>(out->p[1]), static_cast<double>(out->p[2]), static_cast<double>(v[0]),
         static_cast<double>(v[1]), static_cast<double>(v[2]), static_cast<double>(dm::ClampDt(frame) * kMsPerSecond));
   }
-  return out;
+}
+
+__attribute__((noinline)) std::uintptr_t __fastcall WorldTeleportHook(void* self, std::uint64_t arg, Pose* pose, std::uint64_t flag) {
+  const auto returnAddress = reinterpret_cast<std::uintptr_t>(__builtin_return_address(0));
+  if (pose != nullptr && dm::MuzzleShotGate(returnAddress, g_muzzleReturn, t_velocity)) MuzzlePose(pose);
+  return g_realWorldTeleport(self, arg, pose, flag);
 }
 
 void NoteDroneShot(std::uint8_t* rec) {
@@ -1172,46 +1182,26 @@ void InstallDeathRule(std::uintptr_t base) {
 
 void InstallMuzzle(std::uintptr_t base) {
   constexpr const char* kStock = "bullets spawn at the drone's root as stock";
-  const mz::Call& site = mz::kPcTargets.transformCall;
-  auto* call = static_cast<std::uint8_t*>(Checked(base, site.site, site.bytes.data(), site.bytes.size(), "drone muzzle call", kStock));
-  if (call == nullptr) return;
+  const mz::Call& shot = mz::kPcTargets.worldTeleportCall;
+  if (Checked(base, shot.site, shot.bytes.data(), shot.bytes.size(), "drone muzzle WorldTeleport call", kStock) == nullptr) return;
   FireLocalFn fire = nullptr;
   if (!HookArray(base, mz::kPcTargets.fireBulletLocal.va, mz::kPcTargets.fireBulletLocal.prologue, &fire,
                  reinterpret_cast<void*>(&FireLocalHook), "drone FireBulletLocal", kStock)) {
     return;
   }
   g_realFireLocal = fire;
-  g_transformGet = reinterpret_cast<TransformGetFn>(nevr::ResolveVA_Checked(base, site.target));
-  // The call's rel32 has to reach MuzzleTransform: a jump stub within 2 GB below the site.
-  SYSTEM_INFO si;
-  GetSystemInfo(&si);
-  const std::uintptr_t gran = si.dwAllocationGranularity;
-  constexpr std::uintptr_t kRel32Reach = 0x7ff00000;
-  constexpr std::size_t kStubBytes = 16;
-  const std::uint8_t kJmpRipIndirect[] = {0xff, 0x25, 0, 0, 0, 0};  // jmp [rip+0]; the 8-byte target follows
-  const auto at = reinterpret_cast<std::uintptr_t>(call);
-  std::uint8_t* stub = nullptr;
-  for (std::uintptr_t a = (at & ~(gran - 1)) - gran; a > at - kRel32Reach && stub == nullptr; a -= gran) {
-    stub = static_cast<std::uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(a), kStubBytes, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-  }
-  if (stub == nullptr) {
-    Log(EchoVR::LogLevel::Warning, "[NEVR.COMBAT] drone muzzle not patched reason=no_stub_memory (%s)", kStock);
+  g_transformGet = reinterpret_cast<TransformGetFn>(nevr::ResolveVA_Checked(base, mz::kPcTargets.transformCall.target));
+  WorldTeleportFn teleport = nullptr;
+  if (!HookArray(base, mz::kPcTargets.worldTeleport.va, mz::kPcTargets.worldTeleport.prologue, &teleport,
+                 reinterpret_cast<void*>(&WorldTeleportHook), "drone muzzle WorldTeleport", kStock)) {
     return;
   }
-  void* target = reinterpret_cast<void*>(&MuzzleTransform);
-  std::memcpy(stub, kJmpRipIndirect, sizeof kJmpRipIndirect);
-  std::memcpy(stub + sizeof kJmpRipIndirect, &target, sizeof target);
-  const auto rel = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(stub) - static_cast<std::intptr_t>(at + mz::kCallSize));
-  // Checked patch: the call is still the bytes read, and the write passes the gate, or nothing is written.
-  if (Checked(base, site.site, site.bytes.data(), site.bytes.size(), "drone muzzle call", kStock) == nullptr) return;
-  if (!::nevr_combat::GateWrite(call + 1, sizeof rel, "drone muzzle call rel32 (FireBulletLocal +0x293)")) return;
-  DWORD error = 0;
-  if (!ProcessMemcpy(call + 1, &rel, sizeof rel, &error, "drone muzzle call rel32")) {
-    Log(EchoVR::LogLevel::Warning, "[NEVR.COMBAT] drone muzzle not patched error=%lu va=%p (%s)", error, call, kStock);
-    return;
-  }
-  Log(EchoVR::LogLevel::Info, "[NEVR.COMBAT] drone muzzle patched va=%p muzzle=(%.4f %.4f %.4f) (drone bullets fire from its gun)", call,
-      static_cast<double>(dm::kMuzzle[0]), static_cast<double>(dm::kMuzzle[1]), static_cast<double>(dm::kMuzzle[2]));
+  g_realWorldTeleport = teleport;
+  g_muzzleReturn = reinterpret_cast<std::uintptr_t>(nevr::ResolveVA_Checked(base, shot.site + mz::kCallSize));
+  Log(EchoVR::LogLevel::Info,
+      "[NEVR.COMBAT] drone muzzle patched via=hook_manager va=%p muzzle=(%.4f %.4f %.4f) (drone bullets fire from its gun)",
+      nevr::ResolveVA_Checked(base, shot.site), static_cast<double>(dm::kMuzzle[0]), static_cast<double>(dm::kMuzzle[1]),
+      static_cast<double>(dm::kMuzzle[2]));
 }
 
 void InstallChase(std::uintptr_t base) {
