@@ -30,6 +30,9 @@
 // pallet or one of another size refuses the publish. -manifest-only HEADs the named pallets as well. The summary counts pallets
 // (pallets, pallet_bytes) apart from blobs, and the pallets only the bucket holds (pallets_in_bucket).
 //
+// -by-hash-only with -manifest-only works only under a staging prefix: under v1/ and v2/ -manifest-only refuses the live pointer key
+// when the plan is built, before -by-hash-only could drop it.
+//
 // -by-hash-only sends the set's blobs (the HEAD-skip rule applies) and then only the by-hash manifest (v1/manifests/,
 // v2/manifests/, or <prefix>manifests/ under a staging prefix). It never PUTs, HEADs or reads <prefix>manifest.json.zst, the
 // live pointer, so the pointer does not move; it is not combined with -replace-live.
@@ -450,7 +453,8 @@ type summary struct {
 	Blobs       int   `json:"blobs"`
 	Pallets     int   `json:"pallets"`
 	PalletBytes int64 `json:"pallet_bytes"`
-	// PalletsInBucket counts the manifest's pallets that the set does not hold and the bucket does (checked by HEAD).
+	// PalletsInBucket counts the manifest's pallets that the set does not hold, so the bucket must. In a dry run nothing is
+	// HEADed, so it is the number named, not the number found; a real run refuses the publish unless each one is found.
 	PalletsInBucket int    `json:"pallets_in_bucket"`
 	Uploaded        int    `json:"uploaded"`
 	UploadedBytes   int64  `json:"uploaded_bytes"`

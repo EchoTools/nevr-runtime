@@ -374,3 +374,35 @@ func TestASetManifestThatDoesNotDecodeOrParseRefusesThePublish(t *testing.T) {
 		}
 	}
 }
+
+// -manifest-only with -by-hash-only, through main, under a staging prefix: the by-hash manifest is the only key sent, and the bucket
+// sees no request at all for <prefix>manifest.json.zst.
+func TestBinaryManifestOnlyByHashOnlyNeverTouchesTheLivePointerKey(t *testing.T) {
+	const staging = "v1-staging/"
+	bin := buildBinary(t)
+	f, srv := newFake(t)
+	blobFrame := zstdFrame(t, []byte("alpha"))
+	blob := sha256Hex(blobFrame)
+	f.objects[blobsDir+blob] = blobFrame
+	dir := t.TempDir()
+	frame := zstdFrame(t, manifestWithBlobs(blob))
+	if err := os.WriteFile(filepath.Join(dir, manifestFrameName), frame, testFilePerm); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runBinary(t, bin, dir, srv.URL, staging, "-manifest-only", "-by-hash-only")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, s := range f.seen {
+		if strings.HasSuffix(s, " "+staging+manifestFrameName) {
+			t.Errorf("the bucket saw %q: the live pointer was touched", s)
+		}
+	}
+	byHash := staging + "manifests/" + sha256Hex(frame) + manifestFrameExt
+	if !slices.Equal(f.objects[byHash], frame) {
+		t.Error("the by-hash manifest was not sent")
+	}
+	if f.puts != 1 {
+		t.Errorf("PUT count = %d, want 1 (the by-hash manifest only)", f.puts)
+	}
+}
