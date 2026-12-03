@@ -105,14 +105,15 @@ struct PrefetchResult {
   std::size_t fetched = 0;          // stored by this run
   std::size_t held = 0;             // already stored, not requested
   std::uint64_t bytes_fetched = 0;  // bytes stored by this run
-  std::string failed_sha256;        // the object that ended the run, when one did
+  std::string failed_sha256;        // the object that ended the run, when one did (empty when the store refused a window's flush: no object is at fault)
   long http_status = 0;             // the status the object's transfer answered with, when the run ended on one (0 when none)
   std::string detail;               // the reason token, or the status code, for the log and the failure line
 };
 
 // Fetches the set. Events: cdn_prefetch_start, cdn_prefetch_object (Debug, per object stored), cdn_prefetch_refused (Warning,
 // per object refused), cdn_prefetch_failed (Error, once, the run's end when it failed) and cdn_prefetch_done (once: Info when the run is complete, Error otherwise).
-// The events never carry a URL; they carry the label, the name (hex), the sha256 and the reason.
+// The events never carry a URL; they carry the label, the name (hex), the sha256 and the reason. A refused window flush names no object, so its
+// cdn_prefetch_failed carries the reason, the detail and `objects`, the count of the window's objects the refusal left unheld.
 PrefetchResult Prefetch(Env& env, PrefetchStore& store, const PrefetchConfig& config);
 
 }  // namespace nevr_cdn
