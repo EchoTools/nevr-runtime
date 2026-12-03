@@ -97,8 +97,9 @@ void PublishServerBootSet(const nevr_cdn::Mounted* set) {
   if (HoldsShadow(set)) KeepServerSet(set);
 }
 
-// The Env holds no state, so one object for the process lifetime (the fetch thread and the published sets outlive every caller) is all the
-// client's start, the server's start and a session's demand resolve need.
+// One Env for the process lifetime (the fetch thread and the published sets outlive every caller) is what the client's start, the server's
+// start and a session's demand resolve share. The Env keeps one connection open between GETs (env_windows.h), and a mutex lets one GET run
+// at a time: a caller that waits for the mutex does not poll its keep_going while it waits.
 nevr_cdn::WindowsEnv& ProcessEnv() {
   static nevr_cdn::WindowsEnv env;
   return env;
