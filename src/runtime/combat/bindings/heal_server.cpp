@@ -152,7 +152,7 @@ bool BodyEnabled() { return g_body_enabled.load(std::memory_order_acquire); }
 // run, with the 32-bit healer handle the stock function takes in R9D; before that it runs the stock function with its arguments unchanged.
 // No heal in this game is near a million: the largest is a player's health plus armour. The EchoCombat content set's POWER BOOST script
 // heals its user with an amount of that size (his marker, fix_buff.py marker_stub) as a signal for his plugin; ours reads the use from
-// the game's heal-bubble activation instead (combat.cpp NoticeLocalUse). Run as a heal, such an amount fills health and armour on every use, so it is
+// the game's ability cooldown node instead (combat.cpp NoticeLocalUse). Run as a heal, such an amount fills health and armour on every use, so it is
 // dropped here and counted (TakeLargeHealDrops). A NaN fails the compare and is dropped with it. Not a decode of his marker: nothing
 // reads its value.
 constexpr float kLargestPossibleHeal = 1000000.0f;

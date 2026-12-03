@@ -5,10 +5,10 @@
 // this file holds no decision.
 //
 // The cells (runtime/patch/ec_rules.h: the page at echovr.exe's kPageRva, spare bytes past .data):
-//   - the use counters, read: veil 0xf00, point 0xf80, teleport 0xd40, overcharge 0xca4 (ec_rules.h kVeilUse, kPointUse, kLocUse, kOcUse).
-//     Their writers are the item scripts: the barrier copies bump the veil's and the point's (runtime/combat/barrier_copies.h
-//     kVeilUseRva, kPointUseRva) and the translocator script the teleport's (combat/loc/loc_script_rules.h kCounterRva); this
-//     binding only reads them. Nothing writes the overcharge counter (the OVERCHARGE pass-throughs carry that use).
+//   - the teleport use counter, read: teleport 0xd40 (ec_rules.h kLocUse), written by the translocator script's teleport node
+//     (combat/loc/loc_script_rules.h kCounterRva); this binding only reads it. The veil's, the point's and the overcharge's counters are
+//     not read: the veil and the point are seen in the game's cooldown node (OnLocalUse, called through NoteLocalUse below), and the
+//     overcharge's use is its own typed message from the same node (combat.cpp, NoticeLocalUse).
 //   - the token blocks, written by ec_rules.h AddToken (+00 u32 count, +08 u64 expiry in 100 ns): veil 0xcc0, point 0xce0, teleport
 //     0xd20, overcharge 0xca8. This binding is their one adder: veilnet.cpp carries none of the four types (its EC state carries no
 //     type, so its client branch drops one, and its server relays none). Their takers, which this binding never touches, are the wall
@@ -129,6 +129,8 @@ nevr_combat::HostStatus Install(nevr_combat::WindowsHost& host, bool isServer, c
 void OnFrame() {
   if (g_relay != nullptr) g_relay->relay.OnFrame();
 }
+
+bool NoteLocalUse(::nevr_combat::item_use::Item item) { return g_relay != nullptr && g_relay->relay.OnLocalUse(item); }
 
 void Shutdown() { g_relay.reset(); }
 

@@ -294,18 +294,43 @@ TEST_F(ItemUseRelayBinding, AServerTakesARequestThroughTheEdgeAnswersTheOtherPee
   EXPECT_EQ(Expiry(kVeilTokenRva), kNow100 + kTokenLife100ns);
 }
 
-TEST_F(ItemUseRelayBinding, AClientsUseOnTheCountersCellSendsARequestAndTokensItsOwnPage) {
+TEST_F(ItemUseRelayBinding, AClientsTeleportCounterSendsARequestAndAddsNoLocalToken) {
   nc::WindowsHost host(&ctx_, "client", &TestClockMs);
   ASSERT_EQ(nevr_item_use_relay::detail::InstallWith(host, false, MakeGame()), nc::HostStatus::kOk);
   nevr_item_use_relay::OnFrame();
   EXPECT_TRUE(g.sends.empty());  // nothing moved yet
-  Store(kPointUseRva, kCountA);
+  Store(kTeleportUseRva, kCountA);
   nevr_item_use_relay::OnFrame();
   ASSERT_EQ(g.sends.size(), 1u);
   EXPECT_EQ(g.sends[0].peer, kServerPeer);
   EXPECT_EQ(g.sends[0].type, iu::kItemUseMessageType);
-  EXPECT_EQ(Load(kPointTokenRva), 1u);
-  EXPECT_EQ(Load(kVeilTokenRva), 0u);
+  EXPECT_EQ(Load(kTeleportTokenRva), 0u);  // the teleport's own script tokens its page (LocalUseGivesToken)
+  EXPECT_EQ(Load(kPointTokenRva), 0u);
+}
+
+TEST_F(ItemUseRelayBinding, TheVeilPointAndOverchargeCountersAreNotReadByTheFrame) {
+  nc::WindowsHost host(&ctx_, "client", &TestClockMs);
+  ASSERT_EQ(nevr_item_use_relay::detail::InstallWith(host, false, MakeGame()), nc::HostStatus::kOk);
+  Store(kVeilUseRva, kCountA);
+  Store(kPointUseRva, kCountA);
+  Store(kOverchargeUseRva, kCountA);
+  nevr_item_use_relay::OnFrame();
+  EXPECT_TRUE(g.sends.empty());
+}
+
+TEST_F(ItemUseRelayBinding, AClientsLocalVeilUseSendsARequestAndTokensItsOwnPage) {
+  nc::WindowsHost host(&ctx_, "client", &TestClockMs);
+  ASSERT_EQ(nevr_item_use_relay::detail::InstallWith(host, false, MakeGame()), nc::HostStatus::kOk);
+  EXPECT_TRUE(nevr_item_use_relay::NoteLocalUse(Item::kVeil));
+  ASSERT_EQ(g.sends.size(), 1u);
+  EXPECT_EQ(g.sends[0].peer, kServerPeer);
+  EXPECT_EQ(g.sends[0].type, iu::kItemUseMessageType);
+  EXPECT_EQ(Load(kVeilTokenRva), 1u);
+  EXPECT_EQ(Load(kPointTokenRva), 0u);
+}
+
+TEST_F(ItemUseRelayBinding, ALocalUseBeforeInstallIsNotTaken) {
+  EXPECT_FALSE(nevr_item_use_relay::NoteLocalUse(Item::kVeil));
 }
 
 TEST_F(ItemUseRelayBinding, AnOutcomeFromTheAuthorityTokensTheClientsPage) {
@@ -320,8 +345,9 @@ TEST_F(ItemUseRelayBinding, TheFrameCallBeforeInstallAndAfterShutdownDoesNothing
   nc::WindowsHost host(&ctx_, "client", &TestClockMs);
   ASSERT_EQ(nevr_item_use_relay::detail::InstallWith(host, false, MakeGame()), nc::HostStatus::kOk);
   nevr_item_use_relay::Shutdown();
-  Store(kVeilUseRva, kCountA);
+  Store(kTeleportUseRva, kCountA);
   nevr_item_use_relay::OnFrame();
+  EXPECT_FALSE(nevr_item_use_relay::NoteLocalUse(Item::kVeil));
   EXPECT_TRUE(g.sends.empty());
 }
 

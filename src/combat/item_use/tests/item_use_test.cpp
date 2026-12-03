@@ -2,7 +2,7 @@
 // (combat/tests/combat_host_fake.h). docs/adr/0050-combat-message-schema.md sections 3, 4, 5, 7 and 8, rows 1 to 5.
 //
 // A server takes a request from a peer of its match and answers one outcome to every other peer; a client takes an outcome from its
-// authority, watches its own use counters and sends the server one request for each use once the server states EchoCombat. Every
+// authority, reads its teleport counter, takes the veil and point uses it is told of, and sends the server one request for each use once the server states EchoCombat. Every
 // refusal token the five types can meet has its own case, the idempotence rule has its own, and every record is read from the line
 // the code wrote.
 #include "combat/item_use/item_use.h"

@@ -217,7 +217,7 @@ void DispatchPerFrameWork(uint64_t nowUs) {
         // the damage path's rules, and ends the rules' windows each frame (runtime/combat/combat.h, overcharge_cutover).
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::overcharge_cutover::OnFrame();
         // The item-use relay, after the edge's frame: it installs on the first frame that has the edge's host, then a client watches its
-        // four use counters and sends one request per use (runtime/combat/combat.h, item_use_cutover).
+        // teleport counter and sends one request per use (runtime/combat/combat.h, item_use_cutover).
         if (loop != 0 && loop == GetCurrentThreadId()) nevr_combat::item_use_cutover::OnFrame();
     }
 

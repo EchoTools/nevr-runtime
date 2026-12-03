@@ -493,12 +493,25 @@ class ClientRule {
   std::array<TokenBlock, kItems.size()> blocks_{};
 };
 
-// ---- the sender's use watcher
+// ---- where a client's own use is seen
 //
-// A client's own player uses an item: the item's script bumps its use counter (the EC page cells, ec_rules.h kVeilUse, kPointUse,
-// kLocUse and kOcUse, which ec_rules.h UseOf names by item index). The watcher reads the four counters on each pass, and for each one
-// that moved it draws a request id and answers one use. It decides; the edge reads the counters, sends the request and adds the local
-// token (LocalUseGivesToken).
+// A client's own player uses an item, and this machine sees it in one of three ways (docs/adr/0039-one-owner-per-game-behaviour.md):
+//   - the veil and the point: the game's ability cooldown node, which runs on the machine of the player who fires the ability
+//     (combat/item_use/cooldown_node_use_rules.h; the relay's OnLocalUse takes the use). Their counters (the EC page's kVeilUse and
+//     kPointUse) were bumped by the barrier copies' send hook, which the game does not reach (rig run A1 of 3 Dec: with UMBRAL VEIL
+//     equipped the node ran and the counter never moved), so no counter of theirs is read;
+//   - the teleport: the translocator script's teleport node bumps its counter (combat/loc/loc_script_rules.h kCounterRva, the EC page's
+//     kLocUse), and the relay watches that one counter (UseWatcher);
+//   - the overcharge: POWER BOOST's use is its own typed message (combat/overcharge), taken from the same cooldown node. Nothing
+//     writes its counter, so the relay reads none.
+// The watcher below reads the counters on each pass, and for each watched one that moved it draws a request id and answers one use.
+// It decides; the edge reads the counters, sends the request and adds the local token (LocalUseGivesToken).
+
+/// Whether the relay watches the item's use counter: the teleport's only.
+inline constexpr bool UseFromCounter(Item item) { return item == Item::kTeleport; }
+
+/// Whether the item's use is taken from the game's cooldown node through the relay's OnLocalUse: the veil and the point.
+inline constexpr bool UseFromNode(Item item) { return item == Item::kVeil || item == Item::kPoint; }
 //
 // Re-expressed from ec_rules.h WatchUses, read and not copied. What it keeps: the id mix (tick, process id, the counter's value and
 // the item's index), and one use for each counter that moved however far it moved. What it changes, on purpose: an id of 0 is never

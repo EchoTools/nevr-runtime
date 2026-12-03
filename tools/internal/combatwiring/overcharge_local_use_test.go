@@ -14,7 +14,7 @@ import (
 func TestTheLocalUseIsNotSentWithoutALocalPlayerIndex(t *testing.T) {
 	src := code(t, "src/runtime/combat/combat.cpp")
 	notice := body(t, src, "void NoticeLocalUse() {")
-	idx := strings.Index(notice, "if (decision.refusal != nevr_combat_item_use::cooldown_node::Refusal::kNone) {")
+	idx := strings.Index(notice, "if (decision.refusal != cn::Refusal::kNone) {")
 	hold := strings.Index(notice, "g_localPending = true;")
 	if idx < 0 || hold < 0 || idx > hold {
 		t.Fatalf("NoticeLocalUse no longer refuses a use the activation's decision refused before it holds the use:\n%s", notice)
@@ -40,5 +40,24 @@ func TestTheLocalUseDebtRowIsAtItsSite(t *testing.T) {
 		if !strings.Contains(raw, want) {
 			t.Errorf("combat.cpp lacks %q beside the local use's decision", want)
 		}
+	}
+}
+
+// The cooldown node's one observer serves POWER BOOST, UMBRAL VEIL and POINT (ADR 0039): it installs once, when the item-use relay or
+// OVERCHARGE starts, a veil or point use goes to the relay and never to the OVERCHARGE message, and the frame takes the node's call
+// before it checks whether the OVERCHARGE rules are wired.
+func TestTheCooldownNodeObserverServesTheVeilAndThePointToo(t *testing.T) {
+	src := code(t, "src/runtime/combat/combat.cpp")
+	if n := exactLineCount(src, "if (itemUse || overcharge) overcharge_cutover::StartLocalUse(isServer, gameBase);"); n != 1 {
+		t.Errorf("combat.cpp starts the cooldown node observer %d times from the veil or overcharge groups, want 1", n)
+	}
+	if n := strings.Count(src, "cooldown_node_bind::Install("); n != 1 {
+		t.Errorf("combat.cpp installs the cooldown node observer in %d places, want 1 (ADR 0039: one owner)", n)
+	}
+	notice := body(t, src, "void NoticeLocalUse() {")
+	ordered(t, "NoticeLocalUse", notice, "decision.ability != cn::Ability::kOvercharge", "item_use_cutover::NoteLocalUse(",
+		"if (!g_wanted) {", "g_localPending = true;")
+	if !strings.Contains(src, "  NoticeLocalUse();\n  if (!g_wanted) return;\n") {
+		t.Error("overcharge_cutover::OnFrame no longer takes the node's call before it checks that the OVERCHARGE rules are wired")
 	}
 }

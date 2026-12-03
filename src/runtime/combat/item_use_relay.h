@@ -1,6 +1,6 @@
 // The PC binding of the item-use relay (src/combat/item_use/item_use.h; docs/adr/0050-combat-message-schema.md section 4, rows 1 to 5):
 // what the runtime calls to put the relay on the process's one combat edge (runtime/combat/combat_edge.h). The implementation is
-// src/runtime/combat/bindings/item_use_relay.cpp; the relay's cells are the EC page's use counters and token blocks (runtime/patch/
+// src/runtime/combat/bindings/item_use_relay.cpp; the relay's cells are the EC page's teleport use counter and token blocks (runtime/patch/
 // ec_rules.h kPageRva, the page in echovr.exe's spare bytes).
 //
 // The caller is runtime/combat/combat.cpp's item_use_cutover: armed at boot with combat.veil (and the cells gate), it calls Install on
@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "combat/combat_host_windows.h"
+#include "combat/item_use/item_use_rules.h"
 
 namespace nevr_item_use_relay {
 
@@ -31,9 +32,13 @@ struct Inputs {
 /// answers kNotReady for is asked again by the edge's own Tick. Call once, after the edge exists (nevr_combat_edge::Host()).
 nevr_combat::HostStatus Install(nevr_combat::WindowsHost& host, bool isServer, const Inputs& inputs);
 
-/// Once per frame, after the edge's Tick: a client reads its four use counters and sends one request for each use. A server, and any
-/// call before Install or after Shutdown, does nothing.
+/// Once per frame, after the edge's Tick: a client reads its teleport use counter and sends one request for each use (the veil, point and
+/// overcharge counters are not read, NoteLocalUse takes the first two). A server, and any call before Install or after Shutdown, does nothing.
 void OnFrame();
+
+/// A client's own use of the veil or the point, seen in the game's cooldown node: one local token and one request to the authority. False
+/// when no relay exists, on a server, and for any other item.
+bool NoteLocalUse(::nevr_combat::item_use::Item item);
 
 /// Drops the relay. Call after nevr_combat_edge::Shutdown(), which removes the listeners that point at it.
 void Shutdown();

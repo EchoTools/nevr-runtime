@@ -40,6 +40,11 @@ namespace overcharge_cutover {
 /// so until then it runs the stock function for every hit.
 bool Start(bool isServer, std::uintptr_t imageBase);
 
+/// Installs the observer of the game's ability cooldown node on a client, the one owner of that node (ADR 0039): it reads this client's own
+/// use of POWER BOOST, UMBRAL VEIL and POINT. Called once at boot when any of the three runs; a server installs nothing. A refusal logs its
+/// reason (cooldown_node_use_rules.h) and leaves the uses unseen.
+void StartLocalUse(bool isServer, std::uintptr_t imageBase);
+
 /// Once per frame on the game-loop thread, after the edge's own frame (frame/tick.cpp). Until the edge's messages exist it asks
 /// the edge to register them; when they are registered it points the process-damage pass-through at their rules and at the
 /// messages' clock, and after that it ends the rules' windows each frame (OverchargeRules::Tick, through the messages). A
@@ -59,9 +64,16 @@ namespace item_use_cutover {
 /// network half (its token) rides it.
 bool Start(bool wanted, bool isServer);
 
+/// The tac mods whose own use the cooldown node hands the relay.
+enum class LocalUse { kVeil, kPoint };
+
+/// This client's own use of the veil or the point (the cooldown node observer's decision): one local token and one item_use request to the
+/// authority. False, with nothing done, when the relay is not installed yet. Game-loop thread only.
+bool NoteLocalUse(LocalUse use);
+
 /// Once per frame on the game-loop thread, after the edge's own frame (frame/tick.cpp). Until the edge has a host it does nothing; on
 /// the first frame with one it installs the relay on it, with the server's match peers from nevr_peer_message::MatchPeers, and writes
-/// one record of the result; after that it runs the relay's frame (a client's use watch and request). Once the edge is released it
+/// one record of the result; after that it runs the relay's frame (a client's watch of the teleport counter and its request). Once the edge is released it
 /// drops the relay (the edge removed its listeners first) and runs nothing more. Does nothing when Start did not arm it.
 void OnFrame();
 

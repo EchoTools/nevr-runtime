@@ -8,8 +8,9 @@
 // What each role does (the rules header says why):
 //   - A server takes an item_use request from a peer of its match, adds a token to its own block when the item gives one, and
 //     answers one outcome (veil, point, teleport or overcharge, by the request's item) to every other peer of the match.
-//   - A client watches its four use counters (UseWatcher), adds its local token and sends the server an item_use request once its server
-//     states EchoCombat; it takes an outcome only from its authority peer and adds one token to the item's block for each id it has not seen.
+//   - A client sees its own use of the veil and the point as a call of OnLocalUse (the game's cooldown node, rules header "where a client's
+//     own use is seen") and of the teleport as a move of its counter (UseWatcher); for each it adds its local token and sends the server an
+//     item_use request once its server states EchoCombat; it takes an outcome only from its authority peer and adds one token to the item's block for each id it has not seen.
 //   - Every role registers all five types, so the combat core is the one owner of each (a plugin cannot take one), and a message of the
 //     wrong direction reaches the core and is refused by name: not_for_server for an outcome on a server, not_for_client for a request
 //     on a client (ADR section 4).
@@ -44,7 +45,7 @@
 
 namespace nevr_combat::item_use {
 
-/// What the relay needs of the game beyond the port: the four use counters it watches, the token blocks it writes, the one fact the
+/// What the relay needs of the game beyond the port: the use counters (the teleport's is the one it watches), the token blocks it writes, the one fact the
 /// client waits for, the match the server answers to, and the process id the request ids mix in.
 template <class G>
 concept ItemGame = requires(G& game, const G& constGame, Item item) {
@@ -173,7 +174,25 @@ class ItemUseRelay {
     return worst;
   }
 
-  /// Once per frame. A client reads its four counters: each use is one local token and one request to the server. A server does nothing.
+  /// A client's own use of the veil or the point, seen in the game's cooldown node: one local token and one request to the server, with an
+  /// id drawn from this client's tick, process, a count of its local uses and the item. False, and nothing done, on a server and for an
+  /// item whose use is not taken from the node (UseFromNode).
+  bool OnLocalUse(Item item) noexcept {
+    if (role_ != Role::kClient || !UseFromNode(item)) return false;
+    try {
+      ++localUses_;
+      const Use use{item, DrawRequestId(static_cast<std::uint32_t>(host_.NowMs()), game_.ProcessId(), localUses_, item)};
+      if (LocalUseGivesToken(use.item)) game_.AddToken(use.item);
+      SendUse(use);
+      return true;
+    } catch (const std::exception&) {
+      Failed("on_local_use");
+      return false;
+    }
+  }
+
+  /// Once per frame. A client reads the teleport counter: each use is one request to the server (the teleport holds no local token). A
+  /// server does nothing.
   void OnFrame() noexcept {
     if (role_ != Role::kClient) return;
     try {
@@ -193,7 +212,9 @@ class ItemUseRelay {
 
   static UseCounters ReadCounters(const G& game) noexcept {
     UseCounters counters{};
-    for (const Item item : kItems) counters[static_cast<std::size_t>(item)] = game.UseCounter(item);
+    for (const Item item : kItems) {
+      if (UseFromCounter(item)) counters[static_cast<std::size_t>(item)] = game.UseCounter(item);
+    }
     return counters;
   }
 
@@ -350,6 +371,7 @@ class ItemUseRelay {
   ServerRule server_;
   ClientRule client_;
   UseWatcher watcher_;
+  std::uint32_t localUses_ = 0;  // the local uses OnLocalUse has counted, the id mix's counter
   detail::LineBound refusedBound_;
   detail::LineBound notSentBound_;
 };

@@ -32,9 +32,9 @@ func TestTheConeInstallOutcomeReachesBothOfStartsLines(t *testing.T) {
 	src := code(t, "src/runtime/combat/combat.cpp")
 	for _, line := range []string{
 		"const bool cone = nevr_combat::binding_update_active_heal_bubble_install::InstallUpdateActiveHealBubble(imageBase);",
-		"\"[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s activation=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input; activation is the game's heal-bubble activation, this client's own use)\",",
+		"\"[NEVR.COMBAT] overcharge hooks installed server=%s heal=%s damage=%s apply=%s shooter_lookup=%s cone=%s (heal is the damageable subsystem's entry; damage and apply run the stock function with OVERCHARGE's input; the cooldown node observer that takes this client's own use logs its own install)\",",
 		"OnOff(isServer), OnOff(heal), OnOff(damage), isServer ? OnOff(apply) : \"server_only\", isServer ? OnOff(shooterLookup) : \"server_only\",",
-		"OnOff(cone), isServer ? \"client_only\" : OnOff(activation));",
+		"OnOff(cone));",
 		"\"[NEVR.COMBAT] overcharge not started server=%s heal=%s damage=%s cone=%s (the OVERCHARGE rules are not wired; ordinary damage runs the \"",
 		"OnOff(isServer), OnOff(heal), OnOff(damage), OnOff(cone),",
 	} {

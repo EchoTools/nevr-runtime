@@ -74,6 +74,6 @@ Each line states its state in the tree now, checked against release/v6.20.0.
 
 ## Not checked
 
-- Whether another player's use moves the four use counters that `WatchUses` reads (`src/runtime/patch/ec_rules.h`). The veil counter is written by this machine's send (`CountedSend`, `src/runtime/combat/barrier_copies.cpp`). The teleport counter is bumped by the translocator script's hook (`TeleportHook` in `src/runtime/combat/bindings/loc_script.cpp`, registered where the veil is, `src/runtime/combat/combat.cpp`). The point and overcharge counters are written by game scripts that are not in this tree. The `used` line assumes this machine's uses only.
+- Whether another player's use moves the use counter that `WatchUses` reads (`src/runtime/patch/ec_rules.h`). The teleport counter is bumped by the translocator script's hook (`TeleportHook` in `src/runtime/combat/bindings/loc_script.cpp`, registered where the veil is, `src/runtime/combat/combat.cpp`). The veil, point and overcharge uses are not read from counters: they come from the game's ability cooldown node for this machine's player. The `used` line assumes this machine's uses only.
 - Whether the skip counter counts only this machine's uses, and whether it rises once per use. `skipped` assumes so.
 - The `va=` value of the install line when the game image is relocated.

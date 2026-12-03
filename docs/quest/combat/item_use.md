@@ -23,7 +23,7 @@ Tests: `src/combat/item_use/tests/item_use_rules_test.cpp` (the codec and the ru
 | Server | an outcome | refuses it, `not_for_server` |
 | Client | an outcome from its authority peer | adds one token to the item's block for each id it has not seen |
 | Client | `item_use` | refuses it, `not_for_client` |
-| Client | (its own use counter moves) | adds its own token unless the item is the teleport, and sends the server one `item_use` once the server states EchoCombat |
+| Client | (its own veil or point use: the cooldown node activation; or its teleport counter moves) | adds its own token unless the item is the teleport, and sends the server one `item_use` once the server states EchoCombat |
 
 Every role registers all five types, so the combat core is the one owner of each (a plugin's listen for one answers `duplicate_type`). The host's admission runs
 before any of this: a client takes a typed message only from its authority peer, a server only from a peer of its match.
@@ -36,19 +36,20 @@ set), and the process id and the EC page come from the process.
 
 ## The cells (the EC page, `src/runtime/patch/ec_rules.h`)
 
-The page is echovr.exe's spare bytes at `kPageRva` 0x2104000. The relay reads four use counters and writes four token blocks (`+00 u32 count`, `+08 u64 expiry`
+The page is echovr.exe's spare bytes at `kPageRva` 0x2104000. The relay reads one use counter (the teleport's) and writes four token blocks (`+00 u32 count`, `+08 u64 expiry`
 in 100 ns, a token's life 1.5 s, `ec_rules.h` `AddToken`):
 
 | Item | Use counter (read) | Token block (written) |
 |---|---|---|
-| veil | 0x2104f00 | 0x2104cc0 |
-| point | 0x2104f80 | 0x2104ce0 |
+| veil | none (the cooldown node) | 0x2104cc0 |
+| point | none (the cooldown node) | 0x2104ce0 |
 | teleport | 0x2104d40 | 0x2104d20 |
-| overcharge | 0x2104ca4 | 0x2104ca8 |
+| overcharge | none (its own message) | 0x2104ca8 |
 
-The writers of each cell: the counters are bumped by the item scripts (veil and point: `runtime/combat/barrier_copies.h` `kVeilUseRva` and
-`kPointUseRva`; teleport: `combat/loc/loc_script_rules.h` `kCounterRva`); the relay only reads them. The overcharge counter has no writer: the OVERCHARGE
-pass-throughs carry that use. The relay is the one adder of the blocks; they are taken from by the wall script (veil and point:
+The relay reads one use counter, the teleport's (written by the translocator script, `combat/loc/loc_script_rules.h` `kCounterRva`). The veil and the point
+are not read from their cells: a client's use of either is the game's ability cooldown node activation for the local player
+(`R15NetAbilityCooldownNode::Enter`, `runtime/combat/combat.cpp` `NoticeLocalUse`), which calls `ItemUseRelay::OnLocalUse`. POWER BOOST's use is its own
+typed `overcharge_use` message from the same node. The relay is the one adder of the blocks; they are taken from by the wall script (veil and point:
 `runtime/combat/wall_script.h`) and the translocator script (`combat/loc/loc_script_rules.h` `kTokenRva`). The relay adds, never takes.
 
 ## The request id
@@ -60,7 +61,7 @@ seen has no second effect and is a Debug record. Cat's ring was keyed by id alon
 ## Frequency (ADR 0038)
 
 `OnFrame` runs once per frame from the frame dispatcher, which runs at most once per 8 ms (`docs/quest/combat/combat_host.md`, `kTickIntervalUs`): about 125 calls a second. A
-server returns at once. A client does four atomic loads of the use counters, one clock read and four compares, and allocates and logs only when a counter moved (a use). That is read from the code,
+server returns at once. A client does one atomic load of the teleport counter, one clock read and one compare, and allocates and logs only when it moved (a use); a veil or point use costs nothing per frame. That is read from the code,
 not measured: no ADR 0038 measurement of the frame cost has been made, and it is owed to the in-game check.
 
 ## Rates

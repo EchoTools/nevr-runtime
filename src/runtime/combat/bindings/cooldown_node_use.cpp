@@ -1,6 +1,6 @@
 // The PC binding of the cooldown-node observer (docs/adr/0050-combat-message-schema.md section 10; ADR 0039 decision 5): the observer,
 // src/combat/item_use/cooldown_node_use.cpp, is compiled into nevr_runtime as the one owner of R15NetAbilityCooldownNode::Enter at 0xDD8F40.
-// combat.cpp installs it on a client when OVERCHARGE starts, with the OVERCHARGE use as the sink and this file's reads of the local player
+// combat.cpp installs it on a client when the item-use relay or OVERCHARGE starts, with the node's call kept for the frame as the sink and this file's reads of the local player
 // as the facts the decision needs. nevr_runtime_binding lists a source from this directory only, so this translation unit includes the
 // observer's source whole.
 #include "combat/item_use/cooldown_node_use.cpp"
@@ -18,9 +18,14 @@ namespace nevr_combat::cooldown_node_bind {
 namespace {
 bool g_bound = false;  // the detour is in place (Install sets it, Remove clears it)
 
-// The decision's POWER BOOST symbol is script_guard.h's "buff": one value, held equal here because the rules header cannot include a runtime header.
+// The decision's tac mod symbols are script_guard.h's "buff", "smoke" and "point": one value each, held equal here because the rules header cannot
+// include a runtime header.
 static_assert(nevr_combat_item_use::cooldown_node::kPowerBoostTacMod == nevr_combat::script_guard::kBuffSymbol,
               "the rules' POWER BOOST tac mod is the buff tac mod symbol");
+static_assert(nevr_combat_item_use::cooldown_node::kUmbralVeilTacMod == nevr_combat::script_guard::kSmokeSymbol,
+              "the rules' UMBRAL VEIL tac mod is the smoke tac mod symbol");
+static_assert(nevr_combat_item_use::cooldown_node::kPointTacMod == nevr_combat::script_guard::kPointSymbol,
+              "the rules' POINT tac mod is the point tac mod symbol");
 
 // A read that cannot fault the game and that refuses memory the process cannot read.
 struct GuardedRead {

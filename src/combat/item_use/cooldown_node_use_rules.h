@@ -1,22 +1,27 @@
 // cooldown_node_use_rules.h: the decisions of the cooldown-node observer, with no game memory and no hook manager. The pins are
 // cooldown_node_use_targets.h; the platform half that installs the detour is cooldown_node_use.h.
 //
-// OVERCHARGE (POWER BOOST) is used on the machine of the player who fires the ability. The ability's script ends in the generic
+// Three tac mods are tracked: POWER BOOST (OVERCHARGE), UMBRAL VEIL and POINT. Each is used on the machine of the player who fires the ability. The ability's script ends in the generic
 // cooldown node, R15NetAbilityCooldownNode::Enter, which sends SR15NetAbilityActivate to the authority peer ("Cooldown node
-// activate" in the game's log). That is the one place this machine sees its own ability fire: the heal bubble activation this tree
+// activate" in the game's log). That is the one place this machine sees its own ability fire (rig run A1 of 3 Dec: with UMBRAL VEIL equipped
+// the game's log shows "Cooldown node activate" once, and the veil use counter the relay used to read never moved): the heal bubble activation this tree
 // observed before (0x140ca5710 and ActivateHealBubbleLocally 0x140ca5930) is entered neither on the client nor on the server when
 // POWER BOOST fires (rig run 8: the server's detour was installed and its entry line never appeared; the client's
 // ActivateHealBubbleLocally hook never ran). ADR 0039: the ability subsystem owns the node; OVERCHARGE is one input to it, through
 // the sink the binding is given.
 //
+// The node carries no ability id (ability_activate_targets.h, section 2: {handle, activated} and the mode and cooldown bytes), so the ability
+// is the one this machine's own equipment record names: the local player's tac mod. AbilityOfTacMod is that table.
+//
 // Two decisions:
 //   * The observer (ObserveCall): read the node's state and data BEFORE the call (the call moves the state from 1 to 2), call the
 //     original so the game's send is never delayed or changed, then hand the sink one decision. Every read goes through `read`,
 //     which fails closed: an unreadable node is "no".
-//   * The use (DecideLocalUse): the call is this machine's POWER BOOST use when the node is in its send state, in its activate
-//     mode, with its activated byte set, for the local player's slot, and the local player's tac mod is POWER BOOST's ("buff").
-//     The use's damageable is the local player's equipment index, its reduction claim is the server's own, and its seconds are
-//     kPowerBoostSeconds, a debt (below): the node carries no duration.
+//   * The use (DecideLocalUse): the call is this machine's use when the node is in its send state, in its activate mode, with its
+//     activated byte set, for the local player's slot, and the local player's tac mod is a tracked one. The decision names the ability.
+//     For POWER BOOST ("buff") the use's damageable is the local player's equipment index, its reduction claim is the server's own, and
+//     its seconds are kPowerBoostSeconds, a debt (below): the node carries no duration. A veil or point use carries nothing more: the
+//     item-use relay draws its request id and adds the local token (item_use.h OnLocalUse).
 //
 // DEBT (ADR 0051 rule 5), five fields.
 //   debt   -- the use's seconds are a constant, kPowerBoostSeconds, not the ability's own duration (the content set's
@@ -61,6 +66,11 @@ inline constexpr const char* kRefusedConsequence = "OVERCHARGE does not see this
 inline constexpr std::uint32_t kIndexMask = 0xFFFF;
 inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 
+// The tac mod symbols of UMBRAL VEIL ("smoke") and POINT ("point"): runtime/combat/script_guard.h kSmokeSymbol and kPointSymbol are the same
+// values; the binding holds each pair equal with a static_assert, and the rig's `local equipment record` line reads the symbol.
+inline constexpr std::uint64_t kUmbralVeilTacMod = 0xe32dc7c9d4804fb5ULL;
+inline constexpr std::uint64_t kPointTacMod = 0xe32dc7cad6864aa4ULL;
+
 // The tac mod symbol of POWER BOOST: CSymbol64Hash of "buff". runtime/combat/script_guard.h kBuffSymbol is the same value; the
 // binding holds the two equal with a static_assert, and the rig's `local equipment record` line reads it (tac_mod=0xc8c33e48386618b6).
 inline constexpr std::uint64_t kPowerBoostTacMod = 0xc8c33e48386618b6ULL;
@@ -69,6 +79,16 @@ inline constexpr std::uint64_t kPowerBoostTacMod = 0xc8c33e48386618b6ULL;
 inline constexpr std::uint32_t kPowerBoostSeconds = 10;
 static_assert(kPowerBoostSeconds >= nevr_combat::overcharge::kMinLinkSeconds && kPowerBoostSeconds <= nevr_combat::overcharge::kMaxSeconds,
               "the debt constant is inside the codec's range");
+
+/// The ability a tracked tac mod is, or kNone for any other.
+enum class Ability { kNone, kOvercharge, kVeil, kPoint };
+
+inline Ability AbilityOfTacMod(std::uint64_t tacMod) {
+  if (tacMod == kPowerBoostTacMod) return Ability::kOvercharge;
+  if (tacMod == kUmbralVeilTacMod) return Ability::kVeil;
+  if (tacMod == kPointTacMod) return Ability::kPoint;
+  return Ability::kNone;
+}
 
 using Prologue = std::array<std::uint8_t, kPrologueSize>;
 
@@ -162,8 +182,8 @@ struct LocalFacts {
   std::uint32_t equipIndex = kNoPlayerIndex;  // the local player's damageable index (cs+0x130, low 16 bits)
 };
 
-// Why a call is not this machine's POWER BOOST use. Tokens are the log's `reason` values.
-enum class Refusal { kNone, kUnreadable, kNotSend, kNotActivate, kNotActive, kNoLocalHandle, kNotLocal, kNoTacMod, kNotPowerBoost, kNoLocalIndex };
+// Why a call is not this machine's use of a tracked tac mod. Tokens are the log's `reason` values.
+enum class Refusal { kNone, kUnreadable, kNotSend, kNotActivate, kNotActive, kNoLocalHandle, kNotLocal, kNoTacMod, kNotTracked, kNoLocalIndex };
 
 inline const char* RefusalName(Refusal why) {
   switch (why) {
@@ -175,7 +195,7 @@ inline const char* RefusalName(Refusal why) {
     case Refusal::kNoLocalHandle: return "no_local_handle";
     case Refusal::kNotLocal: return "not_local";
     case Refusal::kNoTacMod: return "no_tac_mod";
-    case Refusal::kNotPowerBoost: return "not_power_boost";
+    case Refusal::kNotTracked: return "not_tracked";
     case Refusal::kNoLocalIndex: return "no_local_index";
   }
   return "unknown";
@@ -183,7 +203,8 @@ inline const char* RefusalName(Refusal why) {
 
 struct Decision {
   Refusal refusal = Refusal::kUnreadable;
-  nevr_combat::overcharge::OverchargeUse use{};  // set when refusal is kNone
+  Ability ability = Ability::kNone;              // set when refusal is kNone
+  nevr_combat::overcharge::OverchargeUse use{};  // set when refusal is kNone and the ability is kOvercharge
 };
 
 // A call that is not a send is the ordinary case (the node runs on more than one call), so the observer never says it. The ones a
@@ -195,18 +216,21 @@ inline bool IsOrdinaryRefusal(Refusal why) { return why == Refusal::kNotSend; }
 inline bool SameSlot(std::uint32_t a, std::uint32_t b) { return (a & kIndexMask) == (b & kIndexMask); }
 
 inline Decision DecideLocalUse(const std::optional<Node>& node, const LocalFacts& local) {
-  if (!node) return Decision{Refusal::kUnreadable, {}};
-  if (node->state != kStateSend) return Decision{Refusal::kNotSend, {}};
-  if (node->mode != kModeActivate) return Decision{Refusal::kNotActivate, {}};
-  if (node->activated == 0) return Decision{Refusal::kNotActive, {}};
-  if (!local.slotHandle) return Decision{Refusal::kNoLocalHandle, {}};
-  if (!SameSlot(node->handle, *local.slotHandle)) return Decision{Refusal::kNotLocal, {}};
-  if (!local.tacMod) return Decision{Refusal::kNoTacMod, {}};
-  if (*local.tacMod != kPowerBoostTacMod) return Decision{Refusal::kNotPowerBoost, {}};
-  const std::uint32_t own = local.equipIndex & kIndexMask;
-  if (own == kNoPlayerIndex) return Decision{Refusal::kNoLocalIndex, {}};
+  if (!node) return Decision{Refusal::kUnreadable, Ability::kNone, {}};
+  if (node->state != kStateSend) return Decision{Refusal::kNotSend, Ability::kNone, {}};
+  if (node->mode != kModeActivate) return Decision{Refusal::kNotActivate, Ability::kNone, {}};
+  if (node->activated == 0) return Decision{Refusal::kNotActive, Ability::kNone, {}};
+  if (!local.slotHandle) return Decision{Refusal::kNoLocalHandle, Ability::kNone, {}};
+  if (!SameSlot(node->handle, *local.slotHandle)) return Decision{Refusal::kNotLocal, Ability::kNone, {}};
+  if (!local.tacMod) return Decision{Refusal::kNoTacMod, Ability::kNone, {}};
+  const Ability ability = AbilityOfTacMod(*local.tacMod);
+  if (ability == Ability::kNone) return Decision{Refusal::kNotTracked, Ability::kNone, {}};
   Decision d;
   d.refusal = Refusal::kNone;
+  d.ability = ability;
+  if (ability != Ability::kOvercharge) return d;
+  const std::uint32_t own = local.equipIndex & kIndexMask;
+  if (own == kNoPlayerIndex) return Decision{Refusal::kNoLocalIndex, Ability::kNone, {}};
   d.use = nevr_combat::overcharge::OverchargeUse{own, nevr_combat::overcharge::kServerDamageReductionPermille, kPowerBoostSeconds, false};
   return d;
 }
