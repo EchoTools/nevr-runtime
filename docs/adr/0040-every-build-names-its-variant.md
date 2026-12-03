@@ -32,9 +32,9 @@ Missing: one meaning of the build kind on both platforms, a variant name (q15t o
 
    - Variant name: one word per variant or option the recipe adds (`q15t`, `combat`, `perf-probe`, `observe`, `arena`; PC only `script-hook-calls`), set by the recipe that makes the artifact. On PC the measurement option's word is the variant, written in the runtime's first log line; a PC measurement build is configured only on the plugin-developer build (`mingw-measure` inherits `mingw-plugin-dev`), so release packaging's refusal of `NEVR-PLUGIN-TRUST dev` refuses it. A release's variant APKs share its loader, so the packaging step stamps their name, where the sentinel reads it, not the loader build.
 
-   - Quest: `just android-repack-apk` takes the word as its last parameter; every repacking recipe passes it (empty for a plain release or dev build), refuses a word that is not one of the Quest words (the five above, without `script-hook-calls`), and writes `lib/arm64-v8a/libnevr_build_variant.so` holding the word as its exact bytes. The sentinel reads it beside its own library before its first line (`src/quest/sentinel/build_variant.h`); a missing, unreadable or wrong stamp is no variant, and a second line says so.
+   - Quest: `just android-repack-apk` takes the word as its last parameter; every repacking recipe passes it (`arena` for the default release APK, `release-quest-apk`, as ADR 0047 decision 1 decides; empty for the reference release APK, `release-quest-reference-apk`, and for a plain dev build), refuses a word that is not one of the Quest words (the five above, without `script-hook-calls`), and writes `lib/arm64-v8a/libnevr_build_variant.so` holding the word as its exact bytes. The sentinel reads it beside its own library before its first line (`src/quest/sentinel/build_variant.h`); a missing, unreadable or wrong stamp is no variant, and a second line says so.
 
-2. **The first log line says it.** The sentinel's and the PC runtime's first line carry version, build kind and variant name, and so does every crash report (`docs/reference/crash-report.md`).
+2. **The first log line says it.** The sentinel's first line carries version, build kind and variant name, and so does every Quest crash report (`docs/reference/crash-report.md`). The PC runtime is outside this rule until it has a build-kind line (Not claimed).
 
 3. **versionCode stays.** Every Quest APK is stamped through `tools/quest_apk_version.py`; no recipe types a versionCode, and a dev build never gets a release's version (#1997).
 
@@ -45,8 +45,8 @@ Missing: one meaning of the build kind on both platforms, a variant name (q15t o
 Scope: the `justfile`, `tools/`, `src/quest/CMakeLists.txt`, `src/runtime/CMakeLists.txt` and the build-information sources.
 
 - **B1.** A recipe or tool that stamps a versionCode by hand, or stamps a dev build (rule 1) with a release's version.
-- **B2.** An artifact whose first log line or crash report lacks the version, the build kind or the variant name.
+- **B2.** A Quest artifact whose first log line or crash report lacks the version, the build kind or the variant name.
 
 ## Not claimed
 
-The PC side of rule 2: the Quest sentinel's first line and crash report carry version, kind and variant; the PC crash report carries no build line (KNOWN-WRONG #2231).
+The PC side of rule 2. The PC runtime's first lines carry the version and the identity literal (`InitializeAfterGameImageGuard` in `src/runtime/lifecycle/initialize.cpp`) and no build kind; only a measurement build adds its variant line there (`nevr_build_variant::VariantLine`, `src/runtime/hook/script_hook_calls.h`, under `NEVR_MEASURE_SCRIPT_HOOKS`). The PC crash report carries no build line (#2231).
