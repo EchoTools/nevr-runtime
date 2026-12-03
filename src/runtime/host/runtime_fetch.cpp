@@ -11,6 +11,8 @@
 #include <ctime>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <cwchar>
 #include <exception>
 #include <memory>
 #include <string>
@@ -234,6 +236,18 @@ class HostRecords final : public update::UpdateLog {
   BootstrapDiagnostics& diagnostics_;
 };
 
+// Whether the folder that holds `runtime_path` is the root the host logs into and was absent before the host's first log
+// write made it (BootstrapDiagnostics::LogRootWasAbsentAtFirstWrite).
+bool RootWasAbsentAtStart(const wchar_t* runtime_path, const BootstrapDiagnostics& diagnostics) noexcept {
+  wchar_t root[MAX_PATH] = {};
+  const std::size_t length = wcslen(runtime_path);
+  std::size_t cut = length;
+  while (cut > 0 && runtime_path[cut - 1] != L'\\' && runtime_path[cut - 1] != L'/') --cut;
+  if (cut <= 1 || cut > MAX_PATH) return false;
+  std::memcpy(root, runtime_path, (cut - 1) * sizeof(wchar_t));
+  return diagnostics.LogRootWasAbsentAtFirstWrite(root);
+}
+
 }  // namespace
 
 #if defined(NEVR_HOST_TESTING)
@@ -256,11 +270,13 @@ update::FetchResult PrepareRuntimeAtStart(const wchar_t* runtime_path, bool dev_
     if (g_runner_for_test.load() != nullptr) runner = g_runner_for_test.load();
 #endif
     HostRecords records(diagnostics);
-    const update::FetchContext context{root, *fs, *verifier, *runner, records, dev_root,
-                                       update::LockTiming{update::kUpdateLockTimeoutMs, update::kUpdateLockStepMs}};
+    update::FetchContext context{root, *fs, *verifier, *runner, records, dev_root,
+                                 update::LockTiming{update::kUpdateLockTimeoutMs, update::kUpdateLockStepMs}};
+    // The host's own log makes <root>\logs before this runs, so after a reset the root is already here: whether it was
+    // there before that first write is the host's observation (#2979).
+    context.root_absent_at_start = RootWasAbsentAtStart(runtime_path, diagnostics);
     const char* command_line = GetCommandLineA();
-    update::ApplyChannelOption(context, command_line != nullptr ? command_line : "");
-    return update::FetchRuntime(context);
+    return update::PrepareAtStart(context, command_line != nullptr ? command_line : "");
   } catch (const std::exception& error) {
     none.action = update::FetchAction::kFailed;
     none.reason = "internal_error";

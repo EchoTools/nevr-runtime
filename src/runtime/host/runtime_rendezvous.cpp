@@ -2,6 +2,7 @@
 
 #include <MinHook.h>
 
+#include "core/update/channel_config.h"
 #include "runtime/host/crash_report_host.h"
 #include "runtime/host/crash_send_host.h"
 #include "runtime/host/host_identity.h"
@@ -10,8 +11,11 @@
 #include "runtime/host/stop_line.h"
 #include "runtime/host/stop_notice.h"
 
+#include <cstddef>
 #include <cstring>
 #include <exception>
+#include <string>
+
 
 namespace nevr_host {
 
@@ -38,6 +42,65 @@ void ShowStopNotice(const wchar_t* text) noexcept {
   if (box == nullptr) return;
   box(nullptr, text, kStopNoticeTitle, MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 #endif
+}
+
+// The record the host writes when it takes its own option out of the line the game parses.
+constexpr char kRecordGameLine[] = "game_command_line";
+// The record's fixed buffer: the longer message, the option, a detail and the header fit with room; a record that does not
+// fit is written as its header and `record_too_large` (JsonLine::Finish), never cut.
+constexpr std::size_t kGameLineRecordBytes = 1024;
+constexpr char kGameLineRemoved[] =
+    "the option is the host's and was applied before the runtime loaded: it is taken out of the line the game parses, so "
+    "the game's argument check never sees it, whichever runtime is loaded";
+constexpr char kGameLineFailed[] =
+    "the line the game parses could not be rebuilt: it is handed over unchanged, and a runtime that does not register the "
+    "option ends the run at the game's argument check";
+
+// One string field of that record. Not inlined: JsonLine's members are inline, and each Str call site would otherwise carry
+// its own copy of the quoting and escaping code in a host whose .text has a cap (pe-contract, tools/verify_pe_contract.py).
+__attribute__((noinline)) void PutStr(JsonLine& line, const char* key, const char* value) noexcept { line.Str(key, value); }
+
+// One game_command_line record, `failed` when `detail` is not null, else `option_removed`. Written with the host's
+// fixed-buffer writer (JsonLine, as the crash records are), not as a JSON object: it allocates nothing and cannot throw,
+// so it never changes which line is handed over, and it adds no JSON object's construction to the host.
+void RecordGameLine(BootstrapDiagnostics* diagnostics, unsigned tokens_removed, const char* detail) noexcept {
+  if (diagnostics == nullptr) return;
+  const bool failed = detail != nullptr;
+  char buffer[kGameLineRecordBytes];
+  JsonLine line(buffer, sizeof(buffer), kRecordGameLine);
+  PutStr(line, "level", failed ? "warn" : "info");
+  PutStr(line, "outcome", failed ? "failed" : "option_removed");
+  PutStr(line, "option", nevr_update::kChannelOptionToken);
+  if (failed) {
+    PutStr(line, "detail", detail);
+  } else {
+    line.UInt("tokens_removed", tokens_removed);
+  }
+  PutStr(line, "msg", failed ? kGameLineFailed : kGameLineRemoved);
+  const std::size_t length = line.Finish();
+  if (length != 0) diagnostics->AppendLine(buffer, length);
+}
+
+// The line handed to the game through the runtime's game_main: the host's -set-nevr-release-channel, which it applied
+// before the runtime loaded, taken out with the parameters the game attaches to it (CommandLineForGame,
+// core/update/channel_config.h; #2979). The game checks every option against the syntax table the loaded runtime built,
+// and a runtime released before the option has no entry for it, so the game would end the run at its argument check.
+// Static storage: the game parses the line inside game_main. Called on every pass through the detour after the load; the
+// game calls its main wrapper once, on its main thread. Never throws: when the line cannot be rebuilt it is handed over
+// unchanged, and a record that cannot be built never changes which line is handed over.
+std::int64_t LineForGame(std::int64_t command_line, BootstrapDiagnostics* diagnostics) noexcept {
+  static std::string storage;
+  const char* original = reinterpret_cast<const char*>(command_line);
+  nevr_update::GameCommandLine line;
+  try {
+    line = nevr_update::CommandLineForGame(original, storage);
+  } catch (const std::exception& error) {
+    RecordGameLine(diagnostics, 0, error.what());
+    return command_line;
+  }
+  if (line.tokens_removed == 0) return command_line;
+  RecordGameLine(diagnostics, line.tokens_removed, nullptr);
+  return reinterpret_cast<std::int64_t>(line.text);
 }
 
 const char* StopCommandLine() {
@@ -338,7 +401,7 @@ std::int64_t RuntimeRendezvous::GameMainWrapperDetour(std::int64_t command_line)
   if (self->diagnostics_ != nullptr) StartCrashSend(*self->diagnostics_);
   InitOnceExecuteOnce(&self->load_once_, &LoadRuntimeOnce, self, nullptr);
   const NevrRuntimeApi* api = self->api_.load(std::memory_order_acquire);
-  if (api != nullptr) return api->game_main(command_line);
+  if (api != nullptr) return api->game_main(LineForGame(command_line, self->diagnostics_));
   return self->StopGame(command_line);
 }
 

@@ -86,8 +86,10 @@ UINT64 BuildCmdLineSyntaxDefinitionsHook(PVOID pGame, PVOID pArgSyntax) {
       "Read before the first plugin loads (runtime/lifecycle/boot.cpp, runtime/ext/plugin_trust.cpp)");
 
   // Read and applied by the host before the runtime loads (core/update/channel_config.h, host/runtime_fetch.cpp): it writes
-  // update.channel into the nEVR root's config.yaml. The runtime only registers it, because the game's parser rejects a token
-  // with no syntax entry (ValidateMainArgs, echovr.exe 0x1400da830).
+  // update.channel into the nEVR root's config.yaml. The host then takes it out of the line it hands the game
+  // (CommandLineForGame, host/runtime_rendezvous.cpp), so the game's parser, which rejects a token with no syntax entry
+  // (ValidateMainArgs, echovr.exe 0x1400da830), does not see it under a host that does. The entry stays for a host that
+  // predates that removal, and for the help line.
   EchoVR::AddArgSyntax(pArgSyntax, "-set-nevr-release-channel", 1, 1, FALSE);
   EchoVR::AddArgHelpString(pArgSyntax, "-set-nevr-release-channel",
                            "[NEVR] Set the release channel (stable or beta) in config.yaml's update.channel, before this "

@@ -5,6 +5,7 @@
 
 #include "core/update/channel_config.h"
 #include "core/update/fetch_start.h"
+#include "runtime/lifecycle/cmdline_strip.h"
 
 #include <gtest/gtest.h>
 
@@ -28,6 +29,7 @@ using nevr_update::ArtifactFacts;
 using nevr_update::ArtifactVerifier;
 using nevr_update::ChannelEditHolds;
 using nevr_update::ChannelSource;
+using nevr_update::CommandLineForGame;
 using nevr_update::ConfigShape;
 using nevr_update::DecideAfterFetch;
 using nevr_update::DecideStageRun;
@@ -36,9 +38,11 @@ using nevr_update::FetchContext;
 using nevr_update::FetchResult;
 using nevr_update::FetchRuntime;
 using nevr_update::FsLock;
+using nevr_update::GameCommandLine;
 using nevr_update::OptionAction;
 using nevr_update::OptionState;
 using nevr_update::ParseChannelOption;
+using nevr_update::PrepareAtStart;
 using nevr_update::ReadConfigChannel;
 using nevr_update::ReadResult;
 using nevr_update::SetConfigChannel;
@@ -67,6 +71,8 @@ constexpr char kOtherSha[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 constexpr std::uint32_t kAccessDenied = 5;
 constexpr std::uint32_t kCliFailedExit = 1;
 constexpr std::size_t kOwnedWithPlugin = 2;
+constexpr unsigned kOptionAndValue = 2;          // the option and the one parameter the game attaches to it
+constexpr unsigned kTwoOptionsAndValues = 4;     // the option twice, each with its value
 constexpr char kOption[] = "echovr.exe -windowed -set-nevr-release-channel ";
 
 // ---- The fakes --------------------------------------------------------------------------------------------------------------
@@ -271,6 +277,107 @@ void ExistingRoot(MemFs& fs) {
 }
 
 // ---- The launch option on the command line ------------------------------------------------------------------------------
+
+// The line the host hands the game (#2979): the option is the host's, and a runtime released before it gives the game's
+// syntax table no entry for it, so the game would end the run at its argument check (ValidateMainArgs, echovr.exe 0x1400da830).
+TEST(GameCommandLineFor, TheOptionAndItsValueAreTakenOutAndEveryOtherByteStays) {
+  std::string storage;
+  const char* original = "echovr.exe -windowed -set-nevr-release-channel beta -mp -lobbyid ABC";
+  const GameCommandLine line = CommandLineForGame(original, storage);
+  EXPECT_STREQ(line.text, "echovr.exe -windowed -mp -lobbyid ABC");
+  EXPECT_EQ(line.tokens_removed, kOptionAndValue);
+}
+
+TEST(GameCommandLineFor, AtTheEndOrFirstTheOptionGoesAndTheRestReadsTheSame) {
+  std::string storage;
+  EXPECT_STREQ(CommandLineForGame("echovr.exe -set-nevr-release-channel stable", storage).text, "echovr.exe");
+  // First on the line, the gap after it stays (the removal takes the gap before a token, as the server's time-step strip
+  // does); the game's tokenizer skips it, so the tokens the game reads are the same.
+  const GameCommandLine first = CommandLineForGame("-set-nevr-release-channel stable -windowed", storage);
+  EXPECT_STREQ(first.text, " -windowed");
+  const std::vector<nevr_cmdline::Token> tokens = nevr_cmdline::Tokenize(first.text);
+  ASSERT_EQ(tokens.size(), 1u);
+  EXPECT_EQ(tokens[0].text, "-windowed");
+}
+
+TEST(GameCommandLineFor, ALineWithoutTheOptionIsHandedOverAsItIs) {
+  std::string storage;
+  const char* original = "echovr.exe -windowed  -mp";
+  const GameCommandLine line = CommandLineForGame(original, storage);
+  EXPECT_EQ(line.text, original);
+  EXPECT_EQ(line.tokens_removed, 0u);
+  EXPECT_TRUE(storage.empty());
+  EXPECT_EQ(CommandLineForGame(nullptr, storage).text, nullptr);
+}
+
+TEST(GameCommandLineFor, AMissingValueTakesOnlyTheOptionAndTheNextOptionStays) {
+  std::string storage;
+  const GameCommandLine line = CommandLineForGame("echovr.exe -set-nevr-release-channel -windowed", storage);
+  EXPECT_STREQ(line.text, "echovr.exe -windowed");
+  EXPECT_EQ(line.tokens_removed, 1u);
+}
+
+TEST(GameCommandLineFor, EveryOccurrenceGoesAndAQuotedSpellingIsAParameterThatStays) {
+  std::string storage;
+  const GameCommandLine twice =
+      CommandLineForGame("echovr.exe -set-nevr-release-channel beta -windowed -set-nevr-release-channel stable", storage);
+  EXPECT_STREQ(twice.text, "echovr.exe -windowed");
+  EXPECT_EQ(twice.tokens_removed, kTwoOptionsAndValues);
+  // A quoted token is a parameter to the game, not an option, and the host does not read it either (ParseChannelOption).
+  const char* quoted = "echovr.exe -config \"-set-nevr-release-channel\" -windowed";
+  EXPECT_EQ(CommandLineForGame(quoted, storage).text, quoted);
+}
+
+TEST(GameCommandLineFor, TheServerTimestepStripKeepsItsResultOnTheSharedRemoval) {
+  // StripServerTimestepArgs (#515) and StripOption share the removal (cmdline_strip.h); its own tests are the Wine target
+  // test_cmdline_strip, so the shared step is pinned here natively too.
+  const nevr_cmdline::StripResult server =
+      nevr_cmdline::StripServerTimestepArgs("echovr.exe -server -timestep 60 -fixedtimestep -region us");
+  EXPECT_EQ(server.commandLine, "echovr.exe -server -region us");
+  EXPECT_EQ(server.options, (std::vector<std::string>{"-timestep", "-fixedtimestep"}));
+  EXPECT_EQ(server.removed, (std::vector<std::string>{"-timestep", "60", "-fixedtimestep"}));
+  EXPECT_EQ(nevr_cmdline::StripServerTimestepArgs("echovr.exe -timestep 60").commandLine, "echovr.exe -timestep 60");
+}
+
+TEST(GameCommandLineFor, WhatTheHostTakesOutIsWhatItRead) {
+  // The host applies the option it removes: the value ParseChannelOption reads is the one taken out with it.
+  std::string storage;
+  const std::string original = "echovr.exe -set-nevr-release-channel beta -windowed";
+  EXPECT_EQ(ParseChannelOption(original).value, "beta");
+  const GameCommandLine line = CommandLineForGame(original.c_str(), storage);
+  EXPECT_EQ(ParseChannelOption(line.text).state, OptionState::kAbsent);
+}
+
+// StripOption itself, whose whole result CommandLineForGame does not read: the text, the removed tokens, the option names
+// and the tokens left (cmdline_strip.h; #2979).
+TEST(StripOption, ALineWithoutTheOptionComesBackWholeWithNothingRemoved) {
+  const nevr_cmdline::StripResult result =
+      nevr_cmdline::StripOption("echovr.exe -windowed  -mp", nevr_update::kChannelOptionToken);
+  EXPECT_EQ(result.commandLine, "echovr.exe -windowed  -mp");
+  EXPECT_TRUE(result.removed.empty());
+  EXPECT_TRUE(result.options.empty());
+  EXPECT_EQ(result.kept, (std::vector<std::string>{"echovr.exe", "-windowed", "-mp"}));
+}
+
+TEST(StripOption, TwiceNamesTheOptionTwiceAndKeepsExactlyTheOtherTokens) {
+  const nevr_cmdline::StripResult result = nevr_cmdline::StripOption(
+      "echovr.exe -set-nevr-release-channel beta -windowed -set-nevr-release-channel stable",
+      nevr_update::kChannelOptionToken);
+  EXPECT_EQ(result.commandLine, "echovr.exe -windowed");
+  EXPECT_EQ(result.removed, (std::vector<std::string>{"-set-nevr-release-channel", "beta", "-set-nevr-release-channel",
+                                                      "stable"}));
+  EXPECT_EQ(result.options,
+            (std::vector<std::string>{nevr_update::kChannelOptionToken, nevr_update::kChannelOptionToken}));
+  EXPECT_EQ(result.kept, (std::vector<std::string>{"echovr.exe", "-windowed"}));
+}
+
+TEST(StripOption, AnEmptyLineGivesAnEmptyResult) {
+  const nevr_cmdline::StripResult result = nevr_cmdline::StripOption("", nevr_update::kChannelOptionToken);
+  EXPECT_EQ(result.commandLine, "");
+  EXPECT_TRUE(result.removed.empty());
+  EXPECT_TRUE(result.options.empty());
+  EXPECT_TRUE(result.kept.empty());
+}
 
 TEST(ChannelOptionParse, AbsentWhenTheLineDoesNotCarryIt) {
   EXPECT_EQ(ParseChannelOption("echovr.exe -windowed").state, OptionState::kAbsent);
@@ -603,6 +710,41 @@ TEST(RuntimeFetch, ARootWithNoChannelRecordFetchesStable) {
   EXPECT_EQ(start.log.Of("root_ready").at(0)["outcome"], "existing");
 }
 
+TEST(RuntimeFetch, ARootTheHostsLogMadeAfterAResetIsReportedCreated) {
+  // #2979: the host's run log makes <root>\logs before the fetch, so after a reset the root is there when the fetch looks.
+  // The host saw it absent before that first write; the record says what this start found.
+  Start start;
+  ExistingRoot(start.fs);
+  FetchContext context = start.Context();
+  context.root_absent_at_start = true;
+  ASSERT_EQ(FetchRuntime(context).action, FetchAction::kPlaced);
+  const auto root = start.log.Of("root_ready");
+  ASSERT_EQ(root.size(), 1u);
+  EXPECT_EQ(root[0]["outcome"], "created");
+}
+
+TEST(RuntimeFetch, AStartCarriesTheHostsObservationThroughTheOption) {
+  // The host saw the root absent before its log made it; the start with the option still reports it created, once.
+  Start start;
+  ExistingRoot(start.fs);
+  FetchContext context = start.Context();
+  context.root_absent_at_start = true;
+  ASSERT_EQ(PrepareAtStart(context, std::string(kOption) + "beta").action, FetchAction::kPlaced);
+  const auto root = start.log.Of("root_ready");
+  ASSERT_EQ(root.size(), 1u);
+  EXPECT_EQ(root[0]["outcome"], "created");
+  EXPECT_EQ(start.fs.files[kConfig], "update:\n  channel: beta\n");
+}
+
+TEST(RuntimeFetch, AStartWhoseRootWasThereReportsItExisting) {
+  Start start;
+  ExistingRoot(start.fs);
+  ASSERT_EQ(PrepareAtStart(start.Context(), std::string(kOption) + "beta").action, FetchAction::kPlaced);
+  const auto root = start.log.Of("root_ready");
+  ASSERT_EQ(root.size(), 1u);
+  EXPECT_EQ(root[0]["outcome"], "existing");
+}
+
 TEST(RuntimeFetch, TheConfigsKnownChannelIsFetched) {
   Start start;
   ExistingRoot(start.fs);
@@ -810,9 +952,10 @@ TEST(ChannelOptionApply, AValidValueWritesTheKeyAndThisStartFetchesFromIt) {
 }
 
 TEST(ChannelOptionApply, AnAbsentRootGetsTheRootTheFileAndAFetchFromThatChannel) {
-  // A reset, then the option, then the fetch.
+  // A reset, then a start with the option: the option makes the root for config.yaml, and the fetch that follows reports
+  // the root as made by this start, once (#2979: it said existing, because the option had made it first).
   Start start;
-  EXPECT_EQ(ApplyChannelOption(start.Context(), std::string(kOption) + "beta"), OptionAction::kApplied);
+  const FetchResult result = PrepareAtStart(start.Context(), std::string(kOption) + "beta");
   EXPECT_TRUE(start.fs.IsDirectory(kRoot));
   EXPECT_EQ(start.fs.files[kConfig], "update:\n  channel: beta\n");
   const auto record = start.log.Of("channel_option");
@@ -820,8 +963,9 @@ TEST(ChannelOptionApply, AnAbsentRootGetsTheRootTheFileAndAFetchFromThatChannel)
   EXPECT_EQ(record[0]["old"], "stable");
   EXPECT_EQ(record[0]["old_source"], "default");
   EXPECT_EQ(record[0]["new"], "beta");
-  EXPECT_EQ(start.log.Of("root_ready").at(0)["outcome"], "created");
-  const FetchResult result = FetchRuntime(start.Context());
+  const auto root = start.log.Of("root_ready");
+  ASSERT_EQ(root.size(), 1u);
+  EXPECT_EQ(root[0]["outcome"], "created");
   ASSERT_EQ(result.action, FetchAction::kPlaced) << result.reason;
   EXPECT_EQ(result.channel, "beta");
   EXPECT_EQ(result.channel_source, ChannelSource::kConfig);

@@ -175,6 +175,34 @@ std::uint64_t RunToken() noexcept {
   return g_run_token.load(std::memory_order_acquire);
 }
 
+// Whether the folder above the logs folder was there before the first append made the logs folder (#2979): the fetch of an
+// absent runtime reports the root as created after a reset, though the host's log made it first. Set once per process.
+enum class RootAtFirstWrite : int { kUnknown = 0, kPresent = 1, kAbsent = 2 };
+std::atomic<int> g_root_at_first_write{static_cast<int>(RootAtFirstWrite::kUnknown)};
+
+// The length of `dir` without its last component (and the separator before it); 0 when it has none.
+std::size_t ParentLength(const wchar_t* dir) noexcept {
+  std::size_t length = wcslen(dir);
+  while (length > 0 && (dir[length - 1] == L'\\' || dir[length - 1] == L'/')) --length;
+  while (length > 0 && dir[length - 1] != L'\\' && dir[length - 1] != L'/') --length;
+  while (length > 0 && (dir[length - 1] == L'\\' || dir[length - 1] == L'/')) --length;
+  return length;
+}
+
+// Looks once whether the folder above `logs_dir` exists, before the first append creates it.
+void NoteRootBeforeFirstWrite(const wchar_t* logs_dir) noexcept {
+  if (g_root_at_first_write.load() != static_cast<int>(RootAtFirstWrite::kUnknown)) return;
+  wchar_t root[MAX_PATH] = {};
+  const std::size_t length = ParentLength(logs_dir);
+  if (length == 0 || length + 1 > MAX_PATH) return;
+  std::memcpy(root, logs_dir, length * sizeof(wchar_t));
+  const DWORD attributes = GetFileAttributesW(root);
+  const bool present = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  int unknown = static_cast<int>(RootAtFirstWrite::kUnknown);
+  g_root_at_first_write.compare_exchange_strong(
+      unknown, static_cast<int>(present ? RootAtFirstWrite::kPresent : RootAtFirstWrite::kAbsent));
+}
+
 // The thread inside the host's DllMain attach, and how many flushes ran on it.
 std::atomic<DWORD> g_attach_thread{0};
 std::atomic<std::size_t> g_flushes_on_attach_thread{0};
@@ -350,6 +378,17 @@ bool BootstrapDiagnostics::LogFilePath(wchar_t* out, std::size_t size) const noe
   // The one place records go. kDropped: the last record reached no file.
   if (!primary_ready_ || last_destination_.load() == static_cast<int>(DiagnosticDestination::kDropped)) return false;
   return AppendPath(out, size, primary_dir_, log_name_);
+}
+
+bool BootstrapDiagnostics::LogRootWasAbsentAtFirstWrite(const wchar_t* root) const noexcept {
+  if (root == nullptr || !primary_ready_) return false;
+  if (g_root_at_first_write.load() != static_cast<int>(RootAtFirstWrite::kAbsent)) return false;
+  const std::size_t length = ParentLength(primary_dir_);
+  std::size_t root_length = wcslen(root);
+  while (root_length > 0 && (root[root_length - 1] == L'\\' || root[root_length - 1] == L'/')) --root_length;
+  if (length == 0 || length != root_length) return false;
+  return CompareStringOrdinal(primary_dir_, static_cast<int>(length), root, static_cast<int>(root_length), TRUE) ==
+         CSTR_EQUAL;
 }
 
 bool BootstrapDiagnostics::AttachDegraded() const noexcept {
@@ -705,6 +744,7 @@ bool BootstrapDiagnostics::AppendTo(const wchar_t* dir, bool create_dir, const c
     const std::size_t dir_len = wcslen(dir);
     if (dir_len + 1 > MAX_PATH) return false;
     std::memcpy(dir_copy, dir, (dir_len + 1) * sizeof(wchar_t));
+    NoteRootBeforeFirstWrite(dir);
     CreateDirectories(dir_copy);
   }
 

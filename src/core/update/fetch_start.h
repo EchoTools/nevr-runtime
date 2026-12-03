@@ -131,6 +131,9 @@ struct FetchContext {
   bool dev_root = false;
   LockTiming lock_timing;
   std::string runtime_file = nevr_update_names::kRuntimeFile;
+  /// The root was not there when this start began: something of the host's (its own log, the launch option) has made it
+  /// since, so the fetch finds it present. `root_ready` then says `created`.
+  bool root_absent_at_start = false;
 };
 
 enum class OptionAction : std::uint8_t {
@@ -142,7 +145,7 @@ enum class OptionAction : std::uint8_t {
 };
 
 /// Step 1. The option on `command_line`, applied to <root>\config.yaml (made, with the root, when absent). Every outcome but
-/// kAbsent is one `channel_option` record.
+/// kAbsent is one `channel_option` record. A root it makes is reported by step 2's `root_ready` (PrepareAtStart).
 OptionAction ApplyChannelOption(const FetchContext& context, std::string_view command_line);
 
 enum class FetchAction : std::uint8_t {
@@ -164,12 +167,17 @@ struct FetchResult {
   std::string sha256;
 };
 
-/// Step 2. Fetches the runtime when <root>\<runtime_file> is absent: the root and update\ are made (`root_ready`, outcome `created`, or `existing` when they were there), the channel
+/// Step 2. Fetches the runtime when <root>\<runtime_file> is absent: the root and update\ are made (`root_ready`, outcome `created`
+/// when the root was made here or `root_absent_at_start` says it was not there when the start began, else `existing`), the channel
 /// is update.channel of <root>\config.yaml when it names a known channel, else stable (`runtime_fetch` started, with channel and
 /// channel_source), `pc stage` runs (fetched), the staged file is checked against its size and sha256 and by the verifier
 /// (verified; a refused file is removed), update\state.json is written as the baseline under update\lock and the file is moved
 /// into the root (placed). Never throws.
 FetchResult FetchRuntime(const FetchContext& context) noexcept;
+
+/// Steps 1 and 2 of one start, in order: whether the root is there is looked at before the option can make it, so a start
+/// whose root was absent (`context.root_absent_at_start`, or no root folder before step 1) logs one `root_ready` `created`.
+FetchResult PrepareAtStart(const FetchContext& context, std::string_view command_line) noexcept;
 
 /// What the start does after step 2 (ADR 0012, "A missing runtime is fetched").
 enum class AfterFetch : std::uint8_t {

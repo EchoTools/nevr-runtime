@@ -170,6 +170,12 @@ class BootstrapDiagnostics {
   static constexpr std::uint32_t kEntryWritten = 2;
   static constexpr std::size_t kJournalCapacity = 8;
 
+  /// Whether `root` is the folder above the logs folder (case-blind) and was absent when the host's first record made the
+  /// logs folder: the nEVR root was not there when this process started (a reset removed it), even though the host's own
+  /// log has made it since. False before any record was written, for another folder, and when the root was there. The
+  /// look happens once per process, in the first append, never under the loader lock (nothing is written at attach).
+  bool LogRootWasAbsentAtFirstWrite(const wchar_t* root) const noexcept;
+
   // Read-only accessors.
   const wchar_t* PrimaryDir() const { return primary_dir_; }
   const wchar_t* HostDir() const { return host_dir_; }  // only named in the stop notice; records are never written there

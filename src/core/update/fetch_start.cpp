@@ -154,7 +154,7 @@ class FetchRun {
     // 1. The root and update\.
     const Folders folders = MakeFolders(fs_, ctx_.root);
     if (!folders.ok) return Fail("root_failed", "the folder " + folders.failed_at + " could not be made", folders.os_error);
-    EmitRootRecord(ctx_.log, ctx_.root, folders.created,
+    EmitRootRecord(ctx_.log, ctx_.root, folders.created || ctx_.root_absent_at_start,
                    "nevr-runtime.dll is absent: the nEVR root is there for the runtime the host fetches");
     if (!fs_.MakeDir(update)) {
       return Fail("root_failed", "the folder " + update + " could not be made", static_cast<std::uint32_t>(fs_.LastOsError()));
@@ -456,9 +456,6 @@ OptionAction ApplyChannelOption(const FetchContext& context, std::string_view co
     if (context.root.empty()) return failed("no_root", "", 0);
     const Folders folders = MakeFolders(fs, context.root);
     if (!folders.ok) return failed("root_failed", folders.failed_at, folders.os_error);
-    if (folders.created) {
-      EmitRootRecord(context.log, context.root, true, "the nEVR root is made for config.yaml, which the option writes");
-    }
     const std::string path = Join(fs, context.root, kConfigFile);
     std::string text;
     switch (fs.ReadSmallFile(path, &text)) {
@@ -529,6 +526,23 @@ FetchResult FetchRuntime(const FetchContext& context) noexcept {
     } catch (const std::exception&) {
       // the record could not be built: the result still stops the game
     }
+    return result;
+  }
+}
+
+FetchResult PrepareAtStart(const FetchContext& context, std::string_view command_line) noexcept {
+  try {
+    // Looked at before step 1, which makes the root for config.yaml when the option is given (#2979).
+    const bool absent = !context.root.empty() && !context.fs.IsDirectory(context.root);
+    ApplyChannelOption(context, command_line);
+    FetchContext started = context;
+    started.root_absent_at_start = context.root_absent_at_start || absent;
+    return FetchRuntime(started);
+  } catch (const std::exception& error) {
+    FetchResult result;
+    result.action = FetchAction::kFailed;
+    result.reason = "internal_error";
+    result.detail = error.what();
     return result;
   }
 }
