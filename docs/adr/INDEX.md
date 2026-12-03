@@ -80,6 +80,7 @@ Resources served on Quest from the CDN cache and the maps channel, through the g
 - [ADR 0018](0018-quest-resource-request-log.md): A GOT hook on FillResourceFileRequest logs requests (in release, failures and shadow serves), serves loose files.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
 - [ADR 0048](0048-custom-maps-channel.md): With maps.base_url set, custom maps come from a CDN as hashed pieces under one signed manifest per lobby group.
+- [ADR 0055](0055-pallets.md): CDN objects are proposed to ship on pallets, immutable files of whole frames; a client fetches a needed pallet whole.
 
 ## pc-host-runtime
 
@@ -109,6 +110,7 @@ Content served on PC: content packs in the nevr root and CDN cargo, kept off rel
 - [ADR 0005](0005-cosmetics-cdn-format.md): Superseded by ADR 0045; cosmetics were to ship as .evrp packages listed in a JSON manifest on a CDN.
 - [ADR 0028](0028-game-derived-packs-on-the-cdn.md): Game-derived packs are proposed to live on the CDN and in the signed manifest only; the runtime serves an installed one.
 - [ADR 0045](0045-cdn-texture-delivery.md): Game textures are served from a CDN cache by calling the game's own resolver with a shadow manager.
+- [ADR 0055](0055-pallets.md): CDN objects are proposed to ship on pallets, immutable files of whole frames; a client fetches a needed pallet whole.
 
 ## pc-maps
 
