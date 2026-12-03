@@ -11,12 +11,13 @@ summary: Calls per frame decide; a hot function gets one tested full replacement
 
 Status: accepted; amended by ADR 0051 rule 3: for a hot function (decision 2's measurement records at least one call per frame) ADR 0051 supersedes decision 1's default and decision 3's wrapper hook and checked byte patch as hot-path forms; decisions 2 and 4 stand, and decisions 1 to 3 stand as written for a function that is not hot. Applies to every change this repo makes to a game function on a hot path, on PC and Quest. Amends AGENTS.md 'Guardrails' ('Prefer a hook to a byte patch') and builds on ADR 0021 and ADR 0034.
 Amended by ADR 0052 (decision 6: the harness's own measurements only; ADR 0038 stays for every other measurement).
+Not built: decision 2's measurement. No call count per frame and no wrapper cost is recorded for any hook in the tree, so no function is hot under ADR 0051 rule 3 and decision 3's thresholds have no input; the hooks this ADR's T3 finds are debt rows below, owned by #2785.
 
 ## Context
 
 AGENTS.md 'Guardrails' prefers a hook and allows an exception where a hook would cost something measurable (a per-frame hot path, a call too frequent to detour). A rule of that shape needs a counter, a window and a number before anyone can apply it, and a list of the forms the exception may take: the checked patch (`nevr_checked_patch`) is one; a rewrite of the whole containing function leaves no trampoline on the hot path either.
 
-A wrapper (a GOT thunk on Quest, a MinHook trampoline on PC) adds a fixed cost to every call plus its handler's work; whether that matters depends on calls per frame. On Quest, a function no import slot reaches is hooked through an ADR 0021 inline row: a build-time stub branches through the row's slot, so even a handler that never calls the original keeps the stub's indirect branch, and the row's trampoline is built whether or not it is called. ADR 0021 section 11 word-patch rows (`kWordPatch`) change instruction words with no hook, but the public table holds none (`src/quest/patch/libr15_patch_table.h`: 'the public table has no word patches'); they come only from a file outside the repository, a mechanism ADR 0035 retires under #1737.
+A wrapper (a GOT thunk on Quest, a MinHook trampoline on PC) adds a fixed cost to every call plus its handler's work; whether that matters depends on calls per frame. On Quest, a function no import slot reaches is hooked through an ADR 0021 inline row: a build-time stub branches through the row's slot, so even a handler that never calls the original keeps the stub's indirect branch, and the row's trampoline is built whether or not it is called. ADR 0021 section 11 word-patch rows (`kWordPatch`) change instruction words with no hook, but the public table holds none (`src/quest/patch/libr15_patch_table.h`: 'the public table has no word patches'); they come only from a file outside the repository, a mechanism ADR 0035 rule 5 does not allow and #1737 removes.
 
 ADR 0025's prediction P8 holds the autopilot's filter to under 0.2 ms of median frame time ('no frame-time cost visible in OVR Metrics'). No run has checked P8; it is the line this ADR uses until a measurement build gives a better one. Frame budget: 11.1 ms at 90 Hz, 13.9 ms at 72 Hz.
 
@@ -48,6 +49,10 @@ Scope: hooks and patches added from this ADR on, in `src/runtime` and `src/quest
 - **T2.** A wrapper whose recorded added time per frame is above 10 us, or a hook that takes a build's recorded total above 0.2 ms per frame.
 - **T3.** A function shown to be per-frame, hooked with no measurement at all.
 - **T4.** A full replacement chosen as a hot-path form with no second measurement recorded (rule 4), or one whose recorded added time per frame is above the thresholds.
+
+## Debt rows (ADR 0051 rule 5)
+
+1. Debt: three Quest combat hooks are on functions their own comments call per frame, with no decision 2 measurement: the `ResolveBody` entry of POWER BOOST (`InstallAsmEntry` in `src/quest/combat/powerboost.cpp`; "runs many times per frame", `src/quest/combat/powerboost.h`), the `Follow` thunk of `src/quest/combat/droneguard.cpp` ("once per enabled follow component per frame", `droneguard.h`), and the `CWwiseEngine::PostSoundEvent` thunk of `src/quest/combat/music.cpp` ("many times per frame in a busy scene", `music.h`). Each module doc gives a host cost per call and a call rate at which 10 us is reached (`docs/quest/combat/powerboost.md`, `droneguard.md`, `music.md`), not a measured rate. KNOWN-WRONG #2785, here and in each header's "Frequency (ADR 0038)" comment. Rule: decision 2 (T3). Why: no measurement build has run on a headset, so no window of decision 2 has been counted. Owner: #2785. Ends when: decision 2's measurement is recorded for each of the three and each takes the form decision 3 and ADR 0051 rule 3 give it.
 
 ## Not claimed
 

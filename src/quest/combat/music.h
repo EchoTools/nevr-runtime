@@ -28,6 +28,7 @@
  * a headset). The added work on a post that is not in the bank is the thunk's counter and loads plus 5 compares; a bank post (24 ids, 10-20 a match) adds
  * one atomic add; a Play adds the level scan and up to 4 Stop posts. The tick callback runs once per rendered frame: one relaxed load when no Play
  * has happened, and, from a Play until the music is stopped at the end of the match, one clock read and, twice a second, the level scan.
+ * KNOWN-WRONG #2785: PostSoundEvent's calls per frame are not measured as ADR 0038 decision 2 asks (ADR 0038 debt row 1).
  *
  * Owner (ADR 0039). This file owns stopping the combat music trees before a new Play and when the combat map unloads. The arguments and the result of
  * PostSoundEvent are not changed.

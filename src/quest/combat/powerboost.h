@@ -32,6 +32,7 @@
  * per heal node a script runs; SetTargetInsideBubble once per bubble target per update of a heal bubble. Their thunks' arena path is the
  * thunk's counter, two acquire loads, one acquire load of the scope and the game's call. In scope each call adds one clock read
  * (`LookIsFresh`, CLOCK_MONOTONIC through the vDSO, no system call) before its work; docs/quest/combat/powerboost.md "Arena" gives the host cost.
+ * KNOWN-WRONG #2785: ResolveBody's calls per frame are not measured as ADR 0038 decision 2 asks (ADR 0038 debt row 1).
  *
  * Owner (ADR 0039). This file owns the five words.
  *
