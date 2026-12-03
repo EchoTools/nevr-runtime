@@ -139,25 +139,22 @@ func TestTheBuffCopyFollowsItsHealRowPerActor(t *testing.T) {
 	}
 }
 
-// The heal copies' order is Cat's (S-ATTACH 2.2, steps_attach_order.go): the heal row, MEDIGUN's copy, then OVERCHARGE's. The
-// names are the CSymbol64 of their scripts.
+// The heal copies' order is Cat's (S-ATTACH 2.2, steps_attach_order.go): the heal row, then OVERCHARGE's. The names are the
+// CSymbol64 of their scripts.
 func TestTheHealCopiesAreInCatsOrder(t *testing.T) {
-	if want := []uint64{healAttachScript, mediAttachScript, buffAttachScript}; !slices.Equal(healAttachOrder, want) {
-		t.Errorf("healAttachOrder %x, want heal, medigun, buff %x", healAttachOrder, want)
+	if want := []uint64{healAttachScript, buffAttachScript}; !slices.Equal(healAttachOrder, want) {
+		t.Errorf("healAttachOrder %x, want heal, buff %x", healAttachOrder, want)
 	}
 	if got := csymbol64("mp_combat_ability_buff"); got != buffAttachScript {
 		t.Errorf("buffAttachScript %016x, want CSymbol64(mp_combat_ability_buff) %016x", uint64(buffAttachScript), got)
 	}
-	if got := csymbol64("mp_combat_ability_medigun"); got != mediAttachScript {
-		t.Errorf("mediAttachScript %016x, want CSymbol64(mp_combat_ability_medigun) %016x", uint64(mediAttachScript), got)
-	}
 }
 
-// A copy goes behind the rows of an earlier place in the order, whatever its place among the actor's other rows: MEDIGUN's row
-// (here a synthetic one) is before the buff copy, which is put after it, not after the heal row.
+// A copy goes behind the rows of an earlier place in the order, whatever its place among the actor's other rows: a row of no
+// place in this order (here the barrier's) is after the heal row, and the buff copy goes right behind the heal row.
 func TestInsertOrderedRowPutsACopyBehindTheRowsOfEarlierPlaces(t *testing.T) {
-	medi := row(scriptgate.RowStride, map[int]uint64{0: mediAttachScript, keyOff: playerActorIDs[0], scriptgate.ScriptOffset: mediAttachScript})
-	rows := parse(t, table(scriptgate.RowStride, nil, buffHealRow(playerActorIDs[0], buffTagP1), medi)).Rows
+	other := row(scriptgate.RowStride, map[int]uint64{0: barrierAttachScript, keyOff: playerActorIDs[0], scriptgate.ScriptOffset: barrierAttachScript})
+	rows := parse(t, table(scriptgate.RowStride, nil, buffHealRow(playerActorIDs[0], buffTagP1), other)).Rows
 	out, added, err := insertOrderedRow(rows, playerActorIDs[0], buffAttachScript, healAttachScript, healAttachOrder)
 	if err != nil || !added {
 		t.Fatalf("added %v, %v", added, err)
@@ -168,8 +165,8 @@ func TestInsertOrderedRowPutsACopyBehindTheRowsOfEarlierPlaces(t *testing.T) {
 			got = append(got, radpack.U64(r, scriptgate.ScriptOffset))
 		}
 	}
-	if want := []uint64{healAttachScript, mediAttachScript, buffAttachScript}; !slices.Equal(got, want) {
-		t.Errorf("actor rows %x, want heal, medigun, buff %x", got, want)
+	if want := []uint64{healAttachScript, buffAttachScript, barrierAttachScript}; !slices.Equal(got, want) {
+		t.Errorf("actor rows %x, want heal, buff, barrier %x", got, want)
 	}
 }
 

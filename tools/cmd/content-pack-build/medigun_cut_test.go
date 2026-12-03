@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/EchoTools/nevr-runtime/tools/internal/radpack"
@@ -95,5 +96,43 @@ func checkNoMedigun(t *testing.T, setID string, changes map[radpack.Key][]byte) 
 	}
 	if _, ok := changes[keyOf(uint64(scriptgate.ScriptType), cutMediScript)]; ok {
 		t.Errorf("%s: the CScriptResource entry of mp_combat_ability_medigun is written", setID)
+	}
+}
+
+// TestNoStepListsMedigunOnATerminal: MEDIGUN_SHOWN is False in Cat's tool (fix_medigun.py:45, :284-286), so gear_table never
+// lists it. The equipment step's own entries and its output name no MEDIGUN. Moved here from steps_medigun_test.go, which the
+// cut removed with the MEDIGUN steps.
+func TestNoStepListsMedigunOnATerminal(t *testing.T) {
+	for _, add := range equipmentAdds {
+		for _, e := range add.entries {
+			if strings.EqualFold(e.Name, "medigun") {
+				t.Errorf("equipmentAdds lists %q in gear_table.%s", e.Name, add.list)
+			}
+		}
+	}
+	out, err := appendGear(jsonResource(`{"gear_table":{"weapons":[{"name":"w1"}],"ordnances":[]}}`))
+	if err != nil || bytes.Contains(bytes.ToLower(out), []byte("medigun")) {
+		t.Errorf("the equipment step's output names medigun: %v", err)
+	}
+}
+
+// TestTheAttachOrdersHoldNoMedigunScript: no order the attach steps place rows by names mp_combat_ability_medigun, so no
+// step can put its attach row in the global table.
+func TestTheAttachOrdersHoldNoMedigunScript(t *testing.T) {
+	for _, order := range [][]uint64{attachOrder, healAttachOrder} {
+		for _, script := range order {
+			if script == cutMediScript {
+				t.Errorf("an attach order %x places mp_combat_ability_medigun", order)
+			}
+		}
+	}
+}
+
+// TestNoProductionStepIsNamedForMedigun: the production list has no MEDIGUN step (the settings and bubble steps are cut).
+func TestNoProductionStepIsNamedForMedigun(t *testing.T) {
+	for _, st := range mustProductionSteps(t) {
+		if strings.Contains(strings.ToLower(st.Name), "medigun") {
+			t.Errorf("the production list has the step %q", st.Name)
+		}
 	}
 }

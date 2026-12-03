@@ -14,7 +14,7 @@ import (
 // in three parts, and refuses before it writes anything:
 //
 //  1. CScriptCR rows (scriptTable) of the global level: for each OVERCHARGE actor (ocActors, fix_buff.py:89), a copy of its
-//     heal-script row is put at its place in healAttachOrder (steps_attach_order.go: heal, medigun, buff), with +0 and +32
+//     heal-script row is put at its place in healAttachOrder (steps_attach_order.go: heal, buff), with +0 and +32
 //     set to the copy. The copy's +8 (the actor) and the rest of the row are the heal row's. The helper is insertOrderedRow,
 //     shared with the point and veil attaches.
 //  2. The copy's CScriptResourceWin10 entry (scriptgate.ScriptType): four zero bytes (fix_buff.py:566-567 writes it for each

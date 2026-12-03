@@ -23,17 +23,13 @@ const veilAttachScript = 0x94ba7ca09dcf7b0b // fix_smoke.py:74 SMOKE_SCRIPT, CSy
 var attachOrder = []uint64{barrierAttachScript, pointAttachScript, veilAttachScript}
 
 // healAttachOrder is the order of a player actor's rows by the script at scriptgate.ScriptOffset when the copies hang on the
-// heal row (G-BUFF-ATTACH, G-MED-ATTACH): the stock heal row first, then MEDIGUN's copy, then OVERCHARGE's. Cat's pipeline runs
-// fix_buff.py (attach_buff_script, fix_buff.py:453-473, which appends its row after each heal row) and then fix_medigun.py
-// (attach_script, fix_medigun.py:249-258, which inserts directly after the heal row, so in front of the buff row): the actor's
-// rows end heal, medigun, buff (tools/deploy_and_launch.py:316-336). That MEDIGUN comes before BUFF is read from Cat's text,
-// not from data: stage82 was built without MEDIGUN. Stated as the default, S-ATTACH intent question 4.
-const (
-	healAttachScript = 0x6a0f689e5b91c666 // fix_buff.py:75 HEAL_SCRIPT, the stock heal script (Repair Matrix)
-	mediAttachScript = 0xb874a615800a8d42 // CSymbol64("mp_combat_ability_medigun"), fix_medigun.py:47 MEDI_SCRIPT
-)
+// heal row (G-BUFF-ATTACH): the stock heal row first, then OVERCHARGE's copy. Cat's pipeline runs fix_buff.py
+// (attach_buff_script, fix_buff.py:453-473, which appends its row after each heal row), so the actor's rows end heal, buff.
+// MEDIGUN's copy, which fix_medigun.py put in front of it (tools/deploy_and_launch.py:316-336), is cut (medigun-cut, POR 3.2
+// and 4.14): no step writes it, so the order has no place for it. Stated as the default, S-ATTACH intent question 4.
+const healAttachScript = 0x6a0f689e5b91c666 // fix_buff.py:75 HEAL_SCRIPT, the stock heal script (Repair Matrix)
 
-var healAttachOrder = []uint64{healAttachScript, mediAttachScript, buffAttachScript}
+var healAttachOrder = []uint64{healAttachScript, buffAttachScript}
 
 // insertAttachRow is rows with a copy of the actor's barrier row, running script, put at script's place in attachOrder among
 // that actor's rows: right after the last of the actor's rows of an earlier place (the barrier row, at the least), so it
