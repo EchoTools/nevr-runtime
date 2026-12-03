@@ -2,8 +2,9 @@
 // src/combat/item_use/cooldown_node_use.cpp, is compiled into nevr_runtime as the one owner of R15NetAbilityCooldownNode::Enter at 0xDD8F40.
 // combat.cpp installs it on a client when the item-use relay or OVERCHARGE starts, with the node's call kept for the frame as the sink and this file's reads of the local player
 // as the facts the decision needs. nevr_runtime_binding lists a source from this directory only, so this translation unit includes the
-// observer's source whole.
+// observer's source whole, and the body's (cooldown_node_enter.cpp): the body replaces the game's Enter, the one full replacement (ADR 0038).
 #include "combat/item_use/cooldown_node_use.cpp"
+#include "combat/item_use/cooldown_node_enter.cpp"
 
 #include "runtime/combat/bindings/damageable_enable_pass_entry.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"

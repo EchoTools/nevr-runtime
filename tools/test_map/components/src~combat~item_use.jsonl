@@ -1,5 +1,7 @@
 {"component":"src/combat/item_use","dir":"src/combat/item_use"}
 {"file":"src/combat/item_use/ability_activate_targets.h","tests":["gtest:test_ability_activate_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_enter.cpp","tests":["gtest:test_cooldown_node_enter","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
+{"file":"src/combat/item_use/cooldown_node_enter.h","tests":["gtest:test_cooldown_node_enter","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/cooldown_node_use.cpp","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/cooldown_node_use.h","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/item_use/cooldown_node_use_rules.h","tests":["gtest:test_cooldown_node_use_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
