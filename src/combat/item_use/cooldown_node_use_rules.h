@@ -14,8 +14,8 @@
 // is the one this machine's own equipment record names: the local player's tac mod. AbilityOfTacMod is that table.
 //
 // Two decisions:
-//   * The observer (ObserveCall): read the node's state and data BEFORE the call (the call moves the state from 1 to 2), call the
-//     original so the game's send is never delayed or changed, then hand the sink one decision. Every read goes through `read`,
+//   * The observer (ObserveCall): read the node's state and data BEFORE the call (the call moves the state from 1 to 2), run the body
+//     in the game's place and return its status unchanged, then hand the sink one decision. Every read goes through `read`,
 //     which fails closed: an unreadable node is "no".
 //   * The use (DecideLocalUse): the call is this machine's use when the node is in its send state, in its activate mode, with its
 //     activated byte set, for the local player's slot, and the local player's tac mod is a tracked one. The decision names the ability.
@@ -254,15 +254,15 @@ inline bool ReplacesStored(const Decision& stored, const Decision& incoming) noe
 // noexcept: the sink runs inside the detour, on the game's thread, and nothing may unwind out of it.
 using UseSink = void (*)(const Node& node, const LocalFacts& local, const Decision& decision) noexcept;
 
-// The observer's body. The node is read before the original runs (the original moves the state on), the original runs next and its result
-// is returned unchanged (the game reads it as the node's status), and only a node that was in its send state, or one that could not be
-// read, is handed on: any other call returns after the original, with nothing read of the local player and nothing handed to the sink. A
-// null sink is allowed. `localFacts` is read after the original returns.
-template <typename Original, typename Read, typename Facts>
-auto ObserveCall(std::uint64_t node, Original&& original, Read& read, Facts&& localFacts, UseSink sink) -> decltype(original()) {
-  if (sink == nullptr) return original();
+// The observer's body. The node is read before the body runs (the body moves the state on), the body runs next and its result is returned
+// unchanged (the game reads it as the node's status), and only a node that was in its send state, or one that could not be read, is handed
+// on: any other call returns after the body, with nothing read of the local player and nothing handed to the sink. A null sink is allowed.
+// `localFacts` is read after the body returns. The body is Enter (cooldown_node_enter.h), which replaces the game's function.
+template <typename Body, typename Read, typename Facts>
+auto ObserveCall(std::uint64_t node, Body&& body, Read& read, Facts&& localFacts, UseSink sink) -> decltype(body()) {
+  if (sink == nullptr) return body();
   const std::optional<Node> before = ReadNode(read, node);
-  auto result = original();
+  auto result = body();
   if (before && before->state != kStateSend) return result;
   const LocalFacts local = localFacts();
   const Decision decision = DecideLocalUse(before, local);
