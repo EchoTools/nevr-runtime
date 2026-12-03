@@ -100,6 +100,32 @@ inline constexpr std::array<std::uint8_t, kApplyPrologueBytes> kApplyDamageAndNo
     0x89, 0x54, 0x24, 0x10,              // mov [rsp+0x10], edx
     0x53, 0x55, 0x56};                   // push rbx; push rbp; push rsi
 
+// CR15NetDamageableCS::OnEnabledAfterComponents (ReVault's twin plate on 0x140d19080 names it; vtable slot 15 of the class's vtable
+// 0x141ca5f58, the word at 0x141ca5fd0). FACT, read in ReVault in the seam that adds it: MOV RDI,RCX at 0x140d1909a keeps `this`, and the
+// branch taken when [this+0x158] is nonzero (JNZ 0x140d193f8 at 0x140d191b7) registers the "bullet collision" handler 0x140d12730 (LEA at
+// 0x140d19418) and the "client damage cb" handler 0x140cb5d50 (LEA at 0x140d1954b) with RDI as the listener object ([RBP+0x80] and
+// [RBP+0xc0], passed as R9 to CBroadcaster::Listen 0x140f80ed0). Each handler keeps its RCX in RDI and passes it as RCX to
+// ApplyDamageAndNotify (0x140d128d9 then the call at 0x140d128e7; 0x140cb5efb then 0x140cb5f0f). INFERRED: the broadcaster calls a
+// handler with the listener object as RCX (the dispatch thunk 0x140c85530 the registration stores ends in CALL [R10] with RCX untouched;
+// the dispatch site that loads RCX was not read). So the `this` of this function is the damageable system ApplyDamageAndNotify takes
+// as its first argument. Its only references are that vtable word and its unwind entry at 0x14217c130 (revault_xrefs: two data words; the
+// entry reads 80 90 d1 00 / ff 97 d1 00, begin and end RVAs): no direct call, so it runs only through the vtable.
+inline constexpr std::uint64_t kDamageableEnable = 0x140d19080;
+// Its first 16 bytes (FACT, revault_read_memory 0x140d19080): push rbp; push rbx; push rsi; push rdi; push r12; push r14; push r15, and the
+// first five bytes of LEA RBP,[RSP-0xe0] (48 8d ac 24 20 ff ff ff). No RIP-relative operand and no branch in the bytes a trampoline copies.
+inline constexpr Prologue kDamageableEnablePrologue = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41,
+                                                       0x56, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0x20};
+// CR15NetDamageableCS::OnDisabledBeforeComponents (ReVault's twin plate on 0x140d18790 names it; vtable slot 16, the word at 0x141ca5fd8,
+// FACT: it reads 90 87 d1 40 01 00 00 00). FACT, read in ReVault: MOV RBX,RCX at 0x140d18796 keeps `this`, and it passes RBX as RDX to
+// 0x140d60e50 (0x140d187ac) and to 0x140f8e150 on the broadcaster at [[this+0xb8]+0x28c8] (0x140d187e4, 0x140d187ee), the broadcaster
+// OnEnabledAfterComponents registered the damage handlers on; INFERRED that this removes them. Its only references are that vtable word
+// and its unwind entry at 0x14217c0c4 (revault_xrefs: two data words): no direct call.
+inline constexpr std::uint64_t kDamageableDisable = 0x140d18790;
+// Its first 16 bytes (FACT, revault_read_memory 0x140d18790), four whole instructions: push rbx (40 53); sub rsp,0x30 (48 83 ec 30);
+// mov rbx,rcx (48 8b d9); mov rcx,[rcx+0x80] (48 8b 89 80 00 00 00). No RIP-relative operand and no branch.
+inline constexpr Prologue kDamageableDisablePrologue = {0x40, 0x53, 0x48, 0x83, 0xec, 0x30, 0x48, 0x8b,
+                                                        0xd9, 0x48, 0x8b, 0x89, 0x80, 0x00, 0x00, 0x00};
+
 // The shooter's lookup (Cat's SHOOTER_SLOT_RVA, powerboost.cpp:117): fcn.1401c9520(game, out, shooter) writes the shooter's slot to *out. It
 // resolves the shooter's entity by component (CALL 0x140CE12B0 with game+0x2B08) and writes the handle through ResolveHandle (CALL
 // 0x1401C92D0). FACT: the 16 bytes below are read at 0x1401C9520 (ReVault raw read) and equal Cat's SHOOTER_SLOT_BYTES.

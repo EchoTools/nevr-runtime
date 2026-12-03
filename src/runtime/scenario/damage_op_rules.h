@@ -56,10 +56,18 @@
 //  - After the call ApplyDamageAndNotify sets [this+0x15c] = 1 when 0x140d09db0 answers nonzero, else calls 0x140d43c70
 //    (0x140cc1277 to 0x140cc1299). The op does neither, so whether a client sees the new pools before the row's next sync is NOT MEASURED.
 //
-// The system: the op takes the damageable system the apply pass-through last ran on (binding_apply_damage_pass::g_last_system, the one the
-// OVERCHARGE self-cost uses). It is noted by the first damage of the match, so the op is refused until one real hit has landed. INFERRED
-// that it is the current match's: a dedicated server exits when its session ends (lifecycle/state_machine.cpp, in game then Lobby ->
-// PerformGracefulShutdown), so one process holds one match's system.
+// The system (ChooseSystem): the op takes the damageable system the game last enabled and has not disabled since
+// (binding_damageable_enable::g_enabled_system, recorded and forgotten by the enable and disable pass-throughs, which a scenario build
+// installs), and, when none is recorded (a pass-through refused, the system was enabled before the install, or it was disabled), the one
+// the apply pass-through last ran on (binding_apply_damage_pass::g_last_system, the one the OVERCHARGE self-cost uses, noted by a real hit).
+//  - That the enable's `this` is the system ApplyDamageAndNotify takes: FACT for the two handlers it registers, INFERRED for the
+//    broadcaster's dispatch (the grades at process_damage_server_targets.h kDamageableEnable).
+//  - That the enable runs before the first hit of the match, and once per enable, not per frame: INFERRED (damageable_enable_pass_entry.h);
+//    NOT MEASURED live. The `damageable system enabled` Info line counts the enables.
+//  - The enabled system wins over the hit one: after a new enable the hit one is the older. That within a match the two are the same
+//    object is NOT ESTABLISHED: it rests on one CR15NetDamageableCS per level, which was not read.
+// INFERRED that either is the current match's: a dedicated server exits when its session ends (lifecycle/state_machine.cpp, in game then
+// Lobby -> PerformGracefulShutdown), so one process holds one match's system.
 //
 // OVERCHARGE: calling 0x140d29770 enters the pass-through when it is installed (its first bytes are then the hook's jump), so the target's
 // OVERCHARGE reduction and cheat death apply as for a real hit (FACT, process_damage_adjust.h AdjustedDamage); the shooter's bonus does not,
@@ -191,11 +199,15 @@ enum class Refusal : std::uint8_t {
 /// driven from the game's clock hooks (patch/binary_bug_fixes.cpp, frame/tick.cpp DispatchPerFrameWork), which other threads call too.
 inline bool OnLoopThread(unsigned long loop, unsigned long current) { return loop == 0 || loop == current; }
 
+/// The damageable system the op uses: the one recorded when the game enabled it, else the one the apply pass-through last ran on, else
+/// null (see "The system" above).
+inline void* ChooseSystem(void* enabled, void* lastApplied) { return enabled != nullptr ? enabled : lastApplied; }
+
 /// What the process must have before the op reads anything.
 struct Environment {
   bool server = false;       // the dedicated server's process (g_isServer)
   bool gameThread = false;   // the queue is being drained on the game-loop thread (OnLoopThread)
-  bool haveSystem = false;   // a damageable system has been noted (a damage ran this match)
+  bool haveSystem = false;   // a damageable system is known (ChooseSystem: recorded at its enable, or noted by a hit)
   bool lookupReady = false;  // the shooter lookup's edges and guard are installed (combat overcharge started on the server)
   bool callable = false;     // 0x140d29770 resolved, and either the pass-through holds it or its pinned 16 bytes match
 };
@@ -233,8 +245,8 @@ inline const char* RefusalMeaning(Refusal refusal) {
     case Refusal::kNone: return "nothing was refused";
     case Refusal::kNotServer: return "this process is not the dedicated server, which owns the damage";
     case Refusal::kNoSystem:
-      return "no damage has run through the server's apply pass-through this match, so the damageable system is not known; land one real "
-             "hit first (combat overcharge must be on)";
+      return "the damageable system is not known: the game has not enabled it since the enable pass-through was installed and no damage has "
+             "run through the server's apply pass-through (combat overcharge must be on)";
     case Refusal::kNoLookup: return "the shooter lookup that finds a slot's damageable is not installed (combat overcharge did not start)";
     case Refusal::kNotCallable: return "ProcessDamageServer's bytes are not the pinned build's and no pass-through holds it";
     case Refusal::kEmptySlot: return "no player is in that slot";

@@ -37,7 +37,9 @@
     without applying anything.
   - **What runs.** The slot's damageable is found the way the game's handlers find it, through the shooter lookup's edges
     (`CPlayerSlot::GetPosition`, then the damageable system's virtual lookup with `R14NetDamageable`), and the system is the one the
-    apply pass-through last ran on, so the op needs `combat.overcharge` on the server and one real hit in the match first. The call
+    game last enabled and has not disabled since (`CR15NetDamageableCS::OnEnabledAfterComponents` and `OnDisabledBeforeComponents`,
+    recorded and forgotten by their pass-throughs, which only a scenario build installs), else the one the apply
+    pass-through last ran on, so the op needs `combat.overcharge` on the server and no prior hit. The call
     enters OVERCHARGE's pass-through when it is installed, so the target's reduction and cheat death apply as for a real hit; the
     shooter's bonus, `ComputeDamageMultiplier`, the row's attacker fields and `ApplyDamageAndNotify`'s sync step after the call are not
     applied, and the op calls the function where `ApplyDamageAndNotify` would not: for a damage of 2^-21 or less, and for a stats record

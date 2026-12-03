@@ -28,6 +28,7 @@
 #include "combat/item_use/item_use.h"
 #include "combat/overcharge/overcharge.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
+#include "runtime/combat/bindings/damageable_enable_pass_entry.h"
 #include "combat/overcharge/heal_marker.h"
 #include "combat/overcharge/self_cost.h"
 #include "runtime/combat/bindings/heal_server_entry.h"
@@ -520,7 +521,9 @@ void TickSelfCost(nevr_combat::overcharge::Messages<nevr_combat::WindowsHost>* m
                                                            // cost, so the step never applies from inside an apply
   if (!NetGameInGame()) {
     // Out of a match the damageable system is being rebuilt, and the pointer the apply path saw may be freed: forget it. The first hit of the
-    // next match notes the new one.
+    // next match notes the new one. The system the enable recorded in a scenario build (binding_damageable_enable::g_enabled_system) is not
+    // cleared here: the enable runs as the system comes up, before the match is in game (INFERRED, damageable_enable_pass_entry.h), so
+    // clearing it here would undo it; the disable pass-through forgets it when the game disables it.
     nevr_combat::binding_apply_damage_pass::g_last_system.store(nullptr, std::memory_order_release);
     return;
   }
@@ -575,6 +578,12 @@ bool Start(bool isServer, std::uintptr_t imageBase) {
   if (isServer) {
     shooterLookup = nevr_combat::binding_process_damage_pass::InstallShooterLookup(imageBase);
     apply = nevr_combat::binding_apply_damage_pass::InstallApplyDamageAndNotify(imageBase);
+#ifdef NEVR_SCENARIO_CONTROL
+    // Test builds only: the damageable system is recorded when the game enables it (and forgotten when it disables it), so the scenario
+    // damage op needs no prior hit. Its one reader (scenario/damage_op.cpp) is compiled only under NEVR_SCENARIO_CONTROL and refuses off
+    // the server, so a release build and a client get no hook. Its install and refusal each log their own line.
+    nevr_combat::binding_damageable_enable::InstallDamageableEnable(imageBase);
+#endif
   }
   // The heal entry is the damageable subsystem's (ADR 0039 decision 5): it installs whenever a consumer is enabled, whether or not the damage
   // hook installed, because its ordinary path (the reconstructed HealServer body) does not depend on OVERCHARGE's damage rules. A refused

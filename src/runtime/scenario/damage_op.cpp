@@ -11,6 +11,7 @@
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/bindings/apply_damage_pass_entry.h"
+#include "runtime/combat/bindings/damageable_enable_pass_entry.h"
 #include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/lifecycle/cli.h"
 #include "runtime/lifecycle/crash_recovery.h"
@@ -46,7 +47,8 @@ std::string DamageForTest(const Request& request, nlohmann::json* reply, Refusal
   Environment env;
   env.server = g_isServer != FALSE;
   env.gameThread = OnLoopThread(GameLoopThreadId(), GetCurrentThreadId());
-  void* const system = apply_pass::g_last_system.load(std::memory_order_acquire);
+  void* const system = ChooseSystem(nevr_combat::binding_damageable_enable::g_enabled_system.load(std::memory_order_acquire),
+                                    apply_pass::g_last_system.load(std::memory_order_acquire));
   env.haveSystem = system != nullptr;
   env.lookupReady = pass::g_guard_run != nullptr && pass::g_slot_actor != nullptr && pass::g_find_handle != nullptr &&
                     pass::g_player_symbol != nullptr;
