@@ -35,6 +35,21 @@ inline constexpr std::uint64_t kTestIdBase = 0x7000;
 /// What InputID answers for a name the device does not script (the game's own "no such input").
 inline constexpr std::uint64_t kNoId = UINT64_MAX;
 
+/// The game's input device scan, FUN_140f98580 (ReVault echovr.exe, plate comment "input device scan", 662 bytes). For each device of
+/// an array it calls Valid (vtable slot 1); a device that answers true is appended to the manager's vector and its index [device+0x18]
+/// selects a bit of an on-stack bitmap with `index >> 5` (crash site 0x140f9863b). The unbound 'mc' device has index -1, so a true
+/// answer there reads 0x1FFFFFFFFFFFFFFC bytes past the bitmap: the rig run of 2 Dec 2026 crashed with 0xC0000005 at 0x140f9863b a few
+/// seconds after the op forced Valid true. The scan therefore gets the game's own answer.
+inline constexpr std::uint64_t kPreferredImageBase = 0x140000000ULL;
+inline constexpr std::uint64_t kDeviceScanVA = 0x140F98580ULL;
+inline constexpr std::uint64_t kDeviceScanSize = 662;
+
+/// True when a return address lies inside the device scan (the caller of Valid that must not be answered true).
+inline bool IsDeviceScanCaller(std::uintptr_t returnAddress, std::uintptr_t imageBase) {
+  const std::uintptr_t begin = imageBase + static_cast<std::uintptr_t>(kDeviceScanVA - kPreferredImageBase);
+  return returnAddress >= begin && returnAddress < begin + static_cast<std::uintptr_t>(kDeviceScanSize);
+}
+
 class McInputs {
  public:
   /// Turns the scripted device on or off; returns whether it was on.

@@ -51,7 +51,9 @@ std::atomic_flag g_stateSeen[nevr_scenario_mc::kInputCount] = {ATOMIC_FLAG_INIT,
 const char* const kInputText[nevr_scenario_mc::kInputCount] = {"LeftIndexTriggerAnalog", "RightIndexTriggerAnalog"};
 
 std::uint32_t ValidDetour(void* self) {
-  if (g_inputs.Enabled()) {
+  const auto returnAddress = reinterpret_cast<std::uintptr_t>(__builtin_return_address(0));
+  const bool fromScan = nevr_scenario_mc::IsDeviceScanCaller(returnAddress, reinterpret_cast<std::uintptr_t>(EchoVR::g_GameBaseAddress));
+  if (g_inputs.Enabled() && !fromScan) {
     if (!g_validSeen.test_and_set()) {
       Log(EchoVR::LogLevel::Info, "[NEVR.SCENARIO] mc first Valid answered true (the scripted device is read by the game)");
     }

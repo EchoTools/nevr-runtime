@@ -6,7 +6,7 @@
   motion-controller device 'mc' (`scenario/mc_device.cpp`, rules in `scenario/mc_device_rules.h`). The op installs three handlers on
   its first use, in the class's own vtable `0x141DC0D90` through `PatchSlot` (ADR 0034): Valid (slot 1, `0x14154E190`), InputID (slot 4,
   `0x140F9B0B0`) and InputState (slot 7, `0x140F9B390`, which returns its float in XMM0). A slot that does not hold the game's function is
-  refused. Enabled, Valid is true, InputID answers test ids `0x7000` and `0x7001` for `LeftIndexTriggerAnalog` (`0x7e9eef8335491dbf`) and
+  refused. Enabled, Valid is true for every caller except the game's input device scan (`0x140F98580`, 662 bytes: it indexes a bitmap with the device's index, `-1` for the unbound 'mc', and crashes at `0x140F9863B`), which gets the game's own answer. InputID answers test ids `0x7000` and `0x7001` for `LeftIndexTriggerAnalog` (`0x7e9eef8335491dbf`) and
   `RightIndexTriggerAnalog` (`0xb69dace29a5a846d`), the two names the tac mod's script `mp_combat_ability_core`
   (`4b65d1b009973281`) reads from 'mc', and InputState returns the op's values for them. Disabled, every call passes to the game's own
   function. It logs `[NEVR.SCENARIO] mc device slots hooked=3 of 3`, one line per enable change and per value change, and once the

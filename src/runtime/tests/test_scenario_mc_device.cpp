@@ -58,6 +58,15 @@ TEST(McInputs, SetRefusesAnIndexPastTheScriptedInputs) {
   EXPECT_FALSE(mc.Set(nevr_scenario_mc::kInputCount, kFullPull));
 }
 
+TEST(McInputs, TheDeviceScanIsNotAnsweredTrue) {
+  constexpr std::uintptr_t kBase = 0x7ff600000000ULL;
+  constexpr std::uintptr_t kScan = kBase + (nevr_scenario_mc::kDeviceScanVA - nevr_scenario_mc::kPreferredImageBase);
+  EXPECT_TRUE(nevr_scenario_mc::IsDeviceScanCaller(kScan, kBase));
+  EXPECT_TRUE(nevr_scenario_mc::IsDeviceScanCaller(kScan + nevr_scenario_mc::kDeviceScanSize - 1, kBase));
+  EXPECT_FALSE(nevr_scenario_mc::IsDeviceScanCaller(kScan - 1, kBase));
+  EXPECT_FALSE(nevr_scenario_mc::IsDeviceScanCaller(kScan + nevr_scenario_mc::kDeviceScanSize, kBase));
+}
+
 TEST(McInputs, TheNamesAreTheOnesTheScriptLoads) {
   EXPECT_EQ(nevr_scenario_mc::kLeftTriggerAnalogName, kScriptLeftName);
   EXPECT_EQ(nevr_scenario_mc::kRightTriggerAnalogName, static_cast<std::uint64_t>(kScriptRightNameSigned));
