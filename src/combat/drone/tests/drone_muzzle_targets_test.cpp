@@ -87,6 +87,15 @@ TEST(DroneMuzzleTargets, TransformCallAtCatsPatchSiteDecodesToGet) {
   EXPECT_EQ(kPc.transformCall.target, kTransformGetVa);
 }
 
+// The muzzle moves the shot's pose copy at the WorldTeleport call inside FireBulletLocal, not at the transform call: the copy is made
+// from the transform's output (0x140ce27e8..0x140ce2802) and passed to 0x140519e00 at 0x140ce2806, whose return is 0x140ce280b.
+TEST(DroneMuzzleTargets, WorldTeleportCallInsideFireBulletLocalTakesTheShotsPoseCopy) {
+  EXPECT_EQ(kPc.worldTeleportCall.site, 0x140ce2806u);
+  EXPECT_EQ(kPc.worldTeleport.va, 0x140519e00u);
+  EXPECT_EQ(DecodeCallTarget(kPc.worldTeleportCall), kPc.worldTeleport.va);
+  EXPECT_EQ(kPc.worldTeleportCall.site + dm::kCallSize, 0x140ce280bu);
+}
+
 TEST(DroneMuzzleTargets, BothCallSitesLieInsideFireBulletLocal) {
   const std::uint64_t begin = kPc.fireBulletLocal.va;
   const std::uint64_t end = begin + kPc.fireBulletLocal.size;
