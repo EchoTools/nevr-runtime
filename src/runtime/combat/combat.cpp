@@ -15,7 +15,6 @@
 #include "core/logging.h"
 #include "core/combat_balance/balance_values_gunpatch.h"
 #include "core/combat_balance/balance_values.h"
-#include "runtime/combat/barrier_copies.h"
 #include "runtime/combat/settings_read.h"
 #include "runtime/combat/fault_contain.h"
 #include "runtime/combat/combat_wiring.h"
@@ -72,6 +71,11 @@ void Register();
 namespace nevr_combat::binding_wall_script {
 void Register();
 }  // namespace nevr_combat::binding_wall_script
+// The barrier copies' PC binding (src/runtime/combat/bindings/barrier_copies.cpp): the four priming ShowModel node rows of UMBRAL VEIL's and
+// NEUTRON's barrier copies (ADR 0050 section 10; a binding has no header).
+namespace nevr_combat::binding_barrier_copies {
+void Register();
+}  // namespace nevr_combat::binding_barrier_copies
 
 namespace nevr_combat {
 
@@ -253,9 +257,9 @@ void Install(std::uintptr_t gameBase, bool isServer) {
     // adds and bumps the counter the relay reads. Both sit in the cells region GateWrite checked above, and the relay is armed only with
     // cells (veilWanted), so the fix is installed only where that check passed (#2805) and where its network half runs.
     if (itemUse) loc_script_binding::Register();
-    // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' marker and priming-hologram rows (barrier_copies.h). The copies
-    // are the barrier copies the tac mod uses, so they are registered where the veil group runs, as the translocator fix is.
-    if (veil) barrier_copies::Register();
+    // #2242 (H-BARR): the UMBRAL VEIL and NEUTRON barrier copies' priming-hologram node rows (bindings/barrier_copies.cpp). The
+    // copies are the barrier copies the tac mod uses, so they are registered where the veil group runs, as the translocator fix is.
+    if (veil) nevr_combat::binding_barrier_copies::Register();
     // #2242 (H-WALL-a): the barrier wall script's two node entries (0x6D30, 0x7190) run our reconstructed bodies, and its
     // global data length is patched for the decision cell. Registered where the veil group runs, as the copies are; a wall is
     // created when the script loads.

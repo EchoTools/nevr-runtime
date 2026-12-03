@@ -1,21 +1,28 @@
 #pragma once
 
-// The decisions of the barrier copies: which value each copy's wall marker writes, what the priming hologram's show byte is set
-// to, and the table of rows that puts each site under its copy (docs/adr/0050-combat-message-schema.md section 10). The addresses
-// the rows name are in barrier_copies_targets.h.
+// The barrier copies' priming ShowModel node, written as C++ from the stock barrier script, and the one decision this tree makes
+// in it (docs/adr/0050-combat-message-schema.md section 10). The addresses, offsets and stock bytes are barrier_copies_targets.h.
 //
-// Origin: he_is_the_cat's tools/veil_fx.py at 82ad7ba, read as text. It writes three value sites into each copy: the param node's
-// symbol (the imm32 of `mov qword [rbp-29h], -1` at 0x63FD, which becomes the copy's marker), and the two ShowModel nodes of the
-// priming hologram (`mov byte [rsp+48h], 1` at 0x6668 and 0x74F8, set to 0 so no hologram shows while the tac mod is primed).
-// Here each marker is a named constant and each row's bytes are built from the marker by a constexpr function, so a pair cannot
-// be assembled by hand wrong. The rows are applied only through the script hook table (the check before any write, and Rule 6 on
-// a refusal), never by a write at a fixed address at boot.
+// Reconstruction: revault, project echovr, binary b87ba2039b049d5e.dll, FUN_1800065F0 (execute_node_b8a054bc) and FUN_180007480
+// (execute_node_367b0674), the reconstructed rows (confidence H), checked against the 240 stock bytes of each
+// (barrier_copies_targets.h kNodeBodyA, kNodeBodyB): the two are one body with a different model symbol. Stock order:
+//   1. read the graph's config (thread+0x00 -> +0x68) and the pending count (thread+0x18) before the branch;
+//   2. D1, `jg` at 0x18000666D: a pending count > 0 goes to the send path;
+//   3. otherwise Pull(thread, 0) at 0x180006674; D2, `js` at 0x18000667D: a negative result goes to the send path, any other
+//      returns 0 (`xor eax,eax` at 0x18000667F, not Pull's value);
+//   4. the send path: three calls on the thread's sink (thread+0xB0), each with a param id read from the image and the address of
+//      a local: the 24-byte block copied from config+0x30, the model symbol, the show byte; then Pull(thread, 0) at 0x1800066D4,
+//      whose result is returned.
+// The stock code stores show = 0 (0x180006631; 0x1800074C1 in B), then show = 1 (`mov byte [rsp+48h],1` at 0x180006668 and
+// 0x1800074F8) before the branch; that is the last write to the local before the call that takes its address. The decision: the
+// copies send show = 0, so no priming hologram shows while UMBRAL VEIL or NEUTRON is primed (the copies are the barrier's model under another tac mod; the stock barrier, which is not
+// a copy, keeps its hologram). Every other value and call is the stock one.
 //
-// Pure: std only. The binding that installs the rows is src/runtime/combat/bindings/barrier_copies.cpp.
+// Pure: std only, no windows.h and no game memory. The PC binding is src/runtime/combat/bindings/barrier_copies.cpp.
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "combat/barrier/barrier_copies_targets.h"
 
@@ -23,59 +30,74 @@ namespace nevr_combat::barrier_copies_rules {
 
 namespace targets = nevr_combat::barrier_copies_targets;
 
-/// The marker values (veil_fx.py's names are "SMOK" and "POIN"). Each is the VALUE that replaces the stock imm32 (FF FF FF FF) of
-/// `mov qword [rbp-0x29], imm32` at 0x1800063FD: the imm32 is written little-endian, so SMOK's value 0x534D4F4B is the bytes
-/// 4B 4F 4D 53 in memory. Both values are below 0x80000000, so the sign-extended imm32 is the value itself. The stock imm32 and
-/// the disassembly that confirms it are in barrier_copies_targets.h.
-inline constexpr std::uint32_t kSmokeMarker = 0x534D4F4BU;
-inline constexpr std::uint32_t kPointMarker = 0x4E494F50U;
-inline constexpr std::size_t kMarkerLen = 4;
-inline constexpr std::size_t kOpcodeLen = 4;
-inline constexpr unsigned kByteBits = 8;
-inline constexpr std::uint32_t kByteMask = 0xFFU;
+/// The show byte the copies' two priming nodes send (the stock node sends 1).
+inline constexpr std::uint8_t kPrimingShow = 0;
 
-/// `mov byte ptr [rsp+48h], 1` (show) and `... 0` (hide), veil_fx.py.
-inline constexpr std::size_t kShowLen = 5;
-inline constexpr std::uint8_t kShowOn[kShowLen] = {0xc6, 0x44, 0x24, 0x48, 0x01};
-inline constexpr std::uint8_t kShowOff[kShowLen] = {0xc6, 0x44, 0x24, 0x48, 0x00};
+/// The node's execution thread, laid out as the body reads it (barrier_copies_targets.h names each instruction).
+struct NodeThread {
+  std::uint8_t* graph;  // +0x00
+  std::uint8_t reserved0[targets::kThreadPendingOffset - sizeof(std::uint8_t*)];
+  std::int64_t pending;  // +0x18
+  std::uint8_t reserved1[targets::kThreadSinkOffset - targets::kThreadPendingOffset - sizeof(std::int64_t)];
+  void* sink;  // +0xB0
+};
+static_assert(offsetof(NodeThread, pending) == targets::kThreadPendingOffset, "the pending count is at +0x18");
+static_assert(offsetof(NodeThread, sink) == targets::kThreadSinkOffset, "the param sink is at +0xB0");
 
-/// The param symbol with `marker` as its imm32, little-endian. The opcode is the stock symbol's first four bytes.
-constexpr std::array<std::uint8_t, targets::kParamSymbolLen> ParamSymbolWith(std::uint32_t marker) {
-  std::array<std::uint8_t, targets::kParamSymbolLen> out{};
-  for (std::size_t i = 0; i < kOpcodeLen; ++i) out[i] = targets::kParamSymbolStock[i];
-  for (std::size_t i = 0; i < kMarkerLen; ++i) {
-    out[kOpcodeLen + i] = static_cast<std::uint8_t>((marker >> (kByteBits * i)) & kByteMask);
-  }
-  return out;
+/// The node's own signature (rcx = thread, rax = the result), and the engine calls it makes through the image's slots.
+using NodeFn = std::int64_t (*)(NodeThread* thread);
+using PullFn = std::int64_t (*)(NodeThread* thread, std::int32_t edx);
+using SetParamFn = void (*)(void* sink, std::uint32_t paramId, const void* value);
+
+struct NodeSlots {
+  PullFn pull;
+  SetParamFn setBlock;
+  SetParamFn setModel;
+  SetParamFn setShow;
+  std::uint32_t idBlock;
+  std::uint32_t idModel;
+  std::uint32_t idShow;
+};
+
+/// The node's locals, as the stock frame holds them: the block at rsp+0x28, the model at rsp+0x40, the show byte at rsp+0x48.
+inline constexpr std::size_t kBlockWords = 3;
+struct NodeParams {
+  std::uint64_t block[kBlockWords];
+  std::uint64_t model;
+  std::uint8_t show;
+};
+
+/// The slots and param ids, read out of the loaded image (setup_bindings fills them; the table calls a row only after it).
+inline NodeSlots SlotsFromImage(const std::uint8_t* image) {
+  NodeSlots s{};
+  std::memcpy(&s.pull, image + targets::kPullSlotRva, sizeof s.pull);
+  std::memcpy(&s.setBlock, image + targets::kBlockSlotRva, sizeof s.setBlock);
+  std::memcpy(&s.setModel, image + targets::kModelSlotRva, sizeof s.setModel);
+  std::memcpy(&s.setShow, image + targets::kShowSlotRva, sizeof s.setShow);
+  std::memcpy(&s.idBlock, image + targets::kBlockIdRva, sizeof s.idBlock);
+  std::memcpy(&s.idModel, image + targets::kModelIdRva, sizeof s.idModel);
+  std::memcpy(&s.idShow, image + targets::kShowIdRva, sizeof s.idShow);
+  return s;
 }
 
-inline constexpr std::array<std::uint8_t, targets::kParamSymbolLen> kSmokeParamSymbol = ParamSymbolWith(kSmokeMarker);
-inline constexpr std::array<std::uint8_t, targets::kParamSymbolLen> kPointParamSymbol = ParamSymbolWith(kPointMarker);
+/// The priming ShowModel node (FUN_1800065F0 with kModelA, FUN_180007480 with kModelB), with the copies' show byte.
+inline std::int64_t PrimingShowNodeEvaluate(NodeThread* thread, const NodeSlots& slots, std::uint64_t model) {
+  NodeParams p{};
+  const std::uint8_t* config = nullptr;
+  std::memcpy(&config, thread->graph + targets::kGraphConfigOffset, sizeof config);
+  std::memcpy(p.block, config + targets::kConfigBlockOffset, sizeof p.block);
+  p.model = model;
+  p.show = kPrimingShow;
 
-/// The site a row writes: a copy's marker (its param symbol) or the priming hologram's show byte.
-enum class Site : std::uint8_t { kParamSmoke, kParamPoint, kPriming };
-
-struct PatchRule {
-  std::uint64_t script;
-  std::uint32_t rva;
-  Site site;
-  const char* name;  // the Rule 6 name the row is logged under
-};
-
-/// The copies' value rows: two copies, three sites each (the param symbol and two priming shows).
-inline constexpr std::size_t kRowCount = 6;
-inline constexpr PatchRule kPatchRules[kRowCount] = {
-    {targets::kSmokeScript, targets::kParamSymbolRva, Site::kParamSmoke,
-     "BARRIER COPY: UMBRAL VEIL marker SMOK (param node symbol)"},
-    {targets::kSmokeScript, targets::kPrimingShowRvaA, Site::kPriming,
-     "BARRIER COPY: UMBRAL VEIL priming hologram off (ShowModel at 0x6668)"},
-    {targets::kSmokeScript, targets::kPrimingShowRvaB, Site::kPriming,
-     "BARRIER COPY: UMBRAL VEIL priming hologram off (ShowModel at 0x74F8)"},
-    {targets::kPointScript, targets::kParamSymbolRva, Site::kParamPoint, "BARRIER COPY: NEUTRON marker POIN (param node symbol)"},
-    {targets::kPointScript, targets::kPrimingShowRvaA, Site::kPriming,
-     "BARRIER COPY: NEUTRON priming hologram off (ShowModel at 0x6668)"},
-    {targets::kPointScript, targets::kPrimingShowRvaB, Site::kPriming,
-     "BARRIER COPY: NEUTRON priming hologram off (ShowModel at 0x74F8)"},
-};
+  if (thread->pending <= 0) {          // D1
+    if (slots.pull(thread, 0) >= 0) {  // D2
+      return 0;
+    }
+  }
+  slots.setBlock(thread->sink, slots.idBlock, p.block);
+  slots.setModel(thread->sink, slots.idModel, &p.model);
+  slots.setShow(thread->sink, slots.idShow, &p.show);
+  return slots.pull(thread, 0);
+}
 
 }  // namespace nevr_combat::barrier_copies_rules
