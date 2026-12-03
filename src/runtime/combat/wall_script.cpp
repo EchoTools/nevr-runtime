@@ -5,49 +5,16 @@
 
 #include "runtime/combat/wall_script.h"
 
-#include <array>
-#include <cstdio>
-#include <cstring>
-
-#include "core/logging.h"
 #include "runtime/patch/ecfx_rules.h"
 
 namespace nevr_combat::wall_script {
 namespace {
-
-// mov eax, imm32; ret: the encoding of the global data length function. Built from the named length, so the two bytes the
-// patch changes are the constants above and not a copied byte string.
-constexpr std::array<std::uint8_t, kGlobalLenSize> MovEaxRet(std::uint32_t imm) {
-  return {0xb8, static_cast<std::uint8_t>(imm & 0xff), static_cast<std::uint8_t>((imm >> 8) & 0xff),
-          static_cast<std::uint8_t>((imm >> 16) & 0xff), static_cast<std::uint8_t>((imm >> 24) & 0xff), 0xc3};
-}
-constexpr std::array<std::uint8_t, kGlobalLenSize> kGlobalLenStockBytes = MovEaxRet(kGlobalLenStock);
-constexpr std::array<std::uint8_t, kGlobalLenSize> kGlobalLenPatchedBytes = MovEaxRet(kGlobalLenWithDecision);
 
 // The FX queue (ecfx_rules.h): a slot is { node, word }, a free slot has node 0, the word is entry | kind, and the kind is the
 // word's low two bits, so an entry is 16-aligned.
 constexpr std::uint64_t kFreeNode = 0;
 constexpr std::uint64_t kEntryAlignMask = 0xF;
 constexpr std::size_t kQueueWordsPerSlot = 2;
-
-// The two bytes a log line names: lowercase hex, two per byte, as logging.md Rule 6 writes them.
-void FormatBytes(const std::uint8_t* bytes, std::size_t n, char* out) {
-  for (std::size_t i = 0; i < n; ++i) {
-    static constexpr char kHex[] = "0123456789abcdef";
-    out[2 * i] = kHex[bytes[i] >> 4];
-    out[2 * i + 1] = kHex[bytes[i] & 0xf];
-  }
-  out[2 * n] = '\0';
-}
-
-// The consequence a refused patch states (Rule G): what the wall does with the stock size, or, when the writer reported an
-// error after the bytes went in, what the global block now holds.
-const char* ConsequenceOf(nevr_checked_patch::Result result) {
-  if (result == nevr_checked_patch::Result::WrittenWithError) {
-    return "the length bytes read back as patched though the writer reported an error; the wall's global block is the patched size";
-  }
-  return "the wall runs with its stock global data size; no veil decision cell is written";
-}
 
 }  // namespace
 
@@ -143,50 +110,6 @@ bool RenewOnEntry(std::uint32_t& cell, bool aborting, std::uint64_t now, std::ui
   if (!NewLife(cell, now, afterUnits)) return false;
   cell = WithDecision(cell, Decision::kUndecided);
   return true;
-}
-
-nevr_checked_patch::Site GlobalLenSite() {
-  return nevr_checked_patch::Site{kGlobalLenStockBytes.data(), kGlobalLenPatchedBytes.data(), kGlobalLenSize};
-}
-
-GlobalLenOutcome ApplyGlobalLen(std::uint8_t* fn, nevr_checked_patch::WriteFn write, nevr_checked_patch::WriteErrorFn writeError) {
-  GlobalLenOutcome outcome{};
-  // The bytes found before any write: Apply writes over them on a success, and a refused write's record names them as found.
-  std::memcpy(outcome.found, fn, kGlobalLenSize);
-  outcome.result = nevr_checked_patch::Apply(fn, GlobalLenSite(), write);
-  outcome.writeError = writeError();
-  return outcome;
-}
-
-int FormatGlobalLenRecord(char* out, std::size_t cap, std::uintptr_t va, const GlobalLenOutcome& outcome) {
-  char expected[2 * kGlobalLenSize + 1];
-  char actual[2 * kGlobalLenSize + 1];
-  FormatBytes(kGlobalLenStockBytes.data(), kGlobalLenSize, expected);
-  FormatBytes(outcome.found, kGlobalLenSize, actual);
-  int n = std::snprintf(out, cap,
-                        "[NEVR.COMBAT] wall script patch not applied name=wall_global_len va=0x%llx expected=%s actual=%s result=%s",
-                        static_cast<unsigned long long>(va), expected, actual, nevr_checked_patch::ResultName(outcome.result));
-  const bool writeFailed = outcome.result == nevr_checked_patch::Result::WriteFailed ||
-                           outcome.result == nevr_checked_patch::Result::WrittenWithError;
-  if (writeFailed && n >= 0 && static_cast<std::size_t>(n) < cap) {
-    n += std::snprintf(out + n, cap - static_cast<std::size_t>(n), " write_error=%u", outcome.writeError);
-  }
-  if (n >= 0 && static_cast<std::size_t>(n) < cap) {
-    n += std::snprintf(out + n, cap - static_cast<std::size_t>(n), " consequence=%s", ConsequenceOf(outcome.result));
-  }
-  return n;
-}
-
-nevr_checked_patch::Result PatchGlobalLen(std::uint8_t* fn, std::uintptr_t va, nevr_checked_patch::WriteFn write,
-                                          nevr_checked_patch::WriteErrorFn writeError) {
-  const GlobalLenOutcome outcome = ApplyGlobalLen(fn, write, writeError);
-  if (outcome.result == nevr_checked_patch::Result::Applied || outcome.result == nevr_checked_patch::Result::AlreadyApplied) {
-    return outcome.result;
-  }
-  char record[512];
-  FormatGlobalLenRecord(record, sizeof record, va, outcome);
-  Log(EchoVR::LogLevel::Warning, "%s", record);
-  return outcome.result;
 }
 
 }  // namespace nevr_combat::wall_script

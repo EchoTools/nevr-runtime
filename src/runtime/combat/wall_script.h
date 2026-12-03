@@ -9,17 +9,18 @@
 //
 // INSTALLED (bindings/wall_script.cpp and bindings/wall_script_nodes.cpp, registered from combat.cpp's veil group before the
 // game loads this script):
-//   0x5CC0  global data length: the checked patch `mov eax,158h; ret` -> `mov eax,160h; ret` (GlobalLenSite), which reserves
-//           the eight bytes the decision cell and POINT's state need. Expected bytes are the file's, b8 58 01 00 00 c3 at RVA
-//           0x5CC0 of ac4e9374a146d3a4.dll (sha256 8b979664138be815a0c0b28ce8d2f9474745fb9d212b194f58c592109bc2dd2b, file
-//           offset 0x50C0). Installed after the two entry rows, so a refused entry row leaves the length unpatched.
+//   0x5CC0  global data length: a detour row. The stock body `mov eax,158h; ret` is replaced by a detour that returns 160h
+//           (GlobalLenEntry), which reserves the eight bytes the decision cell and POINT's state need. Expected bytes are the
+//           file's, b8 58 01 00 00 c3 at RVA 0x5CC0 of ac4e9374a146d3a4.dll (sha256
+//           8b979664138be815a0c0b28ce8d2f9474745fb9d212b194f58c592109bc2dd2b, file offset 0x50C0). Installed with the two entry
+//           rows, all or nothing: no entry runs over a block that was not grown.
 //   0x6D30  ShowModel node entry, `40 53 48 83 ec 50` -> a detour row to ShowModelNodeEvaluate (wall_script_nodes.h).
 //   0x7190  EnablePhysics node entry, `4c 8b dc 53 48 83 ec 50` -> a detour row to EnableComponentNodeEvaluate.
-// Both entries are ordinary detour rows of the script hook table (the shape bindings/barrier_copies.cpp uses): the table
-// checks the bytes at load and installs the row, and the hook manager's trampoline holds the stock entry. The bodies are the
-// stock functions written in C++ (wall_script_nodes.h): the show node's defaults, D1/D2 and its three pin reads; the physics
-// node's actor chain, D1/D2 and its five pin reads. The entries are rewritten at load and put back when the script is
-// freed; no other byte of the script is written.
+// The three rows are ordinary detour rows of the script hook table (the shape bindings/barrier_copies.cpp uses): the table
+// checks the bytes at load and installs the row, and the hook manager's trampoline holds the stock function. The two node
+// bodies are the stock functions written in C++ (wall_script_nodes.h): the show node's defaults, D1/D2 and its three pin reads;
+// the physics node's actor chain, D1/D2 and its five pin reads. The three sites are rewritten at load and put back when the
+// script is freed; no other byte of the script is written.
 //
 // DEBT (ADR 0051 rule 5), five fields each. Nothing here stops the install; a disagreement is written down and owned.
 //   1. debt — no checker has compared the bodies with FUN_180006D30 and FUN_180007190 on the same inputs (B008 7ab, J608/J610). rule departed —
@@ -39,11 +40,12 @@
 //   4. debt — the slot and pin-id addresses the entry thunks read (wall_script_nodes.h) are unconfirmed against the stock
 //      listing. rule departed — citation-by-address. why — the VAs come from the file's .data as Cat's tool names them and no
 //      stock byte names the pin ids. owner — nr-one (F-BARRIER-WALL). ends — a listing or run that reads each slot.
-//   5. debt — no measurement of either entry's call rate (ADR 0038 decision 4). rule departed — a measured rate for a hook
-//      whose rate is not plainly per event. why — no mingw-measure run has been made; both detours carry the counter
-//      (NEVR_SCRIPT_HOOK_CALL), so one run reports them. owner — nr-one (F-BARRIER-WALL). ends — a mingw-measure run's
-//      `[NEVR.PERF] script_hook calls=<n> frames=<n> row=<name>` lines for the two rows.
-//   6. debt — the renew rule is not installed at the entries: wall_script::RenewOnEntry (wall_script.cpp:141) was to run at
+//   5. debt — no measurement of the call rate of the three rows (the two entries and the length detour; ADR 0038 decision 4).
+//      rule departed — a measured rate for a hook whose rate is not plainly per event. why — no mingw-measure run has been
+//      made; each detour carries the counter (NEVR_SCRIPT_HOOK_CALL), so one run reports them. owner — nr-one
+//      (F-BARRIER-WALL). ends — a mingw-measure run's `[NEVR.PERF] script_hook calls=<n> frames=<n> row=<name>` lines for the
+//      three rows.
+//   6. debt — the renew rule is not installed at the entries: wall_script::RenewOnEntry (wall_script.cpp) was to run at
 //      0x6D30 and 0x7190 before the stock body. rule departed — the site the renew rule was written for. why — the install's
 //      detours run the reconstructed bodies, which do not call it. owner — nr-one (F-BARRIER-WALL). ends — a body that calls
 //      RenewOnEntry with the wall's cell, or a ruling that drops the renew rule.
@@ -89,9 +91,10 @@
 // the wall's global data (the decision cell at +158h); a pooled wall that starts a new life after RENEW_AFTER without a run
 // clears it.
 //
-// ADR 0038: the two node entries are hooked (detour rows above), and each runs once per node evaluation — per event, not per
-// frame by the script's shape. That rate is not measured: both detours carry the measurement counter, and the run that would
-// divide its counts by frames is debt row 5. The decision functions run once per wall spawn or per queued effect.
+// ADR 0038: the three rows are hooked (detour rows above). Each node entry runs once per node evaluation, per event and not
+// per frame by the script's shape; the length detour runs when the engine sizes the global block (through the vtable slot,
+// not read further). None of the three rates is measured: each detour carries the measurement counter, and the run that
+// would divide its counts by frames is debt row 5. The decision functions run once per wall spawn or per queued effect.
 //
 // Quest: not applicable in this change (PLAN-v5 decision 3 puts Quest out of the plan; the Quest wall is the sentinel's
 // ecfx path, quest/combat/ecfx.cpp, which this module does not touch).
@@ -99,7 +102,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "runtime/patch/checked_patch.h"
 #include "runtime/patch/ec_rules.h"
 
 namespace nevr_combat::wall_script {
@@ -108,22 +110,22 @@ namespace nevr_combat::wall_script {
 inline constexpr std::uint64_t kScript = 0xac4e9374a146d3a4ULL;  // ac4e9374a146d3a4.dll (src/runtime/log/symcache_data.cpp)
 inline constexpr std::uint32_t kGlobalLenFnRva = 0x5CC0;         // script_get_global_data_len (veil_fx.py)
 inline constexpr std::uint32_t kGlobalLenStock = 0x158;          // the stock global block: `mov eax, 158h` (veil_fx.py)
-inline constexpr std::uint32_t kGlobalLenWithDecision = kGlobalLenStock + 8;  // the patch's block (:195)
+inline constexpr std::uint32_t kGlobalLenWithDecision = kGlobalLenStock + 8;  // the detour's block (GlobalLenEntry, bindings/wall_script.cpp)
 inline constexpr std::size_t kGlobalLenSize = 6;                              // mov eax, imm32; ret
 
-// The wall's cell: one u32 at +158h, the first of the 8 bytes the patch adds to the global block. Its low byte is the
+// The wall's cell: one u32 at +158h, the first of the 8 bytes the length detour adds to the global block. Its low byte is the
 // Decision of this wall; the upper 24 bits are its renew clock (renew units, kClockMask). Decide and the renew keep the
 // byte each does not write. The cell ends at +15Bh: +15Ch is POINT's state (kPointStateOffset), a dword of its own.
 inline constexpr std::uint32_t kCellOffset = kGlobalLenStock;
 inline constexpr std::uint32_t kCellClockShift = 8;
 inline constexpr std::uint32_t kDecisionMask = 0xFF;
 
-// POINT's state: the dword at +15Ch, the last of the 8 bytes the patch adds (veil_fx.py, POINT_STATE = GLOBAL_LEN + 4).
+// POINT's state: the dword at +15Ch, the last of the 8 bytes the length detour adds (veil_fx.py, POINT_STATE = GLOBAL_LEN + 4).
 // 0 not started, 1 gone off, anything else the charge-up's start stamp (PointStartStamp). It is cleared by the renew rule
 // with the decision (veil_fx.py renew_stub, `mov dword [r8+15Ch], 0`), which this module does not yet install.
 inline constexpr std::uint32_t kPointStateOffset = kGlobalLenStock + 4;
 static_assert(kPointStateOffset + sizeof(std::uint32_t) == kGlobalLenWithDecision,
-              "POINT's state is the last dword of the 8 bytes the patch adds to the global block");
+              "POINT's state is the last dword of the 8 bytes the length detour adds to the global block");
 inline constexpr std::uint32_t kPointNotStarted = 0;
 inline constexpr std::uint32_t kPointGoneOff = 1;
 // The start stamp is the interrupt time's low dword with this bit set, so a stamp is never 0 or 1 (the two states above).
@@ -218,32 +220,5 @@ enum class EnqueueResult { kQueued, kFull, kNoNode, kNoEntry, kMisaligned, kBadK
 /// read as free), entry is 0, entry is not 16-aligned (the drain takes the kind from the low bits, so an unaligned entry
 /// would run as another kind), or kind is not one of the four kinds. The caller checks the defer flag first.
 EnqueueResult EnqueueWallFx(std::uint64_t* queue, std::uint64_t ctx, std::uint64_t entry, int kind);
-
-/// The 6-byte check-and-patch of the global data length (0x5CC0): Cat's `mov eax,158h; ret` to `mov eax,160h; ret`; the stock
-/// bytes are the file's at RVA 0x5CC0, `b8 58 01 00 00 c3` (see the Sites note above).
-nevr_checked_patch::Site GlobalLenSite();
-
-/// What one checked application of the length patch found and did. `found` is the six bytes the site held BEFORE any write
-/// (on a success Apply writes over them, so the record must not read the site afterwards); `writeError` is the writer's Win32
-/// error (WriteErrorFn; 0 when no write failed).
-struct GlobalLenOutcome {
-  nevr_checked_patch::Result result;
-  std::uint8_t found[kGlobalLenSize];
-  std::uint32_t writeError;
-};
-
-/// Applies GlobalLenSite to the function at `fn` and reports the outcome. Writes nothing on a mismatch. The caller resets the
-/// writer's WriteErrors before the call (as mode_patches.cpp does); the error is read after the write.
-GlobalLenOutcome ApplyGlobalLen(std::uint8_t* fn, nevr_checked_patch::WriteFn write, nevr_checked_patch::WriteErrorFn writeError);
-
-/// The Rule 6 / Rule 10 record of a patch that did not apply (a mismatch, a failed write, or a write that reported an error),
-/// as one `[NEVR.COMBAT]` line: name, va, expected, actual (the bytes found before the write), result, and write_error on a
-/// write that failed or reported one, then a consequence. Written to `out` (NUL-terminated, truncated at `cap`); returns
-/// snprintf's result.
-int FormatGlobalLenRecord(char* out, std::size_t cap, std::uintptr_t va, const GlobalLenOutcome& outcome);
-
-/// ApplyGlobalLen, and a Warning (FormatGlobalLenRecord) when the patch did not apply. Not called in a run: see the header note.
-nevr_checked_patch::Result PatchGlobalLen(std::uint8_t* fn, std::uintptr_t va, nevr_checked_patch::WriteFn write,
-                                          nevr_checked_patch::WriteErrorFn writeError);
 
 }  // namespace nevr_combat::wall_script
