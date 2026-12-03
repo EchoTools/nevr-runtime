@@ -4,13 +4,9 @@
 // goes first, and the enable only after it, so a recorded system is always forgotten when the game disables it. This is the one file of
 // the pass-throughs that includes a Windows header; the entries (damageable_enable_pass_entry.h) stay free of it.
 //
-// Test builds only. The one reader of the recorded system is the scenario op `damage` (scenario/damage_op.cpp), which is compiled only
-// when NEVR_SCENARIO_CONTROL is on (src/runtime/CMakeLists.txt, the mingw-scenario preset). The binding fragment
-// (damageable_enable_pass_install.cmake) must register this file in every build (cmake/NevrRuntimeBindings.cmake refuses a binding .cpp
-// that no fragment registers), so the whole file is inside the guard: a release DLL compiles it to nothing and carries no hook, no record
-// and none of its log lines.
-#ifdef NEVR_SCENARIO_CONTROL
-
+// Who installs it: a client, in every build (combat.cpp StartLocalUse: the client's POWER BOOST use names the local player's damageable, which
+// the game's lookup gives on this system, issue #2966), and a scenario build's server (combat.cpp Start, under NEVR_SCENARIO_CONTROL: the
+// scenario op `damage` takes the system from it). A release server installs none.
 #include <winsock2.h>
 #include <windows.h>
 
@@ -102,12 +98,11 @@ bool InstallDamageableEnable(std::uintptr_t imageBase) {
   if (!enable) return false;  // the disable pass-through stays: it forgets nothing, since nothing is recorded
   g_installed = true;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] damageable enable pass-through installed va=0x%llX disable_va=0x%llX (test build: the damageable system is recorded "
-      "when the game enables it and forgotten when it disables it, so the scenario damage op needs no prior hit)",
+      "[NEVR.COMBAT] damageable enable pass-through installed va=0x%llX disable_va=0x%llX (the damageable system is recorded when the game "
+      "enables it and forgotten when it disables it, so the client's POWER BOOST use and a scenario build's damage op can name a player's damageable)",
       static_cast<unsigned long long>(pins::kDamageableEnable), static_cast<unsigned long long>(pins::kDamageableDisable));
   return true;
 }
 
 }  // namespace nevr_combat::binding_damageable_enable
 
-#endif  // NEVR_SCENARIO_CONTROL

@@ -350,7 +350,7 @@ std::uint64_t Clock() noexcept { return static_cast<std::uint64_t>(GetTickCount6
 // the ability sends SR15NetAbilityActivate to the authority peer (the game's log says "Cooldown node activate"). The binding observes it
 // (bindings/cooldown_node_use.cpp) and decides (combat/item_use/cooldown_node_use_rules.h DecideLocalUse): a call in the node's send state,
 // in its activate mode, with its activated byte set, for this machine's player slot, while this player's tac mod is POWER BOOST's
-// ("buff"), UMBRAL VEIL's ("smoke") or POINT's ("point"). A POWER BOOST use's damageable is the local player's equipment index, its reduction
+// ("buff"), UMBRAL VEIL's ("smoke") or POINT's ("point"). A POWER BOOST use's damageable is the local player's damageable handle (the game's slot lookup, not the equipment index), its reduction
 // claim is the server's own, and its seconds are the rules' debt constant (the node carries no duration); it is recorded for the cone's link
 // (ClientUse) and one typed overcharge_use goes to the authority. A veil or point use goes to the item-use relay (item_use_cutover::NoteLocalUse):
 // one local token and one typed item_use request to the authority. The relay's veil, point and overcharge use counters are no longer read: the
@@ -621,6 +621,11 @@ void StartLocalUse(bool isServer, std::uintptr_t imageBase) {
   Log(installed ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning,
       "[NEVR.COMBAT] cooldown node observer %s (a client's own POWER BOOST, UMBRAL VEIL and POINT uses are read from it)",
       installed ? "installed" : "not installed");
+  // The use of POWER BOOST names the local player's damageable, the handle a hit on that player carries (issue #2966). The game gives it through
+  // the damageable system's slot lookup, so the lookup's edges and the system's enable record are installed here; a refusal logs its own
+  // Warning, and the use then reads no_local_damageable and is not sent.
+  nevr_combat::binding_process_damage_pass::InstallShooterLookup(imageBase);
+  nevr_combat::binding_damageable_enable::InstallDamageableEnable(imageBase);
 }
 
 void OnFrame() {

@@ -33,6 +33,9 @@ inline constexpr std::size_t kSlotTableValue = 0x138;        // u16 value of slo
 inline constexpr std::size_t kSlotTableGen = 0x13a;          // u16 generation of slot idx at +0x13a + idx * 4
 inline constexpr std::size_t kSlotTableStride = 4;
 inline constexpr std::uint16_t kSlotValueNone = 0xffffu;     // a value that names no player record
+// The damageable system's find (vtable +0x1b0, echovr.exe 0x1402d4d10) writes a 32-bit 0xffff, not ~0, when it holds no damageable for the
+// (actor, symbol) key (`MOV dword ptr [R12], 0xffff` at 0x1402d4e19); a found handle is index | generation << 16 with a real index.
+inline constexpr std::uint32_t kFindNotFoundIndex = 0xffffu;
 
 namespace detail {
 
@@ -62,7 +65,8 @@ std::uint32_t SlotDamageable(const std::uint8_t* game, std::uint32_t slot, std::
   const std::optional<std::uint64_t> actor = actorOf(value);
   if (!actor.has_value()) return kSlotNone;
   const std::optional<std::uint32_t> handle = handleOf(*actor, playerSymbol);
-  return handle.has_value() ? *handle : kSlotNone;
+  if (!handle.has_value() || (*handle & kSlotIndexMask) == kFindNotFoundIndex) return kSlotNone;
+  return *handle;
 }
 
 // The damageable of a hit's shooter: the shooter's slot from slotOf(shooter) (the game's shooter function), then that slot's

@@ -19,7 +19,8 @@
 //     which fails closed: an unreadable node is "no".
 //   * The use (DecideLocalUse): the call is this machine's use when the node is in its send state, in its activate mode, with its
 //     activated byte set, for the local player's slot, and the local player's tac mod is a tracked one. The decision names the ability.
-//     For POWER BOOST ("buff") the use's damageable is the local player's equipment index, its reduction claim is the server's own, and
+//     For POWER BOOST ("buff") the use's damageable is the local player's damageable handle, the one a hit on that player carries (the game's
+//     own slot-to-damageable lookup, LocalFacts::damageable; the equipment index is a different table's index and is never sent), its reduction claim is the server's own, and
 //     its seconds are kPowerBoostSeconds, a debt (below): the node carries no duration. A veil or point use carries nothing more: the
 //     item-use relay draws its request id and adds the local token (item_use.h OnLocalUse).
 //
@@ -62,9 +63,8 @@ inline constexpr const char* kHookName = "AbilityCooldownNodeEnter";
 // What the player's run loses when the hook is not installed (Category G).
 inline constexpr const char* kRefusedConsequence = "OVERCHARGE does not see this client's own use, so the cone links no teammate";
 
-// A slot or damageable index is 16 bits (heal_marker.h kDamageableMask); 0xffff is "no player" (equip_init_targets.h).
+// A slot index is 16 bits (the handle's low half).
 inline constexpr std::uint32_t kIndexMask = 0xFFFF;
-inline constexpr std::uint32_t kNoPlayerIndex = 0xFFFF;
 
 // The tac mod symbols of UMBRAL VEIL ("smoke") and POINT ("point"): runtime/combat/script_guard.h kSmokeSymbol and kPointSymbol are the same
 // values; the binding holds each pair equal with a static_assert, and the rig's `local equipment record` line reads the symbol.
@@ -179,11 +179,17 @@ std::optional<Node> ReadNode(Read& read, std::uint64_t node) {
 struct LocalFacts {
   std::optional<std::uint32_t> slotHandle;  // the net game's slot 0 handle (equipment_refire_rules.h LocalSlotHandle)
   std::optional<std::uint64_t> tacMod;      // the tac mod the local equipment record holds
-  std::uint32_t equipIndex = kNoPlayerIndex;  // the local player's damageable index (cs+0x130, low 16 bits)
+  // The local player's damageable handle, as the game's own lookup gives it for the local slot: the player's slot in the damageable system's
+  // game object, then the actor of that slot, then the damageable of (actor, player symbol) through the system's virtual find. It is the
+  // handle a hit on this player carries (ProcessDamageServer's second argument), which the server's use window is matched against. nullopt
+  // when the system, the slot or the lookup is not available. NOT MEASURED: that the client's handle equals the server's for the same player (each
+  // process allocates its own pool handle; the rig compares them, issue #2966). The equipment record's index (cs+0x130) is NOT this: it indexes the equipment
+  // component's table (rig 3 Dec: equipment index 25, damageable handle 0x0a for the same player, issue #2966).
+  std::optional<std::uint32_t> damageable;
 };
 
 // Why a call is not this machine's use of a tracked tac mod. Tokens are the log's `reason` values.
-enum class Refusal { kNone, kUnreadable, kNotSend, kNotActivate, kNotActive, kNoLocalHandle, kNotLocal, kNoTacMod, kNotTracked, kNoLocalIndex };
+enum class Refusal { kNone, kUnreadable, kNotSend, kNotActivate, kNotActive, kNoLocalHandle, kNotLocal, kNoTacMod, kNotTracked, kNoLocalDamageable };
 
 inline const char* RefusalName(Refusal why) {
   switch (why) {
@@ -196,7 +202,7 @@ inline const char* RefusalName(Refusal why) {
     case Refusal::kNotLocal: return "not_local";
     case Refusal::kNoTacMod: return "no_tac_mod";
     case Refusal::kNotTracked: return "not_tracked";
-    case Refusal::kNoLocalIndex: return "no_local_index";
+    case Refusal::kNoLocalDamageable: return "no_local_damageable";
   }
   return "unknown";
 }
@@ -229,9 +235,13 @@ inline Decision DecideLocalUse(const std::optional<Node>& node, const LocalFacts
   d.refusal = Refusal::kNone;
   d.ability = ability;
   if (ability != Ability::kOvercharge) return d;
-  const std::uint32_t own = local.equipIndex & kIndexMask;
-  if (own == kNoPlayerIndex) return Decision{Refusal::kNoLocalIndex, Ability::kNone, {}};
-  d.use = nevr_combat::overcharge::OverchargeUse{own, nevr_combat::overcharge::kServerDamageReductionPermille, kPowerBoostSeconds, false};
+  // The game's find writes a 32-bit 0xffff when it has no damageable for the player (echovr.exe 0x1402d4e19), the lookup's ~0 when the slot is
+  // empty: both name no player, so neither is sent.
+  if (!local.damageable || *local.damageable == nevr_combat::overcharge::kNoDamageable ||
+      (*local.damageable & kIndexMask) == kIndexMask) {
+    return Decision{Refusal::kNoLocalDamageable, Ability::kNone, {}};
+  }
+  d.use = nevr_combat::overcharge::OverchargeUse{*local.damageable, nevr_combat::overcharge::kServerDamageReductionPermille, kPowerBoostSeconds, false};
   return d;
 }
 

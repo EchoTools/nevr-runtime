@@ -4,7 +4,7 @@
 // entry, then the enable entry, each once its 16 pinned prologue bytes match. The enable entry records `this`, the damageable system
 // ApplyDamageAndNotify takes as its first argument (the grades are at kDamageableEnable); the disable entry forgets it when that same system
 // is disabled, so the op never takes a system the game has taken down. Each calls the stock function unchanged and changes nothing in the
-// game. Test builds only: the install is compiled and called only under NEVR_SCENARIO_CONTROL, as its one reader is.
+// game. A client installs it in every build (its POWER BOOST use reads the recorded system); a server only in a scenario build.
 //
 // Why it exists: the scenario op `damage` (scenario/damage_op.cpp) needs the damageable system, and the apply pass-through notes it
 // (binding_apply_damage_pass::g_last_system) only on a real hit, so on a server where nobody has been hit the op could not run. The enable
@@ -78,8 +78,8 @@ inline std::size_t FirstPrologueDifference(const std::uint8_t* live, const nevr_
   return nevr_combat_overcharge::kPrologueBytes;
 }
 
-// Attaches the disable pass-through, then the enable pass-through, at echovr.exe's image base (damageable_enable_pass_install.cpp; defined
-// only under NEVR_SCENARIO_CONTROL). Returns false when either is not attached; the enable is never attached without the disable, so a
+// Attaches the disable pass-through, then the enable pass-through, at echovr.exe's image base (damageable_enable_pass_install.cpp; a client
+// installs it always, a server only under NEVR_SCENARIO_CONTROL). Returns false when either is not attached; the enable is never attached without the disable, so a
 // recorded system is always forgotten when the game disables it. A mismatch is reported at Warning there. A second call returns the first
 // call's result without writing.
 bool InstallDamageableEnable(std::uintptr_t imageBase);

@@ -51,7 +51,9 @@ constexpr std::uint8_t kCooldownMode = 1;     // any non-zero mode byte: the nod
 constexpr std::uint8_t kOddMode = 5;
 constexpr std::uint8_t kOddActivated = 9;
 constexpr std::uint32_t kHighIndexBits = 0x1234;  // bits above the index's 16
-constexpr std::uint32_t kOwnIndex = 41;       // the local player's equipment index
+constexpr std::uint32_t kOwnDamageable = 10;  // the local player's damageable handle (the rig's: a hit on the player carried 0x0a)
+constexpr std::uint32_t kFindNotFound = 0xffff;  // what the damageable system's find writes for an actor it holds nothing for
+constexpr std::uint32_t kRigEquipmentIndex = 25;  // the equipment index the rig's use named instead
 constexpr std::uint64_t kPowerBoost = 0xc8c33e48386618b6ULL;  // CSymbol64Hash("buff")
 constexpr std::uint64_t kHeal = 0xc8c33e4832761fbcULL;        // CSymbol64Hash("heal")
 constexpr std::uint64_t kSmoke = 0xe32dc7c9d4804fb5ULL;       // CSymbol64Hash("smoke"): UMBRAL VEIL
@@ -88,7 +90,7 @@ cn::LocalFacts Local(std::uint64_t tac = kPowerBoost) {
   cn::LocalFacts facts;
   facts.slotHandle = kLocalHandle;
   facts.tacMod = tac;
-  facts.equipIndex = kOwnIndex;
+  facts.damageable = kOwnDamageable;
   return facts;
 }
 
@@ -193,7 +195,7 @@ TEST(CooldownNodeDecision, TheLocalPlayersPowerBoostActivationIsAUse) {
   const cn::Decision decision = DecideFor(image, Local());
   ASSERT_EQ(decision.refusal, cn::Refusal::kNone);
   EXPECT_EQ(decision.ability, cn::Ability::kOvercharge);
-  EXPECT_EQ(decision.use.damageable, kOwnIndex);
+  EXPECT_EQ(decision.use.damageable, kOwnDamageable);
   EXPECT_EQ(decision.use.seconds, cn::kPowerBoostSeconds);
   EXPECT_EQ(decision.use.drPermille, oc::kServerDamageReductionPermille);
   EXPECT_FALSE(decision.use.rez);
@@ -213,11 +215,11 @@ TEST(CooldownNodeDecision, TheLocalPlayersPointActivationIsAPointUse) {
   EXPECT_EQ(decision.ability, cn::Ability::kPoint);
 }
 
-TEST(CooldownNodeDecision, AVeilOrPointUseNeedsNoLocalPlayerIndexButAPowerBoostUseDoes) {
+TEST(CooldownNodeDecision, AVeilOrPointUseNeedsNoLocalDamageableButAPowerBoostUseDoes) {
   for (const std::uint64_t tac : {kSmoke, kPoint}) {
     Image image;
     cn::LocalFacts local = Local(tac);
-    local.equipIndex = cn::kNoPlayerIndex;
+    local.damageable.reset();
     EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNone);
   }
 }
@@ -234,13 +236,16 @@ TEST(CooldownNodeDecision, AVeilOrPointCallIsStillRefusedWhenItIsNotTheLocalPlay
   }
 }
 
-TEST(CooldownNodeDecision, TheUsesDamageableIsTheLow16BitsOfTheLocalIndex) {
+// Issue #2966: the rig's use named the equipment index (25) while a hit on the same player carried the damageable handle 0x0a, so the server's
+// window never matched. The use names the handle the lookup gave, whatever the equipment index is.
+TEST(CooldownNodeDecision, ThePowerBoostUseNamesTheLocalDamageableHandleAndNotTheEquipmentIndex) {
   Image image;
   cn::LocalFacts local = Local();
-  local.equipIndex = (kHighIndexBits << kGenerationShift) | kOwnIndex;  // cs+0x130's low 16 bits are the index (heal_marker.h kDamageableMask)
+  local.damageable = kOwnDamageable | (kHighIndexBits << kGenerationShift);  // the whole handle: index and generation
   const cn::Decision decision = DecideFor(image, local);
   ASSERT_EQ(decision.refusal, cn::Refusal::kNone);
-  EXPECT_EQ(decision.use.damageable, kOwnIndex);
+  EXPECT_EQ(decision.use.damageable, *local.damageable);
+  EXPECT_NE(decision.use.damageable, kRigEquipmentIndex);
 }
 
 TEST(CooldownNodeDecision, TheUseIsInsideTheCodecsRange) {
@@ -299,11 +304,17 @@ TEST(CooldownNodeDecision, AnAbilityTheRuntimeDoesNotTrackIsNotAUse) {
   EXPECT_EQ(DecideFor(image, Local(kHeal)).refusal, cn::Refusal::kNotTracked);
 }
 
-TEST(CooldownNodeDecision, NoLocalPlayerIndexIsNotAUse) {
+TEST(CooldownNodeDecision, NoLocalDamageableIsNotAUse) {
   Image image;
   cn::LocalFacts local = Local();
-  local.equipIndex = cn::kNoPlayerIndex;
-  EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoLocalIndex);
+  local.damageable.reset();
+  EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoLocalDamageable);
+  local.damageable = oc::kNoDamageable;  // the lookup's ~0 for an empty slot
+  EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoLocalDamageable);
+  local.damageable = kFindNotFound;  // the game's find writes 32-bit 0xffff when it holds no damageable (echovr.exe 0x1402d4e19)
+  EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoLocalDamageable);
+  local.damageable = (kHighIndexBits << kGenerationShift) | kFindNotFound;  // whatever its generation bits
+  EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoLocalDamageable);
 }
 
 TEST(CooldownNodeDecision, AnUnreadableNodeIsNotAUse) {
@@ -314,7 +325,7 @@ TEST(CooldownNodeDecision, EveryRefusalHasItsOwnName) {
   const std::array<cn::Refusal, kRefusalCount> all = {cn::Refusal::kNone,        cn::Refusal::kUnreadable,   cn::Refusal::kNotSend,
                                            cn::Refusal::kNotActivate, cn::Refusal::kNotActive,    cn::Refusal::kNoLocalHandle,
                                            cn::Refusal::kNotLocal,    cn::Refusal::kNoTacMod,     cn::Refusal::kNotTracked,
-                                           cn::Refusal::kNoLocalIndex};
+                                           cn::Refusal::kNoLocalDamageable};
   std::vector<std::string> names;
   for (const cn::Refusal why : all) names.emplace_back(cn::RefusalName(why));
   for (std::size_t i = 0; i < names.size(); ++i) {

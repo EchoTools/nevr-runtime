@@ -5,6 +5,8 @@
 // observer's source whole.
 #include "combat/item_use/cooldown_node_use.cpp"
 
+#include "runtime/combat/bindings/damageable_enable_pass_entry.h"
+#include "runtime/combat/bindings/process_damage_pass_entry.h"
 #include "runtime/combat/combat_wiring.h"
 #include "runtime/combat/local_equip.h"
 #include "runtime/combat/script_guard.h"
@@ -44,16 +46,22 @@ std::uintptr_t NetGame() {
   return game;
 }
 
-// This machine's own player, as the game's records hold it now: its slot handle, its tac mod and its damageable index.
+// This machine's own player, as the game's records hold it now: its slot handle, its tac mod and its damageable handle.
 nevr_combat_item_use::cooldown_node::LocalFacts ReadLocalFacts() noexcept {
   nevr_combat_item_use::cooldown_node::LocalFacts facts;
   GuardedRead read;
   std::uint32_t handle = 0;
   const std::uintptr_t game = NetGame();
   if (game != 0 && nevr_equipment_refire::LocalSlotHandle(read, game, &handle)) facts.slotHandle = handle;
+  // The damageable a hit on this player carries: the game's slot lookup on the damageable system the game enabled, for the local slot. The
+  // equipment index is another table's and is never taken for it (issue #2966).
+  void* const system = nevr_combat::binding_damageable_enable::g_enabled_system.load(std::memory_order_acquire);
+  if (system != nullptr && facts.slotHandle) {
+    const std::uint32_t found = nevr_combat::binding_process_damage_pass::SlotDamageableGuarded(system, *facts.slotHandle);
+    if (found != nevr_combat::overcharge::kSlotNone) facts.damageable = found;
+  }
   const std::uint64_t component = tac_pick::LocalEquipComponent();
   const std::uint32_t index = tac_pick::LocalEquipIndex();
-  facts.equipIndex = index;
   std::uint64_t tac = 0;
   std::string why;
   if (nevr_scenario_local_equip::LocalTacMod(read, component, index, &tac, &why)) facts.tacMod = tac;

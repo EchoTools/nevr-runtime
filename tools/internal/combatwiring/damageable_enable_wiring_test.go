@@ -5,17 +5,26 @@ import (
 	"testing"
 )
 
-// The damageable enable pass-through (runtime/combat/bindings/damageable_enable_pass_entry.h): combat.cpp's Start installs it in a scenario
-// build only (#ifdef NEVR_SCENARIO_CONTROL, as its one reader, damage_op.cpp, is compiled) and on the server only, inside the block that
-// installs the apply pass-through, so a release DLL and a client get no hook; and the scenario damage op takes its system through
-// ChooseSystem with the enabled system first and the apply path's second. A deleted install, an ungated one, one moved out of the server
-// block, or an op that reads only the apply path's system fails.
-func TestTheDamageableEnablePassThroughIsInstalledOnTheServerOnly(t *testing.T) {
+// The damageable enable pass-through (runtime/combat/bindings/damageable_enable_pass_entry.h): combat.cpp's Start installs it on a server in a
+// scenario build only (#ifdef NEVR_SCENARIO_CONTROL, as its one reader there, damage_op.cpp, is compiled), inside the block that installs the
+// apply pass-through, so a release server gets no hook; StartLocalUse installs it on a client in every build, with the shooter lookup's edges,
+// because the client's POWER BOOST use names the local player's damageable through the game's lookup on this system (issue #2966); and the
+// scenario damage op takes its system through ChooseSystem with the enabled system first and the apply path's second. A deleted install, an
+// ungated server one, one moved out of the server block, a client without it, or an op that reads only the apply path's system fails.
+func TestTheDamageableEnablePassThroughIsInstalledOnAClientAndOnAScenarioServer(t *testing.T) {
 	t.Parallel()
 	src := code(t, "src/runtime/combat/combat.cpp")
 	const install = "nevr_combat::binding_damageable_enable::InstallDamageableEnable(imageBase);"
-	if n := exactLineCount(src, install); n != 1 {
-		t.Fatalf("combat.cpp has the line %q %d times, want 1", install, n)
+	if n := exactLineCount(src, install); n != 2 {
+		t.Fatalf("combat.cpp has the line %q %d times, want 2 (the scenario server's and the client's)", install, n)
+	}
+	local := body(t, src, "void StartLocalUse(bool isServer, std::uintptr_t imageBase) {")
+	if !strings.Contains(trimLines(local), install) || !strings.Contains(trimLines(local), "nevr_combat::binding_process_damage_pass::InstallShooterLookup(imageBase);") {
+		t.Errorf("StartLocalUse must install the shooter lookup and the damageable enable record for a client, in every build:\n%s", local)
+	}
+	ret, at := strings.Index(trimLines(local), "if (isServer) return;"), strings.Index(trimLines(local), install)
+	if ret < 0 || ret > at {
+		t.Errorf("StartLocalUse must return on a server before it installs the enable record (return at %d, install at %d)", ret, at)
 	}
 	start := body(t, src, "bool Start(bool isServer, std::uintptr_t imageBase) {")
 	block := body(t, start, "if (isServer) {")
@@ -46,16 +55,16 @@ func TestTheDamageOpPrefersTheEnabledSystem(t *testing.T) {
 	}
 }
 
-// The install (damageable_enable_pass_install.cpp) is the Windows edge no unit test builds. Its whole body is inside
-// #ifdef NEVR_SCENARIO_CONTROL, so a release DLL carries none of it. Each pass-through's resolve, prologue check and attach name its own pin
+// The install (damageable_enable_pass_install.cpp) is the Windows edge no unit test builds. It is compiled in every build (a client installs it
+// in a release DLL); its call sites decide who runs it. Each pass-through's resolve, prologue check and attach name its own pin
 // and entry, through the shared install order; the disable is attached first and a refused disable returns before the enable, so a system
-// is never recorded without the hook that forgets it; and the new-system line is hooked up. A missing guard, a resolve or check of another
+// is never recorded without the hook that forgets it; and the new-system line is hooked up. A gate that hides it from a release client, a resolve or check of another
 // pin, an attach of another entry, an enable before the disable, or a dropped line fails.
 func TestTheDamageableEnableInstallNamesItsOwnPinsAndEntriesInOrder(t *testing.T) {
 	t.Parallel()
 	raw := trimLines(code(t, "src/runtime/combat/bindings/damageable_enable_pass_install.cpp"))
-	if !strings.HasPrefix(raw, "#ifdef NEVR_SCENARIO_CONTROL\n") || !strings.HasSuffix(raw, "\n#endif") {
-		t.Errorf("damageable_enable_pass_install.cpp must be wholly inside #ifdef NEVR_SCENARIO_CONTROL ... #endif")
+	if strings.Contains(raw, "NEVR_SCENARIO_CONTROL") {
+		t.Errorf("damageable_enable_pass_install.cpp must not be gated by NEVR_SCENARIO_CONTROL: a client installs it in a release build")
 	}
 	src := strings.Join(strings.Fields(raw), " ")
 	ordered := []string{

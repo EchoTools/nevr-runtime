@@ -137,6 +137,44 @@ inline std::uint32_t ShooterDamageableGuarded(void* self) {
   return g_guard_run(&RunShooterLookup, &call) ? call.result : nevr_combat::overcharge::kSlotNone;
 }
 
+// The damageable of one player slot, the way the game's own damage handlers reach it (0x140d12730 and 0x140cb5d50: the slot's value in the
+// system's game object, that value's actor, then the damageable of (actor, player symbol) through the system's virtual find), so a hit on that
+// player carries the same handle. The client uses it for its own slot (a POWER BOOST use names it, issue #2966); the server's lookups of a shot's
+// target and shooter are the same chain. `slot` is the slot word, index in the low 16 bits and generation above.
+struct SlotLookupCall {
+  void* self;
+  std::uint32_t slot;
+  std::uint32_t result;
+};
+
+inline void RunSlotLookup(void* ctx) {
+  auto* call = static_cast<SlotLookupCall*>(ctx);
+  std::uint8_t* game = nullptr;
+  std::memcpy(&game, static_cast<const std::uint8_t*>(call->self) + nevr_combat_overcharge::kThisGame, sizeof game);
+  void* const self = call->self;
+  auto actorOf = [game](std::uint16_t value) -> std::optional<std::uint64_t> {
+    std::uint64_t actor = 0;
+    if (!g_slot_actor(game, value, &actor)) return std::nullopt;
+    return actor;
+  };
+  auto handleOf = [self](std::uint64_t actor, std::uint64_t symbol) -> std::optional<std::uint32_t> {
+    std::uint32_t handle = 0;
+    if (!g_find_handle(self, actor, symbol, &handle)) return std::nullopt;
+    return handle;
+  };
+  call->result = nevr_combat::overcharge::SlotDamageable(game, call->slot, *g_player_symbol, actorOf, handleOf);
+}
+
+// The damageable of `slot` on `system` (a damageable system the game enabled), guarded like the shooter lookup: no lookup is made without the
+// guard and every edge, and a fault yields kSlotNone.
+inline std::uint32_t SlotDamageableGuarded(void* system, std::uint32_t slot) {
+  if (system == nullptr || g_guard_run == nullptr || g_slot_actor == nullptr || g_find_handle == nullptr || g_player_symbol == nullptr) {
+    return nevr_combat::overcharge::kSlotNone;
+  }
+  SlotLookupCall call{system, slot, nevr_combat::overcharge::kSlotNone};
+  return g_guard_run(&RunSlotLookup, &call) ? call.result : nevr_combat::overcharge::kSlotNone;
+}
+
 // The entry the install attaches. `self` is the damageable system (this), `hdamage` the handle; its low 32 bits are the damageable's handle
 // as the OVERCHARGE messages carry it. A call with no installed stock function does nothing: the install publishes the stock function
 // before the attach, so the entry is never reached with it null.

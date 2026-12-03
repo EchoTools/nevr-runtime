@@ -59,6 +59,7 @@ struct Fakes {
   std::uint64_t lastSymbol = 0;
   bool actorNone = false;
   bool handleNone = false;
+  std::uint32_t handleValue = kHandle;
   std::optional<std::uint64_t> actorOf(std::uint16_t value) {
     ++actorCalls;
     lastValue = value;
@@ -70,7 +71,7 @@ struct Fakes {
     lastActor = actor;
     lastSymbol = symbol;
     if (handleNone) return std::nullopt;
-    return kHandle;
+    return handleValue;
   }
 };
 
@@ -152,6 +153,13 @@ TEST(ShooterSlotTable, EveryRefusalIsKSlotNoneAndCallsNothingPastIt) {
     f.actorNone = true;
     EXPECT_EQ(oc::SlotDamageable(game.data(), kSlot, kPlayerSymbol, actor(f), handle(f)), oc::kSlotNone);
     EXPECT_EQ(f.handleCalls, 0);
+  }
+  {  // the game's find writes a 32-bit 0xffff, not ~0, when it holds no damageable for the actor (echovr.exe 0x1402d4e19): not a player
+    Fakes f;
+    f.handleValue = oc::kFindNotFoundIndex;
+    EXPECT_EQ(oc::SlotDamageable(game.data(), kSlot, kPlayerSymbol, actor(f), handle(f)), oc::kSlotNone);
+    f.handleValue = (0x1234u << oc::kSlotGenShift) | oc::kFindNotFoundIndex;  // whatever the generation bits say
+    EXPECT_EQ(oc::SlotDamageable(game.data(), kSlot, kPlayerSymbol, actor(f), handle(f)), oc::kSlotNone);
   }
   {  // no damageable for the actor
     Fakes f;
