@@ -221,12 +221,15 @@ TEST(EquipmentRefireLayout, EachSlotIsReadFromItsOwnFieldOfTheRecord) {
   EXPECT_EQ(v, 0x3333u);
 }
 
-TEST(EquipmentRefireLayout, AHandleOfAnOlderGenerationNamesNoRecord) {
+// The game's setters and handlers read the dense word of the handle's sparse entry and nothing else (PC 0x140d498e0 and 0x140cec740,
+// Quest 0x227ca84 and 0x227afb4): a handle whose generation is not the entry's names the record the game writes.
+TEST(EquipmentRefireLayout, AHandleOfAnOlderGenerationNamesTheRecordTheGameWrites) {
   FakeMemory m = Component();
   EXPECT_EQ(nevr_equipment_refire::DenseIndex(m, kCs, kHandle), 1);
-  EXPECT_EQ(nevr_equipment_refire::DenseIndex(m, kCs, 0x00020002), -1);
+  EXPECT_EQ(nevr_equipment_refire::DenseIndex(m, kCs, 0x00020002), 1);
   std::uint64_t v = 0;
-  EXPECT_FALSE(nevr_equipment_refire::RecordValue(m, kCs, 0x00020002, Slot::kTacMod, &v));
+  ASSERT_TRUE(nevr_equipment_refire::RecordValue(m, kCs, 0x00020002, Slot::kTacMod, &v));
+  EXPECT_EQ(v, 0x2222u);
 }
 
 TEST(EquipmentRefireLayout, ADenseIndexPastTheCountNamesNoRecord) {
@@ -237,8 +240,19 @@ TEST(EquipmentRefireLayout, ADenseIndexPastTheCountNamesNoRecord) {
 
 TEST(EquipmentRefireLayout, AnUnreadableTableNamesNoRecord) {
   FakeMemory m = Component();
-  m.bytes.erase(kTable + 2 * 4 + 2);
+  m.bytes.erase(kTable + 2 * 4);
   EXPECT_EQ(nevr_equipment_refire::DenseIndex(m, kCs, kHandle), -1);
+}
+
+// The setters and handlers never read the entry's generation word (see AHandleOfAnOlderGenerationNamesTheRecordTheGameWrites), so an
+// entry whose generation word is unreadable still names its record. A rule that reads that word and refuses when it cannot be read fails here.
+TEST(EquipmentRefireLayout, AnUnreadableGenerationWordStillNamesTheRecord) {
+  FakeMemory m = Component();
+  m.bytes.erase(kTable + 2 * 4 + 2);
+  EXPECT_EQ(nevr_equipment_refire::DenseIndex(m, kCs, kHandle), 1);
+  std::uint64_t v = 0;
+  ASSERT_TRUE(nevr_equipment_refire::RecordValue(m, kCs, kHandle, Slot::kTacMod, &v));
+  EXPECT_EQ(v, 0x2222u);
 }
 
 TEST(EquipmentRefireLayout, TheActorKeyIsTheContextKeyAndTheRecordsLink) {
@@ -406,11 +420,24 @@ TEST(EquipmentRefireFeature, ARecordThatCannotBeReadIsUnreadableNotUnchanged) {
   FakeEnv e = World();
   nevr_equipment_refire::Tracker t;
   int calls = 0;
-  const auto r = nevr_equipment_refire::OnSetter(e, t, Slot::kTacMod, kCs, 0x00020002, 0x9999, false, Game(e, kTacRecord, 0x9999, &calls));
+  // Sparse index 5 has no entry in the table World() builds, so the record cannot be found.
+  const auto r = nevr_equipment_refire::OnSetter(e, t, Slot::kTacMod, kCs, 0x00030005, 0x9999, false, Game(e, kTacRecord, 0x9999, &calls));
   EXPECT_EQ(calls, 1);
   EXPECT_EQ(r.verdict, Verdict::kUnreadable);
   EXPECT_FALSE(r.read);
   EXPECT_FALSE(t.debouncer.Pending(Slot::kTacMod));
+}
+
+TEST(EquipmentRefireFeature, AStaleGenerationChangeIsTrackedAsTheGameTracksIt) {
+  FakeEnv e = World();
+  nevr_equipment_refire::Tracker t;
+  int calls = 0;
+  const auto r = nevr_equipment_refire::OnSetter(e, t, Slot::kTacMod, kCs, 0x00020002, 0x9999, false, Game(e, kTacRecord, 0x9999, &calls));
+  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(r.verdict, Verdict::kTracked);
+  EXPECT_TRUE(r.read);
+  EXPECT_TRUE(r.local);
+  EXPECT_TRUE(t.debouncer.Pending(Slot::kTacMod));
 }
 
 TEST(EquipmentRefireFeature, AServerReadsNothingTracksNothingAndStillRunsTheOriginal) {
@@ -496,7 +523,7 @@ TEST(EquipmentRefireFeature, AStaleRefireIsNamedByTheFirstCheckItFails) {
   }
   {
     FakeEnv f = e;
-    f.mem.Put<std::uint16_t>(kTable + 2 * 4 + 2, 4);
+    f.mem.Put<std::uint16_t>(kTable + 2 * 4, 3);  // a dense index past the record count
     EXPECT_STREQ(nevr_equipment_refire::StaleReason(f, t, due), "record_gone");
   }
   {

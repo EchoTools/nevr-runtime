@@ -10,9 +10,11 @@
 //       weapon   PC 0x140d498e0 writes record+0x18, calls 0x140cec740    Quest SetWeaponSlot  0x227ca84, HandleWeaponChange  0x227afb4
 //       tac mod  PC 0x140d43f00 writes record+0x20, calls 0x140ceaaa0    Quest SetAbilitySlot 0x227cde4, HandleAbilityChange 0x227b124
 //       ordnance PC 0x140d45990 writes record+0x28, calls 0x140ceb720    Quest SetGrenadeSlot 0x227cf90, HandleGrenadeChange 0x227b1dc
-//     The setters take (component, handle, value). The handler takes (component, handle), reads the value from the record
-//     and sends the slot's equipment-changed event to the scripts that arm the slot (Quest: the ability handler sends
-//     0xefe2dea238cf2e32, the weapon handler 0x141da9bee941e9bc).
+//     The setters take (component, handle, value). The handler takes (component, handle). Its first read of the record is the
+//     gate at +0x10, which decides whether it runs its extra step (PC 0x140cec740, 0x140ceaaa0, 0x140ceb720; Quest 0x227afb4,
+//     0x227b124, 0x227b1dc). Of the handler's own reads of the record, only the ordnance handler reads the value, at +0x28, and only
+//     past that gate (PC 0x140ceb720, Quest 0x227b1dc). It then sends the slot's equipment-changed event for the handle to the
+//     scripts that arm the slot (Quest: the ability handler sends 0xefe2dea238cf2e32, the weapon handler 0x141da9bee941e9bc).
 //   - The scripts drop an event that arrives while they are still handling the previous one (#2121: the ability core's change
 //     handler, "the earlier tac mod is armed"); the record already holds the new value, so the HUD shows the last choice and
 //     the game uses an earlier one. A tester reported the same for weapons and ordnance. The only information that is lost is the
@@ -55,10 +57,13 @@ constexpr const char* SlotName(Slot slot) {
 inline constexpr std::uint64_t kSettleMs = 2500;
 
 // CR15NetPlayerEquipmentCS, from the setters' and handlers' own reads. A record handle is (generation << 16) | sparse index; the
-// sparse index selects an entry of the index table, whose u16 is the dense index of the record in the record array and whose next
-// u16 is the generation (PC 0x140cda940 builds the handle the same way).
+// sparse index selects an entry of the index table, whose u16 is the dense index of the record in the record array (PC 0x140cda940
+// builds the handle the same way). The setters and handlers of all three slots read that u16 and nothing else of the entry: the
+// generation half of the handle and the entry's next u16 are not compared (PC setters 0x140d498e0, 0x140d43f00, 0x140d45990 and
+// handlers 0x140cec740, 0x140ceaaa0, 0x140ceb720; Quest setters 0x227ca84, 0x227cde4, 0x227cf90 and handlers 0x227afb4, 0x227b124,
+// 0x227b1dc), so a handle of another generation names the record the game writes.
 inline constexpr std::size_t kCtxOffset = 0x80;          // the component context
-inline constexpr std::size_t kIndexTableOffset = 0xc8;   // 4 bytes per sparse index: u16 dense index, u16 generation
+inline constexpr std::size_t kIndexTableOffset = 0xc8;   // 4 bytes per sparse index: u16 dense index (read), u16 generation (not read)
 inline constexpr std::size_t kRecordsOffset = 0xf8;      // kRecordStride bytes per dense index
 inline constexpr std::size_t kLinkTableOffset = 0x100;   // 0x10 bytes per dense index: the record's actor link
 inline constexpr std::size_t kCountOffset = 0xf2;        // u16: the number of records (PC 0x140cda940 loops to it)
@@ -90,7 +95,9 @@ bool ReadValue(Read& read, std::uintptr_t address, T* out) {
   return read(address, out, sizeof(T));
 }
 
-// The record's dense index, or -1 when the handle does not name a live record of the component (stale generation, index out of range).
+// The record's dense index, or -1 when the handle names no record: the table pointer, the record count or the entry is unreadable, or
+// the dense index is past the record count. The count bound is this file's own (the game reads the record without it). The handle's generation is not compared, as the
+// game's setters and handlers do not compare it (PC 0x140d498e0, Quest 0x227ca84).
 template <typename Read>
 long long DenseIndex(Read& read, std::uintptr_t component, std::uint32_t handle) {
   std::uintptr_t table = 0;
@@ -98,9 +105,7 @@ long long DenseIndex(Read& read, std::uintptr_t component, std::uint32_t handle)
   if (!ReadValue(read, component + kIndexTableOffset, &table) || !ReadValue(read, component + kCountOffset, &count)) return -1;
   const std::uintptr_t entry = table + static_cast<std::uintptr_t>(handle & 0xffffU) * 4;
   std::uint16_t dense = 0;
-  std::uint16_t generation = 0;
-  if (!ReadValue(read, entry, &dense) || !ReadValue(read, entry + 2, &generation)) return -1;
-  if (generation != (handle >> 16) || dense >= count) return -1;
+  if (!ReadValue(read, entry, &dense) || dense >= count) return -1;
   return dense;
 }
 
@@ -175,7 +180,7 @@ struct Refire {
   Slot slot = Slot::kWeapon;
   std::uintptr_t owner = 0;  // the equipment component the setter ran on
   std::uint32_t handle = 0;  // the record's handle
-  std::uint64_t value = 0;   // the last value set, for the log (the handler reads the record, not this)
+  std::uint64_t value = 0;   // the last value set, for the log (the record holds it; StaleReason checks it before the handler runs)
   std::uint64_t changes = 0;  // how many changes the burst held
   std::uint64_t quietMs = 0;  // how long the slot had been still
 };

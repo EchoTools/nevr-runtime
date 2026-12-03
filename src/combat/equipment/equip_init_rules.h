@@ -187,13 +187,14 @@ SetterVerdict ReadSetterCall(const LocalEquipment& state, nevr_equipment_refire:
 }
 
 // The selected tac mod the local player's record holds after EquipInit ran (ADR 0051 rule 1: equipment state, not a log line).
-// It reads the record through the release's reader (nevr_equipment_refire::RecordValue, which bounds-checks the handle); a call that
+// It reads the record through the release's reader (nevr_equipment_refire::RecordValue, which refuses a handle whose dense index is past the record count); a call that
 // did not fill this machine's own player names no selection. nullopt: no selection from this call; a value is the selection, and 0
 // a selection of none. Not called: the B1 cutover (#2876) keeps SelectionAfterInit (defined below) as the live rule, and this read waits on the question
 // below.
-// NOT ESTABLISHED: that `fact.index` is a full handle whose high word is the table's generation. The live rule masks to the low
-// word (runtime/combat/tac_pick.cpp's local-entry read). A cutover that keeps this read must first establish the fifth argument's value (see
-// equip_init_targets.h, THE FUNCTION).
+// NOT ESTABLISHED: that `fact.index` is the handle the game's setter was given, so that its low word names the record. This read takes
+// the low word only, as the game's setters and handlers do (DenseIndex in equipment_refire_rules.h): the high word is not read here. The
+// live rule masks to the low word too (runtime/combat/tac_pick.cpp's local-entry read). A cutover that keeps this read must first establish
+// the fifth argument's value (see equip_init_targets.h, THE FUNCTION).
 template <typename Read>
 std::optional<std::uint64_t> LocalTacModAfterInit(const Fact& fact, Read&& read) {
   if (!fact.localPlayer) return std::nullopt;

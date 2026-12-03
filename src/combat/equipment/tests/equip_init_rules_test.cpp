@@ -570,17 +570,20 @@ TEST(EquipInitTacMod, AnotherPlayersCallIsNoSelectionAndNothingIsRead) {
   EXPECT_EQ(fake.reads, kNoCall);
 }
 
-// A handle whose generation the table does not hold names no record (the release's DenseIndex refuses it).
-TEST(EquipInitTacMod, AStaleGenerationIsNoSelection) {
+// A handle whose generation the table does not hold still names the record its sparse index names: the game's setters and handlers
+// read the index entry's dense word and nothing else, so the record the game wrote is this one (equipment_refire_rules.h, DenseIndex).
+TEST(EquipInitTacMod, AStaleGenerationSelectsTheRecordTheGameReads) {
   FakeMemory fake = MakeComponent();
-  EXPECT_FALSE(
-      LocalTacModAfterInit(Fact{kFmCs, kFmHandleIndex | kFmStaleGeneration, kResultArg, true}, ReaderOf(fake)).has_value());
+  const std::optional<std::uint64_t> picked =
+      LocalTacModAfterInit(Fact{kFmCs, kFmHandleIndex | kFmStaleGeneration, kResultArg, true}, ReaderOf(fake));
+  ASSERT_TRUE(picked.has_value());
+  EXPECT_EQ(*picked, kFmTacMod);
 }
 
-// A handle whose high word is the table's nonzero generation names the record: the release's reader takes the generation as
-// the handle's high word. This shows the reader's rule, not that EquipInit's fifth argument carries a generation (NOT
-// ESTABLISHED, see equip_init_targets.h).
-TEST(EquipInitTacMod, AMatchingNonZeroGenerationSelectsItsRecordsTacMod) {
+// A handle whose high word is a nonzero generation still names the record its low word names: the reader takes the low word only, as
+// the game's setters and handlers do. This is a baseline for the selection, and it passes whatever the high word is. Whether EquipInit's
+// fifth argument carries a generation is NOT ESTABLISHED (see equip_init_targets.h).
+TEST(EquipInitTacMod, ANonZeroHighWordSelectsTheRecordItsLowWordNames) {
   constexpr std::uint16_t kLiveGeneration = 3;
   FakeMemory fake = MakeComponent(kFmTacMod, kFmDense, kLiveGeneration);
   const std::uint32_t handle = kFmHandleIndex | (static_cast<std::uint32_t>(kLiveGeneration) << 16);

@@ -682,6 +682,21 @@ void TheNetGameProbeReadsTheGettersField() {
   Finish();
 }
 
+// The game's setter and handler read the dense word of the handle's sparse entry and nothing else (Quest 0x227ca84 and 0x227afb4; PC
+// 0x140d498e0 and 0x140cec740 the same), so a handle whose generation is not the entry's names the record the game writes, and the
+// change is tracked and re-fired like any other. kStaleLocalHandle is the local record (sparse 1) at generation 4; the table holds 5.
+constexpr std::uint32_t kStaleLocalHandle = (4U << 16) | 1;
+void AStaleGenerationHandleIsTrackedLikeTheGame() {
+  QCHECK(InstallFresh());
+  CallWord(0, 0, Comp(), kStaleLocalHandle, 0xe7);
+  QCHECK(ValueOf(kLocalHandle, 0) == 0xe7);  // the game's setter wrote the record the sparse index names
+  QCHECK(eq::CurrentCounts().tracked == 1 && eq::CurrentCounts().notLocal == 0 && eq::CurrentCounts().unreadable == 0);
+  Frame(2500);
+  QCHECK(g_handlerCalls[0] == 1);
+  QCHECK(g_handlerHandle[0] == kStaleLocalHandle);
+  Finish();
+}
+
 // The local player is the net game's slot whose key the game's own lookup returns: a record whose actor the lookup maps to another
 // slot is not local, whatever else it holds.
 void TheLocalPlayerIsWhatUserIdSays() {
@@ -871,6 +886,7 @@ int main() {
   TheThreeSlotsCallTheirOwnHandler();
   AChangeUnderTheWaitIsSkippedAndSaid();
   TheNetGameProbeReadsTheGettersField();
+  AStaleGenerationHandleIsTrackedLikeTheGame();
   TheLocalPlayerIsWhatUserIdSays();
   TheProductionAddressesAreBasePlusThePinnedVaddrs();
   ASecondInstallLeavesTheFirstWorking();

@@ -45,9 +45,11 @@
  *
  * Frequency (ADR 0038). The setters run once per loadout event (a station button press, a bot cycling its gun, the game restoring a
  * loadout), reached from script nodes and the deferred queue, never per frame (the callers were read in ReVault; calls per frame were not
- * measured). A wrapper's cost is at most 21 reads (6 for an unchanged value of the weapon or ordnance slot; 20 for an unchanged tac mod
- * value once a pick is registered: the 6 and IsLocalRecord's 14, DenseIndex 4, ReadActorKey 5, the probe 1, LocalSlotHandle 4, all in
- * equipment_refire_rules.h), each a scan of /proc/self/maps (mapping_perms.h), and a lock per call; the per-frame cost is the frame work:
+ * measured). A wrapper's cost is at most 19 reads. An unchanged value of the weapon or ordnance slot costs 5 (RecordValue: DenseIndex's 3, then
+ * the record's pointer and the value). An unchanged tac mod value once a pick is registered costs 18 (RecordValue, then IsLocalRecord's
+ * 13). A changed value costs 18 (RecordValue and IsLocalRecord), and 19 when the change is tracked (the component's vtable, 1 read).
+ * IsLocalRecord's 13 is ReadActorKey's 5 and DenseIndex's 3, the probe 1 and LocalSlotHandle 4, all in equipment_refire_rules.h; each
+ * read is a scan of /proc/self/maps (mapping_perms.h), and a lock per call; the per-frame cost is the frame work:
  * one lock, one clock read and an empty-table test, once per CR15NetGame::Update. The cost of a read was not measured on a headset.
  *
  * Owner (ADR 0039). This file owns re-sending the slot's change event after the local player's last change of a slot. The arguments and
