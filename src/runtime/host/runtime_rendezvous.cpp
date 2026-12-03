@@ -266,7 +266,7 @@ std::int64_t RuntimeRendezvous::StopGame(std::int64_t command_line) {
     WriteRuntimeStopLine(*diagnostics_, loader_.Result());
     const RuntimeLoadResult& result = loader_.Result();
     // The same cause in plain words (#1533): a -server run gets no dialog, so this line is what its console shows.
-    const wchar_t* sentence = StopNoticeTextFor(result.outcome, result.verify_reason_code, result.update_failed);
+    const wchar_t* sentence = StopNoticeTextFor(result.outcome, result.verify_reason_code, result.update_failed, result.fetched);
     const bool console_took = WriteRuntimeNoticeLine(sentence, *diagnostics_, result);
     // A person at a console that took the line gets a moment to read it; a dialog already held the process open.
     if (console_took && decision == StopNotice::kSuppressedServerOrHeadless) Sleep(ExitNoticeWaitMs());

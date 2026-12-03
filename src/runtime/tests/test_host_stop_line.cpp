@@ -272,6 +272,7 @@ TEST(StopLineRuntime, EveryOutcomeThatStopsTheGameHasItsOwnReasonAndTheSameExitC
       {RuntimeLoadOutcome::kInitFailed, "init_failed"},
       {RuntimeLoadOutcome::kRuntimeRefused, "runtime_refused"},
       {RuntimeLoadOutcome::kUpdateBlocked, "update_blocked"},
+      {RuntimeLoadOutcome::kRuntimeFetchFailed, "runtime_fetch_failed"},
   };
   BootstrapDiagnostics diagnostics;
   diagnostics.PrepareForTest(nullptr, nullptr);
@@ -303,6 +304,25 @@ TEST(StopLineRuntime, AnUnfinishedUpdateSaysWhyAndNamesTheRoot) {
   EXPECT_EQ(DetailOf(diagnostics, result),
             "a self-update left the nEVR root unfinished and this start could not finish it (bad_journal), so nothing "
             "was loaded; path=C:\\nevr\\echovr\\nevr-runtime.dll");
+}
+
+// ADR 0012, "A missing runtime is fetched": a fetch that failed names the step, what was wrong and the error; a fetched file
+// the verifier refused says it was the fetched one.
+TEST(StopLineRuntime, AFetchThatFailedSaysWhichStepAndWhy) {
+  BootstrapDiagnostics diagnostics;
+  diagnostics.PrepareForTest(nullptr, nullptr);
+  RuntimeLoadResult result = Result(RuntimeLoadOutcome::kRuntimeFetchFailed, L"C:\\nevr\\echovr\\nevr-runtime.dll");
+  result.fetch_reason = "cli_start_failed";
+  result.fetch_detail = "C:\\game\\install-nevr-runtime.exe could not be started";
+  result.win32_error = ERROR_ACCESS_DENIED;
+  EXPECT_EQ(DetailOf(diagnostics, result),
+            "nevr-runtime.dll is missing and could not be fetched (cli_start_failed): C:\\game\\install-nevr-runtime.exe "
+            "could not be started; win32_error=5; path=C:\\nevr\\echovr\\nevr-runtime.dll");
+  RuntimeLoadResult refused = Result(RuntimeLoadOutcome::kRuntimeRefused, L"C:\\nevr\\echovr\\nevr-runtime.dll");
+  refused.fetched = true;
+  refused.verify_reason = "not signed";
+  EXPECT_EQ(DetailOf(diagnostics, refused),
+            "the fetched nevr-runtime.dll was refused and removed: not signed; path=C:\\nevr\\echovr\\nevr-runtime.dll");
 }
 
 TEST(StopLineRuntime, ARefusedRuntimeCarriesTheVerifiersOwnWordsAndNoVersion) {

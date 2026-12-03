@@ -360,8 +360,9 @@ Hash-verified against a reference tarball (not re-hashed).
 into it** (AGENTS.md "The game install"); the table below says which files are ours
 inside a throwaway COPY (maintainers only: the owner's install).
 
-- **OURS (safe to write, in a copy):** in the game folder (`echovr/bin/win10`) only `BugSplat64.dll` (AGENTS.md "The game
-  folder": nothing else of ours belongs there). Everything else is in the copy's nevr root,
+- **OURS (safe to write, in a copy):** in the game folder (`echovr/bin/win10`) only `BugSplat64.dll` and the
+  `install-nevr-runtime.exe` that `pc install` puts beside it (the standing rule's row under "The game folder" in
+  `docs/standards/n-rules.md`; ADR 0012). Everything else is in the copy's nevr root,
   `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`: `nevr-runtime.dll`, `config.yaml`, `plugins/**`,
   `logs/**`, `crashes/**` (the runtime's crash reports, in the folder `CrashesDir` names, `src/core/nevr_root.h`),
   `game/_local/**` and `game/_temp/**` (the game's own `_local` and `_temp`, which the redirect moves under the nEVR root when

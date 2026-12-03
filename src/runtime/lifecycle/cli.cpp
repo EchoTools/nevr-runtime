@@ -85,6 +85,14 @@ UINT64 BuildCmdLineSyntaxDefinitionsHook(PVOID pGame, PVOID pArgSyntax) {
       "[NEVR] Load only plugins signed through the release pipeline; refuse the rest (default: unsigned plugins load). "
       "Read before the first plugin loads (runtime/lifecycle/boot.cpp, runtime/ext/plugin_trust.cpp)");
 
+  // Read and applied by the host before the runtime loads (core/update/channel_config.h, host/runtime_fetch.cpp): it writes
+  // update.channel into the nEVR root's config.yaml. The runtime only registers it, because the game's parser rejects a token
+  // with no syntax entry (ValidateMainArgs, echovr.exe 0x1400da830).
+  EchoVR::AddArgSyntax(pArgSyntax, "-set-nevr-release-channel", 1, 1, FALSE);
+  EchoVR::AddArgHelpString(pArgSyntax, "-set-nevr-release-channel",
+                           "[NEVR] Set the release channel (stable or beta) in config.yaml's update.channel, before this "
+                           "start fetches or checks for an update");
+
   // -config-path is registered so the game's parser accepts the token, and refused by the runtime (#1255): boot.cpp
   // ends the run with exit code 64 and the hint "use -config-file <file>". It has no help line: it is not an option.
   EchoVR::AddArgSyntax(pArgSyntax, "-config-path", 1, 1, FALSE);

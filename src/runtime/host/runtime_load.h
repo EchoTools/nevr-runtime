@@ -12,6 +12,7 @@
 
 #include "core/runtime_abi.h"
 #include "core/update/engine_start.h"
+#include "core/update/fetch_start.h"
 #include "runtime/host/bootstrap_diagnostics.h"
 #include "runtime/host/update_swap.h"
 #include "runtime/ext/plugin_signature.h"
@@ -36,6 +37,7 @@ enum class RuntimeLoadOutcome : std::uint32_t {
   kInitFailed = 8,           // initialize() returned nonzero
   kRuntimeRefused = 9,       // the verifier refused nevr-runtime.dll, or it could not be read: never loaded (#854)
   kUpdateBlocked = 10,       // a self-update left the root unfinished and could not finish it: nothing loaded (ADR 0024)
+  kRuntimeFetchFailed = 11,  // nevr-runtime.dll was absent and the host could not fetch it: nothing loaded (ADR 0012)
 };
 
 /// Where the root of the runtime came from (docs/adr/0012-static-install-root.md, "Where state resolves").
@@ -96,6 +98,14 @@ struct RuntimeLoadResult {
   // True when the runtime is a release the host swapped in that was mapped and failed: the host marked it, and the
   // next start puts the previous release back (ADR 0024, section 6). The stop notice says so.
   bool update_failed = false;
+  // True when the file the verdict was on is one the host fetched because nevr-runtime.dll was absent (runtime_fetch.h): a
+  // refusal of it says so in the game_stop record and the notice (ADR 0012, "A missing runtime is fetched").
+  bool fetched = false;
+  // For kRuntimeFetchFailed: the step that failed, as a word (core/update/fetch_start.h: cli_missing, cli_start_failed,
+  // cli_timeout, cli_failed, result_unreadable, stage_blocked, nothing_staged, root_failed, lock_timeout, state_unreadable,
+  // state_write_failed, place_failed, internal_error), and what was wrong, in words.
+  std::string fetch_reason;
+  std::string fetch_detail;
 
   bool Loaded() const { return outcome == RuntimeLoadOutcome::kLoaded; }
   const char* OutcomeName() const;
@@ -134,6 +144,13 @@ struct VerifyDecision {
 /// developers' build (nevr_plugin_pins::IsDevBuild): it loads a file the verifier did not accept, and says so, but never
 /// a file the host could not read.
 VerifyDecision DecideVerify(RuntimeFile file, bool verify_enabled, bool accepted, bool dev_build) noexcept;
+
+/// DecideVerify's other two inputs for this build, for another file the host checks the same way (the core installer it runs
+/// to fetch an absent runtime, runtime_fetch.h; the policy is HostVerifyPolicy): whether the check is on (off only in a test
+/// target's harness) and whether this build allows a file the verifier did not accept (the plugin-trust word,
+/// build_kind_rules.h).
+bool HostVerifyEnabled() noexcept;
+bool HostAllowsUnverified();
 
 /// The exit code of a game stopped because nevr-runtime.dll did not load: 78, EX_CONFIG in sysexits
 /// (docs/adr/0012-static-install-root.md, "Names this record fixes").
@@ -226,6 +243,12 @@ class RuntimeLoader {
   /// The start stopped before any load because a self-update left the root unfinished (UpdateAction::kStop):
   /// the result is kUpdateBlocked with `reason`, and nothing is loaded.
   void RecordStopForUpdate(const char* reason);
+
+  /// The start stopped before any load because nevr-runtime.dll was absent and the fetch did not place it
+  /// (runtime_fetch.h): a step failed (kRuntimeFetchFailed, with its reason and detail) or the verifier refused the fetched
+  /// file (kRuntimeRefused, `fetched`, the verdict as verify_reason). `after` is DecideAfterFetch's verdict on `fetched`.
+  /// Nothing is loaded.
+  void RecordStopForFetch(const nevr_update::FetchResult& fetched, nevr_update::AfterFetch after);
 
   /// The prepared runtime path, or null when none could be formed.
   const wchar_t* Path() const { return path_ok_ ? path_ : nullptr; }

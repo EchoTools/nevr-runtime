@@ -79,3 +79,28 @@ fn a_swapped_zip_with_the_same_members_but_other_bytes_is_refused_by_the_whole_z
     let e = read_package(&d.path().join("a.zip"), &a, "1.0.0").unwrap_err();
     assert!(e.to_string().contains("does not match the manifest's size and sha256 when it is read"), "{e}");
 }
+
+const TOOL: &[u8] = b"install-nevr-runtime.exe";
+
+#[test]
+fn the_core_installer_the_manifest_lists_is_in_the_package_and_one_it_does_not_list_is_not() {
+    // ADR 0012: `pc install` copies it beside the host, so the bytes are the manifest's, as the two DLLs' are.
+    let d = tempfile::tempdir().unwrap();
+    let members: [(&str, &[u8]); 3] = [("BugSplat64.dll", HOST), ("nevr-runtime.dll", RT), ("install-nevr-runtime.exe", TOOL)];
+    let zip = zip_of(&members);
+    std::fs::write(d.path().join("a.zip"), &zip).unwrap();
+    let pkg = read_package(&d.path().join("a.zip"), &art(&zip, &members), "1.0.0").unwrap();
+    assert_eq!(pkg.tool.as_deref(), Some(TOOL));
+    let pkg = read_package(&d.path().join("a.zip"), &art(&zip, &members[..2]), "1.0.0").unwrap();
+    assert_eq!(pkg.tool, None, "a manifest that lists no core installer installs none");
+}
+
+#[test]
+fn a_core_installer_that_differs_from_its_signed_entry_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let zip = zip_of(&[("BugSplat64.dll", HOST), ("nevr-runtime.dll", RT), ("install-nevr-runtime.exe", b"evil tool")]);
+    let a = art(&zip, &[("BugSplat64.dll", HOST), ("nevr-runtime.dll", RT), ("install-nevr-runtime.exe", TOOL)]);
+    std::fs::write(d.path().join("a.zip"), &zip).unwrap();
+    let e = read_package(&d.path().join("a.zip"), &a, "1.0.0").unwrap_err();
+    assert!(e.to_string().contains("install-nevr-runtime.exe in the zip does not match"), "{e}");
+}

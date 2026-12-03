@@ -44,15 +44,25 @@ inline constexpr wchar_t kStopNoticeClockText[] =
 // the next start, so the notice says that and what to do.
 inline constexpr wchar_t kStopNoticeUpdateFailedText[] =
     L"nEVR was updated, but the new version couldn't start. The previous version will be put back: start nEVR again.";
+// nevr-runtime.dll was absent (a deleted nEVR folder is a reset) and the host could not download it, or refused the file it
+// downloaded (docs/adr/0012-static-install-root.md, "A missing runtime is fetched"). The log names the step and why.
+inline constexpr wchar_t kStopNoticeFetchFailedText[] =
+    L"nEVR couldn't start: nevr-runtime.dll is missing and could not be downloaded. Check the internet connection and start "
+    L"nEVR again; if it still fails, run the installer.";
+inline constexpr wchar_t kStopNoticeFetchRefusedText[] =
+    L"nEVR couldn't start: the nevr-runtime.dll it downloaded is not signed by the nEVR release process, so it was not used. "
+    L"Please run the installer.";
 inline constexpr wchar_t kStopNoticeTitle[] = L"nEVR";
 
 /// The words for a runtime that did not load: the outcome decides, and for a refusal the verifier's reason.
 /// `update_rolls_back` is true when the failed runtime is a release the host just swapped in and has marked to be put
 /// back at the next start (RuntimeLoadResult::update_failed): then, for a runtime that was mapped and failed, the notice
-/// says so.
+/// says so. `fetched` is true when the file the verdict was on is one the host downloaded (RuntimeLoadResult::fetched).
 inline const wchar_t* StopNoticeTextFor(RuntimeLoadOutcome outcome, nevr_plugin_signature::Reason reason,
-                                        bool update_rolls_back = false) {
+                                        bool update_rolls_back = false, bool fetched = false) {
   using nevr_plugin_signature::Reason;
+  if (outcome == RuntimeLoadOutcome::kRuntimeFetchFailed) return kStopNoticeFetchFailedText;
+  if (fetched && outcome == RuntimeLoadOutcome::kRuntimeRefused) return kStopNoticeFetchRefusedText;
   if (update_rolls_back) {
     switch (outcome) {
       case RuntimeLoadOutcome::kMissingEntry:

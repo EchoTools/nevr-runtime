@@ -279,7 +279,9 @@ class HostFs final : public engine::UpdateFs {
       std::wstring wide;
       if (!ToWide(path, &wide)) return false;
       if (CreateDirectoryW(wide.c_str(), nullptr) != FALSE) return true;
-      return GetLastError() == ERROR_ALREADY_EXISTS;
+      if (GetLastError() == ERROR_ALREADY_EXISTS) return true;
+      Fail();  // the records of a folder that could not be made carry its error (the host's fetch, runtime_fetch.cpp)
+      return false;
     } catch (const std::exception&) {
       return false;
     }
@@ -579,6 +581,31 @@ UpdateResult RollBackInProcess(const wchar_t* runtime_path, BootstrapDiagnostics
     return engine::RollBackNowIn(ContextFor(root, edges, lock.Slot()), reason);
   } catch (const std::exception&) {
     return {UpdateAction::kStop, "internal_error", false};
+  }
+}
+
+std::unique_ptr<nevr_update::UpdateFs> MakeHostFs() noexcept {
+  try {
+    return std::make_unique<HostFs>();
+  } catch (const std::exception&) {
+    return nullptr;
+  }
+}
+
+std::unique_ptr<nevr_update::ArtifactVerifier> MakeHostVerifier() noexcept {
+  try {
+    return std::make_unique<HostVerifier>();
+  } catch (const std::exception&) {
+    return nullptr;
+  }
+}
+
+bool RootOfRuntime(const wchar_t* runtime_path, std::string* root) noexcept {
+  if (runtime_path == nullptr || root == nullptr) return false;
+  try {
+    return RootOf(runtime_path, root);
+  } catch (const std::exception&) {
+    return false;
   }
 }
 

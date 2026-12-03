@@ -8,7 +8,9 @@
 // Each test names the ADR 0024 failure case it covers (F6 to F23).
 
 #include "core/runtime_abi.h"
+#include "runtime/host/runtime_fetch.h"
 #include "runtime/host/runtime_load.h"
+#include "runtime/host/stop_notice.h"
 #include "runtime/host/update_names.h"
 #include "runtime/host/update_swap.h"
 
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <cstring>
@@ -2560,6 +2563,128 @@ TEST_F(HostUpdateRollbackRefusals, AnInProcessRollbackThatCannotReadTheStateOrTh
     held.Close();
     EXPECT_EQ(Get(L"nevr-runtime.dll"), bad_runtime_) << "nothing moved";
   }
+}
+
+// ---- The fetch of an absent runtime, through RuntimeLoader::LoadAtStart (ADR 0012, "A missing runtime is fetched") --------
+
+constexpr char kFetchVersion[] = "9.9.9";
+constexpr wchar_t kFetchStaged[] = L"update\\staging\\9.9.9\\nevr-runtime.dll";
+constexpr std::uint32_t kStageFailedExit = 1;
+
+std::atomic<int> g_before_load_calls{0};
+void CountBeforeLoad(const wchar_t*) { ++g_before_load_calls; }
+
+// The core installer, as `pc stage` behaves in the root: it puts `bytes` in update\staging\<version> and prints its report,
+// or exits non-zero with a failed report. The host's own file system, verifier and records do the rest.
+class FakeStage final : public nevr_update::StageRunner {
+ public:
+  FakeStage(std::function<void(const std::wstring&, const std::string&)> put, std::string bytes, std::uint32_t exit_code)
+      : put_(std::move(put)), bytes_(std::move(bytes)), exit_code_(exit_code) {}
+
+  nevr_update::ToolCheck CheckTool() override {
+    ++checks;
+    return nevr_update::ToolCheck{nevr_update::ToolCheck::State::kAllowed, "accepted", "accepted", "install-nevr-runtime.exe"};
+  }
+
+  nevr_update::StageRun Run(const nevr_update::StageRequest&) override {
+    ++runs;
+    nevr_update::StageRun run;
+    run.end = nevr_update::StageRun::End::kExited;
+    run.exit_code = exit_code_;
+    run.program = "install-nevr-runtime.exe";
+    if (exit_code_ != 0) {
+      run.output = nlohmann::json{{"state", "unchanged"}, {"reason", "manifest: HTTP 503"}, {"exit", exit_code_},
+                                  {"failed", true},      {"log", ""},                     {"run_id", "r1"}}
+                       .dump() +
+                   "\n";
+      return run;
+    }
+    put_(kFetchStaged, bytes_);
+    const nlohmann::json files = nlohmann::json::array(
+        {nlohmann::json{{"path", "nevr-runtime.dll"}, {"size", bytes_.size()}, {"sha256", Sha256Hex(bytes_)}}});
+    const nlohmann::json plan{{"action", "staged"}, {"version", kFetchVersion}, {"direction", "install"},
+                              {"reason", "staged"}, {"files", files}};
+    run.output = nlohmann::json{{"state", "unchanged"}, {"reason", "staged"}, {"exit", 0}, {"failed", false},
+                                {"log", ""},           {"run_id", "r1"},     {"plan", plan}}
+                     .dump() +
+                 "\n";
+    return run;
+  }
+
+  int checks = 0;
+  int runs = 0;
+
+ private:
+  std::function<void(const std::wstring&, const std::string&)> put_;
+  std::string bytes_;
+  std::uint32_t exit_code_;
+};
+
+class HostRuntimeFetch : public HostUpdateRollback {
+ protected:
+  // One start through LoadAtStart with `stage` as the core installer and the before-load hook counting.
+  LoadedStart StartWith(FakeStage& stage, const NevrHostContext& context) {
+    g_before_load_calls = 0;
+    nevr_host::SetStageRunnerForTest(&stage);
+    nevr_host::SetBeforeLoadHookForTest(&CountBeforeLoad);
+    LoadedStart run = LoadAtStart(context);
+    nevr_host::SetStageRunnerForTest(nullptr);
+    nevr_host::SetBeforeLoadHookForTest(nullptr);
+    return run;
+  }
+
+  FakeStage Stage(const std::string& bytes, std::uint32_t exit_code = 0) {
+    return FakeStage([this](const std::wstring& relative, const std::string& data) { Put(relative, data); }, bytes,
+                     exit_code);
+  }
+};
+
+TEST_F(HostRuntimeFetch, AFetchedFileTheVerifierRefusesIsNeverLoadedAndTheGameStopsSayingItWasDownloaded) {
+  FakeStage stage = Stage(bad_runtime_);  // unsigned: refused, and a fetched file has no unsigned allowance in any build
+  const LoadedStart run = StartWith(stage, ValidContext());
+  EXPECT_EQ(stage.runs, 1) << "the runtime was absent, so it was fetched";
+  EXPECT_EQ(run.result.outcome, nevr_host::RuntimeLoadOutcome::kRuntimeRefused) << run.result.OutcomeName();
+  EXPECT_TRUE(run.result.fetched);
+  EXPECT_EQ(run.result.module, nullptr);
+  EXPECT_EQ(g_before_load_calls.load(), 0) << "no load was tried";
+  EXPECT_FALSE(Exists(root_ + L"\\nevr-runtime.dll")) << "the refused file was never placed";
+  EXPECT_STREQ(nevr_host::StopNoticeTextFor(run.result.outcome, nevr_plugin_signature::Reason::Unsigned,
+                                            run.result.update_failed, run.result.fetched),
+               nevr_host::kStopNoticeFetchRefusedText);
+}
+
+TEST_F(HostRuntimeFetch, AFailedFetchStopsWithRuntimeFetchFailedAndTheStep) {
+  FakeStage stage = Stage(new_runtime_, kStageFailedExit);
+  const LoadedStart run = StartWith(stage, ValidContext());
+  EXPECT_EQ(run.result.outcome, nevr_host::RuntimeLoadOutcome::kRuntimeFetchFailed) << run.result.OutcomeName();
+  EXPECT_STREQ(run.result.OutcomeName(), "runtime_fetch_failed");
+  EXPECT_EQ(run.result.fetch_reason, "cli_failed");
+  EXPECT_NE(run.result.fetch_detail.find("manifest: HTTP 503"), std::string::npos) << run.result.fetch_detail;
+  EXPECT_EQ(g_before_load_calls.load(), 0) << "no load was tried";
+  EXPECT_FALSE(Exists(root_ + L"\\nevr-runtime.dll"));
+  EXPECT_STREQ(nevr_host::StopNoticeTextFor(run.result.outcome, nevr_plugin_signature::Reason::Accepted,
+                                            run.result.update_failed, run.result.fetched),
+               nevr_host::kStopNoticeFetchFailedText);
+}
+
+TEST_F(HostRuntimeFetch, AFetchedFileTheVerifierAcceptsIsPlacedAndLoaded) {
+  FakeStage stage = Stage(new_runtime_);
+  const LoadedStart run = StartWith(stage, ValidContext());
+  EXPECT_EQ(run.result.outcome, nevr_host::RuntimeLoadOutcome::kLoaded) << run.result.OutcomeName();
+  EXPECT_EQ(g_before_load_calls.load(), 1);
+  EXPECT_EQ(Get(L"nevr-runtime.dll"), new_runtime_);
+  if (run.result.module != nullptr) FreeLibrary(run.result.module);
+}
+
+TEST_F(HostRuntimeFetch, APresentRuntimeIsLoadedWithNoFetch) {
+  Put(L"nevr-runtime.dll", new_runtime_);
+  FakeStage stage = Stage(bad_runtime_);
+  const LoadedStart run = StartWith(stage, ValidContext());
+  EXPECT_EQ(stage.checks, 0) << "the core installer is not even checked";
+  EXPECT_EQ(stage.runs, 0) << "nothing is fetched";
+  EXPECT_EQ(run.result.outcome, nevr_host::RuntimeLoadOutcome::kLoaded) << run.result.OutcomeName();
+  EXPECT_FALSE(run.result.fetched);
+  if (run.result.module != nullptr) FreeLibrary(run.result.module);
 }
 
 }  // namespace
