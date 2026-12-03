@@ -308,14 +308,14 @@ void RuntimeLoader::RecordStopForUpdate(const char* reason) {
   result_.root_override_ignored = choice_.override_ignored;
 }
 
-void RuntimeLoader::RecordStopForFetch(const nevr_update::FetchResult& fetched) {
+void RuntimeLoader::RecordStopForFetch(const nevr_update::FetchResult& fetched, nevr_update::AfterFetch after) {
   result_ = RuntimeLoadResult{};
   result_.path_ok = path_ok_;
   CopyPath(result_.path, MAX_PATH, path_);
   result_.root_source = choice_.source;
   result_.root_override_ignored = choice_.override_ignored;
   result_.fetched = true;
-  if (fetched.action == nevr_update::FetchAction::kRefused) {
+  if (after == nevr_update::AfterFetch::kStopFetchedRefused) {
     // The verifier's own words, as for a present runtime it refused; the notice for a fetched file is its own (stop_notice.h).
     result_.outcome = RuntimeLoadOutcome::kRuntimeRefused;
     result_.verify = "refused";
@@ -611,8 +611,9 @@ RuntimeLoadResult RuntimeLoader::LoadAtStart(const NevrHostContext& host, Bootst
     const nevr_update::FetchResult fetched =
         PrepareRuntimeAtStart(runtime_path, choice_.source == RuntimeRootSource::kOverride,
                               diagnostics.HostDirReady() ? diagnostics.HostDir() : nullptr, diagnostics);
-    if (fetched.action == nevr_update::FetchAction::kFailed || fetched.action == nevr_update::FetchAction::kRefused) {
-      RecordStopForFetch(fetched);
+    const nevr_update::AfterFetch after = nevr_update::DecideAfterFetch(fetched);
+    if (after != nevr_update::AfterFetch::kLoad) {
+      RecordStopForFetch(fetched, after);
       return result_;
     }
   }

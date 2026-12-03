@@ -246,8 +246,9 @@ class RuntimeLoader {
 
   /// The start stopped before any load because nevr-runtime.dll was absent and the fetch did not place it
   /// (runtime_fetch.h): a step failed (kRuntimeFetchFailed, with its reason and detail) or the verifier refused the fetched
-  /// file (kRuntimeRefused, `fetched`, the verdict as verify_reason). Nothing is loaded.
-  void RecordStopForFetch(const nevr_update::FetchResult& fetched);
+  /// file (kRuntimeRefused, `fetched`, the verdict as verify_reason). `after` is DecideAfterFetch's verdict on `fetched`.
+  /// Nothing is loaded.
+  void RecordStopForFetch(const nevr_update::FetchResult& fetched, nevr_update::AfterFetch after);
 
   /// The prepared runtime path, or null when none could be formed.
   const wchar_t* Path() const { return path_ok_ ? path_ : nullptr; }

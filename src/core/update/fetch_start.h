@@ -164,11 +164,21 @@ struct FetchResult {
   std::string sha256;
 };
 
-/// Step 2. Fetches the runtime when <root>\<runtime_file> is absent: the root and update\ are made (`root_created`), the channel
+/// Step 2. Fetches the runtime when <root>\<runtime_file> is absent: the root and update\ are made (`root_ready`, outcome `created`, or `existing` when they were there), the channel
 /// is update.channel of <root>\config.yaml when it names a known channel, else stable (`runtime_fetch` started, with channel and
 /// channel_source), `pc stage` runs (fetched), the staged file is checked against its size and sha256 and by the verifier
 /// (verified; a refused file is removed), update\state.json is written as the baseline under update\lock and the file is moved
 /// into the root (placed). Never throws.
 FetchResult FetchRuntime(const FetchContext& context) noexcept;
+
+/// What the start does after step 2 (ADR 0012, "A missing runtime is fetched").
+enum class AfterFetch : std::uint8_t {
+  kLoad,                ///< nothing was fetched, or the fetched runtime was placed: the self-update start and the load follow
+  kStopFetchFailed,     ///< a step failed: the game stops with runtime_fetch_failed, the step and its detail; nothing loads
+  kStopFetchedRefused,  ///< the verifier refused the fetched file: the game stops with runtime_refused, fetched; nothing loads
+};
+
+/// Step 3. The start's decision on a fetch's result: kLoad only when the result leaves a runtime to load or one that was there.
+AfterFetch DecideAfterFetch(const FetchResult& fetched) noexcept;
 
 }  // namespace nevr_update

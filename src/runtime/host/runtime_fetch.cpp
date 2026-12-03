@@ -32,12 +32,12 @@ constexpr DWORD kChildEndWaitMs = 5000;
 constexpr DWORD kInheritedHandles = 1;
 
 #if defined(NEVR_HOST_TESTING)
-std::atomic<bool> g_fetch_for_test{false};
+std::atomic<update::StageRunner*> g_runner_for_test{nullptr};
 #endif
 
 bool FetchEnabled() noexcept {
 #if defined(NEVR_HOST_TESTING)
-  return g_fetch_for_test.load();
+  return g_runner_for_test.load() != nullptr;
 #else
   return true;
 #endif
@@ -237,7 +237,7 @@ class HostRecords final : public update::UpdateLog {
 }  // namespace
 
 #if defined(NEVR_HOST_TESTING)
-void SetRuntimeFetchForTest(bool enabled) noexcept { g_fetch_for_test.store(enabled); }
+void SetStageRunnerForTest(update::StageRunner* runner) noexcept { g_runner_for_test.store(runner); }
 #endif
 
 update::FetchResult PrepareRuntimeAtStart(const wchar_t* runtime_path, bool dev_root, const wchar_t* host_dir,
@@ -250,9 +250,13 @@ update::FetchResult PrepareRuntimeAtStart(const wchar_t* runtime_path, bool dev_
     const std::unique_ptr<update::UpdateFs> fs = MakeHostFs();
     const std::unique_ptr<update::ArtifactVerifier> verifier = MakeHostVerifier();
     if (fs == nullptr || verifier == nullptr) return none;
-    HostStageRunner runner(host_dir);
+    HostStageRunner host_runner(host_dir);
+    update::StageRunner* runner = &host_runner;
+#if defined(NEVR_HOST_TESTING)
+    if (g_runner_for_test.load() != nullptr) runner = g_runner_for_test.load();
+#endif
     HostRecords records(diagnostics);
-    const update::FetchContext context{root, *fs, *verifier, runner, records, dev_root,
+    const update::FetchContext context{root, *fs, *verifier, *runner, records, dev_root,
                                        update::LockTiming{update::kUpdateLockTimeoutMs, update::kUpdateLockStepMs}};
     const char* command_line = GetCommandLineA();
     update::ApplyChannelOption(context, command_line != nullptr ? command_line : "");

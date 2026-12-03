@@ -20,13 +20,16 @@
 
 namespace {
 
+using nevr_update::AfterFetch;
 using nevr_update::ApplyChannelOption;
 using nevr_update::ArtifactCheck;
 using nevr_update::ArtifactExpect;
 using nevr_update::ArtifactFacts;
 using nevr_update::ArtifactVerifier;
+using nevr_update::ChannelEditHolds;
 using nevr_update::ChannelSource;
 using nevr_update::ConfigShape;
+using nevr_update::DecideAfterFetch;
 using nevr_update::DecideStageRun;
 using nevr_update::FetchAction;
 using nevr_update::FetchContext;
@@ -401,6 +404,102 @@ TEST(ConfigChannelEdit, AnUnsupportedShapeIsNotEdited) {
   EXPECT_EQ(edit.text, flow);
 }
 
+// ---- A document that is not one block mapping is neither read nor edited --------------------------------------------------
+
+// The text the edit leaves as it is, with the reader's verdict on it.
+void ExpectNotEdited(const std::string& text) {
+  EXPECT_EQ(ReadConfigChannel(text).shape, ConfigShape::kUnsupported) << text;
+  const auto edit = SetConfigChannel(text, "beta");
+  EXPECT_FALSE(edit.ok) << text;
+  EXPECT_FALSE(edit.changed) << text;
+  EXPECT_EQ(edit.text, text);
+}
+
+TEST(ConfigChannelShape, AFlowMappingAtTheRootIsNotEdited) {
+  // Appending a block after it would make text that is not YAML.
+  ExpectNotEdited("{version: 1}\n");
+  ExpectNotEdited("{\n  version: 1\n}\n");
+}
+
+TEST(ConfigChannelShape, ASequenceUnderUpdateAtItsOwnIndentIsNotEdited) {
+  // `update:` then `- a` at the top: a channel line after `update:` would sit before the dash.
+  ExpectNotEdited("update:\n- a\n");
+}
+
+TEST(ConfigChannelShape, AQuotedUpdateKeyIsNotEdited) {
+  // Not recognised, a second `update` block would be appended: the file would hold the key twice.
+  ExpectNotEdited("\"update\":\n  channel: stable\n");
+  ExpectNotEdited("'update':\n  channel: stable\n");
+}
+
+TEST(ConfigChannelShape, AQuotedChannelKeyIsNotEdited) {
+  ExpectNotEdited("update:\n  \"channel\": stable\n");
+  ExpectNotEdited("update:\n  enabled: true\n  'channel': stable\n");
+}
+
+TEST(ConfigChannelShape, ASecondDocumentOrAnEndMarkerIsNotEdited) {
+  ExpectNotEdited("version: 1\n---\nupdate:\n  channel: stable\n");
+  ExpectNotEdited("---\nversion: 1\n---\n");
+  ExpectNotEdited("version: 1\n...\n");
+}
+
+TEST(ConfigChannelShape, ADirectiveIsNotEdited) { ExpectNotEdited("%YAML 1.2\n---\nversion: 1\n"); }
+
+TEST(ConfigChannelShape, TwoUpdateKeysOrTwoChannelKeysAreNotEdited) {
+  ExpectNotEdited("update:\n  channel: stable\nupdate:\n  enabled: true\n");
+  ExpectNotEdited("update:\n  channel: stable\n  channel: beta\n");
+}
+
+TEST(ConfigChannelShape, AKeyShallowerThanTheBlocksFirstIsNotEdited) {
+  ExpectNotEdited("update:\n    enabled: true\n  channel: stable\n");
+}
+
+TEST(ConfigChannelShape, ARootIndentedAsAWholeIsNotEdited) { ExpectNotEdited("  update:\n    channel: stable\n"); }
+
+TEST(ConfigChannelShape, OneStartMarkerBeforeTheFirstKeyIsStillEdited) {
+  const auto edit = SetConfigChannel("--- # mine\nupdate:\n  channel: stable\n", "beta");
+  ASSERT_TRUE(edit.ok);
+  EXPECT_EQ(edit.text, "--- # mine\nupdate:\n  channel: beta\n");
+  EXPECT_EQ(ReadConfigChannel("---\nupdate:\n  channel: beta\n").value, "beta");
+}
+
+// ---- Every edit is read back before it is used ------------------------------------------------------------------------------
+
+TEST(ConfigChannelReadBack, TheEditsThisFileMakesHold) {
+  EXPECT_TRUE(ChannelEditHolds("update:\n  channel: stable\n", "update:\n  channel: beta\n", "beta"));
+  EXPECT_TRUE(ChannelEditHolds("update:\n  enabled: true\n", "update:\n  channel: beta\n  enabled: true\n", "beta"));
+  EXPECT_TRUE(ChannelEditHolds("", "update:\n  channel: beta\n", "beta"));
+  EXPECT_TRUE(ChannelEditHolds("a: 1\r\nb: 2", "a: 1\r\nb: 2\r\nupdate:\r\n  channel: beta\r\n", "beta"));
+}
+
+TEST(ConfigChannelReadBack, AResultThatDoesNotReadAsTheChannelDoesNotHold) {
+  EXPECT_FALSE(ChannelEditHolds("update:\n  channel: stable\n", "update:\n  channel: stable\n", "beta"));
+  EXPECT_FALSE(ChannelEditHolds("update:\n  channel: stable\n", "{update: {channel: beta}}\n", "beta"));
+}
+
+TEST(ConfigChannelReadBack, AnotherLineThatChangedOrWentDoesNotHold) {
+  // Another key's value changed beside the channel's.
+  EXPECT_FALSE(ChannelEditHolds("version: 1\nupdate:\n  channel: stable\n", "version: 2\nupdate:\n  channel: beta\n", "beta"));
+  // A line removed.
+  EXPECT_FALSE(ChannelEditHolds("version: 1\nupdate:\n  channel: stable\n", "update:\n  channel: beta\n", "beta"));
+  // A comment's text changed where the channel was added.
+  EXPECT_FALSE(ChannelEditHolds("# a\nupdate:\n", "# b\nupdate:\n  channel: beta\n", "beta"));
+}
+
+TEST(ConfigChannelReadBack, AOneLineChangeThatReadsAsAnotherValueDoesNotHold) {
+  // The line counts alone would take it: one line replaced by one.
+  EXPECT_FALSE(ChannelEditHolds("update:\n  channel: stable\n", "update:\n  channel: stablex\n", "beta"));
+}
+
+TEST(ConfigChannelReadBack, AnotherKeyReplacedByTheChannelDoesNotHold) {
+  // `enabled` gone and `channel` in its place: it reads as the channel, but a key was lost.
+  EXPECT_FALSE(ChannelEditHolds("update:\n  enabled: true\n", "update:\n  channel: beta\n", "beta"));
+}
+
+TEST(ConfigChannelReadBack, MoreThanTheBlockAddedDoesNotHold) {
+  EXPECT_FALSE(ChannelEditHolds("version: 1\n", "version: 1\nextra: 1\nmore: 2\nupdate:\n  channel: beta\n", "beta"));
+}
+
 // ---- The `pc stage` command and its report ------------------------------------------------------------------------------
 
 TEST(StageCommand, TheArgumentsNameTheRootAndTheChannel) {
@@ -468,7 +567,7 @@ TEST(RuntimeFetch, AnAbsentRootIsMadeAndTheStableReleaseIsFetchedVerifiedAndPlac
   EXPECT_EQ(result.version, kVersion);
   EXPECT_EQ(result.sha256, kSha);
   // One record per step.
-  const auto root = start.log.Of("root_created");
+  const auto root = start.log.Of("root_ready");
   ASSERT_EQ(root.size(), 1u);
   EXPECT_EQ(root[0]["outcome"], "created");
   EXPECT_EQ(root[0]["path"], kRoot);
@@ -501,7 +600,7 @@ TEST(RuntimeFetch, ARootWithNoChannelRecordFetchesStable) {
   ASSERT_EQ(start.runner.requests.size(), 1u);
   EXPECT_EQ(start.runner.requests[0].channel, "stable");
   EXPECT_EQ(start.log.Phase("started").at(0)["channel_source"], "default");
-  EXPECT_EQ(start.log.Of("root_created").at(0)["outcome"], "existing");
+  EXPECT_EQ(start.log.Of("root_ready").at(0)["outcome"], "existing");
 }
 
 TEST(RuntimeFetch, TheConfigsKnownChannelIsFetched) {
@@ -538,6 +637,8 @@ TEST(RuntimeFetch, APresentRuntimeIsLeftAloneWithNoFetchNoWriteAndNoRecord) {
   const FetchResult result = FetchRuntime(start.Context());
   EXPECT_EQ(result.action, FetchAction::kNotNeeded);
   EXPECT_TRUE(start.runner.requests.empty());
+  EXPECT_EQ(start.runner.tool_checks, 0) << "the core installer is not even checked";
+  EXPECT_EQ(DecideAfterFetch(result), AfterFetch::kLoad) << "the present runtime is loaded";
   EXPECT_EQ(start.fs.writes, 0);
   EXPECT_EQ(start.fs.dirs_made, 0);
   EXPECT_TRUE(start.log.all.empty());
@@ -719,7 +820,7 @@ TEST(ChannelOptionApply, AnAbsentRootGetsTheRootTheFileAndAFetchFromThatChannel)
   EXPECT_EQ(record[0]["old"], "stable");
   EXPECT_EQ(record[0]["old_source"], "default");
   EXPECT_EQ(record[0]["new"], "beta");
-  EXPECT_EQ(start.log.Of("root_created").at(0)["outcome"], "created");
+  EXPECT_EQ(start.log.Of("root_ready").at(0)["outcome"], "created");
   const FetchResult result = FetchRuntime(start.Context());
   ASSERT_EQ(result.action, FetchAction::kPlaced) << result.reason;
   EXPECT_EQ(result.channel, "beta");
@@ -777,6 +878,22 @@ TEST(ChannelOptionApply, AConfigTheHostDoesNotEditIsLeftAsItIs) {
   EXPECT_EQ(start.log.Of("channel_option").at(0)["reason"], "config_shape");
 }
 
+TEST(ChannelOptionApply, ADocumentTheReaderDoesNotFollowIsRefusedAndNotWritten) {
+  for (const char* text : {"{version: 1}\n", "update:\n- a\n", "\"update\":\n  channel: stable\n",
+                           "update:\n  \"channel\": stable\n", "version: 1\n---\nupdate:\n  channel: stable\n"}) {
+    Start start;
+    ExistingRoot(start.fs);
+    start.fs.files[kConfig] = text;
+    EXPECT_EQ(ApplyChannelOption(start.Context(), std::string(kOption) + "beta"), OptionAction::kRefused) << text;
+    EXPECT_EQ(start.fs.files[kConfig], text) << "every byte is kept";
+    EXPECT_EQ(start.fs.writes, 0) << text;
+    const auto record = start.log.Of("channel_option");
+    ASSERT_EQ(record.size(), 1u) << text;
+    ASSERT_EQ(record[0]["outcome"], "refused") << text;
+    EXPECT_EQ(record[0]["reason"], "config_shape");
+  }
+}
+
 TEST(ChannelOptionApply, AFileThatCannotBeWrittenIsAFailure) {
   Start start;
   ExistingRoot(start.fs);
@@ -826,4 +943,40 @@ TEST(RuntimeFetch, AnAbsentCoreInstallerIsNotCheckedAndFailsCliMissing) {
   const FetchResult result = FetchRuntime(start.Context());
   EXPECT_EQ(result.reason, "cli_missing");
   EXPECT_TRUE(start.log.Phase("tool_verified").empty());
+}
+
+// ---- What the start does with the fetch's result (LoadAtStart; ADR 0012) --------------------------------------------------
+
+TEST(AfterFetchDecision, ARefusedFetchedFileStopsAsARefusalAndIsNeverLoaded) {
+  Start start;
+  start.verifier.verdict = {false, "unsigned"};
+  const FetchResult fetched = FetchRuntime(start.Context());
+  ASSERT_EQ(fetched.action, FetchAction::kRefused);
+  EXPECT_EQ(DecideAfterFetch(fetched), AfterFetch::kStopFetchedRefused);
+}
+
+TEST(AfterFetchDecision, AFailedFetchStopsAsAFetchFailure) {
+  Start start;
+  start.runner.run.exit_code = kCliFailedExit;
+  const FetchResult fetched = FetchRuntime(start.Context());
+  ASSERT_EQ(fetched.action, FetchAction::kFailed);
+  EXPECT_EQ(DecideAfterFetch(fetched), AfterFetch::kStopFetchFailed);
+}
+
+TEST(AfterFetchDecision, APlacedOrSkippedOrUnneededFetchGoesOnToTheLoad) {
+  for (const FetchAction action : {FetchAction::kNotNeeded, FetchAction::kSkipped, FetchAction::kPlaced}) {
+    FetchResult fetched;
+    fetched.action = action;
+    EXPECT_EQ(DecideAfterFetch(fetched), AfterFetch::kLoad) << static_cast<int>(action);
+  }
+}
+
+TEST(AfterFetchDecision, OnlyAFailureOrARefusalStops) {
+  FetchResult failed;
+  failed.action = FetchAction::kFailed;
+  FetchResult refused;
+  refused.action = FetchAction::kRefused;
+  EXPECT_NE(DecideAfterFetch(failed), AfterFetch::kLoad);
+  EXPECT_NE(DecideAfterFetch(refused), AfterFetch::kLoad);
+  EXPECT_NE(DecideAfterFetch(failed), DecideAfterFetch(refused)) << "a refusal is told apart from a failure";
 }

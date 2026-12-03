@@ -14,8 +14,11 @@
 // An `update:` entry at the top level (no indentation), whose keys are indented by one common amount, with `channel` a plain
 // scalar, optionally in single or double quotes. Any other shape of the `update` entry or of its `channel` value (a flow
 // mapping `update: {channel: beta}`, a sequence, a block scalar, an anchor, an alias, a tag, a tab in the indentation, an
-// escape inside quotes) is kUnsupported: the reader reports it and the edit changes nothing. A config.yaml that holds
-// another document shape is never rewritten by the host.
+// escape inside quotes) is kUnsupported: the reader reports it and the edit changes nothing. So is a file that is not one
+// block mapping with bare keys at the top level: a flow mapping or a sequence at the root, a quoted or complex key (at the
+// top level or in the `update` block), a second document or an end marker, a directive, two `update` keys or two `channel`
+// keys. A config.yaml that holds another document shape is never rewritten by the host, and every edit is read back before
+// it is used (ChannelEditHolds).
 
 #include <cstdint>
 #include <string>
@@ -72,7 +75,14 @@ struct ChannelEdit {
 /// value change when the key is there; the key is inserted right after the `update:` line when the block has no `channel`
 /// (with the block's own indentation, kDefaultChildIndent when it has no key); an `update` block with the key is appended at
 /// the end when there is none. Every other byte, comments and line endings included, is kept; a line the host adds ends the way
-/// the file's first line does ("\r\n" or "\n").
+/// the file's first line does ("\r\n" or "\n"). The result is read back with ReadConfigChannel and compared with the input
+/// (ChannelEditHolds); an edit that does not hold is not made: `ok` is false and `text` is the input.
 ChannelEdit SetConfigChannel(std::string_view text, std::string_view channel);
+
+/// Whether `after` is `before` with update.channel set to `channel` and nothing else changed: ReadConfigChannel reads `channel`
+/// from it, and line by line (a '\r' before a '\n' aside) the two differ in one place, where either one line was replaced by
+/// one line (the channel's own line, when `before` already had `channel` with another value) or one to three lines were added
+/// and none removed (the key, or the `update` block with its key and the line ending a last line gains).
+bool ChannelEditHolds(std::string_view before, std::string_view after, std::string_view channel);
 
 }  // namespace nevr_update

@@ -91,7 +91,7 @@ class InstallPs1Test(ScriptTestBase):
         self.assertEqual((world.game / "BugSplat64.dll").read_bytes(), HOST)
         self.assertEqual((world.nevr / "nevr-runtime.dll").read_bytes(), RUNTIME)
         self.assertTrue((world.nevr / "installer/nevr-install.txt").is_file())
-        self.assertEqual(world.game_files(), ["BugSplat64.dll", "echovr.exe"], "nothing of ours but the host is in the game folder")
+        self.assertEqual(world.game_files(), ["BugSplat64.dll", "echovr.exe"], "the package lists no core installer, so nothing of ours but the host is in the game folder")
         events = world.events()
         for want in ("run_start", "manifest_check", "run_end"):
             self.assertIn(want, events)
@@ -420,7 +420,7 @@ class PcUninstallTest(ScriptTestBase):
         self.assertEqual(len(list(aside.glob("nevr-runtime.dll.uninstalled-*"))), 1)
         self.assertEqual(len(list(aside.glob("nevr-install.txt.undone-*"))), 1, "the record is set aside, not deleted")
         self.assertFalse((world.nevr / "installer/nevr-install.txt").exists())
-        self.assertEqual(world.game_files(), ["BugSplat64.dll", "echovr.exe"], "nothing of ours beside echovr.exe but the host")
+        self.assertEqual(world.game_files(), ["BugSplat64.dll", "echovr.exe"], "the package lists no core installer, so nothing of ours beside echovr.exe but the host")
 
     def test_uninstall_never_fetches_the_manifest(self):
         world = self.installed()

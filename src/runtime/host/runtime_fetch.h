@@ -22,9 +22,11 @@ nevr_update::FetchResult PrepareRuntimeAtStart(const wchar_t* runtime_path, bool
                                                BootstrapDiagnostics& diagnostics) noexcept;
 
 #if defined(NEVR_HOST_TESTING)
-/// Test seam: whether PrepareRuntimeAtStart does anything. Off by default in the test targets, whose harnesses start with no
-/// runtime on purpose and expect runtime_absent; a test of the fetch turns it on. Production always does.
-void SetRuntimeFetchForTest(bool enabled) noexcept;
+/// Test seam: the core installer PrepareRuntimeAtStart runs. Null (the default in the test targets, whose harnesses start with
+/// no runtime on purpose and expect runtime_absent) does nothing; a runner set here is used in place of the child process, with
+/// the host's own UpdateFs, verifier and records, so a test drives RuntimeLoader::LoadAtStart through the real fetch.
+/// Production always runs the child process.
+void SetStageRunnerForTest(nevr_update::StageRunner* runner) noexcept;
 #endif
 
 }  // namespace nevr_host

@@ -37,6 +37,26 @@ std::vector<Line> LinesOf(std::string_view text) {
   return lines;
 }
 
+// The most lines an edit adds: an `update:` line, its `channel` line, and the line ending a last line without one gains (it
+// splits as an empty last line).
+constexpr std::size_t kMaxAddedLines = 3;
+
+// The text of each line, split at '\n', without a '\r' before it; a text that ends with '\n' has an empty last line.
+std::vector<std::string_view> LineTexts(std::string_view text) {
+  std::vector<std::string_view> lines;
+  std::size_t at = 0;
+  while (true) {
+    std::size_t newline = text.find('\n', at);
+    const bool last = newline == std::string_view::npos;
+    if (last) newline = text.size();
+    std::string_view line = text.substr(at, newline - at);
+    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+    lines.push_back(line);
+    if (last) return lines;
+    at = newline + 1;
+  }
+}
+
 // The line ending the file's first line uses; "\n" when it has none.
 std::string_view LineEndingOf(std::string_view text) {
   const std::size_t newline = text.find('\n');
@@ -73,6 +93,60 @@ bool KeyIs(std::string_view content, std::string_view key, std::size_t* after) {
   if (i < content.size() && content[i] != ' ' && content[i] != '#') return false;
   *after = i;
   return true;
+}
+
+// A bare key: a letter, a digit or '_' first, then letters, digits, '_', '-' or '.'. A quoted key, a complex key (`?`), a
+// sequence entry, a flow collection, an anchor, a tag, a directive or a document marker starts with something else.
+bool IsBareKeyStart(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+bool IsBareKeyChar(char c) { return IsBareKeyStart(c) || c == '-' || c == '.'; }
+
+// `content` (after its indentation) is `<bare key>:` followed by a space, a comment or the end of the line.
+bool IsBareKeyLine(std::string_view content) {
+  if (content.empty() || !IsBareKeyStart(content.front())) return false;
+  std::size_t i = 1;
+  while (i < content.size() && IsBareKeyChar(content[i])) ++i;
+  std::size_t after = 0;
+  return KeyIs(content, content.substr(0, i), &after);
+}
+
+// The document start marker on a line of its own: `---`, then nothing but spaces and a comment.
+bool IsStartMarker(std::string_view content) {
+  constexpr std::string_view kMarker = "---";
+  return content.substr(0, kMarker.size()) == kMarker && IsBlankOrComment(content.substr(kMarker.size())) &&
+         (content.size() == kMarker.size() || content[kMarker.size()] == ' ');
+}
+
+// The whole text is one document whose root is a block mapping with bare keys at the top level, and at most one `update` key:
+// every line at the top level that is not blank or a comment is a bare `key:` line, and one `---` may open the document
+// before its first key. Anything else (a flow mapping or a sequence at the root, a quoted or complex top-level key, a
+// second document, an end marker `...`, a directive, a root indented as a whole, two `update` keys) is a shape the reader
+// does not follow, so neither the reader nor the edit acts on it.
+bool IsOneBlockMapping(std::string_view text, const std::vector<Line>& lines) {
+  bool seen_key = false;
+  bool seen_marker = false;
+  int update_keys = 0;
+  for (const Line& line : lines) {
+    const std::string_view content = text.substr(line.begin, line.end - line.begin);
+    if (IsBlankOrComment(content)) continue;
+    bool tab = false;
+    if (IndentOf(content, &tab) != 0) {
+      if (!seen_key) return false;  // the root is indented, or a value continues before any key
+      continue;
+    }
+    if (IsStartMarker(content)) {
+      if (seen_key || seen_marker) return false;  // a second document
+      seen_marker = true;
+      continue;
+    }
+    if (!IsBareKeyLine(content)) return false;
+    std::size_t after = 0;
+    if (KeyIs(content, kUpdateKey, &after)) ++update_keys;
+    seen_key = true;
+  }
+  return update_keys <= 1;
 }
 
 // The `channel` value of the line's text after its ':' (`rest`): where the value starts and ends in `rest`, and its text.
@@ -140,6 +214,10 @@ struct Located {
 Located Locate(std::string_view text) {
   Located found;
   const std::vector<Line> lines = LinesOf(text);
+  if (!IsOneBlockMapping(text, lines)) {
+    found.shape = ConfigShape::kUnsupported;
+    return found;
+  }
   std::size_t i = 0;
   // The top-level `update:` entry.
   for (; i < lines.size(); ++i) {
@@ -171,14 +249,22 @@ Located Locate(std::string_view text) {
     }
     if (indent == 0) break;  // the next top-level entry
     if (found.child_indent.empty()) found.child_indent = std::string(content.substr(0, indent));
+    if (indent < found.child_indent.size()) {
+      found.shape = ConfigShape::kUnsupported;  // shallower than the block's first key: not one mapping
+      return found;
+    }
     if (indent != found.child_indent.size()) continue;  // deeper: a key of a key
     const std::string_view key_line = content.substr(indent);
-    if (key_line.front() == '-') {
-      found.shape = ConfigShape::kUnsupported;  // a sequence
+    if (!IsBareKeyLine(key_line)) {
+      found.shape = ConfigShape::kUnsupported;  // a sequence, a quoted or complex key, a flow collection
       return found;
     }
     std::size_t after = 0;
     if (!KeyIs(key_line, kChannelKey, &after)) continue;
+    if (found.has_channel) {
+      found.shape = ConfigShape::kUnsupported;  // `channel` twice: which one a YAML reader keeps is not ours to guess
+      return found;
+    }
     const ValueSpan span = ValueOf(key_line.substr(after));
     if (!span.ok) {
       found.shape = ConfigShape::kUnsupported;
@@ -191,7 +277,6 @@ Located Locate(std::string_view text) {
     found.value_empty = span.begin == span.end;
     found.value = span.value;
     found.shape = ConfigShape::kChannel;
-    return found;
   }
   return found;
 }
@@ -250,8 +335,34 @@ ChannelEdit SetConfigChannel(std::string_view text, std::string_view channel) {
             std::string(eol);
     edit.text = std::string(text) + tail;
   }
+  if (!ChannelEditHolds(text, edit.text, channel)) {
+    edit.ok = false;
+    edit.text = std::string(text);
+  }
   edit.changed = edit.text != text;
   return edit;
+}
+
+bool ChannelEditHolds(std::string_view before, std::string_view after, std::string_view channel) {
+  const ConfigChannel read = ReadConfigChannel(after);
+  if (read.shape != ConfigShape::kChannel || read.value != channel) return false;
+  const std::vector<std::string_view> old_lines = LineTexts(before);
+  const std::vector<std::string_view> new_lines = LineTexts(after);
+  std::size_t head = 0;
+  while (head < old_lines.size() && head < new_lines.size() && old_lines[head] == new_lines[head]) ++head;
+  std::size_t tail = 0;
+  while (tail < old_lines.size() - head && tail < new_lines.size() - head &&
+         old_lines[old_lines.size() - 1 - tail] == new_lines[new_lines.size() - 1 - tail]) {
+    ++tail;
+  }
+  const std::size_t removed = old_lines.size() - head - tail;
+  const std::size_t added = new_lines.size() - head - tail;
+  if (removed == 0) return added >= 1 && added <= kMaxAddedLines;  // the key, or the block with its key
+  if (removed != 1 || added != 1) return false;
+  // One line replaced: only the channel's own line, which held another value. A file with no `channel` gets the key added,
+  // never in place of another line.
+  const ConfigChannel was = ReadConfigChannel(before);
+  return was.shape == ConfigShape::kChannel && was.value != channel;
 }
 
 }  // namespace nevr_update

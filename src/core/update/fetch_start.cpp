@@ -22,7 +22,7 @@ constexpr char kRootFlag[] = "--root";
 constexpr char kChannelFlag[] = "--channel";
 constexpr char kDevRootFlag[] = "--dev-nevr-root";
 constexpr char kRecordFetch[] = "runtime_fetch";
-constexpr char kRecordRoot[] = "root_created";
+constexpr char kRecordRoot[] = "root_ready";
 constexpr char kRecordOption[] = "channel_option";
 /// The most folders above the root the host makes: a bound on the walk up from the root, not on any path the game knows.
 constexpr std::size_t kMaxRootDepth = 32;
@@ -502,6 +502,17 @@ OptionAction ApplyChannelOption(const FetchContext& context, std::string_view co
     }
     return OptionAction::kFailed;
   }
+}
+
+AfterFetch DecideAfterFetch(const FetchResult& fetched) noexcept {
+  switch (fetched.action) {
+    case FetchAction::kFailed: return AfterFetch::kStopFetchFailed;
+    case FetchAction::kRefused: return AfterFetch::kStopFetchedRefused;
+    case FetchAction::kNotNeeded:
+    case FetchAction::kSkipped:
+    case FetchAction::kPlaced: return AfterFetch::kLoad;
+  }
+  return AfterFetch::kStopFetchFailed;  // a value outside the enum: nothing is known to be loadable
 }
 
 FetchResult FetchRuntime(const FetchContext& context) noexcept {
