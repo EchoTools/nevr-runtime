@@ -201,6 +201,17 @@ TEST(ScenarioDamageParse, RefusesAnAmountThatIsNotAPositiveFiniteNumber) {
   EXPECT_NE(error.find("amount"), std::string::npos) << error;
 }
 
+TEST(ScenarioDamageParse, RefusesAnAmountBeyondTheFloatsRangeBeforeTheCast) {
+  // 3.4028235e38 is above FLT_MAX (3.40282347e38) by less than half a float step, so a cast first would round it to FLT_MAX and accept
+  // it; the range is checked on the double.
+  proto::Command cmd;
+  std::string error;
+  EXPECT_FALSE(Parse(R"({"op":"damage","slot":0,"amount":3.4028235e38,"source":"0x1"})", &cmd, &error));
+  EXPECT_NE(error.find("amount"), std::string::npos) << error;
+  EXPECT_FALSE(Parse(R"({"op":"damage","slot":0,"amount":1e-60,"source":"0x1"})", &cmd, &error));  // positive, but 0 as a float
+  ASSERT_TRUE(Parse(R"({"op":"damage","slot":0,"amount":3.4e38,"source":"0x1"})", &cmd, &error)) << error;
+}
+
 TEST(ScenarioDamageParse, RefusesASourceThatIsNotANonzeroHexSymbol) {
   proto::Command cmd;
   std::string error;
@@ -248,10 +259,20 @@ TEST(ScenarioDamageRules, TheSlotCountIsTheShooterLookupsTable) {
   EXPECT_EQ(dmg::kSlotCount, kGameSlotLimit);
 }
 
-TEST(ScenarioDamageRules, PrecheckRefusesInOrderServerSystemLookupCallable) {
+TEST(ScenarioDamageRules, OnlyTheGameLoopThreadOrAnUnknownLoopRunsTheOp) {
+  constexpr unsigned long kLoop = 41;
+  constexpr unsigned long kOther = 42;
+  EXPECT_TRUE(dmg::OnLoopThread(kLoop, kLoop));
+  EXPECT_FALSE(dmg::OnLoopThread(kLoop, kOther));
+  EXPECT_TRUE(dmg::OnLoopThread(0, kOther));  // the loop thread is not known yet: nothing to refuse on
+}
+
+TEST(ScenarioDamageRules, PrecheckRefusesInOrderServerThreadSystemLookupCallable) {
   dmg::Environment env;
   EXPECT_EQ(dmg::Precheck(env), dmg::Refusal::kNotServer);
   env.server = true;
+  EXPECT_EQ(dmg::Precheck(env), dmg::Refusal::kNotGameThread);
+  env.gameThread = true;
   EXPECT_EQ(dmg::Precheck(env), dmg::Refusal::kNoSystem);
   env.haveSystem = true;
   EXPECT_EQ(dmg::Precheck(env), dmg::Refusal::kNoLookup);
@@ -356,7 +377,7 @@ TEST(ScenarioDamageRecord, TheAppliedRecordCarriesTheRequestAndThePoolsBeforeAnd
   EXPECT_EQ(line.rfind("[NEVR.SCENARIO] damage applied ", 0), 0u) << line;
   for (const char* field : {"slot=2 ", "damageable=0x00030001 ", "amount=25.000 ", "source=0x41d2d7311b3a020c ", "part=torso ",
                             "part_symbol=0xe32dc7ced69d57bf ", "pass_through=on ", "shield_before=40.000 ", "health_before=100.000 ",
-                            "shield_after=15.000 ", "health_after=100.000 ", "dead_after=false "}) {
+                            "shield_after=15.000 ", "health_after=100.000 ", "dead_after=false ", "occupied=2 "}) {
     EXPECT_NE(line.find(field), std::string::npos) << field << " in " << line;
   }
   EXPECT_NE(line.find("ProcessDamageServer took the damage"), std::string::npos) << line;
@@ -381,6 +402,7 @@ TEST(ScenarioDamageRecord, EveryRefusalHasItsOwnReasonToken) {
   EXPECT_STREQ(dmg::RefusalReason(dmg::Refusal::kNoDamageable), "no_damageable");
   EXPECT_STREQ(dmg::RefusalReason(dmg::Refusal::kDead), "already_dead");
   EXPECT_STREQ(dmg::RefusalReason(dmg::Refusal::kFaulted), "faulted");
+  EXPECT_STREQ(dmg::RefusalReason(dmg::Refusal::kNotGameThread), "not_game_thread");
 }
 
 TEST(ScenarioDamageRecord, TheReplyCarriesThePoolsAsNumbers) {
@@ -396,4 +418,5 @@ TEST(ScenarioDamageRecord, TheReplyCarriesThePoolsAsNumbers) {
   EXPECT_FLOAT_EQ(reply["before"]["shield"].get<float>(), kShield);
   EXPECT_FLOAT_EQ(reply["after"]["shield"].get<float>(), kShield - kAmount);
   EXPECT_FALSE(reply["after"]["dead"].get<bool>());
+  EXPECT_EQ(reply["occupied"].get<std::string>(), "2");
 }

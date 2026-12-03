@@ -7,12 +7,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
 #include "runtime/compat/social_party.h"
 #include "runtime/scenario/button_press_rules.h"
+#include "runtime/scenario/damage_op_rules.h"
 #include "runtime/scenario/mc_device_rules.h"
 #include "runtime/compat/social_roster.h"
 
@@ -23,9 +25,21 @@ inline constexpr std::size_t kHexPrefixChars = 2;
 inline constexpr std::size_t kMaxHexSymbolChars = 18;
 inline constexpr int kHexBase = 16;
 
+/// A CSymbol64 written as "0x" and 1 to 16 hex digits, nonzero (select_tac_mod's symbol, damage's source). False for anything else.
+inline bool ParseHexSymbol(const std::string& text, std::uint64_t* value) {
+  if (text.size() <= kHexPrefixChars || text.size() > kMaxHexSymbolChars || text.compare(0, kHexPrefixChars, "0x") != 0 ||
+      text.find_first_not_of("0123456789abcdefABCDEF", kHexPrefixChars) != std::string::npos) {
+    return false;
+  }
+  const unsigned long long parsed = std::strtoull(text.c_str() + kHexPrefixChars, nullptr, kHexBase);
+  if (parsed == 0) return false;
+  *value = static_cast<std::uint64_t>(parsed);
+  return true;
+}
+
 enum class Op { kState, kInjectFriendStatus, kInjectFriendNotify, kInjectPartyInvite, kInjectPartyJoinFailure,
                 kInjectPartyMember, kInjectFriendPresence, kInjectPartyData, kInjectRecentlyMet, kFireFriendInvite, kFireAddFriend, kFireRespondInvite,
-                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip, kPressButtons, kMcValues };
+                kFireAction, kInviteAnswers, kAbilityActivate, kSelectTacMod, kPassMark, kReadLocalEquip, kPressButtons, kMcValues, kDamage };
 // pass_mark (#2875, brief 20, B1 harness): a pass boundary, written as one line the harness reads. The index is bounded so a
 // bad request cannot write an absurd pass number.
 inline constexpr std::uint64_t kMaxPassIndex = 100000;
@@ -77,6 +91,7 @@ struct Command {
   bool mcHasValue[nevr_scenario_mc::kInputCount] = {false, false};  // mc_values: which of left_trigger, right_trigger were given
   float mcValue[nevr_scenario_mc::kInputCount] = {0.0f, 0.0f};      // mc_values: the given values, 0 to 1
   std::string localPhase;          // read_local_equip: the read's label (IsPhaseLabel), e.g. before or after
+  nevr_scenario_damage::Request damage;  // damage: the target's slot, the amount, the source and the body part (scenario/damage_op_rules.h)
   std::vector<nevr_social_roster::Entry> people;  // inject RecentlyMetListResponse
 };
 
@@ -286,15 +301,39 @@ inline bool ParseCommand(const std::string& line, Command* out, std::string* err
       *error = "select_tac_mod needs a \"symbol\" string: a hex value such as \"0xe32dc7c9d4804fb5\"";
       return false;
     }
-    const std::string text = j["symbol"].get<std::string>();
-    char* end = nullptr;
-    const unsigned long long value = text.size() <= kMaxHexSymbolChars ? std::strtoull(text.c_str(), &end, kHexBase) : 0;
-    const bool hex = text.size() > kHexPrefixChars && text.compare(0, kHexPrefixChars, "0x") == 0 && end == text.c_str() + text.size();
-    if (!hex || value == 0) {
+    if (!ParseHexSymbol(j["symbol"].get<std::string>(), &cmd.tacSymbol)) {
       *error = "select_tac_mod's \"symbol\" must be a nonzero hex value of up to 16 digits, such as \"0xe32dc7c9d4804fb5\"";
       return false;
     }
-    cmd.tacSymbol = static_cast<std::uint64_t>(value);
+  } else if (op == "damage") {
+    // One player on the dedicated server takes `amount` from `source` through the game's ProcessDamageServer (scenario/damage_op_rules.h).
+    cmd.op = Op::kDamage;
+    const bool slotOk = j.contains("slot") && j["slot"].is_number_unsigned() &&
+                        j["slot"].get<std::uint64_t>() < nevr_scenario_damage::kSlotCount;
+    if (!slotOk) {
+      *error = "damage needs \"slot\": the target's player slot, an integer from 0 to " +
+               std::to_string(nevr_scenario_damage::kSlotCount - 1);
+      return false;
+    }
+    cmd.damage.slot = static_cast<std::uint32_t>(j["slot"].get<std::uint64_t>());
+    // The range is checked on the double before the cast: a double beyond the float's range has no float value to cast to. The two
+    // comparisons are false for an infinity's wrong side and for NaN as well. A positive double that is 0 as a float is refused below.
+    const double requested = j.contains("amount") && j["amount"].is_number() ? j["amount"].get<double>() : 0.0;
+    const bool inRange = requested > 0.0 && requested <= static_cast<double>(std::numeric_limits<float>::max());
+    const float amount = inRange ? static_cast<float>(requested) : 0.0f;
+    if (!(amount > 0.0f)) {
+      *error = "damage needs \"amount\": a finite number above 0 (the damage ProcessDamageServer receives)";
+      return false;
+    }
+    cmd.damage.amount = amount;
+    if (!j.contains("source") || !j["source"].is_string() || !ParseHexSymbol(j["source"].get<std::string>(), &cmd.damage.source)) {
+      *error = "damage needs \"source\": the damage source's symbol, a nonzero hex value of up to 16 digits such as \"0x41d2d7311b3a020c\"";
+      return false;
+    }
+    if (j.contains("part") && (!j["part"].is_string() || !nevr_scenario_damage::ParseBodyPart(j["part"].get<std::string>(), &cmd.damage.part))) {
+      *error = "damage's optional \"part\" is one of \"torso\" (the default), \"head\", \"arm\" or \"leg\"";
+      return false;
+    }
   } else if (op == "pass_mark") {
     // #2875 (brief 20, B1 harness): the pass boundary the harness reads; the line is written by the control endpoint.
     cmd.op = Op::kPassMark;

@@ -25,3 +25,33 @@
   installs the one input filter hook (`patch/input_filter_hook.h`) on its first use and logs
   `[NEVR.SCENARIO] press_buttons armed buttons=0x<mask> polls=<n>`. It is the path a real press takes, so it can move the game's use
   counters that `ability_activate` (which sends the use message and skips the input) cannot. It reaches no script in a `-windowed` boot, where the poll never runs (ADR 0052 "The input path"); use `mc_values` there.
+- `damage` (dedicated server only; `slot`: the target's player slot, 0 to 15; `amount`: a finite number above 0; `source`: the damage
+  source's symbol, a nonzero `"0x..."` hex string; `part`: optional, `torso` (default), `head`, `arm` or `leg`) gives one player that
+  damage through the game's own `CR15NetDamageableCS::ProcessDamageServer` (`0x140d29770`), on the game thread, never by a write to the
+  pools (`scenario/damage_op.cpp`; the rules and the disassembly reads, graded, in `scenario/damage_op_rules.h`). It goes to the
+  server's control endpoint (the server's own `[NEVR.SCENARIO] control listening on 127.0.0.1:<port>` line), for example
+  `tools/scenario/control.py --port <port> '{"op":"damage","slot":0,"amount":25,"source":"0x41d2d7311b3a020c"}'`.
+  - **Naming the target.** `slot` is the index in the game object's player-slot table (`+0x138`, 16 entries), the slot the game's damage
+    handlers resolve a hit's target from. No other log line names that index, so every reply and record of the op carries `occupied`,
+    the slots that hold a player: send a slot that is empty (15, in a small match) first, and its refusal lists the occupied ones
+    without applying anything.
+  - **What runs.** The slot's damageable is found the way the game's handlers find it, through the shooter lookup's edges
+    (`CPlayerSlot::GetPosition`, then the damageable system's virtual lookup with `R14NetDamageable`), and the system is the one the
+    apply pass-through last ran on, so the op needs `combat.overcharge` on the server and one real hit in the match first. The call
+    enters OVERCHARGE's pass-through when it is installed, so the target's reduction and cheat death apply as for a real hit; the
+    shooter's bonus, `ComputeDamageMultiplier`, the row's attacker fields and `ApplyDamageAndNotify`'s sync step after the call are not
+    applied, and the op calls the function where `ApplyDamageAndNotify` would not: for a damage of 2^-21 or less, and for a stats record
+    whose byte `+0x18` has bit `0x10`. The fifth argument is the part's word as `ApplyDamageAndNotify` passes it for a player (`torso` `0xe32dc7ced69d57bf`, `head`
+    `0xc8c33e4832761fb4`, `arm` `0xc8e8d0b1a891f0e7`, `leg` `0xc8e8d0b1a89ce7ed`), the damageable's kind for any other.
+  - **Reply.** `{"ok":true,"slot":0,"damageable":"0x<8 hex>","amount":25.0,"source":"0x<16 hex>","part":"torso",
+    "part_symbol":"0x<16 hex>","pass_through":true,"before":{"shield":<f>,"health":<f>,"dead":false},
+    "after":{"shield":<f>,"health":<f>,"dead":<bool>},"occupied":"0"}`, or `{"ok":false,"error":"damage refused (<reason>): <meaning>"}`.
+  - **Records**, tag `NEVR.SCENARIO`. Info `damage applied slot=<n> damageable=0x<8 hex> amount=<f> source=0x<16 hex> part=<name>
+    part_symbol=0x<16 hex> pass_through=on|off shield_before=<f> health_before=<f> shield_after=<f> health_after=<f>
+    dead_after=true|false occupied=<slots> (...)`, the pools read back from the row (`shield` is the row's first pool, `+0x1c`, `health`
+    its second, `+0x20`, as `RowVitals` names them; the game's own names are not established). Warning `damage refused slot=<n>
+    reason=<token> occupied=<slots|none> (...)`, reasons `not_server`, `not_game_thread` (in the reply only, after the 120 s wait: the
+    frame queue is drained by whichever thread reaches the per-frame dispatcher, and the op asks again until the game-loop thread runs
+    it), `no_damageable_system`, `lookup_not_installed`,
+    `prologue_mismatch`, `empty_slot`, `no_damageable`, `already_dead`, and `faulted` (a read or the call faulted: whether damage was
+    applied is unknown).

@@ -32,6 +32,7 @@
 #include "runtime/patch/input_filter_hook.h"
 #include "runtime/scenario/ability_probe.h"
 #include "runtime/scenario/button_press_rules.h"
+#include "runtime/scenario/damage_op.h"
 #include "runtime/scenario/mc_device.h"
 #include "runtime/scenario/tac_mod_select.h"
 #include "runtime/patch/invite_answer_apply.h"
@@ -862,6 +863,41 @@ nlohmann::json Handle(const std::string& line) {
       const std::string why = done.get();
       if (!why.empty()) return Fail(why);
       return {{"ok", true}, {"phase", phase}, {"tac_mod", *tacText}};
+    }
+    case nevr_scenario_protocol::Op::kDamage: {
+      // One player on the dedicated server takes the damage through the game's ProcessDamageServer, on the game thread (OnFrame), where
+      // the damage path runs (scenario/damage_op.h).
+      // The queue is drained by whichever thread reaches the per-frame dispatcher (OnFrame is not guarded by the loop thread), so a drain
+      // on another thread answers not_game_thread with nothing read, and the request is queued again until the loop thread runs it or
+      // the wait ends. Only this op asks again; the other ops are unchanged.
+      constexpr int kDamageWaitSeconds = 120;
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kDamageWaitSeconds);
+      const nevr_scenario_damage::Request damage = cmd.damage;
+      std::string why;
+      // A request still queued when the wait ends is dropped by its job, so no damage lands after the endpoint has answered.
+      auto expired = std::make_shared<std::atomic<bool>>(false);
+      for (;;) {
+        auto request = std::make_shared<FireRequest>();
+        auto applied = std::make_shared<nlohmann::json>();
+        auto refusal = std::make_shared<nevr_scenario_damage::Refusal>(nevr_scenario_damage::Refusal::kFaulted);
+        request->job = [damage, applied, refusal, expired] {
+          if (expired->load()) return std::string("expired");
+          return nevr_scenario_damage::DamageForTest(damage, applied.get(), refusal.get());
+        };
+        std::future<std::string> done = request->result.get_future();
+        {
+          std::lock_guard<std::mutex> lock(g_fireMutex);
+          g_fireQueue.push_back(request);
+        }
+        if (done.wait_until(deadline) != std::future_status::ready) {
+          expired->store(true);
+          return Fail(why.empty() ? "no game frame tick ran damage within " + std::to_string(kDamageWaitSeconds) + " s" : why);
+        }
+        why = done.get();
+        if (*refusal == nevr_scenario_damage::Refusal::kNotGameThread) continue;
+        if (!why.empty()) return Fail(why);
+        return *applied;
+      }
     }
     case nevr_scenario_protocol::Op::kPressButtons: {
       // Order 3 (nr-five): the held bits go into the input state the game reads, through the input filter hook (the owner of the
