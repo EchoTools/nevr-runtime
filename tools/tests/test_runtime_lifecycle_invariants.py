@@ -357,14 +357,14 @@ class RuntimeLifecycleInvariantTest(unittest.TestCase):
         # every required hook succeeds in the logs this classification is based on, so
         # `just verify` would still go green while every server refused to start.
         self.assertIn("if (installed) return;", note)
-        # The two nevr_hooking::Attach results (r1, r2) must be captured in a variable, not dropped —
-        # a new bare `nevr_hooking::Attach(...)` statement would silently discard its result the same
-        # way the original seven PatchDetour calls did.
+        # The two game-function attaches (r1, r2) run through nevr_hook_guard::AttachRecorded (ADR 0034 H2: the guard
+        # records the target) and each result is captured in a variable, not dropped: a bare statement would silently
+        # discard its result the same way the original seven PatchDetour calls did.
         attach_calls = re.findall(r"\bnevr_hooking::Attach\s*\(", body)
-        captured_calls = re.findall(r"\bBOOL\s+r\d+\s*=\s*nevr_hooking::Attach\s*\(", body)
+        recorded_calls = re.findall(r"\bBOOL\s+r\d+\s*=\s*nevr_hook_guard::AttachRecorded\s*\(", body)
         self.assertEqual(len(attach_calls), 2, "subject vanished: the two nevr_hooking::Attach calls")
-        self.assertEqual(len(attach_calls), len(captured_calls),
-                         "a nevr_hooking::Attach call's result is not captured in a variable")
+        self.assertEqual(len(attach_calls), len(recorded_calls),
+                         "a nevr_hooking::Attach call is not run through a captured nevr_hook_guard::AttachRecorded")
 
     def test_veh_boot_line_comes_from_the_result_of_install_veh(self):
         # The boot line must distinguish an early Wine deferral from an installation failure.
