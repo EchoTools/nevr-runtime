@@ -75,6 +75,9 @@ nevr_ht_test(cdn_prefetch_test GROUP data HOST
 # The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h): a loopback server counts the connections it accepts.
 nevr_ht_test(curl_session_test GROUP data HOST CURL PTHREAD
   SRC src/quest/tests/curl_session_test.cpp src/cdn/curl_transfer.cpp)
+# The PC's concurrent GETs on one multi handle (src/cdn/curl_transfer.h, CurlMultiGets): the same loopback server, several GETs at once.
+nevr_ht_test(curl_multi_test GROUP data HOST CURL PTHREAD
+  SRC src/quest/tests/curl_multi_test.cpp src/cdn/curl_transfer.cpp)
 nevr_ht_test(cdn_demand_test GROUP data HOST
   SRC src/quest/tests/cdn_demand_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_boot_fetch_test GROUP data HOST

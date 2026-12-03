@@ -6,6 +6,11 @@
  * does not answers HTTP/1.1 on the same handle. End() closes the handle's connections; the Env calls it when a prefetch ends, and the
  * destructor calls it too.
  *
+ * A CurlMultiGets runs several GETs at once on one libcurl multi handle (cdn_env.h's ConcurrentGets): each GET in flight has its own easy
+ * handle, taken from a pool, and the multi handle keeps the connections for the GETs that follow. Where libcurl speaks HTTP/2 the GETs in
+ * flight share one connection as streams (CURLPIPE_MULTIPLEX, CURLOPT_PIPEWAIT); where it does not, each GET in flight opens its own
+ * connection, and the connections are kept for the next GETs.
+ *
  * The rules a GET keeps are those of a GET on its own handle: https only (unless the policy admits http), no redirects, a connect timeout,
  * the stall window of the policy, and keep_going polled while the transfer runs.
  *
@@ -16,8 +21,13 @@
 #include <curl/curl.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "cdn/cdn_env.h"
 
@@ -57,6 +67,32 @@ class CurlSession {
   std::size_t handles_made_ = 0;
   long last_http_version_ = 0;
   long last_connects_ = 0;
+};
+
+// The GETs of one run in flight together, on one multi handle. The caller keeps the number in flight within its window (cdn_prefetch.cpp);
+// the easy handles are made as the GETs need them and kept for the next one, and the multi handle keeps up to max_in_flight connections
+// open between them. Every callback runs inside Start or Drive, on the caller's thread. Destroying it ends the transfers still in flight
+// and closes the connections.
+class CurlMultiGets : public ConcurrentGets {
+ public:
+  CurlMultiGets(const CurlPolicy& policy, std::size_t max_in_flight);
+  ~CurlMultiGets() override;
+  CurlMultiGets(const CurlMultiGets&) = delete;
+  CurlMultiGets& operator=(const CurlMultiGets&) = delete;
+
+  void Start(std::size_t id, const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) override;
+  void Drive(std::uint64_t wait_ms, std::vector<std::pair<std::size_t, HttpResult>>* ended) override;
+  std::size_t in_flight() const override { return active_.size() + failed_to_start_.size(); }
+
+ private:
+  struct Flight;  // one GET in flight: its id, its easy handle, its callbacks and what they saw (defined in the .cpp)
+
+  CurlPolicy policy_;
+  CURLM* multi_ = nullptr;
+  std::size_t max_in_flight_;
+  std::vector<CURL*> idle_;                                    // easy handles not in flight, kept for the next GET
+  std::map<CURL*, std::unique_ptr<Flight>> active_;            // the GETs in flight, by their easy handle
+  std::vector<std::pair<std::size_t, HttpResult>> failed_to_start_;  // GETs that could not start; Drive reports them
 };
 
 }  // namespace nevr_cdn

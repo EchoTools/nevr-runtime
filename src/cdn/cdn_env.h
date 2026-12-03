@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace nevr_cdn {
@@ -67,6 +68,18 @@ struct Field {
   Field(std::string k, T v) : key(std::move(k)), number(static_cast<std::uint64_t>(v)), is_number(true) {}
 };
 
+// Several GETs in flight at once, driven from the caller's thread (cdn_prefetch.cpp). Start begins a GET under the id the caller gives it and
+// does not wait for it. Drive runs the GETs in flight for up to wait_ms and appends the ids of those that ended, each with its result. A
+// body or keep_going callback runs only inside Start or Drive, on the caller's thread. in_flight counts the GETs started and not yet
+// reported by Drive.
+class ConcurrentGets {
+ public:
+  virtual ~ConcurrentGets() = default;
+  virtual void Start(std::size_t id, const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) = 0;
+  virtual void Drive(std::uint64_t wait_ms, std::vector<std::pair<std::size_t, HttpResult>>* ended) = 0;
+  virtual std::size_t in_flight() const = 0;
+};
+
 class Env {
  public:
   virtual ~Env() = default;
@@ -99,6 +112,9 @@ class Env {
   // Ends the connections the Env keeps open between GETs (a PC Env reuses one handle, so its connection stays open after a GET). The default
   // keeps none. The first-run prefetch calls it when a run ends (cdn_prefetch.cpp), so no connection outlives the fetch.
   virtual void EndTransfers() {}
+  // The GETs of one run that may be in flight together, at most `max_in_flight`. Null when the Env has none: the run then makes its GETs one
+  // at a time, through Get, and streams each body into its store sink as it arrives (cdn_prefetch.cpp).
+  virtual std::unique_ptr<ConcurrentGets> OpenConcurrentGets(std::size_t /*max_in_flight*/) { return nullptr; }
 
   virtual std::uint64_t NowMs() = 0;  // a monotonic millisecond clock
   // The wall clock, milliseconds since 1970-01-01 UTC, for an age that spans process starts (the saved manifest's, cdn_run.h). 0 when the

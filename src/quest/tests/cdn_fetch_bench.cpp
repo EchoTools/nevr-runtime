@@ -18,6 +18,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -212,6 +213,59 @@ class TimedAppend : public nevr_cdn::AppendFile {
   bool is_index_;
 };
 
+// The concurrent GETs of the prefetch's window, timed as TimedEnv::Get times one GET: the first byte of each, its body callback, and its
+// whole time from its start to its end. The GETs overlap, so their whole times sum to more than the wall clock.
+class TimedGets : public nevr_cdn::ConcurrentGets {
+ public:
+  TimedGets(const nevr_cdn::CurlPolicy& policy, std::size_t max_in_flight, std::uint64_t* gets)
+      : inner_(std::make_unique<nevr_cdn::CurlMultiGets>(policy, max_in_flight)), gets_(gets) {}
+
+  void Start(std::size_t id, const std::string& url, const nevr_cdn::HttpBody& on_body,
+             const std::function<bool()>& keep_going) override {
+    Flight& flight = flights_[id];
+    flight.start = Now();
+    flight.first = true;
+    const nevr_cdn::HttpBody timed = [this, id, on_body](long status, const void* data, std::size_t length) -> bool {
+      Flight& f = flights_[id];
+      if (f.first && length > 0) {
+        f.first = false;
+        ++gStages.first_byte_gets;
+        gStages.first_byte_ms += MsSince(f.start);
+      }
+      const Clock::time_point t = Now();
+      const bool keep = on_body(status, data, length);
+      gStages.body_cb_ms += MsSince(t);
+      return keep;
+    };
+    inner_->Start(id, url, timed, keep_going);
+  }
+
+  void Drive(std::uint64_t wait_ms, std::vector<std::pair<std::size_t, nevr_cdn::HttpResult>>* ended) override {
+    const std::size_t first_new = ended->size();
+    inner_->Drive(wait_ms, ended);
+    for (std::size_t i = first_new; i < ended->size(); ++i) {
+      const auto it = flights_.find((*ended)[i].first);
+      if (it != flights_.end()) {
+        gStages.get_ms += MsSince(it->second.start);
+        flights_.erase(it);
+      }
+      ++gStages.gets;
+      ++*gets_;
+    }
+  }
+
+  std::size_t in_flight() const override { return inner_->in_flight(); }
+
+ private:
+  struct Flight {
+    Clock::time_point start;
+    bool first = true;
+  };
+  std::unique_ptr<nevr_cdn::CurlMultiGets> inner_;
+  std::uint64_t* gets_;
+  std::map<std::size_t, Flight> flights_;
+};
+
 class TimedEnv : public nevr_cdn::Env {
  public:
   TimedEnv(std::string dir, bool old_transport)
@@ -256,6 +310,11 @@ class TimedEnv : public nevr_cdn::Env {
     return r;
   }
   void EndTransfers() override { session_.End(); }
+  // The window's GETs, on one multi handle for the run. The OldGet transport has none: its runs make one GET at a time.
+  std::unique_ptr<nevr_cdn::ConcurrentGets> OpenConcurrentGets(std::size_t max_in_flight) override {
+    if (old_) return nullptr;
+    return std::make_unique<TimedGets>(nevr_cdn::CurlPolicy{false, kProductionStallSeconds}, max_in_flight, &gets_);
+  }
 
   bool ReadSmallFile(const std::string& path, std::string* out, std::size_t max_bytes) override {
     return files_.ReadSmallFile(path, out, max_bytes);

@@ -555,6 +555,10 @@ void WindowsEnv::EndTransfers() {
   if (curl_ != nullptr) curl_->End();
 }
 
+std::unique_ptr<ConcurrentGets> WindowsEnv::OpenConcurrentGets(std::size_t max_in_flight) {
+  return std::make_unique<CurlMultiGets>(CurlPolicy{allow_plain_http_, stall_seconds_}, max_in_flight);
+}
+
 std::uint64_t WindowsEnv::NowMs() { return static_cast<std::uint64_t>(GetTickCount64()); }
 
 std::uint64_t WindowsEnv::UnixMs() {
