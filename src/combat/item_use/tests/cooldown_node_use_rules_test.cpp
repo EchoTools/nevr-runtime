@@ -54,6 +54,8 @@ constexpr std::uint32_t kHighIndexBits = 0x1234;  // bits above the index's 16
 constexpr std::uint32_t kOwnIndex = 41;       // the local player's equipment index
 constexpr std::uint64_t kPowerBoost = 0xc8c33e48386618b6ULL;  // CSymbol64Hash("buff")
 constexpr std::uint64_t kHeal = 0xc8c33e4832761fbcULL;        // CSymbol64Hash("heal")
+constexpr std::uint64_t kSmoke = 0xe32dc7c9d4804fb5ULL;       // CSymbol64Hash("smoke"): UMBRAL VEIL
+constexpr std::uint64_t kPoint = 0xe32dc7cad6864aa4ULL;       // CSymbol64Hash("point"): POINT
 
 class Image {
  public:
@@ -126,6 +128,19 @@ TEST(CooldownNodePins, TheNodeOffsetsAreTheOnesTheInstructionsGive) {
 
 TEST(CooldownNodePins, ThePowerBoostTacModIsTheBuffSymbol) { EXPECT_EQ(cn::kPowerBoostTacMod, kPowerBoost); }
 
+TEST(CooldownNodePins, TheUmbralVeilAndPointTacModsAreTheSmokeAndPointSymbols) {
+  EXPECT_EQ(cn::kUmbralVeilTacMod, kSmoke);
+  EXPECT_EQ(cn::kPointTacMod, kPoint);
+}
+
+TEST(CooldownNodePins, EachTrackedTacModNamesItsOwnAbilityAndAnyOtherNamesNone) {
+  EXPECT_EQ(cn::AbilityOfTacMod(kPowerBoost), cn::Ability::kOvercharge);
+  EXPECT_EQ(cn::AbilityOfTacMod(kSmoke), cn::Ability::kVeil);
+  EXPECT_EQ(cn::AbilityOfTacMod(kPoint), cn::Ability::kPoint);
+  EXPECT_EQ(cn::AbilityOfTacMod(kHeal), cn::Ability::kNone);
+  EXPECT_EQ(cn::AbilityOfTacMod(0), cn::Ability::kNone);
+}
+
 // ---- the node
 
 TEST(CooldownNodeRead, ASendStateNodeGivesItsHandleModeAndActivatedByte) {
@@ -177,10 +192,46 @@ TEST(CooldownNodeDecision, TheLocalPlayersPowerBoostActivationIsAUse) {
   Image image;
   const cn::Decision decision = DecideFor(image, Local());
   ASSERT_EQ(decision.refusal, cn::Refusal::kNone);
+  EXPECT_EQ(decision.ability, cn::Ability::kOvercharge);
   EXPECT_EQ(decision.use.damageable, kOwnIndex);
   EXPECT_EQ(decision.use.seconds, cn::kPowerBoostSeconds);
   EXPECT_EQ(decision.use.drPermille, oc::kServerDamageReductionPermille);
   EXPECT_FALSE(decision.use.rez);
+}
+
+TEST(CooldownNodeDecision, TheLocalPlayersUmbralVeilActivationIsAVeilUse) {
+  Image image;
+  const cn::Decision decision = DecideFor(image, Local(kSmoke));
+  ASSERT_EQ(decision.refusal, cn::Refusal::kNone);
+  EXPECT_EQ(decision.ability, cn::Ability::kVeil);
+}
+
+TEST(CooldownNodeDecision, TheLocalPlayersPointActivationIsAPointUse) {
+  Image image;
+  const cn::Decision decision = DecideFor(image, Local(kPoint));
+  ASSERT_EQ(decision.refusal, cn::Refusal::kNone);
+  EXPECT_EQ(decision.ability, cn::Ability::kPoint);
+}
+
+TEST(CooldownNodeDecision, AVeilOrPointUseNeedsNoLocalPlayerIndexButAPowerBoostUseDoes) {
+  for (const std::uint64_t tac : {kSmoke, kPoint}) {
+    Image image;
+    cn::LocalFacts local = Local(tac);
+    local.equipIndex = cn::kNoPlayerIndex;
+    EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNone);
+  }
+}
+
+TEST(CooldownNodeDecision, AVeilOrPointCallIsStillRefusedWhenItIsNotTheLocalPlayersActivation) {
+  for (const std::uint64_t tac : {kSmoke, kPoint}) {
+    Image image;
+    image.SetNode(kSendState, kOtherHandle, 0, 1);
+    EXPECT_EQ(DecideFor(image, Local(tac)).refusal, cn::Refusal::kNotLocal);
+    image.SetNode(kSendState, kLocalHandle, kCooldownMode, 1);
+    EXPECT_EQ(DecideFor(image, Local(tac)).refusal, cn::Refusal::kNotActivate);
+    image.SetNode(kSendState, kLocalHandle, 0, 0);
+    EXPECT_EQ(DecideFor(image, Local(tac)).refusal, cn::Refusal::kNotActive);
+  }
 }
 
 TEST(CooldownNodeDecision, TheUsesDamageableIsTheLow16BitsOfTheLocalIndex) {
@@ -243,9 +294,9 @@ TEST(CooldownNodeDecision, NoReadableTacModIsNotAUse) {
   EXPECT_EQ(DecideFor(image, local).refusal, cn::Refusal::kNoTacMod);
 }
 
-TEST(CooldownNodeDecision, AnotherAbilityIsNotPowerBoost) {
+TEST(CooldownNodeDecision, AnAbilityTheRuntimeDoesNotTrackIsNotAUse) {
   Image image;
-  EXPECT_EQ(DecideFor(image, Local(kHeal)).refusal, cn::Refusal::kNotPowerBoost);
+  EXPECT_EQ(DecideFor(image, Local(kHeal)).refusal, cn::Refusal::kNotTracked);
 }
 
 TEST(CooldownNodeDecision, NoLocalPlayerIndexIsNotAUse) {
@@ -262,7 +313,7 @@ TEST(CooldownNodeDecision, AnUnreadableNodeIsNotAUse) {
 TEST(CooldownNodeDecision, EveryRefusalHasItsOwnName) {
   const std::array<cn::Refusal, kRefusalCount> all = {cn::Refusal::kNone,        cn::Refusal::kUnreadable,   cn::Refusal::kNotSend,
                                            cn::Refusal::kNotActivate, cn::Refusal::kNotActive,    cn::Refusal::kNoLocalHandle,
-                                           cn::Refusal::kNotLocal,    cn::Refusal::kNoTacMod,     cn::Refusal::kNotPowerBoost,
+                                           cn::Refusal::kNotLocal,    cn::Refusal::kNoTacMod,     cn::Refusal::kNotTracked,
                                            cn::Refusal::kNoLocalIndex};
   std::vector<std::string> names;
   for (const cn::Refusal why : all) names.emplace_back(cn::RefusalName(why));
@@ -282,7 +333,7 @@ TEST(CooldownNodeDecision, AUseIsKeptOverALaterRefusalAndAnythingElseIsReplaced)
   cn::Decision use;
   use.refusal = cn::Refusal::kNone;
   cn::Decision refusal;
-  refusal.refusal = cn::Refusal::kNotPowerBoost;
+  refusal.refusal = cn::Refusal::kNotTracked;
   EXPECT_FALSE(cn::ReplacesStored(use, refusal));
   EXPECT_TRUE(cn::ReplacesStored(use, use));
   EXPECT_TRUE(cn::ReplacesStored(refusal, use));

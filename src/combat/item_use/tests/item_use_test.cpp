@@ -68,6 +68,7 @@ constexpr std::uint32_t kTickA = 1000;
 constexpr std::uint32_t kTickB = 1010;
 constexpr std::uint32_t kCountA = 7;
 constexpr std::uint32_t kCountB = 8;
+constexpr std::uint32_t kFirstLocalUse = 1;  // the first local use a relay counts
 constexpr std::uint32_t kIdOne = 1;
 constexpr std::uint32_t kIdTwo = 2;
 constexpr std::uint32_t kIdBig = 0xabcd1234U;
@@ -408,26 +409,74 @@ TEST(ItemUseRefusals, EachHostStatusHasTheEdgesWordForIt) {
 
 // ---- the client: its own use
 
-TEST(ItemUseClient, AUseOfEachItemAddsTheLocalTokenAndSendsOneRequestToTheAuthority) {
-  for (const Row& row : kRows) {
-    SCOPED_TRACE(row.word);
+TEST(ItemUseClient, ATeleportCounterThatMovedSendsOneRequestToTheAuthorityAndAddsNoLocalToken) {
+  ClientRig rig;
+  rig.game.counters[static_cast<std::size_t>(Item::kTeleport)] = kCountA;
+  rig.relay.OnFrame();
+  EXPECT_TRUE(rig.game.tokens.empty());  // the teleporting machine shows its own effect and holds no token
+  ASSERT_EQ(rig.host.sent.size(), 1u);
+  EXPECT_EQ(rig.host.sent[0].peer, kServerPeer);
+  EXPECT_EQ(rig.host.sent[0].type, kItemUseType);
+  const iu::Parsed<iu::ItemUse> parsed = iu::DecodeItemUse(BodyOf(rig.host.sent[0]));
+  ASSERT_EQ(parsed.refusal, iu::Refusal::kNone);
+  EXPECT_EQ(parsed.value.item, Item::kTeleport);
+  EXPECT_EQ(parsed.value.id, iu::DrawRequestId(kTickA, kPid, kCountA, Item::kTeleport));
+}
+
+// The veil, point and overcharge counters have no writer that moves them in the game (docs/adr/0039): a use of the first two comes from the
+// game's cooldown node (OnLocalUse), the third travels as its own typed message. The relay no longer reads them.
+TEST(ItemUseClient, TheVeilPointAndOverchargeCountersAreNotWatched) {
+  for (const Item item : {Item::kVeil, Item::kPoint, Item::kOvercharge}) {
+    SCOPED_TRACE(iu::ItemWord(item));
     ClientRig rig;
-    rig.game.counters[static_cast<std::size_t>(row.item)] = kCountA;
+    rig.game.counters[static_cast<std::size_t>(item)] = kCountA;
     rig.relay.OnFrame();
-    if (row.item == Item::kTeleport) {
-      EXPECT_TRUE(rig.game.tokens.empty());  // the teleporting machine shows its own effect and holds no token
-    } else {
-      ASSERT_EQ(rig.game.tokens.size(), 1u);
-      EXPECT_EQ(rig.game.tokens[0], row.item);
-    }
+    EXPECT_TRUE(rig.host.sent.empty());
+    EXPECT_TRUE(rig.game.tokens.empty());
+  }
+}
+
+TEST(ItemUseClient, ALocalUseOfTheVeilOrThePointAddsTheLocalTokenAndSendsOneRequestToTheAuthority) {
+  for (const Item item : {Item::kVeil, Item::kPoint}) {
+    SCOPED_TRACE(iu::ItemWord(item));
+    ClientRig rig;
+    EXPECT_TRUE(rig.relay.OnLocalUse(item));
+    ASSERT_EQ(rig.game.tokens.size(), 1u);
+    EXPECT_EQ(rig.game.tokens[0], item);
     ASSERT_EQ(rig.host.sent.size(), 1u);
     EXPECT_EQ(rig.host.sent[0].peer, kServerPeer);
     EXPECT_EQ(rig.host.sent[0].type, kItemUseType);
     const iu::Parsed<iu::ItemUse> parsed = iu::DecodeItemUse(BodyOf(rig.host.sent[0]));
     ASSERT_EQ(parsed.refusal, iu::Refusal::kNone);
-    EXPECT_EQ(parsed.value.item, row.item);
-    EXPECT_EQ(parsed.value.id, iu::DrawRequestId(kTickA, kPid, kCountA, row.item));
+    EXPECT_EQ(parsed.value.item, item);
+    EXPECT_EQ(parsed.value.id, iu::DrawRequestId(kTickA, kPid, kFirstLocalUse, item));
   }
+}
+
+TEST(ItemUseClient, EachLocalUseDrawsItsOwnIdSoTwoUsesInOneMillisecondAreTwoRequests) {
+  ClientRig rig;
+  EXPECT_TRUE(rig.relay.OnLocalUse(Item::kVeil));
+  EXPECT_TRUE(rig.relay.OnLocalUse(Item::kVeil));
+  ASSERT_EQ(rig.host.sent.size(), kTwo);
+  EXPECT_NE(iu::DecodeItemUse(BodyOf(rig.host.sent[0])).value.id, iu::DecodeItemUse(BodyOf(rig.host.sent[1])).value.id);
+  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[1])).value.id, iu::DrawRequestId(kTickA, kPid, kFirstLocalUse + 1, Item::kVeil));
+}
+
+TEST(ItemUseClient, OnlyTheVeilAndThePointComeFromTheNodeSoALocalUseOfAnyOtherItemIsRefusedAndDoesNothing) {
+  for (const Item item : {Item::kTeleport, Item::kOvercharge}) {
+    SCOPED_TRACE(iu::ItemWord(item));
+    ClientRig rig;
+    EXPECT_FALSE(rig.relay.OnLocalUse(item));
+    EXPECT_TRUE(rig.game.tokens.empty());
+    EXPECT_TRUE(rig.host.sent.empty());
+  }
+}
+
+TEST(ItemUseServer, ALocalUseOnAServerDoesNothing) {
+  ServerRig rig;
+  EXPECT_FALSE(rig.relay.OnLocalUse(Item::kVeil));
+  EXPECT_TRUE(rig.game.tokens.empty());
+  EXPECT_TRUE(rig.host.sent.empty());
 }
 
 TEST(ItemUseClient, TheFirstFrameSendsNothingForCountersThatWereAlreadyThere) {
@@ -443,47 +492,43 @@ TEST(ItemUseClient, TheFirstFrameSendsNothingForCountersThatWereAlreadyThere) {
   EXPECT_TRUE(game.tokens.empty());
 }
 
-TEST(ItemUseClient, SeveralUsesInOneFrameAreOneRequestEachInItemOrderAndAnUnmovedCounterSendsNothing) {
+TEST(ItemUseClient, OnlyTheTeleportCounterIsReadSoAllFourMovingIsOneRequestAndAnUnmovedCounterSendsNothing) {
   ClientRig rig;
-  rig.game.counters = {kCountA, 0, kCountA, kCountB};
+  rig.game.counters = {kCountA, kCountB, kCountA, kCountB};
   rig.relay.OnFrame();
-  ASSERT_EQ(rig.host.sent.size(), kThree);
-  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[0])).value.item, Item::kVeil);
-  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[1])).value.item, Item::kTeleport);
-  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[kThirdSent])).value.item, Item::kOvercharge);
+  ASSERT_EQ(rig.host.sent.size(), 1u);
+  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[0])).value.item, Item::kTeleport);
   rig.host.nowMs = kTickB;
   rig.relay.OnFrame();
-  EXPECT_EQ(rig.host.sent.size(), kThree);  // nothing moved since
+  EXPECT_EQ(rig.host.sent.size(), 1u);  // nothing moved since
 }
 
 TEST(ItemUseClient, ThePassUsesTheEdgesClockForTheIdsTick) {
   ClientRig rig;
   rig.host.nowMs = kTickB;
-  rig.game.counters[0] = kCountB;
+  rig.game.counters[static_cast<std::size_t>(Item::kTeleport)] = kCountB;
   rig.relay.OnFrame();
   ASSERT_EQ(rig.host.sent.size(), 1u);
-  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[0])).value.id, iu::DrawRequestId(kTickB, kPid, kCountB, Item::kVeil));
+  EXPECT_EQ(iu::DecodeItemUse(BodyOf(rig.host.sent[0])).value.id, iu::DrawRequestId(kTickB, kPid, kCountB, Item::kTeleport));
 }
 
 TEST(ItemUseClient, AServerThatStatesNoEchoCombatGetsNoRequestButTheLocalTokenStays) {
   ClientRig rig;
   rig.game.statesEchoCombat = false;
-  rig.game.counters[static_cast<std::size_t>(Item::kVeil)] = kCountA;
-  rig.relay.OnFrame();
+  EXPECT_TRUE(rig.relay.OnLocalUse(Item::kVeil));
   EXPECT_TRUE(rig.host.sent.empty());
   EXPECT_EQ(rig.game.tokens.size(), 1u);
   const auto notSent = RecordsOf(rig.host, "message not sent");
   ASSERT_EQ(notSent.size(), 1u);
   EXPECT_EQ(FieldOf(*notSent[0], "reason"), "server_states_no_echocombat");
   EXPECT_EQ(FieldOf(*notSent[0], "kind"), "item_use");
-  EXPECT_EQ(FieldOf(*notSent[0], "id"), std::to_string(iu::DrawRequestId(kTickA, kPid, kCountA, Item::kVeil)));
+  EXPECT_EQ(FieldOf(*notSent[0], "id"), std::to_string(iu::DrawRequestId(kTickA, kPid, kFirstLocalUse, Item::kVeil)));
 }
 
 TEST(ItemUseClient, WithNoAuthorityPeerYetTheRequestIsNotSentAndSaysSo) {
   ClientRig rig;
   rig.host.authority = nevr_combat::PeerResult{HostStatus::kNotReady, 0};
-  rig.game.counters[static_cast<std::size_t>(Item::kPoint)] = kCountA;
-  rig.relay.OnFrame();
+  EXPECT_TRUE(rig.relay.OnLocalUse(Item::kPoint));
   EXPECT_TRUE(rig.host.sent.empty());
   const auto notSent = RecordsOf(rig.host, "message not sent");
   ASSERT_EQ(notSent.size(), 1u);
@@ -493,8 +538,7 @@ TEST(ItemUseClient, WithNoAuthorityPeerYetTheRequestIsNotSentAndSaysSo) {
 TEST(ItemUseClient, ASendTheEdgeRefusesIsAWarningWithItsStatus) {
   ClientRig rig;
   rig.host.sendStatus = HostStatus::kNotReady;
-  rig.game.counters[static_cast<std::size_t>(Item::kOvercharge)] = kCountA;
-  rig.relay.OnFrame();
+  EXPECT_TRUE(rig.relay.OnLocalUse(Item::kPoint));
   const auto notSent = RecordsOf(rig.host, "message not sent");
   ASSERT_EQ(notSent.size(), 1u);
   EXPECT_EQ(notSent[0]->level, LogLevel::kWarning);
@@ -595,8 +639,7 @@ TEST(ItemUseRoundTrip, AClientsUseReachesTheServerWhichAnswersAnotherClientWhich
   ClientRig user;
   ServerRig server;
   ClientRig other;
-  user.game.counters[static_cast<std::size_t>(Item::kPoint)] = kCountA;
-  user.relay.OnFrame();
+  EXPECT_TRUE(user.relay.OnLocalUse(Item::kPoint));
   ASSERT_EQ(user.host.sent.size(), 1u);
   server.host.Deliver(kPeerA, kItemUseType, AsBytes(BodyOf(user.host.sent[0])));
   ASSERT_EQ(server.host.sent.size(), kTwo);
