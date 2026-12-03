@@ -41,7 +41,7 @@ A label may list `scripts`: entries `{name, platform, stock_source, stock_sha256
 
 A label is planned whole or skipped whole, with the reason named. A payload whose size differs from its stock buffer's still needs its descriptor (the per-binary pair table, `Platform::pairs`).
 
-9. **Label states: defaults in code, config only changes them.** `lobby_posters` is on, `game` (the whole-game label) is required, any other label is off. A dedicated server reads its own defaults (`kServerLabelDefaults`, `src/cdn/cdn_plan.h`): `combat_content` and `game` on, others off; it fetches only what its session's map and mode need (decision 10). Config (`assets.labels.<label>: on|off|required`, `assets.required_only`) changes states; the manifest never does.
+9. **Label states: defaults in code, config only changes them.** A client reads `kLabelDefaults` (`src/cdn/cdn_plan.h`): `lobby_posters` and `combat_content` are on, `game` (the whole-game label) is required, any other label is off (`kUnlistedLabelState`); `combat_content` is on because a client holds its boot-only labels (decision 7) to play a server's combat sessions (decision 10). A dedicated server reads its own defaults (`kServerLabelDefaults`, `src/cdn/cdn_plan.h`): `combat_content` and `game` on, others off; it fetches only what its session's map and mode need (decision 10). Config (`assets.labels.<label>: on|off|required`, `assets.required_only`) changes states; the manifest never does.
 
 `required` never blocks a level load or a match, and a server cannot require labels of a client.
 
