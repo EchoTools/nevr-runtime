@@ -1,7 +1,11 @@
 /* The first-run prefetch (docs/adr/0045-cdn-texture-delivery.md, the first-run hold of docs/engine/asset-system.md): before the engine
- * starts, fetch every object a CDN manifest lists into the store, one after another on the caller's thread, verify each against
- * its SHA-256 and store it. A run that is killed midway is resumed by the next one: an object the store already holds is not
- * requested again.
+ * starts, fetch every object a CDN manifest lists into the store, verify each against its SHA-256 and store it. A run that is killed midway
+ * is resumed by the next one: an object the store already holds is not requested again.
+ *
+ * The transfers run on the caller's thread. An Env that can run GETs side by side (Env::OpenConcurrentGets) has up to kPrefetchWindow of
+ * them in flight at once, with the bodies of the objects in flight held in memory (at most kPrefetchInFlightBytes) until each one's transfer
+ * ends; any other Env makes one GET at a time and streams its body into the sink as it arrives. Either way the store is written from the
+ * caller's thread, one object at a time, and each object is verified before it is committed.
  *
  * The run ends at the first object that cannot be had, with one status naming why: a non-200 answer (404 included), a transfer that
  * stops returning bytes for stall_ms, a body whose SHA-256 or size is not the manifest's, or a store that refuses a write (no space
@@ -28,8 +32,8 @@ namespace nevr_cdn {
 enum class StoreStatus { kOk, kNoSpace, kIoError };
 const char* StoreStatusName(StoreStatus status) noexcept;
 
-// One object being written. Write takes its bytes in order; Commit makes it durable under its name, and only then is it held;
-// Abort leaves nothing behind. A sink destroyed without Commit is aborted.
+// One object being written. Write takes its bytes in order. Commit hands the verified object to the store; the store holds it once the
+// run's Flush returns kOk, and the run counts it then. Abort leaves nothing behind. A sink destroyed without Commit is aborted.
 class ObjectSink {
  public:
   virtual ~ObjectSink() = default;
@@ -39,7 +43,9 @@ class ObjectSink {
 };
 
 // The store adapter. Has is the index lookup: true when the object is held, with its stored size. Open starts an object of `size`
-// bytes; a null sink means the store refused it, and `*status` says why.
+// bytes; a null sink means the store refused it, and `*status` says why. Flush makes every object committed since the last Flush held,
+// as one batch: kOk, or kIoError (or kNoSpace) with none of them held. A store that holds an object at its Commit has nothing to flush,
+// so the default answers kOk.
 class PrefetchStore {
  public:
   virtual ~PrefetchStore() = default;
@@ -48,11 +54,22 @@ class PrefetchStore {
   virtual bool Has(const std::string& sha256) const = 0;
   virtual bool HoldsSized(const std::string& sha256, std::uint64_t size, std::uint64_t bytes) const = 0;
   virtual std::unique_ptr<ObjectSink> Open(const std::string& sha256, std::uint64_t size, StoreStatus* status) = 0;
+  virtual StoreStatus Flush() { return StoreStatus::kOk; }
 };
 
 // How long the first-run hold waits on a transfer that delivers no body byte before it ends the run as stalled. A policy number, not a
 // format or a device fact: the player is held at the first-run screen meanwhile.
 inline constexpr std::uint64_t kPrefetchStallMs = 30000;
+
+// The transfers of a run that can overlap (Env::OpenConcurrentGets). The window is the number of GETs in flight at once: where the transport
+// has no HTTP/2 that is one connection per GET in flight, so 16 is at most 16 sockets. The window is also the store's batch: the run flushes
+// once per kPrefetchWindow objects committed, and once more when it ends, so each batch is synced once per file and once for the index
+// (cdn_store.h Store::Flush). The byte budget bounds the memory the bodies in
+// flight take: the largest entry of the live combat_content label is 3,066,514 bytes (read from the v2 manifest), so 64 MiB holds more
+// than twenty of them. A poll of the transfers waits at most kPrefetchDriveMs.
+inline constexpr std::size_t kPrefetchWindow = 16;
+inline constexpr std::uint64_t kPrefetchInFlightBytes = 64ull * 1024 * 1024;
+inline constexpr std::uint64_t kPrefetchDriveMs = 100;
 
 // The object URL is `base_url` + "blobs/sha256/" + sha256 (the bucket's immutable blob path, docs/adr/0045 decision 5).
 struct PrefetchConfig {
@@ -64,6 +81,8 @@ struct PrefetchConfig {
   // progress callback).
   std::function<bool()> keep_going;
   std::function<void(std::uint64_t done_bytes, std::uint64_t total_bytes)> progress;  // null: none
+  // The bodies in flight at once may take this many bytes (kPrefetchInFlightBytes is the production budget; a test sets a smaller one).
+  std::uint64_t in_flight_bytes = kPrefetchInFlightBytes;
 };
 
 enum class PrefetchStatus {
@@ -86,14 +105,15 @@ struct PrefetchResult {
   std::size_t fetched = 0;          // stored by this run
   std::size_t held = 0;             // already stored, not requested
   std::uint64_t bytes_fetched = 0;  // bytes stored by this run
-  std::string failed_sha256;        // the object that ended the run, when one did
+  std::string failed_sha256;        // the object that ended the run, when one did (empty when the store refused a window's flush: no object is at fault)
   long http_status = 0;             // the status the object's transfer answered with, when the run ended on one (0 when none)
   std::string detail;               // the reason token, or the status code, for the log and the failure line
 };
 
 // Fetches the set. Events: cdn_prefetch_start, cdn_prefetch_object (Debug, per object stored), cdn_prefetch_refused (Warning,
 // per object refused), cdn_prefetch_failed (Error, once, the run's end when it failed) and cdn_prefetch_done (once: Info when the run is complete, Error otherwise).
-// The events never carry a URL; they carry the label, the name (hex), the sha256 and the reason.
+// The events never carry a URL; they carry the label, the name (hex), the sha256 and the reason. A refused window flush names no object, so its
+// cdn_prefetch_failed carries the reason, the detail and `objects`, the count of the window's objects the refusal left unheld.
 PrefetchResult Prefetch(Env& env, PrefetchStore& store, const PrefetchConfig& config);
 
 }  // namespace nevr_cdn

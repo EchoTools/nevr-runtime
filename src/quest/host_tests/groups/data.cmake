@@ -75,10 +75,9 @@ nevr_ht_test(cdn_prefetch_test GROUP data HOST
 # The PC's CDN GET on one reused handle (src/cdn/curl_transfer.h): a loopback server counts the connections it accepts.
 nevr_ht_test(curl_session_test GROUP data HOST CURL PTHREAD
   SRC src/quest/tests/curl_session_test.cpp src/cdn/curl_transfer.cpp)
-# The first-run measurement (ORDER cdn-http2, item 3): the production prefetch over the live combat set, with the transport before the change
-# and with CurlSession. A program, not a test: it reaches the network, so no ctest runs it (the run is the measurement).
-nevr_ht_test(cdn_fetch_bench GROUP data HOST CURL PTHREAD NO_TEST
-  SRC src/quest/tests/cdn_fetch_bench.cpp src/cdn/curl_transfer.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
+# The PC's concurrent GETs on one multi handle (src/cdn/curl_transfer.h, CurlMultiGets): the same loopback server, several GETs at once.
+nevr_ht_test(curl_multi_test GROUP data HOST CURL PTHREAD
+  SRC src/quest/tests/curl_multi_test.cpp src/cdn/curl_transfer.cpp)
 nevr_ht_test(cdn_demand_test GROUP data HOST
   SRC src/quest/tests/cdn_demand_test.cpp OBJS ${_cdn_objs} LIBS ${NEVR_ZSTD_LIB})
 nevr_ht_test(cdn_boot_fetch_test GROUP data HOST
@@ -88,6 +87,13 @@ nevr_ht_test(cdn_boot_fetch_test GROUP data HOST
 nevr_ht_obj(o_cdn_env_posix GROUP data NOEXC HOST INCS src/quest/sentinel SRC src/cdn/env_posix.cpp)
 nevr_ht_obj(o_cdn_worker GROUP data NOEXC HOST INCS src/quest/sentinel SRC src/quest/cdn/cdn_worker.cpp)
 nevr_ht_obj(o_cdn_hook_log GROUP data NOEXC HOST INCS src/quest/sentinel SRC src/quest/sentinel/hook_log.cpp)
+# The first-run measurement (ORDER cdn-http2, item 3; the NEXT section's per-stage timing): the production prefetch and store over the live
+# combat set, on PosixEnv's real files, with the transport before the change and with CurlSession. A program, not a test: it reaches the
+# network, so no ctest runs it (the run is the measurement).
+nevr_ht_test(cdn_fetch_bench GROUP data HOST CURL PTHREAD NO_TEST
+  SRC src/quest/tests/cdn_fetch_bench.cpp src/cdn/curl_transfer.cpp INCS src/quest/sentinel
+  OBJS ${_cdn_objs} o_cdn_env_posix o_cdn_worker o_cdn_hook_log o_cdn_atomic_write o_data_staging o_core_owned_remove_posix o_data_zip
+  LIBS ${NEVR_ZLIB_LIB} ${NEVR_ZSTD_LIB})
 nevr_ht_obj(o_cdn_atomic_write GROUP data NOEXC HOST SRC src/quest/auth/atomic_write.cpp)
 nevr_ht_test(cdn_service_test GROUP data HOST INCS src/quest/sentinel ENV ${_data_env}
   SRC src/quest/tests/cdn_service_test.cpp

@@ -230,6 +230,7 @@ class StorePrefetch : public PrefetchStore {
   bool Has(const std::string& sha256) const override;
   bool HoldsSized(const std::string& sha256, std::uint64_t size, std::uint64_t bytes) const override;
   std::unique_ptr<ObjectSink> Open(const std::string& sha256, std::uint64_t size, StoreStatus* status) override;
+  StoreStatus Flush() override;
 
  private:
   Store& store_;

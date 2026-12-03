@@ -85,6 +85,9 @@ class WindowsEnv : public Env {
   std::unique_ptr<Hasher> NewHasher() override;
   HttpResult Get(const std::string& url, const HttpBody& on_body, const std::function<bool()>& keep_going) override;
   void EndTransfers() override;
+  // The GETs of one run, up to max_in_flight at once on one multi handle (curl_transfer.h CurlMultiGets). Each run gets its own; the
+  // multi handle is not shared, so the transfer mutex is not taken for it.
+  std::unique_ptr<ConcurrentGets> OpenConcurrentGets(std::size_t max_in_flight) override;
   std::uint64_t NowMs() override;
   std::uint64_t UnixMs() override;
   void Event(EventLevel level, const char* name, const std::vector<Field>& fields) override;
