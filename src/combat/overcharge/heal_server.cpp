@@ -1,10 +1,13 @@
-// Heal  (echovr.exe, VA 0x140cecc40 (RVA 0xCECC40), 552 bytes). Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal, which this body sits behind. The body is the game's HealServer, reconstructed from the binary.
-// sha256 of the file read: b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043
-// Status: proven. The game function's code is the same on PC and Quest apart from its addresses, so the body stands for both. The record that names the
-// nevr-giveyouup commit and the grade is not in this tree (J543/J608 are the read; this header named no checker run).
-// Names are inferred from the code; no PDB exists for this module. Revault names this
-// function "ProcessEquipmentChange"; the code is a health-then-armour heal, so this body uses "Heal".
-// Confidence: medium. Biggest open question: what UpdateWeaponSystem (0x140cece70) returns as the heal multiplier, and whether +0x1c/+0x20 are armour/health or other pools.
+// Heal (echovr.exe, VA 0x140cecc40 (RVA 0xCECC40), 552 bytes). The body is the game's HealServer, reconstructed from the disassembly in
+// revault: node 100895199 (confidence M, 139 instructions, parent raw node 33870). Revault names the function ProcessEquipmentChange; this body says Heal.
+// Checked against the comparison the reconstruction was made with (kept outside this tree): each part it lists (the entry and its index,
+// the multiplier, the pool stores, the sync branch, the handle compares, the heal message and its hash, the prologue and the callee RVAs)
+// matches the disassembly. Not checked: the bodies of UpdateWeaponSystem (0x140cece70), IsPlayerInUnassignedWeaponState (0x140d09db0) and
+// CompareSyncFields (0x140d43c70), which the node names and did not read; the node's UNRESOLVED fcn.1401c92d0 and fcn.1405100a0; the class of
+// this; the virtual at vtable+0x1e0; the callee prologue bytes pinned in heal_server_targets.h and the bytes at kHealInvalidHandleRva. The
+// hash is a literal here; the raw code loads it from memory at run time, and the node compares the value, not the load.
+// Status: reconstructed, not proven. The pool labels (health at entry+0x20 with max def+0x24; armour at entry+0x1c with max def+0x20) and
+// the name Heal are inferred from the code; the disassembly names no pools. What UpdateWeaponSystem returns as the multiplier is not read.
 //
 // Shape: amount = requested * multiplier. Fill health (entry+0x20) up to the
 // definition's max (def+0x24); spill what is left into armour (entry+0x1c) up to

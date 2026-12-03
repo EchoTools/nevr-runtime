@@ -5,8 +5,8 @@
 // nevr_combat::binding_heal_server::InstallPassThrough's. This is the one file of the HealServer binding that includes a Windows header (through the
 // hook manager); the binding and its body stay free of it. Inert until the cutover calls InstallHealServer.
 //
-// Ported from he_is_the_cat's plugin/powerboost.cpp (heisthecat31/EchoCombat, c3ff4b54): its Hooked_Heal hook, which the former
-// powerboost.cpp of this repo installed with DetourAttach after the same prologue check; nothing installs that hook now.
+// The body it installs is the reconstruction in revault, node 100895199, that the header of src/combat/overcharge/heal_server.cpp names.
+// The PatchDetour call's target was not part of that node's read.
 #include <winsock2.h>
 #include <windows.h>
 
