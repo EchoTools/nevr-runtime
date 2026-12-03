@@ -159,11 +159,11 @@ func TestDeriveBaseDropsTheRecordsTheSetRebuilds(t *testing.T) {
 	}
 	d := decodeDerived(t, out)
 	c := d.Labels[combatLabel]
-	if got := namesOf(c.Entries); got != "0x02,0x03" {
-		t.Errorf("combat entries %q, want the two the set does not build: 0x02,0x03", got)
+	if got := namesOf(c.Entries); got != "0x0b,0x0c" {
+		t.Errorf("combat entries named %q, want the two the set does not build: 0x0b,0x0c (the set builds 0x0a)", got)
 	}
-	if got := namesOf(c.Empty); got != "0x05" {
-		t.Errorf("combat empties %q, want 0x05 (the set builds 0x0d)", got)
+	if got := namesOf(c.Empty); got != "0x0e" {
+		t.Errorf("combat empties named %q, want 0x0e (the set builds 0x0d)", got)
 	}
 	if len(c.Scripts) != 0 {
 		t.Errorf("the derived base lists %d scripts; the set supplies the label's scripts, so the base lists none", len(c.Scripts))
