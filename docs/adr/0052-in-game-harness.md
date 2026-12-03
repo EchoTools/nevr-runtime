@@ -9,7 +9,7 @@ summary: A Go harness is proposed to run a combat scenario on a per-run copy as 
 
 # ADR 0052: the in-game harness runs a combat scenario on a per-run copy as the build user and reads its values from the runtime's log
 
-Status: proposed (#2875). Decisions 1 to 8 are made; open points are under Open points. Builds on ADR 0044 (tools are Go), ADR 0038 and ADR 0051 rule 3 (hot paths), ADR 0039 (one owner). Decision 8 records two departures from AGENTS.md.
+Status: proposed (#2875). Decisions 1 to 8 are made; open points are under Open points. Built: decisions 1, 2, 3 and 5, as the command `tools/cmd/game-harness` (6 files) and the package `tools/internal/gameharness` (82 files: 20 sources, 32 tests, 30 test data files; run lifecycle `lifecycle.go`, result and record `result.go` and `record.go`, must-fail check `mustfail.go`), first landed in commit e10d0b0b6; the steps are in `docs/runbooks/game-harness-run-lifecycle.md`. The Python runner `tools/scenario/run_scenario.py` remains beside it (Consequences). Builds on ADR 0044 (tools are Go), ADR 0038 and ADR 0051 rule 3 (hot paths), ADR 0039 (one owner). Decision 8 records two departures from AGENTS.md.
 
 ## Context
 
@@ -31,7 +31,7 @@ Measured (M1.6): in every joined run the veilnet line from its EquipInit detour 
 
 ## Decision
 
-1. **Go, ported.** New harness code is Go in `tools/` (ADR 0044 rule 1): command `game-harness` in `tools/cmd`, package `gameharness` under `tools/internal` (neither exists yet, #2875). `tools/scenario/run_scenario.py` is ported, not wrapped (ADR 0044 rule 3: it gains per-pass values, a run record, prefix steps and the sign-in copy). The YAML format and step kinds (`wait_log`, `expect_log`, `state_until`, `inject`, `fire`) are kept so the 26 social scenarios run unchanged; the port proves itself by ADR 0044 rule 14. `launch-client.sh` and `tools/lib/game_install.sh` stay shell (ADR 0044 rule 4); the harness starts the game through `launch-client.sh`.
+1. **Go, ported.** New harness code is Go in `tools/` (ADR 0044 rule 1): command `game-harness` in `tools/cmd`, package `gameharness` under `tools/internal` (both exist, #2875). `tools/scenario/run_scenario.py` is ported, not wrapped (ADR 0044 rule 3: it gains per-pass values, a run record, prefix steps and the sign-in copy). The YAML format and step kinds (`wait_log`, `expect_log`, `state_until`, `inject`, `fire`) are kept so the 26 social scenarios run unchanged; the port proves itself by ADR 0044 rule 14. `launch-client.sh` and `tools/lib/game_install.sh` stay shell (ADR 0044 rule 4); the harness starts the game through `launch-client.sh`.
 
 2. **Run lifecycle.** One run, in a fixed order; each step is a command the harness runs and logs; a failing step ends the run red naming it. The install is the read-only source (decision 8); nothing is written to it, deployed into it or run from it. Steps, commands and paths: `docs/runbooks/game-harness-run-lifecycle.md`.
 
@@ -138,12 +138,12 @@ A run without `-windowed` is not proof: it starts the Oculus runtime at boot and
 8. No SteamVR and no EchoXR route is planned: the regular install is the only game source.
 
 ## Consequences
-- The Go harness replaces `run_scenario.py`; the social scenarios move with it, and the Python runner is deleted by the port's change.
+- The Go harness replaces `run_scenario.py`. Until the social scenarios move to it, `just scenario` still runs `tools/scenario/run_scenario.py` (`justfile`); the change that moves them deletes the Python runner (#2875).
 
 - The harness depends on `nevr-build`, `systemd-run --user` and `Xvfb`, and on `sudo -n` for a session of another account; a machine without them cannot run it.
 
 - Run scope (AGENTS.md "Builds"): every live run starts in its own `nevr-live.slice` scope through `systemd-run --user`, which needs the user manager and user bus of the account that starts the run. The harness starts no run without them and does not run outside the scope. Lingering gives an account its user manager when no session is open; if off, a person with root runs `loginctl enable-linger <account>`. A session running as `nevr-build` must set `XDG_RUNTIME_DIR=/run/user/1014` and `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1014/bus`; without them `systemd-run --user --scope` fails with "Failed to connect to user scope bus" and the build gate cannot read `nevr-builds.slice` (its end record in `logs/slot-build.jsonl` then lacks `peak_mib` and `anon_peak_mib`).
 
 ## Not claimed
-- That the harness exists: nothing of decisions 1 to 6 is built; M1 used `launch-client.sh` and `tools/scenario/control.py` by hand.
+- That decisions 4 and 6 are enforced: they bind a scenario's author and the harness's own measurements, and no check reads them. M1 used `launch-client.sh` and `tools/scenario/control.py` by hand.
 - That a combat match is playable on PC under Wine in desktop mode, or that desktop mode spawns the hands and weapons.
