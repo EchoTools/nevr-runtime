@@ -140,6 +140,12 @@ class DefineOnlySymbolTest(unittest.TestCase):
             "nevr_host::BootstrapDiagnostics::Mystery()",
         ])
 
+    def test_a_switch_table_the_define_renumbers_is_not_a_seam(self):
+        # Measured on runtime_load.cpp: the one 16-byte switch table is CSWTCH.179 without the define, CSWTCH.187 with it.
+        without = {"nevr_host::Real()": "T", "CSWTCH.179": "r"}
+        with_define = {"nevr_host::Real()": "T", "CSWTCH.187": "r", "CSWTCH.187x": "r", "nevr_host::CSWTCH.2()": "T"}
+        self.assertEqual(seams.define_only_unnamed(with_define, without), ["CSWTCH.187x", "nevr_host::CSWTCH.2()"])
+
     def test_every_symbol_a_round_three_seam_added_is_named_as_one(self):
         for name in ("nevr_host::BootstrapDiagnostics::LogLockUnreliableForTest()",
                      "nevr_host::BootstrapDiagnostics::SetLogMutexNameForTest(wchar_t const*)",

@@ -488,6 +488,26 @@ class InstallScriptsTest(unittest.TestCase):
         self.assertEqual([a.read_bytes() for a in aside], [self.runtime("5.4.3")])
         self.assertEqual((self.game / "BugSplat64.dll").read_bytes(), b"ORIGINAL")
 
+    def test_uninstall_removes_the_core_installer_the_record_names_and_leaves_any_other(self):
+        # ADR 0012: install puts install-nevr-runtime.exe beside the host (tool_sha256 in the record); uninstall takes it away
+        # only while it is that file.
+        self.assertEqual(self.ps("install.ps1", "-Dir", str(self.game)).returncode, 0)
+        record = self.root / "installer" / "nevr-install.txt"
+        tool = self.game / "install-nevr-runtime.exe"
+        for content, removed in ((b"THE-CORE-INSTALLER", True), (b"SOMEONE-ELSES-FILE", False)):
+            with self.subTest(removed=removed):
+                if not record.exists():
+                    self.assertEqual(self.ps("install.ps1", "-Dir", str(self.game)).returncode, 0)
+                tool.write_bytes(content)
+                lines = [ln for ln in record.read_text().splitlines() if not ln.startswith("tool_sha256=")]
+                lines.append("tool_sha256=" + hashlib.sha256(b"THE-CORE-INSTALLER").hexdigest())
+                record.write_text("\n".join(lines) + "\n")
+                undone = self.ps("uninstall.ps1", "-Dir", str(self.game))
+                self.assertEqual(undone.returncode, 0, self.output(undone))
+                self.assertEqual(tool.exists(), not removed)
+                if tool.exists():
+                    tool.unlink()
+
     def stranger_then_install(self, version="5.4.3"):
         """A stranger's nevr-runtime.dll is in the game folder when a package whose runtime is ours is installed."""
         self.put_in_root(b"A-STRANGERS-FILE")

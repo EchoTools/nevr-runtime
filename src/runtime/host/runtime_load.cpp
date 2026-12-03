@@ -7,6 +7,7 @@
 #include "runtime/host/host_json.h"
 #include "runtime/host/loader_lock.h"
 #include "runtime/host/path_buffer.h"
+#include "runtime/host/runtime_fetch.h"
 #include "runtime/host/stop_line.h"
 #include "core/nevr_root.h"
 
@@ -163,6 +164,7 @@ bool DescriptorRead(RuntimeLoadOutcome outcome) {
     case RuntimeLoadOutcome::kMissingEntry:
     case RuntimeLoadOutcome::kRuntimeRefused:
     case RuntimeLoadOutcome::kUpdateBlocked:
+    case RuntimeLoadOutcome::kRuntimeFetchFailed:
       return false;
   }
   return false;
@@ -183,6 +185,7 @@ const char* RuntimeLoadResult::OutcomeName() const {
     case RuntimeLoadOutcome::kInitFailed: return "init_failed";
     case RuntimeLoadOutcome::kRuntimeRefused: return "runtime_refused";
     case RuntimeLoadOutcome::kUpdateBlocked: return "update_blocked";
+    case RuntimeLoadOutcome::kRuntimeFetchFailed: return "runtime_fetch_failed";
   }
   return "unknown";
 }
@@ -202,7 +205,8 @@ nevr_update::LoadClass LoadClassOf(RuntimeLoadOutcome outcome) noexcept {
     case RuntimeLoadOutcome::kAbiRejected: return nevr_update::LoadClass::kEntryOnly;
     case RuntimeLoadOutcome::kInitFailed: return nevr_update::LoadClass::kInitFailed;
     case RuntimeLoadOutcome::kNoPath:
-    case RuntimeLoadOutcome::kUpdateBlocked: return nevr_update::LoadClass::kNotLoaded;
+    case RuntimeLoadOutcome::kUpdateBlocked:
+    case RuntimeLoadOutcome::kRuntimeFetchFailed: return nevr_update::LoadClass::kNotLoaded;
   }
   return nevr_update::LoadClass::kNotLoaded;
 }
@@ -304,6 +308,30 @@ void RuntimeLoader::RecordStopForUpdate(const char* reason) {
   result_.root_override_ignored = choice_.override_ignored;
 }
 
+void RuntimeLoader::RecordStopForFetch(const nevr_update::FetchResult& fetched, nevr_update::AfterFetch after) {
+  result_ = RuntimeLoadResult{};
+  result_.path_ok = path_ok_;
+  CopyPath(result_.path, MAX_PATH, path_);
+  result_.root_source = choice_.source;
+  result_.root_override_ignored = choice_.override_ignored;
+  result_.fetched = true;
+  if (after == nevr_update::AfterFetch::kStopFetchedRefused) {
+    // The verifier's own words, as for a present runtime it refused; the notice for a fetched file is its own (stop_notice.h).
+    result_.outcome = RuntimeLoadOutcome::kRuntimeRefused;
+    result_.verify = "refused";
+    result_.verify_reason = fetched.reason;
+    result_.runtime_version = fetched.version;
+    return;
+  }
+  result_.outcome = RuntimeLoadOutcome::kRuntimeFetchFailed;
+  result_.fetch_reason = fetched.reason;
+  result_.fetch_detail = fetched.detail;
+  result_.win32_error = fetched.os_error;
+}
+
+bool HostVerifyEnabled() noexcept { return VerifyEnabled(); }
+bool HostAllowsUnverified() { return LoadsUnverifiedRuntime(); }
+
 VerifyDecision DecideVerify(RuntimeFile file, bool verify_enabled, bool accepted, bool dev_build) noexcept {
   VerifyDecision decision;
   switch (file) {
@@ -399,6 +427,9 @@ void EmitStopDiagnostic(BootstrapDiagnostics& diagnostics, const RuntimeLoadResu
     if (notice != nullptr) record["notice"] = notice;
     if (result.update_reason != nullptr) record["update_reason"] = result.update_reason;
     if (result.update_failed) record["update_rollback"] = "next_start";
+    // A fetched file the verifier refused, or a fetch that failed (runtime_fetch.h).
+    if (result.fetched) record["fetched"] = true;
+    if (!result.fetch_reason.empty()) record["fetch_reason"] = result.fetch_reason;
     // The path searched: the one thing a player or support needs for a missing file.
     if (result.path_ok) record["runtime_path"] = ToUtf8(result.path);
     if (result.win32_error != 0) record["win32_error"] = result.win32_error;
@@ -574,6 +605,18 @@ RuntimeLoadResult RuntimeLoader::LoadAtStart(const NevrHostContext& host, Bootst
   // released by the load. A root it cannot leave whole loads nothing.
   UpdateLock update_lock;
   const wchar_t* runtime_path = Path();
+  // Before it: the launch option -set-nevr-release-channel, then the fetch of an absent runtime (ADR 0012, "A missing runtime
+  // is fetched"). A runtime that is present is never replaced here.
+  if (runtime_path != nullptr) {
+    const nevr_update::FetchResult fetched =
+        PrepareRuntimeAtStart(runtime_path, choice_.source == RuntimeRootSource::kOverride,
+                              diagnostics.HostDirReady() ? diagnostics.HostDir() : nullptr, diagnostics);
+    const nevr_update::AfterFetch after = nevr_update::DecideAfterFetch(fetched);
+    if (after != nevr_update::AfterFetch::kLoad) {
+      RecordStopForFetch(fetched, after);
+      return result_;
+    }
+  }
   const UpdateResult update =
       runtime_path == nullptr ? UpdateResult{} : RunUpdateAtStart(runtime_path, diagnostics, update_lock);
   if (update.action == UpdateAction::kStop) {

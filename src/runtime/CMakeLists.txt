@@ -34,6 +34,13 @@ set(NEVR_HOST_UNITS
     "../core/update/engine_start.cpp"
     "host/update_seams.cpp"
     "host/update_swap.cpp"
+    # The fetch of an absent runtime and the launch option -set-nevr-release-channel (ADR 0012, "A missing runtime is fetched";
+    # ADR 0024, sections 2 and 7): the decisions are platform-free (core/update/fetch_start.cpp, core/update/channel_config.cpp, and
+    # the channel rule of core/update/policy.cpp); host/runtime_fetch.cpp binds them to Win32 and runs the core installer's CLI.
+    "../core/update/policy.cpp"
+    "../core/update/channel_config.cpp"
+    "../core/update/fetch_start.cpp"
+    "host/runtime_fetch.cpp"
     # The signature verifier and the pins it checks against (ADR 0012: the host verifies nevr-runtime.dll before it loads it).
     "ext/plugin_pins.cpp"
     "ext/plugin_signature.cpp"

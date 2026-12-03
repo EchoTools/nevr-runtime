@@ -26,7 +26,8 @@ Install
   dbgcore.dll.legacy-<date> (the runtime refuses to start beside one), and installs the two new files. An
   nevr-runtime.dll already in your nEVR folder is renamed to nevr-runtime.dll.original-<timestamp> there. An
   nEVR runtime an earlier release left beside echovr.exe (the host no longer looks there) is renamed to
-  nevr-runtime.dll.legacy-<timestamp>. It deletes nothing, writes only BugSplat64.dll in the game folder, puts
+  nevr-runtime.dll.legacy-<timestamp>. It deletes nothing, writes only BugSplat64.dll and install-nevr-runtime.exe in the game folder (the game
+  runs the second to download nevr-runtime.dll again when the nEVR folder is deleted), puts
   every file back as it was if a step fails, and writes a log (a [NEVR.INSTALL] JSON file) whose path it
   prints. When the signed manifest cannot be fetched, the core uses the copy it stored on an earlier run if that
   copy is still valid; with none stored it stops before it writes anything. To use another nEVR folder, add -Root "<folder>".

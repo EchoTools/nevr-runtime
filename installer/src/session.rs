@@ -556,8 +556,19 @@ impl Session {
         }
         let runtime = files.pop().expect("two files");
         let host = files.pop().expect("two files");
-        self.log.info("package_local", 8, json!({"dir": dir.display().to_string(), "ok": true, "files": [pc::HOST, pc::RUNTIME]}))?;
-        Ok(Some(pc::Package { host, runtime, version: version.to_string() }))
+        // The core installer, when the manifest lists it: checked like the two DLLs. A package folder whose copy does not match
+        // sends the run to the download, as a DLL that does not match does.
+        let tool = match art.contents.iter().find(|c| c.path == pc::TOOL) {
+            None => None,
+            Some(c) => match std::fs::read(dir.join(pc::TOOL)) {
+                Ok(b) if b.len() as u64 == c.size && crate::util::sha256_hex(&b) == c.sha256 => Some(b),
+                Ok(b) => return miss(format!("{} is {} bytes with sha256 {}, the manifest lists {} bytes with sha256 {}", pc::TOOL, b.len(), crate::util::sha256_hex(&b), c.size, c.sha256)),
+                Err(e) => return miss(format!("{}: {e}", pc::TOOL)),
+            },
+        };
+        let names: Vec<&str> = [pc::HOST, pc::RUNTIME].into_iter().chain(tool.as_ref().map(|_| pc::TOOL)).collect();
+        self.log.info("package_local", 8, json!({"dir": dir.display().to_string(), "ok": true, "files": names}))?;
+        Ok(Some(pc::Package { host, runtime, tool, version: version.to_string() }))
     }
 }
 
@@ -588,7 +599,10 @@ pub fn read_package(zip_path: &Path, art: &Artifact, version: &str) -> Result<pc
         }
         Ok(b)
     };
-    Ok(pc::Package { host: take(pc::HOST)?, runtime: take(pc::RUNTIME)?, version: version.to_string() })
+    let (host, runtime) = (take(pc::HOST)?, take(pc::RUNTIME)?);
+    // The core installer rides in the zip and the manifest's contents cover it; a release that lists none installs no copy.
+    let tool = if art.contents.iter().any(|c| c.path == pc::TOOL) { Some(take(pc::TOOL)?) } else { None };
+    Ok(pc::Package { host, runtime, tool, version: version.to_string() })
 }
 
 #[cfg(test)]

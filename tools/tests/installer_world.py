@@ -109,7 +109,8 @@ class World:
         return ["--root", str(self.root), "--base", self.server.base, "--pins", str(self.pins), "--dev-nevr-root"]
 
     def game_files(self) -> list[str]:
-        """What the game folder holds, by name: the standing rule is that only BugSplat64.dll of ours is ever in it."""
+        """What the game folder holds, by name: the standing rule is that BugSplat64.dll, and install-nevr-runtime.exe when the
+        package lists it, are the only files of ours ever in it (ADR 0012)."""
         return sorted(p.name for p in self.game.iterdir())
 
     def records(self) -> list[dict]:

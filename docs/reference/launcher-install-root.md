@@ -10,6 +10,7 @@ the game folder it says so, with the issue that moves it.
 | --- | --- | --- |
 | `BugSplat64.dll` | the game's `bin\win10\`, replacing the game's own file of that name | the host: verifies and loads the runtime, writes the host log, captures crashes |
 | `nevr-runtime.dll` | `%LOCALAPPDATA%\nevr\echovr\` of the Windows account that runs the game | the runtime |
+| `install-nevr-runtime.exe` | the game's `bin\win10\`, beside `BugSplat64.dll` | the core installer: the host verifies it and runs it to fetch the runtime when the root has none (a reset deletes the root; ADR 0012) |
 
 Nothing else of ours is put in the game folder by a launcher. The root, `%LOCALAPPDATA%\nevr\echovr`, is defined once in
 `src/core/nevr_root.h` (`nevr_root::Names`); under Wine it is the Wine prefix's own `%LOCALAPPDATA%`. The folder is made by the
@@ -37,8 +38,9 @@ When the runtime does not load, the game stops. There is no run without nEVR:
   `-server`, `-headless` or the loader lock is held, which write the record only (`notice` in the `game_stop` record);
 - the stop reasons are the `outcome` values of `RuntimeLoadResult::OutcomeName`: `no_path`, `runtime_absent`, `dependency_load_failed`,
   `load_failed`, `missing_entry`, `null_descriptor`, `abi_rejected`, `init_failed`, `runtime_refused`, `update_blocked` (a self-update that left the
-  root unfinished, ADR 0024). A runtime that was never
-  installed in the root is `runtime_absent`; a file the verifier does not accept is `runtime_refused`.
+  root unfinished, ADR 0024), `runtime_fetch_failed` (an absent runtime the host could not fetch, ADR 0012). The host fetches a
+  runtime that is not in the root before it loads, so a production host reports a missing one as `runtime_fetch_failed`, and
+  `runtime_absent` only when the fetch was skipped (a swap journal left to the self-update start) or is off (a test build); a file the verifier does not accept, fetched or present, is `runtime_refused`.
 
 ## What a launcher can read
 
@@ -78,13 +80,13 @@ takes `-Dir <...\bin\win10>` and `-Root <nevr folder>` (an absolute path; the ro
   and moves a legacy `dbgcore.dll` (`dbgcore.dll.legacy-<date>`), a `nevr-runtime.dll` left beside `echovr.exe`
   (`nevr-runtime.dll.legacy-<timestamp>`) and an `nevr-install.txt` left beside `echovr.exe` by an earlier installer
   (`nevr-install.txt.legacy-<timestamp>`) into the same folder; it deletes nothing of the player's;
-- it writes `nevr-runtime.dll` into the root and `BugSplat64.dll` into the game folder, and records what it did in
+- it writes `nevr-runtime.dll` into the root and `BugSplat64.dll` and `install-nevr-runtime.exe` into the game folder, and records what it did in
   `<root>\installer\nevr-install.txt` (`backup`, `legacy`, `runtime_aside`, `runtime_legacy`, `runtime_root`,
-  `installed_sha256`, `runtime_sha256`, `owner`, and, once an install has been updated, `previous_sha256`, the hashes of the hosts it replaced);
+  `installed_sha256`, `runtime_sha256`, `tool_sha256`, `owner`, and, once an install has been updated, `previous_sha256`, the hashes of the hosts it replaced);
 - run again from a newer package it updates both files in place.
 
 `uninstall.ps1` takes `-Dir` and, when the install was given one, the same `-Root`. It reads that record (a record an earlier
-installer left beside `echovr.exe` is read when the root has none), restores the game's `BugSplat64.dll`, sets the root's
+installer left beside `echovr.exe` is read when the root has none), restores the game's `BugSplat64.dll`, removes the `install-nevr-runtime.exe` it recorded (`tool_sha256`; another file of that name stays), sets the root's
 `nevr-runtime.dll` aside as `<root>\installer\aside\nevr-runtime.dll.uninstalled-<timestamp>`, puts back a runtime it moved out
 of the game folder, and moves the record to `<root>\installer\aside\nevr-install.txt.undone-<timestamp>`.
 
