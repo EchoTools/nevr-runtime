@@ -85,47 +85,33 @@ func TestTheRefusalWarningsSayWhenTheyStopAndCount(t *testing.T) {
 		"static_cast<unsigned long long>(l.total), static_cast<unsigned long long>(l.sinceLine),")
 }
 
-// The follow update's fault Warnings, a sibling of the shape: the first 5, the cap line, then the count; flushed on every call of the
-// replacement, the skipped ones included. Arena pays nothing: the update runs every frame in every level, so FaultLines is entered only
-// with a fault in hand or a count pending (one relaxed load).
-func TestTheFollowFaultWarningsSayWhenTheyStopAndCount(t *testing.T) {
+// The follow update's orbit target is looked up every frame, before the body: a null target skips the step, and the step never reads a
+// target this frame's lookup did not set. No fault containment hides a null target any more (defect 14, #2978), and the nav hash is
+// read from the game's cell, not written in the source.
+func TestTheFollowUpdateRefreshesItsTargetBeforeItsStep(t *testing.T) {
 	t.Parallel()
 	src := code(t, followBinding)
-	for _, want := range []string{"constexpr unsigned kFaultBurst = 5;", "constexpr std::uint64_t kFaultWindowMs = 10000;",
-		"nevr::BurstThenCount g_faultLines{kFaultBurst, kFaultWindowMs};"} {
-		if !strings.Contains(src, want) {
-			t.Errorf("the follow update's fault Warnings no longer have their 5-line, 10 s budget: missing %q", want)
+	for _, banned := range []string{"contain::Contained(", "fault_contain.h", "FaultLines(", "g_faultLines", "0x559be58a8eb1033c"} {
+		if strings.Contains(src, banned) {
+			t.Errorf("the follow update has %q again: the orbit target is refreshed from the nav lookup instead (defect 14, #2978)", banned)
 		}
 	}
-	ordered(t, "FaultLines", body(t, src, "void FaultLines("),
-		"AcquireSRWLockExclusive(&g_faultLock);",
-		"const nevr::BurstThenCount::Line l = faulted ? g_faultLines.Event(now) : g_faultLines.Flush(now);",
-		"g_faultPending.store(g_faultLines.Pending(), std::memory_order_relaxed);",
-		"ReleaseSRWLockExclusive(&g_faultLock);",
-		"ReportFaults(l, self);")
-	ordered(t, "ReportFaults", body(t, src, "void ReportFaults("),
-		"if (l.verdict == V::kWrite)",
-		"drone follow update faulted and was contained",
-		"else if (l.verdict == V::kCapped)",
-		"later ones are counted, not logged",
-		"else if (l.verdict == V::kCount)",
-		"(counted, not logged)")
 	update := body(t, src, "void __fastcall Replacement(")
 	ordered(t, "Replacement", update,
-		"FollowFrame(self, g_work.before, g_work.fx,",
-		"faulted = !::nevr_combat::contain::Contained(",
-		"body::FollowPlayerUpdate(self, ops);",
-		"if (faulted) InterlockedIncrement(&g_faults);",
-		"if (faulted || g_faultPending.load(std::memory_order_relaxed)) FaultLines(faulted, self);")
-	if got := strings.Count(update, "FaultLines("); got != 1 {
-		t.Errorf("Replacement calls FaultLines %d times, want 1, behind its guard:\n%s", got, update)
-	}
+		"self, g_work.before, g_work.fx,",
+		"RefreshOrbitTarget(component, CurrentNavHash(), [](void* space, std::uint64_t hash) { return g_lookup(space, hash); });",
+		"body::FollowPlayerUpdate(self, ops);")
 	frame := body(t, src, "FollowOutcome FollowFrame(")
 	ordered(t, "FollowFrame", frame,
 		"if (before != nullptr) before();",
 		"if (fx != nullptr) ::nevr_drone_fx_drain::RunFollowFx(*fx);",
+		"resolve(self);",
 		"if (TargetBodySystem(self) == 0) return FollowOutcome::kSkippedNoTarget;",
 		"runBody();")
+	install := body(t, src, "bool Install(")
+	ordered(t, "Install", install,
+		"BytesAt(gameBase, ft::kCalleeLookup, ft::kCalleeLookupPrologue.data()",
+		"GateWrite(target, ft::kPrologueBoundary, kHookName)")
 }
 
 // The Quest's ran and drain records, the other sibling: the first 96 in all, the cap record, then the count; no record path writes

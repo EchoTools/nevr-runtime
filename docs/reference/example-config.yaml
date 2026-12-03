@@ -419,7 +419,7 @@ combat:
   # peerclamp: false
 
   # PC only: he_is_the_cat's EchoCombat, built into the runtime (src/runtime/combat/combat_settings.h). Booleans, read once at boot; a value
-  # that is not a boolean keeps the default and the [NEVR.COMBAT] feature line says `source=unrecognised`. The drone follow crash guard
+  # that is not a boolean keeps the default and the [NEVR.COMBAT] feature line says `source=unrecognised`. The drone follow update
   # runs whatever these say. A client's own damage bonus and CombatBots are never on.
   drone: true             # DRONE. Default: true.
   # The shared magazine fix (a thrown DOT FIELD or drone asks for no frisbee component) has no key: it runs whenever EchoCombat starts.

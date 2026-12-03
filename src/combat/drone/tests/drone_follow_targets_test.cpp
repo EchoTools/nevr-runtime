@@ -240,6 +240,22 @@ TEST(DroneFollowTargets, EveryNamedOffsetEqualsItsRead) {
   EXPECT_EQ(nd::kPairSecondLocal, kReadPairSecondLocal);
 }
 
+// The orbit target's lookup, which the replacement runs every frame: the init's call into it, the nav hash cell the init reads (an
+// 8-byte word, aligned by the init's AND RDX,-8), the lookup's address, and the prologue the install checks before it trusts the callee.
+TEST(DroneFollowTargets, TheOrbitLookupIsTheInitsCallAndItsPrologue) {
+  constexpr std::uint64_t kExpectedInitLookupCallSite = 0x140d0015b;
+  constexpr std::uint64_t kExpectedNavHashCell = 0x1416d0e68;
+  constexpr std::uint64_t kExpectedLookup = 0x140105510;
+  constexpr std::uint64_t kCellAlignment = 8;
+  constexpr std::array<std::uint8_t, nd::kPrologueSize> kExpectedLookupPrologue = {
+      0x48, 0x89, 0x5c, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9};
+  EXPECT_EQ(nd::kInitLookupCallSite, kExpectedInitLookupCallSite);
+  EXPECT_EQ(nd::kPlayerNavHashCell, kExpectedNavHashCell);
+  EXPECT_EQ(nd::kPlayerNavHashCell % kCellAlignment, 0u);
+  EXPECT_EQ(nd::kCalleeLookup, kExpectedLookup);
+  EXPECT_EQ(nd::kCalleeLookupPrologue, kExpectedLookupPrologue);
+}
+
 TEST(DroneFollowTargets, TheScalesAreTheSibBytes) {
   constexpr std::array<std::uint64_t, nd::kScaleReadCount> kExpectedScales = {2, 4};
   constexpr std::array<std::uint64_t, nd::kScaleReadCount> kExpectedSites = {0x140d65cfa, 0x140d65d0a};

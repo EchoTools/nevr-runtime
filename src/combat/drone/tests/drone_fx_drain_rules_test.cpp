@@ -1,9 +1,8 @@
 // Tests for combat/drone/drone_fx_drain_rules.h: the NEUTRON queue's defer write (the follow update's install,
 // runtime/combat/bindings/follow_player_update.cpp Install) and one call of the follow update's replacement (FollowFrame: the drone's
-// per-frame work, the explosion replay, the NEUTRON drain, then the body, which is skipped while the orbit target is null; ported
-// from he_is_the_cat's dronefix.cpp Hooked_FollowUpdate, read as text at 82ad7ba). FollowFrame is the binding's, so this file
-// includes the binding, and through it the body: the body is the one the binding installs, not a copy. NEVR_FOLLOW_UPDATE_HOST_TEST
-// leaves out the binding's PC half (Windows, the install).
+// per-frame work, the explosion replay, the NEUTRON drain, the orbit target's refresh, then the body, which is skipped while the orbit
+// target is null). FollowFrame is the binding's, so this file includes the binding, and through it the body: the body is the one the
+// binding installs, not a copy. NEVR_FOLLOW_UPDATE_HOST_TEST leaves out the binding's PC half (Windows, the install).
 //
 // The fakes stamp each call from one shared counter into their OWN field, so a mutant that swaps two calls changes two fields that
 // no other fake writes.
@@ -22,6 +21,7 @@
 namespace fxd = nevr_drone_fx_drain;
 namespace body = nevr_combat::binding_follow_player_update::NRadEngine::nevr_drone;
 namespace ft = nevr_combat_drone;
+namespace bind = nevr_combat::binding_follow_player_update;
 
 namespace {
 
@@ -128,6 +128,9 @@ struct BodyRun {
   void operator()() const { body::FollowPlayerUpdate(self, ops); }
 };
 
+// The resolver for the tests that keep the orbit target as they set it.
+const auto kKeepTarget = [](void*) {};
+
 }  // namespace
 
 // The replacement runs the drone's frame work, then the replay, then the drain, then the body; each once.
@@ -142,9 +145,9 @@ TEST(DroneFxDrainRules, ReplacementRunsTheWorkThenTheReplayThenTheDrainThenTheBo
   g_before_calls = 0;
   g_before_clock = &clock;
 
-  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
+  const auto outcome = bind::FollowFrame(component.data(), &Before, &drivers, kKeepTarget, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kRan);
+  EXPECT_EQ(outcome, bind::FollowOutcome::kRan);
   EXPECT_EQ(g_before_calls, 1);
   EXPECT_EQ(drivers.death_calls, 1);
   EXPECT_EQ(drivers.wall_calls, 1);
@@ -166,9 +169,9 @@ TEST(DroneFxDrainRules, ANullOrbitTargetSkipsTheBodyButNotTheWork) {
   g_before_calls = 0;
   g_before_clock = &clock;
 
-  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), &Before, &drivers, BodyRun{ops, component.data()});
+  const auto outcome = bind::FollowFrame(component.data(), &Before, &drivers, kKeepTarget, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kSkippedNoTarget);
+  EXPECT_EQ(outcome, bind::FollowOutcome::kSkippedNoTarget);
   EXPECT_EQ(ops.fallback_calls, 0) << "the body must not run while the orbit target is null";
   EXPECT_EQ(g_before_calls, 1);
   EXPECT_EQ(drivers.death_calls, 1);
@@ -184,8 +187,121 @@ TEST(DroneFxDrainRules, WithNoWorkOnlyTheBodyRuns) {
   MakeComponent(component, holder.data(), kSomeTarget);
   FakeFollowOps ops(clock, clock_block.data());
 
-  const auto outcome = nevr_combat::binding_follow_player_update::FollowFrame(component.data(), nullptr, nullptr, BodyRun{ops, component.data()});
+  const auto outcome = bind::FollowFrame(component.data(), nullptr, nullptr, kKeepTarget, BodyRun{ops, component.data()});
 
-  EXPECT_EQ(outcome, nevr_combat::binding_follow_player_update::FollowOutcome::kRan);
+  EXPECT_EQ(outcome, bind::FollowOutcome::kRan);
   EXPECT_EQ(ops.fallback_calls, 1);
+}
+
+namespace {
+
+// The game's symbol hash for the player's nav, as the fake hash cell holds it, and two nav entries the fake space can hold.
+constexpr std::uint64_t kNavHash = 0x0123456789abcdefULL;
+constexpr std::uintptr_t kOldNav = 0x2000;  // an orbit target cached before the nav was replaced
+constexpr std::uintptr_t kNewNav = 0x3000;  // the nav the space holds now
+
+// A fake holder space: its lookup answers `nav` (0 when the nav is absent) and records what it was asked.
+struct FakeSpace {
+  std::uintptr_t nav = 0;
+  int lookups = 0;
+  void* seen_space = nullptr;
+  std::uint64_t seen_hash = 0;
+  std::uintptr_t operator()(void* space, std::uint64_t hash) {
+    ++lookups;
+    seen_space = space;
+    seen_hash = hash;
+    return nav;
+  }
+};
+
+std::uintptr_t TargetOf(const std::array<std::byte, kComponentBytes>& component) {
+  std::uintptr_t target = 0;
+  std::memcpy(&target, component.data() + ft::kSelfTargetBodySystem, sizeof target);
+  return target;
+}
+
+}  // namespace
+
+// The orbit target is looked up each frame, so a target the stock left null (its init found no nav) is set once the nav is there, and
+// the body runs with it. FakeFollowOps counts the body's clock fallback, which is the body's first call: it shows the body ran.
+TEST(DroneFollowOrbitTarget, ACachedNullWithAValidNavStepsTheFollower) {
+  Clock clock;
+  std::array<std::byte, kComponentBytes> component{};
+  std::array<std::byte, kBlockBytes> holder{};
+  std::array<std::byte, kBlockBytes> clock_block{};
+  MakeComponent(component, holder.data(), kNoTarget);
+  FakeSpace space{kNewNav};
+  FakeFollowOps ops(clock, clock_block.data());
+
+  const auto outcome = bind::FollowFrame(
+      component.data(), nullptr, nullptr,
+      [&space](void* self) { bind::RefreshOrbitTarget(self, kNavHash, space); }, BodyRun{ops, component.data()});
+
+  EXPECT_EQ(outcome, bind::FollowOutcome::kRan);
+  EXPECT_EQ(TargetOf(component), kNewNav);
+  EXPECT_EQ(ops.fallback_calls, 1) << "the body ran with the target the lookup found";
+}
+
+// A target cached before the nav was replaced is replaced by the nav the space holds now: the stock never refreshed it.
+TEST(DroneFollowOrbitTarget, AStaleTargetIsReplacedByTheNavNow) {
+  Clock clock;
+  std::array<std::byte, kComponentBytes> component{};
+  std::array<std::byte, kBlockBytes> holder{};
+  std::array<std::byte, kBlockBytes> clock_block{};
+  MakeComponent(component, holder.data(), kOldNav);
+  FakeSpace space{kNewNav};
+  FakeFollowOps ops(clock, clock_block.data());
+
+  const auto outcome = bind::FollowFrame(
+      component.data(), nullptr, nullptr,
+      [&space](void* self) { bind::RefreshOrbitTarget(self, kNavHash, space); }, BodyRun{ops, component.data()});
+
+  EXPECT_EQ(outcome, bind::FollowOutcome::kRan);
+  EXPECT_EQ(TargetOf(component), kNewNav);
+  EXPECT_EQ(space.lookups, 1);
+}
+
+// A nav that is gone clears the target, so no stale orbit target is stepped; the body is skipped and the step is never reached.
+TEST(DroneFollowOrbitTarget, ANavThatIsGoneClearsTheTargetAndSkipsTheStep) {
+  Clock clock;
+  std::array<std::byte, kComponentBytes> component{};
+  std::array<std::byte, kBlockBytes> holder{};
+  std::array<std::byte, kBlockBytes> clock_block{};
+  MakeComponent(component, holder.data(), kOldNav);
+  FakeSpace space{kNoTarget};
+  FakeFollowOps ops(clock, clock_block.data());
+
+  const auto outcome = bind::FollowFrame(
+      component.data(), nullptr, nullptr,
+      [&space](void* self) { bind::RefreshOrbitTarget(self, kNavHash, space); }, BodyRun{ops, component.data()});
+
+  EXPECT_EQ(outcome, bind::FollowOutcome::kSkippedNoTarget);
+  EXPECT_EQ(TargetOf(component), kNoTarget);
+  EXPECT_EQ(ops.fallback_calls, 0) << "the body must not run on a target the space no longer holds";
+}
+
+// The lookup is asked of the component's holder (its space) under the hash it is given: the stock init's arguments.
+TEST(DroneFollowOrbitTarget, TheLookupIsAskedOfTheHoldersSpaceUnderTheNavHash) {
+  std::array<std::byte, kComponentBytes> component{};
+  std::array<std::byte, kBlockBytes> holder{};
+  MakeComponent(component, holder.data(), kNoTarget);
+  FakeSpace space{kNewNav};
+
+  bind::RefreshOrbitTarget(component.data(), kNavHash, space);
+
+  EXPECT_EQ(space.lookups, 1);
+  EXPECT_EQ(space.seen_space, static_cast<void*>(holder.data()));
+  EXPECT_EQ(space.seen_hash, kNavHash);
+}
+
+// A component with no holder has no space to look in: no lookup is made, and the target is null.
+TEST(DroneFollowOrbitTarget, ANullHolderHasNoSpaceSoNoLookupIsMade) {
+  std::array<std::byte, kComponentBytes> component{};
+  MakeComponent(component, nullptr, kOldNav);
+  FakeSpace space{kNewNav};
+
+  bind::RefreshOrbitTarget(component.data(), kNavHash, space);
+
+  EXPECT_EQ(space.lookups, 0);
+  EXPECT_EQ(TargetOf(component), kNoTarget);
 }

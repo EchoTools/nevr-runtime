@@ -114,12 +114,32 @@ inline constexpr std::size_t kPerFollowerStepSize = 955;
 // `49 8b 9f 40 01 00 00` MOV RBX,[R15+0x140], then 0x140ce4f9d MOV RCX,RBX and 0x140ce4fa0 CALL 0x140742aa0 (ReVault's
 // GetCurrentTransform), with R8D = [R15+0x190] (0x140ce4f92). Nothing between the load and the call tests RBX, so a component whose
 // +0x140 is null faults inside that callee (the crash he_is_the_cat's dronefix.cpp records at echovr+0x742aaa). The replacement
-// (bindings/follow_player_update.cpp) skips the update while it is null, as his Hooked_FollowUpdate did. INFERRED: +0x140 is a body
-// system and +0x190 the followed player's index (his reading, set by R15FollowPlayerSetOrbitNode); only the read is FACT.
+// (bindings/follow_player_update.cpp) refreshes the target every frame from the nav lookup below and skips the step while it is null.
+// INFERRED: +0x140 is a body system and +0x190 the followed player's index; only the read is FACT.
 inline constexpr std::size_t kSelfTargetBodySystem = 0x140;
 inline constexpr std::size_t kSelfTargetIndex = 0x190;
 inline constexpr std::uint64_t kTargetBodySystemReadSite = 0x140ce4f83;
 inline constexpr std::array<std::uint8_t, 7> kTargetBodySystemRead = {0x49, 0x8b, 0x9f, 0x40, 0x01, 0x00, 0x00};  // MOV RBX,[R15+0x140]
+
+// ---- The orbit target's lookup (Cat defect 14, #2978) ----------------------------------------------------------------------------
+// FACT (revault_disassemble of FUN_140d00130, the component's init): 0x140d00146 MOV RCX,[RBX+0x80] takes the space from the
+// component; 0x140d0014d-0x140d00158 read the hash from the 8-byte cell kPlayerNavHashCell (LEA RDX,[0x1416d0e6f] ; AND RDX,-8 ;
+// MOV RDX,[RDX]); 0x140d0015b CALLs kCalleeLookup; 0x140d0016e MOV [RBX+0x140],RAX stores the result, unchecked. Nothing in the
+// update (kFollowUpdateVa) writes kSelfTargetBodySystem: it is written once, here, and the replacement refreshes it every frame.
+inline constexpr std::uint64_t kInitLookupCallSite = 0x140d0015b;
+inline constexpr std::uint64_t kPlayerNavHashCell = 0x1416d0e68;
+// FACT (revault_disassemble of 0x140105510, 48 instructions): RCX = the space (MOV RDI,RCX), RDX = the hash (MOV RBX,RDX); the space's
+// table is read at [RCX+0x450]. A binary search of (key, value) pairs by the hash returns the value stored after the matched key
+// (MOV RAX,[R10+RAX*8+8] at 0x1401055ad); a null table or no match falls to 0x140105598, XOR EAX,EAX, and returns 0. The prologue below
+// is checked at install.
+inline constexpr std::uint64_t kCalleeLookup = 0x140105510;
+inline constexpr std::array<std::uint8_t, kPrologueSize> kCalleeLookupPrologue = {
+    0x48, 0x89, 0x5c, 0x24, 0x10,  // MOV qword ptr [RSP+0x10],RBX
+    0x57,                          // PUSH RDI
+    0x48, 0x83, 0xec, 0x20,        // SUB RSP,0x20
+    0x48, 0x8b, 0xda,              // MOV RBX,RDX
+    0x48, 0x8b, 0xf9,              // MOV RDI,RCX
+};
 
 // The two CALL sites. FACT: each five-byte E8 rel32 was read; site + 5 + rel32 equals the callee (the test recomputes it).
 struct CallSite {

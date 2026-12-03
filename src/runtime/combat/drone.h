@@ -1,11 +1,11 @@
 #pragma once
 
 // The DRONE ordnance on PC: what combat.cpp installs and what the drone_killed listener calls (combat_edge.h). Ported from he_is_the_cat's dronefix.cpp (read as text
-// at 82ad7ba): the follow update's crash guard, the drone's death and expiry, its gun's parts, its muzzle, its tracer, its chase and
+// at 82ad7ba): the drone's death and expiry, its gun's parts, its muzzle, its tracer, its chase and
 // its server hit sphere. The rules are pure headers under src/combat/drone/ and src/runtime/patch/ (dronekill_rules.h,
 // dronemuzzle_rules.h, ecfx_rules.h); the game's side of them is two bindings:
 //   - bindings/follow_player_update.cpp: CR15NetFollowPlayerCS::Update as its one full replacement (a per-frame function, ADR 0038),
-//     with the guard. Installed always: it is a stock-game fix.
+//     with its orbit target refresh. Installed always: it is a stock-game fix.
 //   - bindings/drone_observers.cpp: the observers of the drone's component enables and disables, its death, its script's enable
 //     nodes, its shots, its attack and its bullets' spawn, and the per-frame work the follow update runs. Installed with combat.drone.
 // The death explosion's script row and stubs are bindings/drone_script.cpp (drone_script_surface.h).

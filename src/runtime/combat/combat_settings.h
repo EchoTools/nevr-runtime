@@ -4,7 +4,7 @@
 // Windows, no game): test_combat_settings.cpp drives it.
 //
 //   group                 key                    default
-//   stock-game fixes      (none)                 always on: the drone follow crash guard (here); the equipment re-fire
+//   stock-game fixes      (none)                 always on: the drone follow update (here); the equipment re-fire
 //                                                (#2121, patch/equipment_refire.h) and the STARBURST log collapse
 //                                                (log/collapse_format_rules.h) are the runtime's own and run anyway
 //   DRONE                 combat.drone           on

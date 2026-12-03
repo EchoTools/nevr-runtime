@@ -1,17 +1,20 @@
 // PC binding of CR15NetFollowPlayerCS::Update (the per-frame driver, PC VA 0x140d65cb0, RVA 0xd65cb0), body
 // src/combat/drone/follow_player_update.cpp. Installed by combat.cpp, always (a stock-game fix: combat.drone gates only the drone's
 // per-frame work it runs), as the function's one full replacement (ADR 0038, ADR 0051 rule 3): the game's update is never called, the
-// body below is. Ported from he_is_the_cat's dronefix.cpp Hooked_FollowUpdate, CallGuarded and Install (read as text at 82ad7ba).
+// body below is.
 //
 // Debt (ADR 0038 decision 4, ADR 0051 rule 5): the call rate is not measured. It is INFERRED to be once per frame: the registrar
 // enters it as a system update (drone_follow_targets.h, the registration rows), and his dronefix.cpp drives a frame clock from it.
 // The row ends with a live run's count of calls per second against frames per second.
 //
-// Status of the body: UNPROVEN, written from the PC disassembly; its import source is not in this tree. The body is compiled under a
-// recorded departure (ADR 0050 section 10 keeps an unproven reconstruction out of this repository). The callee 0x140CE4F10 is named
-// 'Follow' here (inferred from Quest) and 'BuildEntityCreatePacket' in revault; the fallback clock getter is named 'ClockFallback' in
-// the body and 'get' in revault. Neither name is confirmed. Both are called at the addresses the update's own two call sites name,
-// and the install checks those sites' bytes before it writes anything.
+// Status of the body: written from the PC disassembly (ReVault; drone_follow_targets.h grades each read). The callee names are not
+// confirmed: 'Follow' (inferred from Quest) for the per-follower step, and 'ClockFallback' (named 'get' in revault) for the clock. Both
+// are called at the addresses the update's own two call sites name, and the install checks those sites' bytes before it writes.
+//
+// The orbit target is not cached. The stock update reads the component's +0x140 unchecked, and its init stores it once, unchecked.
+// The replacement looks it up every frame from the holder's space under the game's nav hash (drone_follow_targets.h, kCalleeLookup and
+// kPlayerNavHashCell), and skips the step, with one logged line, while it is null. The body runs unguarded, as the stock update does:
+// the reads it still makes (the clock, the tables) are the stock's own, and a fault in them is the stock's fault.
 //
 // ADR 0050 section 10: the prelude is included before the namespace, and the body is included inside a namespace of its own. The PC
 // half (the install, Windows and the game's addresses) is after the body and outside its namespace; a host test that includes this
@@ -41,13 +44,27 @@ inline std::uintptr_t TargetBodySystem(const void* self) {
   return target;
 }
 
-// One call of the replacement, in his Hooked_FollowUpdate's order: the drone's per-frame work (`before`, then the explosion replay,
-// then NEUTRON's drain), each only when given (combat.drone on), and then the body, only while the component's orbit target is set.
-// The work runs on every call, target or not. `runBody` runs the body; the PC half contains a fault inside it.
-template <class RunBody>
-FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::FollowFxDrivers* fx, RunBody&& runBody) {
+// Looks up the component's orbit target for this frame: the body system of the nav the holder's space holds under `hash` (the stock
+// init's lookup, run every frame, so a nav that is replaced or removed after the init is seen). A component with no holder has no
+// space to look in, so its target is cleared and no lookup is made. `lookup(space, hash)` returns 0 when the space holds no such nav.
+template <class Lookup>
+void RefreshOrbitTarget(void* self, std::uint64_t hash, Lookup&& lookup) {
+  auto* component = static_cast<std::byte*>(self);
+  void* holder = nullptr;
+  std::memcpy(&holder, component + ::nevr_combat_drone::kSelfClockHolder, sizeof holder);
+  std::uintptr_t target = 0;
+  if (holder != nullptr) target = lookup(holder, hash);
+  std::memcpy(component + ::nevr_combat_drone::kSelfTargetBodySystem, &target, sizeof target);
+}
+
+// One call of the replacement, in order: the drone's frame work (the clock, the explosion replay and the NEUTRON drain, each only when
+// given), the orbit target's refresh, then the body. The body is skipped while the orbit target is null, because the stock step would
+// read through it.
+template <class Resolve, class RunBody>
+FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::FollowFxDrivers* fx, Resolve&& resolve, RunBody&& runBody) {
   if (before != nullptr) before();
   if (fx != nullptr) ::nevr_drone_fx_drain::RunFollowFx(*fx);
+  resolve(self);
   if (TargetBodySystem(self) == 0) return FollowOutcome::kSkippedNoTarget;
   runBody();
   return FollowOutcome::kRan;
@@ -59,15 +76,12 @@ FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::F
 #include <winsock2.h>
 #include <windows.h>
 
-#include <atomic>
 #include <cstdio>
 #include <string>
 
-#include "core/burst_then_count.h"
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/drone.h"
-#include "runtime/combat/fault_contain.h"
 #include "runtime/combat/wall_script.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/hook/patching.h"
@@ -78,18 +92,18 @@ namespace {
 namespace ft = ::nevr_combat_drone;
 namespace body = NRadEngine::nevr_drone;
 
-constexpr const char* kHookName = "CR15NetFollowPlayerCS::Update (drone follow crash guard)";
-// A fault Warning is written for each of the first kFaultBurst faults, then counted and written at most every kFaultWindowMs
-// (core/burst_then_count.h): the update runs every frame, so a fault that repeats would otherwise write a line a frame.
-constexpr unsigned kFaultBurst = 5;
-constexpr std::uint64_t kFaultWindowMs = 10000;
+constexpr const char* kHookName = "CR15NetFollowPlayerCS::Update (drone follow update)";
 constexpr LONG kFxDeferOn = 1;
 
 using ClockFallbackFn = void*(__fastcall*)();
 using FollowStepFn = void(__fastcall*)(void* self, std::uint32_t pair);
+// The game's lookup of a nav's body system (drone_follow_targets.h kCalleeLookup): (space, hash) -> body system, 0 when none.
+using LookupFn = std::uintptr_t(__fastcall*)(void* space, std::uint64_t hash);
 
 ClockFallbackFn g_clockFallback = nullptr;
 FollowStepFn g_followStep = nullptr;
+LookupFn g_lookup = nullptr;
+const void* g_navHashCell = nullptr;  // the game's 8-byte cell that holds the nav hash; read every frame
 using UpdateFn = void(__fastcall*)(void* self);
 UpdateFn g_trampoline = nullptr;  // PatchDetour's out parameter; never called (the replacement is whole)
 FrameWork g_work;
@@ -97,62 +111,36 @@ bool g_installed = false;
 bool g_answered = false;
 
 volatile LONG g_skipped = 0;
-volatile LONG g_faults = 0;
-SRWLOCK g_faultLock = SRWLOCK_INIT;
-nevr::BurstThenCount g_faultLines{kFaultBurst, kFaultWindowMs};
-std::atomic<bool> g_faultPending{false};
 
-// The game's two callees, at the addresses the update's own call sites name (checked at install).
+// The game's callees, at the addresses the update's own call sites name (checked at install).
 class PcFollowOps final : public body::FollowUpdateOps {
  public:
   void* ClockFallback() override { return g_clockFallback(); }
   void Follow(void* self, std::uint32_t pair) override { g_followStep(self, pair); }
 };
 
-void ReportFaults(const nevr::BurstThenCount::Line& l, const void* self) {
-  using V = nevr::BurstThenCount::Verdict;
-  if (l.verdict == V::kWrite) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] drone follow update faulted and was contained cs=%p target_system=0x%llx faults=%llu (the update is "
-        "skipped this frame; the game goes on)",
-        self, static_cast<unsigned long long>(self != nullptr ? TargetBodySystem(self) : 0),
-        static_cast<unsigned long long>(l.total));
-  } else if (l.verdict == V::kCapped) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] drone follow update faults contained faults=%llu (later ones are counted, not logged; the count follows at "
-        "most every 10 s)",
-        static_cast<unsigned long long>(l.total));
-  } else if (l.verdict == V::kCount) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] drone follow update faults contained faults=%llu since_last_line=%llu (counted, not logged)",
-        static_cast<unsigned long long>(l.total), static_cast<unsigned long long>(l.sinceLine));
-  }
-}
-
-void FaultLines(bool faulted, const void* self) {
-  const ULONGLONG now = GetTickCount64();
-  AcquireSRWLockExclusive(&g_faultLock);
-  const nevr::BurstThenCount::Line l = faulted ? g_faultLines.Event(now) : g_faultLines.Flush(now);
-  g_faultPending.store(g_faultLines.Pending(), std::memory_order_relaxed);
-  ReleaseSRWLockExclusive(&g_faultLock);
-  ReportFaults(l, self);
+std::uint64_t CurrentNavHash() {
+  std::uint64_t hash = 0;
+  std::memcpy(&hash, g_navHashCell, sizeof hash);
+  return hash;
 }
 
 void __fastcall Replacement(void* self) {
-  bool faulted = false;
-  const FollowOutcome outcome = FollowFrame(self, g_work.before, g_work.fx, [self, &faulted] {
-    PcFollowOps ops;
-    faulted = !::nevr_combat::contain::Contained([self, &ops] { body::FollowPlayerUpdate(self, ops); });
-  });
+  const FollowOutcome outcome = FollowFrame(
+      self, g_work.before, g_work.fx,
+      [](void* component) {
+        RefreshOrbitTarget(component, CurrentNavHash(), [](void* space, std::uint64_t hash) { return g_lookup(space, hash); });
+      },
+      [self] {
+        PcFollowOps ops;
+        body::FollowPlayerUpdate(self, ops);
+      });
   if (outcome == FollowOutcome::kSkippedNoTarget && InterlockedIncrement(&g_skipped) == 1) {
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] drone follow update skipped cs=%p reason=no_orbit_target (a follow component is enabled before its target "
-        "is set; the stock update would read through the null target and crash)",
+        "[NEVR.COMBAT] drone follow update skipped cs=%p reason=no_orbit_target (no nav found for the follower's orbit; the step is "
+        "skipped while the target is null)",
         self);
   }
-  if (faulted) InterlockedIncrement(&g_faults);
-  // With no fault and no count pending, the per-frame cost is one relaxed load and one branch.
-  if (faulted || g_faultPending.load(std::memory_order_relaxed)) FaultLines(faulted, self);
 }
 
 std::string Hex(const std::uint8_t* bytes, std::size_t n) {
@@ -172,8 +160,8 @@ bool BytesAt(std::uintptr_t gameBase, std::uint64_t va, const std::uint8_t* expe
   std::array<std::uint8_t, ft::kPrologueSize> actual{};
   if (at != nullptr) std::memcpy(actual.data(), at, n < actual.size() ? n : actual.size());
   Log(EchoVR::LogLevel::Warning,
-      "[NEVR.PATCH] hook failed name=%s va=0x%llX expected=%s actual=%s check=\"%s\" (the follow crash guard is not installed; the "
-      "stock update runs)",
+      "[NEVR.PATCH] hook failed name=%s va=0x%llX expected=%s actual=%s check=\"%s\" (the follow update is not replaced; the stock "
+      "update runs)",
       kHookName, static_cast<unsigned long long>(va), Hex(expected, n).c_str(),
       at != nullptr ? Hex(actual.data(), n < actual.size() ? n : actual.size()).c_str() : "unresolved", what);
   return false;
@@ -184,21 +172,28 @@ bool BytesAt(std::uintptr_t gameBase, std::uint64_t va, const std::uint8_t* expe
 bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
   if (g_answered) return g_installed;
   g_answered = true;
-  // The prologue to the boundary a detour cuts at (MOV RBX,RCX ends at +13), and the two call sites whose callees the body calls.
+  // The prologue to the boundary a detour cuts at (MOV RBX,RCX ends at +13), the two call sites whose callees the body calls, and the
+  // lookup the orbit target's refresh calls (its prologue, which names the callee).
   if (!BytesAt(gameBase, ft::kFollowUpdateVa, ft::kPrologueBytes.data(), ft::kPrologueBoundary, "prologue")) return false;
   for (const ft::CallSite& site : ft::kCallSites) {
     if (!BytesAt(gameBase, site.site, site.bytes.data(), site.bytes.size(), "call site")) return false;
   }
-  if (!::nevr_combat::contain::Install()) {
+  if (!BytesAt(gameBase, ft::kCalleeLookup, ft::kCalleeLookupPrologue.data(), ft::kCalleeLookupPrologue.size(), "lookup prologue")) {
+    return false;
+  }
+  g_navHashCell = nevr::ResolveVA_Checked(gameBase, ft::kPlayerNavHashCell);
+  if (g_navHashCell == nullptr) {
     Log(EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] drone follow crash guard not installed reason=no_fault_handler error=%lu (the stock update runs)",
-        GetLastError());
+        "[NEVR.PATCH] hook failed name=%s va=0x%llX check=\"nav hash cell unresolved\" (the follow update is not replaced; the stock "
+        "update runs)",
+        kHookName, static_cast<unsigned long long>(ft::kPlayerNavHashCell));
     return false;
   }
   void* const target = nevr::ResolveVA_Checked(gameBase, ft::kFollowUpdateVa);
   if (!::nevr_combat::GateWrite(target, ft::kPrologueBoundary, kHookName)) return false;  // GateWrite logs the range it met
   g_clockFallback = reinterpret_cast<ClockFallbackFn>(nevr::ResolveVA_Checked(gameBase, ft::kCalleeClockFallback));
   g_followStep = reinterpret_cast<FollowStepFn>(nevr::ResolveVA_Checked(gameBase, ft::kCalleePerFollowerStep));
+  g_lookup = reinterpret_cast<LookupFn>(nevr::ResolveVA_Checked(gameBase, ft::kCalleeLookup));
   g_work = work;
   g_trampoline = reinterpret_cast<UpdateFn>(target);
   if (!PatchDetour(&g_trampoline, reinterpret_cast<PVOID>(&Replacement), kHookName)) {  // PatchDetour logs the failure (N126)
@@ -208,8 +203,8 @@ bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
   g_installed = true;
   const bool droneOn = work.fx != nullptr;
   Log(EchoVR::LogLevel::Info,
-      "[NEVR.COMBAT] drone follow update replaced va=%p drone_work=%s (the update skips while its orbit target is null and contains "
-      "a fault inside it)",
+      "[NEVR.COMBAT] drone follow update replaced va=%p drone_work=%s (each frame the update refreshes its orbit target, and skips the "
+      "step while the target is null)",
       target, droneOn ? "on" : "off");
   if (::nevr_drone_fx_drain::FxDeferWrites(true, isServer, droneOn)) {
     // The cell is in the .data tail combat.cpp's GateWrite checked before it installed the drone (the cells range).

@@ -204,15 +204,15 @@ void Install(std::uintptr_t gameBase, bool isServer) {
                                  "EchoCombat .data-tail cells (tokens, counters, FX queue, RULES mailbox)");
     const char* const cellsRefused = "data_tail_cells_overlap";
 
-    // The drone follow crash guard is a stock-game fix: it runs whatever combat.drone says. With combat.drone on, the drone's
+    // The drone follow update fix is a stock-game fix: it runs whatever combat.drone says. With combat.drone on, the drone's
     // observers go in first and hand the follow update its per-frame work (drone.h).
     const bool drone = at(Group::kDrone).on && cells;
     const nevr_combat::binding_follow_player_update::FrameWork work = drone ? drone::Start(gameBase, isServer) : nevr_combat::binding_follow_player_update::FrameWork{};
     const bool guard = nevr_combat::binding_follow_player_update::Install(gameBase, isServer, work);
     Log(guard ? EchoVR::LogLevel::Debug : EchoVR::LogLevel::Warning,
-        "[NEVR.COMBAT] feature %s name=\"drone follow crash guard\" group=stock-fixes va=0x%llx%s", guard ? "enabled" : "refused",
+        "[NEVR.COMBAT] feature %s name=\"drone follow update\" group=stock-fixes va=0x%llx%s", guard ? "enabled" : "refused",
         static_cast<unsigned long long>(gameBase + nevr_combat_drone::kFollowUpdateRva),
-        guard ? " (Follow skips while its target is null)" : " reason=hook_not_installed (see the lines above)");
+        guard ? " (the orbit target is looked up each frame; the step skips while it is null)" :" reason=hook_not_installed (see the lines above)");
     LogGroup(spec(Group::kDrone), at(Group::kDrone), guard && drone,
              !cells ? cellsRefused : "follow_update_hook_not_installed");
     // #2242: the drone's death explosion, from the stock drone script's dispatcher and two stubs (bindings/drone_script.cpp). It is

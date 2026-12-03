@@ -292,7 +292,7 @@ TEST_F(EcfxDrain, AnEffectQueuedByARunningEntryIntoALaterSlotRunsThisDrain) {
   EXPECT_EQ(Drain(1010), 2);
 }
 
-// The Warning budget the PC drain and the follow update's faults use (core/burst_then_count.h): the first `burst` each, then one that says
+// The Warning budget the PC drain uses (core/burst_then_count.h): the first `burst` each, then one that says
 // the later ones are counted, then the count at most every 10 s, and once none has come for 10 s.
 TEST(BurstThenCount, TheFirstBurstAreEachWrittenThenOneSaysTheRestAreCounted) {
   nevr::BurstThenCount b{3, 10000};

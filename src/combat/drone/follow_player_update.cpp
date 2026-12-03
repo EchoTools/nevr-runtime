@@ -1,13 +1,12 @@
 // CR15NetFollowPlayerCS::Update
-// Status: WRITTEN FROM THE PC DISASSEMBLY, not imported and not checker-proven. The seam's import source (a nevr-giveyouup
-// body at bcbdc31298) is not in any tree this seam could read, so this body is the instructions below written as C++.
+// Status: written from the PC disassembly, read in ReVault, and not checker-proven. Each read below is graded in
+// src/combat/drone/drone_follow_targets.h; no body is taken from another project, and the body is the instructions below as C++.
 // PC echovr.exe (sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043, image base 0x140000000) VA
 // 0x140d65cb0, 135 bytes (the RET at 0x140d65d36). The address, size, prologue, offsets, callees and callers are recorded in
 // src/combat/drone/drone_follow_targets.h (S20, read in ReVault); this body takes every offset from that header, so no
 // literal of the layout is written twice.
-// Read here: `x86_64-w64-mingw32-objdump -d --start-address=0x140d65cb0 --stop-address=0x140d65d37` on a read-only copy of
-// that echovr.exe, and the fallback callee with `--start-address=0x1404f3950 --stop-address=0x1404f3958`. The listing
-// (AT&T operands rewritten in Intel order), each line the instruction this body implements:
+// Read in ReVault (echovr.exe): the bytes drone_follow_targets.h records, including the fallback callee 0x1404f3950. The listing
+// (operands in Intel order), each line the instruction this body implements:
 //   0x140d65cb0  48 89 5c 24 10 / 57 / 48 83 ec 20     prologue (save RBX, push RDI, 0x20 of stack)
 //   0x140d65cba  48 8b d9                MOV RBX,RCX                     self is kept in RBX
 //   0x140d65cbd  48 8b 89 80 00 00 00    MOV RCX,[RCX+0x80]              holder = self+kSelfClockHolder (no null check)
