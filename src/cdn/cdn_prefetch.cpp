@@ -199,17 +199,25 @@ class FetchRun {
       if (look == Lookup::kRefused) return;
       if (look == Lookup::kHeld) continue;
       std::uint64_t stored_now = 0;
-      const Attempt attempt = Transfer(env_, store_, config_, entry, [&](std::uint64_t n) {
+      Attempt attempt = Transfer(env_, store_, config_, entry, [&](std::uint64_t n) {
         stored_now += n;
         done_ += n;
         Report();
       });
+      if (attempt.status == PrefetchStatus::kComplete) attempt = Committed(entry, stored_now);
       if (attempt.status != PrefetchStatus::kComplete) {
         Fail(entry, attempt);
         return;
       }
-      Stored(entry, stored_now);
     }
+  }
+
+  // The last batch of a run is held before the run reports, however its transfers ended. A run that already failed flushed its own batch.
+  void EndRun() {
+    if (pending_.empty()) return;
+    const Entry& last = *pending_.back().entry;
+    const Attempt flushed = FlushBatch();
+    if (flushed.status != PrefetchStatus::kComplete) Fail(last, flushed);
   }
 
   // Keeps up to kPrefetchWindow GETs in flight on `gets`, within the byte budget. A body is held in its flight until the transfer ends;
@@ -248,13 +256,13 @@ class FetchRun {
         const Entry& entry = *flight.entry;
         in_flight_bytes -= entry.size;
         free_slots.push_back(slot);
-        const Attempt attempt = Finish(flight, http);
-        std::string().swap(flight.body);  // the body is stored or refused; nothing keeps it after this
+        Attempt attempt = Finish(flight, http);
+        std::string().swap(flight.body);  // the body is committed or refused; nothing keeps it after this
+        if (attempt.status == PrefetchStatus::kComplete) attempt = Committed(entry, flight.ended.delivered);
         if (attempt.status != PrefetchStatus::kComplete) {
           Fail(entry, attempt);
           return;
         }
-        Stored(entry, flight.ended.delivered);
       }
     }
   }
@@ -263,6 +271,12 @@ class FetchRun {
 
  private:
   enum class Lookup { kFetch, kHeld, kRefused };
+
+  // An object the store has accepted and not yet flushed: counted once the store holds it.
+  struct Pending {
+    const Entry* entry;
+    std::uint64_t bytes;
+  };
 
   // One object in flight: its entry, the body as it has arrived, and what its transfer has seen.
   struct Flight {
@@ -301,8 +315,32 @@ class FetchRun {
                {{"label", entry.label}, {"name", FormatHex64(entry.name)}, {"sha256", entry.sha256}, {"bytes", entry.size}});
   }
 
-  // The run ends here. The object's bytes, if any, were aborted before; the objects stored before it stay, so the next launch resumes from them.
-  void Fail(const Entry& entry, const Attempt& attempt) {
+  // Counts one object the store has accepted, and flushes the store once a window of them is pending. The attempt it returns ends the run
+  // when that flush fails.
+  Attempt Committed(const Entry& entry, std::uint64_t stored_bytes) {
+    pending_.push_back(Pending{&entry, stored_bytes});
+    return pending_.size() >= kPrefetchWindow ? FlushBatch() : Attempt();
+  }
+
+  // Flushes the pending objects. When the store holds them, each is counted and its event written; when it does not, none is, and the
+  // attempt says why.
+  Attempt FlushBatch() {
+    if (pending_.empty()) return Attempt();
+    const StoreStatus status = store_.Flush();
+    if (status == StoreStatus::kOk) {
+      for (const Pending& p : pending_) Stored(*p.entry, p.bytes);
+    }
+    pending_.clear();
+    return status == StoreStatus::kOk ? Attempt() : StoreFailure(status);
+  }
+
+  // The run ends here. The objects committed before it are flushed first, so the store holds them and the next launch resumes from them;
+  // when that flush fails, the detail says so. The object's own bytes, if any, were aborted before.
+  void Fail(const Entry& entry, Attempt attempt) {
+    if (!pending_.empty()) {
+      const Attempt flushed = FlushBatch();
+      if (flushed.status != PrefetchStatus::kComplete) attempt.detail += "; the objects committed before it were not held: " + flushed.detail;
+    }
     result_.status = attempt.status;
     result_.failed_sha256 = entry.sha256;
     result_.detail = attempt.detail;
@@ -386,6 +424,7 @@ class FetchRun {
   std::uint64_t done_ = 0;
   PrefetchResult result_;
   std::vector<Flight> flights_;
+  std::vector<Pending> pending_;
 };
 
 }  // namespace
@@ -409,6 +448,7 @@ PrefetchResult Prefetch(Env& env, PrefetchStore& store, const PrefetchConfig& co
   } else {
     run.RunSerial();
   }
+  run.EndRun();
   gets.reset();        // the transfers still in flight end here, and their connections close with them
   env.EndTransfers();  // the run's connection (a PC Env keeps one open between GETs) closes with the run, however it ended
   PrefetchResult result = run.TakeResult();

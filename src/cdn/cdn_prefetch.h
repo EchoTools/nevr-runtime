@@ -32,8 +32,8 @@ namespace nevr_cdn {
 enum class StoreStatus { kOk, kNoSpace, kIoError };
 const char* StoreStatusName(StoreStatus status) noexcept;
 
-// One object being written. Write takes its bytes in order; Commit makes it durable under its name, and only then is it held;
-// Abort leaves nothing behind. A sink destroyed without Commit is aborted.
+// One object being written. Write takes its bytes in order. Commit hands the verified object to the store; the store holds it once the
+// run's Flush returns kOk, and the run counts it then. Abort leaves nothing behind. A sink destroyed without Commit is aborted.
 class ObjectSink {
  public:
   virtual ~ObjectSink() = default;
@@ -43,7 +43,9 @@ class ObjectSink {
 };
 
 // The store adapter. Has is the index lookup: true when the object is held, with its stored size. Open starts an object of `size`
-// bytes; a null sink means the store refused it, and `*status` says why.
+// bytes; a null sink means the store refused it, and `*status` says why. Flush makes every object committed since the last Flush held,
+// as one batch: kOk, or kIoError (or kNoSpace) with none of them held. A store that holds an object at its Commit has nothing to flush,
+// so the default answers kOk.
 class PrefetchStore {
  public:
   virtual ~PrefetchStore() = default;
@@ -52,6 +54,7 @@ class PrefetchStore {
   virtual bool Has(const std::string& sha256) const = 0;
   virtual bool HoldsSized(const std::string& sha256, std::uint64_t size, std::uint64_t bytes) const = 0;
   virtual std::unique_ptr<ObjectSink> Open(const std::string& sha256, std::uint64_t size, StoreStatus* status) = 0;
+  virtual StoreStatus Flush() { return StoreStatus::kOk; }
 };
 
 // How long the first-run hold waits on a transfer that delivers no body byte before it ends the run as stalled. A policy number, not a
@@ -59,7 +62,9 @@ class PrefetchStore {
 inline constexpr std::uint64_t kPrefetchStallMs = 30000;
 
 // The transfers of a run that can overlap (Env::OpenConcurrentGets). The window is the number of GETs in flight at once: where the transport
-// has no HTTP/2 that is one connection per GET in flight, so 16 is at most 16 sockets. The byte budget bounds the memory the bodies in
+// has no HTTP/2 that is one connection per GET in flight, so 16 is at most 16 sockets. The window is also the store's batch: the run flushes
+// once per kPrefetchWindow objects committed, and once more when it ends, so each batch is synced once per file and once for the index
+// (cdn_store.h Store::Flush). The byte budget bounds the memory the bodies in
 // flight take: the largest entry of the live combat_content label is 3,066,514 bytes (read from the v2 manifest), so 64 MiB holds more
 // than twenty of them. A poll of the transfers waits at most kPrefetchDriveMs.
 inline constexpr std::size_t kPrefetchWindow = 16;

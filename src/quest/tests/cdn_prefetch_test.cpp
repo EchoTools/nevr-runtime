@@ -96,6 +96,14 @@ class MemStore : public nc::PrefetchStore {
   bool fail_commit = false;
   int opened = 0;
   int body_writes = 0;    // successful body writes, over every object
+  int flushes = 0;        // Flush calls the run made
+  int fail_flush = -1;    // the Nth Flush refuses (an I/O error)
+  std::vector<std::size_t> flush_marks;  // the event count at each Flush: a batch's object events are written after its flush
+  nc::StoreStatus Flush() {
+    ++flushes;
+    flush_marks.push_back(env_->events.size());
+    return flushes == fail_flush ? nc::StoreStatus::kIoError : nc::StoreStatus::kOk;
+  }
 
   bool Has(const std::string& sha256) const override {
     return env_->fs_->files.count(BlobPath(kDir, sha256)) != 0;
@@ -608,6 +616,77 @@ void TestConcurrentByteBudget() {
   }
 }
 
+// The body length of object 0 of the forty-object sets (object i is kFortyBaseBytes + i bytes).
+constexpr std::size_t kFortyBaseBytes = 100;
+
+// The number of objects each Flush of the store held, in order: a batch's objects are counted (and their events written) after its flush.
+std::vector<std::size_t> BatchSizes(const FakeEnv& env, const std::vector<std::size_t>& marks) {
+  std::vector<std::size_t> sizes;
+  for (std::size_t k = 0; k < marks.size(); ++k) {
+    const std::size_t end = k + 1 < marks.size() ? marks[k + 1] : env.events.size();
+    std::size_t objects = 0;
+    for (std::size_t i = marks[k]; i < end; ++i) {
+      if (env.events[i].find("\"event\":\"cdn_prefetch_object\"") != std::string::npos) ++objects;
+    }
+    sizes.push_back(objects);
+  }
+  return sizes;
+}
+
+// Forty objects of distinct sizes, each served at its own URL, through one run; returns the run's status, the objects it fetched and the
+// size of each batch the store flushed (`fail_flush`: the Nth flush refuses).
+template <typename E>
+void RunFortyObjects(nc::PrefetchStatus* status, std::size_t* fetched, std::vector<std::size_t>* batches, int fail_flush = -1) {
+  constexpr std::size_t kForty = 40;
+  auto fs = std::make_shared<cdn_test::Fs>();
+  E env(fs);
+  std::vector<nc::Entry> set;
+  for (std::size_t i = 0; i < kForty; ++i) {
+    const std::string body = BodyOf(i, kFortyBaseBytes + i);
+    set.push_back(EntryOf("lobby_posters", i + 1, body));
+    env.server[UrlOf(set.back().sha256)] = Response{nc::kHttpOk, body, std::string::npos, std::string()};
+  }
+  MemStore store(&env);
+  store.fail_flush = fail_flush;
+  const nc::PrefetchResult r = nc::Prefetch(env, store, ConfigOf(set));
+  *status = r.status;
+  *fetched = r.fetched;
+  *batches = BatchSizes(env, store.flush_marks);
+}
+
+// The store is flushed once per window's worth of objects, on the serial path and the concurrent path alike: forty objects are two full
+// windows and a last batch of eight.
+void TestFlushesInBatches() {
+  constexpr std::size_t kForty = 40;
+  const std::vector<std::size_t> expected = {nc::kPrefetchWindow, nc::kPrefetchWindow, kForty % nc::kPrefetchWindow};
+  nc::PrefetchStatus status = nc::PrefetchStatus::kTransport;
+  std::size_t fetched = 0;
+  std::vector<std::size_t> batches;
+  RunFortyObjects<FakeEnv>(&status, &fetched, &batches);
+  QCHECK(status == nc::PrefetchStatus::kComplete);
+  QCHECK(fetched == kForty);
+  QCHECK(batches == expected);
+  RunFortyObjects<OverlapEnv>(&status, &fetched, &batches);
+  QCHECK(status == nc::PrefetchStatus::kComplete);
+  QCHECK(fetched == kForty);
+  QCHECK(batches == expected);
+  std::printf("flushes: forty objects in %zu batches of %zu, %zu, %zu (serial and concurrent)\n", expected.size(), expected[0], expected[1],
+              expected[2]);
+}
+
+// A flush the store refuses holds none of its batch: the run ends with it, and none of the window's objects is counted as fetched.
+void TestFailedFlushHoldsNoneOfItsBatch() {
+  constexpr std::size_t kForty = 40;
+  nc::PrefetchStatus status = nc::PrefetchStatus::kComplete;
+  std::size_t fetched = 0;
+  std::vector<std::size_t> batches;
+  RunFortyObjects<FakeEnv>(&status, &fetched, &batches, /*fail_flush=*/1);
+  QCHECK(status == nc::PrefetchStatus::kStoreFailed);
+  QCHECK(fetched == 0);
+  QCHECK(batches.size() == 1);  // the run ended at the refused flush: no later batch was made
+  std::printf("failed flush: %zu of %zu objects counted, run ends %s\n", fetched, kForty, nc::PrefetchStatusName(status));
+}
+
 // The store's refusals reach the run the same way on the concurrent path: an open refused is an I/O error; a sink with no room is no_space.
 void TestConcurrentStoreRefusals() {
   {
@@ -755,6 +834,8 @@ int main() {
   TestConcurrentStoreRefusals();
   TestSerialAndConcurrentAgree();
   TestConcurrentStallAndCancel();
+  TestFlushesInBatches();
+  TestFailedFlushHoldsNoneOfItsBatch();
   const int failures = quest_test::Failures();
   std::printf("cdn_prefetch_test: %s (%d failed checks)\n", failures == 0 ? "OK" : "FAIL", failures);
   return failures == 0 ? 0 : 1;

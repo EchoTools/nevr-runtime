@@ -748,6 +748,143 @@ void TheHexFormIsTheManifestsForm() {
   QCHECK(nc::FormatHex64(0xffffffffffffffffULL) == "0xffffffffffffffff");
 }
 
+// The batched commit (Defer, then Flush): the objects of the prefetch's window are named together, one sync per store file they lie in and
+// one for the index. The fixture: a first object and a second one, a store file that holds the first and not the second, and the
+// batch sizes the checks use.
+constexpr std::uint64_t kFirstBytes = 300;
+constexpr std::uint64_t kFirstStored = 120;
+constexpr std::uint64_t kSecondBytes = 500;
+constexpr std::uint64_t kSecondStored = 200;
+constexpr std::uint64_t kRotateAt = 250;     // a store file of this many bytes holds the first object and not the second
+constexpr std::size_t kPairOfObjects = 2;
+constexpr std::size_t kBatchOfThree = 3;
+constexpr int kSyncsPerBatch = 2;            // the store file's sync, then the index's
+constexpr int kRotatedSyncs = 3;             // a sync for each of the two store files, then the index's
+constexpr int kFailingSyncsAfterData = 1;   // the index append after the data sync is the next mutating call
+
+// Stages one object whole through the Writer, as the prefetch's sink does: its bytes are written and the next Flush names it. Returns its sha.
+std::string Stage(nc::Store& store, const std::string& frame, std::uint64_t bytes) {
+  const char* why = "";
+  std::unique_ptr<nc::Store::Writer> w = store.Begin(frame.size(), &why);
+  if (!w) return std::string();
+  const std::string sha = Sha256Of(frame);
+  QCHECK(w->Write(frame.data(), frame.size()));
+  QCHECK(w->Defer(sha, bytes));
+  return sha;
+}
+
+void DeferredObjectsAreHeldOnlyOnceAFlushNamesThem() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+  const std::string a = MakeFrame(kFirstBytes, kFirstStored, 'a');
+  const std::string b = MakeFrame(kSecondBytes, kSecondStored, 'b');
+  const std::string sa = Stage(*store, a, kFirstBytes);
+  const std::string sb = Stage(*store, b, kSecondBytes);
+  QCHECK(store->staged_count() == kPairOfObjects);
+  QCHECK(!store->Has(sa) && !store->Has(sb) && store->blob_count() == 0);
+  QCHECK(IndexBytes(env).empty());  // no record names them yet
+  QCHECK(store->Flush());
+  QCHECK(store->staged_count() == 0);
+  QCHECK(store->Has(sa) && store->Has(sb) && store->blob_count() == kPairOfObjects);
+  QCHECK(IndexBytes(env).size() == nc::kIndexHeaderBytes + kPairOfObjects * nc::kIndexRecordBytes);
+  QCHECK(Store0(env) == a + b);
+}
+
+void AFlushSyncsItsFileOnceAndTheIndexOnce() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+  const int before = env.syncs;
+  for (std::size_t i = 0; i < kBatchOfThree; ++i) {
+    Stage(*store, MakeFrame(kFirstBytes, kFirstStored, static_cast<char>('a' + i)), kFirstBytes);
+  }
+  QCHECK(store->Flush());
+  QCHECK(env.syncs - before == kSyncsPerBatch);  // not one sync per object: three objects, two syncs
+  QCHECK(store->blob_count() == kBatchOfThree);
+}
+
+void AStagedBatchIsNotNamedBeforeAFlushAndAReopenCutsIt() {
+  FakeEnv env;
+  {
+    std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+    Stage(*store, MakeFrame(kFirstBytes, kFirstStored, 'a'), kFirstBytes);
+    // no Flush: the process ends here, with the object's bytes written and no record for them
+  }
+  std::unique_ptr<nc::Store> again = Open(env, TestLimits());
+  QCHECK(again->blob_count() == 0);
+  const std::string c = MakeFrame(kSecondBytes, kSecondStored, 'c');
+  const std::string sc = Put(*again, c, kSecondBytes);
+  QCHECK(Store0(env) == c);  // the unnamed bytes were cut before the next object
+  const nc::BlobLoc* loc = again->Find(sc);
+  QCHECK(loc != nullptr && loc->offset == 0);
+}
+
+void ACommitIsRefusedWhileAnObjectIsStaged() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+  const std::string a = MakeFrame(kFirstBytes, kFirstStored, 'a');
+  const std::string b = MakeFrame(kSecondBytes, kSecondStored, 'b');
+  const std::string sa = Stage(*store, a, kFirstBytes);
+  const char* why = "";
+  std::unique_ptr<nc::Store::Writer> w = store->Begin(b.size(), &why);
+  if (!w) return;
+  QCHECK(w->Write(b.data(), b.size()));
+  QCHECK(!w->Commit(Sha256Of(b), kSecondBytes));  // a staged batch is Flush's alone: this object's bytes are given back
+  QCHECK(store->Flush());
+  QCHECK(store->Has(sa) && !store->Has(Sha256Of(b)) && store->blob_count() == 1);
+  QCHECK(Store0(env) == a);
+}
+
+void AFailedDataSyncHoldsNothingAndTheBatchIsCutAtTheNextObject() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+  const std::string sa = Stage(*store, MakeFrame(kFirstBytes, kFirstStored, 'a'), kFirstBytes);
+  const std::string sb = Stage(*store, MakeFrame(kSecondBytes, kSecondStored, 'b'), kSecondBytes);
+  env.stop_after = env.mutating_ops;  // the next mutating call fails: the data sync
+  QCHECK(!store->Flush());
+  env.stop_after = -1;  // the process goes on
+  QCHECK(!store->Has(sa) && !store->Has(sb) && store->blob_count() == 0 && store->staged_count() == 0);
+  const std::string c = MakeFrame(kFirstBytes, kFirstStored, 'c');
+  const std::string sc = Put(*store, c, kFirstBytes);
+  QCHECK(Store0(env) == c);  // the failed batch's bytes were cut off before c
+  QCHECK(IndexBytes(env).size() == nc::kIndexHeaderBytes + nc::kIndexRecordBytes);  // the index names c and nothing else
+  QCHECK(store->Has(sc) && store->blob_count() == 1);
+}
+
+void AFailedIndexAppendLeavesTheIndexAsItWas() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits());
+  const std::string x = MakeFrame(kFirstBytes, kFirstStored, 'x');
+  const std::string sx = Put(*store, x, kFirstBytes);
+  const std::string a = MakeFrame(kFirstBytes, kFirstStored, 'a');
+  const std::string sa = Stage(*store, a, kFirstBytes);
+  const std::string sb = Stage(*store, MakeFrame(kSecondBytes, kSecondStored, 'b'), kSecondBytes);
+  env.stop_after = env.mutating_ops + kFailingSyncsAfterData;  // the data sync passes, the index append fails
+  QCHECK(!store->Flush());
+  env.stop_after = -1;
+  QCHECK(IndexBytes(env).size() == nc::kIndexHeaderBytes + nc::kIndexRecordBytes);  // still the one record: x's
+  QCHECK(store->Has(sx) && !store->Has(sa) && !store->Has(sb) && store->blob_count() == 1);
+  const std::string c = MakeFrame(kSecondBytes, kSecondStored, 'c');
+  Put(*store, c, kSecondBytes);
+  QCHECK(Store0(env) == x + c);  // the batch's bytes after x were cut off
+}
+
+void ARotatedFileStaysSyncedUntilTheFlushThatNamesIt() {
+  FakeEnv env;
+  std::unique_ptr<nc::Store> store = Open(env, TestLimits(kRotateAt));
+  const std::string a = MakeFrame(kFirstBytes, kFirstStored, 'a');
+  const std::string b = MakeFrame(kSecondBytes, kSecondStored, 'b');
+  const std::string sa = Stage(*store, a, kFirstBytes);
+  const std::string sb = Stage(*store, b, kSecondBytes);  // the second object rolls to a second store file
+  const int before = env.syncs;
+  QCHECK(store->Flush());
+  QCHECK(env.syncs - before == kRotatedSyncs);  // both store files the batch lies in, and the index
+  const nc::BlobLoc* la = store->Find(sa);
+  const nc::BlobLoc* lb = store->Find(sb);
+  QCHECK(la != nullptr && la->file == 0 && lb != nullptr && lb->file == 1);
+  QCHECK(store->file_count() == 2);
+  QCHECK(Store0(env) == a && env.fs_->files[nc::StoreFilePath(kDir, 1)] == b);
+}
+
 }  // namespace
 
 int main() {
@@ -786,6 +923,13 @@ int main() {
   NothingToMountGivesANullShadowAndHoldsNoFile();
   AStoreFileThatCannotBeOpenedFailsItsNamesAndLeaksNothing();
   TheHexFormIsTheManifestsForm();
+  DeferredObjectsAreHeldOnlyOnceAFlushNamesThem();
+  AFlushSyncsItsFileOnceAndTheIndexOnce();
+  AStagedBatchIsNotNamedBeforeAFlushAndAReopenCutsIt();
+  ACommitIsRefusedWhileAnObjectIsStaged();
+  AFailedDataSyncHoldsNothingAndTheBatchIsCutAtTheNextObject();
+  AFailedIndexAppendLeavesTheIndexAsItWas();
+  ARotatedFileStaysSyncedUntilTheFlushThatNamesIt();
   if (quest_test::Failures() != 0) {
     std::fprintf(stderr, "cdn_store_test: %d check(s) failed\n", quest_test::Failures());
     return 1;
