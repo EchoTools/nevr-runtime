@@ -41,7 +41,7 @@ A `CallbackThunk` handler sees its own thunk's return address, not the game's, s
 rule 7): a top-level `asm()` block with CFI (never `naked`) that has no pass-through path. It takes what the continuation needs (a jump touches neither x30 nor sp) and
 tail-branches with x30 and sp as the caller left them, so the continuation returns straight to the caller. The continuation calls the function the manager published in
 the entry's next word with an acquire load (`ldar`), then decides. Both entries are installed through `InstallAsmEntry` from records declared with
-`NEVR_ASM_ENTRY_RECORD`; the frame sensor in `tests/quest` reads both and lists them in `reviewedAsmEntries`. `check/headset_gates.sh` compiles the entries for arm64,
+`NEVR_ASM_ENTRY_RECORD`; the frame sensor in `tests/quest` reads both and lists them in `reviewedAsmEntries`. `check/headset_gates.sh` reads the entries in the arm64 program `just build-quest-combat-checks` builds,
 compares them with the expected instructions and runs them under qemu-aarch64.
 
 `CVR::HeadsetType`'s one entry serves `gate_bots` and `gate_link`; a gate that is off, or refused, has an empty range. `gate_perm` has the other slot.

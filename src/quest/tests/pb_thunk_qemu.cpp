@@ -1,6 +1,6 @@
 // Runs POWER BOOST's assembly entry (src/quest/combat/powerboost_thunk.inc, the very text src/quest/combat/powerboost.cpp includes) under
 // qemu-aarch64. Freestanding: no libc, no sentinel code; only the entry, the two words it reads and a recording stand-in for its
-// continuation, nevr_combat_pb_cone_at. Built and run by src/quest/combat/check/powerboost_thunk.sh (NDK r30 clang++ -static -nostdlib).
+// continuation, nevr_combat_pb_cone_at. Built by src/quest/combat/check/CMakeLists.txt (NDK r30 clang++ -static -nostdlib) and run by src/quest/combat/check/powerboost.sh.
 //
 // What is checked, by running it:
 //   - a call whose return address is not nevr_combat_pb_cone_ret reaches the next word's function with x0, x1, x2 and x30 as the caller

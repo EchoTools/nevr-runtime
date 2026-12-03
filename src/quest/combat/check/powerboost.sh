@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # POWER BOOST's arm64 checks (docs/adr/0046 rule 2; src/quest/combat/powerboost.h). Run by `just test-quest-combat powerboost` after the host
-# tests. Needs ANDROID_NDK_HOME (NDK r30) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the
-# run (and says so).
+# tests. Needs ANDROID_NDK_HOME (NDK r30, for llvm-objdump), qemu-aarch64 and the check inputs `just build-quest-combat-checks` builds (the preset
+# combat-checks-arm64, src/quest/combat/check/CMakeLists.txt: this script compiles nothing, ADR 0041 rule 4). Run alone, run
+# `just build-quest-combat-checks powerboost` first, or the script reads the objects of an earlier build. Each stops with its own message
+# when what it needs is missing, and NEVR_SKIP_QEMU=1 skips the run (and says so).
 #   1. the entry (src/quest/combat/powerboost_thunk.inc) compiled for arm64 is exactly the instructions and relocations in powerboost_thunk.want;
 #   2. every word the entry reads reaches the register it compares or branches through by ldar or ldapr (#2216: a plain ldr fails), and the
 #      continuation, compiled for arm64 (-O2, as the sentinel is), loads the next word it calls through with ldar or ldapr;
@@ -12,9 +14,19 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 : "${ANDROID_NDK_HOME:?powerboost_thunk.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-cxx="$bin/aarch64-linux-android26-clang++"
 objdump="$bin/llvm-objdump"
-[ -x "$cxx" ] || { echo "powerboost_thunk.sh: no NDK compiler at $cxx" >&2; exit 1; }
+[ -x "$objdump" ] || { echo "powerboost.sh: no NDK tool at $objdump" >&2; exit 1; }
+checks="$root/build/combat-checks-arm64"
+program="$checks/bin/pb_thunk_qemu"
+for input in pb_thunk_entry powerboost_module; do
+  [ -f "$checks/objects/$input.path" ] || { echo "powerboost.sh: the check inputs are not built in $checks (just build-quest-combat-checks)" >&2; exit 1; }
+done
+[ -x "$program" ] || { echo "powerboost.sh: no program at $program (just build-quest-combat-checks)" >&2; exit 1; }
+entry="$(cat "$checks/objects/pb_thunk_entry.path")"
+object="$(cat "$checks/objects/powerboost_module.path")"
+for input in "$entry" "$object"; do
+  [ -f "$input" ] || { echo "powerboost.sh: no object at $input (just build-quest-combat-checks)" >&2; exit 1; }
+done
 want="${PB_THUNK_WANT:-$root/src/quest/combat/check/powerboost_thunk.want}"
 # Scratch lives under the run root (ORDER.md item 2): the recipe's NEVR_TEST_TMP, or, run alone, a run root this script makes and
 # removes at exit (run-root remove, the one sanctioned removal). Nothing else is removed.
@@ -33,9 +45,8 @@ trap 'if [ -n "$own" ]; then "$rr" remove "$own"; fi' EXIT
 mkdir -p "$scratch"
 
 # 1. the entry as an object (relocations unresolved, so the listing names the words it reads)
-"$cxx" -O1 -fno-exceptions -fno-rtti -fno-stack-protector -Wall -Wextra -Werror -I "$root/src" -c -o "$scratch/entry.o" "$root/src/quest/tests/pb_thunk_qemu.cpp"
 got="$scratch/got"
-"$objdump" -dr --disassemble-symbols=nevr_combat_pb_resolve_entry "$scratch/entry.o" \
+"$objdump" -dr --disassemble-symbols=nevr_combat_pb_resolve_entry "$entry" \
   | sed -n -E -e 's/^ *[0-9a-f]+: +[0-9a-f]{8} +\t//p' -e 's/^\t+[0-9a-f]+: +(R_AARCH64_[A-Z0-9_]+)\t(.*)$/    reloc \1 \2/p' | tr -s ' \t' ' ' > "$got"
 if ! diff -u "$want" "$got"; then
   echo "FAIL: the compiled entry differs from the expected instruction sequence ($want)"
@@ -73,10 +84,7 @@ if checked == 0:
     sys.exit(1)
 print(fn + ": " + str(checked) + " use(s) of a published word, each reached by an acquire load")
 '
-"$objdump" -d --no-show-raw-insn --disassemble-symbols=nevr_combat_pb_resolve_entry "$scratch/entry.o" | python3 -I -c "$follow" nevr_combat_pb_resolve_entry entry
-object="$scratch/powerboost.o"
-"$cxx" -std=c++23 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
-  -c "$root/src/quest/combat/powerboost.cpp" -o "$object"
+"$objdump" -d --no-show-raw-insn --disassemble-symbols=nevr_combat_pb_resolve_entry "$entry" | python3 -I -c "$follow" nevr_combat_pb_resolve_entry entry
 "$objdump" -d --no-show-raw-insn --disassemble-symbols=_ZN10nevr_quest6combat10powerboost6ConeAtEPKNS1_8PhTargetEPKhm "$object" \
   | python3 -I -c "$follow" ConeAt continuation
 # the entry in the sentinel's own object is the same text
@@ -85,9 +93,6 @@ object="$scratch/powerboost.o"
 diff -u "$want" "$scratch/got_sentinel" || { echo "FAIL: powerboost.cpp's entry is not the text the qemu program runs"; exit 1; }
 
 # 3. run it
-program="$scratch/pb_thunk_qemu"
-"$cxx" -O1 -fno-exceptions -fno-rtti -fno-stack-protector -Wall -Wextra -Werror -I "$root/src" -static -nostdlib -fuse-ld=lld \
-  -o "$program" "$root/src/quest/tests/pb_thunk_qemu.cpp"
 if command -v qemu-aarch64 >/dev/null 2>&1; then
   qemu-aarch64 "$program" || { echo "FAIL: pb_thunk_qemu"; exit 1; }
 elif [ "${NEVR_SKIP_QEMU:-0}" = 1 ]; then

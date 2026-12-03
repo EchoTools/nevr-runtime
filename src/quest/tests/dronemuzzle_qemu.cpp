@@ -1,6 +1,6 @@
 // Runs dronemuzzle's two arm64 entries (src/quest/combat/dronemuzzle_entry.inc, the very text dronemuzzle.cpp builds) under qemu-aarch64.
 // Freestanding: no libc, no sentinel code; only the entries, their four words, and recording stand-ins for the two continuations and the two
-// next functions. Built and run by src/quest/combat/check/dronemuzzle.sh (NDK r30 clang++ -static -nostdlib).
+// next functions. Built by src/quest/combat/check/CMakeLists.txt (NDK r30 clang++ -static -nostdlib) and run by src/quest/combat/check/dronemuzzle.sh.
 //
 // What is checked, by running it:
 //   - a call whose return address is the entry's call-site word reaches the continuation with x0..x3 (teleport) or x0..x6 and s0 (fire) as the

@@ -185,7 +185,7 @@ the 0.25 m back-off is the only offset the first frame has. This module keeps ma
 `dronemuzzle_test` (the `combat` host-test group): the core against a trigonometric oracle (200000 aims) and hand values, the install of both
 entries through the real GotHook into a libr15 image built in memory (on the host the entries are dronemuzzle.cpp's C++ stand-ins: the same
 return-address decision), the continuations' rules, the frame tick, another handler on the slot in both orders, the step's refusals.
-`check/dronemuzzle.sh` (run by `just test-quest-combat dronemuzzle`): the two entries as NDK clang compiles `dronemuzzle.cpp` for arm64 are exactly the
+`check/dronemuzzle.sh` (run by `just test-quest-combat dronemuzzle`): the two entries in the arm64 object of `dronemuzzle.cpp` that `just build-quest-combat-checks` builds (NDK clang, -O2) are exactly the
 expected instructions (both words by `ldar`, the pass-through a `br x16`); every `blr`/`br` of each continuation goes through a register only an
 `ldar` of the next word sets on its path; `dronemuzzle_qemu` runs the entries under qemu-aarch64 (the acting call reaches the continuation with
 x0..x6 and s0 intact, every other call reaches the next word, the caller's callee-saved registers survive). The frame sensor (`tests/quest`)

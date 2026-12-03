@@ -92,7 +92,7 @@ skips the worktree and the replay (they were done by hand), and the CODE build i
 cutover. Unless `FOLD_RUN_TESTS=1` is set, fold.sh does not run gate b (with the map coverage check), the changed-package
 tests, the plan's go and pytest ids, or the native-unit smoke; each is recorded `WAIVED` in fold.log. Still run: the
 verdict check (section 1), the patch-id checks (section 3), go-tools, commit-evidence (a), the host syntax check of the
-Quest config test (a2, `just quest-config-syntax`, about half a second), the mingw build of step e for a CODE change,
+Quest config test (a2, `just quest-config-syntax`), the mingw build of step e for a CODE change,
 doc-paths where the plan selects it, the backup, the fast-forward and the record. The rest of this section
 describes each gate as it was written before the waiver; the list above is what fold.sh runs by default.
 
@@ -160,11 +160,11 @@ e. `just configure-tests`, then the mingw build (`just build`) for a CODE change
    **CODE**, not TOOLS: the gate's own change must run the gate. The batch is seeded from `NEVR_BUILD_CHECKOUT` (default
    `$WORK_ROOT/build-checkout/nevr-runtime`), and the script refuses at start, naming the variable, when that checkout has not
    built `mingw-release`.
-a2. `just quest-config-syntax`, after a. It compiles `src/quest/tests/quest_config_test.cpp` on the host with
-   `g++ -std=c++17 -fsyntax-only -I src`. The file is built by the `test-quest-shared` host group and by the Android build,
+a2. `just quest-config-syntax`, after a. It builds the CMake target `quest_config_syntax` (`src/quest/config_syntax`), which
+   compiles `src/quest/tests/quest_config_test.cpp` on the host g++ with `-std=c++17 -fsyntax-only`. The file is built by the `test-quest-shared` host group and by the Android build,
    but no fold gate runs either, so a member it takes after the tree deletes it goes unseen (the break that sat on main from
    `867f754c9` to `05acf02b4`). The whole host group is not a usable gate line today (red on main for `tls_ca_test.cpp`'s
-   OpenSSL const error); this line is about half a second, needs no NDK, every class runs it, and a non-zero exit is RED. It
+   OpenSSL const error); it needs no NDK and no vcpkg tree, every class runs it, and a non-zero exit is RED. It
    is a syntax check, not the Android build: a Quest-side file compiled only by a target no gate runs still needs the file
    added to the recipe's list.
 b. `build/go-tools/build-gate go -C tools test -count=1 ./cmd/test-map ./internal/testmap ./internal/policy ./cmd/one-home ./internal/buildgate ./cmd/build-gate`

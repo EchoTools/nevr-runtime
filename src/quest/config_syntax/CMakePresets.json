@@ -1,0 +1,21 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "quest-config-syntax",
+            "displayName": "Host syntax check of the Quest config test (the host g++, no NDK, no vcpkg)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/../../../build/quest-config-syntax",
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "quest-config-syntax",
+            "displayName": "Run the host syntax check of the Quest config test",
+            "configurePreset": "quest-config-syntax"
+        }
+    ]
+}

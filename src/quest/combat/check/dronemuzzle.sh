@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # dronemuzzle's arm64 checks (docs/adr/0046 rule 2; src/quest/combat/dronemuzzle.h). Run by `just test-quest-combat dronemuzzle` after the host tests.
-# Needs ANDROID_NDK_HOME (NDK r30) and qemu-aarch64; each stops with its own message when it is missing, and NEVR_SKIP_QEMU=1 skips the run (and says so).
+# Needs ANDROID_NDK_HOME (NDK r30, for llvm-objdump), qemu-aarch64 and the check inputs `just build-quest-combat-checks` builds (the preset
+# combat-checks-arm64, src/quest/combat/check/CMakeLists.txt: this script compiles nothing, ADR 0041 rule 4). Run alone, run
+# `just build-quest-combat-checks dronemuzzle` first, or the script reads the objects of an earlier build. Each stops with its own message
+# when what it needs is missing, and NEVR_SKIP_QEMU=1 skips the run (and says so).
 #   1. the two entries (src/quest/combat/dronemuzzle_entry.inc) in dronemuzzle.cpp compiled for arm64 (-O2, as the sentinel is) are exactly the expected instructions, in this order: both words
 #      each entry reads are loaded with ldar (#2216), and the pass-through is a br through x16;
 #   2. each continuation, compiled for arm64 (-O2, as the sentinel is), calls (blr) or jumps (br) through registers that only an ldar or ldapr of the
@@ -11,9 +14,13 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 : "${ANDROID_NDK_HOME:?dronemuzzle.sh: ANDROID_NDK_HOME must name the NDK r30 directory}"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-cxx="$bin/aarch64-linux-android26-clang++"
 objdump="$bin/llvm-objdump"
-[ -x "$cxx" ] || { echo "dronemuzzle.sh: no NDK compiler at $cxx" >&2; exit 1; }
+[ -x "$objdump" ] || { echo "dronemuzzle.sh: no NDK tool at $objdump" >&2; exit 1; }
+checks="$root/build/combat-checks-arm64"
+program="$checks/bin/dronemuzzle_qemu"
+[ -f "$checks/objects/dronemuzzle_module.path" ] && [ -x "$program" ] || { echo "dronemuzzle.sh: the check inputs are not built in $checks (just build-quest-combat-checks)" >&2; exit 1; }
+object="$(cat "$checks/objects/dronemuzzle_module.path")"
+[ -f "$object" ] || { echo "dronemuzzle.sh: no object at $object (just build-quest-combat-checks)" >&2; exit 1; }
 # Scratch lives under the run root (ORDER.md item 2): the recipe's NEVR_TEST_TMP, or, run alone, a run root this script makes and
 # removes at exit (run-root remove, the one sanctioned removal). Nothing else is removed.
 rr="$root/build/go-tools/run-root"
@@ -29,13 +36,6 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'if [ -n "$own" ]; then "$rr" remove "$own"; fi' EXIT
 mkdir -p "$scratch"
-program="$scratch/dronemuzzle_qemu"
-"$cxx" -O1 -fno-exceptions -fno-rtti -fno-stack-protector -Wall -Wextra -Werror -I "$root/src" -static -nostdlib -fuse-ld=lld \
-  -o "$program" "$root/src/quest/tests/dronemuzzle_qemu.cpp"
-
-object="$scratch/dronemuzzle.o"
-"$cxx" -std=c++23 -O2 -fno-exceptions -fvisibility=hidden -Wall -Wextra -Werror -I "$root/src" -I "$root/src/quest/sentinel" -I "$root/sdk/include" \
-  -c "$root/src/quest/combat/dronemuzzle.cpp" -o "$object"
 # The entries as the sentinel's object holds them (the module's own translation unit, not the qemu program, whose static link relaxes adrp+add).
 got="$scratch/got"
 for entry in nevr_combat_dm_tp_entry nevr_combat_dm_fire_entry; do

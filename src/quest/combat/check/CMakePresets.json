@@ -1,0 +1,22 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "combat-checks-arm64",
+            "displayName": "The combat modules' arm64 check inputs on the pinned NDK (r30, tools/ndk.pin)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/../../../../build/combat-checks-arm64",
+            "toolchainFile": "${sourceDir}/ndk-aarch64.toolchain.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": ""
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "combat-checks-arm64",
+            "displayName": "Build the combat modules' arm64 check inputs",
+            "configurePreset": "combat-checks-arm64"
+        }
+    ]
+}

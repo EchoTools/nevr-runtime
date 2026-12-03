@@ -59,7 +59,7 @@ whose return address is not the cone's goes on with `br x16`, every argument reg
 `nevr_combat_pb_cone_at(x0 = the CPhTarget*, x1 = UpdateActiveHealBubble's sp, x2 = its x24)`, which calls the next word for the body (an
 acquire load) and returns the body or the stand-in. The entry stays the newest hook on its slot: a later handler is refused (`slot_held_by_entry`).
 
-`check/powerboost.sh` (run by `just test-quest-combat powerboost`) compiles the entry with the NDK, requires exactly the listing in
+`check/powerboost.sh` (run by `just test-quest-combat powerboost`) reads the entry in the arm64 object `just build-quest-combat-checks` builds with the NDK, requires exactly the listing in
 `powerboost_thunk.want`, follows each `cmp x30, <r>` and `br <r>` of the entry and the continuation's first `blr` back to the instruction that set
 the register and requires `ldar` or `ldapr`, checks that the sentinel's object carries the same text, and runs `pb_thunk_qemu` under
 `qemu-aarch64`: an ordinary call reaches the next function with x0, x1, x2, x30 and the callee-saved registers intact; the armed call reaches the

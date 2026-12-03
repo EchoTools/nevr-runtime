@@ -2714,15 +2714,38 @@ test-quest-plugins: _vcpkg-quest-host go-tools
 # rot there unbuilt: on 2026-12-01 the naming unit deleted seven CombatConfig fields and this file kept taking their
 # addresses; `just build-android` was red on main from 867f754c9 to 05acf02b4 while every gate we ran passed. The whole
 # group is not a usable gate line today (it is red on main for `tls_ca_test.cpp:86`, an unrelated OpenSSL const error),
-# where `-fsyntax-only` needs no NDK, about half a second, and catches exactly this class. The fold gate runs it
-# (.claude/skills/merge-fold). Widen the file list here when another Quest test is compiled only by a target no gate runs.
-quest-config-syntax:
-    g++ -std=c++17 -fsyntax-only -I src src/quest/tests/quest_config_test.cpp
+# where `-fsyntax-only` needs no NDK and no vcpkg tree and catches exactly this class. The compile is the CMake target
+# quest_config_syntax (src/quest/config_syntax, preset quest-config-syntax; ADR 0041 rule 1); this recipe configures and builds it.
+# The fold gate runs it (.claude/skills/merge-fold). Widen the target's file list when another Quest test is compiled only by a
+# target no gate runs.
+quest-config-syntax: go-tools
+    cd src/quest/config_syntax && {{ gate }} cmake --preset quest-config-syntax
+    cd src/quest/config_syntax && {{ gate }} cmake --build --preset quest-config-syntax
+
+# The arm64 inputs of the combat modules' checks (src/quest/combat/check/<module>.sh): each module's object as the sentinel compiles
+# it and the freestanding qemu programs, built by the preset combat-checks-arm64 (src/quest/combat/check/CMakeLists.txt, ADR 0041
+# rules 1 and 4: the scripts read and run what this builds, and compile nothing). Needs ANDROID_NDK_HOME (NDK r30, tools/ndk.pin).
+# Writes build/combat-checks-arm64. `module` (dronemuzzle, headset_gates or powerboost) builds only that module's inputs, so one
+# module's check does not depend on another module compiling; empty builds them all.
+build-quest-combat-checks module="": go-tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{ module }}" in
+      "") targets=() ;;
+      dronemuzzle) targets=(--target dronemuzzle_module dronemuzzle_qemu) ;;
+      headset_gates) targets=(--target headset_gates_module headset_gates_qemu) ;;
+      powerboost) targets=(--target powerboost_module pb_thunk_qemu pb_thunk_entry) ;;
+      *) echo "build-quest-combat-checks: no arm64 check inputs for module '{{ module }}' (dronemuzzle, headset_gates or powerboost)" >&2; exit 1 ;;
+    esac
+    cd src/quest/combat/check
+    {{ gate }} cmake --preset combat-checks-arm64
+    {{ gate }} cmake --build --preset combat-checks-arm64 "${targets[@]}"
 
 # The combat area's host tests (src/quest/combat, docs/adr/0046-combat-is-part-of-the-quest-runtime.md): the gate, the two install
 # steps and each module, built without exceptions as the sentinel links them (src/quest/host_tests/groups/combat.cmake). A module's
 # test programs have its name in theirs: `just test-quest-combat <module>` runs those, then the module's arm64 checks. The arm64
-# checks are the scripts src/quest/combat/check/<module>.sh (the NDK, and qemu where a thunk is run); each stops with its own message
+# checks are the scripts src/quest/combat/check/<module>.sh (the NDK's objdump, and qemu where a thunk is run), which read the inputs
+# `just build-quest-combat-checks` builds; the recipe builds them first when a check that reads them is selected. Each stops with its own message
 # when what it needs is missing, except a check whose library is not built and whose source is not named: it prints NOT RUN and exits 0,
 # and the recipe names it in its last lines (#2665). The recipe runs every script there is when no module is named. No headset. Fail-close.
 test-quest-combat module="": _vcpkg-quest-host _run-root-tool go-tools
@@ -2756,6 +2779,11 @@ test-quest-combat module="": _vcpkg-quest-host _run-root-tool go-tools
     else
       (cd src/quest && {{ gate }} ctest --preset quest-host-combat)
     fi
+    # The checks that read build/combat-checks-arm64 (src/quest/combat/check/CMakeLists.txt builds their inputs); a named module
+    # builds only its own inputs.
+    case "$module" in
+      ""|dronemuzzle|headset_gates|powerboost) just build-quest-combat-checks "$module" ;;
+    esac
     ran=0
     notrun=0
     notrun_names=""
