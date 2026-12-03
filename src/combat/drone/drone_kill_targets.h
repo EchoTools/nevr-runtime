@@ -11,7 +11,7 @@
 // 1. kDeathNotify 0x140ccf3a0, 130 bytes (0x140ccf3a0..0x140ccf421 RET, int3 padding after; the .pdata entry at 0x142178d04 holds the
 //    RVAs begin 0xccf3a0 end 0xccf422): FACT. It is `void (void* damageable, u32 slot)`. It reads the game space `[this+0x80]`, calls
 //    the virtual at vtable+0x1d8 twice with (this, &out, slot) (the slot's actor record), and calls DispatchComponentEvent
-//    0x140510060 (call at 0x140ccf408) as (gameSpace, 0xa4c9beeed373373e, *record0, record1.second, flags 1). The event symbol is read
+//    0x140510060 (call at 0x140ccf408) as (gameSpace, 0xa4c9beeed373373e, key = the second call's record +0, value = the first call's record +8, flags 1). The event symbol is read
 //    from the bytes at 0x141ca62a8 (3e 37 73 d3 ee be c9 a4, little endian), reached by `LEA RDX,[0x141ca62af]; AND RDX,-8` at
 //    0x140ccf3e9. INFERRED: that symbol is "delegate_OnDeath" (src/runtime/log/symcache_data.cpp, the repo's symbol corpus; not read
 //    from the binary). So the function announces a slot's death to the component system; it does not itself switch a component off.

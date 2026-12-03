@@ -5,17 +5,16 @@
 // PC echovr.exe VA 0x140ccf3a0, 130 bytes (the RET at 0x140ccf421). The address, size and prologue are recorded in
 // src/combat/drone/drone_kill_targets.h (kDeathNotify), and its callers are the three sites named there.
 // Quest: no standalone Quest function is recorded here (NOT ESTABLISHED: the Quest twin was not read for this seam).
-// ReVault: project echovr, binary echovr.exe. Read by disassembly (revault_disassemble, revault_function); the raw
-// decompilation (one row) is a cross-check only. No ReVault node is recorded for it: this body is written from the disassembly.
+// ReVault: project echovr, binary echovr.exe. The PC reconstruction is ReVault node 100895209 (reconstructed, grade H, logic
+// only); the body is read against its disassembly, and the raw decompilation (one row) is a cross-check only.
 // Grade, per statement below:
 //   FACT: the instructions, the two calls to the virtual at vtable+0x1d8 and their argument order, the offset 0x80 of the
 //         game space, the value at record+0x8 and key at record+0 (the second record), the dispatch's five arguments and
 //         the flags value 1, and the event bytes at 0x141ca62a8 (3e 37 73 d3 ee be c9 a4).
 //   INFERRED: the event's name, delegate_OnDeath (the repo's symbol corpus, src/runtime/log/symcache_data.cpp; not read
 //         from the binary).
-//   NOT ESTABLISHED: the name of the virtual at vtable+0x1d8. The seam brief calls the calls ComponentID(handle); the
-//         disassembly does not show that name, and the body does not depend on it. DispatchComponentEvent's return value
-//         is not read by the stock body, so none is modelled.
+//   NOT ESTABLISHED: the callee of the virtual at vtable+0x1d8. Its name and its target are not read for this body, and the
+//         body does not depend on either. DispatchComponentEvent's return value is not read by the stock body, so none is modelled.
 // The out buffers are 16 bytes each (ReVault raw decompilation: undefined1 local_28[16] and local_18[16]).
 
 #include <cstddef>
