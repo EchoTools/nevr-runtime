@@ -78,13 +78,18 @@ combat only by name), ADR 0053 (the signing passphrase) and ADR 0035 rule 4 (an 
    are removed, because the composition's sha256 is not the base's (Facts); its inputs' pins `WAVE2_BASE` and
    `RELEASE_DELTA_C32EC08C5D`, read by no other non-test code, go with it, and `REFERENCE_10_30_APK` and `LIBVRAPI_WAVE2`,
    read by no non-test code, are removed in the same change. Status: built only as the Status line says; the removal and
-   every other kind accepted; not built (#2943). Depends on ADR 0035 rule 4. [STANDARD: SLSA, external parameters
+   every other kind accepted; not built (#2943). `cmake/pins.cmake` has no `REFERENCE_APK` line: the reference's sha256
+   is `REFERENCE_APK_SHA256` in `tools/quest_release_base.py`, and the specs carry it under the pin's name
+   (`combatBasePin`, `combatBaseSHA256`, `tools/internal/questapk/spec/combat.go`). Depends on ADR 0035 rule 4.
+   [STANDARD: SLSA, external parameters
    enumerated]
 
 2. **One spec per kind**, `tools/internal/questapk/spec/<kind>.go`: the base pin, the stamp word (ADR 0040 rule 1), the
    libraries it stages, the switch list, the entries the kind MUST hold and the entries it MUST NOT hold (for arena, ADR 0047
-   decision 1's list). A kind with no spec does not exist. Status: accepted; not built (#2943). Depends on ADR 0040 and
-   ADR 0047.
+   decision 1's list). A kind with no spec does not exist. Status: accepted; partly built: the specs of five kinds,
+   combat, observe, profiling, reference and release, are in `tools/internal/questapk/spec/` (`Spec`, `Check` and
+   `CheckBase` in `spec.go`), and no code outside the package and its tests uses them; the specs of decision 1's other
+   kinds, and their use by the tool, are not built (#2943). Depends on ADR 0040 and ADR 0047.
 
 3. **The tool refuses before it writes any output** when an input is unpinned, an input does not match its pin, or a spec
    entry is absent, and the refusal names what is missing: the path given, the pin and the pin's sha256. Status: built for
@@ -93,9 +98,10 @@ combat only by name), ADR 0053 (the signing passphrase) and ADR 0035 rule 4 (an 
    `tools/internal/questpins/pins.go`), and the `store` kind names the OBB's path, the stock pin file and its sha256 for an
    absent OBB and both digests for a mismatch (`CheckInputs`, `tools/internal/questkind/store/store.go`).
    Not built (#2943): the refusal of an unpinned input (the `store` kind accepts its store APK unpinned, debt row 2) and of
-   an absent spec entry (decision 2 has no spec yet). The tool has no reference kind yet, so a clone at the tag that passes
-   the release recipe's preflight and tag checks, with no reference base at the path `NEVR_QUEST_REFERENCE_APK` names, is
-   refused by the release recipe, naming the path and the variable but no pin and no sha256 (Facts).
+   an absent spec entry (no subcommand checks a spec, decision 2). The tool has no reference kind yet, so a clone at the
+   tag that passes the release recipe's preflight and tag checks, with no reference base at the path
+   `NEVR_QUEST_REFERENCE_APK` names, is refused by the release recipe, naming the path and the variable but no pin and no
+   sha256 (Facts).
 
 4. **`android-repack-apk` refuses an unpinned source and takes its kind from the tool**, as one named argument the tool
    passes, not from a positional list of empty strings. Status: accepted; not built (#2943). Departs from ADR 0040
