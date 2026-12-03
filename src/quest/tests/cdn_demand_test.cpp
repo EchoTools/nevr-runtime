@@ -1045,9 +1045,40 @@ void ALegacyFallbackIsOneRequestEachAndResolves() {
   QCHECK(CountOf(env.requests, v1) == kOne);
 }
 
+// docs/adr/0055-pallets.md decision 5: the demand resolve stays per object in the first build. Every object of the set is laid on one
+// pallet the CDN serves, and the resolve still takes each object it needs by its own GET and never asks for the pallet.
+void ADemandResolveAgainstAManifestWithPalletsMakesNoPalletRequest() {
+  const Set s;
+  json doc = json::parse(s.ManifestText());
+  std::string pallet;
+  std::vector<json*> placed;
+  for (auto& label : doc["labels"]) {
+    for (auto& e : label["entries"]) {
+      e["pallet_offset"] = pallet.size();
+      pallet += s.BySha(e["sha256"].get<std::string>())->frame;
+      placed.push_back(&e);
+    }
+  }
+  const std::string palletSha = Sha256Of(pallet);
+  for (json* e : placed) (*e)["pallet"] = palletSha;
+  json files = json::object();
+  files[palletSha] = json{{"size", pallet.size()}};
+  doc["pallets"] = json{{"format", nc::kPalletFormat}, {"version", nc::kPalletVersion}, {"files", files}};
+  FakeEnv env;
+  s.Serve(env);
+  env.server[ManifestUrl()] = Response{kHttpOk, cdn_test::ZstdFrameOf(doc.dump()), std::string::npos, ""};
+  env.server[s.BlobUrl(palletSha)] = Response{kHttpOk, pallet, std::string::npos, ""};
+  Captured got;
+  const nc::DemandResult r = nc::ResolveDemand(env, s.config, Input(kLevelA, kEchoArena), nullptr, got.Sink(), [] { return true; });
+  QCHECK(r.ok);
+  QCHECK(CountOf(env.requests, s.BlobUrl(palletSha)) == 0);
+  QCHECK(CountOf(env.requests, s.BlobUrl(s.Find(kAssetType, kName10)->sha)) == kOne);
+}
+
 }  // namespace
 
 int main() {
+  ADemandResolveAgainstAManifestWithPalletsMakesNoPalletRequest();
   ParseArchiveBodyReadsTheFormatExactly();
   TheNeededSetIsTheClosureOfTheLevelsArchive();
   ACombatModeTakesTheWholeCombatLabelToo();

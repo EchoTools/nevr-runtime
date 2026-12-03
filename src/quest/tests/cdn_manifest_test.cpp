@@ -12,6 +12,7 @@
 
 #include "cdn/cdn_manifest.h"
 #include "cdn/cdn_plan.h"
+#include "cdn/cdn_run.h"
 #include "core/resource_shadow.h"
 #include "quest/tests/cdn_fake_env.h"
 #include "quest/tests/cdn_zstd_support.h"
@@ -637,9 +638,181 @@ void StateOfReadsTheServerTable() {
   QCHECK(nc::StateOf("game", client) == nc::LabelState::kRequired);
 }
 
+// ── pallets (docs/adr/0055-pallets.md decision 4, docs/design/pallets.md section 1) ─────────────────────────────────────────
+
+constexpr std::uint64_t kPalletSize = 1000;
+constexpr std::uint64_t kEntrySize = 100;  // Entry()'s default size
+constexpr std::uint64_t kSecondOffset = 100;
+constexpr std::uint64_t kOverlapOffset = 50;    // inside the first object's [0, 100)
+constexpr std::uint64_t kPastEndOffset = 950;   // 950 + 100 > 1000
+constexpr std::uint64_t kOtherVersion = 2;
+constexpr std::uint64_t kThirdOffset = 200;
+constexpr std::uint32_t kTwoEntries = 2;
+constexpr std::uint32_t kThreeEntries = 3;
+
+// A pallet's name: 64 of one lowercase hex digit (a `files` key that is not hex is a bad pallet file).
+std::string PalletSha(char c) { return std::string(nc::kSha256HexChars, c); }
+
+json Placed(json e, char pallet, std::uint64_t offset) {
+  e["pallet"] = PalletSha(pallet);
+  e["pallet_offset"] = offset;
+  return e;
+}
+
+json PalletsObject(const json& files) { return json{{"format", nc::kPalletFormat}, {"version", nc::kPalletVersion}, {"files", files}}; }
+
+json OneFile(char pallet, std::uint64_t size = kPalletSize) {
+  json files = json::object();
+  files[PalletSha(pallet)] = json{{"size", size}};
+  return files;
+}
+
+std::string PalletDoc(const json& entries, const json& pallets) {
+  json labels = json::object();
+  labels["game"] = json{{"entries", entries}};
+  return json{{"schema", "nevr-cargo-manifest"}, {"schema_version", 1}, {"pallets", pallets}, {"labels", labels}}.dump();
+}
+
+void APalletedManifestParsesWithEachEntrysIndexAndOffset() {
+  json files = OneFile('e');
+  files[PalletSha('f')] = json{{"size", kPalletSize}};
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'f', 0), Placed(Entry(kArchiveType, "0x2", 'b'), 'e', kSecondOffset),
+                                    Entry(kArchiveType, "0x3", 'c')});
+  nc::Manifest m;
+  QCHECK(Parse(PalletDoc(entries, PalletsObject(files)), &m).status == nc::ParseStatus::kOk);
+  QCHECK(m.pallets.size() == kTwoEntries && m.pallets[0].sha256 == PalletSha('e') && m.pallets[1].sha256 == PalletSha('f') &&
+         m.pallets[0].size == kPalletSize);
+  QCHECK(m.entries.size() == kThreeEntries && m.entries[0].pallet == 1 && m.entries[0].pallet_offset == 0);
+  QCHECK(m.entries[1].pallet == 0 && m.entries[1].pallet_offset == kSecondOffset);
+  QCHECK(m.entries[2].pallet == nc::kNoPallet && m.ignored_pallet.Total() == 0 && m.unknown_fields == 0);
+}
+
+// Parses `text`, which must parse whole, and returns the manifest.
+nc::Manifest ParsedOk(const std::string& text) {
+  nc::Manifest m;
+  QCHECK(Parse(text, &m).status == nc::ParseStatus::kOk);
+  return m;
+}
+
+bool AllOff(const nc::Manifest& m) {
+  for (const nc::Entry& e : m.entries) {
+    if (e.pallet != nc::kNoPallet) return false;
+  }
+  return true;
+}
+
+void APalletsKeyOfAnotherFormatIsIgnoredWhole() {
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0)});
+  json other = PalletsObject(OneFile('e'));
+  other["format"] = "nevr-crate";
+  const json shapes[] = {other, json::array(), json{{"format", nc::kPalletFormat}, {"version", nc::kPalletVersion}}};
+  for (const json& pallets : shapes) {
+    const nc::Manifest m = ParsedOk(PalletDoc(entries, pallets));
+    QCHECK(m.entries.size() == 1 && AllOff(m) && m.pallets.empty());
+    QCHECK(m.ignored_pallet.pallets_format == 1 && m.ignored_pallet.Total() == 1);
+  }
+}
+
+void APalletsKeyOfAnotherVersionIsIgnoredWhole() {
+  json pallets = PalletsObject(OneFile('e'));
+  pallets["version"] = kOtherVersion;
+  const nc::Manifest m = ParsedOk(PalletDoc(json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0)}), pallets));
+  QCHECK(m.entries.size() == 1 && AllOff(m) && m.ignored_pallet.pallets_version == 1 && m.ignored_pallet.Total() == 1);
+}
+
+void ABadPalletFileTakesOnlyThatPalletOff() {
+  json files = OneFile('e');
+  files[std::string(nc::kSha256HexChars, 'A')] = json{{"size", kPalletSize}};  // not lowercase
+  files[PalletSha('f')] = json{{"size", 0}};
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0), Placed(Entry(kArchiveType, "0x2", 'b'), 'f', 0)});
+  const nc::Manifest m = ParsedOk(PalletDoc(entries, PalletsObject(files)));
+  QCHECK(m.pallets.size() == 1 && m.ignored_pallet.bad_pallet_file == kTwoEntries);
+  QCHECK(m.entries.size() == kTwoEntries && m.entries[0].pallet == 0 && m.entries[1].pallet == nc::kNoPallet);
+  QCHECK(m.ignored_pallet.unknown_pallet == 1);  // the entry on the bad pallet names a pallet the files do not hold
+}
+
+void AHalfPlacementIsOffPallets() {
+  json onlyPallet = Entry(kArchiveType, "0x1", 'a');
+  onlyPallet["pallet"] = PalletSha('e');
+  json stringOffset = Placed(Entry(kArchiveType, "0x2", 'b'), 'e', 0);
+  stringOffset["pallet_offset"] = "0";
+  const nc::Manifest m = ParsedOk(PalletDoc(json::array({onlyPallet, stringOffset}), PalletsObject(OneFile('e'))));
+  QCHECK(m.entries.size() == kTwoEntries && AllOff(m) && m.ignored_pallet.half_placement == kTwoEntries && m.ignored_pallet.Total() == kTwoEntries);
+}
+
+void AnUnknownPalletIsOffPallets() {
+  const nc::Manifest m = ParsedOk(PalletDoc(json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'd', 0)}), PalletsObject(OneFile('e'))));
+  QCHECK(m.entries.size() == 1 && AllOff(m) && m.ignored_pallet.unknown_pallet == 1 && m.ignored_pallet.Total() == 1);
+}
+
+void AnObjectPastItsPalletsEndIsOffPallets() {
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', kPastEndOffset),
+                                    Placed(Entry(kArchiveType, "0x2", 'b'), 'e', UINT64_MAX), Placed(Entry(kArchiveType, "0x3", 'c'), 'e', 0)});
+  const nc::Manifest m = ParsedOk(PalletDoc(entries, PalletsObject(OneFile('e'))));
+  QCHECK(m.entries.size() == kThreeEntries && m.entries[0].pallet == nc::kNoPallet && m.entries[1].pallet == nc::kNoPallet && m.entries[2].pallet == 0);
+  QCHECK(m.ignored_pallet.past_end == kTwoEntries && m.ignored_pallet.Total() == kTwoEntries);
+}
+
+void TwoObjectsThatOverlapTakeTheirWholePalletOff() {
+  json files = OneFile('e');
+  files[PalletSha('f')] = json{{"size", kPalletSize}};
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0), Placed(Entry(kArchiveType, "0x2", 'b'), 'e', kOverlapOffset),
+                                    Placed(Entry(kArchiveType, "0x3", 'c'), 'e', kPalletSize - kEntrySize),
+                                    Placed(Entry(kArchiveType, "0x4", 'd'), 'f', 0)});
+  const nc::Manifest m = ParsedOk(PalletDoc(entries, PalletsObject(files)));
+  QCHECK(m.entries.size() == kThreeEntries + 1 && m.entries[0].pallet == nc::kNoPallet && m.entries[1].pallet == nc::kNoPallet &&
+         m.entries[2].pallet == nc::kNoPallet && m.entries[3].pallet == 1);
+  QCHECK(m.ignored_pallet.overlap == kThreeEntries && m.ignored_pallet.Total() == kThreeEntries);
+}
+
+void OneObjectPlacedTwiceIsOffPalletsAndOnePlacedOnceIsShared() {
+  json files = OneFile('e');
+  // 'a' at two offsets: split. 'b' placed once and named by a second entry with no placement: that entry takes it.
+  const json entries = json::array({Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0), Placed(Entry(kDescType, "0x2", 'a'), 'e', kThirdOffset),
+                                    Placed(Entry(kArchiveType, "0x3", 'b'), 'e', kSecondOffset), Entry(kDescType, "0x4", 'b')});
+  const nc::Manifest m = ParsedOk(PalletDoc(entries, PalletsObject(files)));
+  QCHECK(m.entries.size() == kThreeEntries + 1 && m.entries[0].pallet == nc::kNoPallet && m.entries[1].pallet == nc::kNoPallet);
+  QCHECK(m.entries[2].pallet == 0 && m.entries[3].pallet == 0 && m.entries[3].pallet_offset == kSecondOffset);
+  QCHECK(m.ignored_pallet.split_object == kTwoEntries && m.ignored_pallet.Total() == kTwoEntries);
+}
+
+void AManifestOfTodayParsesToTheSameEntriesAllOffPallets() {
+  const nc::Manifest m = ParsedOk(Doc(json::array({Entry(kArchiveType, "0x1", 'a'), Entry(kDescType, "0x2", 'b')})));
+  QCHECK(m.entries.size() == kTwoEntries && m.entries[0].sha256 == Sha('a') && m.entries[0].size == kEntrySize && m.entries[1].sha256 == Sha('b'));
+  QCHECK(AllOff(m) && m.pallets.empty() && m.ignored_pallet.Total() == 0 && m.unknown_fields == 0);
+}
+
+void ThePalletKeysAreNotUnknownFieldsAndAnotherNewKeyStillIs() {
+  json e = Placed(Entry(kArchiveType, "0x1", 'a'), 'e', 0);
+  e["crate"] = 1;
+  const nc::Manifest m = ParsedOk(PalletDoc(json::array({e}), PalletsObject(OneFile('e'))));
+  QCHECK(m.unknown_fields == 1 && m.entries.size() == 1 && m.entries[0].pallet == 0);
+}
+
+void PalletPlacementDoesNotChangeWhatMountReads() {
+  json entry = Entry(kArchiveType, "0x1", 'a');
+  entry["platform"] = nc::kWindowsX64.name;
+  const nc::Manifest plain = ParsedOk(Doc(json::array({entry})));
+  const nc::Manifest placed = ParsedOk(PalletDoc(json::array({Placed(entry, 'e', 0)}), PalletsObject(OneFile('e'))));
+  QCHECK(placed.entries.size() == 1 && placed.entries[0].pallet == 0);
+  QCHECK(nc::SameMountRecords(plain, placed, nc::kWindowsX64));
+}
+
 }  // namespace
 
 int main() {
+  APalletedManifestParsesWithEachEntrysIndexAndOffset();
+  APalletsKeyOfAnotherFormatIsIgnoredWhole();
+  APalletsKeyOfAnotherVersionIsIgnoredWhole();
+  ABadPalletFileTakesOnlyThatPalletOff();
+  AHalfPlacementIsOffPallets();
+  AnUnknownPalletIsOffPallets();
+  AnObjectPastItsPalletsEndIsOffPallets();
+  TwoObjectsThatOverlapTakeTheirWholePalletOff();
+  OneObjectPlacedTwiceIsOffPalletsAndOnePlacedOnceIsShared();
+  AManifestOfTodayParsesToTheSameEntriesAllOffPallets();
+  ThePalletKeysAreNotUnknownFieldsAndAnotherNewKeyStillIs();
+  PalletPlacementDoesNotChangeWhatMountReads();
   StateOfReadsTheServerTable();
   AManifestFrameDecodesAndParsesLikeItsText();
   TheFrameParserAloneTakesOnlyAFrame();

@@ -4,7 +4,7 @@
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_limits.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_validate.cpp"
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_manifest.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_plan.cpp"
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_script_gate.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_scripts.cpp"
-      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_store.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_run.cpp"
+      "${CMAKE_SOURCE_DIR}/src/cdn/cdn_store.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_run.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_pallet.cpp"
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_prefetch.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_boot_fetch.cpp"
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_demand.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_resolver.cpp"
       "${CMAKE_SOURCE_DIR}/src/cdn/cdn_service.cpp"

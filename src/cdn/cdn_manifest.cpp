@@ -39,9 +39,10 @@ bool IsKnown(const std::string& key, const char* const* known, std::size_t count
   return false;
 }
 
-constexpr const char* kTopKeys[] = {"schema", "schema_version", "labels", "empty"};
+constexpr const char* kTopKeys[] = {"schema", "schema_version", "labels", "empty", "pallets"};
 constexpr const char* kLabelKeys[] = {"entries", "empty", "scripts"};
-constexpr const char* kEntryKeys[] = {"platform", "type", "name", "format", "sha256", "size", "bytes", "align", "stock_size"};
+constexpr const char* kEntryKeys[] = {"platform", "type", "name",       "format", "sha256",       "size",
+                                      "bytes",    "align", "stock_size", "pallet", "pallet_offset"};
 constexpr const char* kEmptyKeys[] = {"type", "name", "align"};
 constexpr const char* kScriptKeys[] = {"name", "platform", "stock_source", "stock_sha256"};
 // The fields of a frame: a `scripts` entry that carries one is shipping a script image (Rule::kImageEntry).
@@ -56,6 +57,141 @@ ParseResult Fail(ParseStatus status, const std::string& label = std::string(), s
   r.label = label;
   r.index = index;
   return r;
+}
+
+// What an entry's `pallet` and `pallet_offset` say (docs/design/pallets.md section 1). Never a refusal: anything but kPlaced leaves the
+// entry off pallets.
+enum class Placement {
+  kNone,     // neither key: the entry takes the placement another entry of its sha256 has, if one has
+  kHalf,     // one key without the other, or either of the wrong JSON type
+  kUnknown,  // `pallet` is not a key of `pallets.files`
+  kPlaced,   // Entry::pallet and Entry::pallet_offset are set
+  kIgnored,  // the `pallets` object was ignored whole: nothing about this entry is counted
+};
+
+// The pallets `pallets.files` names, by sha256, as indices into Manifest::pallets. `usable` is false when there is a `pallets` object of
+// another format or version (every entry is then off pallets and only that is counted).
+struct PalletFiles {
+  bool usable = true;
+  std::map<std::string, std::uint32_t> index;
+};
+
+// The top-level `pallets` object into m->pallets and *files; what it breaks is counted in m->ignored_pallet.
+void ReadPallets(const json& v, Manifest* m, PalletFiles* files) {
+  const auto format = v.is_object() ? v.find("format") : v.end();
+  const std::string* formatText = v.is_object() && format != v.end() ? StringOf(*format) : nullptr;
+  const auto list = v.is_object() ? v.find("files") : v.end();
+  if (formatText == nullptr || *formatText != kPalletFormat || list == v.end() || !list->is_object()) {
+    files->usable = false;
+    m->ignored_pallet.pallets_format = 1;
+    return;
+  }
+  const auto version = v.find("version");
+  const json::number_unsigned_t* versionValue = version != v.end() ? UnsignedOf(*version) : nullptr;
+  if (versionValue == nullptr || *versionValue != kPalletVersion) {
+    files->usable = false;
+    m->ignored_pallet.pallets_version = 1;
+    return;
+  }
+  for (auto it = list->begin(); it != list->end(); ++it) {
+    const auto size = it.value().is_object() ? it.value().find("size") : it.value().end();
+    const json::number_unsigned_t* sizeValue = it.value().is_object() && size != it.value().end() ? UnsignedOf(*size) : nullptr;
+    if (!IsSha256Hex(it.key()) || sizeValue == nullptr || *sizeValue == 0) {
+      ++m->ignored_pallet.bad_pallet_file;
+      continue;
+    }
+    files->index[it.key()] = static_cast<std::uint32_t>(m->pallets.size());
+    m->pallets.push_back({it.key(), *sizeValue});
+  }
+}
+
+// An entry's placement keys, read against the pallets the document names.
+Placement ReadPlacement(const json& v, const PalletFiles& files, Entry* e) {
+  const auto pallet = v.find("pallet");
+  const auto offset = v.find("pallet_offset");
+  if (pallet == v.end() && offset == v.end()) return files.usable ? Placement::kNone : Placement::kIgnored;
+  if (!files.usable) return Placement::kIgnored;
+  const std::string* palletText = pallet != v.end() ? StringOf(*pallet) : nullptr;
+  const json::number_unsigned_t* offsetValue = offset != v.end() ? UnsignedOf(*offset) : nullptr;
+  if (palletText == nullptr || offsetValue == nullptr) return Placement::kHalf;
+  const auto found = files.index.find(*palletText);
+  if (found == files.index.end()) return Placement::kUnknown;
+  e->pallet = found->second;
+  e->pallet_offset = *offsetValue;
+  return Placement::kPlaced;
+}
+
+// The cross-entry reader rules, over the accepted entries and the placement each read (`read`, one per entry): past_end, split_object,
+// overlap, in that order, then an entry with neither key takes the placement left on its sha256 (placement belongs to the object, ADR
+// 0055 decision 3).
+void PlaceOnPallets(Manifest* m, const std::vector<Placement>& read) {
+  std::vector<Entry>& entries = m->entries;
+  PalletIgnored& ignored = m->ignored_pallet;
+  const auto off = [&entries](std::size_t i) { entries[i].pallet = kNoPallet; };
+  for (std::size_t i = 0; i < entries.size(); ++i) {
+    if (read[i] == Placement::kHalf) ++ignored.half_placement;
+    if (read[i] == Placement::kUnknown) ++ignored.unknown_pallet;
+    if (entries[i].pallet == kNoPallet) continue;
+    const Entry& e = entries[i];
+    const std::uint64_t palletSize = m->pallets[e.pallet].size;
+    if (e.pallet_offset > UINT64_MAX - e.size || e.pallet_offset + e.size > palletSize) {
+      off(i);
+      ++ignored.past_end;
+    }
+  }
+  // split_object: one sha256, two placements.
+  std::map<std::string, std::set<std::pair<std::uint32_t, std::uint64_t>>> placements;
+  for (const Entry& e : entries) {
+    if (e.pallet != kNoPallet) placements[e.sha256].insert(std::make_pair(e.pallet, e.pallet_offset));
+  }
+  for (std::size_t i = 0; i < entries.size(); ++i) {
+    if (entries[i].pallet != kNoPallet && placements[entries[i].sha256].size() > 1) {
+      off(i);
+      ++ignored.split_object;
+    }
+  }
+  // overlap: two objects of different sha256 whose byte ranges on one pallet overlap take every entry of that pallet off.
+  struct Range {
+    std::uint64_t begin;
+    std::uint64_t end;
+    std::string sha256;
+  };
+  std::map<std::uint32_t, std::vector<Range>> byPallet;
+  for (const Entry& e : entries) {
+    if (e.pallet != kNoPallet) byPallet[e.pallet].push_back({e.pallet_offset, e.pallet_offset + e.size, e.sha256});
+  }
+  std::set<std::uint32_t> overlapping;
+  for (auto& kv : byPallet) {
+    std::vector<Range>& ranges = kv.second;
+    std::sort(ranges.begin(), ranges.end(), [](const Range& a, const Range& b) { return a.begin < b.begin; });
+    std::uint64_t reach = 0;  // the end of the furthest range so far
+    const std::string* reachSha = nullptr;
+    for (const Range& r : ranges) {
+      if (reachSha != nullptr && r.begin < reach && r.sha256 != *reachSha) overlapping.insert(kv.first);
+      if (reachSha == nullptr || r.end > reach) {
+        reach = r.end;
+        reachSha = &r.sha256;
+      }
+    }
+  }
+  for (std::size_t i = 0; i < entries.size(); ++i) {
+    if (entries[i].pallet != kNoPallet && overlapping.count(entries[i].pallet) != 0) {
+      off(i);
+      ++ignored.overlap;
+    }
+  }
+  // An entry with neither key whose sha256 another entry places is on that pallet at that offset.
+  std::map<std::string, const Entry*> placedBy;
+  for (const Entry& e : entries) {
+    if (e.pallet != kNoPallet) placedBy.emplace(e.sha256, &e);
+  }
+  for (std::size_t i = 0; i < entries.size(); ++i) {
+    if (read[i] != Placement::kNone) continue;
+    const auto it = placedBy.find(entries[i].sha256);
+    if (it == placedBy.end()) continue;
+    entries[i].pallet = it->second->pallet;
+    entries[i].pallet_offset = it->second->pallet_offset;
+  }
 }
 
 // What an entry's JSON says, before the validator has looked at it.
@@ -230,12 +366,17 @@ ParseResult ParseManifest(std::string_view text, const Limits& limits, Manifest*
   for (auto it = doc.begin(); it != doc.end(); ++it) {
     if (!IsKnown(it.key(), kTopKeys, sizeof(kTopKeys) / sizeof(kTopKeys[0]))) ++m.unknown_fields;
   }
+  // The pallets the document names, before any entry is read: an entry's `pallet` is resolved against them.
+  PalletFiles palletFiles;
+  const auto palletsKey = doc.find("pallets");
+  if (palletsKey != doc.end()) ReadPallets(*palletsKey, &m, &palletFiles);
 
   // Pass 1: the shape, and the rules a record carries alone. A record that breaks one is listed and left out.
   struct Candidate {
     Entry entry;
     std::string label;
     std::size_t index;
+    Placement placement;
   };
   struct EmptyCandidate {
     EmptyRecord record;
@@ -275,7 +416,8 @@ ParseResult ParseManifest(std::string_view text, const Limits& limits, Manifest*
         m.refused.push_back({label, index, raw.entry.type, raw.entry.name, rule});
       } else {
         raw.entry.align = static_cast<std::uint32_t>(raw.align);
-        candidates.push_back({std::move(raw.entry), label, index});
+        const Placement placement = ReadPlacement(item, palletFiles, &raw.entry);
+        candidates.push_back({std::move(raw.entry), label, index, placement});
       }
       ++index;
     }
@@ -392,13 +534,16 @@ ParseResult ParseManifest(std::string_view text, const Limits& limits, Manifest*
       m.empties.push_back(e.record);
     }
   }
+  std::vector<Placement> placements;  // what each accepted entry's placement keys said, beside m.entries
   for (Candidate& c : candidates) {
     if (conflicts(c.entry.platform, Key(c.entry.type, c.entry.name))) {
       m.refused.push_back({c.label, c.index, c.entry.type, c.entry.name, Rule::kDuplicateKey});
     } else {
       m.entries.push_back(std::move(c.entry));
+      placements.push_back(c.placement);
     }
   }
+  PlaceOnPallets(&m, placements);
   *out = std::move(m);
   return ParseResult();
 }

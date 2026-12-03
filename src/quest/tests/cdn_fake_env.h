@@ -87,6 +87,7 @@ class FakeEnv : public nevr_cdn::Env {
   std::vector<std::string> event_levels;
   int mutating_ops = 0;                    // counts temp writes, commits and atomic writes
   int syncs = 0;                           // Sync calls on append handles, the ones that made a write durable
+  int fail_syncs = 0;                      // the next this many Sync calls fail (a store file that cannot be made durable)
   int stop_after = -1;                     // -1: never; otherwise the ops after this many fail
   std::uint64_t clock = 1000;
   std::uint64_t unix_ms = 0;  // the wall clock (UnixMs); 0 is a platform that gives none
@@ -171,6 +172,10 @@ class FakeEnv : public nevr_cdn::Env {
     }
     bool Sync() override {
       ++env_->syncs;
+      if (env_->fail_syncs > 0) {
+        --env_->fail_syncs;
+        return false;
+      }
       return env_->Tick();
     }
 
