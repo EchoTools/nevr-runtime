@@ -3,26 +3,45 @@
 // Script guards (#600, EchoCombat slice 7 PR 2): a tac mod's script runs its activation only for the tac mod the player
 // selected. The EchoCombat tac mods (UMBRAL VEIL, NEUTRON, OVERCHARGE) are copies of the stock barrier and heal scripts,
 // attached to the same player actors as the stock ones, so without a guard a stock script and its copy both answer one
-// use. He_is_the_cat's equip_guard.py (barrier_copy, heal_copy; read as text) patches each script's node dispatcher; here
-// the dispatcher is wrapped instead (runtime/hook/script_hooks.h): for a guarded node, on a client, once the player has
-// selected a tac mod, and when that tac mod is not the script's own, the node is not run (the dispatcher returns 0, its
-// "node done"), and the skip is counted in the shared cell (equip_cell.h) the ported VeilNet reports. Otherwise the
-// game's dispatcher runs.
+// use. Each guarded script's node dispatcher is wrapped by a detour through the script hook table
+// (runtime/hook/script_hooks.h, which checks the pinned bytes before anything is written and installs through
+// HookGuard): for a guarded node, on a client, once the player has selected a tac mod, and when that tac mod is not
+// the script's own, the node's handler is not run and the wrapper returns 0, and the skip is counted in the shared
+// cell (equip_cell.h) that pass_edge.cpp reads. Otherwise the game's dispatcher runs.
+//
+// The reconstruction this rests on (ReVault, project echovr):
+//   * 6a0f689e5b91c666.dll execute_single_node at 0x18000a200 (RVA 0xA200, image base 0x180000000): the reconstructed
+//     decompilation (claude-fable-5-2). It reads the node id at thread+0x10 (its first instruction, 48 8b 41 10,
+//     mov rax,[rcx+0x10]) and reaches node 0xfb9e3f50 by `JMP 0x18000ac00` at 0x18000aaa0.
+//   * b87ba2039b049d5e.dll execute_single_node at 0x180005be0 (RVA 0x5BE0): the reconstructed decompilation
+//     (claude-fable-5-2, confidence H). Node 0x6fb98e2c is `JMP 0x1800069f0` at 0x180005cfa, node 0xd11498f0 is
+//     `JMP 0x1800063d0` at 0x180005d90.
+//   * What 0 means, from each dispatcher's two callers in its own DLL, which read the return differently:
+//     - follow_node_chain (0x1800099f0 / 0x180005190): -1 stops the walk and returns -1; any other value is the
+//       node's output, handed with the node id to the script's resolve_next_node, and 0 is the default output (the
+//       one a NEXT pin takes). A skipped node goes on along its default output: in the barrier, 0xd11498f0 goes on
+//       to 0x6fb98e2c (skipped too) and that to 0x53231c86, which runs; in the heal, 0xfb9e3f50 is never compared as
+//       a current node in resolve_next_node (0x180010ab0), so its chain ends there.
+//     - execute_node_block (0x1800098c0 / 0x180005060): it never calls resolve_next_node. -1 marks the block to run
+//       again; any other value releases the node's entry (CALL 0x180012820 at 0x180009934 / CALL 0x180008ce0 at
+//       0x1800050d4). A skipped node's entry is released.
+//     On both paths 0 is not -1, so a skipped node is finished and not run again.
+//   The three copies (94ba7ca09dcf7b0b, 94ba7ca39fc97e1a, 4b65d1b0088d2682) are not in ReVault: that their
+//   dispatcher is the stock script's, at the same RVA with the same bytes, is checked only at run time, by the pinned
+//   bytes below.
 //
 // Four guards, one per script that carries a use node of a tac mod:
-//   * 6a0f689e5b91c666, Repair Matrix, the stock heal (own: "heal"). Its dispatcher is execute_single_node at 0xA200.
+//   * 6a0f689e5b91c666, Repair Matrix, the stock heal (own: "heal"). Its dispatcher is at 0xA200.
 //   * 94ba7ca09dcf7b0b, UMBRAL VEIL's copy of the stock barrier b87ba2039b049d5e (own: "smoke"). Its dispatcher is at
 //     0x5BE0; its use nodes are the custom-param node and the wall create.
 //   * 94ba7ca39fc97e1a, NEUTRON's copy of the same barrier (own: "point"). The same dispatcher and use nodes.
 //   * 4b65d1b0088d2682, OVERCHARGE's copy of the stock heal (own: "buff"). The heal dispatcher and its bubble activate.
-// The stock barrier b87ba203 has no guard: Cat's tools guard only the copies (fix_smoke.py, fix_point.py), and
-// the stock barrier runs only when the gear controller enables it for the barrier itself.
+// The stock barrier b87ba2039b049d5e has no row: its nodes always run.
 //
 // Each row is keyed by its script's hash, so a copy's rows install when that copy loads and only then. A row is planned
 // when its script is held (the copy's file is served, or the stock script is in the install): Plan takes the held set
-// and decides which rows are planned; RegisterPlanned installs them. Today combat.cpp (its Register call) calls Register,
-// which plans every row as if all four scripts were held; W-REG will pass the held set instead. The rows of a copy are
-// not gated by the group that offers the tac mod.
+// and decides which rows are planned; RegisterPlanned installs them. combat.cpp calls Register, which plans every row
+// as if all four scripts were held. The rows of a copy are not gated by the group that offers the tac mod.
 //
 // The hot-path rule (docs/adr/0038-hot-path-rule.md): the wrapper sits on the dispatcher of each guarded script
 // (execute_single_node at kHealDispatchRva and kBarrierDispatchRva), so it runs once for each node such a script
@@ -41,7 +60,7 @@ namespace nevr_combat::script_guard {
 struct Guard {
   const char* name;
   std::uint64_t script;              // the script's hash
-  std::uint32_t dispatch_rva;        // its node dispatcher: std::uint64_t (std::int64_t* thread), node id at thread[2]
+  std::uint32_t dispatch_rva;        // its node dispatcher: std::uint64_t (std::int64_t* thread), see kNodeIdOffset
   const std::uint8_t* expected;      // the dispatcher's first bytes (the stock script's, which a copy shares)
   std::size_t expected_len;
   std::uint64_t own;                 // the CSymbol64 of the tac mod this script is
@@ -66,6 +85,23 @@ inline constexpr std::uint32_t kHealDispatchRva = 0xA200;
 inline constexpr std::uint32_t kBarrierDispatchRva = 0x5BE0;
 inline constexpr std::uint8_t kHealDispatchPrologue[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0x28, 0xac, 0xd6, 0x80};
 inline constexpr std::uint8_t kBarrierDispatchPrologue[] = {0x48, 0x8b, 0x41, 0x10, 0xba, 0xfc, 0x16, 0x94, 0xa6};
+
+// The node id's offset in the thread record: each dispatcher's first instruction, `mov rax, [rcx + disp8]` (48 8b 41
+// disp8), reads it, and the wrapper reads the same word. Held equal to the pinned bytes, so a change to either is a
+// build error.
+inline constexpr std::size_t kNodeIdOffset = 0x10;
+inline constexpr std::size_t kMovRaxRcxDisp8Length = 3;  // 48 8b 41: REX.W, MOV r64 r/m64, ModRM rax <- [rcx + disp8]
+inline constexpr std::uint8_t kMovRaxRcxDisp8[kMovRaxRcxDisp8Length] = {0x48, 0x8b, 0x41};
+inline constexpr bool ReadsNodeIdFirst(const std::uint8_t* prologue) {
+  for (std::size_t i = 0; i < kMovRaxRcxDisp8Length; ++i) {
+    if (prologue[i] != kMovRaxRcxDisp8[i]) return false;
+  }
+  return prologue[kMovRaxRcxDisp8Length] == kNodeIdOffset;
+}
+static_assert(ReadsNodeIdFirst(kHealDispatchPrologue), "the heal dispatcher reads the node id at kNodeIdOffset first");
+static_assert(ReadsNodeIdFirst(kBarrierDispatchPrologue),
+              "the barrier dispatcher reads the node id at kNodeIdOffset first");
+static_assert(kNodeIdOffset % sizeof(std::int64_t) == 0, "the node id is a whole 64-bit word of the thread record");
 
 // The use nodes: the heal's bubble activate (R15NetHealBubbleActivate, node 0xFB9E3F50, FUN_18000ac00), and the barrier's
 // custom-param node and wall create.

@@ -31,8 +31,10 @@ constexpr Guard kGuards[] = {
 };
 constexpr std::size_t kCount = sizeof kGuards / sizeof kGuards[0];
 
-// The dispatcher's argument is the game's thread record; the node id is its third word (the stock dispatcher reads it there).
-constexpr std::size_t kNodeIdSlot = 2;
+// The dispatcher's argument is the game's thread record; the node id is the word at kNodeIdOffset (the stock
+// dispatcher's first instruction reads it there; the header holds the two equal).
+constexpr std::size_t kNodeIdSlot = kNodeIdOffset / sizeof(std::int64_t);
+static_assert(kNodeIdSlot * sizeof(std::int64_t) == kNodeIdOffset, "the wrapper reads the word the dispatcher reads");
 
 using DispatchFn = std::uint64_t (*)(std::int64_t* thread);
 
