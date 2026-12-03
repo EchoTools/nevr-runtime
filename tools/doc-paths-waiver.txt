@@ -5,13 +5,11 @@
 # A reworded explanation keeps its key; a new path or a new file is a new key and stops the fold.
 # Owner of every line: nevr-pm (the waiver list). The end condition names what clears it.
 doc-paths: FAIL .claude/skills/nevr-cat-removal/SKILL.md names `station_icon_keys.h`	nevr-pm	the nevr-cat-removal skill names a file that exists (or drops the backticks); delete this line then
-doc-paths: FAIL docs/adr/0050-combat-message-schema.md names `veilnet.cpp`	nevr-pm	removed by nr-two's unit (the VeilNet/PODIUM citations it retires); delete this line in the commit that folds it
 doc-paths: FAIL docs/quest/combat/ceasefire_filter.md names `veilnet.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
 doc-paths: FAIL docs/quest/combat/match_control_messages.md names `veilnet.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
 doc-paths: FAIL docs/quest/combat/match_control_messages.md names `podium_pages.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
 doc-paths: FAIL docs/quest/combat/pause_effects.md names `veilnet.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
 doc-paths: FAIL docs/testing/b1-tac-mod-scenario.md names `veilnet.cpp`	nevr-pm	removed by nr-two's unit (the VeilNet/PODIUM citations it retires); delete this line in the commit that folds it
-doc-paths: FAIL docs/adr/0050-combat-message-schema.md claims `src/runtime/combat/veilnet.cpp:300`	nevr-pm	removed by nr-two's unit (the VeilNet/PODIUM citations it retires); delete this line in the commit that folds it
 doc-paths: FAIL docs/adr/0051-socket-hooks-network-thread-hot-paths-one-implementation-written-debt.md claims `src/runtime/combat/veilnet.cpp`	nevr-pm	removed by nr-two's unit (the VeilNet/PODIUM citations it retires); delete this line in the commit that folds it
 doc-paths: FAIL docs/quest/combat/ceasefire_filter.md claims `src/runtime/combat/veilnet.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
 doc-paths: FAIL docs/quest/combat/ec.md claims `src/runtime/combat/veilnet.cpp`	nevr-pm	rewritten to the file that replaced veilnet.cpp / podium_pages.cpp, or the citation removed; delete this line then
