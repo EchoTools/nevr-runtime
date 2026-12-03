@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Make the PLUGINS-card override set (#1857) from the player's own game install.
 
+ADR 0044 recorded reason: reads the install through rad_archive_tool.py, which ADR 0044 keeps in Python (tools/echomod).
+
 The set is 13 resource override files for the main-menu level (`mnu_master`, name hash 0xac360e41e4ede056), each named
 `0x<resource type>.0x<level name>` as `_overrides/` expects. Each one is the stock resource of that type with the edits
 that add a fifth card. The repository holds no byte of the game's own data (RELEASING.md "Game-derived packages"):
@@ -13,20 +15,23 @@ that add a fifth card. The repository holds no byte of the game's own data (RELE
       ["h", name]                    the 8 bytes of the game symbol hash of `name` (computed here; the table holds the name)
       ["p", hex]                     bytes of our own
 
-The rule for a put: it carries no stock run. Every put of 8 bytes or more is one of the values the table lists by name in
-`ours`, each with its reason (the new actor's hash, the card's component id, the card's pose); every other put is shorter
-than 8 bytes (counts, sizes, header words); and no 8-byte window of any put occurs in any stock resource of the level
-(checked against the player's install on every `generate` and `derive`, `PutCarriesStock`). A stock run, a symbol hash
-included, is a copy or a `h`, never a put.
+The rule for a put: it carries no stock data. A data window is 8 bytes with 3 or more distinct byte values (`is_data`);
+one with 1 or 2 values (padding, a count) is structure. A put the table lists by name in `ours` carries its reason (the
+new actor's hash, the card's component id, the card's pose); adjacent puts that are not listed are read as the one run of
+bytes they write, and such a run is shorter than 8 bytes or cannot carry data. No data window of any run of adjacent
+puts, listed or not, occurs in any stock resource of the level (checked against the player's install on every `generate` and `derive`, `PutCarriesStock`). A
+stock run, a symbol hash included, is a copy or a `h`, never a put.
 
 Usage:
     plugins_override_generator.py generate --data-dir <game _data/<id> folder> --out <empty folder>
     plugins_override_generator.py derive   --data-dir <game _data/<id> folder> --reference <override set> --out <patches.json>
+                                           [--new-stock]
 
 `--data-dir` may also be given as the environment variable NEVR_GAME_DATA_DIR. There is no default. It is read, never
-written: an `--out` inside it is refused. `derive` is for the maintainer who changes the card: it rebuilds the edit list
-from a finished override set and the maintainer's own install, and refuses to write a put that carries a stock run or is
-not listed.
+written: an `--out` inside it is refused. An entry already at an output name is replaced, never written through, so a
+link there leaves its target alone. `derive` is for the maintainer who changes the card: it rebuilds the edit list
+from a finished override set and the maintainer's own install, and refuses to write a put that carries stock data or is
+not listed, or to build on a stock resource that is not the table's unless `--new-stock` says the baseline moves.
 
 Needs `pip install zstandard` (through rad_archive_tool) for the two commands that read the install.
 """
@@ -37,6 +42,7 @@ import collections
 import hashlib
 import json
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -53,6 +59,9 @@ WINDOW = 8
 # Distinct byte values a window needs before it counts as data (see is_data).
 DISTINCT_DATA = 3
 EXIT_REFUSED = 2
+SCHEMA = 2
+# A level or a resource type as the table writes it: the two halves of an output file name, so nothing else may stand there.
+HASH_NAME = re.compile(r"0x[0-9a-f]{16}")
 
 
 class OverrideError(Exception):
@@ -79,7 +88,7 @@ class PatchTableError(OverrideError):
 
 
 class PutNotOurs(PatchTableError):
-    """A put of 8 bytes or more that the table does not list by name in `ours`."""
+    """A put, or run of adjacent puts, of 8 bytes or more that can carry data and that the table does not list in `ours`."""
 
 
 class PutCarriesStock(OverrideError):
@@ -88,6 +97,14 @@ class PutCarriesStock(OverrideError):
 
 class OutputMismatch(OverrideError):
     """The edits applied cleanly but the result is not the recorded file: the edit list and its recorded hash disagree."""
+
+
+class SetIncomplete(OverrideError):
+    """A write failed after the run had started replacing files: the output folder does not hold a whole set."""
+
+
+class WriteFailed(OverrideError):
+    """The one file `derive` writes could not be written."""
 
 
 def sha256(data: bytes) -> str:
@@ -112,8 +129,29 @@ def ours_values(table: dict) -> dict[str, dict]:
     return {o["hex"]: o for o in table.get("ours", [])}
 
 
-def check_table(table: dict) -> None:
-    """The rules a table must keep without the game: every put of 8 bytes or more is listed, every reference resolves."""
+def put_spans(ops: list, apart: frozenset | set | dict = frozenset()) -> list[tuple[int, bytes]]:
+    """(number of its first edit, bytes) of each run of adjacent puts. A put whose hex is in `apart` ends a run and is in none."""
+    spans: list[tuple[int, bytes]] = []
+    joined = False
+    for n, op in enumerate(ops):
+        if op[0] != "p" or op[1] in apart:
+            joined = False
+        elif joined:
+            spans[-1] = (spans[-1][0], spans[-1][1] + bytes.fromhex(op[1]))
+        else:
+            spans.append((n, bytes.fromhex(op[1])))
+            joined = True
+    return spans
+
+
+def check_header(table: dict) -> dict[str, str]:
+    """What both commands need of a table, whatever its edits: the schema, the names the files are made of and the `ours`
+    list. Returns the listed values, hex to name."""
+    if table.get("schema") != SCHEMA:
+        raise PatchTableError(f"the table has schema {table.get('schema')!r}, this tool reads schema {SCHEMA}")
+    for name in [table.get("level")] + [e.get("override_type") for e in table["files"]]:
+        if not (isinstance(name, str) and HASH_NAME.fullmatch(name)):
+            raise PatchTableError(f"{name!r} is not a level or resource type: `0x` and 16 lower-case hex digits")
     listed = {}
     for o in table.get("ours", []):
         if not all(isinstance(o.get(k), str) and o[k] for k in ("name", "hex", "reason")):
@@ -127,33 +165,51 @@ def check_table(table: dict) -> None:
         if o["hex"] in listed:
             raise PatchTableError(f"`ours` lists {o['hex']} twice")
         listed[o["hex"]] = o["name"]
+    return listed
+
+
+def check_table(table: dict) -> None:
+    """The rules a table must keep without the game: every run of puts that can carry data is listed, every reference resolves."""
+    listed = check_header(table)
     sizes = {e["override_type"]: e["stock_size"] for e in table["files"]}
     for e in table["files"]:
         for n, op in enumerate(e["ops"]):
             where = f"{e['override_type']} edit {n}"
+            if not (isinstance(op, list) and op):
+                raise PatchTableError(f"{where}: not a copy, a cross copy, a symbol hash or a put: {op!r}")
             if op[0] == "p" and len(op) == 2:
-                raw = bytes.fromhex(op[1])
-                if len(raw) >= WINDOW and is_data(raw) and op[1] not in listed:
-                    raise PutNotOurs(f"{where}: a put of {len(raw)} bytes ({op[1]}) is not listed in `ours`; a stock run is a copy, not a put")
+                try:
+                    bytes.fromhex(op[1])
+                except (TypeError, ValueError) as exc:
+                    raise PatchTableError(f"{where}: put is not hex ({exc})") from exc
             elif op[0] == "x" and len(op) == 4:
-                if op[1] not in sizes:
+                if not (isinstance(op[1], str) and op[1] in sizes):
                     raise PatchTableError(f"{where}: copy from {op[1]}, which is not a file of the set")
-                if not (0 <= op[2] and 0 < op[3] and op[2] + op[3] <= sizes[op[1]]):
+                if not (isinstance(op[2], int) and isinstance(op[3], int) and 0 <= op[2] and 0 < op[3] and op[2] + op[3] <= sizes[op[1]]):
                     raise PatchTableError(f"{where}: copy [{op[2]}, +{op[3]}] lies outside the {sizes[op[1]]}-byte stock resource {op[1]}")
             elif op[0] == "h" and len(op) == 2:
                 if not (isinstance(op[1], str) and op[1]):
                     raise PatchTableError(f"{where}: a symbol hash needs a name")
             elif op[0] == "c" and len(op) == 3:
-                if not (0 <= op[1] and 0 < op[2] and op[1] + op[2] <= e["stock_size"]):
+                if not (isinstance(op[1], int) and isinstance(op[2], int) and 0 <= op[1] and 0 < op[2] and op[1] + op[2] <= e["stock_size"]):
                     raise PatchTableError(f"{where}: copy [{op[1]}, +{op[2]}] lies outside the {e['stock_size']}-byte stock resource")
             else:
                 raise PatchTableError(f"{where}: not a copy, a cross copy, a symbol hash or a put: {op!r}")
+        for n, raw in put_spans(e["ops"], listed):
+            if len(raw) >= WINDOW and is_data(raw):
+                raise PutNotOurs(f"{e['override_type']} edit {n}: a put of {len(raw)} bytes ({raw.hex()}) is not listed in `ours`; "
+                                 "a stock run is a copy, not a put")
+
+
+def read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except ValueError as exc:
+        raise PatchTableError(f"{path} is not JSON ({exc})") from exc
 
 
 def load_table(path: Path = PATCHES) -> dict:
-    table = json.loads(path.read_text())
-    if table.get("schema") != 2:
-        raise PatchTableError(f"{path} has schema {table.get('schema')!r}, this tool reads schema 2")
+    table = read_json(path)
     check_table(table)
     return table
 
@@ -186,15 +242,12 @@ def apply_ops(stock: bytes, ops: list, name: str = "?", others: dict[str, bytes]
 
 
 def check_puts_clean(ops: list, resources: list[bytes], name: str = "?") -> None:
-    """No data window (8 bytes, 3 or more distinct values) of any put occurs in any stock resource of the level."""
-    for n, op in enumerate(ops):
-        if op[0] != "p":
-            continue
-        raw = bytes.fromhex(op[1])
+    """No data window (8 bytes, 3 or more distinct values) of any run of adjacent puts occurs in any stock resource of the level."""
+    for n, raw in put_spans(ops):
         for i in range(len(raw) - WINDOW + 1):
             window = raw[i:i + WINDOW]
             if is_data(window) and any(window in res for res in resources):
-                raise PutCarriesStock(f"{name} edit {n}: the put {op[1]} carries the stock run {window.hex()} at byte {i}")
+                raise PutCarriesStock(f"{name} edit {n}: the put {raw.hex()} carries the stock run {window.hex()} at byte {i}")
 
 
 def build_file(entry: dict, stock: bytes, others: dict[str, bytes] | None = None, resources: list[bytes] | None = None) -> bytes:
@@ -230,6 +283,8 @@ def read_level(data_dir: Path, level_hash: int) -> dict[int, list[bytes]]:
                 continue
             if res.bi not in blocks:
                 blk = manifest.blks[res.bi]
+                if blk.pi not in packages:
+                    raise StockMissing(f"package {blk.pi} of archive {paths['mf'].name} is missing under {data_dir}")
                 with open(packages[blk.pi], "rb") as fh:
                     fh.seek(blk.off)
                     compressed = fh.read(blk.csz)
@@ -268,24 +323,46 @@ def load_level(table: dict, data_dir: Path) -> tuple[dict[str, bytes], list[byte
     return stocks, [res for many in level.values() for res in many]
 
 
+def refuse_inside_install(path: Path, data_dir: Path | None) -> None:
+    resolved = path.resolve()
+    if data_dir is not None and (resolved == data_dir.resolve() or data_dir.resolve() in resolved.parents):
+        raise UsageError(f"--out {resolved} is inside the game data directory {data_dir}: the install is never written")
+
+
+def refuse_directory(path: Path) -> None:
+    if path.is_dir():
+        raise UsageError(f"{path} is a directory: it cannot be replaced by a file")
+
+
+def replace_file(path: Path, data: bytes) -> None:
+    """Write a new file at `path`. An entry already there is removed first, so a link is replaced and its target left alone."""
+    path.unlink(missing_ok=True)
+    path.write_bytes(data)
+
+
 def generate(table: dict, stocks: dict[str, bytes], out_dir: Path, data_dir: Path | None = None, force: bool = False,
              resources: list[bytes] | None = None) -> list[Path]:
     """Write every file of the set into `out_dir`. Nothing is written unless every file builds."""
     out_dir = out_dir.resolve()
-    if data_dir is not None and (out_dir == data_dir.resolve() or data_dir.resolve() in out_dir.parents):
-        raise UsageError(f"--out {out_dir} is inside the game data directory {data_dir}: the install is never written")
+    refuse_inside_install(out_dir, data_dir)
     built = {}
     for entry in table["files"]:
         if entry["override_type"] not in stocks:
             raise StockMissing(f"no stock resource given for {entry['override_type']}")
         built[file_name(entry, table["level"])] = build_file(entry, stocks[entry["override_type"]], stocks, resources)
-    existing = [n for n in built if (out_dir / n).exists()]
+    for name in built:
+        refuse_directory(out_dir / name)
+    existing = [n for n in built if os.path.lexists(out_dir / n)]
     if existing and not force:
         raise UsageError(f"{out_dir} already has {existing[0]} (and {len(existing) - 1} more): pass --force to replace them")
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, data in built.items():
-        (out_dir / name).write_bytes(data)
+        try:
+            replace_file(out_dir / name, data)
+        except OSError as exc:
+            raise SetIncomplete(f"{len(paths)} of {len(built)} files written to {out_dir}, then {name} failed ({exc}): "
+                                "do not copy this folder; fix the cause and run again with --force") from exc
         paths.append(out_dir / name)
     return paths
 
@@ -335,10 +412,13 @@ def derive_ops(stock: bytes, target: bytes, others: dict[str, bytes] | None = No
         best = None
         for key, c in index.get(target[j:j + WINDOW], []):
             data = stock if key is None else others[key]
+            nearness = -abs(c - expect) if key is None else 0
+            if best is not None and (key is None, min(cap, len(data) - c), nearness) <= best[0]:
+                continue  # even a match to the end of this candidate would not replace the best
             n = 0
             while c + n < len(data) and n < cap and target[j + n] == data[c + n]:
                 n += 1
-            rank = (key is None, n, -abs(c - expect) if key is None else 0)  # this file's own stock first
+            rank = (key is None, n, nearness)  # this file's own stock first
             if n >= WINDOW and (best is None or rank > best[0]):
                 best = (rank, key, c, n)
         if best is not None:
@@ -390,13 +470,18 @@ def merge_copies(ops: list) -> list:
     return merged
 
 
-def derive(table: dict, stocks: dict[str, bytes], reference: Path, resources: list[bytes] | None = None) -> dict:
-    """The table with each file's edit list rebuilt from the finished set in `reference`, refusing a put that is not ours."""
+def derive(table: dict, stocks: dict[str, bytes], reference: Path, resources: list[bytes] | None = None,
+           new_stock: bool = False) -> dict:
+    """The table with each file's edit list rebuilt from the finished set in `reference`, refusing a put that is not ours, and
+    a stock resource that is not the table's unless `new_stock`."""
     ours = [bytes.fromhex(o["hex"]) for o in table.get("ours", [])]
     files = []
     for entry in table["files"]:
         target = (reference / file_name(entry, table["level"])).read_bytes()
         stock = stocks[entry["override_type"]]
+        if not new_stock and sha256(stock) != entry.get("stock_sha256"):
+            raise StockMismatch(f"{entry['override_type']}: the install's resource has sha256 {sha256(stock)}, the table was made "
+                                f"from {entry.get('stock_sha256')}; pass --new-stock to move the table to this install")
         others = {k: v for k, v in stocks.items() if k != entry["override_type"]}
         ops = derive_ops(stock, target, others, ours, table.get("symbols", []))
         if apply_ops(stock, ops, entry["override_type"], others) != target:
@@ -436,6 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     der.add_argument("--data-dir", help=f"the game's _data/<id> folder (or set {DATA_DIR_ENV})")
     der.add_argument("--reference", required=True, type=Path, help="folder holding the 13 finished files")
     der.add_argument("--out", required=True, type=Path, help="the patches file to write")
+    der.add_argument("--new-stock", action="store_true", help="record this install's stock resources in place of the table's")
     for command in (gen, der):
         command.add_argument("--patches", type=Path, default=PATCHES, help="the edit list (default: plugins_override_patches.json beside this tool)")
     args = parser.parse_args(argv)
@@ -449,12 +535,22 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"wrote {path.name} {path.stat().st_size} bytes sha256 {sha256(path.read_bytes())}")
             print(f"plugins_override_generator: wrote {len(paths)} files to {args.out}")
         else:
-            table = json.loads(args.patches.read_text())
+            table = read_json(args.patches)
+            check_header(table)  # not check_table: the old edits are what derive replaces
+            refuse_inside_install(args.out, data_dir)
+            refuse_directory(args.out)
             stocks, resources = load_level(table, data_dir)
-            args.out.write_text(dump_table(derive(table, stocks, args.reference, resources)))
+            text = dump_table(derive(table, stocks, args.reference, resources, args.new_stock))
+            try:
+                replace_file(args.out, text.encode())
+            except OSError as exc:
+                raise WriteFailed(f"writing {args.out} failed ({exc}): the file may be missing or cut short") from exc
             print(f"plugins_override_generator: wrote {args.out}")
     except OverrideError as exc:
         print(f"plugins_override_generator: refused: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    except OSError as exc:  # an operating-system error no check above gave a name of its own
+        print(f"plugins_override_generator: refused: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_REFUSED
     return 0
 

@@ -1,5 +1,7 @@
 """#1857: tools/echomod/plugins_override_generator.py makes the PLUGINS-card override set from the player's own install.
 
+ADR 0044 recorded reason: imports and drives plugins_override_generator.py in process, and is ported when it is (#2132).
+
 No byte of the game's own data is in the repository (RELEASING.md "Game-derived packages"). The table the generator reads
 (plugins_override_patches.json) holds offsets, lengths, hashes and bytes of our own, and the rule for the bytes of our own is:
 
@@ -19,6 +21,7 @@ the game is there, the table against the real stock. Two groups need the game an
 from __future__ import annotations
 
 import contextlib
+import errno
 import importlib.util
 import io
 import json
@@ -193,6 +196,34 @@ class CheckTableTest(unittest.TestCase):
             gen.check_table(self.table([["h", ""]]))
 
 
+    def test_a_malformed_edit_is_refused_by_name_with_its_number(self):
+        for broken in ([], "p", None, 7, [7], ["p", "zz"], ["p", 7], ["x", ["0x1111111111111111"], 0, 8], ["c", "0", 8],
+                       ["c", 0, "8"], ["x", "0x1111111111111111", "0", 8], ["x", "0x1111111111111111", 0, "8"],
+                       ["c", -1, 8], ["c", 0, 0], ["x", "0x1111111111111111", -1, 8], ["x", "0x1111111111111111", 0, 0]):
+            with self.subTest(op=broken), self.assertRaises(gen.PatchTableError) as caught:
+                gen.check_table(self.table([["c", 0, 8], broken]))
+            self.assertIn("edit 1", str(caught.exception))
+
+    def test_an_unlisted_value_split_over_adjacent_puts_must_still_be_listed(self):
+        with self.assertRaises(gen.PutNotOurs):
+            gen.check_table(self.table([["p", NEW_ACTOR_HASH[:8]], ["p", NEW_ACTOR_HASH[8:]]]))
+
+    def test_puts_a_copy_separates_are_not_one_value(self):
+        gen.check_table(self.table([["p", NEW_ACTOR_HASH[:8]], ["c", 0, 8], ["p", NEW_ACTOR_HASH[8:]]]))
+
+    def test_a_listed_put_beside_a_short_one_passes(self):
+        gen.check_table(self.table([["p", NEW_ACTOR_HASH], ["p", "0102"]], [own(NEW_ACTOR_HASH)]))
+
+    def test_a_name_that_is_not_a_hash_is_refused(self):
+        stock = synthetic_stock(64)
+        for bad in ("../x", "0x1111111111111111/..", "0x111", "0X1111111111111111", "", 7):
+            entry = {**entry_for(stock, [["c", 0, 64]]), "override_type": bad}
+            with self.subTest(override_type=bad), self.assertRaises(gen.PatchTableError):
+                gen.check_table(table_for([entry]))
+            with self.subTest(level=bad), self.assertRaises(gen.PatchTableError):
+                gen.check_table({**table_for([entry_for(stock, [["c", 0, 64]])]), "level": bad})
+
+
 class CheckPutsCleanTest(unittest.TestCase):
     def test_a_put_that_carries_a_stock_window_is_refused_by_name(self):
         stock = synthetic_stock(200)
@@ -224,6 +255,19 @@ class CheckPutsCleanTest(unittest.TestCase):
     def test_copies_and_symbol_hashes_are_not_checked(self):
         stock = synthetic_stock(200)
         gen.check_puts_clean([["c", 0, 100], ["h", "tile_create"]], [stock])
+
+
+    def test_a_stock_window_split_over_adjacent_puts_is_refused(self):
+        stock = synthetic_stock(200)
+        with self.assertRaises(gen.PutCarriesStock) as caught:
+            gen.check_puts_clean([["c", 0, 8], ["p", stock[50:54].hex()], ["p", stock[54:58].hex()]], [stock], "f")
+        self.assertIn("edit 1", str(caught.exception))
+
+    def test_bytes_another_edit_emits_are_not_part_of_a_span(self):
+        stock = synthetic_stock(200)
+        for between in (["c", 0, 1], ["x", "0x3", 0, 1], ["h", "tile_create"]):
+            with self.subTest(between=between[0]):
+                gen.check_puts_clean([["p", stock[50:54].hex()], between, ["p", stock[54:58].hex()]], [stock])
 
 
 class LoadTableTest(unittest.TestCase):
@@ -385,6 +429,22 @@ class DeriveOpsTest(unittest.TestCase):
         gen.check_puts_clean(ops, [stock])  # the puts are random bytes of the target's own
 
 
+    def test_a_long_run_of_padding_is_not_rescanned_from_every_offset(self):
+        reads = [0]
+
+        class Counted(bytes):
+            def __getitem__(self, key):
+                if isinstance(key, int):
+                    reads[0] += 1
+                    if reads[0] > 20_000:
+                        raise AssertionError("more than 20000 single-byte reads of a 2000-byte stock: candidates are rescanned")
+                return super().__getitem__(key)
+
+        stock = Counted(2000)
+        self.assertEqual(gen.derive_ops(stock, bytes(2000)), [["c", 0, 2000]])
+        self.assertGreater(reads[0], 0, "no read was counted: the test is not looking at anything")
+
+
 class GenerateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="plugins-override-gen-"))
@@ -448,6 +508,55 @@ class GenerateTest(unittest.TestCase):
         gen.generate(self.table, self.stocks, self.tmp / "install" / "_data" / "123-out", data_dir=data)
 
 
+    def test_a_directory_at_an_output_name_stops_the_run_before_any_write(self):
+        out = self.tmp / "out"
+        (out / f"0x3333333333333333.{LEVEL}").mkdir(parents=True)
+        for force in (False, True):
+            with self.subTest(force=force), self.assertRaises(gen.UsageError) as caught:
+                gen.generate(self.table, self.stocks, out, force=force)
+            self.assertIn("is a directory", str(caught.exception))
+        self.assertFalse((out / f"0x1111111111111111.{LEVEL}").exists())
+
+    def test_force_replaces_a_hard_link_and_leaves_the_linked_file_alone(self):
+        outside = self.tmp / "install-file"
+        outside.write_bytes(b"the game's own")
+        out = self.tmp / "out"
+        out.mkdir()
+        target = out / f"0x1111111111111111.{LEVEL}"
+        os.link(outside, target)
+        gen.generate(self.table, self.stocks, out, force=True)
+        self.assertEqual(outside.read_bytes(), b"the game's own")
+        self.assertEqual(target.read_bytes(), self.stock_a + b"\x01")
+
+    def test_a_dangling_link_counts_as_an_existing_entry(self):
+        out = self.tmp / "out"
+        out.mkdir()
+        elsewhere = self.tmp / "not-there"
+        target = out / f"0x1111111111111111.{LEVEL}"
+        try:
+            target.symlink_to(elsewhere)
+        except OSError as exc:
+            self.skipTest(f"this machine cannot make a symlink: {exc}")
+        with self.assertRaises(gen.UsageError):
+            gen.generate(self.table, self.stocks, out)
+        self.assertFalse(elsewhere.exists())
+        gen.generate(self.table, self.stocks, out, force=True)
+        self.assertFalse(elsewhere.exists())
+        self.assertFalse(target.is_symlink())
+
+    def test_a_write_that_fails_says_the_set_is_incomplete(self):
+        real = Path.write_bytes
+
+        def second_fails(path, data):
+            if path.name.startswith("0x3333333333333333"):
+                raise PermissionError("no")
+            return real(path, data)
+
+        with unittest.mock.patch.object(Path, "write_bytes", second_fails), self.assertRaises(gen.SetIncomplete) as caught:
+            gen.generate(self.table, self.stocks, self.tmp / "out")
+        self.assertIn("1 of 2", str(caught.exception))
+
+
 class DeriveTest(unittest.TestCase):
     """The table-level derive: it rebuilds each file's edits from a reference set and refuses what breaks the put rule."""
 
@@ -492,6 +601,17 @@ class DeriveTest(unittest.TestCase):
         self.assertEqual(gen.dump_table(json.loads(text)), text)
 
 
+    def test_a_stock_that_is_not_the_tables_is_refused_unless_a_new_stock_is_asked_for(self):
+        changed = bytearray(self.stock)
+        changed[200] ^= 1
+        changed = bytes(changed)
+        reference = self.reference(changed)
+        with self.assertRaises(gen.StockMismatch):
+            gen.derive(self.table, {self.name: changed}, reference, [changed])
+        derived = gen.derive(self.table, {self.name: changed}, reference, [changed], new_stock=True)
+        self.assertEqual(derived["files"][0]["stock_sha256"], gen.sha256(changed))
+
+
 class CommandLineTest(unittest.TestCase):
     def run_main(self, argv: list[str], env: dict | None = None) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -523,6 +643,135 @@ class CommandLineTest(unittest.TestCase):
         code, _, err = self.run_main(["generate", "--out", "unused"], env={DATA_DIR_ENV: str(TESTS_DIR / "no-such-folder")})
         self.assertEqual(code, gen.EXIT_REFUSED)
         self.assertIn(str(TESTS_DIR / "no-such-folder"), err)
+
+
+    def derive_main(self, patches: dict, out: Path, data: Path, extra: list | None = None) -> tuple[int, str]:
+        """`derive` through the command line, with the read of the install replaced by a synthetic stock."""
+        tmp = data.parents[2]  # the folder derive_setup made
+        path = tmp / "in.json"
+        path.write_text(json.dumps(patches))
+        stock = synthetic_stock(300, 4)
+        ref = tmp / "ref"
+        ref.mkdir(exist_ok=True)
+        (ref / f"0x1111111111111111.{LEVEL}").write_bytes(stock + b"\x07")
+        loaded = ({"0x1111111111111111": stock}, [stock])
+        with unittest.mock.patch.object(gen, "load_level", lambda table, data_dir: loaded):
+            code, _, err = self.run_main(["derive", "--data-dir", str(data), "--patches", str(path), "--reference", str(ref),
+                                          "--out", str(out), *(extra or [])])
+        return code, err
+
+    def derive_setup(self) -> tuple[Path, Path, dict]:
+        tmp = Path(tempfile.mkdtemp(prefix="plugins-override-cli-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        data = tmp / "install" / "_data" / "123"
+        data.mkdir(parents=True)
+        table = table_for([{**entry_for(synthetic_stock(300, 4), [["c", 0, 300]]), "ops": [["stale"]]}])
+        return tmp, data, table
+
+    def test_derive_replaces_stale_edits(self):
+        tmp, data, table = self.derive_setup()
+        code, err = self.derive_main(table, tmp / "new.json", data)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads((tmp / "new.json").read_text())["files"][0]["ops"], [["c", 0, 300], ["p", "07"]])
+
+    def test_derive_refuses_a_table_of_another_schema(self):
+        tmp, data, table = self.derive_setup()
+        code, err = self.derive_main({**table, "schema": 1}, tmp / "new.json", data)
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("schema 1", err)
+        self.assertFalse((tmp / "new.json").exists())
+
+    def test_derive_refuses_a_bad_header_before_it_reads_the_install(self):
+        tmp, data, table = self.derive_setup()
+        path = tmp / "in.json"
+        path.write_text(json.dumps({**table, "level": "../x"}))
+
+        def read(table, data_dir):
+            raise AssertionError("the install was read for a table that must be refused first")
+
+        with unittest.mock.patch.object(gen, "load_level", read):
+            code, _, err = self.run_main(["derive", "--data-dir", str(data), "--patches", str(path), "--reference", str(tmp),
+                                          "--out", str(tmp / "new.json")])
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("PatchTableError", err)
+
+    def test_derive_refuses_an_out_inside_the_install(self):
+        tmp, data, table = self.derive_setup()
+        for out in (data / "new.json", data / "deeper" / "new.json"):
+            path = tmp / "in.json"
+            path.write_text(json.dumps(table))
+            code, _, err = self.run_main(["derive", "--data-dir", str(data), "--patches", str(path), "--reference", str(tmp),
+                                          "--out", str(out)])
+            self.assertEqual(code, gen.EXIT_REFUSED)
+            self.assertIn("inside the game data directory", err)
+        self.assertEqual(list(data.iterdir()), [])
+
+    def test_a_path_that_cannot_be_made_is_a_refusal_not_a_traceback(self):
+        tmp, data, table = self.derive_setup()
+        stock = synthetic_stock(300, 4)
+        path = tmp / "in.json"
+        path.write_text(json.dumps(table_for([entry_for(stock, [["c", 0, 300]])])))
+        (tmp / "a-file").write_bytes(b"")
+        with unittest.mock.patch.object(gen, "load_level", lambda table, data_dir: ({"0x1111111111111111": stock}, [stock])):
+            code, _, err = self.run_main(["generate", "--data-dir", str(data), "--patches", str(path), "--out", str(tmp / "a-file")])
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("refused: FileExistsError", err)
+        self.assertIn("a-file", err)
+
+    def test_derive_into_a_folder_that_is_not_there_names_the_file(self):
+        tmp, data, table = self.derive_setup()
+        code, err = self.derive_main(table, tmp / "no-such-folder" / "new.json", data)
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("WriteFailed", err)
+        self.assertIn("no-such-folder", err)
+
+    def test_a_failed_derive_write_names_the_file_even_when_the_error_does_not(self):
+        tmp, data, table = self.derive_setup()
+        real = Path.write_bytes
+
+        def too_large(path, content):
+            if path.name == "new.json":
+                raise OSError(errno.EFBIG, "File too large")  # a size limit reports no file name
+            return real(path, content)
+
+        with unittest.mock.patch.object(Path, "write_bytes", too_large):
+            code, err = self.derive_main(table, tmp / "new.json", data)
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("WriteFailed", err)
+        self.assertIn("new.json", err)
+
+    def test_a_patches_file_that_is_not_json_is_refused(self):
+        tmp, data, _ = self.derive_setup()
+        path = tmp / "broken.json"
+        path.write_text("{")
+        for command in (["generate"], ["derive", "--reference", str(tmp)]):
+            with self.subTest(command=command[0]):
+                code, _, err = self.run_main([*command, "--data-dir", str(data), "--patches", str(path), "--out", str(tmp / "o")])
+                self.assertEqual(code, gen.EXIT_REFUSED)
+                self.assertIn("is not JSON", err)
+
+    def test_derive_refuses_an_out_that_is_a_directory(self):
+        tmp, data, table = self.derive_setup()
+        (tmp / "adir").mkdir()
+        code, err = self.derive_main(table, tmp / "adir", data)
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("is a directory", err)
+
+    def test_derive_replaces_a_hard_link_and_leaves_the_linked_file_alone(self):
+        tmp, data, table = self.derive_setup()
+        (data / "own").write_bytes(b"the game's own")
+        os.link(data / "own", tmp / "new.json")
+        code, err = self.derive_main(table, tmp / "new.json", data)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((data / "own").read_bytes(), b"the game's own")
+
+    def test_derive_accepts_a_new_stock_only_with_the_flag(self):
+        tmp, data, table = self.derive_setup()
+        table["files"][0]["stock_sha256"] = "0" * 64
+        code, err = self.derive_main(table, tmp / "new.json", data)
+        self.assertEqual(code, gen.EXIT_REFUSED)
+        self.assertIn("StockMismatch", err)
+        self.assertEqual(self.derive_main(table, tmp / "new.json", data, ["--new-stock"]), (0, ""))
 
 
 class LoadLevelTest(unittest.TestCase):
@@ -592,6 +841,16 @@ class ReadLevelTest(unittest.TestCase):
         empty.mkdir()
         with self.assertRaises(gen.StockMissing):
             gen.read_level(empty, self.level)
+
+    def test_a_package_the_manifest_names_but_the_install_lacks_is_refused(self):
+        packages = [p for folder in self.data_dir.rglob("packages") for p in folder.iterdir()]
+        self.assertTrue(packages, "the test archive has no package to remove")
+        for package in packages:
+            package.unlink()
+        with self.assertRaises(gen.StockMissing) as caught:
+            gen.read_level(self.data_dir, self.level)
+        self.assertIn("package 0", str(caught.exception))
+        self.assertIn("abcd1234", str(caught.exception))
 
     def run_generate(self, patches: Path) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -722,6 +981,7 @@ class RepositoryTableTest(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get(DATA_DIR_ENV), f"{DATA_DIR_ENV} is not set: the real install was not read (not run in CI)")
+@unittest.skipUnless(HAVE_ZSTD, "zstandard is not installed: the real install was not read")
 class RealInstallTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -779,6 +1039,17 @@ class RealInstallTest(unittest.TestCase):
             self.skipTest(f"{REFERENCE_ENV} is not set: the table was not rebuilt from a finished override set")
         derived = gen.derive(self.table, self.stocks, Path(reference), self.resources)
         self.assertEqual(gen.dump_table(derived), (ECHOMOD / "plugins_override_patches.json").read_text())
+
+
+class SkipGuardTest(unittest.TestCase):
+    def test_the_real_install_tests_skip_without_zstandard(self):
+        spec = importlib.util.spec_from_file_location("plugins_override_guard_probe", __file__)
+        probe = importlib.util.module_from_spec(spec)
+        real = importlib.util.find_spec
+        with unittest.mock.patch.object(importlib.util, "find_spec", lambda name, *a: None if name == "zstandard" else real(name, *a)), \
+                unittest.mock.patch.dict(os.environ, {DATA_DIR_ENV: "somewhere"}):
+            spec.loader.exec_module(probe)
+        self.assertTrue(getattr(probe.RealInstallTest, "__unittest_skip__", False))
 
 
 if __name__ == "__main__":

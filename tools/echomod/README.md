@@ -75,22 +75,27 @@ The main-menu PLUGINS card is 13 resource override files for `mnu_master`, each 
 the card. The repository holds no game bytes. `plugins_override_patches.json` holds offsets, lengths, hashes and bytes of
 our own, and nothing else: per file, the SHA-256 of the stock resource it is built from, the SHA-256 of the result, and the
 edits (copy a range of the stock resource or of another file's stock resource, a game symbol written as its name, or a put
-of bytes of our own). A put of 8 bytes or more that can carry data is one of the values the table lists by name in `ours`,
-each with its reason (the new actor's hash, the card's component id, its pose, its text); every other put is a count, a size
-or a header word shorter than 8 bytes. A put never carries a run of stock: `generate` and `derive` check every put against
-every stock resource of the level in your install and stop with `PutCarriesStock` if one does. Make the set from
+of bytes of our own). The table lists values of its own by name in `ours`, each with its reason (the new actor's
+hash, the card's component id, its pose, its text). Adjacent puts that are not listed count as one, and such a run is
+shorter than 8 bytes or has only 1 or 2 distinct byte values (padding, a count). A put never carries stock data: `generate` and
+`derive` check every 8-byte window with 3 or more distinct values against every stock resource of the level in your install
+and stop with `PutCarriesStock` if one is found. Make the set from
 your own install, into an empty folder that you then copy to `_overrides` next to `echovr.exe`:
 
 ```
 python plugins_override_generator.py generate --data-dir "<install>\_data\5932408047" --out <empty folder>
 ```
 
-`--data-dir` can also be the environment variable `NEVR_GAME_DATA_DIR`; there is no default. The install is only read, and
+`--data-dir` can also be the environment variable `NEVR_GAME_DATA_DIR`; there is no default. The data directory is only read, and
 an `--out` inside it is refused. A resource that is not the one the edit list was made from (another game version) stops
 the run with a `StockMismatch` line naming the type and both hashes, and nothing is written.
 `python plugins_override_generator.py derive --data-dir <install data> --reference <finished set> --out plugins_override_patches.json`
 is the maintainer's way to rebuild the edit list from a finished set and their own install when the card's design changes;
-it refuses a put that is not listed in `ours` or that carries a stock run.
+it refuses a put that is not listed in `ours` or that carries stock data, and a stock resource that is not the table's
+unless `--new-stock` is given.
+
+Before you copy the files into `_overrides`, back up any file of the same name there. To remove the card, delete the 13
+files you copied and put back the ones you backed up.
 
 ## Troubleshooting
 
@@ -104,7 +109,8 @@ Check `scriptpatch.log` in the game's `bin\win10\` folder.
 Check `combatpatch.log` and `leveldetect.log`. Should show "mpl_arenacombat detected".
 
 **To restore the original game:**
-Replace the `manifests\` and `packages\` files with your backups. Remove or stop injecting the DLL.
+Replace the `manifests\` and `packages\` files with your backups. Remove or stop injecting the DLL. If you copied the
+PLUGINS-card files into `_overrides`, delete those 13 and put back any you backed up.
 
 ## Log files
 
