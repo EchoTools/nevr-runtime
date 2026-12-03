@@ -170,57 +170,16 @@ class StoreWriter : public Store::Writer {
 
   bool Commit(const std::string& sha256, std::uint64_t bytes) override {
     if (done_) return false;
-    unsigned char record[kIndexRecordBytes];
-    if (written_ != size_ || bytes == 0 || bytes > kFormatMaxObjectBytes || !BytesOfHex(sha256, record)) {
+    // A staged batch is Flush's alone: a Commit now would sync and name objects the batch has not reached.
+    if (!store_->staged_.empty()) {
       Abort();
       return false;
     }
-    if (store_->Has(sha256)) {  // the store already holds this object: its bytes are given back
-      Abort();
-      return true;
-    }
-    PutU32(record + kIndexFileAt, file_);
-    PutU32(record + kIndexOffsetAt, static_cast<std::uint32_t>(start_));
-    PutU32(record + kIndexSizeAt, static_cast<std::uint32_t>(size_));
-    PutU32(record + kIndexBytesAt, static_cast<std::uint32_t>(bytes));
-    PutU32(record + kIndexCrcAt, Crc32(record, kIndexCrcAt));
-    // The object's bytes are durable before the record that names them is written.
-    if (!store_->current_->Sync()) {
-      Abort();
-      return false;
-    }
-    if (store_->index_ == nullptr) store_->index_ = store_->env_.OpenAppend(IndexPath(store_->dir_));
-    AppendFile* idx = store_->index_.get();
-    if (idx == nullptr) {
-      Abort();
-      return false;
-    }
-    const std::uint64_t before = idx->Size();
-    bool ok = true;
-    if (before == 0) {
-      unsigned char header[kIndexHeaderBytes];
-      IndexHeader(header);
-      ok = idx->Append(header, sizeof(header));
-    }
-    ok = ok && idx->Append(record, sizeof(record)) && idx->Sync();
-    if (!ok) {
-      idx->Truncate(before);  // a record cut in the middle would end the index there at the next boot: give it back now
-      Abort();
-      return false;
-    }
-    BlobLoc loc;
-    loc.file = file_;
-    loc.offset = static_cast<std::uint32_t>(start_);
-    loc.size = static_cast<std::uint32_t>(size_);
-    loc.bytes = static_cast<std::uint32_t>(bytes);
-    store_->blobs_.emplace(sha256, loc);
-    store_->files_[file_].end = start_ + size_;
-    store_->files_[file_].length = start_ + size_;
-    store_->held_bytes_ += size_;
-    done_ = true;
-    store_->writer_live_ = false;
-    return true;
+    if (!Stage(sha256, bytes)) return false;
+    return store_->Flush();  // a batch of one: the object is synced and named before Commit returns
   }
+
+  bool Defer(const std::string& sha256, std::uint64_t bytes) override { return Stage(sha256, bytes); }
 
   void Abort() override {
     if (done_) return;
@@ -230,6 +189,39 @@ class StoreWriter : public Store::Writer {
   }
 
  private:
+  // Checks the object and stages its index record. It is not held until a Flush names it. True when the object is, or will be, held
+  // (a name already held or staged gives its bytes back: a duplicate is not stored twice).
+  bool Stage(const std::string& sha256, std::uint64_t bytes) {
+    if (done_) return false;
+    unsigned char record[kIndexRecordBytes];
+    if (written_ != size_ || bytes == 0 || bytes > kFormatMaxObjectBytes || !BytesOfHex(sha256, record)) {
+      Abort();
+      return false;
+    }
+    if (store_->Has(sha256) || store_->IsStaged(sha256)) {  // the store holds or will hold this object: its bytes are given back
+      Abort();
+      return true;
+    }
+    PutU32(record + kIndexFileAt, file_);
+    PutU32(record + kIndexOffsetAt, static_cast<std::uint32_t>(start_));
+    PutU32(record + kIndexSizeAt, static_cast<std::uint32_t>(size_));
+    PutU32(record + kIndexBytesAt, static_cast<std::uint32_t>(bytes));
+    PutU32(record + kIndexCrcAt, Crc32(record, kIndexCrcAt));
+    BlobLoc loc;
+    loc.file = file_;
+    loc.offset = static_cast<std::uint32_t>(start_);
+    loc.size = static_cast<std::uint32_t>(size_);
+    loc.bytes = static_cast<std::uint32_t>(bytes);
+    store_->staged_.push_back(Store::Staged{sha256, loc, std::string(reinterpret_cast<const char*>(record), kIndexRecordBytes)});
+    // The first object staged in a file fixes where the batch starts there: the end the index names, which Flush cuts back to.
+    store_->staged_files_.emplace(file_, Store::StagedFile{start_, nullptr});
+    store_->files_[file_].end = start_ + size_;
+    store_->files_[file_].length = start_ + size_;
+    done_ = true;
+    store_->writer_live_ = false;
+    return true;
+  }
+
   Store* store_;
   std::uint32_t file_;
   std::uint64_t start_;
@@ -265,6 +257,11 @@ std::unique_ptr<Store::Writer> Store::Begin(std::uint64_t size, const char** rea
       *reason = "open_failed";
       return nullptr;
     }
+    // A file that holds staged bytes keeps its append handle until Flush syncs it; the other file's handle is closed here.
+    if (current_ != nullptr) {
+      const auto staged = staged_files_.find(current_file_);
+      if (staged != staged_files_.end()) staged->second.handle = std::move(current_);
+    }
     current_ = std::move(f);
     current_file_ = file;
   }
@@ -283,8 +280,70 @@ std::unique_ptr<Store::Writer> Store::Begin(std::uint64_t size, const char** rea
 }
 
 void Store::EndWrites() {
-  if (writer_live_) return;
+  if (writer_live_ || !staged_.empty()) return;
   current_.reset();
+}
+
+AppendFile* Store::HandleFor(std::uint32_t file) {
+  if (current_ != nullptr && current_file_ == file) return current_.get();
+  const auto it = staged_files_.find(file);
+  return it == staged_files_.end() ? nullptr : it->second.handle.get();
+}
+
+bool Store::IsStaged(const std::string& sha256) const {
+  for (const Staged& s : staged_) {
+    if (s.sha256 == sha256) return true;
+  }
+  return false;
+}
+
+bool Store::Flush() {
+  if (staged_.empty()) return true;
+  // The bytes first: every store file the batch lies in is synced, so no record can name bytes that are not durable yet.
+  bool ok = true;
+  for (const auto& kv : staged_files_) {
+    AppendFile* handle = HandleFor(kv.first);
+    if (handle == nullptr || !handle->Sync()) {
+      ok = false;
+      break;
+    }
+  }
+  // Then the records: one write for the whole batch, then one sync.
+  if (ok) {
+    if (index_ == nullptr) index_ = env_.OpenAppend(IndexPath(dir_));
+    AppendFile* idx = index_.get();
+    if (idx == nullptr) {
+      ok = false;
+    } else {
+      const std::uint64_t before = idx->Size();
+      std::string batch;
+      if (before == 0) {
+        unsigned char header[kIndexHeaderBytes];
+        IndexHeader(header);
+        batch.append(reinterpret_cast<const char*>(header), sizeof(header));
+      }
+      for (const Staged& s : staged_) batch += s.record;
+      ok = idx->Append(batch.data(), batch.size()) && idx->Sync();
+      if (!ok) idx->Truncate(before);  // a batch cut in the middle would end the index there at the next boot: give it back now
+    }
+  }
+  if (ok) {
+    for (const Staged& s : staged_) {
+      blobs_.emplace(s.sha256, s.loc);
+      held_bytes_ += s.loc.size;
+    }
+  } else {
+    // Nothing of the batch is held: each file it touched goes back to where it ended before the batch.
+    for (const auto& kv : staged_files_) {
+      AppendFile* handle = HandleFor(kv.first);
+      if (handle != nullptr && handle->Size() > kv.second.start) handle->Truncate(kv.second.start);
+      files_[kv.first].end = kv.second.start;
+      files_[kv.first].length = kv.second.start;
+    }
+  }
+  staged_.clear();
+  staged_files_.clear();
+  return ok;
 }
 
 bool Store::ReadFrame(const std::string& sha256, std::string* frame) const {
