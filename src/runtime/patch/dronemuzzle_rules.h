@@ -16,8 +16,9 @@
 //
 // The game's code on this path, PC (echovr.exe; offsets from the image base, runtime/combat/bindings/drone_observers.cpp):
 //   CR15NetAutoTargetCS::FireBulletLocal  +0xce2550 (cs, handle, velocity, remote). Its call at +0xce27e3 to CTransformCS::get (+0x3c4470)
-//                                         reads the bullet's spawn pose, which is the drone's root; bindings/drone_observers.cpp redirects that one call
-//                                         to WorldTeleportHook, which applies MuzzleMove to the pose's position.
+//                                         reads the bullet's spawn pose, which is the drone's root, and is not changed. Its call at +0xce2806 to
+//                                         WorldTeleport (+0x519e00) takes a copy of that pose; bindings/drone_observers.cpp detours that one call
+//                                         (WorldTeleportHook), which applies MuzzleMove to the copy's position.
 //   CR15NetFollowPlayerCS::Update         +0xd65cb0, once a frame: bindings/drone_observers.cpp's FrameBefore takes the frame interval there (QPC) and feeds
 //                                         FrameDt.
 //

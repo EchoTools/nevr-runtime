@@ -1184,6 +1184,15 @@ void InstallMuzzle(std::uintptr_t base) {
   constexpr const char* kStock = "bullets spawn at the drone's root as stock";
   const mz::Call& shot = mz::kPcTargets.worldTeleportCall;
   if (Checked(base, shot.site, shot.bytes.data(), shot.bytes.size(), "drone muzzle WorldTeleport call", kStock) == nullptr) return;
+  // The teleport hook goes in first. FireLocalHook sets the shot's velocity that the teleport hook's gate reads, and it marks the shot for
+  // the tracer (AfterBulletSpawn). So a failed teleport install leaves FireLocalHook out and the shot stock; a failed FireLocalHook leaves
+  // the gate shut: no velocity is set and g_muzzleReturn is not set.
+  WorldTeleportFn teleport = nullptr;
+  if (!HookArray(base, mz::kPcTargets.worldTeleport.va, mz::kPcTargets.worldTeleport.prologue, &teleport,
+                 reinterpret_cast<void*>(&WorldTeleportHook), "drone muzzle WorldTeleport", kStock)) {
+    return;
+  }
+  g_realWorldTeleport = teleport;
   FireLocalFn fire = nullptr;
   if (!HookArray(base, mz::kPcTargets.fireBulletLocal.va, mz::kPcTargets.fireBulletLocal.prologue, &fire,
                  reinterpret_cast<void*>(&FireLocalHook), "drone FireBulletLocal", kStock)) {
@@ -1191,12 +1200,6 @@ void InstallMuzzle(std::uintptr_t base) {
   }
   g_realFireLocal = fire;
   g_transformGet = reinterpret_cast<TransformGetFn>(nevr::ResolveVA_Checked(base, mz::kPcTargets.transformCall.target));
-  WorldTeleportFn teleport = nullptr;
-  if (!HookArray(base, mz::kPcTargets.worldTeleport.va, mz::kPcTargets.worldTeleport.prologue, &teleport,
-                 reinterpret_cast<void*>(&WorldTeleportHook), "drone muzzle WorldTeleport", kStock)) {
-    return;
-  }
-  g_realWorldTeleport = teleport;
   g_muzzleReturn = reinterpret_cast<std::uintptr_t>(nevr::ResolveVA_Checked(base, shot.site + mz::kCallSize));
   Log(EchoVR::LogLevel::Info,
       "[NEVR.COMBAT] drone muzzle patched via=hook_manager va=%p muzzle=(%.4f %.4f %.4f) (drone bullets fire from its gun)",
