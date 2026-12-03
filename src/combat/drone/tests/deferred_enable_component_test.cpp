@@ -70,6 +70,9 @@ constexpr std::size_t kByteAfterRecord = 0x30;      // the first byte past a rec
 constexpr std::uint64_t kHighCursor = 0x1'0000'01d0;  // a cursor above 2^32: its high dword must survive the XADD and the check
 constexpr std::int64_t kRefusedSize = 0x1000;        // a 4 KiB block: the low 32 bits of the cursor would fit it, 2^32 + 0x200 does not
 constexpr std::int64_t kNegativeSize = -1;           // a block size below any cursor, as the stock signed compare reads it
+constexpr std::uint64_t kWideIndex = 0xdead'beef'9a3c'5e71;  // the caller's RDX: all 64 bits must reach the enable call
+constexpr std::uint64_t kWideFlag = 0xabcd'0000'0000'2b7d;   // the caller's R8: its high bits must reach the enable call
+constexpr std::size_t kCalleeAndZeroBytes = sizeof(void*) + sizeof(std::uint64_t);  // +0x10 and +0x18, one 16-byte store
 constexpr std::string_view kExpectedOutOfSpace =
     "CDeferredMethodQueue buffer is out of space (size = %lld). This is probably because of too many deferred calls "
     "from scriptnodes in Autorun threads that should be in Initialize instead. Please verify recent changes and if the "
@@ -81,8 +84,8 @@ constexpr std::string_view kExpectedMaxCalls =
 
 struct EnableCall {
   const void* self;  // `this` of the immediate call
-  std::uint32_t index;
-  std::uint16_t flag;
+  std::uint64_t index;
+  std::uint64_t flag;
 };
 
 struct LogCall {
@@ -97,11 +100,16 @@ struct EnqueueCall {
   const void* item;
 };
 
+struct StoreCall {
+  std::size_t offset;
+  std::size_t size;
+};
+
 class DeferredEnableFixture;
 DeferredEnableFixture* g_active = nullptr;
 
-void FakeEnable(void* self, std::uint32_t index, std::uint16_t flag);
-void FakeWrongSlot(void* self, std::uint32_t index, std::uint16_t flag);
+void FakeEnable(void* self, std::uint64_t index, std::uint64_t flag);
+void FakeWrongSlot(void* self, std::uint64_t index, std::uint64_t flag);
 
 template <typename T>
 void Put(std::byte* base, std::size_t offset, T value) {
@@ -137,6 +145,10 @@ class DeferredEnableFixture : public ::testing::Test {
     void Trap() override { ++g_active->traps_; }
     void* RecordThunk() override { return reinterpret_cast<void*>(kRecordThunkVa); }
     void* EnableTarget() override { return reinterpret_cast<void*>(kEnableTargetVa); }
+    void RecordStore(std::byte* record, std::size_t offset, const void* src, std::size_t size) override {
+      g_active->stores_.push_back({offset, size});
+      std::memcpy(record + offset, src, size);
+    }
   };
 
   void SetUp() override {
@@ -172,12 +184,13 @@ class DeferredEnableFixture : public ::testing::Test {
     enqueue_calls_.clear();
     enable_calls_.clear();
     logs_.clear();
+    stores_.clear();
     traps_ = 0;
     wrong_slot_calls_ = 0;
     enqueue_result_ = 1;
   }
 
-  void Run(std::uint32_t index, std::uint16_t flag) {
+  void Run(std::uint64_t index, std::uint64_t flag) {
     body::DeferredEnableComponent(system_, index, flag, ops_);
   }
 
@@ -199,20 +212,21 @@ class DeferredEnableFixture : public ::testing::Test {
   std::vector<EnqueueCall> enqueue_calls_;
   std::vector<EnableCall> enable_calls_;
   std::vector<LogCall> logs_;
+  std::vector<StoreCall> stores_;
   int traps_ = 0;
   int wrong_slot_calls_ = 0;
   int enqueue_result_ = 1;
   RecordingOps ops_;
 
-  friend void FakeEnable(void* self, std::uint32_t index, std::uint16_t flag);
-  friend void FakeWrongSlot(void* self, std::uint32_t index, std::uint16_t flag);
+  friend void FakeEnable(void* self, std::uint64_t index, std::uint64_t flag);
+  friend void FakeWrongSlot(void* self, std::uint64_t index, std::uint64_t flag);
 };
 
-void FakeEnable(void* self, std::uint32_t index, std::uint16_t flag) {
+void FakeEnable(void* self, std::uint64_t index, std::uint64_t flag) {
   g_active->enable_calls_.push_back({self, index, flag});
 }
 
-void FakeWrongSlot(void* /*self*/, std::uint32_t /*index*/, std::uint16_t /*flag*/) {
+void FakeWrongSlot(void* /*self*/, std::uint64_t /*index*/, std::uint64_t /*flag*/) {
   ++g_active->wrong_slot_calls_;
 }
 
@@ -393,6 +407,49 @@ TEST_F(DeferredEnableFixture, CursorKeepsItsHighDwordThroughTheXaddAndTheCheck) 
   EXPECT_EQ(logs_[0].value, static_cast<std::uint64_t>(kRefusedSize));
   EXPECT_EQ(Counter(), kHighCursor + kRecordBytes) << "the XADD adds the record to all 64 bits";
   EXPECT_EQ(traps_, 1);
+}
+
+TEST_F(DeferredEnableFixture, RecordStoresRunInTheStockOrder) {
+  Reset(kZeroCount);
+  Run(kIndex, kFlag);
+  // The stock (0x14016016d..0x14016018b): +0x00 (MOV [RDI],RAX), then +0x10 and +0x18 as one 16-byte store (MOVUPS at
+  // 0x140160170), then +0x28, +0x20, +0x08, +0x2c. A consumer on another thread that sees the queued record sees these
+  // writes in this order.
+  const std::vector<StoreCall> expected = {
+      {kLRecordThunkOffset, sizeof(void*)},
+      {kLRecordCalleeOffset, kCalleeAndZeroBytes},
+      {kLRecordIndexOffset, sizeof(std::uint32_t)},
+      {kLRecordLowWordOffset, sizeof(std::uint64_t)},
+      {kLRecordSystemOffset, sizeof(void*)},
+      {kLRecordFlagOffset, sizeof(std::uint16_t)},
+  };
+  ASSERT_EQ(stores_.size(), expected.size());
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    EXPECT_EQ(stores_[i].offset, expected[i].offset) << "store " << i << " offset";
+    EXPECT_EQ(stores_[i].size, expected[i].size) << "store " << i << " size";
+  }
+}
+
+TEST_F(DeferredEnableFixture, LowWordAndHighDwordAreZeroed) {
+  Reset(kZeroCount);
+  Run(kIndex, kFlag);
+  EXPECT_EQ(Get<std::uint64_t>(arena_ + kCounterStart, kLRecordLowWordOffset), 0u)
+      << "the 8 bytes at +0x20 are zero: the stock's high dword is uninitialised stack, and this body writes no stack word";
+}
+
+TEST_F(DeferredEnableFixture, ImmediateEnablePassesTheFullRegisterValues) {
+  Reset(kNonZeroCount);
+  Run(kWideIndex, kWideFlag);
+  ASSERT_EQ(enable_calls_.size(), 1u);
+  EXPECT_EQ(enable_calls_[0].index, kWideIndex) << "the caller's RDX, all 64 bits, as the stock's tail jump passes it";
+  EXPECT_EQ(enable_calls_[0].flag, kWideFlag) << "the caller's R8, all 64 bits, as the stock's tail jump passes it";
+}
+
+TEST_F(DeferredEnableFixture, DeferredRecordTakesTheLowBitsOfTheRegisters) {
+  Reset(kZeroCount);
+  Run(kWideIndex, kWideFlag);
+  EXPECT_EQ(Get<std::uint32_t>(arena_ + kCounterStart, kLRecordIndexOffset), static_cast<std::uint32_t>(kWideIndex));
+  EXPECT_EQ(Get<std::uint16_t>(arena_ + kCounterStart, kLRecordFlagOffset), static_cast<std::uint16_t>(kWideFlag));
 }
 
 }  // namespace
