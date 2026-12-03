@@ -84,7 +84,7 @@ of the work (the logging standard `AGENTS.md` opens with, `docs/standards/loggin
 | Protocol | "Guardrails" and "Conventions" on generated protobuf; N91, N112, N132; the wire format is checked against the game service, not guessed |
 | Quest | N151 (no code page written at run time), "Project" on sharing code with `src/runtime/`, ADR 0003/0004/0021 |
 | Content packs | `RELEASING.md` "Game-derived packages": no game-derived byte in the repo, a release asset or the Windows zip |
-| Installer | N-table row "(standing rule)": only `BugSplat64.dll` goes in the game folder; ADR 0012, 0023 |
+| Installer | N-table row "(standing rule)": only `BugSplat64.dll` and `install-nevr-runtime.exe` go in the game folder; ADR 0012, 0023 |
 | Tools | `tools/README.md`; a sensor follows "Writing a sensor (N93, N99, N101, N111)" |
 | Release | `RELEASING.md` whole; no tag that is not on origin (`just release-preflight` refuses one); build CI runs only when started by hand ("Builds") |
 

@@ -187,11 +187,25 @@ if ($movedRuntimeAside -ne '') {
     Write-Output "RESTORED nevr-runtime.dll from ${movedRuntimeAside}"
   }
 }
+# The core installer install put beside BugSplat64.dll (ADR 0012) goes, when it is still the file the record names; any other
+# file under that name is left where it is.
+$toolTarget = Join-Path $Dir 'install-nevr-runtime.exe'
+$toolRecorded = if ($values.ContainsKey('tool_sha256')) { $values['tool_sha256'].ToLower() } else { '' }
+$toolRemoved = $false
+if (($toolRecorded -ne '') -and (Test-Path -LiteralPath $toolTarget)) {
+  if ((Get-Sha $toolTarget) -eq $toolRecorded) {
+    Remove-Item -LiteralPath $toolTarget
+    $toolRemoved = $true
+    Write-Output 'REMOVED install-nevr-runtime.exe from beside BugSplat64.dll (install put it there)'
+  } else {
+    Write-Output 'LEFT install-nevr-runtime.exe: it is not the file install recorded, so install did not put it there'
+  }
+}
 # The record is set aside under the nevr folder; one read from beside echovr.exe leaves the game folder this way.
 New-Item -ItemType Directory -Force -Path $asideDir | Out-Null
 $undoneRecord = Join-Path $asideDir ('nevr-install.txt.undone-' + (Get-Date).ToString('yyyyMMdd-HHmmss'))
 Move-Item -LiteralPath $state -Destination $undoneRecord
-Write-RunLog ("OK $scriptName RESTORED BugSplat64.dll Dir=$Dir nevr-runtime.dll set aside=$runtimeRemoved earlier nevr-runtime.dll restored=$runtimeRestored moved nevr-runtime.dll restored=$movedRestored runtime folder=$runtimeRoot")
+Write-RunLog ("OK $scriptName RESTORED BugSplat64.dll Dir=$Dir nevr-runtime.dll set aside=$runtimeRemoved earlier nevr-runtime.dll restored=$runtimeRestored moved nevr-runtime.dll restored=$movedRestored install-nevr-runtime.exe removed=$toolRemoved runtime folder=$runtimeRoot")
 
 } catch {
   $exitCode = 1

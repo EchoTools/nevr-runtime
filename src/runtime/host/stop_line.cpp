@@ -127,7 +127,15 @@ void DescribeOutcome(const RuntimeLoadResult& result, Text& text) noexcept {
       text.Add("nevr-runtime.dll is missing");
       break;
     case RuntimeLoadOutcome::kRuntimeRefused:
+      if (result.fetched) text.Add("the fetched nevr-runtime.dll was refused and removed: ");
       text.Add(result.verify_reason.empty() ? "refused" : result.verify_reason.c_str());
+      break;
+    case RuntimeLoadOutcome::kRuntimeFetchFailed:
+      text.Add("nevr-runtime.dll is missing and could not be fetched (")
+          .Add(result.fetch_reason.empty() ? "unknown" : result.fetch_reason.c_str())
+          .Add("): ")
+          .Add(result.fetch_detail.c_str());
+      if (result.win32_error != 0) text.Add("; win32_error=").AddUInt(result.win32_error);
       break;
     case RuntimeLoadOutcome::kDependencyLoadFailed:
       text.Add("a DLL that nevr-runtime.dll imports could not be loaded; win32_error=").AddUInt(result.win32_error);

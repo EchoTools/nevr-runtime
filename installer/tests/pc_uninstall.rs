@@ -126,3 +126,48 @@ fn a_clean_uninstall_restores_the_original_and_ends_uninstalled() {
     assert_eq!(fs::read(w.game.path().join(pc::HOST)).unwrap(), GAME);
     assert!(!w.root.path().join(pc::RUNTIME).exists());
 }
+
+// ---- The core installer beside the host (ADR 0012; #2967) --------------------------------------------------------------
+
+const TOOL: &[u8] = b"install-nevr-runtime.exe";
+
+/// The world, with the core installer beside the host and its sha256 in the record.
+fn with_tool(w: &World) {
+    fs::write(w.layout().tool(), TOOL).unwrap();
+    let record_path = w.root.path().join("installer").join(pc::STATE_FILE);
+    let text = fs::read_to_string(&record_path).unwrap();
+    let text = text.replace("tool_sha256=\n", &format!("tool_sha256={}\n", nevr_install::util::sha256_hex(TOOL)));
+    fs::write(&record_path, text).unwrap();
+}
+
+#[test]
+fn uninstall_removes_the_core_installer_it_recorded() {
+    let w = World::new();
+    with_tool(&w);
+    let obs = pc::observe(&w.layout(), false).unwrap();
+    let end = pc::execute_uninstall_with(&w.layout(), &obs, &w.log(), &Seam::default()).unwrap();
+    assert_eq!(end.state, "uninstalled", "{}", end.reason);
+    assert_eq!(listing(w.game.path()), vec!["BugSplat64.dll", "echovr.exe"]);
+}
+
+#[test]
+fn uninstall_leaves_a_file_under_that_name_it_did_not_record() {
+    let w = World::new();
+    with_tool(&w);
+    fs::write(w.layout().tool(), b"someone's file").unwrap();
+    let obs = pc::observe(&w.layout(), false).unwrap();
+    let end = pc::execute_uninstall_with(&w.layout(), &obs, &w.log(), &Seam::default()).unwrap();
+    assert_eq!(end.state, "uninstalled", "{}", end.reason);
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), b"someone's file");
+}
+
+#[test]
+fn a_failed_uninstall_puts_the_core_installer_back() {
+    let w = World::new();
+    with_tool(&w);
+    let obs = pc::observe(&w.layout(), false).unwrap();
+    let seam = Seam { fail_step: Some("uninstall_record_moved"), ..Default::default() };
+    let end = pc::execute_uninstall_with(&w.layout(), &obs, &w.log(), &seam).unwrap();
+    assert_eq!(end.state, "restored", "{}", end.reason);
+    assert_eq!(fs::read(w.layout().tool()).unwrap(), TOOL);
+}

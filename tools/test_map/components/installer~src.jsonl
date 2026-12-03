@@ -9,9 +9,9 @@
 {"file":"installer/src/log.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
 {"file":"installer/src/main.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer","pytest:test_verifying_a_release_doc"]}
 {"file":"installer/src/manifest.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
-{"file":"installer/src/pc.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
+{"file":"installer/src/pc.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer","go:internal/treetests"]}
 {"file":"installer/src/quest.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
-{"file":"installer/src/session.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
+{"file":"installer/src/session.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer","go:internal/treetests"]}
 {"file":"installer/src/stage.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer","go:internal/updatewiring"]}
 {"file":"installer/src/update_state.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer"]}
 {"file":"installer/src/util.rs","tests":["build","gtest:test_update_core_link","just:test-android","just:test-installer","go:internal/owned"]}

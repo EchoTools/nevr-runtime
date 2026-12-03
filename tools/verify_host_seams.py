@@ -63,6 +63,11 @@ SHARED_UNIT_SEAMS = {
 # A symbol the define adds that is a standard-library template instantiation, not a seam (the throwing seam
 # instantiates std::runtime_error's typeinfo).
 LIBRARY_SYMBOL = re.compile(r"\bstd::|_ZT[ISV]St|_ZNSt|_ZSt|\.refptr\.")
+# GCC's switch-conversion table (`CSWTCH.<n>`, a local lookup table for a switch that returns constants). Its number is
+# the compiler's own declaration counter, so the declarations the define adds renumber the same table (runtime_load.cpp:
+# `CSWTCH.179` without the define, `CSWTCH.187` with it, both 16 bytes). The table is data of the function that holds
+# the switch, and that function has its own symbol, which is checked.
+COMPILER_TABLE = re.compile(r"^CSWTCH\.\d+$")
 
 # .inc and .def files are read as C: a preprocessor line in one is a directive, not a comment.
 C_SUFFIXES = (".h", ".hpp", ".hh", ".hxx", ".c", ".cc", ".cpp", ".cxx", ".inl", ".ipp", ".tpp", ".inc", ".def")
@@ -144,7 +149,8 @@ def defined_symbols(nm_output):
 def define_only_unnamed(with_define, without_define):
     """Symbols that exist only in the object compiled with the define and do not say they are seams."""
     return sorted(name for name in with_define
-                  if name not in without_define and not SEAM_SYMBOL.search(name) and not LIBRARY_SYMBOL.search(name))
+                  if name not in without_define and not SEAM_SYMBOL.search(name) and not LIBRARY_SYMBOL.search(name)
+                  and not COMPILER_TABLE.match(name))
 
 
 def run_tool(argv, **kwargs):

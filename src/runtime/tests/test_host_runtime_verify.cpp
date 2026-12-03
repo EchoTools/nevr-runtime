@@ -147,6 +147,19 @@ TEST(HostStopNoticeText, EachCauseSaysWhatIsWrongAndWhatToDo) {
   }
 }
 
+// nevr-runtime.dll was absent and the host could not fetch it, or refused the file it fetched (ADR 0012, "A missing runtime
+// is fetched"): the words say it could not be downloaded, or that the download was not used, and what to do.
+TEST(HostStopNoticeText, AFetchThatFailedOrWasRefusedSaysSo) {
+  const std::wstring failed = StopNoticeTextFor(RuntimeLoadOutcome::kRuntimeFetchFailed, Reason::Accepted);
+  EXPECT_EQ(failed, std::wstring(nevr_host::kStopNoticeFetchFailedText));
+  EXPECT_NE(failed.find(L"could not be downloaded"), std::wstring::npos);
+  const std::wstring refused = StopNoticeTextFor(RuntimeLoadOutcome::kRuntimeRefused, Reason::Unsigned, false, true);
+  EXPECT_EQ(refused, std::wstring(nevr_host::kStopNoticeFetchRefusedText));
+  EXPECT_NE(refused.find(L"downloaded"), std::wstring::npos);
+  // A present file the verifier refused keeps its own words.
+  EXPECT_NE(StopNoticeTextFor(RuntimeLoadOutcome::kRuntimeRefused, Reason::Unsigned), refused);
+}
+
 // A runtime that was swapped in and mapped, and then failed, is put back at the next start (ADR 0024, section 6): the
 // player is told in plain words that nEVR was updated, could not start, and what happens next. Only the failures that
 // leave the runtime mapped say it; a refused file never ran and is put back in the same start.
@@ -180,7 +193,8 @@ TEST(HostPendingFailure, TheOutcomeDecidesWhetherTheRuntimeNeverRanOrWasMapped) 
     EXPECT_EQ(ClassifyPendingFailure(outcome), PendingFailure::kMapped);
   }
   for (const RuntimeLoadOutcome outcome :
-       {RuntimeLoadOutcome::kLoaded, RuntimeLoadOutcome::kNoPath, RuntimeLoadOutcome::kUpdateBlocked}) {
+       {RuntimeLoadOutcome::kLoaded, RuntimeLoadOutcome::kNoPath, RuntimeLoadOutcome::kUpdateBlocked,
+        RuntimeLoadOutcome::kRuntimeFetchFailed}) {
     EXPECT_EQ(ClassifyPendingFailure(outcome), PendingFailure::kNone);
   }
 }
