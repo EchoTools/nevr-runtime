@@ -634,9 +634,10 @@ std::vector<std::size_t> BatchSizes(const FakeEnv& env, const std::vector<std::s
 }
 
 // Forty objects of distinct sizes, each served at its own URL, through one run; returns the run's status, the objects it fetched and the
-// size of each batch the store flushed (`fail_flush`: the Nth flush refuses).
+// size of each batch the store flushed (`fail_flush`: the Nth flush refuses). `whole`, when given, takes the run's whole result.
 template <typename E>
-void RunFortyObjects(nc::PrefetchStatus* status, std::size_t* fetched, std::vector<std::size_t>* batches, int fail_flush = -1) {
+void RunFortyObjects(nc::PrefetchStatus* status, std::size_t* fetched, std::vector<std::size_t>* batches, int fail_flush = -1,
+                     nc::PrefetchResult* whole = nullptr) {
   constexpr std::size_t kForty = 40;
   auto fs = std::make_shared<cdn_test::Fs>();
   E env(fs);
@@ -652,6 +653,7 @@ void RunFortyObjects(nc::PrefetchStatus* status, std::size_t* fetched, std::vect
   *status = r.status;
   *fetched = r.fetched;
   *batches = BatchSizes(env, store.flush_marks);
+  if (whole != nullptr) *whole = r;
 }
 
 // The store is flushed once per window's worth of objects, on the serial path and the concurrent path alike: forty objects are two full
@@ -674,17 +676,28 @@ void TestFlushesInBatches() {
               expected[2]);
 }
 
-// A flush the store refuses holds none of its batch: the run ends with it, and none of the window's objects is counted as fetched.
-void TestFailedFlushHoldsNoneOfItsBatch() {
+// A flush the store refuses holds none of its batch: the run ends with it, and none of the window's objects is counted as fetched. No object
+// of the window is at fault, so the refused flush names none as the run's failed object; its detail says how many were not held. The serial
+// path and the concurrent path both reach the window's flush, so both run.
+template <typename E>
+void CheckFailedFlushHoldsNoneOfItsBatch() {
   constexpr std::size_t kForty = 40;
   nc::PrefetchStatus status = nc::PrefetchStatus::kComplete;
   std::size_t fetched = 0;
   std::vector<std::size_t> batches;
-  RunFortyObjects<FakeEnv>(&status, &fetched, &batches, /*fail_flush=*/1);
+  nc::PrefetchResult whole;
+  RunFortyObjects<E>(&status, &fetched, &batches, /*fail_flush=*/1, &whole);
   QCHECK(status == nc::PrefetchStatus::kStoreFailed);
   QCHECK(fetched == 0);
   QCHECK(batches.size() == 1);  // the run ended at the refused flush: no later batch was made
+  QCHECK(whole.failed_sha256.empty());  // the window's last object is not the failure: its bytes were verified and stored
+  QCHECK(whole.detail.find("not held: " + std::to_string(nc::kPrefetchWindow)) != std::string::npos);
   std::printf("failed flush: %zu of %zu objects counted, run ends %s\n", fetched, kForty, nc::PrefetchStatusName(status));
+}
+
+void TestFailedFlushHoldsNoneOfItsBatch() {
+  CheckFailedFlushHoldsNoneOfItsBatch<FakeEnv>();
+  CheckFailedFlushHoldsNoneOfItsBatch<OverlapEnv>();
 }
 
 // The store's refusals reach the run the same way on the concurrent path: an open refused is an I/O error; a sink with no room is no_space.

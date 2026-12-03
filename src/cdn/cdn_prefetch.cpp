@@ -204,20 +204,17 @@ class FetchRun {
         done_ += n;
         Report();
       });
-      if (attempt.status == PrefetchStatus::kComplete) attempt = Committed(entry, stored_now);
       if (attempt.status != PrefetchStatus::kComplete) {
         Fail(entry, attempt);
         return;
       }
+      if (!Committed(entry, stored_now)) return;
     }
   }
 
   // The last batch of a run is held before the run reports, however its transfers ended. A run that already failed flushed its own batch.
   void EndRun() {
-    if (pending_.empty()) return;
-    const Entry& last = *pending_.back().entry;
-    const Attempt flushed = FlushBatch();
-    if (flushed.status != PrefetchStatus::kComplete) Fail(last, flushed);
+    if (!pending_.empty()) FlushOrEnd();
   }
 
   // Keeps up to kPrefetchWindow GETs in flight on `gets`, within the byte budget. A body is held in its flight until the transfer ends;
@@ -258,11 +255,11 @@ class FetchRun {
         free_slots.push_back(slot);
         Attempt attempt = Finish(flight, http);
         std::string().swap(flight.body);  // the body is committed or refused; nothing keeps it after this
-        if (attempt.status == PrefetchStatus::kComplete) attempt = Committed(entry, flight.ended.delivered);
         if (attempt.status != PrefetchStatus::kComplete) {
           Fail(entry, attempt);
           return;
         }
+        if (!Committed(entry, flight.ended.delivered)) return;
       }
     }
   }
@@ -315,11 +312,12 @@ class FetchRun {
                {{"label", entry.label}, {"name", FormatHex64(entry.name)}, {"sha256", entry.sha256}, {"bytes", entry.size}});
   }
 
-  // Counts one object the store has accepted, and flushes the store once a window of them is pending. The attempt it returns ends the run
-  // when that flush fails.
-  Attempt Committed(const Entry& entry, std::uint64_t stored_bytes) {
+  // Counts one object the store has accepted, and flushes the store once a window of them is pending. Returns false when that flush is
+  // refused: the run has ended, and its failure is the batch's, not this object's.
+  bool Committed(const Entry& entry, std::uint64_t stored_bytes) {
     pending_.push_back(Pending{&entry, stored_bytes});
-    return pending_.size() >= kPrefetchWindow ? FlushBatch() : Attempt();
+    if (pending_.size() < kPrefetchWindow) return true;
+    return FlushOrEnd();
   }
 
   // Flushes the pending objects. When the store holds them, each is counted and its event written; when it does not, none is, and the
@@ -332,6 +330,27 @@ class FetchRun {
     }
     pending_.clear();
     return status == StoreStatus::kOk ? Attempt() : StoreFailure(status);
+  }
+
+  // Flushes the pending objects. A refused flush ends the run: none of the batch is held, and none of its objects is the failure. Returns
+  // false when the run has ended.
+  bool FlushOrEnd() {
+    const std::size_t batch = pending_.size();
+    const Attempt flushed = FlushBatch();
+    if (flushed.status == PrefetchStatus::kComplete) return true;
+    FailBatch(flushed, batch);
+    return false;
+  }
+
+  // Ends the run because the store refused a window's flush. The failure names no object: none of the window's objects is at fault, and
+  // none of them is held. The detail says how many were not held.
+  void FailBatch(const Attempt& flushed, std::size_t batch) {
+    result_.status = flushed.status;
+    result_.failed_sha256.clear();
+    result_.detail = flushed.detail + "; not held: " + std::to_string(batch) + " of the window's objects";
+    result_.http_status = flushed.http_status;
+    env_.Event(EventLevel::kError, "cdn_prefetch_failed",
+               {{"reason", ReasonOf(flushed.status)}, {"detail", result_.detail}, {"objects", batch}});
   }
 
   // The run ends here. The objects committed before it are flushed first, so the store holds them and the next launch resumes from them;
