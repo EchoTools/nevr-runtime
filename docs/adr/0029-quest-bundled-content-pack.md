@@ -15,7 +15,7 @@ A variant Quest build (the unlisted APK `release-quest-variant-apk` writes) need
 
 Carry format: an APK that carries a pack holds, as STORED (uncompressed) entries, `assets/nevr-pack/pack.json` (schema 1; names the stock manifests it may replace as `requires_stock_manifest_sha256`, one or two sha-256 digests, and 1 to 8 files `{path, sha256, size}`) and `assets/nevr-pack/files/<path>` for each file, bytes exactly as `pack.json` hashes them. A file's `path` is relative to `_data/<stock_data_version>/rad15/android/`: `manifests/<id>` for the game's one manifest or `packages/<name>` for any other file.
 
-The pack describes itself: the runtime holds no hash of any pack. The rules are `ParsePackJson` (`src/quest/data/pack.cpp`) and, for the repack, `packProblems` behind the `pack-problems` subcommand (`tools/cmd/quest-repack-libs`); the two are the same rules.
+The pack describes itself: the pack step holds no hash of any pack and takes every digest it checks from `pack.json`. The one table of pack digests in the runtime is the data step's package check (`src/quest/data/package_pins.h`, below), which checks the pack's placed packages in place and writes no pack file (only its once-per-build hash marker, `src/quest/data/data_step.cpp`). The rules are `ParsePackJson` (`src/quest/data/pack.cpp`) and, for the repack, `packProblems` behind the `pack-problems` subcommand (`tools/cmd/quest-repack-libs`); the two are the same rules.
 
 The APK stays under 4 GiB (a zip without zip64 addresses; the sentinel's zip reader refuses zip64) less 8 MiB for the central directory, the signing block and alignment.
 
