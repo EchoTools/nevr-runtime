@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +76,8 @@ type fakeS3 struct {
 	edge map[string]edgeCopy
 	// publicReqs counts the requests the public domain took.
 	publicReqs int
+	// seen lists, in order, "<METHOD> <key>" of every S3 call the fake took (the public domain's calls are not in it).
+	seen []string
 }
 
 // edgeCopy is what the public domain's edge cache holds for a key: a body with status 200, or a cached 404 (body nil).
@@ -142,6 +145,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	f.seen = append(f.seen, r.Method+" "+key)
 	switch r.Method {
 	case http.MethodHead:
 		f.heads++
@@ -149,7 +153,8 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(f.headCode)
 			return
 		}
-		if _, ok := f.objects[key]; ok && !f.race {
+		if b, ok := f.objects[key]; ok && !f.race {
+			w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 			w.WriteHeader(http.StatusOK)
 			return
 		}
