@@ -100,6 +100,16 @@
    ]
   },
   {
+   "name": "walk-cmd-standards-audit",
+   "globs": [
+    "**/*.cpp",
+    "src/core/hooking.h"
+   ],
+   "tests": [
+    "go:cmd/standards-audit"
+   ]
+  },
+  {
    "name": "walk-internal-combatwiring",
    "globs": [
     "src/runtime/**/*.cpp",

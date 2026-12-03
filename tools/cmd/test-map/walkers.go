@@ -56,6 +56,8 @@ var goWalks = map[string]goWalk{
 	"internal/treetests":   {why: "Discover reads the tracked files of the repository it is given (the basename and directory rules depend on all of them); its tests read only temporary repositories"},
 	"internal/testshelf": {globs: []string{"src/**/*.cpp", "src/**/*.cc", "src/**/*.h", "src/quest/host_tests/**/*.cmake", "src/quest/host_tests/**/CMakeLists.txt"},
 		why: "treeHas reads the C++ sources and the host tests' CMake files for the shelf's entries"},
+	"cmd/standards-audit": {globs: []string{"**/*.cpp", "src/core/hooking.h"},
+		why: "rawhook_test.go walks every non-test .cpp of the repository for the raw-install form ADR 0034 H2 forbids, and reads src/core/hooking.h for the namespace it guards"},
 	"cmd/content-set":      {why: "copyTree walks the pack and stock folders it is given (external inputs named by the six NEVR_CONTENT_* variables) and the staging tree it makes; it reads no repository file"},
 	"cmd/quest-keystore":   {why: "walks a temporary directory the test makes"},
 	"cmd/run-copy":         {why: "walks a copy of a game install"},
