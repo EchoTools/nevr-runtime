@@ -58,7 +58,7 @@ struct GameCommandLine {
 };
 
 /// `original` with every kChannelOptionToken option and the parameters the game would attach to it removed
-/// (nevr_cmdline::StripOption). The option is the host's: it has applied it before the runtime loads. The game checks every
+/// (nevr_cmdline::StripOption). The option is the host's: it reads it before the runtime loads. The game checks every
 /// option against the syntax table the loaded runtime's BuildCmdLineSyntaxDefinitionsHook built (ValidateMainArgs, echovr.exe
 /// 0x1400da830, called from CR15Game::ApplyCommandLineEngineFlags 0x140503ab0) and ends the run on one with no entry
 /// (cmainargsyntax.cpp line 264), and a runtime released before the option has none. `storage` holds the text when something

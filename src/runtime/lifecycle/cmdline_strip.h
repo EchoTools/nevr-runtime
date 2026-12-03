@@ -202,8 +202,8 @@ inline StripResult StripServerTimestepArgs(std::string_view commandLine) {
 /// a caller reads, as ParseChannelOption does) with the parameters the game would attach to it, and the space before
 /// each. Unlike StripServerTimestepArgs this applies on a client and a server alike.
 /// The match stays the host reader's exact spelling (ParseChannelOption, core/update/channel_config.h): the host takes out
-/// only an option it has applied. A case-blind or `--` match would take a spelling the host never applied off the line, so
-/// the run would lose that option silently; widen the reader and this match together, or neither.
+/// only the spelling it reads. A case-blind or `--` match would take a spelling the host never reads off the line, so the
+/// run would lose that option silently; widen the reader and this match together, or neither.
 inline StripResult StripOption(std::string_view commandLine, std::string_view optionText) {
   StripResult result;
   result.commandLine.assign(commandLine);
