@@ -12,6 +12,7 @@
 // Every address is a VA in echovr.exe (image base 0x140000000); the value read at run time is
 // `base + (VA - kImageBase)`. The ones marked "read back" were read back from the disassembly while writing this file.
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -78,6 +79,22 @@ class MemoryReader {
   virtual ~MemoryReader() = default;
   /// True when all `length` bytes at `address` were copied to `out`; false (and `out` unspecified) otherwise.
   virtual bool Read(std::uintptr_t address, void* out, std::size_t length) const = 0;
+};
+
+/// A reader that reads nothing until it is opened. The hook gives the Collector one that stays closed until both function prologues
+/// matched (docs/adr/0022-render-config-log.md, "Decision (PCVR)": the pinned-address reads happen after the function-address bytes
+/// validated, so a game build other than the pinned one reads nothing and the line says `unavailable`).
+class GatedReader : public MemoryReader {
+ public:
+  explicit GatedReader(const MemoryReader& inner) : inner_(inner) {}
+  void Open(bool open) { open_.store(open, std::memory_order_release); }
+  bool Read(std::uintptr_t address, void* out, std::size_t length) const override {
+    return open_.load(std::memory_order_acquire) && inner_.Read(address, out, length);
+  }
+
+ private:
+  const MemoryReader& inner_;
+  std::atomic<bool> open_{false};
 };
 
 // ---- The game's SR15GfxSettings, as ApplyRuntimeGfxSettings reads it ----

@@ -2,7 +2,7 @@
  * rendered frame and another on every change, so a report of stutter or low frame rate says what the game was rendering.
  *
  * What it reads, and nothing else (no code page is written, ADR 0021):
- *   - five GOT hooks on libr15's VrApi imports, each a pass-through that calls the original with the game's arguments, stores
+ *   - five GOT hooks on libr15's VrApi imports, each a pass-through that calls the original (two of them with an argument the one owner of that value may change: refresh rate, clock levels), stores
  *     what the game asked for and what the runtime answered in atomics, and returns the original's result:
  *       vrapi_SetDisplayRefreshRate  the refresh rate the game requests, and the runtime's answer
  *       vrapi_SetClockLevels         the CPU and GPU levels, and the answer
@@ -17,7 +17,7 @@
  *   - the texture-quality hook's native answers (texture_quality_hook.h) when it replaces the eye size;
  *   - the Android system properties ro.product.model and ro.build.display.id.
  *
- * Nothing in a hook logs, allocates or throws (callback_thunk.h). A poller thread (`nevr-renderconfig`) wakes once a second,
+ * Outside a combat build nothing in a hook logs, allocates or throws (callback_thunk.h); in a combat build the refresh-rate owner logs after the original returned. A poller thread (`nevr-renderconfig`) wakes once a second,
  * builds a Snapshot and logs. It is created once and ends with the process; the sentinel is never unloaded.
  *
  * The line (sentinel log, `event":"render_config"`): platform, reason (`first_frame` | `change`), changed (only on a change:
@@ -44,6 +44,12 @@ namespace nevr_quest::render_config {
 using Value = std::int64_t;
 // A field nobody has set (or that could not be read). Never a legitimate value of any field.
 inline constexpr Value kUnset = INT64_MIN;
+
+// The first line waits for the eye size (ADR 0022, "Decision (Quest)": "once when the first frame has been submitted and a size
+// exists"). When the size is still unreadable after this many polls (one per second: about the five seconds the PC line gives the
+// render target, src/runtime/patch/render_config.h kFirstFrameGraceMs) the line is written without it, so a broken read still
+// leaves a record; the size then arrives as a `change` if it is ever read.
+inline constexpr unsigned kSizeWaitPolls = 5;
 
 // The eye-size sources (Snapshot::eyeSource).
 inline constexpr Value kEyeRuntimeSuggested = 0;
@@ -107,7 +113,7 @@ const Source& ProductionSource() noexcept;
 bool ReadGlobalsFrom(const sentinel::ElfImage& image, const char* expectedBuildId, Globals* out) noexcept;
 
 // One poll: builds a Snapshot from the atomics and `source`, and logs the line when it is the first with a frame submitted
-// or the snapshot differs from the last one logged. Returns true when it logged. Called by the poller thread, and by tests.
+// and an eye size (or kSizeWaitPolls polls without one) or the snapshot differs from the last one logged. Returns true when it logged. Called by the poller thread, and by tests.
 bool PollOnce(const Source& source) noexcept;
 
 // Installs the five hooks and starts the poller. `textureLevel` and `fromConfig` are the texture-quality choice the

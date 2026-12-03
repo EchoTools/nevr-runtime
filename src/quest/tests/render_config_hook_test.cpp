@@ -445,6 +445,45 @@ void TheFirstFrameWritesOneLineWithTheConfiguration() {
   QCHECK(l.find("\"truncated\"") == std::string::npos && l.size() < 768);  // the whole line fits one log line
 }
 
+// ADR 0022, "Decision (Quest)": the first line is written "once when the first frame has been submitted and a size exists".
+void TheFirstLineWaitsForTheEyeSizeAndIsWrittenWithoutOneAfterTheWait() {
+  Capture capture;
+  ResetAll();
+  GameStartup();
+  g_globalsReadable = false;  // the eye size cannot be read
+  QCHECK(Entry<SubmitT>()(kOvr, nullptr) == 0);
+  for (unsigned i = 0; i < rc::kSizeWaitPolls; ++i) QCHECK(!rc::PollOnce(kFake));
+  QCHECK(Lines("render_config").empty());  // a frame was submitted, a size does not exist: nothing is written yet
+  QCHECK(rc::PollOnce(kFake));              // the wait is over: the line is written without the size
+  std::vector<std::string> lines = Lines("render_config");
+  QCHECK(lines.size() == 1);
+  if (lines.size() != 1) return;
+  QCHECK(Field(lines[0], "reason") == "first_frame" && Field(lines[0], "eye_w") == "<absent>");
+  g_globalsReadable = true;  // the size arrives later: it is a change, naming the eye size
+  QCHECK(rc::PollOnce(kFake));
+  lines = Lines("render_config");
+  QCHECK(lines.size() == 2);
+  if (lines.size() != 2) return;
+  QCHECK(Field(lines[1], "reason") == "change" && Field(lines[1], "eye_w") == "1440");
+}
+
+void TheFirstLineIsWrittenWithTheSizeWhenItAppearsInsideTheWait() {
+  Capture capture;
+  ResetAll();
+  GameStartup();
+  g_globalsReadable = false;
+  QCHECK(Entry<SubmitT>()(kOvr, nullptr) == 0);
+  QCHECK(!rc::PollOnce(kFake));
+  QCHECK(!rc::PollOnce(kFake));
+  g_globalsReadable = true;
+  QCHECK(rc::PollOnce(kFake));
+  const std::vector<std::string> lines = Lines("render_config");
+  QCHECK(lines.size() == 1);
+  if (lines.size() != 1) return;
+  QCHECK(Field(lines[0], "reason") == "first_frame");
+  QCHECK(Field(lines[0], "eye_w") == "1440" && Field(lines[0], "eye_h") == "1584");
+}
+
 void ANewFrameWithNothingChangedWritesNothing() {
   Capture capture;
   ResetAll();
@@ -520,6 +559,7 @@ void UnreadableGlobalsLeaveTheirFieldsOutOfTheLine() {
   g_globalsReadable = false;
   GameStartup();
   Entry<SubmitT>()(kOvr, nullptr);
+  for (unsigned i = 0; i < rc::kSizeWaitPolls; ++i) QCHECK(!rc::PollOnce(kFake));  // the first line waits for a size that never comes
   QCHECK(rc::PollOnce(kFake));
   const std::vector<std::string> lines = Lines("render_config");
   QCHECK(lines.size() == 1);
@@ -753,7 +793,9 @@ void AHostWithoutLibr15ReportsNoGlobalsAndNoCrash() {
   ResetAll();
   GameStartup();
   Entry<SubmitT>()(kOvr, nullptr);
-  QCHECK(rc::PollOnce(rc::ProductionSource()));  // libr15 is not loaded here: the line is written without the globals
+  // libr15 is not loaded here: the size never exists, so the line waits kSizeWaitPolls polls and is written without the globals.
+  for (unsigned i = 0; i < rc::kSizeWaitPolls; ++i) QCHECK(!rc::PollOnce(rc::ProductionSource()));
+  QCHECK(rc::PollOnce(rc::ProductionSource()));
   const std::vector<std::string> lines = Lines("render_config");
   QCHECK(lines.size() == 1);
   if (lines.size() != 1) return;
@@ -855,6 +897,8 @@ int main() {
   AReleaseApkKeepsTheGamesOwnRateWhateverIsLoaded();
   NothingIsLoggedBeforeTheFirstFrame();
   TheFirstFrameWritesOneLineWithTheConfiguration();
+  TheFirstLineWaitsForTheEyeSizeAndIsWrittenWithoutOneAfterTheWait();
+  TheFirstLineIsWrittenWithTheSizeWhenItAppearsInsideTheWait();
   ANewFrameWithNothingChangedWritesNothing();
   AForcedFoveationChangeWritesALineNamingIt();
   EachFieldThatChangesIsNamedInTheLine();

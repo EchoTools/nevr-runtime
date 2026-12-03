@@ -257,11 +257,16 @@ TEST_F(RenderConfigHook, AMismatchedPrologueInstallsNeitherHookAndNamesTheCause)
     }
   }
 
-  // The check still runs; the settings fields read unavailable.
+  // The check still runs, but on a build whose prologues do not match it reads nothing: the settings fields and every field that comes
+  // from game memory read unavailable (ADR 0022, Decision (PCVR)), although the fake image holds readable values at all of them.
   hook::Poll(1'000'000);
+  hook::Poll(7'000'000);  // past the first line's grace for the render target
   const std::string line = LineContaining("reason=first_frame");
   EXPECT_NE(line.find(" msaa=unavailable "), std::string::npos) << line;
   EXPECT_NE(line.find(" settings_source=unknown "), std::string::npos) << line;
+  EXPECT_NE(line.find(" gpu=unavailable "), std::string::npos) << line;
+  EXPECT_NE(line.find(" headset=unavailable "), std::string::npos) << line;
+  EXPECT_NE(line.find(" render_target=unavailable"), std::string::npos) << line;
 }
 
 // ---- (f) the hooks pass the original's result through, and record the boot caller only for the boot return address ----

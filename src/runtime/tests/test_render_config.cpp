@@ -268,6 +268,43 @@ TEST(RenderConfigCollector, UnreadableMemoryReadsUnavailableAndTheSettingsBefore
   EXPECT_NE(line.find(" settings_source=unknown quality_level=unavailable msaa=unavailable "), std::string::npos) << line;
 }
 
+// ADR 0022 "Decision (PCVR)": the reads at the pinned addresses happen "after the function-address bytes validated", so a game build other
+// than the pinned one reads nothing and every field the line takes from game memory says `unavailable`. The hook hands the Collector a
+// GatedReader that stays closed until both prologues have matched.
+TEST(RenderConfigGatedReader, AClosedGateReadsNothingSoEveryGameMemoryFieldIsUnavailable) {
+  World w;
+  GatedReader gate(w.image);  // closed: no prologue has validated
+  Collector c(gate, kBase, w.observer, w.Ext());
+  EXPECT_TRUE(c.Poll(0).empty()) << "no render target was read, so the first line waits out its grace";
+  const std::string line = c.Poll(Collector::kFirstFrameGraceMs);
+  EXPECT_NE(line.find(" gpu=unavailable gpu_vendor=unavailable gpu_score=unavailable vram_mb=unavailable "), std::string::npos) << line;
+  EXPECT_NE(line.find(" headset=unavailable hmd_type=unavailable "), std::string::npos) << line;
+  EXPECT_NE(line.find(" refresh_hz=unavailable hmd_w=unavailable hmd_h=unavailable "), std::string::npos) << line;
+  EXPECT_NE(line.find(" render_target=unavailable"), std::string::npos) << line;
+}
+
+TEST(RenderConfigGatedReader, AnOpenGateReadsTheImageAsTheBareReaderDoes) {
+  World w;
+  GatedReader gate(w.image);
+  gate.Open(true);
+  Collector gated(gate, kBase, w.observer, w.Ext());
+  World bare;
+  Collector plain(bare.image, kBase, bare.observer, bare.Ext());
+  const std::string fromGate = gated.Poll(0);
+  EXPECT_EQ(fromGate, plain.Poll(0));
+  EXPECT_NE(fromGate.find("gpu=\"NVIDIA GeForce GTX 970\""), std::string::npos) << fromGate;
+}
+
+TEST(RenderConfigGatedReader, TheGateCanBeClosedAgain) {
+  World w;
+  GatedReader gate(w.image);
+  gate.Open(true);
+  std::uint8_t byte = 0;
+  EXPECT_TRUE(gate.Read(At(kGpuNameVa), &byte, 1));
+  gate.Open(false);
+  EXPECT_FALSE(gate.Read(At(kGpuNameVa), &byte, 1));
+}
+
 // #1419: the score the auto-selector decides from. Under Proton the game's own rating can fail and leave it 0, which
 // the selector reads as Low whatever the GPU; the line carries the 0 and the quality level side by side.
 TEST(RenderConfigGpuScore, TheScoreIsTheDoubleTheGameHoldsForTheSelector) {

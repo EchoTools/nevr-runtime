@@ -25,6 +25,7 @@ namespace {
 
 using nevr_render_config::Collector;
 using nevr_render_config::Externals;
+using nevr_render_config::GatedReader;
 using nevr_render_config::MemoryReader;
 using nevr_render_config::SettingsObserver;
 
@@ -218,6 +219,7 @@ std::atomic<std::uintptr_t> g_bootReturn{0};
 std::atomic<std::uintptr_t> g_gameBase{0};
 std::atomic<std::uintptr_t> g_lastApplyReturn{0};
 std::atomic<std::uint64_t> g_swallowed{0};  // exceptions the hooks caught: they cannot log on the game's path
+std::unique_ptr<GatedReader> g_gate;  // the Collector reads through it: closed until both prologues matched (ADR 0022, Decision (PCVR))
 std::unique_ptr<Collector> g_collector;
 std::atomic<bool> g_active{false};
 std::atomic<bool> g_serverSkipLogged{false};
@@ -335,8 +337,10 @@ bool Install(std::uintptr_t gameBase, bool isServer) {
   g_bootReturn.store(nevr_render_config::Resolve(gameBase, nevr_render_config::kBootApplyReturnVa),
                      std::memory_order_relaxed);
   g_gameBase.store(gameBase, std::memory_order_relaxed);
-  g_collector = std::make_unique<Collector>(*g_reader.load(std::memory_order_acquire), gameBase, g_observer, g_externals);
-  // The check works with or without the hooks: without them the settings fields read unavailable.
+  g_gate = std::make_unique<GatedReader>(*g_reader.load(std::memory_order_acquire));
+  g_collector = std::make_unique<Collector>(*g_gate, gameBase, g_observer, g_externals);
+  // The check works with or without the hooks: on a build whose prologues do not match it reads nothing, and every field that comes
+  // from game memory says unavailable (the gate stays closed).
   g_active.store(true, std::memory_order_release);
 
   void* const apply = nevr::ResolveVA_Checked(gameBase, nevr_render_config::kApplyVa);
@@ -346,6 +350,7 @@ bool Install(std::uintptr_t gameBase, bool isServer) {
   const bool selectorOk = PrologueMatches("GfxSettingsAutoSelect", nevr_render_config::kSelectorVa, selector,
                                           kSelectorPrologue.data(), kSelectorPrologue.size());
   if (!applyOk || !selectorOk) return false;
+  g_gate->Open(true);  // the function addresses are the pinned build's: the reads at the other pinned addresses may run
 
   g_originalApply = reinterpret_cast<ApplyFn>(apply);
   g_originalSelector = reinterpret_cast<SelectorFn>(selector);
@@ -408,6 +413,7 @@ void ResetForTest() {
   g_originalApply = nullptr;
   g_originalSelector = nullptr;
   g_collector.reset();
+  g_gate.reset();
   g_reader.store(&g_processReader, std::memory_order_release);
   g_externals = {&QueryGpuDriver, &QueryRuntimeVersion};
   g_bootReturn.store(0);

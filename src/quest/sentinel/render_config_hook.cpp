@@ -178,6 +178,7 @@ std::atomic<bool> g_textureReplacesSize{false};
 
 Snapshot g_last;
 bool g_haveLast = false;
+unsigned g_sizeWaitPolls = 0;  // polls that found a submitted frame and no eye size yet (PollOnce, first line only)
 Device g_device;
 bool g_haveDevice = false;
 
@@ -514,6 +515,10 @@ const Source& ProductionSource() noexcept {
 bool PollOnce(const Source& source) noexcept {
   const Snapshot now = Collect(source);
   if (now.frames == 0) return false;  // no frame has been submitted: nothing has been rendered yet
+  if (!g_haveLast && now.eyeW == kUnset && g_sizeWaitPolls < kSizeWaitPolls) {
+    ++g_sizeWaitPolls;  // the first line is written once a size exists, or without one after kSizeWaitPolls polls
+    return false;
+  }
   if (!g_haveDevice) {
     if (source.readDevice != nullptr) source.readDevice(&g_device);
     g_haveDevice = true;
@@ -559,6 +564,7 @@ void ResetForTest() noexcept {
   g_textureReplacesSize.store(false);
   g_last = Snapshot{};
   g_haveLast = false;
+  g_sizeWaitPolls = 0;
   g_device = Device{};
   g_haveDevice = false;
   ResetThunks();
