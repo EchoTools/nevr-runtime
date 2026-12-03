@@ -1,5 +1,7 @@
     # The CDN's PC edge (src/cdn/env_windows.cpp) on a temp directory: files, SHA-256, device facts and the clock. No network.
-    add_executable(test_env_windows tests/test_env_windows.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp")
+    # env_windows.cpp's GETs run through CurlMultiGets (cdn/curl_transfer.cpp), so that file links with it.
+    add_executable(test_env_windows tests/test_env_windows.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp"
+      "${CMAKE_SOURCE_DIR}/src/cdn/curl_transfer.cpp")
     set_target_properties(test_env_windows PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 
 

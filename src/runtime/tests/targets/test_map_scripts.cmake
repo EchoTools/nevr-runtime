@@ -3,7 +3,8 @@
     # Links the real Log(). No game file is read.
     set(_map_scripts_test_sources tests/test_map_scripts.cpp content/script_provider.cpp content/map_scripts_install.cpp
       content/content_json.cpp content/content_pack.cpp hook/dll_load_hook.cpp hook/hook_guard.cpp
-      content/cdn_scripts_install.cpp log/boot_log_tee.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_scripts.cpp")
+      content/cdn_scripts_install.cpp log/boot_log_tee.cpp "${CMAKE_SOURCE_DIR}/src/cdn/env_windows.cpp" "${CMAKE_SOURCE_DIR}/src/cdn/cdn_scripts.cpp"
+      "${CMAKE_SOURCE_DIR}/src/cdn/curl_transfer.cpp")
 
     add_executable(test_map_scripts ${_map_scripts_test_sources})
 
