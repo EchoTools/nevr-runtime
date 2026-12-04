@@ -45,6 +45,7 @@
 #include "runtime/ext/module_loader.h"    // TickModules
 #include "runtime/content/map_session_pin_game.h"  // nevr_map_session_pin::Tick (ADR 0048 decision 9)
 #include "runtime/ext/plugin_loader.h"    // TickPlugins
+#include "runtime/frame/loop_stall_watch.h"  // Beat: the game loop's beat for the stall dump
 #include "runtime/hook/hook_guard.h"
 #include "runtime/hook/hook_liveness.h"
 #include "runtime/lifecycle/cli.h"             // g_isServer
@@ -79,6 +80,8 @@ constexpr LONG kLivenessReportEvery = 3750;
 }  // namespace
 
 void DispatchPerFrameWork(uint64_t nowUs) {
+    // The game-loop stall watch's beat (loop_stall_watch.h). Before the rate limit below: a loop that calls a clock each frame beats each frame.
+    nevr_loop_stall_watch::Beat();
     // 0 means the caller had no usable clock. Bail rather than let the unsigned
     // subtraction below wrap to a huge value and fire the tick.
     if (nowUs == 0) return;

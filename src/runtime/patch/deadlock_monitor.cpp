@@ -11,6 +11,7 @@
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/hook/hook_liveness.h"
+#include "runtime/frame/loop_stall_watch.h"
 #include "runtime/hook/patching.h"
 #include "runtime/patch/deadlock_monitor_loop.h"
 #include "runtime/patch/mode_patches.h"
@@ -51,7 +52,9 @@ std::string HexBytes(const std::uint8_t* bytes, std::size_t count) {
 }
 
 // The thread procedure. Same loop as the game's, with the stall check removed: the heartbeat is refreshed every second
-// and nothing is reported or stopped. The thread keeps its Sleep(1000) cadence until the game clears running.
+// and nothing is stopped. Once a second the stall watch runs in the stock check's place (loop_stall_watch.h): it writes a
+// minidump when the game loop has stopped beating, and the process keeps running. The thread keeps its Sleep(1000)
+// cadence until the game clears running.
 void DeadlockMonitorMainHook(void* monitor) {
   nevr_hook_liveness::Mark(nevr_hook_liveness::kDeadlockMonitorMain);
   if (!g_firstRunLogged.exchange(true)) {
@@ -62,7 +65,7 @@ void DeadlockMonitorMainHook(void* monitor) {
   auto* base = static_cast<std::uint8_t*>(monitor);
   nevr_deadlock_monitor::RunLoop(
       reinterpret_cast<const std::int32_t*>(base + kRunningOffset),
-      reinterpret_cast<std::uint32_t*>(base + kLastBeatOffset), [] { ::Sleep(1000); },
+      reinterpret_cast<std::uint32_t*>(base + kLastBeatOffset), [] { ::Sleep(1000); nevr_loop_stall_watch::Check(); },
       [] { return g_timerSeconds(); });
 }
 
