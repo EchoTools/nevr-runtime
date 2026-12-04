@@ -131,11 +131,12 @@ TEST(GameFolderRedirectRules, DotDotNeverClimbsAboveTheDrive) {
   EXPECT_EQ(gfr::Normalize(L"C:\\..\\a"), L"C:\\a");
 }
 
-TEST(GameFolderRedirectRules, OldConfigJsonIsLookedForInTheExeFolderFirst) {
-  const std::vector<std::wstring> paths = gfr::LegacyConfigJsonPaths(MakePlan());
-  ASSERT_EQ(paths.size(), kRootAndExeFolder);
+TEST(GameFolderRedirectRules, OldConfigJsonIsLookedForInTheExeFolderAndTheTwoAboveIt) {
+  const std::vector<std::wstring> paths = gfr::LegacyConfigJsonPaths(kExeDir + L"\\echovr.exe");
+  ASSERT_EQ(paths.size(), gfr::kLegacyConfigFolderLevels);
   EXPECT_EQ(paths[0], kExeDir + L"\\_local\\config.json");
-  EXPECT_EQ(paths[1], kInstall + L"\\_local\\config.json");
+  EXPECT_EQ(paths[1], kInstall + L"\\bin\\_local\\config.json");
+  EXPECT_EQ(paths[2], kInstall + L"\\_local\\config.json");
 }
 
 TEST(GameFolderRedirectRules, RewritingTwiceChangesNothing) {

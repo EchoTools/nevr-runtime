@@ -81,8 +81,8 @@ TEST(ConfigYamlChoose, TheRootsConfigIsReadWhenNothingElseIsNamed) {
   EXPECT_EQ(c.path, kRootYaml);
   EXPECT_EQ(c.chosen_by, cy::ChosenBy::kNevrRoot);
   EXPECT_STREQ(cy::ChosenByName(c.chosen_by), "nevr root");
-  EXPECT_TRUE(c.copy_from.empty());
-  EXPECT_TRUE(c.ignored_legacy.empty());
+  EXPECT_TRUE(c.root_has);
+  EXPECT_TRUE(c.not_loaded.empty());
 }
 
 TEST(ConfigYamlChoose, ConfigFileWinsOverTheRoot) {
@@ -162,10 +162,11 @@ TEST(ConfigYamlChoose, WithNoFileAnywhereNothingIsChosenAndTheRootsPathIsTheOneP
   EXPECT_TRUE(c.path.empty());
   EXPECT_EQ(c.chosen_by, cy::ChosenBy::kNone);
   EXPECT_EQ(c.root_path, kRootYaml);
-  EXPECT_TRUE(c.copy_from.empty());
+  EXPECT_FALSE(c.root_has);
+  EXPECT_TRUE(c.not_loaded.empty());
 }
 
-TEST(ConfigYamlChoose, AnEmptyRootSearchesNothingAndCopiesNothing) {
+TEST(ConfigYamlChoose, AnEmptyRootSearchesNothingAndReadsNoLegacyFile) {
   FakeFs fs;
   fs.files = {kLegacy0};
   cy::Inputs in = BaseInputs();
@@ -173,7 +174,8 @@ TEST(ConfigYamlChoose, AnEmptyRootSearchesNothingAndCopiesNothing) {
   const cy::Choice c = cy::Choose(in, fs.Probe());
   EXPECT_TRUE(c.path.empty());
   EXPECT_TRUE(c.root_path.empty());
-  EXPECT_TRUE(c.copy_from.empty()) << "nowhere to copy to";
+  EXPECT_FALSE(c.root_has);
+  EXPECT_EQ(c.not_loaded, kLegacy0) << "named, never read";
 }
 
 TEST(ConfigYamlChoose, ALegacyFileIsNeverTheFileToRead) {
@@ -184,14 +186,14 @@ TEST(ConfigYamlChoose, ALegacyFileIsNeverTheFileToRead) {
   EXPECT_EQ(c.chosen_by, cy::ChosenBy::kNone);
 }
 
-TEST(ConfigYamlChoose, TheFirstLegacyFileByTheOldOrderIsTheOneToCopyIntoAnEmptyRoot) {
+TEST(ConfigYamlChoose, TheFirstLegacyFileByTheOldOrderIsNamedAndNotLoadedBesideAnEmptyRoot) {
   FakeFs fs;
   fs.files = {kLegacy1, kLegacy2};
   const cy::Choice c = cy::Choose(BaseInputs(), fs.Probe());
-  EXPECT_EQ(c.copy_from, kLegacy1);
+  EXPECT_EQ(c.not_loaded, kLegacy1);
   EXPECT_EQ(c.root_path, kRootYaml);
-  EXPECT_TRUE(c.ignored_legacy.empty());
-  EXPECT_TRUE(c.path.empty()) << "chosen only once the copy has happened";
+  EXPECT_FALSE(c.root_has);
+  EXPECT_TRUE(c.path.empty()) << "a legacy file is never read";
 }
 
 TEST(ConfigYamlChoose, ALegacyFileIsIgnoredWhenTheRootHasOne) {
@@ -199,11 +201,11 @@ TEST(ConfigYamlChoose, ALegacyFileIsIgnoredWhenTheRootHasOne) {
   fs.files = {kRootYaml, kLegacy2, kLegacy0};
   const cy::Choice c = cy::Choose(BaseInputs(), fs.Probe());
   EXPECT_EQ(c.path, kRootYaml);
-  EXPECT_TRUE(c.copy_from.empty());
-  EXPECT_EQ(c.ignored_legacy, kLegacy0) << "the first one found by the old order";
+  EXPECT_TRUE(c.root_has);
+  EXPECT_EQ(c.not_loaded, kLegacy0) << "the first one found by the old order";
 }
 
-TEST(ConfigYamlChoose, TheCopyIsDueWhateverFileTheCommandLineNames) {
+TEST(ConfigYamlChoose, ALegacyFileIsNamedWhateverFileTheCommandLineNames) {
   FakeFs fs;
   fs.files = {kLegacy0, "D:\\mine\\cfg.yaml"};
   cy::Inputs in = BaseInputs();
@@ -211,7 +213,7 @@ TEST(ConfigYamlChoose, TheCopyIsDueWhateverFileTheCommandLineNames) {
   in.config_file = "D:\\mine\\cfg.yaml";
   const cy::Choice c = cy::Choose(in, fs.Probe());
   EXPECT_EQ(c.path, "D:\\mine\\cfg.yaml");
-  EXPECT_EQ(c.copy_from, kLegacy0);
+  EXPECT_EQ(c.not_loaded, kLegacy0);
 }
 
 // --- the stop line -----------------------------------------------------------------------------------------------------
@@ -467,17 +469,6 @@ TEST_F(ConfigYamlFiles, ReadWholeFileReadsANonAsciiPathAndReportsTheErrorForAMis
   EXPECT_EQ(bytes, "k: v\n");
   EXPECT_FALSE(cy::ReadWholeFile(base_ + "\\none.yaml", &bytes, &error));
   EXPECT_EQ(error, static_cast<unsigned long>(ERROR_FILE_NOT_FOUND));
-}
-
-TEST_F(ConfigYamlFiles, CopyIfAbsentNeverReplacesAFile) {
-  WriteText(base_ + "\\from.yaml", "from\n");
-  WriteText(base_ + "\\to.yaml", "already here\n");
-  unsigned long error = 0;
-  EXPECT_FALSE(cy::CopyIfAbsent(base_ + "\\from.yaml", base_ + "\\to.yaml", &error));
-  EXPECT_EQ(error, static_cast<unsigned long>(ERROR_FILE_EXISTS));
-  EXPECT_EQ(ReadAll(base_ + "\\to.yaml"), "already here\n");
-  EXPECT_TRUE(cy::CopyIfAbsent(base_ + "\\from.yaml", base_ + "\\deeper\\new\\to.yaml", &error));
-  EXPECT_EQ(ReadAll(base_ + "\\deeper\\new\\to.yaml"), "from\n");
 }
 
 TEST(ConfigYamlProcessPaths, TheRootAndTheLegacyCandidatesComeFromTheEnvironmentAndTheModuleFolder) {

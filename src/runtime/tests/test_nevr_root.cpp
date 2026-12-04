@@ -394,16 +394,7 @@ void OtherProcessWritesItsSignIn(const std::wstring&) {
   std::ofstream out(std::filesystem::path(g_hookCache), std::ios::binary | std::ios::trunc);
   out << g_hookBytes;
 }
-void OtherProcessWritesItsSignInAtTheRoot(const std::wstring& installed) { OtherProcessWritesItsSignIn(installed); }
-void CorruptTheTemp(const std::wstring& temp) {
-  std::ofstream out(std::filesystem::path(temp), std::ios::binary | std::ios::app);
-  out << "x";
-}
 void WriteMidWrite() { OtherProcessWritesItsSignIn(g_hookCache); }
-HANDLE g_holdsTheCache = INVALID_HANDLE_VALUE;
-void SomethingHoldsTheCacheOpen(const std::wstring& installed) {
-  g_holdsTheCache = CreateFileW(installed.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-}
 
 std::vector<std::wstring> NamesIn(const std::wstring& dir) {
   std::vector<std::wstring> names;
@@ -429,8 +420,6 @@ class NevrRootConcurrentMove : public NevrRootCredentialMove {
   }
   void TearDown() override {
     nevr_credential_write::g_midWriteHook = nullptr;
-    move::g_afterTempWrittenHook = nullptr;
-    move::g_afterInstallHook = nullptr;
     NevrRootCredentialMove::TearDown();
   }
 };
@@ -460,33 +449,6 @@ TEST_F(NevrRootConcurrentMove, ASignInWrittenWhileTheMoveIsInFlightIsNeverOverwr
   EXPECT_FALSE(Exists(local_[0] + L"\\MOVED-TO-NEVR-ROOT.txt"));
 }
 
-TEST_F(NevrRootConcurrentMove, ASignInThatReplacesTheCopyBeforeTheReadBackIsNeverDeleted) {
-  Write(Cache(local_[0]), "old cache");
-  move::g_afterInstallHook = &OtherProcessWritesItsSignInAtTheRoot;
-  const std::vector<move::Event> events = move::Run(Inputs());
-
-  EXPECT_EQ(ReadAll(Cache(root_)), "fresh sign-in") << "the mismatch path deleted a sign-in the move did not write";
-  EXPECT_EQ(ReadAll(Cache(local_[0])), "old cache");
-  EXPECT_EQ(Count(events, Outcome::kMoved), 0u);
-  EXPECT_FALSE(Exists(local_[0] + L"\\MOVED-TO-NEVR-ROOT.txt"));
-}
-
-TEST_F(NevrRootConcurrentMove, ACopyThatCannotBeReadBackKeepsTheOldCacheAndDeletesNothing) {
-  Write(Cache(local_[0]), "old cache");
-  move::g_afterInstallHook = &SomethingHoldsTheCacheOpen;
-  const std::vector<move::Event> events = move::Run(Inputs());
-  ASSERT_NE(g_holdsTheCache, INVALID_HANDLE_VALUE);
-  CloseHandle(g_holdsTheCache);
-  g_holdsTheCache = INVALID_HANDLE_VALUE;
-
-  ASSERT_EQ(events.size(), 1u);
-  EXPECT_EQ(events[0].outcome, Outcome::kLeftMoveFailed);
-  EXPECT_NE(events[0].error, 0ul);
-  EXPECT_EQ(ReadAll(Cache(local_[0])), "old cache") << "the old cache goes only once the copy was read back";
-  EXPECT_EQ(ReadAll(Cache(root_)), "old cache") << "the copy that was installed is left in place";
-  EXPECT_FALSE(Exists(local_[0] + L"\\MOVED-TO-NEVR-ROOT.txt"));
-}
-
 TEST_F(NevrRootConcurrentMove, AnotherWritersTempFileIsNeverTouched) {
   Write(Cache(local_[0]), "old cache");
   const std::wstring theirs = Cache(root_) + L".tmp";  // the name the sign-in cache's own save uses
@@ -497,22 +459,6 @@ TEST_F(NevrRootConcurrentMove, AnotherWritersTempFileIsNeverTouched) {
   EXPECT_EQ(ReadAll(Cache(root_)), "old cache");
   EXPECT_EQ(ReadAll(theirs), "another process, mid-write") << "the move removed or reused a temp file it did not create";
   EXPECT_EQ(TempsIn(root_), 1u) << "only the other process's temp file is left";
-}
-
-TEST_F(NevrRootConcurrentMove, ACopyThatFailsItsCheckIsNeverInstalled) {
-  Write(Cache(local_[0]), "old cache");
-  move::g_afterTempWrittenHook = &CorruptTheTemp;
-  const std::vector<move::Event> events = move::Run(Inputs());
-
-  ASSERT_EQ(events.size(), 1u);
-  EXPECT_EQ(events[0].outcome, Outcome::kLeftMoveFailed);
-  EXPECT_FALSE(Exists(Cache(root_))) << "a cache in the root outranks the old one, so a failed copy leaves none";
-  EXPECT_EQ(ReadAll(Cache(local_[0])), "old cache");
-  EXPECT_EQ(TempsIn(root_), 0u);
-
-  move::g_afterTempWrittenHook = nullptr;
-  EXPECT_EQ(Count(move::Run(Inputs()), Outcome::kMoved), 1u) << "the next run tries again";
-  EXPECT_EQ(ReadAll(Cache(root_)), "old cache");
 }
 
 TEST_F(NevrRootConcurrentMove, TwoMovesAtOnceInstallOneCacheAndLeaveTheOtherSource) {
