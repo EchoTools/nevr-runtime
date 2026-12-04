@@ -3,6 +3,8 @@
 // and the death token's offsets (docs/adr/0050-combat-message-schema.md section 10 for the layout of a combat test). Each stock
 // value is stated below once more and each rule constant is compared with it, so a changed constant fails here. The pins'
 // sizes are compared with the numbers the pins header states; the pins header is the one copy of the pinned bytes.
+// The DroneScriptRulesRevault cases check the rules against the disassembly in ReVault (project echovr): the pins sit at
+// the VAs ReVault gives, and each offset the rules write is one the pinned instructions use.
 // Nothing here calls a game function; the binding is the only code that does.
 #include "combat/drone/drone_script_pins.h"
 #include "combat/drone/drone_script_rules.h"
@@ -12,7 +14,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
+
+#include "nevr/symbol_hash.h"
 
 
 namespace rules = nevr_drone_script;
@@ -89,6 +94,55 @@ constexpr std::uint32_t kSoundEventB = 0x9ABCDEF0U;
 constexpr std::size_t kRingOffsetA = 0x90;
 constexpr std::size_t kRingOffsetB = 0x94;
 constexpr std::size_t kRingOffsetC = 0x98;
+
+// The ReVault facts the pins carry (190ed14fe3da5ed1.dll, image base 0x180000000), stated a second time.
+constexpr std::uint64_t kRevaultImageBase = 0x180000000ULL;
+constexpr std::uint64_t kRevaultSpawnCtorVa = 0x180002710ULL;
+constexpr std::uint64_t kRevaultSpawnExecVa = 0x180002830ULL;
+constexpr std::uint64_t kRevaultSoundCtorVa = 0x180003900ULL;
+constexpr std::uint64_t kRevaultSoundExecVa = 0x1800039B0ULL;
+constexpr std::uint32_t kRevaultDispatchNodeType = 0x10;
+
+// x86-64 encodings the disassembly shows in the pinned functions (revault_disassemble, 190ed14fe3da5ed1.dll).
+constexpr std::uint8_t kOpRet = 0xC3;
+constexpr std::uint8_t kRexW = 0x48;
+constexpr std::uint8_t kRexWR = 0x4C;
+constexpr std::uint8_t kOpLea = 0x8D;
+constexpr std::uint8_t kModRmR8RdiDisp8 = 0x47;    // LEA R8,[RDI+disp8]
+constexpr std::uint8_t kModRmR8RdiDisp32 = 0x87;   // LEA R8,[RDI+disp32]
+constexpr std::uint8_t kOpCmpImm8 = 0x83;
+constexpr std::uint8_t kModRmCmpRdxDisp8 = 0x7A;   // CMP qword [RDX+disp8],imm8
+constexpr std::uint8_t kOpMovImm32 = 0xC7;
+constexpr std::uint8_t kModRmRcxDisp8 = 0x41;      // [RCX+disp8], reg field 0
+constexpr std::uint8_t kOpMovStore = 0x89;
+constexpr std::uint8_t kOpMovLoad = 0x8B;
+constexpr std::uint8_t kModRmEdxRcxDisp8 = 0x51;   // MOV [RCX+disp8],EDX
+constexpr std::uint8_t kOpGroup5 = 0xFF;
+constexpr std::uint8_t kModRmJmpRipIndirect = 0x25; // JMP qword [rip+disp32]
+constexpr std::uint8_t kAllOnes = 0xFF;
+constexpr std::uint8_t kZero = 0x00;
+constexpr std::size_t kExecCtxStateCheckAt = 10;   // both Execute functions: `48 83 7a 18 00` at +10 (0x18000283a, 0x1800039ba)
+constexpr std::size_t kTailJmpBytes = 7;           // `48 ff 25 <disp32>`
+constexpr std::uint32_t kDisp8Limit = 0x80;        // a LEA displacement below this is encoded as disp8
+constexpr std::size_t kDwordBytes = 4;
+constexpr std::size_t kByteBits = 8;
+
+// Whether `needle` occurs in the `len` bytes at `hay`.
+bool Contains(const std::uint8_t* hay, std::size_t len, const std::vector<std::uint8_t>& needle) {
+  if (needle.size() > len) return false;
+  for (std::size_t i = 0; i + needle.size() <= len; ++i) {
+    if (std::memcmp(hay + i, needle.data(), needle.size()) == 0) return true;
+  }
+  return false;
+}
+
+// The encoding of `LEA R8,[RDI+off]` as the Execute functions write it.
+std::vector<std::uint8_t> LeaR8Rdi(std::uint32_t off) {
+  if (off < kDisp8Limit) return {kRexWR, kOpLea, kModRmR8RdiDisp8, static_cast<std::uint8_t>(off)};
+  std::vector<std::uint8_t> enc{kRexWR, kOpLea, kModRmR8RdiDisp32};
+  for (std::size_t k = 0; k < kDwordBytes; ++k) enc.push_back(static_cast<std::uint8_t>(off >> (k * kByteBits)));
+  return enc;
+}
 
 // Writes one pinned function's bytes at its RVA in a detonator image.
 void PlacePin(std::vector<std::uint8_t>& image, std::uint32_t rva, const std::uint8_t* pin, std::size_t len) {
@@ -184,6 +238,75 @@ TEST(DroneScriptRulesStock, PinnedFunctionsAreTheStockBytes) {
   const std::size_t total = rules::pins::kSpawnCtorPinLen + rules::pins::kSpawnExecPinLen + rules::pins::kSoundCtorPinLen +
                             rules::pins::kSoundExecPinLen;
   EXPECT_EQ(total, kLiteralPinBytesTotal);
+}
+
+// The pins against the disassembly: each pinned function is at its ReVault VA, and the offsets the rules write are the
+// offsets its instructions use.
+
+TEST(DroneScriptRulesRevault, PinsAreAtTheirReVaultAddresses) {
+  EXPECT_EQ(rules::pins::kDetonatorImageBase, kRevaultImageBase);
+  EXPECT_EQ(rules::pins::kSpawnCtorVa, kRevaultSpawnCtorVa);
+  EXPECT_EQ(rules::pins::kSpawnExecVa, kRevaultSpawnExecVa);
+  EXPECT_EQ(rules::pins::kSoundCtorVa, kRevaultSoundCtorVa);
+  EXPECT_EQ(rules::pins::kSoundExecVa, kRevaultSoundExecVa);
+  EXPECT_EQ(rules::pins::kSpawnCtorVa - rules::pins::kDetonatorImageBase, rules::kSpawnCtorRva);
+  EXPECT_EQ(rules::pins::kSpawnExecVa - rules::pins::kDetonatorImageBase, rules::kSpawnExecRva);
+  EXPECT_EQ(rules::pins::kSoundCtorVa - rules::pins::kDetonatorImageBase, rules::kSoundCtorRva);
+  EXPECT_EQ(rules::pins::kSoundExecVa - rules::pins::kDetonatorImageBase, rules::kSoundExecRva);
+}
+
+TEST(DroneScriptRulesRevault, ConstructorsReturnAndExecutesTailJump) {
+  EXPECT_EQ(rules::pins::kSpawnCtorPin[rules::pins::kSpawnCtorPinLen - 1], kOpRet);
+  EXPECT_EQ(rules::pins::kSoundCtorPin[rules::pins::kSoundCtorPinLen - 1], kOpRet);
+  const std::uint8_t* spawnJmp = rules::pins::kSpawnExecPin + rules::pins::kSpawnExecPinLen - kTailJmpBytes;
+  const std::uint8_t* soundJmp = rules::pins::kSoundExecPin + rules::pins::kSoundExecPinLen - kTailJmpBytes;
+  const std::vector<std::uint8_t> jmp{kRexW, kOpGroup5, kModRmJmpRipIndirect};
+  for (const std::uint8_t* at : {spawnJmp, soundJmp}) {
+    EXPECT_EQ(std::memcmp(at, jmp.data(), jmp.size()), 0);
+  }
+}
+
+TEST(DroneScriptRulesRevault, ExecuteTestsTheContextStateFirst) {
+  const std::vector<std::uint8_t> cmp{kRexW, kOpCmpImm8, kModRmCmpRdxDisp8, static_cast<std::uint8_t>(rules::kCtxState), kZero};
+  EXPECT_EQ(std::memcmp(rules::pins::kSpawnExecPin + kExecCtxStateCheckAt, cmp.data(), cmp.size()), 0);
+  EXPECT_EQ(std::memcmp(rules::pins::kSoundExecPin + kExecCtxStateCheckAt, cmp.data(), cmp.size()), 0);
+}
+
+TEST(DroneScriptRulesRevault, EverySpawnFieldIsOneExecuteReads) {
+  std::vector<std::uint32_t> offsets{rules::kSpawnAsset,  rules::kSpawnDurationOn, rules::kSpawnDuration,
+                                     rules::kSpawnKillAtEnd, rules::kSpawnActor,  rules::kSpawnEmission,
+                                     rules::kSpawnLife,   rules::kSpawnColorR,     rules::kSpawnColorG,
+                                     rules::kSpawnColorB, rules::kSpawnAlpha,      rules::kSpawnRefPoint,
+                                     rules::kSpawnRefPoint + 1};
+  for (std::uint32_t off : rules::kSpawnParticle) offsets.push_back(off);
+  for (std::uint32_t off : rules::kSpawnScale) offsets.push_back(off);
+  for (std::size_t k = 0; k < rules::kRingEntries; ++k) {
+    offsets.push_back(rules::kSpawnRing + static_cast<std::uint32_t>(k * rules::kRingStride));
+  }
+  for (std::uint32_t off : offsets) {
+    SCOPED_TRACE(off);
+    EXPECT_TRUE(Contains(rules::pins::kSpawnExecPin, rules::pins::kSpawnExecPinLen, LeaR8Rdi(off)));
+  }
+}
+
+TEST(DroneScriptRulesRevault, SoundFieldsAreTheConstructorsAndTheEventIsRead) {
+  const std::vector<std::uint8_t> actor{kRexW, kOpMovImm32, kModRmRcxDisp8, static_cast<std::uint8_t>(rules::kSoundActor),
+                                        kAllOnes, kAllOnes, kAllOnes, kAllOnes};
+  const std::vector<std::uint8_t> event{kOpMovStore, kModRmEdxRcxDisp8, static_cast<std::uint8_t>(rules::kSoundEvent)};
+  EXPECT_TRUE(Contains(rules::pins::kSoundCtorPin, rules::pins::kSoundCtorPinLen, actor));
+  EXPECT_TRUE(Contains(rules::pins::kSoundCtorPin, rules::pins::kSoundCtorPinLen, event));
+  EXPECT_TRUE(Contains(rules::pins::kSoundExecPin, rules::pins::kSoundExecPinLen, LeaR8Rdi(rules::kSoundEvent)));
+}
+
+TEST(DroneScriptRulesRevault, DispatchRowLoadsTheNodeType) {
+  EXPECT_EQ(rules::kDispatchNodeTypeOffset, kRevaultDispatchNodeType);
+  // `48 8b 41 10`: MOV RAX,[RCX+0x10], the first instruction the row covers.
+  const std::vector<std::uint8_t> load{kRexW, kOpMovLoad, kModRmRcxDisp8, static_cast<std::uint8_t>(rules::kDispatchNodeTypeOffset)};
+  EXPECT_EQ(std::memcmp(rules::kDispatchRow.bytes, load.data(), load.size()), 0);
+}
+
+TEST(DroneScriptRulesRevault, SelfSymbolIsTheHashOfSelf) {
+  EXPECT_EQ(EchoVR::CSymbol64Hash("self"), rules::kSelfSymbol);
 }
 
 // BuildSpawnNode writes every field of the spawn node the stock spawn stub writes after the constructor.

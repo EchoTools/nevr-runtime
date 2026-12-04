@@ -5,7 +5,11 @@
 // combat/drone/drone_script_rules.h; the binding defines the functions declared here.
 //
 // The behaviour is DetonatorFor, SpawnEffect, PlaySoundEffect, ContextEnabled and SpawnSpec of the binding; this header names it,
-// it copies no code.
+// it copies no code. The game functions behind it are the detonator script's (190ed14fe3da5ed1.dll) spawn and sound nodes,
+// reconstructed in ReVault (project echovr): spawn constructor 0x180002710 (node 100895263, H), spawn Execute 0x180002830
+// (node 100895265, H), sound constructor 0x180003900 (plate comment, H; no function record there), sound Execute 0x1800039B0
+// (node 100895266, H); and the drone script's dispatcher, 221a0a3a2e56d247.dll 0x180005D70 (node 100895268, L), that
+// RegisterHooks hooks.
 
 #include <cstdint>
 

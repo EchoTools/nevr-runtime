@@ -3,9 +3,19 @@
 // on, the follow guard in place); the translocator's binding (bindings/loc_script.cpp) calls DetonatorFor, SpawnEffect and
 // PlaySoundEffect for its burst and teleport sound. What it calls is declared in drone_script_surface.h.
 //
+// The ReVault reconstructions it rests on (project echovr, decompiler claude-sonnet-5-5):
+// - node 100895268, grade L: 221a0a3a2e56d247.dll execute_single_node at 0x180005D70, the drone script's node dispatcher.
+//   The hooked nine bytes at 0x180005D74 (MOV RAX,[RCX+0x10]; MOV EDX,0xca5c4648) are byte-exact, and RCX there is the
+//   node entry the wrapper records.
+// - nodes 100895263 (spawn constructor, 0x180002710), 100895265 (spawn Execute, 0x180002830) and 100895266 (sound Execute,
+//   0x1800039B0), grade H, and the plate comment at 0x180003900 (sound constructor; ReVault has no function record there),
+//   grade H: the 190ed14fe3da5ed1.dll functions SpawnEffect and PlaySoundEffect call, only after DetonatorPinned has
+//   compared every byte of all four with combat/drone/drone_script_pins.h.
+//
 // The hook is one row on the stock script 221a0a3a2e56d247 (the dispatcher, RVA 0x5D74, nine bytes). It goes through the
-// script hook table (src/runtime/hook/script_hooks.h), which checks every row before it writes and refuses one owner per
-// (script, rva) (ADR 0039), so this binding does not call PatchDetour.
+// script hook table (src/runtime/hook/script_hooks.h): the table compares the row's nine bytes with the loaded script before
+// it writes, installs the detour with PatchDetour (the hook manager, ADR 0034) and refuses a second owner per (script, rva)
+// (ADR 0039), so this binding calls no hook API itself.
 //
 // Hot path (ADR 0038, ADR 0051 rule 3): the dispatcher runs once per node the drone script executes. No ADR 0038 measurement
 // records this function. Debt under ADR 0038 decision 4 and ADR 0051 rule 5: the wrapper's cost per call is seven register saves,
@@ -96,8 +106,8 @@ void PlaySoundEffect(void* ctx, std::uint32_t event) {
     alignas(16) std::uint8_t node[rules::kNodeBufferBytes] = {};
     DetonatorFn<DetonatorCtor>(det, rules::kSoundCtorRva)(node);
     rules::BuildSoundNode(node, event);
-    // Each sound starts with the context's state fresh: his two stubs each reset it to 0 first, so neither inherits the other's
-    // state (fix_loc_fx.py's header says so of the spawn and the sound).
+    // Each sound starts with the context's state fresh, as SpawnEffect's does: Execute reads the state qword (+0x18) first
+    // (`48 83 7a 18 00`, node 100895266), so a sound after a spawn on one context does not inherit the spawn's state.
     rules::ClearContextState(static_cast<std::uint8_t*>(ctx));
     DetonatorFn<DetonatorExec>(det, rules::kSoundExecRva)(node, ctx);
 }

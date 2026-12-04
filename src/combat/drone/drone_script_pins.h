@@ -1,16 +1,30 @@
 #pragma once
 
-// The detonator script's (190ed14fe3da5ed1.dll) node functions that drone_script_rules.h calls, pinned byte for byte.
-// Each array is the stock code at its RVA, read from the stock script in revault (project echovr) and checked
-// against the SHA-256 that he_is_the_cat's tools/veil_fx.py pins for the same function (read as text, 82ad7ba):
-// the sum of the four arrays is 1926 bytes. A detonator whose bytes differ is not called (drone_script_rules.h).
+// The detonator script's node functions that drone_script_rules.h calls, pinned byte for byte. The script is
+// 190ed14fe3da5ed1.dll, ReVault project echovr, binary id 52, sha256
+// 9f2ea50b1fed927406d802308ea16de94135b8e21b20e3dca8385cdc0703c36e, image base 0x180000000. Each array is the whole
+// function, read with revault_read_memory at its VA and compared with the array byte for byte (1926 bytes, all equal).
+// Each function's reconstruction in ReVault (decompiler claude-sonnet-5-5) is named above its array, with its grade.
+// A detonator whose bytes differ is not called (drone_script_rules.h DetonatorPinned).
 
 #include <cstddef>
 #include <cstdint>
 
 namespace nevr_drone_script::pins {
 
-// SPAWNPARTICLEEFFECTNODE constructor, 190ed14fe3da5ed1 RVA 0x2710; 274 bytes; sha256 95f2690cac553ad4eda87a2de734a912fc1567c33456d91d72d763ae93809298
+// The detonator script's image base and the four functions' VAs (ReVault, 190ed14fe3da5ed1.dll).
+inline constexpr std::uint64_t kDetonatorImageBase = 0x180000000ULL;
+inline constexpr std::uint64_t kSpawnCtorVa = 0x180002710ULL;
+inline constexpr std::uint64_t kSpawnExecVa = 0x180002830ULL;
+inline constexpr std::uint64_t kSoundCtorVa = 0x180003900ULL;
+inline constexpr std::uint64_t kSoundExecVa = 0x1800039B0ULL;
+
+// ReVault's auto-names for these functions are follow_node_chain (0x180002710) and read_context_variables (0x180002830,
+// 0x1800039B0); the names below are the reconstructions'.
+//
+// SPAWNPARTICLEEFFECTNODE constructor, VA 0x180002710, 274 bytes ending in RET (c3). ReVault node 100895263, grade H:
+// 36 stores into the node, among them +0x14 = 5.0f (`c7 41 14 00 00 a0 40`), +0x18 byte 0, +0x44..+0x8C = 1.0f.
+// Called by the detonator's own spawn case at 0x180008ada and 0x180008d4a.
 inline constexpr std::uint8_t kSpawnCtorPin[] = {
     0x33, 0xc0, 0x48, 0xc7, 0x41, 0x08, 0xff, 0xff, 0xff, 0xff, 0x66, 0xc7,
     0x41, 0x10, 0x01, 0x00, 0x48, 0x89, 0x01, 0x88, 0x41, 0x18, 0x89, 0x41,
@@ -38,7 +52,10 @@ inline constexpr std::uint8_t kSpawnCtorPin[] = {
 };
 inline constexpr std::size_t kSpawnCtorPinLen = sizeof kSpawnCtorPin;
 
-// SPAWNPARTICLEEFFECTNODE Execute, 190ed14fe3da5ed1 RVA 0x2830; 1082 bytes; sha256 6b8138e8b0d699133111cdaae35452b8c5e8484bb184496e5f0c75875b016ce7
+// SPAWNPARTICLEEFFECTNODE Execute, VA 0x180002830, 1082 bytes. ReVault node 100895265, grade H: node in RCX, context in
+// RDX; returns 0 early when the context's qword at +0x18 is <= 0 and the run call [0x1800158f8](ctx, 0) returns >= 0;
+// else reads 42 script variables from the context (+0xB0) into the node (`4c 8d 47 <off>`: +0x08, +0x10, +0x11, +0x14,
+// +0x18, +0x20 ... +0xB4) and tail-jumps to [0x1800158f8](ctx, 0). Called at 0x180008c14 and 0x180008e84.
 inline constexpr std::uint8_t kSpawnExecPin[] = {
     0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83,
     0x7a, 0x18, 0x00, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9, 0x7f, 0x1d, 0x33,
@@ -134,7 +151,10 @@ inline constexpr std::uint8_t kSpawnExecPin[] = {
 };
 inline constexpr std::size_t kSpawnExecPinLen = sizeof kSpawnExecPin;
 
-// PLAYSOUNDNODE constructor, 190ed14fe3da5ed1 RVA 0x3900; 171 bytes; sha256 cb5e3ca71e263fe981a970282d5295c6232dfdc23662d5918bd937894611aac3
+// PLAYSOUNDNODE constructor, VA 0x180003900, 171 bytes ending in RET (c3). ReVault holds no function record at this VA
+// (revault_function: "No function at 0x180003900"), so no reconstruction node can be submitted for it; the bytes are
+// decoded in the plate comment at 0x180003900, grade H: +0x18 qword -1 (`48 c7 41 18 ff ff ff ff`), +0x28 dword 0
+// (`89 51 28`), the same layout the detonator's inline sound case at 0x18000a980 builds on its stack.
 inline constexpr std::uint8_t kSoundCtorPin[] = {
     0x33, 0xd2, 0x48, 0xb8, 0x62, 0x8a, 0xea, 0x26, 0x04, 0x95, 0xee, 0x38,
     0x48, 0x89, 0x11, 0x48, 0xc7, 0x41, 0x08, 0xff, 0xff, 0xff, 0xff, 0xc7,
@@ -154,7 +174,9 @@ inline constexpr std::uint8_t kSoundCtorPin[] = {
 };
 inline constexpr std::size_t kSoundCtorPinLen = sizeof kSoundCtorPin;
 
-// PLAYSOUNDNODE Execute, 190ed14fe3da5ed1 RVA 0x39B0; 399 bytes; sha256 3711324843bbaeb672ef6644888fe86e480fa8ec0b1d8d99d8243e764f6bbf58
+// PLAYSOUNDNODE Execute, VA 0x1800039B0, 399 bytes. ReVault node 100895266, grade H: the spawn Execute's shape through
+// the run call [0x1800154c8], with 14 variable reads (+0x08, +0x20, +0x28 ... +0x80). Called by the detonator's eight
+// inline sound cases (0x180008d1b ... 0x18000abbb).
 inline constexpr std::uint8_t kSoundExecPin[] = {
     0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83,
     0x7a, 0x18, 0x00, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9, 0x7f, 0x1d, 0x33,
