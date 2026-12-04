@@ -282,12 +282,12 @@ parser in `src/runtime/lifecycle/cli.cpp`.
   reader `src/core/nevr_config.h`). `nevr_config_yaml::Choose`
   (`src/runtime/lifecycle/config_yaml_choice.h`, resolved by `NevrCfgResolveConfigYaml` in
   `src/runtime/lifecycle/service_config.cpp`) reads `-config-file <file>`, else
-  `<nevr root>\config.yaml`, and nothing else; a `_local\config.yaml` is copied into the
-  root once, never read. A MISSING `config.yaml` is a warning and a
+  `<nevr root>\config.yaml`, and nothing else; a `_local\config.yaml` in the game folder is
+  named in the log, never copied or read. A MISSING `config.yaml` is a warning and a
   defaults-only run (KNOWN-WRONG #1254: a server with no file and no cached sign-in never stops); one that EXISTS but is malformed or references an unset required
   `${VAR:?}` secret fails loud in server mode via `ServerFatal`.
-- The game's own `_local/config.json` is still loaded by `LoadEarlyConfig`
-  (`src/runtime/lifecycle/config.cpp`) for stock-engine keys only; it is optional, and
+- The game's own `_local/config.json` is loaded by `LoadEarlyConfig`
+  (`src/runtime/lifecycle/config.cpp`) only from `<nevr root>\game\_local` (the redirect's target; the game folder's copy is never read), for stock-engine keys only; it is optional, and
   when none is found the runtime supplies a built-in game config. Absence logs, it is
   not fatal.
 - The flat-key map is `src/runtime/lifecycle/service_map.cpp` (N133: 35 entries), e.g.

@@ -4,8 +4,7 @@ Source-shape sensors (the behaviour is src/runtime/tests/test_config_yaml_choice
 comments removed, so the prose that explains a rule cannot satisfy its check:
 
   - the old `_local\\config.yaml` paths are built in one place (config_yaml_choice.h) and no file outside it builds one;
-  - the file-system half never writes, renames or deletes: its one write is CopyFileW with fail-if-exists, whose destination is the
-    root's path, and its other file call opens for reading;
+  - the file-system half never writes, renames or deletes, and copies nothing: every file call it makes opens for reading;
   - the choice is made before the first read and before the game starts: boot.cpp resolves it in the preflight, ahead of the early
     plugin pass, and every rejection goes through RejectCommandLine (exit code 64, no ExitProcess, no dialog);
   - `-config-path` is registered for the game's parser and refused by the runtime; `-config` never decides where config.yaml is read.
@@ -64,32 +63,23 @@ class NothingIsWrittenInTheGameFolder(unittest.TestCase):
         for path in (CHOICE, SERVICE):
             self.assertIsNone(WRITE_APIS.search(code(path)), path)
 
-    def test_the_file_system_half_writes_only_through_one_fail_if_exists_copy(self):
+    def test_the_file_system_half_writes_nothing_and_only_reads(self):
         text = code(SOURCE)
-        copies = re.findall(r"CopyFileW\s*\(([^;]*)\)\s*;", text, re.S)
-        self.assertEqual(len(copies), 1, "exactly one write")
-        args = [a.strip() for a in copies[0].split(",")]
-        self.assertEqual(len(args), 3, copies[0])
-        self.assertEqual(args[2], "TRUE", "bFailIfExists: an existing file is never replaced")
-        # Everything else it opens, it opens to read.
+        self.assertNotIn("CopyFileW", text, "nothing is copied: a game-folder file is named, never copied")
+        self.assertIsNone(WRITE_APIS.search(text), "the file-system half calls no writing API")
         for call in re.findall(r"CreateFileW\s*\(([^;]*)\)\s*;", text, re.S):
             self.assertIn("GENERIC_READ", call)
             self.assertIn("OPEN_EXISTING", call)
-        stripped = text.replace("CopyFileW", "")
-        self.assertIsNone(re.search(r"GENERIC_WRITE|CREATE_ALWAYS|CREATE_NEW|DeleteFile|MoveFile|ReplaceFile|SetFile|ofstream|"
-                                    r"\bWriteFile\s*\(|std::filesystem|\bremove\s*\(", stripped))
 
-    def test_the_copy_goes_from_the_legacy_file_to_the_roots_path_and_only_there(self):
+    def test_resolve_names_the_game_folder_file_and_copies_nothing(self):
         resolve = extract_braced_function(code(SOURCE), "Choice Resolve(")
-        calls = re.findall(r"CopyIfAbsent\s*\(([^()]*)\)", resolve, re.S)
-        self.assertEqual(len(calls), 1)
-        self.assertRegex(calls[0], r"^\s*choice\.copy_from\s*,\s*choice\.root_path\s*,")
+        self.assertIn("config.yaml not loaded from the game folder", resolve)
+        self.assertNotIn("CopyIfAbsent", resolve)
+        self.assertNotIn("copy_from", resolve)
         choose = extract_braced_function(code(CHOICE), "inline Choice Choose(")
-        self.assertRegex(choose, r"root_path\s*=\s*nevr_root::ConfigYamlPath\(")
-        self.assertRegex(choose, r"copy_from\s*=\s*legacy")
-        # The destination's folder is created below the root, never above the game folder.
-        copy_fn = extract_braced_function(code(SOURCE), "bool CopyIfAbsent(")
-        self.assertIn("EnsureDirectoryTree", copy_fn)
+        self.assertRegex(choose, r"choice\.root_path\s*=\s*nevr_root::ConfigYamlPath\(")
+        self.assertRegex(choose, r"choice\.not_loaded\s*=\s*candidate\s*;")
+        self.assertNotIn("copy_from", choose)
 
 
 class TheChoiceIsMadeBeforeAnythingElse(unittest.TestCase):

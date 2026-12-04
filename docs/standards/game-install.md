@@ -43,7 +43,7 @@ This file is extracted from and contractually part of `AGENTS.md`. Where the two
   - `just generate-combat-overrides` (writes `_overrides/combat` in the nevr root of `$NEVR_GAME_ROOT`'s Wine prefix, `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`; the runtime reads no override from the game folder).
 
   Not writers: `just test-plugins`, `just test-plugins-verbose` and `just test-plugins-short` (the plugin
-  tests only read `$EVR_GAME_DIR/bin/win10/_overrides/combat`), `just test-plugins-groundtruth` and
+  tests only read `$EVR_GAME_DIR/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr/_overrides/combat`), `just test-plugins-groundtruth` and
   `just test-auth-groundtruth` (they need no game binary and name no game directory).
   `just test-winvm` deploys into a throwaway rig on the guest VM (`tools/winvm/systest.py`:
   `C:\nevr-systest`) and reads the guest's install (`C:\echovr`) through junctions it makes in the
@@ -102,7 +102,7 @@ This file is extracted from and contractually part of `AGENTS.md`. Where the two
       It reads the run's log from `echovr/.wineprefix`.
     - `verify-server.sh` needs `echovr/bin/win10/echovr.exe`. It tolerates an absent
       `BugSplat64.dll` and `nevr-runtime.dll` (it adds them and removes them on exit), needs no `.credentials.json*`
-      anywhere under `echovr/`, and uses a `_local/config.yaml` or a nevr-root `config.yaml` that is present as it is. It sets
+      anywhere under `echovr/`, and uses a nevr-root `config.yaml` that is present as it is (the runtime reads no `_local/config.yaml` in the game folder). It sets
       `WINEPREFIX` to
       `echovr/.wineprefix`.
   - **Who makes it, and reuse.** No seat and no human makes a copy that outlives its run. A run copies the install itself, read-only, with `cp -a`, into its own run copy, which it deletes when the run ends. A run writes into whatever copy it uses: the Wine

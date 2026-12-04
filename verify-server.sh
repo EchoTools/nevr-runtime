@@ -198,11 +198,11 @@ fi
 # it would start a login bridge against the shipped endpoint. When the install has none, deploy the
 # offline-boot config the Windows-VM rig uses (tools/winvm/systest.py OFFLINE_CONFIG_YAML): an explicit
 # empty socket_uri, which takes no default, and allow_offline_server. The flag sets reach what they test;
-# an install's own config.yaml is used as it is. The runtime reads config.yaml from the nevr root (#1255), so the
-# offline config goes there, beside nevr-runtime.dll, and the restore trap removes it afterwards. An install that
-# has a _local/config.yaml is left alone: the runtime copies that one into the root and reads the copy.
+# an install's own config.yaml is used as it is. The runtime reads config.yaml from the nevr root only (#1255), so the
+# offline config goes there, beside nevr-runtime.dll, and the restore trap removes it afterwards. A _local/config.yaml in
+# the game folder is never read by the runtime (it is named in the log), so it does not count here.
 CONFIG_SOURCE=install
-if [ ! -e "$GAME_ROOT/echovr/_local/config.yaml" ] && [ ! -e "$GAME_DIR/$NEVR_ROOT_REL/config.yaml" ]; then
+if [ ! -e "$GAME_DIR/$NEVR_ROOT_REL/config.yaml" ]; then
   CONFIG_SOURCE=offline
   printf 'services:\n  socket_uri: ""\n  allow_offline_server: true\n' > "$OUT/offline-config.yaml"
   deploy "$OUT/offline-config.yaml" "$GAME_DIR/$NEVR_ROOT_REL/config.yaml"

@@ -1,7 +1,7 @@
 // #575: the game folder redirect's hooks, installed for real (MinHook on the file-call exports of kernelbase.dll) in this
 // test process, with an install and an nEVR root of the test's own under the run root. Each test makes a file call
 // through kernel32 on a path under the fake install's _local or _temp and checks where the system put it. The rules
-// (which paths move) are game_folder_redirect_rules_test.cpp; this file drives the hooks, the plan, the config.json copy
+// (which paths move) are game_folder_redirect_rules_test.cpp; this file drives the hooks, the plan, the config.json note
 // and the folder creation that use them.
 
 #include <winsock2.h>  // before windows.h: core/logging.h pulls winsock2 in
@@ -102,8 +102,9 @@ class GameFolderRedirect : public ::testing::Test {
 
 TEST_F(GameFolderRedirect, AllTwelveHooksInstall) { EXPECT_EQ(g_installed, kOwnHooks); }
 
-TEST_F(GameFolderRedirect, TheOldConfigJsonIsCopiedIntoTheTarget) {
-  EXPECT_EQ(ReadFileText(g_layout.target + L"\\_local\\config.json"), kLegacyConfig);
+// Nothing is copied from the game folder: the settings are read from the target only, so the target has no config.json.
+TEST_F(GameFolderRedirect, TheOldConfigJsonIsNamedAndNeverCopiedIntoTheTarget) {
+  EXPECT_FALSE(Exists(g_layout.target + L"\\_local\\config.json"));
 }
 
 TEST_F(GameFolderRedirect, CreateFileWUnderTheInstallsLocalLandsInTheTarget) {

@@ -45,9 +45,16 @@ func getCombat2dDLLPath() string {
 	return candidates[0]
 }
 
+// The overrides are read from the nevr root, never the game folder: `just generate-combat-overrides` writes them into the
+// root of the copy's Wine prefix (the one users/<user> folder there), so that is where the tests look.
 func getOverrideDir() string {
 	gameDir := getGameDir()
-	return filepath.Join(gameDir, "bin", "win10", "_overrides", "combat")
+	roots, _ := filepath.Glob(filepath.Join(gameDir, ".wineprefix", "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr"))
+	if len(roots) != 1 {
+		// No single root: return the pattern, so the failing test names the place it looked.
+		return filepath.Join(gameDir, ".wineprefix", "drive_c", "users", "*", "AppData", "Local", "nevr", "echovr", "_overrides", "combat")
+	}
+	return filepath.Join(roots[0], "_overrides", "combat")
 }
 
 // ── Tier 2: DLL existence and deployment tests (no game binary needed) ──
