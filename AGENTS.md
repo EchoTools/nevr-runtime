@@ -18,6 +18,12 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only
 when, they appear in all capitals, as shown here.
 
+**AGENTS.local.md holds the owner's rules for right now, and they outrank this file while they're in it.** It sits at the
+root of the repository your session started in, and git ignores it. Read it at session start. Before you end every turn,
+check whether it changed since you last read it (its sha256), and if it did, read it again whole. A rule that was in it
+and no longer is has been withdrawn: stop following it from that moment, even if you acted on it earlier in the session.
+When the file is absent, this file alone governs.
+
 The standards below are part of this contract — read each whole:
 
 @docs/standards/logging.md
