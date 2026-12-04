@@ -227,6 +227,6 @@ reference build's; the code refuses an implausible list and re-checks the three 
 The combat plugin's `ec.cpp`, `ec_core.h`, `ecfx.cpp`, `ecfx_core.h` (imported in #1591), ports of the reference build's runtime/native/afkxr/afk_ec.cpp,
 afk_ec_core.h, afk_ecfx.cpp, afk_ecfx_core.h (pinned `1357409` in docs/audits/2026-11-05-q15t-origin-citations.md rows 53-62, 188-211).
 The EC network rules are EchoCombat v2.0.0's VeilNet (plugin/veilnet.cpp), shared with PC in `src/runtime/patch/ec_rules.h`. The NEUTRON
-deferral is its DroneFix (plugin/dronefix.cpp L332-409, L682-689, L1683-1686); on PC it runs in
-`src/runtime/combat/bindings/drone_observers.cpp` (WallFxDue), driven by the follow update's replacement
-(`src/runtime/combat/bindings/follow_player_update.cpp`), which also writes the defer flag on a client.
+deferral is its DroneFix (plugin/dronefix.cpp L332-409, L682-689, L1683-1686); on PC it does not run: nothing reads the defer flag
+or fills the queue, so the follow update's replacement (`src/runtime/combat/bindings/follow_player_update.cpp`) writes no flag and
+runs no drain (KNOWN-WRONG #2998: `WallFxDue` in `src/runtime/combat/bindings/drone_observers.cpp` is still defined, called by nothing).

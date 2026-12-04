@@ -62,8 +62,8 @@ void RefreshOrbitTarget(void* self, std::uint64_t hash, Lookup&& lookup) {
   std::memcpy(component + ::nevr_combat_drone::kSelfTargetBodySystem, &target, sizeof target);
 }
 
-// One call of the replacement, in order: the drone's frame work (the clock, the explosion replay and the NEUTRON drain, each only when
-// given), the orbit target's refresh, then the body. The body is skipped while the orbit target is null, because the stock step would
+// One call of the replacement, in order: the drone's frame work (the clock, then the explosion replay, each only when given), the
+// orbit target's refresh, then the body. The body is skipped while the orbit target is null, because the stock step would
 // read through it.
 template <class Resolve, class RunBody>
 FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::FollowFxDrivers* fx, Resolve&& resolve, RunBody&& runBody) {
@@ -87,7 +87,6 @@ FollowOutcome FollowFrame(void* self, void (*before)(), ::nevr_drone_fx_drain::F
 #include "core/logging.h"
 #include "nevr/pc/nevr_common.h"
 #include "runtime/combat/drone.h"
-#include "runtime/combat/wall_script.h"
 #include "runtime/combat/write_gate.h"
 #include "runtime/hook/patching.h"
 
@@ -98,7 +97,6 @@ namespace ft = ::nevr_combat_drone;
 namespace body = NRadEngine::nevr_drone;
 
 constexpr const char* kHookName = "CR15NetFollowPlayerCS::Update (drone follow update)";
-constexpr LONG kFxDeferOn = 1;
 
 using ClockFallbackFn = void*(__fastcall*)();
 using FollowStepFn = void(__fastcall*)(void* self, std::uint32_t pair);
@@ -174,7 +172,7 @@ bool BytesAt(std::uintptr_t gameBase, std::uint64_t va, const std::uint8_t* expe
 
 }  // namespace
 
-bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
+bool Install(std::uintptr_t gameBase, bool /*isServer*/, const FrameWork& work) {
   if (g_answered) return g_installed;
   g_answered = true;
   // The prologue to the boundary a detour cuts at (MOV RBX,RCX ends at +13), the two call sites whose callees the body calls, and the
@@ -219,14 +217,6 @@ bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
       "[NEVR.COMBAT] drone follow update replaced va=%p drone_work=%s (each frame the update refreshes its orbit target, and skips the "
       "step while the target is null)",
       target, droneOn ? "on" : "off");
-  if (::nevr_drone_fx_drain::FxDeferWrites(true, isServer, droneOn)) {
-    // The cell is in the .data tail combat.cpp's GateWrite checked before it installed the drone (the cells range).
-    *reinterpret_cast<volatile LONG*>(gameBase + ::nevr_combat::wall_script::kFxDeferRva) = kFxDeferOn;
-    Log(EchoVR::LogLevel::Info,
-        "[NEVR.COMBAT] NEUTRON effects deferred to the follow update rva=0x%x (its wall node queues them, and they run outside the "
-        "node that queued them)",
-        static_cast<unsigned>(::nevr_combat::wall_script::kFxDeferRva));
-  }
   return true;
 }
 

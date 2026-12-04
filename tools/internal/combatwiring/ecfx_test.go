@@ -11,9 +11,10 @@ import (
 // #2349: NEUTRON's effects drain (the queue's shape and kinds, Sounds::Again, Drain::Plan and the exact-entry check as an Env input) is
 // one definition, src/runtime/patch/ecfx_rules.h, which test_ecfx_rules.cpp drives on PC and ecfx_test.cpp on Quest. The drone
 // observers' binding hooks the game and links no test binary, so these pin its wiring: WallFxDue drains through the shared rule with
-// the entry check off and runs each entry the rule hands it, the drain is reached only from the follow update's frame work, which
-// combat.cpp hands it only with DRONE on, and returns on a server, the Quest's ecfx.cpp drains through the same rule with its entries
-// filled in, and neither port keeps a copy of a rule.
+// the entry check off and runs each entry the rule hands it, WallFxDue is named only by the follow update's drivers, which combat.cpp
+// builds only with DRONE on, and returns on a server, the Quest's ecfx.cpp drains through the same rule with its entries filled in, and
+// neither port keeps a copy of a rule. KNOWN-WRONG #2998: the follow update no longer calls WallFxDue (fx_defer_test.go), so on PC the
+// drain is reached from nowhere; its code in drone_observers.cpp is removed under that issue.
 
 const (
 	questEcfx     = "src/quest/combat/ecfx.cpp"
@@ -176,8 +177,8 @@ func TestWallOfReadsTheWallAndReturnsZeroOnAFault(t *testing.T) {
 	}
 }
 
-// Arena: the drain is reached only from the follow update's frame work, which combat.cpp hands the follow update only with DRONE on
-// (#2349 step 3).
+// Arena: WallFxDue is named only by the follow update's drivers, which combat.cpp hands the follow update only with DRONE on (#2349 step 3).
+// KNOWN-WRONG #2998: RunFollowFx no longer calls it.
 func TestTheDrainIsReachedOnlyFromTheFollowUpdateWithDroneOn(t *testing.T) {
 	t.Parallel()
 	src := code(t, droneObservers)
