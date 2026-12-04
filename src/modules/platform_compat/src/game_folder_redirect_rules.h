@@ -38,7 +38,7 @@ inline constexpr std::wstring_view kLongPrefix = L"\\\\?\\";
 inline constexpr std::wstring_view kLongUncPrefix = L"\\\\?\\UNC\\";
 inline constexpr std::wstring_view kDevicePrefix = L"\\\\.\\";
 
-// The game's own settings file in _local, which the redirect copies once from the game folder (LegacyConfigJsonPaths).
+// The game's own settings file in _local. The redirect names one that sits in the game folder and never copies or reads it (LegacyConfigJsonPaths).
 inline constexpr std::wstring_view kConfigJsonFile = L"config.json";
 
 inline constexpr wchar_t kSeparator = L'\\';

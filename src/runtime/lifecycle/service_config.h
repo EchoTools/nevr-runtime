@@ -113,8 +113,8 @@ void NevrCfgLogBuiltinDefaultsTaken();
 /// is stable for the process lifetime. Contains the server key: never log it.
 const char* NevrCfgGameNativeConfigJson();
 
-/// Chooses the config.yaml of this run, once (#1255): `-config-file`, else the nevr root's. Copies a legacy
-/// `_local\config.yaml` into the root when the root has none, logs what it did, and for a command line it refuses
+/// Chooses the config.yaml of this run, once (#1255): `-config-file`, else the nevr root's. A legacy
+/// `_local\config.yaml` in the game folder is named in the log and never read or copied; logs what it did, and for a command line it refuses
 /// (RejectCommandLine, exit code 64) does not return. Boot calls it once the flags are read, before the first read of
 /// config.yaml. The accessors call it themselves, so a caller that skips it still gets the same decision.
 void NevrCfgResolveConfigYaml();
