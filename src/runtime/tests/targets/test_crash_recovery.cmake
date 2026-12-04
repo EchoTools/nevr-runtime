@@ -8,7 +8,9 @@
 
 
     target_include_directories(test_crash_recovery PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    # test_patch_bytes.cpp includes runtime/hook/patching.h, which includes core/hooking.h: build it on minhook, as test_hooking does.
+    target_compile_definitions(test_crash_recovery PRIVATE NEVR_USE_MINHOOK NEVR_TEST_HOOKS)
 
-    target_link_libraries(test_crash_recovery PRIVATE GTest::gtest GTest::gtest_main nevr::plugin_sdk nlohmann_json::nlohmann_json)
+    target_link_libraries(test_crash_recovery PRIVATE GTest::gtest GTest::gtest_main nevr::plugin_sdk nlohmann_json::nlohmann_json minhook)
 
     gtest_discover_tests(test_crash_recovery DISCOVERY_MODE PRE_TEST)

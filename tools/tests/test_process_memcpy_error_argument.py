@@ -103,7 +103,7 @@ class ProcessMemcpyErrorArgument(unittest.TestCase):
             calls += len(CALL.findall(code_only(text)))
             for line, count in violations_in(text):
                 problems.append(f"{path.relative_to(ROOT)}:{line} passes {count} arguments")
-        self.assertGreater(calls, 0, "found no ProcessMemcpy call under src/runtime: the scan is watching nothing")
+        self.assertEqual(calls, 0, "a raw ProcessMemcpy write under src/runtime: every byte write goes through PatchBytes (5b410e6e8)")
         self.assertEqual(problems, [], "ProcessMemcpy without its error out-parameter (logging Rule 10)")
 
     def test_a_three_argument_call_is_refused(self):

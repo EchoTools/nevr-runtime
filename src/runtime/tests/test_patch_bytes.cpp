@@ -22,13 +22,6 @@ void CaptureLog(EchoVR::LogLevel level, const CHAR* message) {
   g_lines.push_back(message);
 }
 
-bool AnyLineContains(const char* needle) {
-  for (const std::string& line : g_lines) {
-    if (line.find(needle) != std::string::npos) return true;
-  }
-  return false;
-}
-
 bool AnyWarningContains(const char* needle) {
   for (std::size_t i = 0; i < g_lines.size(); ++i) {
     if (g_levels[i] == EchoVR::LogLevel::Warning && g_lines[i].find(needle) != std::string::npos) return true;
