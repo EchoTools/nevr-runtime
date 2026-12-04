@@ -1,14 +1,15 @@
 // The drone kill rules (patch/dronekill_rules.h, #2359): the symbols, the chase velocity, the gun table, the group table and the
 // explosion queue (#1737). The hooks that feed them are runtime/combat/bindings/drone_observers.cpp (PC) and quest/combat/dronekill.cpp (Quest); what
 // they read from the game and how they turn a component on or off need the game and are proven by a live run. The Quest host test
-// (quest/tests/dronekill_test.cpp) compiles this same header. "EC <n>" is plugin/dronefix.cpp of EchoCombat v2.0.0 (nevr-pack
-// 4d1f0024), the line each case pins.
+// (quest/tests/dronekill_test.cpp) compiles this same header. The symbols are checked against the game (the header names each
+// ReVault node); every other value is the runtime's own and is pinned here so that a change to it is deliberate.
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <cstdint>
 #include <limits>
 
+#include "nevr/symbol_hash.h"
 #include "runtime/patch/dronekill_rules.h"
 
 namespace {
@@ -40,38 +41,71 @@ bool Pending(const Table& t, uint64_t system, uint32_t handle) {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the symbols
 
-TEST(DroneKillRules, TheSymbolsAreEchoCombats) {
-  EXPECT_EQ(dk::kNcaModel, 0x38EE951A26FB816Aull);       // EC 75
-  EXPECT_EQ(dk::kGun, 0x72F91FFFA17C3C8Cull);            // EC 76
-  EXPECT_EQ(dk::kSatellite, 0x106C63A2927B7A4Dull);      // EC 77
-  EXPECT_EQ(dk::kPort, 0x45B09F0FA9F7FA33ull);           // EC 80
-  EXPECT_EQ(dk::kDroneActor, 0x10E40287A9BF5A13ull);     // EC 196
-  EXPECT_EQ(dk::kDamageable, 0xC9DC08CFC2F5920Full);     // EC 214
-  EXPECT_EQ(dk::kTouchInteract, 0x2E40131422F7B1FCull);  // EC 785
+TEST(DroneKillRules, TheSymbolsAreTheGames) {
+  EXPECT_EQ(dk::kNcaModel, 0x38EE951A26FB816Aull);       // drone script 0x1800077c0, 0x180006640 (system)
+  EXPECT_EQ(dk::kGun, 0x72F91FFFA17C3C8Cull);            // drone script 0x1800077c0, 0x180006640 (component)
+  EXPECT_EQ(dk::kSatellite, 0x106C63A2927B7A4Dull);      // 190ed14fe6c74dd3 0x18000e9f0 (component)
+  EXPECT_EQ(dk::kPort, 0x45B09F0FA9F7FA33ull);           // no basis in the binaries (#3004)
+  EXPECT_EQ(dk::kDroneActor, 0x10E40287A9BF5A13ull);     // no basis in the binaries (#3004)
+  EXPECT_EQ(dk::kDamageable, 0xC9DC08CFC2F5920Full);     // echovr.exe literal 0x1416d9a58
+  EXPECT_EQ(dk::kTouchInteract, 0x2E40131422F7B1FCull);  // echovr.exe literal 0x141c44d68; drone script 0x180008500
 }
 
-TEST(DroneKillRules, TheSizesAndWindowsAreEchoCombats) {
-  EXPECT_EQ(dk::kGroups, 8);              // EC 483
-  EXPECT_EQ(dk::kGroupComps, 20);         // EC 480, 520
-  EXPECT_EQ(dk::kPending, 16);            // EC 487, 580 (D5)
-  EXPECT_EQ(dk::kPendingMs, 3000u);       // EC 567
-  EXPECT_EQ(dk::kJoinMs, 5000u);          // EC 513
-  EXPECT_EQ(dk::kSwallowMs, 25000u);      // EC 525
-  EXPECT_EQ(dk::kGuns, 32);               // EC 750
-  EXPECT_EQ(dk::kChaseSpeed, 7.0f);       // EC 1083
-  EXPECT_EQ(dk::kChaseDistance, 7.0f);    // EC 1084
-  EXPECT_EQ(dk::kChaseGain, 2.0f);        // EC 1085
-  EXPECT_EQ(dk::kChaseAbove, 0.5f);       // EC 1086
-  EXPECT_EQ(dk::kChaseMinDist, 1e-3f);    // EC 1133 (D1)
+// The four named symbols are compile-time literals of echovr.exe, [u64 hash]["OlPrEfIx"][name] in .rdata. The eight bytes below were
+// read at each literal's VA (revault_read_memory); the hash of each name is CSymbol64::Lookup's (echovr.exe 0x1400ce120, ReVault node
+// 100895283, grade H), which EchoVR::CSymbol64Hash implements.
+constexpr int kLiteralHashBytes = 8;
+constexpr int kBitsPerByte = 8;
+using LiteralHash = std::uint8_t[kLiteralHashBytes];
+// read at echovr.exe 0x1416D9A58 (dk::kDamageableLiteralVa), 0x141C44D68, 0x1416D0D78 and 0x1416D0D98
+constexpr LiteralHash kDamageableLiteral = {0x0f, 0x92, 0xf5, 0xc2, 0xcf, 0x08, 0xdc, 0xc9};
+constexpr LiteralHash kTouchInteractLiteral = {0xfc, 0xb1, 0xf7, 0x22, 0x14, 0x13, 0x40, 0x2e};
+constexpr LiteralHash kNcaModelLiteral = {0x6a, 0x81, 0xfb, 0x26, 0x1a, 0x95, 0xee, 0x38};
+constexpr LiteralHash kNcaPhysicsLiteral = {0x37, 0xd9, 0x2a, 0xe2, 0x38, 0xc5, 0x8c, 0x5b};
+
+std::uint64_t LittleEndian(const LiteralHash& b) {
+  std::uint64_t v = 0;
+  for (int i = kLiteralHashBytes - 1; i >= 0; --i) v = (v << kBitsPerByte) | b[i];
+  return v;
+}
+
+struct NamedLiteral { const char* name; std::uint64_t symbol; const LiteralHash& stored; };
+
+TEST(DroneKillRules, TheNamedSymbolsAreTheGamesLiterals) {
+  const NamedLiteral cases[] = {
+      {dk::kDamageableName, dk::kDamageable, kDamageableLiteral},
+      {dk::kTouchInteractName, dk::kTouchInteract, kTouchInteractLiteral},
+      {dk::kNcaModelName, dk::kNcaModel, kNcaModelLiteral},
+      {dk::kNcaPhysicsName, dk::kNcaPhysics, kNcaPhysicsLiteral},
+  };
+  for (const NamedLiteral& c : cases) {
+    EXPECT_EQ(c.symbol, EchoVR::CSymbol64Hash(c.name)) << c.name << ": the symbol is the hash of its name";
+    EXPECT_EQ(c.symbol, LittleEndian(c.stored)) << c.name << ": the symbol is the hash echovr.exe stores";
+  }
+}
+
+TEST(DroneKillRules, TheSizesAndWindowsAreTheRuntimes) {
+  EXPECT_EQ(dk::kGroups, 8);
+  EXPECT_EQ(dk::kGroupComps, 20);
+  EXPECT_EQ(dk::kPending, 16);            // D5
+  EXPECT_EQ(dk::kPendingMs, 3000u);
+  EXPECT_EQ(dk::kJoinMs, 5000u);
+  EXPECT_EQ(dk::kSwallowMs, 25000u);
+  EXPECT_EQ(dk::kGuns, 32);
+  EXPECT_EQ(dk::kChaseSpeed, 7.0f);
+  EXPECT_EQ(dk::kChaseDistance, 7.0f);
+  EXPECT_EQ(dk::kChaseGain, 2.0f);
+  EXPECT_EQ(dk::kChaseAbove, 0.5f);
+  EXPECT_EQ(dk::kChaseMinDist, 1e-3f);    // D1
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the chase (EC 1131-1136). Every expected value below is the float v2.0.0's arithmetic gives, computed by its own lines outside this
-// header (each within one ulp of the real-number formula); the triangles are chosen so that the distance is exact.
+// the chase. Every expected value below is the float result of d / dist * speed, written exactly (hex floats where it is not a short
+// decimal), each within one ulp of the real-number formula; the triangles are chosen so that the distance is exact.
 
 struct ChaseCase { const char* name; float p[3], q[3]; float dist, speed, v[3]; };
 
-TEST(DroneKillRules, ChaseVelocityIsEchoCombatsFormula) {
+TEST(DroneKillRules, ChaseVelocityIsTheFormula) {
   const ChaseCase cases[] = {
       // the issue's own: the point 0.5 m above the target, 10 m away: 6 m/s toward it
       {"10 m: 6 m/s", {0, 0, 0}, {10, -0.5f, 0}, 10.0f, 6.0f, {6.0f, 0.0f, 0.0f}},
@@ -104,7 +138,7 @@ TEST(DroneKillRules, ChaseVelocityIsEchoCombatsFormula) {
 }
 
 TEST(DroneKillRules, TheAimPointIsHalfAMetreAboveTheTarget) {
-  // EC 1131: d[1] = q[1] + 0.5 - p[1]. A target level with the drone, 20 m away: the velocity climbs.
+  // d[1] = q[1] + 0.5 - p[1]. A target level with the drone, 20 m away: the velocity climbs.
   const float p[3] = {0, 0, 0}, q[3] = {0, 0, 20};
   float v[3] = {}, dist = 0;
   ASSERT_TRUE(dk::ChaseVelocity(p, q, v, &dist));
@@ -124,7 +158,7 @@ TEST(DroneKillRules, NoVelocityLeavesTheOutputsAlone) {
   EXPECT_EQ(speed, 5.0f);
 }
 
-// D1: `dist < 1e-3f` on the distance (EC 1133). 0.5 mm: none; 2 mm: one; at 1e-3f exactly one, and at the float below it none.
+// D1: `dist < 1e-3f` on the distance. 0.5 mm: none; 2 mm: one; at 1e-3f exactly one, and at the float below it none.
 TEST(DroneKillRules, D1TheCoincidentThresholdIsAMillimetreOnTheDistance) {
   const float p[3] = {0, 0, 0};
   float v[3] = {}, dist = 0;
@@ -142,7 +176,7 @@ TEST(DroneKillRules, D1TheCoincidentThresholdIsAMillimetreOnTheDistance) {
   EXPECT_FALSE(dk::ChaseVelocity(p, below, v)) << "the float below 1e-3f";
 }
 
-// D2: a NaN or infinite position, or a distance too large for a float, gives no velocity. v2.0.0 writes NaN (and (0,0,0) for the last).
+// D2: a NaN or infinite position, or a distance too large for a float, gives no velocity (the bare formula would give NaN, or (0,0,0)).
 // The inputs pass through volatile, so the compiler cannot fold them.
 TEST(DroneKillRules, D2ANonFinitePositionOrDistanceGivesNoVelocity) {
   volatile float nan = std::numeric_limits<float>::quiet_NaN();
@@ -158,7 +192,7 @@ TEST(DroneKillRules, D2ANonFinitePositionOrDistanceGivesNoVelocity) {
   }
   {
     const float p[3] = {0, 0, 0}, q[3] = {inf, -0.5f, 0};
-    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "an infinite target (v2.0.0: inf / inf * 7 = NaN)";
+    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "an infinite target (the bare formula: inf / inf * 7 = NaN)";
   }
   {
     const float p[3] = {0, 0, -inf}, q[3] = {0, -0.5f, 0};
@@ -171,12 +205,12 @@ TEST(DroneKillRules, D2ANonFinitePositionOrDistanceGivesNoVelocity) {
   {
     volatile float big = 3e38f;
     const float p[3] = {-big, 0, 0}, q[3] = {big, -0.5f, 0};
-    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "finite positions whose difference overflows (v2.0.0: NaN)";
+    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "finite positions whose difference overflows (the bare formula: NaN)";
   }
   {
     volatile float big = 2e38f;
     const float p[3] = {0, 0, 0}, q[3] = {big, big, 0};
-    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "a finite d whose distance overflows (v2.0.0: (0, 0, 0))";
+    EXPECT_FALSE(dk::ChaseVelocity(p, q, v)) << "a finite d whose distance overflows (the bare formula: (0, 0, 0))";
   }
   EXPECT_EQ(v[0], 1.0f);
   EXPECT_EQ(v[1], 2.0f);
@@ -184,7 +218,7 @@ TEST(DroneKillRules, D2ANonFinitePositionOrDistanceGivesNoVelocity) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the gun table (EC 749-775)
+// the gun table
 
 TEST(DroneKillRules, AGunStateIsUpdatedInPlace) {
   dk::GunTable t;
@@ -196,7 +230,7 @@ TEST(DroneKillRules, AGunStateIsUpdatedInPlace) {
   t.Set(dk::kDroneActor, 0);
   ASSERT_TRUE(t.Shown(dk::kDroneActor, &shown));
   EXPECT_EQ(shown, 0u);
-  EXPECT_EQ(t.e[0].key, dk::kDroneActor) << "updated where it was (EC 756-757), not appended";
+  EXPECT_EQ(t.e[0].key, dk::kDroneActor) << "updated where it was, not appended";
   EXPECT_EQ(t.e[1].key, 0x77u);
   EXPECT_EQ(t.e[2].key, 0u);
 }
@@ -205,7 +239,7 @@ TEST(DroneKillRules, The33rdKeyDropsTheOldest) {
   dk::GunTable t;
   for (uint64_t k = 1; k <= 32; ++k) t.Set(0x100 + k, static_cast<uint32_t>(k & 1));
   t.Set(0x101, 0);   // an update keeps 0x101 where it is: still the oldest
-  t.Set(0x200, 1);   // EC 760-762: full, the oldest goes and the rest move down
+  t.Set(0x200, 1);   // full, the oldest goes and the rest move down
   uint32_t shown = 9;
   EXPECT_FALSE(t.Shown(0x101, &shown));
   ASSERT_TRUE(t.Shown(0x102, &shown));
@@ -219,7 +253,7 @@ TEST(DroneKillRules, The33rdKeyDropsTheOldest) {
   EXPECT_TRUE(t.Shown(0x103, &shown));
 }
 
-// D3: key 0 is ignored by Set and unknown to Shown. In v2.0.0 Set(0, x) writes into the first free slot, and Shown(0) reads it.
+// D3: key 0 is ignored by Set and unknown to Shown (0 is a free slot's key, so a key 0 written there would still read as free).
 TEST(DroneKillRules, D3KeyZeroIsIgnored) {
   dk::GunTable t;
   t.Set(0, 1);
@@ -244,10 +278,10 @@ TEST(DroneKillRules, D3KeyZeroIsIgnored) {
 }
 
 // D4: one gun state per key, and both callers pass the node's actor symbol: two drones share kDroneActor's state, and a kill hides it
-// (EC 621: SetGun(DRONE_ACTOR, 0)) whichever drone died.
+// (HideGunOnKill) whichever drone died.
 TEST(DroneKillRules, D4OneStatePerActorSymbolAndAKillHidesTheDroneSymbols) {
   dk::GunTable t;
-  t.Set(dk::kDroneActor, 1);   // drone 1 shows its gun (EC 940: SetGun(data[0], ...))
+  t.Set(dk::kDroneActor, 1);   // drone 1 shows its gun
   t.Set(dk::kDroneActor, 0);   // drone 2 hides its: the one state follows
   uint32_t shown = 9;
   ASSERT_TRUE(t.Shown(dk::kDroneActor, &shown));
@@ -274,7 +308,7 @@ TEST(DroneKillRules, ClearForgetsEveryGunState) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the groups: a release (EC 552-573)
+// the groups: a release
 
 TEST(DroneKillRules, AReleaseOpensAGroupWithItsDamageableFirst) {
   Table t;
@@ -302,7 +336,7 @@ TEST(DroneKillRules, ASecondReleaseOfTheSameDamageableReusesItsSlot) {
   t.Enable(kSound, 6, kA, 0, kT0 + 20, true);   // joins kA's group
   ASSERT_EQ(t.g[0].n, 2);
   ASSERT_EQ(t.KillIndex(0x11), 0);
-  const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 40000);   // EC 553: the same (system, index)
+  const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 40000);   // the same (system, index)
   EXPECT_EQ(r.group, 0);
   EXPECT_FALSE(t.g[0].dead) << "a new life";
   EXPECT_EQ(t.g[0].n, 1) << "its components start again";
@@ -321,7 +355,7 @@ TEST(DroneKillRules, ANewReleaseTakesTheFirstFreeSlot) {
   EXPECT_EQ(Slot(t, 0x13), 2);
 }
 
-// EC 555: with every slot used, the one released first goes, even a live one
+// with every slot used, the one released first goes, even a live one
 TEST(DroneKillRules, TheNinthReleaseReplacesTheOldest) {
   Table t;
   const uint64_t opened[8] = {kT0 + 50, kT0 + 10, kT0 + 70, kT0 + 30, kT0 + 80, kT0 + 60, kT0 + 20, kT0 + 40};
@@ -358,7 +392,7 @@ TEST(DroneKillRules, ADamageableIsInOneGroupOnly) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the pending list at a release (EC 565-573)
+// the pending list at a release
 
 TEST(DroneKillRules, AReleaseTakesPendingYoungerThan3000Ms) {
   Table t;
@@ -368,7 +402,7 @@ TEST(DroneKillRules, AReleaseTakesPendingYoungerThan3000Ms) {
   const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 3000);
   EXPECT_EQ(r.pendingJoined, 1);
   EXPECT_TRUE(InGroup(t, r.group, kModel, 2)) << "2999 ms joins";
-  EXPECT_FALSE(InGroup(t, r.group, kModel, 1)) << "3000 ms does not (EC 567: `>= 3000` continues)";
+  EXPECT_FALSE(InGroup(t, r.group, kModel, 1)) << "3000 ms does not (`>= 3000` continues)";
   EXPECT_FALSE(Pending(t, kModel, 1)) << "and it is forgotten, not kept";
   EXPECT_EQ(t.pendingN, 0);
 }
@@ -381,10 +415,10 @@ TEST(DroneKillRules, APendingComponentOfAnotherActorStaysPending) {
   const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 100);
   EXPECT_EQ(r.pendingJoined, 2);
   EXPECT_TRUE(InGroup(t, r.group, kModel, 1)) << "its own actor's";
-  EXPECT_TRUE(InGroup(t, r.group, kModel, 3)) << "an unknown actor's (EC 568)";
+  EXPECT_TRUE(InGroup(t, r.group, kModel, 3)) << "an unknown actor's";
   EXPECT_FALSE(InGroup(t, r.group, kModel, 2));
   ASSERT_EQ(t.pendingN, 1);
-  EXPECT_EQ(t.pending[0].handle, 2u) << "another drone's, released next (EC 571)";
+  EXPECT_EQ(t.pending[0].handle, 2u) << "another drone's, released next";
   const dk::Verdict rb = t.Release(kDmg, 0x12, kB, 0, kT0 + 200);
   EXPECT_TRUE(InGroup(t, rb.group, kModel, 2));
   EXPECT_EQ(t.pendingN, 0);
@@ -400,13 +434,13 @@ TEST(DroneKillRules, AReleaseOfAnUnknownActorTakesEveryYoungPending) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// a component joins (EC 507-521, 575-582)
+// a component joins
 
 TEST(DroneKillRules, AComponentJoinsItsActorsGroupAtAnyAge) {
   Table t;
   t.Release(kDmg, 0x11, kA, 0, kT0);
   t.Release(kDmg, 0x12, kB, 0, kT0 + 100);
-  const dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 9000, true);   // EC 509-510: no time limit for its own
+  const dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 9000, true);   // no time limit for its own
   EXPECT_EQ(r.group, Slot(t, 0x11));
   EXPECT_FALSE(r.pending);
   EXPECT_EQ(r.comp, 1);
@@ -419,7 +453,7 @@ TEST(DroneKillRules, WithNoGroupOfItsActorItJoinsTheNewestLiveGroupYoungerThan50
   dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 5099, true);
   EXPECT_EQ(r.group, Slot(t, 0x12)) << "4999 ms after the newest release";
   r = t.Enable(kSound, 7, kA, 0, kT0 + 5100, true);
-  EXPECT_TRUE(r.pending) << "5000 ms: no longer (EC 513: `< 5000`)";
+  EXPECT_TRUE(r.pending) << "5000 ms: no longer (`< 5000`)";
   EXPECT_EQ(r.group, -1);
   EXPECT_TRUE(Pending(t, kSound, 7));
 }
@@ -427,7 +461,7 @@ TEST(DroneKillRules, WithNoGroupOfItsActorItJoinsTheNewestLiveGroupYoungerThan50
 TEST(DroneKillRules, AGroupOfAnotherActorDoesNotTakeIt) {
   Table t;
   t.Release(kDmg, 0x11, kB, 0, kT0);
-  const dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 10, true);   // EC 578: the actors disagree
+  const dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 10, true);   // the actors disagree
   EXPECT_TRUE(r.pending);
   EXPECT_FALSE(InGroup(t, Slot(t, 0x11), kSound, 6));
   const dk::Verdict u = t.Enable(kSound, 7, 0, 0, kT0 + 10, true);    // an unknown actor joins it
@@ -448,7 +482,7 @@ TEST(DroneKillRules, AComponentIsInAGroupOnceAndThe21stIsDropped) {
   dk::Verdict r = t.Enable(kSound, 1, kA, 0, kT0 + 1, true);
   EXPECT_EQ(r.comp, 1);
   r = t.Enable(kSound, 1, kA, 0, kT0 + 2, true);
-  EXPECT_EQ(r.comp, 1) << "once (EC 518-519)";
+  EXPECT_EQ(r.comp, 1) << "once";
   EXPECT_EQ(t.g[0].n, 2);
   for (uint32_t h = 2; h <= 19; ++h) t.Enable(kSound, h, kA, 0, kT0 + 3, true);
   ASSERT_EQ(t.g[0].n, 20);
@@ -456,7 +490,7 @@ TEST(DroneKillRules, AComponentIsInAGroupOnceAndThe21stIsDropped) {
   EXPECT_EQ(r.group, 0);
   EXPECT_EQ(r.comp, -1);
   EXPECT_EQ(r.full, 1);
-  EXPECT_FALSE(r.pending) << "dropped, not pending (EC 520)";
+  EXPECT_FALSE(r.pending) << "dropped, not pending";
   EXPECT_EQ(t.g[0].n, 20);
   EXPECT_FALSE(InGroup(t, 0, kSound, 20));
 }
@@ -476,7 +510,7 @@ TEST(DroneKillRules, D7TwoLiveGroupsOfOneActorTheFirstInTableOrder) {
   t.Release(kDmg, 0x11, kA, 0, kT0 + 500);   // slot 0, the newer
   t.Release(kDmg, 0x12, kA, 0, kT0);         // slot 1
   const dk::Verdict r = t.Enable(kSound, 6, kA, 0, kT0 + 600, true);
-  EXPECT_EQ(r.group, 0) << "EC 509-510 returns the first match, not the newest";
+  EXPECT_EQ(r.group, 0) << "the first match, not the newest";
   Table u;
   u.Release(kDmg, 0x11, kA, 0, kT0);         // slot 0
   u.Release(kDmg, 0x12, kA, 0, kT0 + 500);   // slot 1, the newer
@@ -496,12 +530,12 @@ TEST(DroneKillRules, D7TheNewestByReleaseTimeThenTableOrder) {
   tie.Release(kDmg, 0x11, 0, 0, kT0 + 50);
   tie.Release(kDmg, 0x12, 0, 0, kT0 + 100);   // slot 1
   tie.Release(kDmg, 0x13, 0, 0, kT0 + 100);   // slot 2, the same millisecond
-  EXPECT_EQ(tie.Enable(kSound, 6, kA, 0, kT0 + 300, true).group, 1) << "a tie: the first in table order (EC 513: `>`)";
+  EXPECT_EQ(tie.Enable(kSound, 6, kA, 0, kT0 + 300, true).group, 1) << "a tie: the first in table order (`>`)";
   EXPECT_EQ(tie.Newest(kA, kT0 + 300), 1);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// D5, D6: the pending list holds 16; a component that finds it full empties it whole, then is added (EC 580)
+// D5, D6: the pending list holds 16; a component that finds it full empties it whole, then is added
 
 TEST(DroneKillRules, D5D6The17thPendingComponentEmptiesTheListThenIsAdded) {
   Table t;
@@ -540,7 +574,7 @@ TEST(DroneKillRules, D6AFullListOf16ThatAReleaseEmptiedTakesTheNextWithoutDroppi
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// D8: a dead group's component that goes on again is swallowed up to and including 25000 ms after the release (EC 534: `> 25000` ends it)
+// D8: a dead group's component that goes on again is swallowed up to and including 25000 ms after the release (`> 25000` ends it)
 
 TEST(DroneKillRules, D8TheSwallowWindowIncludes25000Ms) {
   for (const uint64_t age : {uint64_t{0}, uint64_t{1}, uint64_t{24999}, uint64_t{25000}}) {
@@ -594,23 +628,23 @@ TEST(DroneKillRules, AnEnableThatIsNotTheDroneScriptsIsOnlySwallowed) {
   EXPECT_FALSE(r.swallowed);
   EXPECT_FALSE(r.pending);
   EXPECT_EQ(r.group, -1);
-  EXPECT_FALSE(InGroup(t, 0, kSound, 99)) << "it joins nothing (EC 576: only what == 1)";
+  EXPECT_FALSE(InGroup(t, 0, kSound, 99)) << "it joins nothing (only a drone's enable joins)";
   t.KillIndex(0x11);
   r = t.Enable(kSound, 6, 0, 0, kT0 + 30, false);
-  EXPECT_TRUE(r.swallowed) << "a dead group's component, whoever turns it on (EC 575)";
+  EXPECT_TRUE(r.swallowed) << "a dead group's component, whoever turns it on";
 }
 
 TEST(DroneKillRules, AReleaseIsNeverSwallowed) {
   Table t;
   t.Release(kDmg, 0x11, kA, 0, kT0);
   t.KillIndex(0x11);
-  const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 100);   // EC 551: the release path has no swallow
+  const dk::Verdict r = t.Release(kDmg, 0x11, kA, 0, kT0 + 100);   // the release path has no swallow
   EXPECT_FALSE(r.swallowed);
   EXPECT_FALSE(t.g[r.group].dead);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// the kill pick (EC 606-616)
+// the kill pick
 
 TEST(DroneKillRules, AKillMarksTheLiveGroupWithThatIndexsLow16Bits) {
   Table t;
@@ -638,7 +672,7 @@ TEST(DroneKillRules, D9TwoLiveGroupsWithOneIndexTheFirstInTableOrder) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// D11: the drone's own end marks its group dead (EC 645-653), by (system, handle)
+// D11: the drone's own end marks its group dead, by (system, handle)
 
 TEST(DroneKillRules, D11MarkDeadByDamageable) {
   Table t;
@@ -650,7 +684,7 @@ TEST(DroneKillRules, D11MarkDeadByDamageable) {
   EXPECT_TRUE(t.g[1].dead);
   EXPECT_FALSE(t.g[0].dead);
   m = t.MarkDead(kDmg, 0x12);
-  EXPECT_EQ(m.group, 1) << "a dead group is still found (EC 650: no liveness test)";
+  EXPECT_EQ(m.group, 1) << "a dead group is still found (no liveness test)";
   EXPECT_FALSE(m.wasAlive);
   m = t.MarkDead(kDmg, 0x99);
   EXPECT_EQ(m.group, -1);
@@ -725,7 +759,7 @@ TEST(DroneKillRules, D10TheFirstSpaceClearsNothing) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// liveness for the touch rule (EC TouchLive)
+// liveness for the touch rule (TouchLive)
 
 TEST(DroneKillRules, LiveCompIsAComponentOfAGroupThatIsNotDead) {
   Table t;
@@ -773,8 +807,8 @@ TEST(DroneKillRules, TheCallersPayloadsAreKept) {
 // the explosion (#1737): the queue, its hold and the expiry rule, which PC's drone_observers.cpp and the Quest's dronekill.cpp both run. The
 // Quest host test (quest/tests/dronekill_test.cpp) drives the same vectors through the Quest module.
 
-TEST(DroneKillRules, TheExplosionConstantsAreEchoCombats) {
-  EXPECT_EQ(dk::kNcaPhysics, 0x5B8CC538E22AD937ull) << "CSymbol64(\"ncaPhysics\"), EC's DRONE_SOUND";
+TEST(DroneKillRules, TheExplosionConstantsAreTheRuntimes) {
+  EXPECT_EQ(dk::kNcaPhysics, 0x5B8CC538E22AD937ull) << "CSymbol64(\"ncaPhysics\"), echovr.exe literal 0x1416d0d98";
   EXPECT_EQ(dk::kFxSlots, 8);
   EXPECT_EQ(dk::kFxHeld, 8);
   EXPECT_EQ(dk::kFxSoundHoldMs, 2500u);
@@ -857,7 +891,7 @@ TEST(DroneKillRules, ExpiryWithNoDamageableOffLetsGoAt2500Ms) {
 
 }  // namespace
 
-// EchoCombat 2.0.4 (acc7021, plugin/dronefix.cpp CtxUsable): a node context whose data block at +0xB0 is null is released, and a replay
+// The released context (ReVault node 100895253, grade H): a node context whose data block at +0xB0 is null is released, and a replay
 // of its node writes through that null block (echovr.exe 0x140de5210 reads [ctx+0xB0] as its block; 0x140de52d3 is mov [rbx], -1). The
 // test pins the offset and the predicate the PC replays use. KNOWN-WRONG #2790: the Quest's RunExplosion does not call this yet.
 // The offset is the one the disassembly reads (0x140de5227, MOV RBX, [RCX+0xB0]), written out here so a changed constant fails.
