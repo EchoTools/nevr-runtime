@@ -1,4 +1,4 @@
-# fetch_start_test.cpp: the host's fetch of an absent runtime and the launch option -set-nevr-release-channel
+# fetch_start_test.cpp: the host's fetch of an absent runtime and the launch option -set-release-channel
 # (core/update/fetch_start.cpp, core/update/channel_config.cpp; docs/adr/0012-static-install-root.md, docs/adr/0024-pc-self-update.md),
 # over fakes of the edges. Class A in docs/audits/2026-11-23-native-unit-test-inventory.md: nothing it compiles includes a Windows
 # header or calls Windows (the Win32 binding, runtime/host/runtime_fetch.cpp, is not compiled here).

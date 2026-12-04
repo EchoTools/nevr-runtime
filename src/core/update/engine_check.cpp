@@ -66,7 +66,7 @@ void Emit(const LogFn& log, int level, const std::string& event, const Fields& f
 
 std::string VersionWord(const std::string& v) { return names::IsVersionName(v) ? v : std::string("unknown"); }
 
-// The check's channel: update.channel when it names a known channel, else stable (ADR 0024, section 2). A value that names none is
+// The check's channel: update.channel when it is a channel name, else stable (ADR 0024, section 2). A value that names none is
 // said once, as a Warning, and the check runs stable; the value itself is never logged.
 Channel ChannelFor(const LogFn& log, const std::optional<std::string>& config_channel) {
   Channel channel = ResolveChannel(config_channel);

@@ -1,7 +1,7 @@
 #pragma once
 
 // The host's steps before the self-update start (docs/adr/0012-static-install-root.md, "A missing runtime is fetched";
-// docs/adr/0024-pc-self-update.md, sections 2 and 7): the launch option -set-nevr-release-channel, then the fetch of an absent
+// docs/adr/0024-pc-self-update.md, sections 2 and 7): the launch option -set-release-channel, then the fetch of an absent
 // nevr-runtime.dll. The decisions are core/update/fetch_start.h's; this file binds its edges to Win32: the host's UpdateFs and
 // verifier (update_swap.h MakeHostFs, MakeHostVerifier), the run log (BootstrapDiagnostics), and the core installer's
 // `pc stage`, run as a child process from the folder of BugSplat64.dll with its output read from a pipe.

@@ -77,7 +77,7 @@ void RecordGameLine(BootstrapDiagnostics* diagnostics, unsigned tokens_removed, 
   if (length != 0) diagnostics->AppendLine(buffer, length);
 }
 
-// The line handed to the game through the runtime's game_main: the host's -set-nevr-release-channel, which it read
+// The line handed to the game through the runtime's game_main: the host's -set-release-channel, which it read
 // before the runtime loaded, taken out with the parameters the game attaches to it (CommandLineForGame,
 // core/update/channel_config.h; #2979). The game checks every option against the syntax table the loaded runtime built,
 // and a runtime released before the option has no entry for it, so the game would end the run at its argument check.

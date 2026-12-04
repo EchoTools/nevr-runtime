@@ -1,7 +1,7 @@
 #pragma once
 
 // The release channel a player names (docs/adr/0024-pc-self-update.md, section 2; docs/adr/0012-static-install-root.md),
-// as text: the launch option `-set-nevr-release-channel <channel>` read from the game's command line, and `update.channel`
+// as text: the launch option `-set-release-channel <channel>` read from the game's command line, and `update.channel`
 // read from and written into the nEVR root's config.yaml. Pure: no I/O, no platform header, so a test drives every branch
 // (src/runtime/tests/channel_config_test.cpp). The host acts on it (core/update/fetch_start.h); the runtime's own reader of
 // config.yaml is yaml-cpp (core/nevr_config.cpp), which the host does not link.
@@ -27,9 +27,9 @@
 namespace nevr_update {
 
 /// The launch option's token, exactly as the game's command line carries it.
-inline constexpr char kChannelOptionToken[] = "-set-nevr-release-channel";
-/// The channels the option and update.channel accept (policy.h kStableChannel, kBetaChannel), as the log names them.
-inline constexpr char kAcceptedChannels[] = "stable,beta";
+inline constexpr char kChannelOptionToken[] = "-set-release-channel";
+/// The rule a channel name follows (policy.h IsChannelName), as the log's `accepted` field names it.
+inline constexpr char kChannelNameRule[] = "1-64 of [A-Za-z0-9_-]";
 /// The indentation an `update` block gets when the host writes its first key.
 inline constexpr char kDefaultChildIndent[] = "  ";
 
@@ -46,7 +46,7 @@ struct ChannelOptionArg {
 
 /// The option as the game's own parser reads the line (runtime/lifecycle/cmdline_strip.h, nevr_cmdline::Tokenize): an option
 /// token whose text is exactly kChannelOptionToken, then the token after it when that token is not an option. A quoted
-/// `"-set-nevr-release-channel"` is a parameter to the game, not an option, so it is not taken; nor is the token when it is
+/// `"-set-release-channel"` is a parameter to the game, not an option, so it is not taken; nor is the token when it is
 /// the value of another option. A value in quotes is taken without them. When the option is given more than once, the last
 /// one counts.
 ChannelOptionArg ParseChannelOption(std::string_view command_line);
@@ -85,7 +85,7 @@ struct ChannelEdit {
   std::string text;
 };
 
-/// `text` with update.channel set to `channel` (a known channel's name: no quoting is needed). Only the bytes of the channel's
+/// `text` with update.channel set to `channel` (a channel name: no quoting is needed). Only the bytes of the channel's
 /// value change when the key is there; the key is inserted right after the `update:` line when the block has no `channel`
 /// (with the block's own indentation, kDefaultChildIndent when it has no key); an `update` block with the key is appended at
 /// the end when there is none. Every other byte, comments and line endings included, is kept; a line the host adds ends the way

@@ -424,7 +424,7 @@ OptionAction ApplyChannelOption(const FetchContext& context, std::string_view co
     if (arg.state == OptionState::kAbsent) return OptionAction::kAbsent;
     if (arg.state == OptionState::kMissingValue) {
       EmitOption(context.log, json{{"outcome", "missing"},
-                                   {"accepted", kAcceptedChannels},
+                                   {"accepted", kChannelNameRule},
                                    {"level", "warn"},
                                    {"msg", "the option has no channel after it: the channel is unchanged"}});
       return OptionAction::kMissing;
@@ -432,13 +432,12 @@ OptionAction ApplyChannelOption(const FetchContext& context, std::string_view co
     const Channel wanted = ResolveChannel(arg.value);
     if (wanted.source != ChannelSource::kConfig) {
       EmitOption(context.log, json{{"outcome", "refused"},
-                                   {"reason", "unknown_channel"},
+                                   {"reason", "bad_channel_name"},
                                    {"value", nevr_remote_text::Escape(arg.value)},
                                    {"value_len", arg.value.size()},
-                                   {"accepted", kAcceptedChannels},
+                                   {"accepted", kChannelNameRule},
                                    {"level", "warn"},
-                                   {"msg", "the option names no channel this build knows: config.yaml is unchanged and the "
-                                           "game starts"}});
+                                   {"msg", "the option's value is not a channel name: config.yaml is unchanged and the game starts"}});
       return OptionAction::kRefused;
     }
     const UpdateFs& fs = context.fs;

@@ -529,9 +529,9 @@ TEST(UpdateSource, BaseAndPinsReachTheCoreOnlyWhenTheCheckEnvHoldsThem) {
   EXPECT_FALSE(baseOnly.contains("pins")) << "no pins given: the core keeps its built-in keys";
 }
 
-// The channel is update.channel when it names a channel this build knows, else stable (ADR 0024, section 2). There is no other
+// The channel is update.channel when it is a channel name (IsChannelName), else stable (ADR 0024, section 2). There is no other
 // input: the installer's record in update\state.json is not an argument, so it cannot decide the channel.
-TEST(UpdatePolicy, ChannelIsTheConfigsKnownNameElseStable) {
+TEST(UpdatePolicy, ChannelIsTheConfigsNameElseStable) {
   Channel c = ResolveChannel("beta");
   EXPECT_EQ(c.name, "beta");
   EXPECT_EQ(c.source, ChannelSource::kConfig);
@@ -547,11 +547,17 @@ TEST(UpdatePolicy, ChannelIsTheConfigsKnownNameElseStable) {
   EXPECT_EQ(c.name, "stable");
   EXPECT_EQ(c.source, ChannelSource::kDefault) << "an empty config value is absent";
   EXPECT_FALSE(c.config_rejected);
-  for (const char* bad : {"be ta/../x", "nightly", "Stable", "BETA", "beta/../x"}) {
+  for (const char* name : {"nightly", "Stable", "BETA", "omg-i-hope-this-works", "a_b-9"}) {
+    c = ResolveChannel(name);
+    EXPECT_EQ(c.name, name);
+    EXPECT_EQ(c.source, ChannelSource::kConfig) << name;
+    EXPECT_FALSE(c.config_rejected) << name;
+  }
+  for (const char* bad : {"be ta/../x", "beta/../x", "night.ly", "a+b"}) {
     c = ResolveChannel(bad);
     EXPECT_EQ(c.name, "stable") << bad;
     EXPECT_EQ(c.source, ChannelSource::kDefault) << bad;
-    EXPECT_TRUE(c.config_rejected) << bad << ": a value that names no known channel is never passed on";
+    EXPECT_TRUE(c.config_rejected) << bad << ": a value that is not a channel name is never passed on";
   }
   EXPECT_STREQ(ChannelSourceWord(ChannelSource::kConfig), "config");
   EXPECT_STREQ(ChannelSourceWord(ChannelSource::kDefault), "default");

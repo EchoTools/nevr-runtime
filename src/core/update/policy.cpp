@@ -17,9 +17,6 @@ bool IsSha256Hex(const std::string& s) {
   return s.size() == 64 && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isxdigit(c) != 0 && !std::isupper(c); });
 }
 
-// The channels this build knows (policy.h): a name outside them is never passed to the core.
-bool IsKnownChannel(const std::string& s) { return s == kStableChannel || s == kBetaChannel; }
-
 // A short, plain word: the action and reason fields of the core's result go into a log line.
 bool IsWord(const std::string& s) {
   return s.size() <= 64 && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_' || c == '-' || c == '.'; });
@@ -165,12 +162,17 @@ const char* ChannelSourceWord(ChannelSource source) {
   return "default";
 }
 
+bool IsChannelName(const std::string& name) {
+  return !name.empty() && name.size() <= kMaxChannelNameBytes &&
+         std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '-' || c == '_'; });
+}
+
 Channel ResolveChannel(const std::optional<std::string>& config_channel) {
   Channel out;
   out.name = kStableChannel;
   out.source = ChannelSource::kDefault;
   if (!config_channel.has_value() || config_channel->empty()) return out;
-  if (IsKnownChannel(*config_channel)) {
+  if (IsChannelName(*config_channel)) {
     out.name = *config_channel;
     out.source = ChannelSource::kConfig;
     return out;

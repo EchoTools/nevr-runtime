@@ -455,6 +455,12 @@ Installers read `channels.beta` from the signed manifest. The release-signer's `
 (`action=publish`, `channel=beta`). Publishing a staged release's manifest entry is step 5 of the flow and has no recipe yet;
 until it does, the publish is dispatched by hand with that workflow.
 
+A publish to another channel names it in the workflow's `channel` input. `tools/rollback_beta.py` sends `channel=beta` only, so any
+other name is dispatched by hand: `gh workflow run sign-manifest.yml -R thesprockee/release-signer --ref main -f action=publish
+-f tag=<vX.Y.Z> -f channel=<name> -f extra_artifacts=<the listed claims as JSON, from `release-signer listed-claims --tag vX.Y.Z
+--live`> -f override=false -f dry_run=true`, then the same with `dry_run=false` once the dry run is read. Whether the release signer
+accepts a name other than `beta` is decided in `thesprockee/release-signer` and is not checked from this repository.
+
 ## Emergency: roll beta back
 
 When the release beta points at is bad, `tools/rollback_beta.py` publishes the manifest again with beta on an earlier release

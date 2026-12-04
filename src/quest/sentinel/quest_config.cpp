@@ -323,7 +323,7 @@ void ReadHandFlip(const nevr::NevrConfig& cfg, LoadResult& r) {
 }
 
 // update.enabled, update.channel, update.base and update.pins. Each stays unset unless the file gives a scalar of the right kind; the update policy
-// (core/update/policy.h, ResolveChannel) decides whether a channel word is one it knows.
+// (core/update/policy.h, ResolveChannel) decides whether a channel word is a channel name (IsChannelName).
 void ReadUpdate(const nevr::NevrConfig& cfg, LoadResult& r) {
   constexpr const char* kEnabledKey = "update.enabled";
   constexpr const char* kChannelKey = "update.channel";

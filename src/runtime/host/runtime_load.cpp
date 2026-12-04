@@ -605,7 +605,7 @@ RuntimeLoadResult RuntimeLoader::LoadAtStart(const NevrHostContext& host, Bootst
   // released by the load. A root it cannot leave whole loads nothing.
   UpdateLock update_lock;
   const wchar_t* runtime_path = Path();
-  // Before it: the launch option -set-nevr-release-channel, then the fetch of an absent runtime (ADR 0012, "A missing runtime
+  // Before it: the launch option -set-release-channel, then the fetch of an absent runtime (ADR 0012, "A missing runtime
   // is fetched"). A runtime that is present is never replaced here.
   if (runtime_path != nullptr) {
     const nevr_update::FetchResult fetched =

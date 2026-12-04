@@ -4,7 +4,7 @@
 // I/O, no windows.h, so a test drives every branch. The worker that acts on them is core/update/worker.h.
 //
 //   Decide        update.enabled / -no-update / a dev build / a host that cannot swap  ->  why no check runs
-//   ResolveChannel  update.channel in config.yaml when it names a known channel, else stable (never the installer's record)
+//   ResolveChannel  update.channel in config.yaml when it is a channel name, else stable (never the installer's record)
 //   BuildCurrentJson / ParseStageResult  the two JSON documents of the core's NevrPcStage (installer/include/nevr_install.h)
 //   BuildStagedJson  update\staged.json, the file whose existence tells the host there is something to swap
 //   PendingTarget / StateQuarantine  what the runtime reads from the host's files in the update folder
@@ -76,25 +76,32 @@ inline constexpr std::size_t kPinKeyBase64Chars = 56;
 /// kRejected with the key and a reason word, and nothing is used: a dev build then stays disabled (dev_build).
 SourceResolution ResolveSource(bool dev_build, const std::optional<std::string>& base, const std::optional<std::string>& pins);
 
-/// The channel a player who names none gets, and the one a name this build does not know falls back to (ADR 0024, section 2).
+/// The channel a player who names none gets, and the one a value that is not a channel name falls back to (ADR 0024, section 2).
 inline constexpr char kStableChannel[] = "stable";
-/// The other channel this build knows. Adding a channel is a change here, not a config value.
+/// The other channel the release ships on. Any other channel name is one too: see IsChannelName.
 inline constexpr char kBetaChannel[] = "beta";
+/// The longest channel name (IsChannelName): a bound on a value read from a command line or a file, not a device limit.
+inline constexpr std::size_t kMaxChannelNameBytes = 64;
+/// True for a channel name: 1 to kMaxChannelNameBytes ASCII letters, digits, '-' or '_'. The launch option, update.channel and the
+/// missing-DLL fetch take any such name, which the signed manifest then looks up; a value that is not one changes nothing
+/// (ResolveChannel and the option refuse it).
+bool IsChannelName(const std::string& name);
 
 enum class ChannelSource { kConfig, kDefault };
 /// config, default: the `channel_source` field of the `update check` line.
 const char* ChannelSourceWord(ChannelSource source);
 
 struct Channel {
-  /// Always set: kStableChannel unless update.channel names a known channel.
+  /// Always set: kStableChannel unless update.channel is a channel name.
   std::string name;
   ChannelSource source = ChannelSource::kDefault;
-  /// A value was given in config.yaml and names no known channel; it was ignored and the check runs stable.
+  /// A value was given in config.yaml and is not a channel name; it was ignored and the check runs stable.
   bool config_rejected = false;
 };
 
-/// update.channel from config.yaml when it names a known channel (kStableChannel or kBetaChannel), else kStableChannel. Absent,
-/// empty, non-string and unknown values all give stable; the installer's record in update\state.json is never read here.
+/// update.channel from config.yaml when it is a channel name (IsChannelName), else kStableChannel. Absent and empty values give
+/// stable, and so does a value that is not a channel name (config_rejected says so); the installer's record in update\state.json
+/// is never read here.
 Channel ResolveChannel(const std::optional<std::string>& config_channel);
 
 struct QuarantineEntry {

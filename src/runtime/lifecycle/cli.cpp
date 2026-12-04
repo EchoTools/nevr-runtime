@@ -90,9 +90,9 @@ UINT64 BuildCmdLineSyntaxDefinitionsHook(PVOID pGame, PVOID pArgSyntax) {
   // (CommandLineForGame, host/runtime_rendezvous.cpp), so the game's parser, which rejects a token with no syntax entry
   // (ValidateMainArgs, echovr.exe 0x1400da830), does not see it under a host that does. The entry stays for a host that
   // predates that removal, and for the help line.
-  EchoVR::AddArgSyntax(pArgSyntax, "-set-nevr-release-channel", 1, 1, FALSE);
-  EchoVR::AddArgHelpString(pArgSyntax, "-set-nevr-release-channel",
-                           "[NEVR] Set the release channel (stable or beta) in config.yaml's update.channel, before this "
+  EchoVR::AddArgSyntax(pArgSyntax, "-set-release-channel", 1, 1, FALSE);
+  EchoVR::AddArgHelpString(pArgSyntax, "-set-release-channel",
+                           "[NEVR] Set the release channel (any name of 1 to 64 letters, digits, - or _) in config.yaml's update.channel, before this "
                            "start fetches or checks for an update");
 
   // -config-path is registered so the game's parser accepts the token, and refused by the runtime (#1255): boot.cpp

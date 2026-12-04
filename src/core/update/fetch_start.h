@@ -42,7 +42,7 @@ inline constexpr char kInstallerFile[] = "install-nevr-runtime.exe";
 
 struct StageRequest {
   std::string root;         ///< the nEVR root, as UpdateFs spells it
-  std::string channel;      ///< a known channel (policy.h)
+  std::string channel;      ///< a channel name (policy.h IsChannelName)
   bool dev_root = false;    ///< the root is a development build's NEVR_ROOT, not %LOCALAPPDATA%\nevr\echovr: `--dev-nevr-root`
 };
 
@@ -139,7 +139,7 @@ struct FetchContext {
 enum class OptionAction : std::uint8_t {
   kAbsent,    ///< no option: nothing read, nothing written, nothing logged
   kMissing,   ///< the option has no value: nothing changes (channel_option missing)
-  kRefused,   ///< the value is not a known channel, or config.yaml has a shape the host does not edit: nothing changes
+  kRefused,   ///< the value is not a channel name, or config.yaml has a shape the host does not edit: nothing changes
   kApplied,   ///< update.channel names the value (written, or already so)
   kFailed,    ///< the root or the file could not be made, read or written
 };
@@ -169,7 +169,7 @@ struct FetchResult {
 
 /// Step 2. Fetches the runtime when <root>\<runtime_file> is absent: the root and update\ are made (`root_ready`, outcome `created`
 /// when the root was made here or `root_absent_at_start` says it was not there when the start began, else `existing`), the channel
-/// is update.channel of <root>\config.yaml when it names a known channel, else stable (`runtime_fetch` started, with channel and
+/// is update.channel of <root>\config.yaml when it is a channel name, else stable (`runtime_fetch` started, with channel and
 /// channel_source), `pc stage` runs (fetched), the staged file is checked against its size and sha256 and by the verifier
 /// (verified; a refused file is removed), update\state.json is written as the baseline under update\lock and the file is moved
 /// into the root (placed). Never throws.
