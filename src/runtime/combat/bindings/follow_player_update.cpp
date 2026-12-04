@@ -4,12 +4,17 @@
 // body below is.
 //
 // Debt (ADR 0038 decision 4, ADR 0051 rule 5): the call rate is not measured. It is INFERRED to be once per frame: the registrar
-// enters it as a system update (drone_follow_targets.h, the registration rows), and his dronefix.cpp drives a frame clock from it.
-// The row ends with a live run's count of calls per second against frames per second.
+// enters it by name as a component system's "Update" over the phase range 0x6000..0x7ffe (drone_follow_targets.h, the registration
+// rows), and each call copies the clock's +0x3c word into the component (node 100895207). The row ends with a live run's count of
+// calls per second against frames per second.
 //
-// Status of the body: written from the PC disassembly (ReVault; drone_follow_targets.h grades each read). The callee names are not
-// confirmed: 'Follow' (inferred from Quest) for the per-follower step, and 'ClockFallback' (named 'get' in revault) for the clock. Both
-// are called at the addresses the update's own two call sites name, and the install checks those sites' bytes before it writes.
+// Status of the body: written from the PC disassembly (ReVault node 100895207, grade H; drone_follow_targets.h grades each read). The
+// update's two callees are reconstructed in ReVault: 0x140ce4f10 CR15NetFollowPlayerCS::Follow (node 100895250, grade M) and
+// 0x1404f3950 CncaGameSpace::GlobalClock (node 100895248, grade H); the orbit target's lookup 0x140105510 is node 100895249, grade H.
+// The two names are INFERRED from the Quest twin of the update, whose calls at the same positions go to PLT stubs with those dynamic
+// symbols (drone_follow_targets.h, Callees); the PC addresses are FACT. The body's ClockFallback and Follow are those two. The
+// install checks the update's prologue, both call sites, and the first bytes of each callee it calls (GlobalClock's whole 8 bytes,
+// Follow's and the lookup's 16-byte prologues) before it writes.
 //
 // The orbit target is not cached. The stock update reads the component's +0x140 unchecked, and its init stores it once, unchecked.
 // The replacement looks it up every frame from the holder's space under the game's nav hash (drone_follow_targets.h, kCalleeLookup and
@@ -112,7 +117,7 @@ bool g_answered = false;
 
 volatile LONG g_skipped = 0;
 
-// The game's callees, at the addresses the update's own call sites name (checked at install).
+// The game's callees, at the addresses the update's own call sites name (checked at install): GlobalClock and Follow.
 class PcFollowOps final : public body::FollowUpdateOps {
  public:
   void* ClockFallback() override { return g_clockFallback(); }
@@ -173,12 +178,20 @@ bool Install(std::uintptr_t gameBase, bool isServer, const FrameWork& work) {
   if (g_answered) return g_installed;
   g_answered = true;
   // The prologue to the boundary a detour cuts at (MOV RBX,RCX ends at +13), the two call sites whose callees the body calls, and the
-  // lookup the orbit target's refresh calls (its prologue, which names the callee).
+  // first bytes of each game function the replacement calls: the lookup the orbit target's refresh calls, GlobalClock and Follow.
   if (!BytesAt(gameBase, ft::kFollowUpdateVa, ft::kPrologueBytes.data(), ft::kPrologueBoundary, "prologue")) return false;
   for (const ft::CallSite& site : ft::kCallSites) {
     if (!BytesAt(gameBase, site.site, site.bytes.data(), site.bytes.size(), "call site")) return false;
   }
   if (!BytesAt(gameBase, ft::kCalleeLookup, ft::kCalleeLookupPrologue.data(), ft::kCalleeLookupPrologue.size(), "lookup prologue")) {
+    return false;
+  }
+  if (!BytesAt(gameBase, ft::kCalleeClockFallback, ft::kCalleeClockFallbackBytes.data(), ft::kCalleeClockFallbackBytes.size(),
+               "GlobalClock body")) {
+    return false;
+  }
+  if (!BytesAt(gameBase, ft::kCalleePerFollowerStep, ft::kCalleePerFollowerStepPrologue.data(),
+               ft::kCalleePerFollowerStepPrologue.size(), "Follow prologue")) {
     return false;
   }
   g_navHashCell = nevr::ResolveVA_Checked(gameBase, ft::kPlayerNavHashCell);
