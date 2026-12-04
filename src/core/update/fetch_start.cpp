@@ -85,7 +85,7 @@ struct ChannelRead {
 ChannelRead ChannelOfRoot(const UpdateFs& fs, const std::string& root) {
   ChannelRead out;
   std::string text;
-  switch (fs.ReadSmallFile(Join(fs, root, kConfigFile), &text)) {
+  switch (fs.ReadConfigFile(Join(fs, root, kConfigFile), &text)) {
     case ReadResult::kOk: {
       const ConfigChannel read = ReadConfigChannel(text);
       out.config = read.shape == ConfigShape::kUnsupported ? "unsupported_shape" : "read";
@@ -457,7 +457,7 @@ OptionAction ApplyChannelOption(const FetchContext& context, std::string_view co
     if (!folders.ok) return failed("root_failed", folders.failed_at, folders.os_error);
     const std::string path = Join(fs, context.root, kConfigFile);
     std::string text;
-    switch (fs.ReadSmallFile(path, &text)) {
+    switch (fs.ReadConfigFile(path, &text)) {
       case ReadResult::kOk: break;
       case ReadResult::kAbsent: text.clear(); break;
       case ReadResult::kUnreadable:

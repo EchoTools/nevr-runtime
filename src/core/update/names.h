@@ -51,6 +51,9 @@ inline constexpr char kPluginSuffix[] = ".dll";
 inline constexpr std::size_t kMaxNameLength = 64;
 /// Every JSON file the host reads from update\ is capped at this many bytes (ADR 0024, section 4.3).
 inline constexpr std::size_t kMaxJsonBytes = 64 * 1024;
+/// config.yaml of the nEVR root, read by the channel read and the -set-release-channel writer (fetch_start.cpp). It is not
+/// a file of update\, so kMaxJsonBytes does not govern it: a real config can be larger than 64 KiB.
+inline constexpr std::size_t kMaxConfigBytes = 1024 * 1024;
 /// ... and at this many levels of nested arrays and objects. The files of update\ are at most 3 deep; a deeper one is
 /// damage, and is never parsed into a tree (copying or writing one recurses once per level).
 inline constexpr std::size_t kMaxJsonDepth = 16;

@@ -87,6 +87,16 @@ class HostFs final : public engine::UpdateFs {
   int LastOsError() const noexcept override { return os_error_; }
 
   engine::ReadResult ReadSmallFile(const std::string& path, std::string* out) const noexcept override {
+    return ReadCapped(path, out, names::kMaxJsonBytes);
+  }
+
+  // config.yaml of the nEVR root: the channel read and the writer read it under the config cap, not the update cap.
+  engine::ReadResult ReadConfigFile(const std::string& path, std::string* out) const noexcept override {
+    return ReadCapped(path, out, names::kMaxConfigBytes);
+  }
+
+  // The read both of them make: the whole file when it is no larger than max_bytes, else kTooBig.
+  engine::ReadResult ReadCapped(const std::string& path, std::string* out, std::size_t max_bytes) const noexcept {
     try {
       std::wstring wide;
       if (!ToWide(path, &wide)) return engine::ReadResult::kUnreadable;
@@ -103,7 +113,7 @@ class HostFs final : public engine::UpdateFs {
         CloseHandle(file);
         return engine::ReadResult::kUnreadable;
       }
-      if (size.QuadPart < 0 || static_cast<unsigned long long>(size.QuadPart) > names::kMaxJsonBytes) {
+      if (size.QuadPart < 0 || static_cast<unsigned long long>(size.QuadPart) > max_bytes) {
         CloseHandle(file);
         return engine::ReadResult::kTooBig;
       }

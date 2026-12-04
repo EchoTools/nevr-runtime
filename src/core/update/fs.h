@@ -23,7 +23,7 @@ enum class ReadResult {
   kOk,
   kAbsent,      ///< no such file (or no such folder on the way to it)
   kUnreadable,  ///< it is there and cannot be opened or read: another program holds it, access is denied
-  kTooBig,      ///< larger than the cap (nevr_update_names::kMaxJsonBytes), or a read that did not return the whole file
+  kTooBig,      ///< larger than the read's cap (kMaxJsonBytes; kMaxConfigBytes for a config), or a short read
 };
 
 /// update/lock, held: exclusive, released when this object is destroyed. Whether the lock file remains after release is the
@@ -54,6 +54,12 @@ class UpdateFs {
 
   /// A file of update/, at most nevr_update_names::kMaxJsonBytes.
   virtual ReadResult ReadSmallFile(const std::string& path, std::string* out) const noexcept = 0;
+
+  /// A config.yaml of the nEVR root, at most nevr_update_names::kMaxConfigBytes where the implementation sets that cap.
+  /// The default is ReadSmallFile, so an implementation that does not override it keeps the update cap for its config.
+  virtual ReadResult ReadConfigFile(const std::string& path, std::string* out) const noexcept {
+    return ReadSmallFile(path, out);
+  }
 
   /// Writes `text` to a temporary file beside `path`, flushes it and renames it over `path`: a reader never sees half a file.
   /// The temporary is `<path>.tmp-<pid>`, the spelling a start removes after a kill between the write and the rename.
