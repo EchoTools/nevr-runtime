@@ -33,12 +33,23 @@ inline constexpr const char* kLegacyManifestPath = "v1/manifest.json.zst";
 // The HTTP status of a key the CDN does not hold. Only this status moves a run from the default manifest to the legacy one; an outage
 // (5xx, a timeout) is the ordinary failed manifest fetch.
 inline constexpr long kManifestMissingStatus = 404;
+// A channel's pointer is `v2/channels/<channel>/manifest.json.zst` (update.channel names the channel). The channel "stable" is the live
+// pointer itself, kDefaultManifestPath, and moves only by cargo-publish -replace-live (cargo-publish refuses -channel stable).
+inline constexpr const char* kChannelManifestDir = "v2/channels/";
+inline constexpr const char* kChannelManifestFile = "/manifest.json.zst";
+inline constexpr const char* kLivePointerChannel = "stable";
 
-// What the config file said about the CDN (`assets.*`); an empty field means the code's default. Each runtime fills it from its own
-// config reader.
+// The path of a channel's pointer, relative to the base URL. The name is checked by IsChannelName (cdn_config.h) before it gets here.
+inline std::string ChannelManifestPath(const std::string& channel) {
+  return std::string(kChannelManifestDir) + channel + kChannelManifestFile;
+}
+
+// What the config file said about the CDN (`assets.*`, and the channel in `update.channel`); an empty field means the code's default. Each
+// runtime fills it from its own config reader.
 struct Settings {
   std::string cdn_url;                                      // the base URL, ending in '/'
   std::string manifest;                                     // relative to the base URL
+  std::string channel;                                      // update.channel: a channel name, "stable" for the live pointer, or empty
   bool required_only = false;
   std::vector<std::pair<std::string, std::string>> labels;  // (label, "on" | "off" | "required"), in file order
   bool from_config = false;                                 // the config file gave at least one accepted key

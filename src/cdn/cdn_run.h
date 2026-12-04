@@ -69,6 +69,11 @@ struct RunConfig {
   std::string dir;            // the store directory (absolute)
   std::string base_url;       // e.g. "https://cargo.echo.taxi/", ending in '/'
   std::string manifest_path;  // relative to base_url, e.g. "v2/manifest.json.zst"
+  // update.channel as the config named it (cdn_config.h IsChannelName), "" when none. The start log names it with the URL it asks.
+  std::string channel;
+  // manifest_path is this channel's pointer (MakeRunConfig set it): a 404 on it is answered by the live pointer, and the live pointer's
+  // own 404 by the legacy key, as FetchManifestOrLegacy decides. Cleared when that fallback happens.
+  bool on_channel_pointer = false;
   Platform platform = kAndroidArm64;
   Policy policy;
   // "default" or "config": whether the policy or the URL came from config. cdn_start logs it and the host, not the configured values;

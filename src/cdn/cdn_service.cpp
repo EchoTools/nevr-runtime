@@ -19,7 +19,17 @@ RunConfig MakeRunConfig(const Settings& settings, const std::string& cache_dir, 
   RunConfig c;
   c.dir = cache_dir;
   c.base_url = settings.cdn_url.empty() ? std::string(kDefaultBaseUrl) : settings.cdn_url;
-  c.manifest_path = settings.manifest.empty() ? std::string(kDefaultManifestPath) : settings.manifest;
+  c.channel = settings.channel;
+  // Which key: an explicit assets.manifest wins over the channel and never falls back; otherwise a channel other than the live one
+  // reads its own pointer; otherwise the live pointer, as before any channel existed (ADR 0045 decision 5).
+  if (!settings.manifest.empty()) {
+    c.manifest_path = settings.manifest;
+  } else if (!settings.channel.empty() && settings.channel != kLivePointerChannel) {
+    c.manifest_path = ChannelManifestPath(settings.channel);
+    c.on_channel_pointer = true;
+  } else {
+    c.manifest_path = kDefaultManifestPath;
+  }
   c.platform = platform;
   for (const auto& kv : settings.labels) {
     LabelState state;

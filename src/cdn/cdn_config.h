@@ -26,6 +26,9 @@ inline constexpr const char* kAssetsCdnUrlKey = "assets.cdn_url";
 inline constexpr const char* kAssetsManifestKey = "assets.manifest";
 inline constexpr const char* kAssetsRequiredOnlyKey = "assets.required_only";
 inline constexpr const char* kAssetsLabelsPath = "assets.labels";
+// The channel a client reads its manifest for (docs/adr/0012, 0024): the same key the self-update reads, which the core validates for its own
+// channels; this reader needs only a name that can be a path segment.
+inline constexpr const char* kUpdateChannelKey = "update.channel";
 
 // Bounds on values read from a file, so a line of the file cannot make a URL the core requests (and logs in cdn_manifest's `url`) or a
 // table of labels arbitrarily large. None is a device or game limit.
@@ -33,6 +36,7 @@ inline constexpr std::size_t kMaxCdnBaseBytes = 200;
 inline constexpr std::size_t kMaxManifestPathBytes = 128;
 inline constexpr std::size_t kMaxLabelBytes = 48;
 inline constexpr std::size_t kMaxAssetLabels = 32;
+inline constexpr std::size_t kMaxChannelBytes = 32;
 // The bytes of printable ASCII without a space (0x21 to 0x7e) bound a base URL; see config_word.h.
 
 struct ConfigRead {
@@ -75,6 +79,17 @@ inline bool IsAssetLabel(const std::string& s) {
   return true;
 }
 
+// A channel name as a path segment of the CDN (`v2/channels/<name>/`): lower case letters, digits, '-' and '_', one to kMaxChannelBytes of
+// them. Any such name is a channel; the name is what the publisher wrote, so no list of channels lives here.
+inline bool IsChannelName(const std::string& s) {
+  if (s.empty() || s.size() > kMaxChannelBytes) return false;
+  for (const char c : s) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+    if (!ok) return false;
+  }
+  return true;
+}
+
 inline ConfigRead ReadSettings(const nevr::NevrConfig& cfg) {
   ConfigRead r;
   Settings& a = r.settings;
@@ -96,6 +111,15 @@ inline ConfigRead ReadSettings(const nevr::NevrConfig& cfg) {
       a.from_config = true;
     } else {
       warn(kAssetsManifestKey, "reason=not_a_relative_path (default stays)");
+    }
+  }
+  if (cfg.Kind(kUpdateChannelKey) != nevr::NodeKind::kAbsent) {
+    const std::optional<std::string> value = cfg.GetString(kUpdateChannelKey);
+    if (value && IsChannelName(*value)) {
+      a.channel = *value;
+      a.from_config = true;
+    } else {
+      warn(kUpdateChannelKey, "reason=not_a_channel_name (the live pointer stays)");
     }
   }
   if (cfg.Kind(kAssetsRequiredOnlyKey) != nevr::NodeKind::kAbsent) {

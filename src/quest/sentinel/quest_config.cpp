@@ -358,6 +358,7 @@ void ReadAssets(const nevr::NevrConfig& cfg, LoadResult& r) {
   AssetsChoice a;
   a.cdnUrl = std::move(shared.settings.cdn_url);
   a.manifest = std::move(shared.settings.manifest);
+  a.channel = std::move(shared.settings.channel);
   a.requiredOnly = shared.settings.required_only;
   a.labels = std::move(shared.settings.labels);
   bool given = shared.settings.from_config;

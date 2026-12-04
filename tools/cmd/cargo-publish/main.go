@@ -51,6 +51,9 @@
 // cacheControlMutable for <prefix>manifest.json.zst, the one key whose content changes, and cacheControlImmutable for a blob
 // or a by-hash manifest, whose key is the hash of its bytes.
 //
+// -channel <name> moves one channel's pointer, v2/channels/<name>/manifest.json.zst, in place of the live pointer: the blobs and the
+// by-hash manifest go up as always, then the pointer, and nothing else is written. It runs under NEVR_CARGO_PREFIX v2/ only, and it
+// refuses stable: the live pointer moves only by -replace-live with its sha256. A republish on a channel replaces its pointer.
 // -replace-live <sha256> is the one exception to "never overwrites": with NEVR_CARGO_PREFIX v1/ or v2/ it puts the set's manifest
 // over <prefix>manifest.json.zst, and only while the bucket's object holds <sha256> and its recovery copy
 // <manifestsDirFor(prefix)><sha256>.json.zst (v1/manifests/ or v2/manifests/) holds the same bytes, both read by signed GET. The PUT is conditional on the ETag the bucket
@@ -128,6 +131,8 @@ type config struct {
 	HTTP        *http.Client
 	// ReplaceLive, when set, is the sha256 the live manifest must hold for it to be replaced (-replace-live).
 	ReplaceLive string
+	// Channel, when set, is the channel whose pointer the publish moves (-channel): v2/channels/<Channel>/manifest.json.zst.
+	Channel string
 }
 
 // loadConfig reads every setting from the environment through getenv. A missing one is refused by name.
@@ -537,7 +542,7 @@ func runPublish(ctx context.Context, cfg config, p plan, log *slog.Logger) (summ
 		send(current)
 	}
 	log.Info("publish finished", "objects", sum.Objects, "uploaded", sum.Uploaded, "skipped_present", sum.Skipped,
-		"verified", sum.Verified, "failures", len(errs), "prefix", cfg.Prefix)
+		"verified", sum.Verified, "failures", len(errs), "prefix", cfg.Prefix, "channel", cfg.Channel)
 	if err := ctx.Err(); err != nil {
 		errs = append(errs, err)
 	}
@@ -547,6 +552,9 @@ func runPublish(ctx context.Context, cfg config, p plan, log *slog.Logger) (summ
 // publishOne returns "skipped" when the object is present, "uploaded" after a put that read back by hash. Every read here
 // is a signed S3 call on the bucket key (bucketHead, bucketGet), never the public domain.
 func publishOne(ctx context.Context, cfg config, o object, log *slog.Logger) (string, error) {
+	if cfg.Channel != "" && o.Key == channelPointerKey(cfg.Prefix, cfg.Channel) {
+		return publishChannelPointer(ctx, cfg, o, log)
+	}
 	live := cfg.Prefix == livePrefix || cfg.Prefix == livePrefixV2
 	if cfg.ReplaceLive != "" && live && o.Key == cfg.Prefix+manifestFrameName {
 		return replaceLive(ctx, cfg, o, log)
@@ -590,6 +598,97 @@ func publishOne(ctx context.Context, cfg config, o object, log *slog.Logger) (st
 		return "", fmt.Errorf("%s: readback mismatch: want sha256 %s and %d bytes, got %s and %d bytes", o.Key, o.SHA, o.Size, got.SHA, got.Size)
 	}
 	log.Info("object uploaded", "key", o.Key, "bytes", o.Size, "sha256", o.SHA)
+	return "uploaded", nil
+}
+
+// A channel is a pointer of its own under the v2 prefix: v2/channels/<name>/manifest.json.zst, the key the client reads when its
+// update.channel names <name> (cdn/cdn_service.h ChannelManifestPath). The by-hash copy and the blobs are the same as any v2 publish.
+const (
+	channelsDir     = "channels/" // under the v2 prefix, one folder per channel
+	channelNameMax  = 32          // the bound of cdn/cdn_config.h kMaxChannelBytes: a channel name is a path segment a client reads
+	liveChannelName = "stable"    // the channel whose pointer is the live one (v2/manifest.json.zst); -channel never moves it
+)
+
+// checkChannelName refuses a name that is not a path segment of the CDN: lower-case letters, digits, '-' and '_', one to channelNameMax.
+func checkChannelName(name string) error {
+	if name == "" || len(name) > channelNameMax {
+		return fmt.Errorf("-channel needs a name of 1 to %d characters", channelNameMax)
+	}
+	for _, c := range name {
+		ok := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+		if !ok {
+			return fmt.Errorf("-channel %q: a name is lower-case letters, digits, '-' and '_' (a client reads it as a folder name)", name)
+		}
+	}
+	return nil
+}
+
+// checkChannelPublish refuses a -channel publish that the live pointer could follow from, or that another mode already decides.
+func checkChannelPublish(name, prefix, replaceLiveSum string, byHash, manifestOnly bool) error {
+	if err := checkChannelName(name); err != nil {
+		return err
+	}
+	if name == liveChannelName {
+		return fmt.Errorf("-channel %s is refused: the live pointer %s moves only by -replace-live <sha256>, the explicit flag for stable",
+			liveChannelName, livePrefixV2+manifestFrameName)
+	}
+	if prefix != livePrefixV2 {
+		return fmt.Errorf("-channel publishes under NEVR_CARGO_PREFIX %s only, not %q", livePrefixV2, prefix)
+	}
+	if replaceLiveSum != "" {
+		return errors.New("-channel and -replace-live are not combined: -channel never moves the live pointer")
+	}
+	if byHash {
+		return errors.New("-channel and -by-hash-only are not combined: a channel publish sends its pointer")
+	}
+	if manifestOnly {
+		return errors.New("-channel and -manifest-only are not combined")
+	}
+	return nil
+}
+
+// channelPointerKey is the key of a channel's pointer under a prefix: <prefix>channels/<name>/manifest.json.zst.
+func channelPointerKey(prefix, name string) string {
+	return prefix + channelsDir + name + "/" + manifestFrameName
+}
+
+// channelPlan moves the plan's live-pointer object to the channel's pointer key. The result holds no object at <prefix>manifest.json.zst,
+// so a channel publish cannot send the live pointer, whatever the code below it does with a manifest key.
+func channelPlan(p plan, prefix, name string) (plan, error) {
+	live := prefix + manifestFrameName
+	pointer := channelPointerKey(prefix, name)
+	moved := 0
+	for i := range p.Objects {
+		if p.Objects[i].Key == live {
+			p.Objects[i].Key = pointer
+			moved++
+		}
+	}
+	if moved != 1 {
+		return plan{}, fmt.Errorf("channel publish: the set plans %d live-pointer objects, want 1; nothing sent", moved)
+	}
+	return p, nil
+}
+
+// publishChannelPointer puts a channel's pointer, which a later publish on the same channel replaces. The key is written with no
+// precondition, then read back by signed GET, which must hold this set's bytes. The earlier set on the channel stays served under its
+// by-hash key (v2/manifests/<sha256>.json.zst), so the replace loses nothing. The live pointer is never named here.
+func publishChannelPointer(ctx context.Context, cfg config, o object, log *slog.Logger) (string, error) {
+	if err := putConditional(ctx, cfg, o, "", ""); err != nil {
+		log.Error("channel pointer put failed", "key", o.Key, "error", err.Error())
+		return "", fmt.Errorf("%s: put: %w", o.Key, err)
+	}
+	got, err := bucketGet(ctx, cfg, o.Key)
+	if err != nil {
+		log.Error("channel pointer readback failed", "key", o.Key, "error", err.Error())
+		return "", fmt.Errorf("%s: readback: %w", o.Key, err)
+	}
+	if got.SHA != o.SHA || got.Size != o.Size {
+		log.Error("channel pointer readback mismatch", "key", o.Key, "want_sha256", o.SHA, "got_sha256", got.SHA,
+			"want_bytes", o.Size, "got_bytes", got.Size)
+		return "", fmt.Errorf("%s: readback mismatch: want sha256 %s and %d bytes, got %s and %d bytes", o.Key, o.SHA, o.Size, got.SHA, got.Size)
+	}
+	log.Info("channel pointer published", "key", o.Key, "channel", cfg.Channel, "bytes", o.Size, "sha256", o.SHA)
 	return "uploaded", nil
 }
 
@@ -821,7 +920,9 @@ func putConditional(ctx context.Context, cfg config, o object, precondition, val
 		return err
 	}
 	req.ContentLength = o.Size
-	req.Header.Set(precondition, value)
+	if precondition != "" {
+		req.Header.Set(precondition, value)
+	}
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set(cacheControlName, cacheControlFor(o.Key))
 	signV4(req, cfg, time.Now())
@@ -929,6 +1030,7 @@ func main() {
 	workers := flag.Int("workers", defaultWorkers, "parallel objects")
 	manifestOnly := flag.Bool("manifest-only", false, "send only the manifest (its two keys); the blobs it names must already be on the CDN at blobs/sha256/<hex>, checked by HEAD")
 	byHash := flag.Bool("by-hash-only", false, "send the set's blobs and then only the by-hash manifest; never touch <prefix>manifest.json.zst, the live pointer")
+	channel := flag.String("channel", "", "move this channel's pointer, v2/channels/<name>/manifest.json.zst (NEVR_CARGO_PREFIX v2/), after the blobs and the by-hash manifest; the live pointer is never written")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: logLevelDefault}))
 	fail := func(err error) {
@@ -950,6 +1052,11 @@ func main() {
 	}
 	if *byHash && *replaceLive != "" {
 		fail(errors.New("-by-hash-only and -replace-live are not combined: -by-hash-only never touches the live pointer, -replace-live only does"))
+	}
+	if *channel != "" {
+		if err := checkChannelPublish(*channel, prefix, *replaceLive, *byHash, *manifestOnly); err != nil {
+			fail(err)
+		}
 	}
 	if *manifestOnly {
 		if *replaceLive != "" {
@@ -994,6 +1101,12 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	if *channel != "" {
+		p, err = channelPlan(p, prefix, *channel)
+		if err != nil {
+			fail(err)
+		}
+	}
 	if *byHash {
 		p = byHashOnly(p)
 	}
@@ -1010,6 +1123,7 @@ func main() {
 	}
 	cfg.Workers = *workers
 	cfg.ReplaceLive = *replaceLive
+	cfg.Channel = *channel
 	sum, err := runPublish(context.Background(), cfg, p, logger)
 	emit(sum)
 	if err != nil {

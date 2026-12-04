@@ -586,6 +586,20 @@ void SayManifestFallback(Env& env, long status, std::uint64_t ms) {
              {"consequence", "labels with scripts are not offered; v1's labels mount as before"}});
 }
 
+// The fallback from a channel's pointer to the live pointer: the channel has no manifest on the CDN (a 404 on its key). Info, not Warning:
+// a channel with nothing published yet is an expected state, and the live set is what the start boots on. `ms` as SayManifestFallback's.
+void SayChannelFallback(Env& env, const std::string& channel, const std::string& channelUrl, const std::string& liveUrl, long status,
+                        std::uint64_t ms) {
+  env.Event(EventLevel::kInfo, "cdn_manifest",
+            {{"result", "channel_fallback"},
+             {"channel", channel},
+             {"url", channelUrl},
+             {"fallback_url", liveUrl},
+             {"status", status},
+             {"ms", ms},
+             {"consequence", "the live manifest is read in its place; this start boots on it"}});
+}
+
 namespace detail {
 
 ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going) {
@@ -669,7 +683,9 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
     // A 404 on the default key is answered by the legacy key's request (FetchManifestOrLegacy), and that answer is what the run reports:
     // this request writes no failed record, and the fallback record carries this request's ms. Decided once, here, so the caller never
     // skips the fallback that this record left out.
-    const bool legacyDue = httpStatus == kManifestMissingStatus && config.manifest_path == kDefaultManifestPath && keep_going();
+    // A 404 on a channel's pointer is answered too (by the live pointer, FetchManifestOrLegacy), so it writes no record either.
+    const bool keyMissing = config.manifest_path == kDefaultManifestPath || config.on_channel_pointer;
+    const bool legacyDue = httpStatus == kManifestMissingStatus && keyMissing && keep_going();
     if (!legacyDue) {
       std::vector<Field> fields = {{"result", "failed"}, {"reason", manifestFailure}, {"url", manifestUrl}, {"http_status", httpStatus},
                                    {"code", http.code}};
@@ -713,6 +729,15 @@ ManifestLoad FetchManifest(Env& env, const RunConfig& config, const Limits& limi
 
 ManifestLoad FetchManifestOrLegacy(Env& env, RunConfig& config, const Limits& limits, const std::function<bool()>& keep_going) {
   ManifestLoad loaded = FetchManifest(env, config, limits, keep_going);
+  // A channel's 404 is answered by the live pointer first: the channel names which set to read, and a channel with no set published reads
+  // what a client without one reads. The live pointer's own 404 then takes the legacy key, as below.
+  if (loaded.legacy_due && config.on_channel_pointer) {
+    SayChannelFallback(env, config.channel, config.base_url + config.manifest_path, config.base_url + kDefaultManifestPath,
+                       kManifestMissingStatus, loaded.ms);
+    config.on_channel_pointer = false;
+    config.manifest_path = kDefaultManifestPath;
+    loaded = FetchManifest(env, config, limits, keep_going);
+  }
   // The default key's 404 is the one answer that asks for the legacy key. The same request decides it: no key is asked twice, and no
   // probe stands in front of the fetch (a probe that gets no answer would be a second wait for the same answer). FetchManifest decided
   // `legacy_due` once, so the fallback always runs when it says so.
@@ -1115,6 +1140,8 @@ RunResult FetchAndMount(Env& env, const RunConfig& config, const Publish& publis
   env.Event(EventLevel::kInfo, "cdn_start",
             {{"source", config.source},
              {"host", HostOf(config.base_url)},
+             {"channel", config.channel.empty() ? std::string("none") : config.channel},
+             {"manifest_url", config.base_url + config.manifest_path},
              {"platform", config.platform.name},
              {"labels", StatesText(config.policy, nullptr)},
              {"required_only", config.policy.required_only ? 1 : 0}});

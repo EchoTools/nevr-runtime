@@ -8,6 +8,7 @@ nevr_cdn::Settings SettingsFrom(const AssetsChoice& assets) {
   nevr_cdn::Settings s;
   s.cdn_url = assets.cdnUrl;
   s.manifest = assets.manifest;
+  s.channel = assets.channel;
   s.required_only = assets.requiredOnly;
   s.labels = assets.labels;
   s.from_config = assets.source == Source::kFile;

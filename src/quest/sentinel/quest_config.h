@@ -175,6 +175,7 @@ struct UpdateChoice {
 struct AssetsChoice {
   std::string cdnUrl;
   std::string manifest;
+  std::string channel;  // update.channel (cdn/cdn_config.h ReadSettings): the channel's pointer when it names one other than stable; an explicit manifest wins
   bool requiredOnly = false;
   std::vector<std::pair<std::string, std::string>> labels;  // (label, "on" | "off" | "required"), in file order
   bool wholeGame = false;  // `assets.whole_game`: the manifest named by `assets.manifest` holds every asset of the game, so the data step writes the stub manifests (data/boot_stub.h) and fetches no data zip. Needs `assets.manifest`.

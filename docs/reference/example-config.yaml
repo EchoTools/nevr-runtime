@@ -799,6 +799,8 @@ arena:
 #   cdn_url: "https://cargo.echo.taxi/v1-staging/"
 #   manifest: "manifests/<sha-256 of the manifest frame>.json.zst"
 #   required_only: false
+# With no assets.manifest, update.channel picks the manifest a start reads (see "update" below). An explicit assets.manifest wins over
+# the channel and never falls back.
 #   labels:
 #     combat_content: on
 
@@ -842,6 +844,11 @@ arena:
 #   channel   The release channel to follow: "stable" or "beta". Absent, empty or any other name: "stable", and the
 #             "update channel ignored" Warning says so. The installer's own record of a channel is not used here. The
 #             "update check" log line names the channel and where it came from (channel_source: config or default).
+#             The CDN reads the same name for its manifest (cdn/cdn_config.h): v2/channels/<name>/manifest.json.zst, for any
+#             name of lower-case letters, digits, '-' and '_' up to 32 characters; "stable" or no name reads the live manifest,
+#             and a 404 on a channel's manifest reads the live one, logged as channel_fallback. Self-update still treats a name
+#             other than stable or beta as stable, so a channel name set here is read by the CDN only, until the update policy
+#             accepts it too.
 #   base      Quest, development builds only. Where a development build reads the manifest and the channel: an http:// or
 #             https:// address with a host, no credentials, query or fragment (http:// is for a base that adb reverse serves on
 #             the local machine; the core fetches plain http only from 127.0.0.1 or localhost). With a valid base a development
