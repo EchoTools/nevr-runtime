@@ -6,21 +6,39 @@
 // and its own log lines. The PC GTest (runtime/tests/test_dronemuzzle_rules.cpp) and the Quest host test (quest/tests/dronemuzzle_test.cpp)
 // both compile this one definition.
 //
-// Origin. EchoCombat's `plugin/dronefix.cpp` (he_is_the_cat, heisthecat31/EchoCombat): MUZZLE, BACK_MAX, the frame average and the
-// transform. PC ports it at `c3ff4b54` (runtime/combat/bindings/drone_observers.cpp), the Quest at `c14c3e0a` through the reference build's
-// `runtime/native/afkxr/afk_dronemuzzle_core.h` (kotorvr's echoquest-combat; MuzzleMove, ClampDt and FrameDt are its lines), rule for rule:
-// MUZZLE df 51, BACK_MAX df 52, the frame average df 143-144, the frame time df 928-929, the transform df 916-934, `p[i] += ...` df 933-934.
-// The two ports have the same constants and the same arithmetic. They differed in one guard: PC skipped the move only when `len < 1e-4f`,
-// which is false for a NaN length, so a NaN velocity moved the pose by NaN. The guard below, `!(len >= 1e-4f)`, leaves the pose alone
-// for a NaN velocity too, on both builds (#2337: it guards against bad input; moving a pose by NaN is never gameplay).
+// What is the game's and what is ours. Each fact below with a game counterpart is cited to the ReVault reconstruction it rests on
+// (project echovr, binary echovr.exe; node id and the grade of its submission, H, M or L); combat/drone/drone_muzzle_targets.h holds the
+// same nodes as a table, and its GTest (combat/drone/tests/drone_muzzle_targets_test.cpp) checks MuzzleMove's aim basis against
+// AttackTarget's arithmetic as node 100895213 gives it. Everything else in this header is our runtime's own value, said so where it is
+// declared: the muzzle offset kMuzzle, the back-off cap kBackMax, the frame-time average FrameDt and its clamp ClampDt, and the 1e-4 guards.
 //
-// The game's code on this path, PC (echovr.exe; offsets from the image base, runtime/combat/bindings/drone_observers.cpp):
-//   CR15NetAutoTargetCS::FireBulletLocal  +0xce2550 (cs, handle, velocity, remote). Its call at +0xce27e3 to CTransformCS::get (+0x3c4470)
-//                                         reads the bullet's spawn pose, which is the drone's root, and is not changed. Its call at +0xce2806 to
-//                                         WorldTeleport (+0x519e00) takes a copy of that pose; bindings/drone_observers.cpp detours that one call
-//                                         (WorldTeleportHook), which applies MuzzleMove to the copy's position.
-//   CR15NetFollowPlayerCS::Update         +0xd65cb0, once a frame: bindings/drone_observers.cpp's FrameBefore takes the frame interval there (QPC) and feeds
-//                                         FrameDt.
+// The game's code on this path, PC (echovr.exe, image base 0x140000000):
+//   CR15NetAutoTargetCS::AttackTarget     0x140caf9b0, node 100895213 (M). Builds the aim basis from the unit direction f to its target
+//                                         (0x140caffc2..0x140cb0022): row 0 is (fz, 0, -fx) unscaled, row 1 is (fy * -fx, fz*fz + fx*fx,
+//                                         -(fz * fy)) divided by its length, row 2 is f. The shot velocity is speed * f (the speed at
+//                                         [entry+0x74], 0x140cb0054..0x140cb0089), so v / |v| is f for a positive speed. Its frame delta is the
+//                                         float at +0x3c of the clock [[this+0x80]+0x10], or, when that is 0, of GlobalClock 0x1404f3950's
+//                                         [0x1420a00e8] (node 100895248, H) (0x140cb0027..0x140cb003c); it divides by both lengths with no
+//                                         guard.
+//   CR15NetAutoTargetCS::FireBulletLocal  0x140ce2550, node 100895215 (M) (cs, handle, velocity, remote). Its call at 0x140ce27e3 to `get`
+//                                         0x1403c4470 (node 100895257, M) reads the bullet's spawn pose, which is the drone's root, and is not
+//                                         changed. Its call at 0x140ce2806 to 0x140519e00 (node 100895255, M; a pose compose, the tree's name
+//                                         WorldTeleport is KNOWN-WRONG #3002) takes a copy of that pose; bindings/drone_observers.cpp detours
+//                                         that one call (WorldTeleportHook), which applies MuzzleMove to the copy's position. FireBulletLocal
+//                                         then calls CR15NetBulletCS::FireBullet 0x140ce2020 (node 100895201, M) at 0x140ce286a.
+//   CR15NetAutoTargetCS::FireBulletNetwork 0x140ce2a00, node 100895259 (M): the other caller of FireBulletLocal (fourth argument 1).
+//   CR15NetFollowPlayerCS::Update         0x140d65cb0, node 100895207 (H): bindings/drone_observers.cpp's FrameBefore takes the host frame
+//                                         interval there (QPC) and feeds FrameDt. Its call rate is NOT ESTABLISHED (no measurement exists;
+//                                         combat/drone/drone_follow_targets.h, FREQUENCY).
+//
+// Not in the game's code on this path: an offset from the drone's root to a muzzle. FireBulletLocal hands FireBullet the pose `get`
+// returned (drone_muzzle_targets.h), so the stock bullet starts at the root, and the offset exists only in our detour. Searched for the
+// three kMuzzle values as instruction immediates (0x37c9539c, 0x3d9ae600, 0x3e16d15b): searched 1041 of 1041 binaries in project echovr,
+// no hits. That search does not see a float loaded from data, and a muzzle position held in the drone gun's model data is not code, so
+// whether the game holds these values is NOT ESTABLISHED; they stay our runtime's values, which a headset run measures.
+//
+// The guard `!(len >= 1e-4f)` leaves the pose alone for a NaN velocity as well as a short one (#2337: moving a pose by NaN is never
+// gameplay); the game has no such guard (AttackTarget above).
 //
 // The game's code on this path, Quest (libr15.so, ReVault binary 576). Every address is a VA: libr15.so's ELF vaddr + 0x100000.
 //   CR15NetAutoTargetCS::AttackTarget     VA 0x220b8c4. Builds the aim matrix at sp+0x28..0x48 from the unit aim: row 0 is (uz, 0, -ux)
@@ -55,14 +73,15 @@
 //                                         drone's chain: Update (VA 0x220aeb0) calls AttackTarget, and FireBulletLocal is called by AttackTarget and
 //                                         by FireBulletNetwork (VA 0x220ac80). So it is not this rule.
 //
-// Not shown by the code read: the three constants below, the back-off cap, and which gun the bullet's pose comes from. The drone record
+// Not shown by the Quest code read: the three constants below, the back-off cap, and which gun the bullet's pose comes from. The drone record
 // carries a CComponentHandle<CR15NetGunCS> copied at 0x220c250..0x220c298, so the drone gun's own transform may be the real muzzle. That is a
 // lead, not a finding.
 //
-// The spawn rule (Ducky's reference combat build's, its drone fix F4). With v the shot velocity (FireBulletLocal's velocity):
+// The spawn rule, our runtime's. With v the shot velocity (FireBulletLocal's velocity):
 //   Z = v / |v|
-//   X = (z2, 0, -z0) / |(z2, 0, -z0)|: AttackTarget's row 0 with its length divided out; (1, 0, 0) when that length is <= 1e-4
-//   Y = Z x X: the game's row 1 for that X
+//   X = (z2, 0, -z0) / |(z2, 0, -z0)|: AttackTarget's row 0 (node 100895213) with its length divided out; (1, 0, 0), our guard, when
+//       that length is <= 1e-4
+//   Y = Z x X: AttackTarget's row 1 (node 100895213) for that X
 //   spawn = root + kMuzzle[0] X + kMuzzle[1] Y + kMuzzle[2] Z - min(|v| dt, kBackMax) Z
 // root is the pose's position. dt is the running average of host frame intervals (FrameDt and ClampDt below). The basis is built from v, not from the
 // pose's quaternion, because the rotation write may be queued (0x220bcdc) and whether the queue drains before the pose is read (0x220c208) was
@@ -76,24 +95,28 @@
 // nevr_combat_dm_teleport already receives: FireBulletLocal passes [this+0x80] to WorldTeleport (x0 at 0x220c21c; the value comes through the
 // thunk at 0xfe2f50, which jumps to GetST 0x18ff2fc, a bare ret), so no new address is needed. Switching to the game's clock is #2036's
 // decision. dt here is a running average of host frame intervals (FrameDt, weights 0.9 and 0.1; 1/90 s until the second tick;
-// CLOCK_MONOTONIC in dronemuzzle.cpp, QueryPerformanceCounter in bindings/drone_observers.cpp), clamped by ClampDt. kBackMax is the reference build's cap;
-// the code read does not show it.
+// CLOCK_MONOTONIC in dronemuzzle.cpp, QueryPerformanceCounter in bindings/drone_observers.cpp), clamped by ClampDt. kBackMax is our
+// runtime's cap; the code read does not show one.
 #include <math.h>
 
 #include <cstdint>
 
 namespace nevr_dronemuzzle {
 
-// The drone gun's muzzle offset, in the aim basis built from v: x along X, y along Y, z along Z, metres. Ducky's reference combat build's
-// values (its drone fix F4; tools/fix_drone_model.py's MUZZLE on PC). The code read does not contain them (see above); a headset run
-// measures the bullet's start against them.
+// The drone gun's muzzle offset, in the aim basis built from v: x along X, y along Y, z along Z, metres. Our runtime's values, not the
+// game's: the game's code on this path has no muzzle offset (the stock bullet starts at the drone's root), and whether the game's data
+// holds these values is NOT ESTABLISHED (see above). They put the bullet's start ahead of the drone's root, at its gun; they are kept as
+// the runtime has them so a player sees no change, and a headset run measures the bullet's start against them.
 constexpr float kMuzzle[3] = { 0.000024f, 0.075634f, 0.147283f };
-constexpr float kBackMax = 0.25f;   // m a bullet may start behind the muzzle: the reference build's cap, not read from the game
+// m a bullet may start behind the muzzle: our runtime's cap, not read from the game (the game's code on this path moves no pose back). It
+// bounds the back-off below, so a fast shot on a slow frame cannot start the bullet inside or behind the drone.
+constexpr float kBackMax = 0.25f;
 
-// a frame time in (1/240, 0.1) s feeds the running average 0.9 / 0.1; anything else leaves it
+// Our runtime's frame-time average, not the game's clock (the game reads its delta from a clock object, AttackTarget above): a host frame
+// time in (1/240, 0.1) s feeds the running average 0.9 / 0.1; anything else (a stall, a duplicate tick) leaves it.
 inline float FrameDt(float avg, float dt) { return dt > 1.0f / 240.0f && dt < 0.1f ? avg * 0.9f + dt * 0.1f : avg; }
 
-// the frame-time clamp: 1/120 s to 1/30 s
+// Our runtime's frame-time clamp, 1/120 s to 1/30 s: the back-off is one frame's travel at a rate between 30 and 120 frames a second.
 inline float ClampDt(float dt) { return dt < 1.0f / 120.0f ? 1.0f / 120.0f : dt > 1.0f / 30.0f ? 1.0f / 30.0f : dt; }
 
 // The spawn: the pose's position moved by kMuzzle in the aim basis (Z = aim, X = (z, 0, -x) / |..|, Y = Z x X), then back along the

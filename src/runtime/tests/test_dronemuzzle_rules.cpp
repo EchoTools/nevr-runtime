@@ -49,7 +49,8 @@ void Velocity(double yaw, double pitch, double speed, float* v) {
   v[2] = static_cast<float>(speed * std::cos(pitch) * std::cos(yaw));
 }
 
-TEST(DroneMuzzleRules, TheConstantsAreTheReferenceBuilds) {
+// The muzzle offset and the back-off cap are our runtime's values, not read from the game (runtime/patch/dronemuzzle_rules.h).
+TEST(DroneMuzzleRules, TheConstantsAreTheRuntimesOwn) {
   EXPECT_EQ(kMuzzle[0], 0.000024f);
   EXPECT_EQ(kMuzzle[1], 0.075634f);
   EXPECT_EQ(kMuzzle[2], 0.147283f);

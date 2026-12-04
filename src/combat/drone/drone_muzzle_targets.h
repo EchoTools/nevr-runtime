@@ -1,5 +1,5 @@
 // drone_muzzle_targets.h: the PC addresses and bytes of the drone's local muzzle spawn (reconstruction source name
-// `fire_bullet_local`, R2 of the EchoCombat port). Each function of the table rests on a ReVault reconstruction (project echovr,
+// `fire_bullet_local`, called R2 below). Each function of the table rests on a ReVault reconstruction (project echovr,
 // binary echovr.exe), named by node id and graded by its submission's confidence in kNodes below:
 //   FireBulletLocal 0x140ce2550 node 100895215 (M); CR15NetBulletCS::FireBullet 0x140ce2020 node 100895201 (M); get 0x1403c4470
 //   node 100895257 (M); 0x140519e00 node 100895255 (M); AttackTarget 0x140caf9b0 node 100895213 (M); FireBulletNetwork 0x140ce2a00

@@ -1,11 +1,14 @@
 // Tests for combat/drone/drone_muzzle_targets.h: the table equals what ReVault gave for echovr.exe (the bytes at the entries and
 // call sites, the 1185-byte size, the callers), and each call's five bytes decode to the target the table names, so a VA and
-// the bytes read at it cannot drift apart. The expected literals are the ones read from the disassembly, written here once more.
+// the bytes read at it cannot drift apart. The muzzle rule's aim basis (runtime/patch/dronemuzzle_rules.h) is checked against
+// AttackTarget's (node 100895213). The expected literals are the ones read from the disassembly, written here once more.
 #include "combat/drone/drone_muzzle_targets.h"
+#include "runtime/patch/dronemuzzle_rules.h"
 
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -170,4 +173,64 @@ TEST(DroneMuzzleTargets, FireBulletNetworkSetsTheFourthArgumentToOneBeforeItsCal
   EXPECT_GT(dm::kFireBulletNetworkFlagSite, kPc.fireBulletNetwork);
   EXPECT_LT(dm::kFireBulletNetworkFlagSite + dm::kFireBulletNetworkFlagBytes.size(), dm::kFireBulletNetworkCall.site + 1);
   EXPECT_LT(dm::kFireBulletNetworkCall.site + dm::kCallSize, kPc.fireBulletNetwork + kFireBulletNetworkSize);
+}
+
+namespace {
+
+// AttackTarget's aim basis as node 100895213 (M) computes it, 0x140cafec6..0x140cb0022, for a unit direction f: row 0 is
+// (fz, 0, -fx), unscaled; row 1 is (fy * -fx, fz*fz - (-fx)*fx, -(fz * fy)) times 1 / its length; row 2 is f. Written here from the
+// node's arithmetic, not from runtime/patch/dronemuzzle_rules.h, so the rule's basis is checked against the game's.
+constexpr std::size_t kAxes = 3;
+constexpr std::size_t kX = 0;
+constexpr std::size_t kY = 1;
+constexpr std::size_t kZ = 2;
+using Vec = std::array<double, kAxes>;
+struct GameBasis {
+  Vec row0;
+  Vec row1;
+  Vec row2;
+};
+GameBasis AttackTargetBasis(const Vec& f) {
+  const double nfx = -f[kX];
+  const Vec up = {f[kY] * nfx, f[kZ] * f[kZ] - nfx * f[kX], -(f[kZ] * f[kY])};
+  const double invU = 1.0 / std::sqrt(up[kX] * up[kX] + up[kY] * up[kY] + up[kZ] * up[kZ]);
+  return {{f[kZ], 0.0, nfx}, {up[kX] * invU, up[kY] * invU, up[kZ] * invU}, f};
+}
+
+constexpr std::array<float, kAxes> kRootAt = {0.0f, 0.0f, 0.0f};
+constexpr double kBasisTol = 2e-6;
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kYawStep = kPi / 9.0;
+constexpr double kPitchLimit = 1.4;
+constexpr double kPitchStep = 0.2;
+constexpr double kSpeed = 1.0;
+constexpr float kFrame = 1.0f / 90.0f;
+constexpr int kMinCases = 200;
+
+}  // namespace
+
+// MuzzleMove's spawn is root + kMuzzle in (X, Y, Z) - back * Z, with X = AttackTarget's row 0 over its length, Y = its row 1 and Z = its
+// row 2 (node 100895213): the shot velocity is speed * f (0x140cb0054..0x140cb0089), so the rule rebuilds the game's basis from it.
+TEST(DroneMuzzleTargets, TheMuzzleRulesBasisIsAttackTargetsRows) {
+  namespace rules = nevr_dronemuzzle;
+  int cases = 0;
+  for (double yaw = -kPi; yaw < kPi; yaw += kYawStep) {
+    for (double pitch = -kPitchLimit; pitch <= kPitchLimit; pitch += kPitchStep) {
+      const Vec f = {std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
+      const GameBasis g = AttackTargetBasis(f);
+      const double l0 = std::sqrt(g.row0[kX] * g.row0[kX] + g.row0[kZ] * g.row0[kZ]);
+      const std::array<float, kAxes> v = {static_cast<float>(kSpeed * f[kX]), static_cast<float>(kSpeed * f[kY]),
+                                          static_cast<float>(kSpeed * f[kZ])};
+      std::array<float, kAxes> got = {};
+      ASSERT_TRUE(rules::MuzzleMove(kRootAt.data(), v.data(), kFrame, got.data()));
+      const double back = kSpeed * static_cast<double>(rules::ClampDt(kFrame));
+      for (std::size_t k = 0; k < kAxes; ++k) {
+        const double want = rules::kMuzzle[kX] * (g.row0[k] / l0) + rules::kMuzzle[kY] * g.row1[k] + rules::kMuzzle[kZ] * g.row2[k] -
+                            back * g.row2[k];
+        EXPECT_NEAR(got[k], want, kBasisTol) << "yaw " << yaw << " pitch " << pitch << " axis " << k;
+      }
+      ++cases;
+    }
+  }
+  EXPECT_GT(cases, kMinCases);
 }
