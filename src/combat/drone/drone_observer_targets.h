@@ -100,9 +100,12 @@ inline constexpr std::array<std::uint8_t, 14> kEnableComponentNodeEnterPrologue 
 //     own calls do (the body's Fn_140198c40, its first argument [owner+0x80]+0x170). 48 89 5c 24 20 / 56 / 41 56 / 41 57 / 48 83 ec 30.
 //   Bullet damage 0x140cc02f0 (bullet system, handle) -> float: the server hit sphere's damage. 48 89 6c 24 10 / 48 89 74 24 18 / 57 /
 //     48 81 ec 80 00 00 00. FACT: RCX is the bullet component system (it reads [RCX+0xc8], the handle table, and [RCX+0xf8], the
-//     records, with the stride 0x298 the hit sphere reads), DX's low 16 bits index it, and XMM0 returns the record's +0xc0 float times a
-//     factor (a curve of the distance the bullet travelled, or the constant at 0x1416ccef8 when the curve is unset). INFERRED: +0xc0 is
-//     the bullet's damage and the factor its falloff.
+//     records, with the stride 0x298 the hit sphere reads), DX's low 16 bits index it, and XMM0 returns the record's
+//     +0xc0 float on three paths (ReVault node 100895245, grade M): no factor when the bullet's gun ref is invalid;
+//     times 1.0 (the constant at 0x1416ccef8) when the gun's quantizer entry at +0x88 is -1; otherwise times the gun's
+//     curve (+0xe0) at the distance between the record's position (+0xf8, +0xfc, +0x100) and get's position for the
+//     bullet's own transform (+0x30, +0x38). INFERRED: +0xc0 is the bullet's damage. FireBullet stores its 4th argument
+//     there (0x140ce208b); a ReVault comment reads it as the speed.
 inline constexpr std::uint64_t kComponentDisableVa = 0x1409cb780;
 inline constexpr std::array<std::uint8_t, 13> kComponentDisablePrologue = {0x48, 0x83, 0xec, 0x78, 0x48, 0x8b, 0xc1,
                                                                           0x66, 0x44, 0x89, 0x44, 0x24, 0x20};

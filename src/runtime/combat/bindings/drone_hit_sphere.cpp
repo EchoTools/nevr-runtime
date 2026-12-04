@@ -6,10 +6,17 @@
 // (DroneHitsDue, from the follow update's frame work on a server), which takes its decisions from the same rules header and calls
 // BULLET_DAMAGE through its own pointer, after checking the function's bytes (drone_observer_targets.h kBulletDamagePrologue).
 //
-// What BULLET_DAMAGE is (drone_observer_targets.h, read with revault_disassemble in the drone cutover): RCX is the bullet component
-// system (it reads [RCX+0xc8], the handle table, and [RCX+0xf8], the records, with the stride 0x298 the hit sphere reads), DX's low 16
-// bits index it, and XMM0 returns the record's +0xc0 float times a distance factor. Debt (ledger B008 7av): that +0xc0 is the bullet's
-// damage is INFERRED, not shown; the live run checks the drone's hit damage.
+// What BULLET_DAMAGE is: ReVault node 100895245 (echovr.exe 0x140cc02f0, 404 bytes, grade M).
+// RCX is the bullet component system (it reads [RCX+0xc8], the handle table, and [RCX+0xf8], the records, with the
+// stride 0x298 the hit sphere reads), DX's low 16 bits index it, and XMM0 returns the record's +0xc0 float on three
+// paths: (a) the bullet's gun reference (+0x60) is invalid: a warning is written and the float is returned with no
+// factor; (b) the gun's quantizer entry at +0x88 is -1: the float times the constant at 0x1416CCEF8 (1.0f); (c) otherwise
+// the float times the gun's curve (+0xe0) at the distance between the bullet record's position (+0xf8, +0xfc, +0x100)
+// and the position get returns for the bullet's own transform (+0x30, +0x38).
+// Debt (ledger B008 7av): that +0xc0 is the bullet's damage is INFERRED, not shown. FireBullet stores its 4th argument
+// at the same +0xc0 (0x140ce208b); a ReVault comment there reads it as the speed. The live run checks the drone's hit
+// damage. NOT CHECKED in node 100895245: the class that owns IsValid's virtual call (+0x1c8), CNodeRef::Lock past its
+// first 40 instructions, and get's linked-path walk.
 //
 // Not in this file: the caller's reads (the bullet records, the drone poses, the team system, the damage records) and the death call
 // (the damageable's death routine, RVA 0xccf3a0, behaviour G's hook, his dronefix.cpp). The rule takes their values; the caller makes
@@ -24,7 +31,7 @@
 namespace nevr_combat::binding_drone_hit_sphere {
 
 // ---- the one game call ------------------------------------------------------------------------------------------------------
-// BULLET_DAMAGE, RVA 0xcc02f0 (VA 0x140cc02f0; his dronefix.cpp holds the same RVA). Its signature, read from the PC binary by
+// BULLET_DAMAGE, RVA 0xcc02f0 (VA 0x140cc02f0; ReVault node 100895245). Its signature, read from the PC binary by
 // nevr-giveyouup (ledger B008 7av): RCX is a component pool; RDX is a component index, of which only the low 16 bits are read; the
 // result is a float in XMM0. R8, R9 and the stack are unused.
 inline constexpr std::uint64_t kBulletDamageRva = 0xcc02f0ull;
