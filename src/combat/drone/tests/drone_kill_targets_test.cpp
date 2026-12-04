@@ -117,3 +117,63 @@ TEST(DroneKillTargets, TheRolesAreGradedHonestly) {
   EXPECT_EQ(dk::kDeathNotify.role, dk::Grade::kInferred);
   EXPECT_EQ(dk::kDeferredComponentCall.role, dk::Grade::kInferred);
 }
+
+namespace {
+
+// The node of each function, typed from revault_reconstruction_nodes (project echovr, echovr.exe) as it listed them in this
+// change, and the grade of each submission (its @confidence line).
+struct NodeRead {
+  std::uint64_t va;
+  std::uint64_t id;
+  char grade;
+};
+constexpr std::array<NodeRead, 6> kNodesRead = {{
+    {0x140ccf3a0ULL, 100895209ULL, 'H'},  // the death announcement
+    {0x140160070ULL, 100895212ULL, 'M'},  // the deferred component call
+    {0x14014fcd0ULL, 100895256ULL, 'H'},  // the enable tail
+    {0x140d29770ULL, 100895203ULL, 'M'},  // ProcessDamageServer
+    {0x140d29390ULL, 100895258ULL, 'M'},  // the slot pools writer
+    {0x140510060ULL, 100895264ULL, 'H'},  // DispatchComponentEvent
+}};
+
+// The five bytes revault_read_memory returned at each call site, in kDeathNotifySites order, then the dispatch call.
+using CallRead = std::array<std::uint8_t, dk::kCallInstructionBytes>;
+constexpr std::array<CallRead, 3> kDeathNotifyCallsRead = {{
+    {0xe8, 0x02, 0x5f, 0xfa, 0xff},  // 0x140d29499
+    {0xe8, 0x3f, 0x5a, 0xfa, 0xff},  // 0x140d2995c
+    {0xe8, 0xd5, 0x56, 0xfa, 0xff},  // 0x140d29cc6
+}};
+constexpr CallRead kDispatchCallRead = {0xe8, 0x53, 0x0c, 0x84, 0xff};  // 0x140ccf408
+constexpr std::uint8_t kCallOpcode = 0xe8;
+constexpr std::size_t kRel32Offset = 1;
+constexpr std::size_t kRel32Bytes = 4;
+
+std::int32_t Rel32Of(const CallRead& bytes) {
+  std::uint32_t rel = 0;
+  for (std::size_t i = 0; i < kRel32Bytes; ++i) {
+    rel |= static_cast<std::uint32_t>(bytes[kRel32Offset + i]) << (i * kBitsPerByte);
+  }
+  return static_cast<std::int32_t>(rel);
+}
+
+}  // namespace
+
+TEST(DroneKillTargets, EveryFunctionRestsOnItsReVaultNode) {
+  for (std::size_t i = 0; i < kNodesRead.size(); ++i) {
+    SCOPED_TRACE(testing::Message() << "node row " << i);
+    EXPECT_EQ(dk::kNodes[i].va, kNodesRead[i].va);
+    EXPECT_EQ(dk::kNodes[i].id, kNodesRead[i].id);
+    EXPECT_EQ(dk::kNodes[i].grade, kNodesRead[i].grade);
+  }
+  static_assert(dk::kNodes.size() == kNodesRead.size(), "one node per function of the table");
+}
+
+TEST(DroneKillTargets, EachRecordedRel32IsTheBytesReadAtItsSite) {
+  for (std::size_t i = 0; i < kDeathNotifyCallsRead.size(); ++i) {
+    SCOPED_TRACE(testing::Message() << "site " << std::hex << dk::kDeathNotifySites[i].va);
+    EXPECT_EQ(kDeathNotifyCallsRead[i][0], kCallOpcode);
+    EXPECT_EQ(dk::kDeathNotifySites[i].rel32, Rel32Of(kDeathNotifyCallsRead[i]));
+  }
+  EXPECT_EQ(kDispatchCallRead[0], kCallOpcode);
+  EXPECT_EQ(dk::kDeathNotifyDispatch.rel32, Rel32Of(kDispatchCallRead));
+}

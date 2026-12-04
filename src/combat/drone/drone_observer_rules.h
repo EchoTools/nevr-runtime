@@ -1,6 +1,11 @@
 // drone_observer_rules.h: the pure decisions the drone observers make from values the game passes them (seam S54).
 // No game memory is read here, no call is made into the game, and nothing is logged: the owner (runtime/combat/bindings/drone_observers.cpp, ADR 0039) reads
 // the game and hands these functions the words it read.
+//
+// The data layout rests on ReVault node 100895210, grade M (CEnableComponentNode::Enter 0x1412478d0, project echovr, binary
+// echovr.exe): Enter reads its data block (RDX, kept in RDI) as actor [RDI], scope [RDI+0x8] (compared with -1), system
+// [RDI+0x10], component [RDI+0x18] and the enable word as a dword at [RDI+0x20] (CMP dword [RDI+0x20],0 at 0x141247a09).
+// drone_observer_targets_test.cpp checks EnableDataOffset against those five offsets.
 #pragma once
 
 #include <array>
@@ -16,6 +21,10 @@ inline constexpr std::size_t kScopeWord = 1;
 inline constexpr std::size_t kSystemWord = 2;
 inline constexpr std::size_t kComponentWord = 3;
 inline constexpr std::size_t kEnableWord = 4;
+inline constexpr std::size_t kDataWordBytes = 8;
+
+// The byte offset of a data word in Enter's data block.
+constexpr std::size_t EnableDataOffset(std::size_t word) { return word * kDataWordBytes; }
 
 struct EnableNodeFact {
   std::uint64_t actor;

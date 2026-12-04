@@ -252,3 +252,104 @@ TEST(DroneObserverTargets, DeferredQueueAddPinIsTheRead) {
 }
 
 TEST(DroneObserverTargets, BulletDamagePinIsTheRead) { ExpectPinIsTheRead(obs::kBulletDamageVa, obs::kBulletDamagePrologue, kBulletDamageRead); }
+
+// --- the ReVault reconstructions the pins rest on --------------------------------------------------------------------------
+
+namespace {
+
+// The node of each pin, typed from revault_reconstruction_nodes (project echovr, echovr.exe) as it listed them in this change,
+// and the grade of each submission (its @confidence line).
+const std::vector<obs::RevaultNode> kNodesRead = {
+    {0x140caf9b0ULL, 100895213ULL, 'M'},  // AttackTarget
+    {0x1412478d0ULL, 100895210ULL, 'M'},  // CEnableComponentNode::Enter
+    {0x1409cb780ULL, 100895208ULL, 'H'},  // Component_Disable
+    {0x140469cb0ULL, 100895260ULL, 'M'},  // the chase's vec3 set
+    {0x140d5fe40ULL, 100895261ULL, 'M'},  // the target transform
+    {0x140198c40ULL, 100895262ULL, 'H'},  // CDeferredMethodQueue add
+    {0x140cc02f0ULL, 100895245ULL, 'M'},  // bullet damage
+};
+
+// The bytes revault_read_memory returned at each callee, from its entry: the pin's instructions, then the whole instruction
+// that follows the pin.
+struct EntryRead {
+  std::uint64_t va;
+  std::vector<std::uint8_t> bytes;
+  std::size_t nextInstructionBytes;
+};
+// The lengths of the instructions that follow the pins, from the reads below.
+constexpr std::size_t kSevenByteInstruction = 7;  // LEA RCX,[rip+disp32]; MOV RAX,[RCX+disp32]; CMP dword [RCX+disp32],imm8
+constexpr std::size_t kSixBytesRead = 6;          // the part of MOV RAX,[RCX+0xc8] the 24-byte read holds
+
+const std::vector<EntryRead> kEntryReads = {
+    // SUB RSP,0x78; MOV RAX,RCX; MOV [RSP+0x20],R8W; then LEA RCX,[rip+disp32] (48 8d 0d + 4).
+    {0x1409cb780ULL, {0x48, 0x83, 0xec, 0x78, 0x48, 0x8b, 0xc1, 0x66, 0x44, 0x89, 0x44, 0x24, 0x20, 0x48, 0x8d, 0x0d, 0x78, 0x66,
+                      0x8e, 0xff},
+     kSevenByteInstruction},
+    // ...; SUB RSP,0x60; then MOV RAX,[RCX+0xc8].
+    {0x140469cb0ULL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x60, 0x48, 0x8b, 0x81,
+                      0xc8, 0x00, 0x00, 0x00},
+     kSevenByteInstruction},
+    // ...; SUB RSP,0x40; then MOV RAX,[RCX+0xd0].
+    {0x140d5fe40ULL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x8b, 0x81,
+                      0xd0, 0x00, 0x00, 0x00},
+     kSevenByteInstruction},
+    // ...; SUB RSP,0x30; then CMP dword [RCX+0x1f8],0.
+    {0x140198c40ULL, {0x48, 0x89, 0x5c, 0x24, 0x20, 0x56, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x30, 0x83, 0xb9, 0xf8, 0x01,
+                      0x00, 0x00, 0x00},
+     kSevenByteInstruction},
+    // ...; SUB RSP,0x80; then MOV RAX,[RCX+0xc8] (the six bytes read; the last displacement byte is past the read).
+    {0x140cc02f0ULL, {0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00,
+                      0x48, 0x8b, 0x81, 0xc8, 0x00, 0x00},
+     kSixBytesRead},
+};
+
+// kEntryReads in order.
+constexpr std::size_t kDisableEntry = 0;
+constexpr std::size_t kSetVelocityEntry = 1;
+constexpr std::size_t kTargetTransformEntry = 2;
+constexpr std::size_t kDeferredQueueAddEntry = 3;
+constexpr std::size_t kBulletDamageEntry = 4;
+
+template <std::size_t N>
+void ExpectPinIsTheEntryRead(std::uint64_t va, const std::array<std::uint8_t, N>& pin, const EntryRead& read) {
+  EXPECT_EQ(va, read.va);
+  ASSERT_EQ(N + read.nextInstructionBytes, read.bytes.size()) << "the pin ends where the next instruction starts";
+  for (std::size_t i = 0; i < N; ++i) EXPECT_EQ(pin[i], read.bytes[i]) << "byte " << i;
+}
+
+// Byte offsets of Enter's data words, as node 100895210's listing reads them ([RDI], [RDI+0x8], [RDI+0x10], [RDI+0x18],
+// dword [RDI+0x20]).
+constexpr std::size_t kActorOffsetRead = 0x00;      // [RDI]
+constexpr std::size_t kScopeOffsetRead = 0x08;      // [RDI+0x8]
+constexpr std::size_t kSystemOffsetRead = 0x10;     // [RDI+0x10]
+constexpr std::size_t kComponentOffsetRead = 0x18;  // [RDI+0x18]
+constexpr std::size_t kEnableOffsetRead = 0x20;     // dword [RDI+0x20]
+constexpr std::array<std::size_t, obs::kEnableDataWords> kEnterDataOffsetsRead = {kActorOffsetRead, kScopeOffsetRead, kSystemOffsetRead,
+                                                                                 kComponentOffsetRead, kEnableOffsetRead};
+
+}  // namespace
+
+TEST(DroneObserverTargets, EveryPinRestsOnItsReVaultNode) {
+  ASSERT_EQ(obs::kNodes.size(), kNodesRead.size());
+  for (std::size_t i = 0; i < kNodesRead.size(); ++i) {
+    SCOPED_TRACE(testing::Message() << "node row " << i);
+    EXPECT_EQ(obs::kNodes[i].va, kNodesRead[i].va);
+    EXPECT_EQ(obs::kNodes[i].id, kNodesRead[i].id);
+    EXPECT_EQ(obs::kNodes[i].grade, kNodesRead[i].grade);
+  }
+}
+
+TEST(DroneObserverTargets, EachCalleePinIsItsEntryReadUpToTheNextInstruction) {
+  ExpectPinIsTheEntryRead(obs::kComponentDisableVa, obs::kComponentDisablePrologue, kEntryReads[kDisableEntry]);
+  ExpectPinIsTheEntryRead(obs::kSetVelocityVa, obs::kSetVelocityPrologue, kEntryReads[kSetVelocityEntry]);
+  ExpectPinIsTheEntryRead(obs::kTargetTransformVa, obs::kTargetTransformPrologue, kEntryReads[kTargetTransformEntry]);
+  ExpectPinIsTheEntryRead(obs::kDeferredQueueAddVa, obs::kDeferredQueueAddPrologue, kEntryReads[kDeferredQueueAddEntry]);
+  ExpectPinIsTheEntryRead(obs::kBulletDamageVa, obs::kBulletDamagePrologue, kEntryReads[kBulletDamageEntry]);
+}
+
+TEST(DroneObserverRules, EnableDataOffsetsAreTheOffsetsEnterReads) {
+  const std::array<std::size_t, obs::kEnableDataWords> offsets = {
+      obs::EnableDataOffset(obs::kActorWord), obs::EnableDataOffset(obs::kScopeWord), obs::EnableDataOffset(obs::kSystemWord),
+      obs::EnableDataOffset(obs::kComponentWord), obs::EnableDataOffset(obs::kEnableWord)};
+  EXPECT_EQ(offsets, kEnterDataOffsetsRead);
+}

@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -81,7 +82,7 @@ TEST(DroneMuzzleTargets, FireBulletCallDecodesToFireBullet) {
   EXPECT_EQ(kPc.fireBulletCall.target, kFireBulletVa);
 }
 
-TEST(DroneMuzzleTargets, TransformCallAtCatsPatchSiteDecodesToGet) {
+TEST(DroneMuzzleTargets, TransformCallInsideFireBulletLocalDecodesToGet) {
   EXPECT_EQ(kPc.transformCall.site, kTransformCallSite);
   EXPECT_EQ(DecodeCallTarget(kPc.transformCall), kTransformGetVa);
   EXPECT_EQ(kPc.transformCall.target, kTransformGetVa);
@@ -114,4 +115,59 @@ TEST(DroneMuzzleTargets, CallersAreTheTwoRead) {
 
 TEST(DroneMuzzleTargets, QuestTwinIsRecordedByItsSymbol) {
   EXPECT_EQ(kPc.questFireBulletLocal, 0x220bff8ULL);
+}
+
+namespace {
+
+// The node of each function, typed from revault_reconstruction_nodes (project echovr, echovr.exe) as it listed them in this
+// change, and the grade of each submission (its @confidence line).
+struct NodeRead {
+  std::uint64_t va;
+  std::uint64_t id;
+  char grade;
+};
+constexpr std::array<NodeRead, 6> kNodesRead = {{
+    {0x140ce2550ULL, 100895215ULL, 'M'},  // FireBulletLocal
+    {0x140ce2020ULL, 100895201ULL, 'M'},  // CR15NetBulletCS::FireBullet
+    {0x1403c4470ULL, 100895257ULL, 'M'},  // get
+    {0x140519e00ULL, 100895255ULL, 'M'},  // the pose compose at the 0x140ce2806 call
+    {0x140caf9b0ULL, 100895213ULL, 'M'},  // AttackTarget
+    {0x140ce2a00ULL, 100895259ULL, 'M'},  // FireBulletNetwork
+}};
+
+// The bytes revault_read_memory returned at the two callers' calls of R2 and at FireBulletNetwork's MOV R9D,1.
+constexpr dm::CallBytes kAttackTargetCallRead = {0xe8, 0xc2, 0x24, 0x03, 0x00};
+constexpr dm::CallBytes kFireBulletNetworkCallRead = {0xe8, 0xaa, 0xf9, 0xff, 0xff};
+constexpr std::array<std::uint8_t, 6> kMovR9dOneRead = {0x41, 0xb9, 0x01, 0x00, 0x00, 0x00};
+constexpr std::uint64_t kFireBulletNetworkSize = 460;  // node 100895259: RET at 0x140ce2bcb
+
+}  // namespace
+
+TEST(DroneMuzzleTargets, EveryFunctionRestsOnItsReVaultNode) {
+  static_assert(dm::kNodes.size() == kNodesRead.size(), "one node per function of the table");
+  for (std::size_t i = 0; i < kNodesRead.size(); ++i) {
+    SCOPED_TRACE(testing::Message() << "node row " << i);
+    EXPECT_EQ(dm::kNodes[i].va, kNodesRead[i].va);
+    EXPECT_EQ(dm::kNodes[i].id, kNodesRead[i].id);
+    EXPECT_EQ(dm::kNodes[i].grade, kNodesRead[i].grade);
+  }
+}
+
+TEST(DroneMuzzleTargets, BothCallersCallsAreTheBytesReadAndReachFireBulletLocal) {
+  EXPECT_EQ(dm::kAttackTargetCall.site, kPc.attackTargetCallSite);
+  EXPECT_EQ(dm::kAttackTargetCall.bytes, kAttackTargetCallRead);
+  EXPECT_EQ(DecodeCallTarget(dm::kAttackTargetCall), kFireBulletLocalVa);
+  EXPECT_EQ(dm::kAttackTargetCall.target, kFireBulletLocalVa);
+  EXPECT_EQ(dm::kFireBulletNetworkCall.site, kPc.fireBulletNetworkCallSite);
+  EXPECT_EQ(dm::kFireBulletNetworkCall.bytes, kFireBulletNetworkCallRead);
+  EXPECT_EQ(DecodeCallTarget(dm::kFireBulletNetworkCall), kFireBulletLocalVa);
+  EXPECT_EQ(dm::kFireBulletNetworkCall.target, kFireBulletLocalVa);
+}
+
+// FireBulletNetwork passes 1 as R2's fourth argument: the MOV R9D,1 sits inside it, before its call of R2.
+TEST(DroneMuzzleTargets, FireBulletNetworkSetsTheFourthArgumentToOneBeforeItsCall) {
+  EXPECT_EQ(dm::kFireBulletNetworkFlagBytes, kMovR9dOneRead);
+  EXPECT_GT(dm::kFireBulletNetworkFlagSite, kPc.fireBulletNetwork);
+  EXPECT_LT(dm::kFireBulletNetworkFlagSite + dm::kFireBulletNetworkFlagBytes.size(), dm::kFireBulletNetworkCall.site + 1);
+  EXPECT_LT(dm::kFireBulletNetworkCall.site + dm::kCallSize, kPc.fireBulletNetwork + kFireBulletNetworkSize);
 }
