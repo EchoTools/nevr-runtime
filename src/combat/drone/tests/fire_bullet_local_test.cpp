@@ -1,6 +1,7 @@
-// fire_bullet_local_test: the proven body of CR15NetAutoTargetCS::FireBulletLocal
-// (src/combat/drone/fire_bullet_local.cpp, the proven copy of nevr-giveyouup at bcbdc31298, grade ACCEPT) run on fake objects
-// laid out at the offsets the body reads.
+// fire_bullet_local_test: the body of CR15NetAutoTargetCS::FireBulletLocal (src/combat/drone/fire_bullet_local.cpp) run on
+// fake objects laid out at the offsets the body reads. Reconstruction: ReVault project echovr, binary echovr.exe (0x140ce2550),
+// node 100895215 (reconstructed, grade M, parent raw node 100085618). DeclaredSlotsSitAtThePcVtableOffsets and
+// ActorLayoutIsTheNodesSActor pin the body's vtable slots and actor types to that node.
 //
 // The body is included, not linked. Its templates (CTable::Sort, CComponentHandle<T>::FindInternal, RefreshCache and the
 // actor constructor, CR15NetGame::Broadcast) are then defined in this translation unit, which is the only place the
@@ -827,6 +828,22 @@ TEST_F(FireBulletLocalTest, DeclaredSlotsSitAtThePcVtableOffsets) {
     std::memcpy(&owner_word, &component_owner, sizeof owner_word);
     EXPECT_EQ(id_word, kPcComponentIdOffset + kItaniumVirtualMarker);
     EXPECT_EQ(owner_word, kPcComponentOwnerOffset + kItaniumVirtualMarker);
+}
+
+// The actor types are node 100895215's: SActor is 8 bytes written as one qword (0x140ce26cc) with its generation at +0x4, and
+// SActorGUID (AllocatePooledActor's out at RBP-0x10) holds the space at +0x0 (read at 0x140ce2766) and the actor at +0x8 (read
+// at 0x140ce264b).
+TEST(FireBulletLocalNode, ActorLayoutIsTheNodesSActor) {
+    constexpr std::size_t kActorBytes = 0x8;
+    constexpr std::size_t kActorGenerationOffset = 0x4;
+    constexpr std::size_t kGuidBytes = 0x10;
+    constexpr std::size_t kGuidSpaceOffset = 0x0;
+    constexpr std::size_t kGuidActorOffset = 0x8;
+    EXPECT_EQ(sizeof(SActor), kActorBytes);
+    EXPECT_EQ(offsetof(SActor, m_generation), kActorGenerationOffset);
+    EXPECT_EQ(sizeof(SActorGUID), kGuidBytes);
+    EXPECT_EQ(offsetof(SActorGUID, m_space), kGuidSpaceOffset);
+    EXPECT_EQ(offsetof(SActorGUID, m_actor), kGuidActorOffset);
 }
 
 }  // namespace

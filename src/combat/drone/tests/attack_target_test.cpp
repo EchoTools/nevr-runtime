@@ -2,14 +2,12 @@
 // 1806 bytes, RVA 0xCAF9B0; the image base is 0x140000000). A drone's per-frame attack: it leads the target and fires along
 // the drone's forward, once its timer reaches the interval. drone_observer_targets.h and runtime/combat/bindings/drone_observers.cpp name the same address.
 //
-// Unproven on J543/J608/J610 terms (B008 7m); reconstruction from nevr-giveyouup, body unchanged. The body is kept byte
-// for byte (ADR 0050 section 10 puts the header line in the test header when the body's header cannot take it), so the B008 7af
-// marks for the decisions not tested are in this file: the retry mark beside decision 6, the decision 15 mark among the cases.
-// Source: the nevr-giveyouup pm-attack2 AttackTarget source, sha256 441e90be7ccb04bc9a9a596ef635e11b8e97e570ff3466eef0ef0e49cfb068da
-// (sha256sum of the file). Its sha256.txt records two hashes (cat sha256.txt): the body's, the sha256 above, on its
-// `body.cpp (this body)` line, and that of the echovr.exe the body was read from,
-// b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043.
-// The decision numbers in the test names are the numbers of the source's NOTES.md (its host test list, 31 decisions).
+// Reconstruction: ReVault project echovr, binary echovr.exe (sha256 b6d08277e5846900c81004b64b298df6acba834b69700a640b758bda94a52043),
+// node 100895213 (reconstructed, grade M, parent raw node 100084729), read from the listing of 0x140caf9b0 (415 instructions).
+// The record offsets below (stride 0x90, +0x63 .. +0x88) are that node's AutoTargetEntry offsets, and the stack ref's layout is
+// its ComponentRef (0x58 bytes); NodeRefLayoutIsTheNodesComponentRef pins the body's NodeRef to it. The B008 7af marks for the
+// decisions not tested are in this file: the retry mark beside decision 6, the decision 15 mark among the cases.
+// The decision numbers in the test names are this file's own numbering of the body's branches (31 decisions).
 //
 // Every game call is a fake that records each argument in its own vector. The body's objects are byte arrays laid out at the
 // offsets the body reads (its own comments name them), so a mutant that reads another offset reads zeros or another field
@@ -993,6 +991,37 @@ TEST_F(AttackFixture, CallsGetTheRecordsOwnValues) {
   EXPECT_EQ(g_sr_xsys[0], static_cast<void*>(xform_sys_));
   ASSERT_EQ(g_vref_id.size(), 1u);
   EXPECT_EQ(g_vref_id[0], kTargetId) << "the 0x1e0 slot gets the target id";
+}
+
+// The body's stack ref (NodeRef) is node 100895213's ComponentRef: rsp+0x50..rsp+0xa8, with each field at the offset the
+// listing reads or writes it. A body field that moves or changes width fails here by name.
+TEST(AttackTargetNode, NodeRefLayoutIsTheNodesComponentRef) {
+  constexpr std::size_t kNodeRefBytes = 0x58;       // rsp+0x50..rsp+0xa8
+  constexpr std::size_t kTypeKeyOffset = 0x10;      // rsp+0x60, the binary-search key
+  constexpr std::size_t kIdLoOffset = 0x18;         // rsp+0x68, tested at 0x140cafbbb
+  constexpr std::size_t kIdMidOffset = 0x1a;        // rsp+0x6a
+  constexpr std::size_t kIdHiOffset = 0x1e;         // rsp+0x6e
+  constexpr std::size_t kSlotAOffset = 0x20;        // rsp+0x70
+  constexpr std::size_t kSlotBOffset = 0x22;        // rsp+0x72
+  constexpr std::size_t kFlagsOffset = 0x24;        // rsp+0x74
+  constexpr std::size_t kGenerationOffset = 0x38;   // rbp-0x78
+  constexpr std::size_t kCompOffset = 0x40;         // rbp-0x70
+  constexpr std::size_t kSlotCacheOffset = 0x48;    // rbp-0x68
+  constexpr std::size_t kLockOffset = 0x4c;         // rbp-0x64
+  constexpr std::size_t kLockPtrOffset = 0x50;      // rbp-0x60
+  EXPECT_EQ(sizeof(NodeRef), kNodeRefBytes);
+  EXPECT_EQ(offsetof(NodeRef, typeKey), kTypeKeyOffset);
+  EXPECT_EQ(offsetof(NodeRef, idLo), kIdLoOffset);
+  EXPECT_EQ(offsetof(NodeRef, idMid), kIdMidOffset);
+  EXPECT_EQ(offsetof(NodeRef, idHi), kIdHiOffset);
+  EXPECT_EQ(offsetof(NodeRef, slotA), kSlotAOffset);
+  EXPECT_EQ(offsetof(NodeRef, slotB), kSlotBOffset);
+  EXPECT_EQ(offsetof(NodeRef, flags), kFlagsOffset);
+  EXPECT_EQ(offsetof(NodeRef, generation), kGenerationOffset);
+  EXPECT_EQ(offsetof(NodeRef, comp), kCompOffset);
+  EXPECT_EQ(offsetof(NodeRef, slotCache), kSlotCacheOffset);
+  EXPECT_EQ(offsetof(NodeRef, lock), kLockOffset);
+  EXPECT_EQ(offsetof(NodeRef, lockPtr), kLockPtrOffset);
 }
 
 }  // namespace

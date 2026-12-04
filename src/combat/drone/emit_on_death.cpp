@@ -1,12 +1,11 @@
 // CR15NetDamageableCS::EmitOnDeath
-// Status: written from the PC body, not checker-proven. The behaviour is the same on both builds (nevr-giveyouup's
-// finding: ProcessDamageServer's ACCEPT covers EmitOnDeath's inlined copies; Quest inlines them at 63 and 3 sites,
-// as that finding states them; the mapping of the two counts to the two functions is not re-measured here).
+// Status: written from the PC listing (32 instructions, 0x140ccf3a0..0x140ccf421), not checker-proven.
 // PC echovr.exe VA 0x140ccf3a0, 130 bytes (the RET at 0x140ccf421). The address, size and prologue are recorded in
 // src/combat/drone/drone_kill_targets.h (kDeathNotify), and its callers are the three sites named there.
 // Quest: no standalone Quest function is recorded here (NOT ESTABLISHED: the Quest twin was not read for this seam).
 // ReVault: project echovr, binary echovr.exe. The PC reconstruction is ReVault node 100895209 (reconstructed, grade H, logic
-// only); the body is read against its disassembly, and the raw decompilation (one row) is a cross-check only.
+// only); the body is read against its disassembly, and the raw decompilation (one row) is a cross-check only. A second
+// reconstruction of the same function, node 100895252 (claude-sonnet-5-5, grade H), is the one drone_killed.h rests on.
 // Grade, per statement below:
 //   FACT: the instructions, the two calls to the virtual at vtable+0x1d8 and their argument order, the offset 0x80 of the
 //         game space, the value at record+0x8 and key at record+0 (the second record), the dispatch's five arguments and
