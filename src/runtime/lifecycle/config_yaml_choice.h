@@ -2,8 +2,8 @@
 //
 // Nothing of ours lives in the game folder, so config.yaml is read from `-config-file <file>` (the exact file) or else from
 // <nevr root>\config.yaml (core/nevr_root.h). Nothing else is searched. The three `_local\config.yaml` paths beside the game
-// module (the places an older build looked in) are never read: when the root has none, the first of them that exists is
-// copied into the root once (config_yaml_source.h); when the root has one, they are ignored.
+// module (the places an older build looked in) are never read and never copied: the first of them that exists is named in
+// a log line that gives the new place (config_yaml_source.h), and nothing is loaded from it.
 //
 // The decision takes the file system as two injected callbacks, so a test drives every case without a file. Paths are UTF-8.
 // Header-only: the same text builds in the test targets and in nevr-runtime.dll.
@@ -51,8 +51,8 @@ struct Choice {
   std::string path;            ///< the file to read; empty when there is none
   ChosenBy chosen_by = ChosenBy::kNone;
   std::string root_path;       ///< <root>\config.yaml; empty without a root. The one place searched.
-  std::string copy_from;       ///< the legacy file to copy into the root (the root has none); empty when no copy is due
-  std::string ignored_legacy;  ///< the legacy file left unread because the root has one; empty when there is none
+  bool root_has = false;       ///< the root's config.yaml exists
+  std::string not_loaded;      ///< the first game-folder candidate that exists; it is never read. Empty when none exists
 };
 
 /// The argument and the reason a rejection reports; the stop line's detail is "<argument>: <why>".
@@ -62,15 +62,16 @@ struct RejectionText {
 };
 
 /// The three places an older build looked for config.yaml, from the game module's folder (ending in a separator): `_local` in
-/// that folder, then one and then two folders up. In that order.
+/// that folder, then one and then two folders up. In that order. They are probed for existence only, to name the first one
+/// in the log; nothing is read from them.
 inline std::vector<std::string> LegacyCandidates(const std::string& module_dir) {
   const std::string name = nevr_root::Names<char>::kConfigYaml;
   return {module_dir + "_local\\" + name, module_dir + "..\\_local\\" + name, module_dir + "..\\..\\_local\\" + name};
 }
 
 /// The decision. `-config-path` and a `-config-file` that names nothing usable are rejections, and nothing is chosen after one.
-/// Otherwise the file is the `-config-file` value, else the root's config.yaml when it exists. A legacy file is never the file:
-/// the first that exists is the one to copy into a root that has none (`copy_from`), or the one ignored beside a root that has one.
+/// Otherwise the file is the `-config-file` value, else the root's config.yaml when it exists. A legacy file is never the file
+/// and is never copied: the first that exists is recorded in `not_loaded`, whether or not the root has a file.
 inline Choice Choose(const Inputs& inputs, const Probe& probe) {
   Choice choice;
   if (inputs.config_path_flag) {
@@ -97,22 +98,16 @@ inline Choice Choose(const Inputs& inputs, const Probe& probe) {
   }
 
   choice.root_path = nevr_root::ConfigYamlPath(inputs.root);
-  const bool root_has = !choice.root_path.empty() && probe.exists(choice.root_path);
-  std::string legacy;
+  choice.root_has = !choice.root_path.empty() && probe.exists(choice.root_path);
   for (const std::string& candidate : inputs.legacy) {
     if (probe.exists(candidate)) {
-      legacy = candidate;
+      choice.not_loaded = candidate;
       break;
     }
   }
-  if (root_has) {
-    if (choice.chosen_by == ChosenBy::kNone) {
-      choice.path = choice.root_path;
-      choice.chosen_by = ChosenBy::kNevrRoot;
-    }
-    choice.ignored_legacy = legacy;
-  } else if (!choice.root_path.empty()) {
-    choice.copy_from = legacy;
+  if (choice.root_has && choice.chosen_by == ChosenBy::kNone) {
+    choice.path = choice.root_path;
+    choice.chosen_by = ChosenBy::kNevrRoot;
   }
   return choice;
 }

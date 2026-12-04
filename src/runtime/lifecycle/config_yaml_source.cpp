@@ -80,46 +80,24 @@ bool ReadWholeFile(const std::string& path, std::string* bytes, unsigned long* e
   return ok;
 }
 
-bool CopyIfAbsent(const std::string& from, const std::string& to, unsigned long* error) {
-  const std::wstring wide_from = Wide(from);
-  const std::wstring wide_to = Wide(to);
-  const std::size_t slash = wide_to.find_last_of(nevr_root::Names<wchar_t>::kSeparators);
-  if (wide_from.empty() || slash == std::wstring::npos) {
-    *error = ERROR_INVALID_NAME;
-    return false;
+// What the not-loaded line says the runtime reads instead. Nothing is copied: the game-folder file is named, and its new place.
+std::string NotLoadedDetail(const Choice& choice) {
+  if (choice.root_path.empty()) {
+    return "the runtime reads config.yaml from the nevr root only, and %LOCALAPPDATA% is not set";
   }
-  if (!nevr_root::EnsureDirectoryTree(wide_to.substr(0, slash))) {
-    *error = GetLastError();
-    return false;
+  if (choice.root_has) {
+    return "the runtime reads " + choice.root_path + " only, which exists; the game-folder file is ignored";
   }
-  const BOOL copied = CopyFileW(wide_from.c_str(), wide_to.c_str(), TRUE);
-  *error = copied != FALSE ? 0 : GetLastError();
-  return copied != FALSE;
+  return "the runtime reads " + choice.root_path + " only; move the file there to use it";
 }
 
 Choice Resolve(const Inputs& inputs, const Probe& probe) {
   Choice choice = Choose(inputs, probe);
   if (choice.rejection != Rejection::kNone) return choice;
 
-  if (!choice.ignored_legacy.empty()) {
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.CONFIG] %s is ignored: the nevr root has %s; the old file was left as it is, delete it",
-        choice.ignored_legacy.c_str(), choice.root_path.c_str());
-  }
-  if (!choice.copy_from.empty()) {
-    unsigned long error = 0;
-    if (CopyIfAbsent(choice.copy_from, choice.root_path, &error)) {
-      Log(EchoVR::LogLevel::Info,
-          "[NEVR.CONFIG] config.yaml copied from %s to %s; the old file was left as it is, delete it",
-          choice.copy_from.c_str(), choice.root_path.c_str());
-      if (choice.chosen_by == ChosenBy::kNone) {
-        choice.path = choice.root_path;
-        choice.chosen_by = ChosenBy::kNevrRoot;
-      }
-    } else {
-      Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] could not copy config.yaml from %s to %s (error %lu); running without it",
-          choice.copy_from.c_str(), choice.root_path.c_str(), error);
-    }
+  if (!choice.not_loaded.empty()) {
+    Log(EchoVR::LogLevel::Warning, "[NEVR.CONFIG] config.yaml not loaded from the game folder path=%s - %s",
+        choice.not_loaded.c_str(), NotLoadedDetail(choice).c_str());
   }
   return choice;
 }

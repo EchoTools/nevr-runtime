@@ -10,6 +10,7 @@
 #include "runtime/ext/module_loader.h"
 #include "core/globals.h"
 #include "core/logging.h"
+#include "core/nevr_root.h"
 #include "abi/echovr_functions.h"
 #include "runtime/hook/patching.h"
 #include "runtime/hook/addresses.h"
@@ -43,8 +44,11 @@ static EchoVR::Json g_earlyConfig = {NULL, NULL};
 EchoVR::Json* g_earlyConfigPtr = NULL;
 
 /// <summary>
-/// Early-load _local/config.json, if one exists, with the game's own JSON loader
+/// Early-load <nevr root>\game\_local\config.json, if one exists, with the game's own JSON loader
 /// (a static function in the EXE, usable this early).
+///
+/// Only the nevr root's copy is read. The game folder's _local\config.json files are never loaded: the game folder
+/// redirect names each one that exists, once, at start (#575, game_folder_redirect.cpp NoteLegacyConfigJson).
 ///
 /// Issue #21: this file is OPTIONAL. N133 moved every NEVR-owned key to
 /// config.yaml; what is left in a config.json is only what the stock engine reads
@@ -55,49 +59,32 @@ EchoVR::Json* g_earlyConfigPtr = NULL;
 /// the operator wrote something the engine is going to ignore.
 /// </summary>
 VOID LoadEarlyConfig() {
-  CHAR configPath[MAX_PATH] = {0};
-  CHAR moduleDir[MAX_PATH] = {0};
-  GetModuleFileNameA(reinterpret_cast<HMODULE>(EchoVR::g_GameBaseAddress), moduleDir, MAX_PATH);
-  // Strip the filename to get the directory
-  CHAR* lastSlash = strrchr(moduleDir, '\\');
-  if (lastSlash) *(lastSlash + 1) = '\0';
-
-  // Try _local/config.json next to the exe first, then walk up parent directories.
-  // Supports both flat layouts (bin/win10/_local/) and nested layouts (echovr/_local/).
-  const CHAR* searchPaths[] = {
-    "%s_local\\config.json",
-    "%s..\\_local\\config.json",
-    "%s..\\..\\_local\\config.json",
-  };
-
-  BOOL anyPresent = FALSE;
-  for (const CHAR* searchPath : searchPaths) {
-    snprintf(configPath, MAX_PATH, searchPath, moduleDir);
-    // Only hand EXISTING files to the game's loader: a missing path is the
-    // supported case now, and the loader reports every miss as an error.
-    if (GetFileAttributesA(configPath) == INVALID_FILE_ATTRIBUTES) continue;
-    anyPresent = TRUE;
-    const UINT32 loadResult = EchoVR::LoadJsonFromFile(&g_earlyConfig, configPath, 1);
-    if (loadResult == 0 && g_earlyConfig.root != NULL) {
-      g_earlyConfigPtr = &g_earlyConfig;
-      // #575: the file actually read, which the game folder redirect may have moved to the nEVR root.
-      Log(EchoVR::LogLevel::Info, "[NEVR.PATCH] Early config loaded from: %s",
-          nevr_platform_compat::game_folder_redirect::ResolvedForLog(configPath).c_str());
-      return;
-    }
-    Log(EchoVR::LogLevel::Warning,
-        "[NEVR.PATCH] %s exists but did not parse (error %u) — ignored; NEVR settings come "
-        "from config.yaml",
-        nevr_platform_compat::game_folder_redirect::ResolvedForLog(configPath).c_str(), loadResult);  // #575: the file read
-  }
-
-  if (!anyPresent) {
+  const std::string root = nevr_root::RootA();
+  if (root.empty()) {
     Log(EchoVR::LogLevel::Info,
-        "[NEVR.PATCH] no _local/config.json under %s or the two folders above it (the _local beside the exe and the "
-        "install's are read from %%LOCALAPPDATA%%\\nevr\\echovr\\game\\_local; optional — NEVR settings come from "
-        "config.yaml)",
-        moduleDir);
+        "[NEVR.PATCH] no _local/config.json: %%LOCALAPPDATA%% is not set, so there is no nevr root to read it from; "
+        "optional — NEVR settings come from config.yaml");
+    return;
   }
+
+  const std::string configPath = nevr_root::GameConfigJsonPath(root);
+  // Only hand EXISTING files to the game's loader: a missing path is the
+  // supported case now, and the loader reports every miss as an error.
+  if (GetFileAttributesA(configPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    Log(EchoVR::LogLevel::Info,
+        "[NEVR.PATCH] no _local/config.json at %s (optional — NEVR settings come from config.yaml)", configPath.c_str());
+    return;
+  }
+
+  const UINT32 loadResult = EchoVR::LoadJsonFromFile(&g_earlyConfig, configPath.c_str(), 1);
+  if (loadResult == 0 && g_earlyConfig.root != NULL) {
+    g_earlyConfigPtr = &g_earlyConfig;
+    Log(EchoVR::LogLevel::Info, "[NEVR.PATCH] Early config loaded from: %s", configPath.c_str());
+    return;
+  }
+  Log(EchoVR::LogLevel::Warning,
+      "[NEVR.PATCH] %s exists but did not parse (error %u) — ignored; NEVR settings come from config.yaml",
+      configPath.c_str(), loadResult);
 }
 
 // #511, #595: a server's fixed time step, 1,000,000 / network.tick_rate_hz microseconds (flat key
@@ -368,59 +355,39 @@ UINT64 LoadLocalConfigHook(PVOID pGame) {
       result = 0;  // Success
     }
   } else {
-    // No custom config specified — try the default loader first.
-    // If it fails (config not next to exe), search parent directories.
+    // No custom config specified: the game's own loader reads <exe>\_local\config.json, which the game folder redirect maps to
+    // <nevr root>\game\_local. The parent folders are not searched: a config.json there is named by the redirect's log line
+    // (platform_compat, NoteLegacyConfigJson) and never read.
     result = EchoVR::LoadLocalConfig(pGame);
 
     using namespace nevr_patch_addresses;
     EchoVR::Json* configDest = reinterpret_cast<EchoVR::Json*>(static_cast<CHAR*>(pGame) + GAME_LOCAL_CONFIG_OFFSET);
     if (configDest->root == NULL) {
-      // Default loader failed — search parent directories for _local/config.json
-      CHAR moduleDir[MAX_PATH] = {0};
-      GetModuleFileNameA((HMODULE)EchoVR::g_GameBaseAddress, moduleDir, MAX_PATH);
-      CHAR* lastSlash = strrchr(moduleDir, '\\');
-      if (lastSlash) *(lastSlash + 1) = '\0';
-
-      const CHAR* parentPrefixes[] = {"..\\", "..\\..\\"};
-      for (int i = 0; i < 2; i++) {
-        CHAR tryPath[MAX_PATH] = {0};
-        snprintf(tryPath, MAX_PATH, "%s%s_local\\config.json", moduleDir, parentPrefixes[i]);
-        UINT32 loadResult = EchoVR::LoadJsonFromFile(configDest, tryPath, 1);
+      // No config.json in the nevr root's game\_local. The game reads its social layer settings (friends, parties,
+      // presence) from that file, so without it those features are off. Hand the game the same
+      // settings in memory through its own buffer parser (the path its file loader ends in),
+      // built from config.yaml / the build's embedded defaults. The content holds the server
+      // key and is never logged.
+      const CHAR* builtIn = NevrCfgGameNativeConfigJson();
+      if (builtIn != NULL) {
+        const UINT32 loadResult = EchoVR::LoadJsonFromBuffer(
+            configDest, builtIn, static_cast<INT64>(strlen(builtIn)));
         if (loadResult == 0 && configDest->root != NULL) {
-          Log(EchoVR::LogLevel::Info, "[NEVR.PATCH] Game config loaded from: %s",
-              nevr_platform_compat::game_folder_redirect::ResolvedForLog(tryPath).c_str());  // #575: the file read
+          Log(EchoVR::LogLevel::Info,
+              "[NEVR.PATCH] no game config.json: supplied the built-in game config "
+              "(social_plugin: friends, parties, presence, matchmaking)");
           result = 0;
-          break;
-        }
-      }
-
-      if (configDest->root == NULL) {
-        // No config.json anywhere. The game reads its social layer settings (friends, parties,
-        // presence) from that file, so without it those features are off. Hand the game the same
-        // settings in memory through its own buffer parser (the path its file loader ends in),
-        // built from config.yaml / the build's embedded defaults. The content holds the server
-        // key and is never logged.
-        const CHAR* builtIn = NevrCfgGameNativeConfigJson();
-        if (builtIn != NULL) {
-          const UINT32 loadResult = EchoVR::LoadJsonFromBuffer(
-              configDest, builtIn, static_cast<INT64>(strlen(builtIn)));
-          if (loadResult == 0 && configDest->root != NULL) {
-            Log(EchoVR::LogLevel::Info,
-                "[NEVR.PATCH] no game config.json: supplied the built-in game config "
-                "(social_plugin: friends, parties, presence, matchmaking)");
-            result = 0;
-          } else {
-            Log(EchoVR::LogLevel::Warning,
-                "[NEVR.PATCH] no game config.json and the built-in game config failed to load "
-                "(parser returned %u): friends and parties stay off", static_cast<unsigned>(loadResult));
-          }
         } else {
           Log(EchoVR::LogLevel::Warning,
-              "[NEVR.PATCH] game config.json not found in %s_local\\, ..\\_local\\, or ..\\..\\_local\\ (the first "
-              "and the last are read from %%LOCALAPPDATA%%\\nevr\\echovr\\game\\_local) and no built-in game config "
-              "is available (friends and parties stay off)",
-              moduleDir);
+              "[NEVR.PATCH] no game config.json and the built-in game config failed to load "
+              "(parser returned %u): friends and parties stay off", static_cast<unsigned>(loadResult));
         }
+      } else {
+        const std::string configPath = nevr_root::GameConfigJsonPath(nevr_root::RootA());
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.PATCH] game config.json not found at %s and no built-in game config is available "
+            "(friends and parties stay off)",
+            configPath.empty() ? "(no nevr root: %LOCALAPPDATA% is not set)" : configPath.c_str());
       }
     } else {
       Log(EchoVR::LogLevel::Info, "[NEVR.PATCH] game config.json loaded from default location");

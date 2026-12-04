@@ -2,7 +2,10 @@
 //
 // One root per game, %LOCALAPPDATA%\nevr\echovr. The run log and crash record (logs\), the asset cache (cache\), the cosmetic
 // packages (cosmetics\v1\packages) and the sign-in cache (.credentials.json) resolve under it; %LOCALAPPDATA%\EchoVR is the original game's folder and nothing of ours is
-// written there. config.yaml is read from the root unless the command line names a file (#1255). The names are defined here once. The host
+// written there. config.yaml is read from the root unless the command line names a file (#1255). Every file the runtime reads
+// comes from the root: the plugins (plugins\), the content packs (content\), the resource overrides (_overrides\) and the game's
+// own settings and logs (game\_local, which the game folder redirect serves, #575). The game folder is read for the game's own
+// stock files only. The names are defined here once. The host
 // (runtime/host/host_paths.h) pins its own copies of the root, logs and crashes names to these at compile time, so the host and
 // the runtime cannot name different folders.
 //
@@ -37,6 +40,11 @@ struct Names<char> {
   static constexpr const char* kContent = "content";
   static constexpr const char* kCredentials = ".credentials.json";
   static constexpr const char* kConfigYaml = "config.yaml";
+  static constexpr const char* kOverrides = "_overrides";
+  static constexpr const char* kGame = "game";
+  static constexpr const char* kGameLocal = "_local";
+  static constexpr const char* kGameLogs = "r14logs";
+  static constexpr const char* kGameConfigJson = "config.json";
   static constexpr const char* kMovedMarker = "MOVED-TO-NEVR-ROOT.txt";
   static constexpr const char* kSeparators = "\\/";
 };
@@ -53,6 +61,11 @@ struct Names<wchar_t> {
   static constexpr const wchar_t* kContent = L"content";
   static constexpr const wchar_t* kCredentials = L".credentials.json";
   static constexpr const wchar_t* kConfigYaml = L"config.yaml";
+  static constexpr const wchar_t* kOverrides = L"_overrides";
+  static constexpr const wchar_t* kGame = L"game";
+  static constexpr const wchar_t* kGameLocal = L"_local";
+  static constexpr const wchar_t* kGameLogs = L"r14logs";
+  static constexpr const wchar_t* kGameConfigJson = L"config.json";
   static constexpr const wchar_t* kMovedMarker = L"MOVED-TO-NEVR-ROOT.txt";
   static constexpr const wchar_t* kSeparators = L"\\/";
 };
@@ -120,6 +133,30 @@ std::basic_string<C> CredentialsPath(const std::basic_string<C>& root) {
 template <typename C>
 std::basic_string<C> ConfigYamlPath(const std::basic_string<C>& root) {
   return Join(root, Names<C>::kConfigYaml);
+}
+
+// Resource overrides (runtime/patch/resource_override.cpp): <root>\_overrides, the one folder the runtime scans for them.
+template <typename C>
+std::basic_string<C> OverridesDir(const std::basic_string<C>& root) {
+  return Join(root, Names<C>::kOverrides);
+}
+
+// The game's own _local folder, served from the root by the game folder redirect (#575): <root>\game\_local.
+template <typename C>
+std::basic_string<C> GameLocalDir(const std::basic_string<C>& root) {
+  return Join(Join(root, Names<C>::kGame), Names<C>::kGameLocal);
+}
+
+// The game's settings file in _local (LoadEarlyConfig): <root>\game\_local\config.json.
+template <typename C>
+std::basic_string<C> GameConfigJsonPath(const std::basic_string<C>& root) {
+  return Join(GameLocalDir(root), Names<C>::kGameConfigJson);
+}
+
+// The game's network logs in _local (the newest one is read for the LoginId line): <root>\game\_local\r14logs.
+template <typename C>
+std::basic_string<C> GameLogsDir(const std::basic_string<C>& root) {
+  return Join(GameLocalDir(root), Names<C>::kGameLogs);
 }
 
 #ifdef _WIN32

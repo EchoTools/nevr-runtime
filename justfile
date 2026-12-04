@@ -4870,12 +4870,20 @@ verify: go-tools
     python3 tools/verify_mode_patch_ground_truth.py
     echo "verify: OK ({{ preset }})"
 
-# Generate combat override files from echomod build output, into the copy of the game install NEVR_GAME_ROOT names (just stops with the variable's name when it is unset: this checkout's echovr/ may be the owner's install)
+# Generate combat override files from echomod build output, into <nevr root>\_overrides\combat of the copy of the game install NEVR_GAME_ROOT names (the copy's Wine prefix nevr root; just stops with the variable's name when it is unset: this checkout's echovr/ may be the owner's install)
 generate-combat-overrides build_dir:
-    @[ -n "{{env('NEVR_GAME_ROOT')}}" ] || { echo "ERROR: NEVR_GAME_ROOT is empty: set it to a throwaway copy of the game install (AGENTS.md \"The game install\")" >&2; exit 2; }
+    #!/usr/bin/env bash
+    set -eu
+    [ -n "{{env('NEVR_GAME_ROOT')}}" ] || { echo "ERROR: NEVR_GAME_ROOT is empty: set it to a throwaway copy of the game install (AGENTS.md \"The game install\")" >&2; exit 2; }
+    shopt -s nullglob
+    roots=("{{env('NEVR_GAME_ROOT')}}"/echovr/.wineprefix/drive_c/users/*/AppData/Local/nevr/echovr)
+    if [ "${#roots[@]}" -ne 1 ]; then
+        echo "ERROR: NEVR_GAME_ROOT must hold exactly one nevr root (echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr); found ${#roots[@]}" >&2
+        exit 2
+    fi
     python tools/echomod/generate_resources.py \
         --build-dir {{build_dir}} \
-        --output-dir "{{env('NEVR_GAME_ROOT')}}/echovr/bin/win10/_overrides/combat"
+        --output-dir "${roots[0]}/_overrides/combat"
 
 # --- Code Signing ---
 

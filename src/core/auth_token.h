@@ -89,9 +89,8 @@ inline std::string DefaultCredentialRoot() {
 }
 
 // The sign-in cache is one file, <nevr root>\.credentials.json (ADR 0012), and nowhere else. A cache an older release left under
-// the install's _local folders is moved into the root once by nevr_root_move (src/runtime/lifecycle/nevr_root_move.cpp), the only
-// code that looks at those folders; it is never read or written from here, whether or not the move succeeded (a move that could not
-// run leaves the old file where it is, unread, and the player signs in again). Without a root (no %LOCALAPPDATA%, or one that is not
+// the install's _local folders is never read, moved or written: nevr_root_move (src/runtime/lifecycle/nevr_root_move.cpp) names
+// it in a log line, and the player signs in again. Without a root (no %LOCALAPPDATA%, or one that is not
 // ANSI) there is no cache: the location is empty, a load finds no token and a save is refused with its reason.
 inline CredentialCacheLocation SelectCredentialCacheLocation(const std::string& root) {
     if (root.empty()) return {};

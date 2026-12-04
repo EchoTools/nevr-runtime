@@ -40,7 +40,7 @@ This file is extracted from and contractually part of `AGENTS.md`. Where the two
     `NEVR_LIVE_TESTS=1` it runs `wine ./echovr.exe` in `$EVR_GAME_DIR/bin/win10` with `$WINEPREFIX`
     when set, else `$EVR_GAME_DIR/.wineprefix`; unset `WINEPREFIX` or set it to
     `<copy>/echovr/.wineprefix` for a Go test run).
-  - `just generate-combat-overrides` (writes `echovr/bin/win10/_overrides/combat` of `$NEVR_GAME_ROOT`).
+  - `just generate-combat-overrides` (writes `_overrides/combat` in the nevr root of `$NEVR_GAME_ROOT`'s Wine prefix, `echovr/.wineprefix/drive_c/users/<user>/AppData/Local/nevr/echovr`; the runtime reads no override from the game folder).
 
   Not writers: `just test-plugins`, `just test-plugins-verbose` and `just test-plugins-short` (the plugin
   tests only read `$EVR_GAME_DIR/bin/win10/_overrides/combat`), `just test-plugins-groundtruth` and

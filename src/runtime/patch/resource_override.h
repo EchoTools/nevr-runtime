@@ -37,8 +37,8 @@ struct ResourceOverrideShutdownReport {
 ResourceOverrideShutdownReport ShutdownResourceOverride();
 
 /// Install the resource override hook on AsyncResourceIOCallback.
-/// Registers the cached overrides and scans _overrides/
-/// directory for additional file-based overrides.
+/// Registers the cached overrides and scans the nevr root's `_overrides` folder
+/// for additional file-based overrides. The game folder's `_overrides` is never read; each entry in it is logged.
 void InstallResourceOverride();
 
 /// Register an embedded data override (data pointer must outlive the hook). It serves every load of its resource; with

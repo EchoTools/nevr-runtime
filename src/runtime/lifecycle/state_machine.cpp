@@ -16,6 +16,7 @@
 #include "core/globals.h"
 #include "core/login_session.h"
 #include "core/logging.h"
+#include "core/nevr_root.h"
 #include "abi/echovr_functions.h"
 
 /// Tracks whether the server has entered a game session (InGame state).
@@ -173,10 +174,12 @@ VOID NetGameSwitchStateHook(PVOID pGame, EchoVR::NetGameState state) {
     // The server's own login session is the first one populated.
 
     // pnsrad.dll prints "LoginId: <GUID>:" to stdout (bypasses WriteLog), but it
-    // also goes to the game's log file in _local/r14logs/. Find the latest log
-    // and scan for the LoginId line.
+    // also goes to the game's log file in <nevr root>\game\_local\r14logs\ (the game's
+    // own _local, which the game folder redirect maps there). Find the latest log
+    // and scan for the LoginId line. With no nevr root there is no folder to search.
+    const std::string logsDir = nevr_root::GameLogsDir(nevr_root::RootA());
     WIN32_FIND_DATAA fd;
-    HANDLE hFind = FindFirstFileA("_local\\r14logs\\*.log", &fd);
+    HANDLE hFind = logsDir.empty() ? INVALID_HANDLE_VALUE : FindFirstFileA((logsDir + "\\*.log").c_str(), &fd);
     if (hFind != INVALID_HANDLE_VALUE) {
       CHAR newestLog[MAX_PATH] = {};
       FILETIME newestTime = {};
@@ -184,7 +187,7 @@ VOID NetGameSwitchStateHook(PVOID pGame, EchoVR::NetGameState state) {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
           if (CompareFileTime(&fd.ftLastWriteTime, &newestTime) > 0) {
             newestTime = fd.ftLastWriteTime;
-            snprintf(newestLog, MAX_PATH, "_local\\r14logs\\%s", fd.cFileName);
+            snprintf(newestLog, MAX_PATH, "%s\\%s", logsDir.c_str(), fd.cFileName);
           }
         }
       } while (FindNextFileA(hFind, &fd));

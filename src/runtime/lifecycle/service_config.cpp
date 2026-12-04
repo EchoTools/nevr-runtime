@@ -20,7 +20,7 @@
 #include "runtime/lifecycle/stable_string_pool.h"
 #include "runtime/lifecycle/cli.h"        // g_configYamlFlags, g_isServer (drags core/pch.h -> windows.h, now NOMINMAX)
 #include "runtime/lifecycle/cli_reject.h"  // RejectCommandLine: a config.yaml choice the run is refused for
-#include "runtime/lifecycle/config_yaml_source.h"  // the config.yaml choice and its copy from an old _local
+#include "runtime/lifecycle/config_yaml_source.h"  // the config.yaml choice and its not-loaded line for an old _local
 #include "runtime/lifecycle/crash_recovery.h"  // ServerFatal (S4a fail-loud)
 #include "runtime/ext/plugin_load_plan.h"        // PluginLoadItem / NevrCfgPluginLoadPlan (N134 S6)
 #include "runtime/ext/plugin_load_plan_build.h"  // BuildLoadPlan (pure builder)
@@ -64,8 +64,8 @@ bool IsServerMode() {
 }
 
 // --- which config.yaml (#1255) ----------------------------------------------
-// The file is `-config-file <file>`, else <nevr root>\config.yaml (core/nevr_root.h); nothing else is searched. The decision,
-// the one-time copy of an old `_local` file into the root and their log lines are config_yaml_source.h. A command line that
+// The file is `-config-file <file>`, else <nevr root>\config.yaml (core/nevr_root.h); nothing else is searched. The decision
+// and its log line for a game-folder `_local` file that is not loaded are config_yaml_source.h. A command line that
 // names no usable file ends the run here, with exit code 64, before anything that needs the config runs (cli_reject.h).
 //
 // The game module's folder, in UTF-8 and ending in a separator: where the old `_local` candidates are counted from.

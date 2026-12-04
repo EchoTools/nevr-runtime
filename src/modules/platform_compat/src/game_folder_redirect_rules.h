@@ -257,13 +257,21 @@ inline std::vector<std::wstring> BasesForExe(std::wstring_view exe_path) {
   return bases;
 }
 
-// The game folder's own <base>\_local\config.json files, in the order the runtime reads them (LoadEarlyConfig in
-// src/runtime/lifecycle/config.cpp: the exe folder's first, then the install root's): the redirect copies the first that
-// exists to <target>\_local\config.json once, when the target has none, so a player's game settings move with _local.
-inline std::vector<std::wstring> LegacyConfigJsonPaths(const Plan& plan) {
+// The game folder's own _local\config.json files: the exe's folder and the two folders above it, the three places an older
+// build searched. Nothing reads them and nothing copies them: the redirect names each one that exists, once, at start, and
+// the settings are read from <target>\_local\config.json only (#575).
+inline constexpr std::size_t kLegacyConfigFolderLevels = 3;
+
+inline std::vector<std::wstring> LegacyConfigJsonPaths(std::wstring_view exe_path) {
   std::vector<std::wstring> out;
-  for (auto it = plan.bases.rbegin(); it != plan.bases.rend(); ++it) {
-    out.push_back(*it + kSeparator + std::wstring(kLocalName) + kSeparator + std::wstring(kConfigJsonFile));
+  const std::wstring normalized = Normalize(exe_path);
+  if (normalized.empty()) return out;
+  const std::vector<std::wstring> parts = detail::Components(normalized);
+  if (parts.size() < kMinExeComponents) return out;
+  const std::size_t exe_dir_count = parts.size() - 1;
+  for (std::size_t up = 0; up < kLegacyConfigFolderLevels && up < exe_dir_count; ++up) {
+    out.push_back(detail::Join(parts, exe_dir_count - up) + kSeparator + std::wstring(kLocalName) + kSeparator +
+                  std::wstring(kConfigJsonFile));
   }
   return out;
 }

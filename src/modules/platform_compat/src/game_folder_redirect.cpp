@@ -228,21 +228,17 @@ BOOL WINAPI MoveFileExWHook(LPCWSTR from, LPCWSTR to_path, DWORD flags) {
   return g_moveFileExW(Pick(src, from), Pick(dst, to_path), flags);
 }
 
-// The game's settings move with _local: the first game-folder _local\config.json there is (LegacyConfigJsonPaths) is copied
-// to <target>\_local\config.json once, when the target has none. The old file is left where it is and no longer read.
-void CopyLegacyConfigJson() {
-  const std::wstring local = g_plan.target + kSeparator + std::wstring(kLocalName);
-  const std::wstring to = local + kSeparator + std::wstring(kConfigJsonFile);
-  if (GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES) return;  // already there: the target's own wins
-  for (const std::wstring& from : LegacyConfigJsonPaths(g_plan)) {
+// A game-folder _local\config.json is never read or copied: each one that exists is named once, with the file the game and
+// the runtime read instead (<target>\_local\config.json). Called before the file-call hooks go in, so the probe sees the
+// folder itself and not the redirected one.
+void NoteLegacyConfigJson(std::wstring_view exe_path) {
+  const std::wstring to = g_plan.target + kSeparator + std::wstring(kLocalName) + kSeparator + std::wstring(kConfigJsonFile);
+  for (const std::wstring& from : LegacyConfigJsonPaths(exe_path)) {
     if (GetFileAttributesW(from.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
-    const bool copied = nevr_root::EnsureDirectoryTree(local) && CopyFileW(from.c_str(), to.c_str(), TRUE) != FALSE;
-    Log(copied ? EchoVR::LogLevel::Info : EchoVR::LogLevel::Warning,
-        "[NEVR.PATCH] game folder redirect: config.json %s from='%ls' to='%ls' error=%lu (%s)",
-        copied ? "copied" : "NOT copied", from.c_str(), to.c_str(), copied ? 0UL : static_cast<unsigned long>(GetLastError()),
-        copied ? "the game reads it there from now on; the old file is left in place and no longer read"
-               : "the game starts with its built-in settings; copy the file there by hand to keep them");
-    return;
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.PATCH] game folder redirect: config.json not loaded from the game folder path='%ls' - the game and the runtime "
+        "read '%ls' only; move the file there to keep its settings",
+        from.c_str(), to.c_str());
   }
 }
 
@@ -429,7 +425,7 @@ int InstallWith(const std::wstring& root, std::wstring_view exe_path) {
         g_plan.target.c_str(), static_cast<unsigned long>(GetLastError()));
     return 0;
   }
-  CopyLegacyConfigJson();
+  NoteLegacyConfigJson(exe_path);
   g_planReady.store(true, std::memory_order_release);
 
   const char* module_name = "";

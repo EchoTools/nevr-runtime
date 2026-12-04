@@ -48,6 +48,7 @@
 
 #include "core/globals.h"
 #include "core/logging.h"
+#include "core/nevr_root.h"
 #include "runtime/patch/game_buffer.h"
 #include "runtime/patch/resource_buffer_key.h"
 #include "runtime/patch/resource_label.h"
@@ -795,6 +796,28 @@ static size_t RegisterOverrideFilesIn(const char* overrideDir) {
     return failed;
 }
 
+/* Names every entry of the game folder's _overrides (`gameDir`, bin\win10\_overrides) with one Warning line: none of them is
+ * read, and the line names the folder the runtime reads overrides from instead (`rootDir`). The entries are listed, never
+ * opened. */
+static void NameGameFolderOverrides(const char* gameDir, const char* rootDir) {
+    WIN32_FIND_DATAA fd;
+    char searchPattern[MAX_PATH];
+    snprintf(searchPattern, sizeof(searchPattern), "%s\\*", gameDir);
+    HANDLE hFind = FindFirstFileA(searchPattern, &fd);
+    if (hFind == INVALID_HANDLE_VALUE) return;
+    do {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+        char entryPath[MAX_PATH];
+        snprintf(entryPath, sizeof(entryPath), "%s\\%s", gameDir, fd.cFileName);
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.RESOURCE] override not loaded from the game folder path=%s kind=%s - the runtime reads overrides only from %s; "
+            "move the file there to use it",
+            entryPath, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ? "folder" : "file",
+            rootDir[0] != '\0' ? rootDir : "(no nevr root)");
+    } while (FindNextFileA(hFind, &fd));
+    FindClose(hFind);
+}
+
 void InstallResourceOverride() {
     {
         std::lock_guard<std::mutex> lock(g_overrides_mutex);
@@ -807,17 +830,25 @@ void InstallResourceOverride() {
 
     RegisterInitialOverrides(nevr_asset_cache::DefaultDir().c_str());
 
-    /* ── Scan _overrides/ directory for additional files ──────────── */
+    /* ── Scan <nevr root>\_overrides for additional files ─────────── */
 
+    const std::string overrideDir = nevr_root::OverridesDir(nevr_root::RootA());
+    if (overrideDir.empty()) {
+        Log(EchoVR::LogLevel::Warning,
+            "[NEVR.RESOURCE] no overrides read: %%LOCALAPPDATA%% is not set, so there is no nevr root to read _overrides from");
+    } else {
+        overridesFailed += RegisterOverrideFilesIn(overrideDir.c_str());
+    }
+
+    /* The game folder's _overrides (bin\win10\_overrides) is never read. Each entry in it is named once. */
     char moduleDir[MAX_PATH] = {0};
     GetModuleFileNameA(NULL, moduleDir, MAX_PATH);
     char* lastSlash = strrchr(moduleDir, '\\');
     if (lastSlash) *(lastSlash + 1) = '\0';
 
-    char overrideDir[MAX_PATH];
-    snprintf(overrideDir, sizeof(overrideDir), "%s_overrides", moduleDir);
-
-    overridesFailed += RegisterOverrideFilesIn(overrideDir);
+    char gameOverrideDir[MAX_PATH];
+    snprintf(gameOverrideDir, sizeof(gameOverrideDir), "%s_overrides", moduleDir);
+    NameGameFolderOverrides(gameOverrideDir, overrideDir.c_str());
 
     /* Install hook if overrides exist; otherwise keep g_overrides alive
      * for plugins that register overrides later via the exported API. */
