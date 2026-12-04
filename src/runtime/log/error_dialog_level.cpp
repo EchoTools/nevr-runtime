@@ -25,8 +25,39 @@ constexpr std::array<std::uint8_t, 16> kPrologue = {0x48, 0x89, 0x5C, 0x24, 0x08
 
 ErrorDialogFn g_original = nullptr;
 
+// How long the game's modal box may wait for a click. Both callers end the process once the box returns (0x1400dcddc: the call is followed
+// by `exit(-1)` at 0x1400dcde6; ShowInitializationError 0x140511c5a: the caller ends the game after it), so nothing is lost by ending it
+// ourselves. Under Wine the box can open where nobody sees it (behind the game's window, or on the desktop while the player is in the
+// headset), and the main thread then waits in MessageBoxW for ever: the 2026-12-04 02:48 UTC run logged "Failed to create OVR D3D swap
+// chain: XR_ERROR_VALIDATION_FAILURE", this box's lines, and nothing else for minutes, its main thread asleep in a Wine wait.
+constexpr DWORD kDialogTimeoutMs = 20000;
+// The code the game's own caller exits with after the box (0x1400dcde1: MOV ECX,0xffffffff before the exit call).
+constexpr UINT kDialogExitCode = 0xFFFFFFFFU;
+
+DWORD WINAPI DialogWatchdog(LPVOID param) {
+  const HANDLE closed = static_cast<HANDLE>(param);
+  if (WaitForSingleObject(closed, kDialogTimeoutMs) == WAIT_TIMEOUT) {
+    Log(EchoVR::LogLevel::Error,
+        "[NEVR.LOGFILTER] game error dialog unanswered timeout_ms=%lu exit_code=%u; the game cannot start (see the error lines above) and "
+        "would end once the box closed, so the process ends now instead of waiting on a box nobody may see",
+        static_cast<unsigned long>(kDialogTimeoutMs), kDialogExitCode);
+    TerminateProcess(GetCurrentProcess(), kDialogExitCode);
+  }
+  return 0;
+}
+
 void ErrorDialogHook(HWND owner, const char* message, const char* title) {
+  // The event and the thread live until the process ends (the box is followed by the exit), so neither is closed here.
+  const HANDLE closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  HANDLE watchdog = nullptr;
+  if (closed != nullptr) watchdog = CreateThread(nullptr, 0, &DialogWatchdog, closed, 0, nullptr);
+  if (watchdog == nullptr) {
+    Log(EchoVR::LogLevel::Warning,
+        "[NEVR.LOGFILTER] game error dialog watchdog not started error=%lu; the box waits for a click with no time limit",
+        static_cast<unsigned long>(GetLastError()));
+  }
   Run([&] { g_original(owner, message, title); });
+  if (closed != nullptr) SetEvent(closed);
 }
 
 std::string Hex(const void* address, std::size_t count) {

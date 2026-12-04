@@ -71,8 +71,25 @@ std::atomic<const nevr_cdn::Mounted*> g_published{nullptr};
 // built from the store before the game reads its resources; the fetch thread's are later.
 thread_local bool t_boot_mount = false;
 
+// Once true, a fetch-thread set has been held back this run (logged once).
+std::atomic<bool> g_fetchSetHeldSaid{false};
+
 // A set with no shadow (nothing mounted) leaves the earlier one in place for the read hook.
+//
+// Only the boot mount's set reaches the read hook on the client. A set the fetch thread builds is stored (the next start's boot mount
+// serves it) and never swapped in under a running game: a swap that lands while the engine is loading a level (the 2026-12-03 21:16 UTC
+// run published at `LEVELLOAD mnu_master` and the game never logged again; every run that published before or after the load booted)
+// hands one load two sets, and the client hung at boot. The fetch's delta shows at the next launch, as a boot-only label's already does.
 void PublishSet(const nevr_cdn::Mounted* set) {
+  if (!t_boot_mount) {
+    if (set != nullptr && set->shadow != nullptr && !g_fetchSetHeldSaid.exchange(true)) {
+      Log(EchoVR::LogLevel::Info,
+          "[NEVR.CDN] cdn_publish result=held source=fetch labels=%zu consequence=\"the fetched objects are stored and served from the "
+          "next launch; this run keeps the boot set, so no level load ever reads from two sets\"",
+          set->labels.size());
+    }
+    return;
+  }
   g_published.store(set, std::memory_order_release);
   if (set != nullptr && set->shadow != nullptr) nevr::assets::PublishCdnShadow(set->shadow.get());
   // The EchoCombat announcer callouts need the sound bank record in the boot set (bindings/announcer_callouts.cpp, OnPublished).
