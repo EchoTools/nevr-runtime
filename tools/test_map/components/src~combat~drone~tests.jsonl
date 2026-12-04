@@ -15,8 +15,6 @@
 {"file":"src/combat/drone/tests/drone_follow_targets_test.cpp","tests":["build","gtest:test_drone_follow_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_fx_drain_rules_test.cmake","tests":["gtest:test_drone_fx_drain_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_fx_drain_rules_test.cpp","tests":["build","gtest:test_drone_fx_drain_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/drone/tests/drone_hit_sphere_binding_test.cmake","tests":["gtest:test_drone_hit_sphere_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
-{"file":"src/combat/drone/tests/drone_hit_sphere_binding_test.cpp","tests":["build","gtest:test_drone_hit_sphere_binding","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_hit_sphere_rules_test.cmake","tests":["gtest:test_drone_hit_sphere_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_hit_sphere_rules_test.cpp","tests":["build","gtest:test_drone_hit_sphere_rules","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
 {"file":"src/combat/drone/tests/drone_kill_targets_test.cmake","tests":["gtest:test_drone_kill_targets","go:internal/combatwiring","go:internal/runtimebindings","pytest:test_werror_live"]}
