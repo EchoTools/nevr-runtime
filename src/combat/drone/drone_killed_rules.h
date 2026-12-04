@@ -1,12 +1,21 @@
 // drone_killed_rules.h: the drone_killed message (nevr_combat_drone_killed, docs/adr/0050-combat-message-schema.md section 4,
 // row 6): its JSON codec and the rule that applies one kill once.
 //
-// The server sends it to every peer of its match when a drone's health runs out (VeilNet_DroneKilled in Cat's code). A client
-// takes it only from its authority peer, the server, and applies each kill number once.
+// The server sends it to every peer of its match when a drone's health runs out. A client takes it only from its authority peer,
+// the server, and applies each kill number once.
+//
+// The game event it reports (ReVault project echovr, echovr.exe; reconstruction node 100895252, claude-sonnet-5-5, grade H):
+// CR15NetDamageableCS's death announcement at 0x140ccf3a0 (game::kDeathAnnouncementVa), `void (damageable, u32 handle)`, which
+// dispatches the OnDeath component event (symbol 0xa4c9beeed373373e, the 8 bytes at 0x141ca62a8) for one slot. Its three callers,
+// and no other (searched all 1,041 binaries for `CALL 0x140ccf3a0`): 0x140d29499 in fcn.140d29390 and 0x140d2995c and 0x140d29cc6
+// in ProcessDamageServer 0x140d29770 (reconstruction node 100895203), each when the slot's health reaches 0, each passing its own
+// handle unchanged. ProcessDamageServer indexes its handle map with the handle's low 16 bits (MOVZX EDX,DX, bytes 0f b7 d2 at
+// 0x140d297a5: game::kSlotIndexMovzx), so the slot number is 16 bits wide, which is the range of `drone`.
 //
 // Body (ADR 0050 sections 2, 3 and 5): one JSON object {"drone":<n>,"kill":<n>}. Both integers are 0 to 65535 and both are
-// required. There is no other key. `kill` is the server's kill count, its low 16 bits (VeilNet_DroneKilled: g_kills << 16);
-// `drone` is the drone's damageable index (index & 0xffff). A value outside its range is refused, never clamped.
+// required. There is no other key. `kill` is the server's own count of the death announcements it saw, its low 16 bits (a nEVR
+// value, counted by Messages::Killed in drone_killed.h, not read from the game); `drone` is the announced handle's low 16 bits, the slot number above. A value outside its
+// range is refused, never clamped.
 //
 // Refusal tokens are the host's (src/runtime/compat/peer_message_rules.h, RefusalName) and the combat core's (ADR 0050
 // section 3): empty, oversize, bad_body, unknown_field, missing_field, wrong_type, out_of_range, wrong_sender,
@@ -35,6 +44,21 @@ namespace nevr_drone_killed {
 
 // ADR 0050 section 5: `kill` and `drone` are integers from 0 to 65535.
 inline constexpr std::uint32_t kMaxValue = 65535;
+
+// The game facts `drone` rests on, read in ReVault (node 100895252 for the announcement, node 100895203 for ProcessDamageServer)
+// and checked by drone_killed_rules_test.cpp (DroneKilledGame) against the PC drone-kill table, combat/drone/drone_kill_targets.h.
+namespace game {
+
+// CR15NetDamageableCS's death announcement: the function whose u32 handle argument `drone` carries.
+inline constexpr std::uint64_t kDeathAnnouncementVa = 0x140ccf3a0;
+
+// ProcessDamageServer's read of the handle's slot number: MOVZX EDX,DX (0f b7 = MOVZX r32,r/m16; ModRM d2 = register form, reg EDX,
+// r/m DX), so the slot number is the low kSlotIndexBits bits of the handle.
+inline constexpr std::uint64_t kSlotIndexMovzxVa = 0x140d297a5;
+inline constexpr std::array<std::uint8_t, 3> kSlotIndexMovzx = {0x0f, 0xb7, 0xd2};
+inline constexpr std::uint32_t kSlotIndexBits = 16;
+
+}  // namespace game
 
 // ADR 0050 section 1 and section 2: the body bound is the SDK's kBroadcastMaxBody, 1007 bytes (the typed Envelope's 17 bytes of
 // overhead below its 1024-byte limit). The codec refuses a larger body before it parses it.

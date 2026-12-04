@@ -4,6 +4,7 @@
 // refused outcomes, the 16-bit wrap of the kill number, and the bounded ring. The literals below are the ADR's values, written
 // here once more; the SDK's bound is compared with its literal, not with itself.
 #include "combat/drone/drone_killed_rules.h"
+#include "combat/drone/drone_kill_targets.h"
 #include "combat/tests/combat_host_fake.h"
 
 #include <gtest/gtest.h>
@@ -109,6 +110,57 @@ const std::array<BodyCase, 25> kBodyCases{{
 }};
 
 }  // namespace
+
+// ---- the game event the message reports (ReVault project echovr, echovr.exe: node 100895252 for 0x140ccf3a0, node 100895203 for
+// ProcessDamageServer 0x140d29770). The literals are the bytes and addresses as read there, written here once more.
+
+namespace {
+
+// The death announcement, and the three call sites that reach it (searched all 1,041 binaries for `CALL 0x140ccf3a0`).
+constexpr std::uint64_t kReadDeathAnnouncementVa = 0x140ccf3a0;
+constexpr std::size_t kReadDeathAnnouncementCallers = 3;
+// ProcessDamageServer's slot read: MOVZX EDX,DX at 0x140d297a5.
+constexpr std::uint64_t kReadMovzxVa = 0x140d297a5;
+constexpr std::array<std::uint8_t, 3> kReadMovzxBytes = {0x0f, 0xb7, 0xd2};
+// The x86 encoding the bytes are read against: 0f b7 is MOVZX r32,r/m16; ModRM mod 3 is a register operand, register 2 is EDX/DX.
+constexpr std::uint8_t kMovzxR32Rm16First = 0x0f;
+constexpr std::uint8_t kMovzxR32Rm16Second = 0xb7;
+constexpr unsigned kModRmModShift = 6;
+constexpr unsigned kModRmRegShift = 3;
+constexpr std::uint8_t kModRmFieldMask = 0x7;
+constexpr std::uint8_t kModRmModMask = 0x3;
+constexpr std::uint8_t kModRegister = 3;
+constexpr std::uint8_t kRegEdx = 2;
+constexpr unsigned kWordBits = 16;
+constexpr std::size_t kModRmByte = 2;  // the third byte: 0f b7 <ModRM>
+
+}  // namespace
+
+TEST(DroneKilledGame, TheReportedEventIsTheDeathAnnouncementOfThePcTable) {
+  EXPECT_EQ(dk::game::kDeathAnnouncementVa, kReadDeathAnnouncementVa);
+  EXPECT_EQ(dk::game::kDeathAnnouncementVa, nevr_combat_drone_kill::kDeathNotify.va);
+  ASSERT_EQ(nevr_combat_drone_kill::kDeathNotifySites.size(), kReadDeathAnnouncementCallers);
+  for (const auto& site : nevr_combat_drone_kill::kDeathNotifySites) {
+    EXPECT_EQ(site.callee, dk::game::kDeathAnnouncementVa);
+    EXPECT_TRUE(nevr_combat_drone_kill::CallDecodes(site));
+  }
+}
+
+TEST(DroneKilledGame, TheSlotNumberIsTheHandlesLowSixteenBitsAndFillsTheDroneRange) {
+  EXPECT_EQ(dk::game::kSlotIndexMovzxVa, kReadMovzxVa);
+  EXPECT_EQ(dk::game::kSlotIndexMovzx, kReadMovzxBytes);
+  // MOVZX r32, r/m16 in its register form, destination EDX and source DX: a 16-bit read of the handle register.
+  EXPECT_EQ(dk::game::kSlotIndexMovzx[0], kMovzxR32Rm16First);
+  EXPECT_EQ(dk::game::kSlotIndexMovzx[1], kMovzxR32Rm16Second);
+  const std::uint8_t modrm = dk::game::kSlotIndexMovzx[kModRmByte];
+  EXPECT_EQ((modrm >> kModRmModShift) & kModRmModMask, kModRegister);
+  EXPECT_EQ((modrm >> kModRmRegShift) & kModRmFieldMask, kRegEdx);
+  EXPECT_EQ(modrm & kModRmFieldMask, kRegEdx);
+  EXPECT_EQ(dk::game::kSlotIndexBits, kWordBits);
+  // The drone field's range is the slot number's: 0 to 2^16 - 1, the ADR's value.
+  EXPECT_EQ(static_cast<std::uint64_t>(dk::kMaxValue) + 1, std::uint64_t{1} << dk::game::kSlotIndexBits);
+  EXPECT_EQ(dk::kMaxValue, kAdrMaxValue);
+}
 
 // ---- the codec ------------------------------------------------------------------------------------------------------------
 

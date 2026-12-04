@@ -2,7 +2,10 @@
 // docs/adr/0050-combat-message-schema.md section 4 row 6) over one combat edge (combat/combat_host.h).
 //
 // The server announces each drone whose health ran out: one message to every peer of its match, sent once (ADR 0050 section 1),
-// with the server's own kill count as the message's id. A client takes it only from its authority peer and applies each kill
+// with the server's own kill count as the message's id. The game event behind Killed is CR15NetDamageableCS's death announcement,
+// echovr.exe 0x140ccf3a0 (ReVault project echovr, reconstruction node 100895252, claude-sonnet-5-5, grade H; the facts and their
+// check are in drone_killed_rules.h, namespace game): the low 16 bits of its handle argument (the slot number; drone_kill_targets.h calls the argument `slot`) are Killed's
+// `drone`. A client takes it only from its authority peer and applies each kill
 // number once (KillLedger, drone_killed_rules.h): the apply function it was given shuts the drone down there. A server that
 // receives the message refuses it (not_for_server) without reading the body; a client never sends it (not_offered).
 //
