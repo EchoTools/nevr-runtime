@@ -4,8 +4,8 @@
 ADR 0044 recorded reason: reads the install through rad_archive_tool.py, which ADR 0044 keeps in Python (tools/echomod).
 
 The set is 13 resource override files for the main-menu level (`mnu_master`, name hash 0xac360e41e4ede056), each named
-`0x<resource type>.0x<level name>` as `_overrides/` expects. Each one is the stock resource of that type with the edits
-that add a fifth card. The repository holds no byte of the game's own data (RELEASING.md "Game-derived packages"):
+`0x<resource type>.0x<level name>` as the nevr root's `_overrides` folder expects. Each one is the stock resource of
+that type with the edits that add a fifth card. The repository holds no byte of the game's own data (RELEASING.md "Game-derived packages"):
 `plugins_override_patches.json` holds offsets, lengths, hashes and bytes of our own, and nothing else. Per file:
 
   * the SHA-256 and size of the stock resource it must be built from (a different game version is refused), and
@@ -23,7 +23,7 @@ puts, listed or not, occurs in any stock resource of the level (checked against 
 stock run, a symbol hash included, is a copy or a `h`, never a put.
 
 Usage:
-    plugins_override_generator.py generate --data-dir <game _data/<id> folder> --out <empty folder>
+    plugins_override_generator.py generate --data-dir <game _data/<id> folder> --out <new folder>
     plugins_override_generator.py derive   --data-dir <game _data/<id> folder> --reference <override set> --out <patches.json>
                                            [--new-stock]
 
@@ -515,7 +515,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     gen = sub.add_parser("generate", help="write the 13 override files")
     gen.add_argument("--data-dir", help=f"the game's _data/<id> folder (or set {DATA_DIR_ENV})")
-    gen.add_argument("--out", required=True, type=Path, help="folder to write the files into (its `_overrides` copy, not the install)")
+    gen.add_argument("--out", required=True, type=Path,
+                     help="folder to write the files into; copy them to the nevr root's `_overrides` afterwards")
     gen.add_argument("--force", action="store_true", help="replace files already in --out")
     der = sub.add_parser("derive", help="rebuild the edit list from an override set made by other means")
     der.add_argument("--data-dir", help=f"the game's _data/<id> folder (or set {DATA_DIR_ENV})")

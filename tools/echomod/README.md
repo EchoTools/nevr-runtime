@@ -80,10 +80,12 @@ hash, the card's component id, its pose, its text). Adjacent puts that are not l
 shorter than 8 bytes or has only 1 or 2 distinct byte values (padding, a count). A put never carries stock data: `generate` and
 `derive` check every 8-byte window with 3 or more distinct values against every stock resource of the level in your install
 and stop with `PutCarriesStock` if one is found. Make the set from
-your own install, into an empty folder that you then copy to `_overrides` next to `echovr.exe`:
+your own install into a new folder, then copy the files into the nevr root's `_overrides` folder,
+`%LOCALAPPDATA%\nevr\echovr\_overrides` (under Wine, `drive_c/users/<user>/AppData/Local/nevr/echovr/_overrides` in the
+prefix). The runtime reads the files directly in that folder and reads no override from the game folder.
 
 ```
-python plugins_override_generator.py generate --data-dir "<install>\_data\5932408047" --out <empty folder>
+python plugins_override_generator.py generate --data-dir "<install>\_data\5932408047" --out <new folder>
 ```
 
 `--data-dir` can also be the environment variable `NEVR_GAME_DATA_DIR`; there is no default. The data directory is only read, and
@@ -94,8 +96,8 @@ is the maintainer's way to rebuild the edit list from a finished set and their o
 it refuses a put that is not listed in `ours` or that carries stock data, and a stock resource that is not the table's
 unless `--new-stock` is given.
 
-Before you copy the files into `_overrides`, back up any file of the same name there. To remove the card, delete the 13
-files you copied and put back the ones you backed up.
+Before you copy the files into the nevr root's `_overrides`, back up any file of the same name there. To remove the card,
+delete the 13 files you copied and put back the ones you backed up.
 
 ## Troubleshooting
 
@@ -110,7 +112,7 @@ Check `combatpatch.log` and `leveldetect.log`. Should show "mpl_arenacombat dete
 
 **To restore the original game:**
 Replace the `manifests\` and `packages\` files with your backups. Remove or stop injecting the DLL. If you copied the
-PLUGINS-card files into `_overrides`, delete those 13 and put back any you backed up.
+PLUGINS-card files into the nevr root's `_overrides`, delete those 13 and put back any you backed up.
 
 ## Log files
 
