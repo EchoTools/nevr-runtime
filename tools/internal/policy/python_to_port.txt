@@ -156,6 +156,7 @@ tools/tests/test_plugin_loader_storage.py	ported by its unit of #2132
 tools/tests/test_plugin_sdk_package.py	ported by its unit of #2132
 tools/tests/test_plugin_trust_run_mode.py	ported by its unit of #2132
 tools/tests/test_plugins_install_root_scripts.py	ported by its unit of #2132
+tools/tests/test_plugins_override_generator.py	tests plugins_override_generator.py in process; ported with it by a unit of #2132
 tools/tests/test_pnsrad_diag_deferral.py	ported by its unit of #2132
 tools/tests/test_pnsrad_load_boundary.py	ported by its unit of #2132
 tools/tests/test_pr_issue_link_check_workflow.py	ported by its unit of #2132

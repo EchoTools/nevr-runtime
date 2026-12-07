@@ -12,6 +12,8 @@ clone_combat.py         Combat arena level builder (used by setuparchive)
 rad_archive_tool.py     Archive extract/repack tool (used by setuparchive)
 hash_lookup.json        Resource name/hash lookup table
 radhash.py              Hash utility
+plugins_override_generator.py  Makes the PLUGINS-card override set from your own install (see below)
+plugins_override_patches.json  Its edit list: hashes and our own bytes, no game data
 echomod/                Resource parsing library
 ```
 
@@ -67,6 +69,36 @@ Copy `TurboAHHHH.dll` to the `bin\win10\plugins\` folder.
 
 All hooks activate only when needed. On non-combat levels the DLL stays dormant.
 
+## The PLUGINS-card override set (#1857)
+
+The main-menu PLUGINS card is 13 resource override files for `mnu_master`, each a stock resource with the edits that add
+the card. The repository holds no game bytes. `plugins_override_patches.json` holds offsets, lengths, hashes and bytes of
+our own, and nothing else: per file, the SHA-256 of the stock resource it is built from, the SHA-256 of the result, and the
+edits (copy a range of the stock resource or of another file's stock resource, a game symbol written as its name, or a put
+of bytes of our own). The table lists values of its own by name in `ours`, each with its reason (the new actor's
+hash, the card's component id, its pose, its text). Adjacent puts that are not listed count as one, and such a run is
+shorter than 8 bytes or has only 1 or 2 distinct byte values (padding, a count). A put never carries stock data: `generate` and
+`derive` check every 8-byte window with 3 or more distinct values against every stock resource of the level in your install
+and stop with `PutCarriesStock` if one is found. Make the set from
+your own install into a new folder, then copy the files into the nevr root's `_overrides` folder,
+`%LOCALAPPDATA%\nevr\echovr\_overrides` (under Wine, `drive_c/users/<user>/AppData/Local/nevr/echovr/_overrides` in the
+prefix). The runtime reads the files directly in that folder and reads no override from the game folder.
+
+```
+python plugins_override_generator.py generate --data-dir "<install>\_data\5932408047" --out <new folder>
+```
+
+`--data-dir` can also be the environment variable `NEVR_GAME_DATA_DIR`; there is no default. The data directory is only read, and
+an `--out` inside it is refused. A resource that is not the one the edit list was made from (another game version) stops
+the run with a `StockMismatch` line naming the type and both hashes, and nothing is written.
+`python plugins_override_generator.py derive --data-dir <install data> --reference <finished set> --out plugins_override_patches.json`
+is the maintainer's way to rebuild the edit list from a finished set and their own install when the card's design changes;
+it refuses a put that is not listed in `ours` or that carries stock data, and a stock resource that is not the table's
+unless `--new-stock` is given.
+
+Before you copy the files into the nevr root's `_overrides`, back up any file of the same name there. To remove the card,
+delete the 13 files you copied and put back the ones you backed up.
+
 ## Troubleshooting
 
 **Game crashes on level load:**
@@ -79,7 +111,8 @@ Check `scriptpatch.log` in the game's `bin\win10\` folder.
 Check `combatpatch.log` and `leveldetect.log`. Should show "mpl_arenacombat detected".
 
 **To restore the original game:**
-Replace the `manifests\` and `packages\` files with your backups. Remove or stop injecting the DLL.
+Replace the `manifests\` and `packages\` files with your backups. Remove or stop injecting the DLL. If you copied the
+PLUGINS-card files into the nevr root's `_overrides`, delete those 13 and put back any you backed up.
 
 ## Log files
 
